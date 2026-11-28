@@ -139,19 +139,16 @@
 <script>
   const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
   const INDUSTRY_COLORS = {{ industry_chart["colors_json"]|safe }};
-  new Chart(document.getElementById('industry-value-chart'), {
-    type: 'pie',
-    data: {
-      labels: INDUSTRY_LABELS,
-      datasets: [{ data: {{ industry_chart["values_json"]|safe }}, backgroundColor: INDUSTRY_COLORS }]
-    }
-  });
-  new Chart(document.getElementById('industry-count-chart'), {
-    type: 'pie',
-    data: {
-      labels: INDUSTRY_LABELS,
-      datasets: [{ data: {{ industry_chart["counts_json"]|safe }}, backgroundColor: INDUSTRY_COLORS }]
-    }
-  });
+  function industryPie(canvasId, data) {
+    new Chart(document.getElementById(canvasId), {
+      type: 'pie',
+      data: {
+        labels: INDUSTRY_LABELS,
+        datasets: [{ data: data, backgroundColor: INDUSTRY_COLORS }]
+      }
+    });
+  }
+  industryPie('industry-value-chart', {{ industry_chart["values_json"]|safe }});
+  industryPie('industry-count-chart', {{ industry_chart["counts_json"]|safe }});
 </script>
 {% endblock %}
