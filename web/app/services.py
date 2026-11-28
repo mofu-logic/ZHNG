@@ -840,6 +840,49 @@ def benefit_deadline_alerts(conn, alert_days, today=None):
     return alerts
 
 
+def industry_breakdown(conn):
+    """Holdings grouped by industry, for the summary pie charts.
+
+    One row per industry as a dict with keys "industry", "value" and
+    "count": value is the sum over held codes of latest price x shares
+    (shares summed across accounts), count is the number of distinct
+    held codes. The latest price is the newest price_points row, the
+    same source the dashboard treats as the current price. A code
+    whose industry has not been fetched yet groups under 「未分類」;
+    a code with no fetched price contributes 0 to the value and
+    still counts as one stock. Rows are ordered by value descending
+    so the largest slice comes first.
+    """
+    rows = conn.execute(
+        """
+        WITH latest AS (
+          SELECT DISTINCT ON (code) code, price
+          FROM price_points ORDER BY code, captured_at DESC
+        ),
+        held AS (
+          SELECT h.code,
+                 COALESCE(s.industry, '未分類') AS industry,
+                 SUM(h.shares) AS shares,
+                 l.price AS price
+          FROM holdings h
+          JOIN stocks s ON s.code = h.code
+          LEFT JOIN latest l ON l.code = h.code
+          GROUP BY h.code, s.industry, l.price
+        )
+        SELECT industry,
+               SUM(COALESCE(price, 0) * shares) AS value,
+               COUNT(*) AS count
+        FROM held
+        GROUP BY industry
+        ORDER BY value DESC, industry
+        """
+    ).fetchall()
+    return [
+        dict(industry=r["industry"], value=float(r["value"]), count=r["count"])
+        for r in rows
+    ]
+
+
 def get_benefit_memo_row(conn, code):
     """One stock with its memo (if any), regardless of the display rule."""
     return conn.execute(

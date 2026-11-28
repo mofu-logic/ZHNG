@@ -8,6 +8,7 @@ Data model mirrors the user's spreadsheet:
 Indicators are computed on read, reproducing the View sheet formulas.
 """
 import asyncio
+import json
 import logging
 import os
 import re
@@ -32,7 +33,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import fetch_service
-from app.config import ACCOUNT_TYPES, DATABASE_URL, JST
+from app.config import ACCOUNT_TYPES, DATABASE_URL, INDUSTRY_PALETTE, JST
 from app.db import SCHEMA, db, initialize_database
 from app.formatting import (
     fnum,
@@ -66,6 +67,7 @@ from app.services import (
     LinkageError,
     apply_import_row,
     benefit_deadline_alerts,
+    industry_breakdown,
     buy_linkage_applies,
     cancel_buy,
     cancel_sale,
@@ -349,6 +351,23 @@ def dashboard(request: Request):
     )
 
 
+def _script_json(value):
+    """Serialize for embedding in a <script> block.
+
+    Unlike the tojson filter (which escapes non-ASCII), this keeps
+    Japanese labels readable, while escaping the characters that
+    could break out of the tag -- the same set markupsafe escapes
+    for tojson.
+    """
+    return (
+        json.dumps(value, ensure_ascii=False)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+        .replace("&", "\\u0026")
+        .replace("'", "\\u0027")
+    )
+
+
 def _prev_trading_date(d, prev_snap_date):
     if prev_snap_date:
         return prev_snap_date
@@ -454,6 +473,24 @@ def summary(request: Request):
         deadline_alerts = benefit_deadline_alerts(
             conn, app_config(conn)["benefit_deadline_alert_days"]
         )
+        industry_rows = industry_breakdown(conn)
+        # Held codes with no fetched price are invisible on the
+        # value-basis chart (they contribute 0); the template notes
+        # how many such codes exist.
+        priceless_count = conn.execute(
+            "SELECT COUNT(DISTINCT h.code) AS n FROM holdings h"
+            " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
+            "                   WHERE p.code = h.code)"
+        ).fetchone()["n"]
+    industry_chart = dict(
+        labels_json=_script_json([r["industry"] for r in industry_rows]),
+        values_json=_script_json([r["value"] for r in industry_rows]),
+        counts_json=_script_json([r["count"] for r in industry_rows]),
+        colors_json=_script_json([
+            INDUSTRY_PALETTE[i % len(INDUSTRY_PALETTE)]
+            for i in range(len(industry_rows))
+        ]),
+    )
 
     movers = []
     for code, s in snaps.items():
@@ -507,6 +544,8 @@ def summary(request: Request):
             movers=movers[:10],
             counts=counts,
             target_hits=target_hits,
+            industry_chart=industry_chart,
+            priceless_count=priceless_count,
             deadline_alerts=deadline_alerts,
             latest_date=latest_date,
             prev_date=_prev_trading_date(latest_date, prev_date) if latest_date else None,
