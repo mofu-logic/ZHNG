@@ -1,6 +1,6 @@
 ---
 name: review-checklist
-description: PR のレビューで確認する観点の一覧。すべての PR で確認する観点（一般：設定値の連動、文言の照合、入力検証の同時実装、デッドコード、DBカラムの棚卸し）と、画面・CSS・JS に触れる PR で確認する観点（モダンWeb：ネイティブ dialog、popover と anchor positioning、View Transitions、prefers-reduced-motion、カスケードレイヤー、color-mix と Forced Colors、:user-invalid、:focus-visible）。PR のレビューを行うときに使う。
+description: PR のレビューで確認する観点の一覧。すべての PR で確認する観点（一般：設定値の連動、文言の照合、入力検証の同時実装、デッドコード、DBカラムの棚卸し、ADRの照合）と、画面・CSS・JS に触れる PR で確認する観点（モダンWeb：ネイティブ dialog、popover と anchor positioning、View Transitions、prefers-reduced-motion、カスケードレイヤー、color-mix と Forced Colors、:user-invalid、:focus-visible）。PR のレビューを行うときに使う。
 ---
 
 # レビュー観点
@@ -41,6 +41,10 @@ PR でも、該当する項目は確認すること。
   （NULL のみ・単一値のみ等）を突き合わせる。読み出しが一切ない
   カラムは削除候補としてユーザーに提示し、削除の判断は
   ユーザーが行う。
+- **ADRの照合：** ADR（docs/adr/ 配下）を追加・変更する変更
+  では、docs/adr/adr-authoring.md の規約に照らして内容を
+  確認する。観点の実体はガイドライン側にあり、ここでは
+  委譲だけを行う。
 
 ## 観点（モダンWeb）
 
