@@ -1,8 +1,9 @@
 """Industry breakdown charts on /summary （業種別比率グラフ）.
 
-Agreed spec (Issue #73): the summary page shows two pie charts of the
-current holdings broken down by industry (stocks.industry), because a
-single basis hides part of the picture:
+Agreed spec (Issue #73, chart form revised 2026-11-29): the summary
+page shows two horizontal bar charts of the current holdings broken
+down by industry (stocks.industry), because a single basis hides part
+of the picture:
 
 1. by evaluation value — per industry, the sum over held codes of
    latest price x shares held;
@@ -26,7 +27,20 @@ Rules under test:
 - The same code held in two accounts is one stock on the count basis,
   while its value sums both accounts' shares.
 - The charts sit at the end of the summary page, after 配当予想の変化,
-  and are drawn with Chart.js.
+  and are drawn with Chart.js as horizontal bars (one bar per held
+  industry).
+- Each chart is sorted by its own basis value, descending: the value
+  chart by evaluation value, the count chart by number of stocks.
+  The two charts can therefore list the industries in different
+  orders.
+- There is no legend: the industry names sit on the category axis.
+  The axis labels carry the industry's share as a percentage with
+  one decimal (e.g. 「情報・通信業 12.3%」): on the value basis the
+  share of the total evaluation value, on the count basis the share
+  of the total number of stocks. The tooltips show the raw value
+  and the share too.
+- Small industries are not grouped into 「その他」: every held
+  industry gets its own bar.
 
 Additional rules (agreed 2026-11-29, recorded on Issue #73):
 - Before aggregation and coloring, industry names are normalized to
@@ -40,22 +54,17 @@ Additional rules (agreed 2026-11-29, recorded on Issue #73):
   industry); it is replaced by the app's own category name 「REIT」
   and treated as an industry of its own — never folded into
   「未分類」.
-- Slice colors are fixed per industry, not assigned by rank: the
-  color is decided by the industry's position in a canonical order.
-  The canonical order is: the TSE 33 industries in their official
-  order, then 「REIT」, then any other industry values outside the
-  list sorted by name, and 「未分類」 last of all. The DESIGN.md
-  section 7 palette (10 colors) cycles by position (position mod
-  10). Positions of the TSE industries and of 「REIT」 are fixed by
-  the canonical order itself, so an industry keeps its color no
-  matter which other industries are held, and industries that are
-  not held never appear on the charts.
-- Legend labels carry the share as a percentage with one decimal
-  (e.g. 「情報・通信業 12.3%」): on the value basis the share of the
-  total evaluation value, on the count basis the share of the total
-  number of stocks. The tooltips show the share too.
-- Small industries are not grouped into 「その他」: every held
-  industry gets its own slice and legend entry.
+- Bar colors are fixed per industry, not assigned by rank or by
+  position on the chart: the color is decided by the industry's
+  position in a canonical order. The canonical order is: the TSE 33
+  industries in their official order, then 「REIT」, then any other
+  industry values outside the list sorted by name, and 「未分類」
+  last of all. The DESIGN.md section 7 palette (10 colors) cycles
+  by position (position mod 10). Positions of the TSE industries
+  and of 「REIT」 are fixed by the canonical order itself, so an
+  industry keeps its color no matter which other industries are
+  held or how the bars are sorted, and industries that are not
+  held never appear on the charts.
 
 The aggregation lives in services.industry_breakdown(conn), returning
 one row per industry as a dict with keys "industry", "value" and
@@ -80,7 +89,7 @@ PALETTE = [
 ]
 
 # The TSE 33 industries in their official order: the head of the
-# canonical order that fixes each industry's slice color by position.
+# canonical order that fixes each industry's bar color by position.
 TSE_INDUSTRIES = [
     "水産・農林業", "鉱業", "建設業", "食料品", "繊維製品",
     "パルプ・紙", "化学", "医薬品", "石油・石炭製品", "ゴム製品",
@@ -171,42 +180,58 @@ _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 _PERCENT_SUFFIX = re.compile(r"\s+\d+\.\d+%$")
 
 
-def _json_string_arrays(text):
+def _json_arrays(text):
     arrays = []
     for m in re.finditer(r"\[[^\[\]]*\]", text):
         try:
             value = json.loads(m.group(0))
         except ValueError:
             continue
-        if isinstance(value, list) and all(
-            isinstance(v, str) for v in value
-        ):
+        if isinstance(value, list) and value:
             arrays.append(value)
     return arrays
 
 
-def _industry_colors(section):
-    """Industry name -> slice color, read from the chart data.
+def _label_arrays(section):
+    """The charts' label arrays, exactly as embedded (with shares)."""
+    return [
+        a for a in _json_arrays(section)
+        if all(isinstance(v, str) for v in a)
+        and not all(_HEX_COLOR.match(v) for v in a)
+    ]
 
-    The section embeds the chart labels and colors as parallel JSON
-    arrays; labels may carry their percentage suffix, which is
-    stripped here. Both bases share the same colors, so any label
-    array parallel to the color array yields the same mapping.
-    """
-    arrays = _json_string_arrays(section)
-    colors = next(
-        a for a in arrays if a and all(_HEX_COLOR.match(v) for v in a)
-    )
-    mapping = {}
-    for labels in arrays:
-        if len(labels) != len(colors):
-            continue
-        if all(_HEX_COLOR.match(v) for v in labels):
-            continue
-        names = [_PERCENT_SUFFIX.sub("", v) for v in labels]
-        for name, color in zip(names, colors):
-            mapping[name] = color
-    return mapping
+
+def _label_sequences(section):
+    """Per-chart industry name sequences, shares stripped off."""
+    return [
+        [_PERCENT_SUFFIX.sub("", v) for v in a]
+        for a in _label_arrays(section)
+    ]
+
+
+def _color_sequences(section):
+    """Per-chart bar color arrays, in each chart's bar order."""
+    return [
+        a for a in _json_arrays(section)
+        if all(isinstance(v, str) and _HEX_COLOR.match(v) for v in a)
+    ]
+
+
+def _number_arrays(section):
+    return [
+        a for a in _json_arrays(section)
+        if all(
+            isinstance(v, (int, float)) and not isinstance(v, bool)
+            for v in a
+        )
+    ]
+
+
+def _industry_script(section):
+    """The script block that builds the industry charts."""
+    chart_at = section.index("new Chart")
+    script = section[section.rfind("<script", 0, chart_at):]
+    return script[:script.index("</script>")]
 
 
 # --- Aggregation ------------------------------------------------------
@@ -340,25 +365,58 @@ def test_summary_has_industry_section_at_the_end(client, db):
     assert r.text.index(SECTION_HEADING) > r.text.index("配当予想の変化")
 
 
-def test_summary_industry_charts_use_chartjs_and_fixed_colors(client, db):
+def test_summary_industry_charts_are_horizontal_bars(client, db):
     _seed_summary_scenario(db)
 
-    body = client.get("/summary").text
+    section = _section(client.get("/summary").text)
 
-    section = _section(body)
-    # Two pie charts (value basis and count basis), drawn with Chart.js.
+    # Two charts (value basis and count basis), drawn with Chart.js.
     assert section.count("<canvas") >= 2
     assert "new Chart" in section
-    # Colors are fixed per industry by canonical position, not by
-    # rank: 情報・通信業 is at index 24 of the TSE order, 銀行業 at
-    # 27, サービス業 at 32, and 未分類 follows the 33 plus the REIT
-    # slot (34).
-    assert _industry_colors(section) == {
-        "情報・通信業": PALETTE[24 % 10],   # #2e8b8b
-        "銀行業": PALETTE[27 % 10],         # #b0562f
-        "サービス業": PALETTE[32 % 10],     # #4a7fb5
-        UNCLASSIFIED: PALETTE[34 % 10],     # #2e8b8b
-    }
+    script = _industry_script(section)
+    # Horizontal bars: Chart.js bar type with a vertical index axis,
+    # and no pie chart left in the industry script.
+    assert re.search(r"type:\s*['\"]bar['\"]", script)
+    assert re.search(r"indexAxis:\s*['\"]y['\"]", script)
+    assert not re.search(r"type:\s*['\"]pie['\"]", script)
+
+
+def test_summary_industry_charts_have_no_legend(client, db):
+    # Industry names sit on the category axis, so the charts must
+    # turn their legend off instead of repeating the names there.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    assert re.search(r"legend\s*:\s*\{[^}]*display\s*:\s*false", script)
+
+
+def test_summary_charts_sorted_by_their_own_basis(client, db):
+    # One 銀行業 code worth 300000, and three 情報・通信業 codes
+    # worth 10000 each (30000 in total): the value chart leads with
+    # 銀行業, the count chart leads with 情報・通信業. Each chart
+    # is sorted by its own basis, descending, and each bar keeps
+    # its industry's fixed color in that chart's order.
+    _seed_holding(db, "1001", industry="銀行業", price=3000, shares=100)
+    for code in ("2001", "2002", "2003"):
+        _seed_holding(db, code, industry="情報・通信業", price=100,
+                      shares=100)
+
+    section = _section(client.get("/summary").text)
+
+    # Data arrays in each chart's bar order.
+    assert [300000, 30000] in _number_arrays(section)
+    assert [3, 1] in _number_arrays(section)
+    # Label arrays carry each basis' shares, in the same order:
+    # value 300000/330000 = 90.9% and 30000/330000 = 9.1%;
+    # count 3/4 = 75.0% and 1/4 = 25.0%.
+    assert ["銀行業 90.9%", "情報・通信業 9.1%"] in _label_arrays(section)
+    assert ["情報・通信業 75.0%", "銀行業 25.0%"] in _label_arrays(section)
+    # Colors follow the bars of each chart: 銀行業 is canonical
+    # position 27 (#b0562f), 情報・通信業 position 24 (#2e8b8b).
+    assert ["#b0562f", "#2e8b8b"] in _color_sequences(section)
+    assert ["#2e8b8b", "#b0562f"] in _color_sequences(section)
 
 
 def test_summary_industry_charts_carry_both_bases_data(client, db):
@@ -376,6 +434,8 @@ def test_summary_industry_charts_carry_both_bases_data(client, db):
     assert "200000" in section  # 情報・通信業: 1000x100 + 2000x50
     assert "150000" in section  # 銀行業: 500x300
     assert "80000" in section   # 未分類: 800x100
+    # The value data is embedded largest first.
+    assert [200000, 150000, 80000, 0] in _number_arrays(section)
 
 
 def test_summary_value_chart_notes_price_less_stocks(client, db):
@@ -426,34 +486,34 @@ def test_summary_no_note_when_all_prices_fetched(client, db):
 
 
 def test_summary_industry_colors_follow_canonical_positions(client, db):
-    # 建設業 has the largest value, so a rank-based assignment would
-    # give it the first palette color; the canonical order puts the
-    # three industries at positions 0, 1 and 2 instead.
+    # 建設業 has the largest value, so on the value chart it leads;
+    # the bar colors still come from the canonical positions 0, 1
+    # and 2, not from the bar order.
     _seed_holding(db, "1001", industry="水産・農林業", price=2000, shares=100)
     _seed_holding(db, "1002", industry="鉱業", price=1000, shares=100)
     _seed_holding(db, "1003", industry="建設業", price=3000, shares=100)
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "水産・農林業": "#20304d",  # position 0
-        "鉱業": "#38557f",          # position 1
-        "建設業": "#4a7fb5",        # position 2
-    }
+    # Value chart order: 建設業 (300000), 水産・農林業 (200000),
+    # 鉱業 (100000); colors stay with their industries.
+    assert ["建設業", "水産・農林業", "鉱業"] in _label_sequences(section)
+    assert ["#4a7fb5", "#20304d", "#38557f"] in _color_sequences(section)
 
 
 def test_summary_industry_color_wraps_after_ten(client, db):
     # ガラス・土石製品 is the 11th industry (position 10), so the
-    # palette cycles back to the first color.
+    # palette cycles back to the first color: both bars take the
+    # color of position 0 on either chart.
     _seed_holding(db, "1001", industry="水産・農林業", price=2000, shares=100)
     _seed_holding(db, "1002", industry="ガラス・土石製品", price=1000,
                   shares=100)
 
     section = _section(client.get("/summary").text)
 
-    colors = _industry_colors(section)
-    assert colors["ガラス・土石製品"] == PALETTE[0]
-    assert colors["ガラス・土石製品"] == colors["水産・農林業"]
+    sequences = _color_sequences(section)
+    assert sequences
+    assert all(seq == ["#20304d", "#20304d"] for seq in sequences)
 
 
 def test_summary_industry_colors_stable_with_few_holdings(client, db):
@@ -462,10 +522,9 @@ def test_summary_industry_colors_stable_with_few_holdings(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "情報・通信業": _expected_color("情報・通信業"),
-        "銀行業": _expected_color("銀行業"),
-    }
+    # Value chart order is 情報・通信業 then 銀行業, and each bar
+    # carries its canonical color (positions 24 and 27).
+    assert ["#2e8b8b", "#b0562f"] in _color_sequences(section)
 
 
 def test_summary_industry_colors_stable_with_many_holdings(client, db):
@@ -479,19 +538,19 @@ def test_summary_industry_colors_stable_with_many_holdings(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "情報・通信業": _expected_color("情報・通信業"),
-        "銀行業": _expected_color("銀行業"),
-        "建設業": _expected_color("建設業"),
-        "食料品": _expected_color("食料品"),
-        "サービス業": _expected_color("サービス業"),
-    }
+    # Value chart order (all values distinct): 建設業 300000,
+    # 情報・通信業 200000, 銀行業 150000, サービス業 80000,
+    # 食料品 50000 — with the canonical color of each industry.
+    assert ["建設業", "情報・通信業", "銀行業", "サービス業", "食料品"] \
+        in _label_sequences(section)
+    assert ["#4a7fb5", "#2e8b8b", "#b0562f", "#4a7fb5", "#7ba7cc"] \
+        in _color_sequences(section)
 
 
 def test_summary_unlisted_industries_appended_after_canonical(client, db):
     # Industry values outside the TSE list sit after the 33 and the
-    # REIT slot, sorted by name, and 未分類 comes after them.
-    unlisted = ("テストA業", "テストB業")
+    # REIT slot, sorted by name, and 未分類 comes after them; the
+    # value chart's bar order does not change their colors.
     _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100)
     _seed_holding(db, "2001", industry="テストA業", price=2000, shares=100)
     _seed_holding(db, "2002", industry="テストB業", price=1500, shares=100)
@@ -499,12 +558,13 @@ def test_summary_unlisted_industries_appended_after_canonical(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "銀行業": _expected_color("銀行業"),
-        "テストA業": _expected_color("テストA業", unlisted),   # position 34
-        "テストB業": _expected_color("テストB業", unlisted),   # position 35
-        UNCLASSIFIED: _expected_color(UNCLASSIFIED, unlisted),  # position 36
-    }
+    # Value chart order: テストA業 (200000), テストB業 (150000),
+    # 銀行業 (100000), 未分類 (80000). Colors by canonical
+    # position: テストA業 34, テストB業 35, 銀行業 27, 未分類 36.
+    assert ["テストA業", "テストB業", "銀行業", UNCLASSIFIED] \
+        in _label_sequences(section)
+    assert ["#2e8b8b", "#66a03c", "#b0562f", "#d99a2b"] \
+        in _color_sequences(section)
 
 
 def test_summary_charts_only_show_held_industries(client, db):
@@ -525,13 +585,17 @@ def test_summary_charts_only_show_held_industries(client, db):
     section = _section(client.get("/summary").text)
 
     # Only the held industry appears, with its fixed color even
-    # though it is the only slice on the chart.
-    assert _industry_colors(section) == {
-        "銀行業": _expected_color("銀行業")
-    }
+    # though it is the only bar on each chart.
+    assert "情報・通信業" not in section
+    assert "建設業" not in section
+    assert "銀行業 100.0%" in section
+    for seq in _label_sequences(section):
+        assert seq == ["銀行業"]
+    for seq in _color_sequences(section):
+        assert seq == ["#b0562f"]
 
 
-def test_summary_normalized_industries_merge_into_one_slice(client, db):
+def test_summary_normalized_industries_merge_into_one_bar(client, db):
     # The alias 「情報・通信」 normalizes to 「情報・通信業」, so the
     # two codes form one industry with the official name's color.
     _seed_holding(db, "1001", industry="情報・通信業", price=1000, shares=100)
@@ -539,11 +603,12 @@ def test_summary_normalized_industries_merge_into_one_slice(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "情報・通信業": _expected_color("情報・通信業")
-    }
     # The merged industry is the whole portfolio on both bases.
     assert "情報・通信業 100.0%" in section
+    for seq in _label_sequences(section):
+        assert seq == ["情報・通信業"]
+    for seq in _color_sequences(section):
+        assert seq == [_expected_color("情報・通信業")]
 
 
 def test_summary_reit_industry_color_and_label(client, db):
@@ -554,32 +619,32 @@ def test_summary_reit_industry_color_and_label(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        "銀行業": _expected_color("銀行業"),
-        REIT: _expected_color(REIT),  # position 33 -> #7ba7cc
-    }
+    # Value chart order: REIT (200000) then 銀行業 (100000), each
+    # with its canonical color (positions 33 and 27).
+    assert [REIT, "銀行業"] in _label_sequences(section)
+    assert ["#7ba7cc", "#b0562f"] in _color_sequences(section)
 
 
 def test_summary_reit_sits_before_other_unlisted(client, db):
-    # Order in the tail: REIT first, then other unlisted values by
-    # name, then 未分類.
+    # Color positions in the tail: REIT first, then other unlisted
+    # values by name, then 未分類 — regardless of bar order.
     _seed_holding(db, "1001", industry="REIT銘柄一覧", price=1000, shares=100)
     _seed_holding(db, "2001", industry="テストA業", price=2000, shares=100)
     _seed_holding(db, "3001", industry=None, price=800, shares=100)
 
     section = _section(client.get("/summary").text)
 
-    assert _industry_colors(section) == {
-        REIT: _expected_color(REIT),                            # position 33
-        "テストA業": _expected_color("テストA業", ("テストA業",)),  # position 34
-        UNCLASSIFIED: _expected_color(UNCLASSIFIED, ("テストA業",)),  # 35
-    }
+    # Value chart order: テストA業 (200000), REIT (100000),
+    # 未分類 (80000). Colors by canonical position: テストA業 34,
+    # REIT 33, 未分類 35.
+    assert ["テストA業", REIT, UNCLASSIFIED] in _label_sequences(section)
+    assert ["#2e8b8b", "#7ba7cc", "#66a03c"] in _color_sequences(section)
 
 
 # --- Percentages --------------------------------------------------------
 
 
-def test_summary_legend_labels_carry_percentages(client, db):
+def test_summary_labels_carry_percentages(client, db):
     # Scenario totals: value 430000 (情報・通信業 200000, 銀行業
     # 150000, 未分類 80000, サービス業 0); count 5 stocks
     # (情報・通信業 2, the others 1 each).
@@ -610,15 +675,13 @@ def test_summary_tooltip_shows_percentages(client, db):
     # Scope to the script block that builds the industry charts: the
     # rest of the page carries unrelated scripts (the shared memo
     # tooltip in base.html among them).
-    chart_at = section.index("new Chart")
-    script = section[section.rfind("<script", 0, chart_at):]
-    script = script[:script.index("</script>")]
+    script = _industry_script(section)
     assert "tooltip" in script.lower()
 
 
 def test_summary_tiny_industry_not_grouped_into_other(client, db):
     # 食料品 is 1000 of 201000 (0.5%): small, but it keeps its own
-    # slice and legend entry instead of being folded into 「その他」.
+    # bar and axis label instead of being folded into 「その他」.
     _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100)
     _seed_holding(db, "1002", industry="情報・通信業", price=1000, shares=100)
     _seed_holding(db, "1003", industry="食料品", price=10, shares=100)
@@ -626,6 +689,6 @@ def test_summary_tiny_industry_not_grouped_into_other(client, db):
     section = _section(client.get("/summary").text)
 
     assert "食料品 0.5%" in section
-    assert set(_industry_colors(section)) == {
-        "銀行業", "情報・通信業", "食料品",
-    }
+    for seq in _label_sequences(section):
+        assert set(seq) == {"銀行業", "情報・通信業", "食料品"}
+        assert "その他" not in seq
