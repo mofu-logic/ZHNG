@@ -139,12 +139,18 @@
 <script>
   const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
   const INDUSTRY_COLORS = {{ industry_chart["colors_json"]|safe }};
+  const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
   function industryPie(canvasId, data) {
     new Chart(document.getElementById(canvasId), {
       type: 'pie',
       data: {
         labels: INDUSTRY_LABELS,
         datasets: [{ data: data, backgroundColor: INDUSTRY_COLORS }]
+      },
+      options: {
+        plugins: {
+          legend: { labels: { color: INDUSTRY_TEXT_COLOR } }
+        }
       }
     });
   }
