@@ -106,6 +106,12 @@
 - **手順と基準値：** スキル `.agents/skills/github-settings-baseline/SKILL.md`
   に従う。
 
+## 開発の進め方
+
+- 変更は小さな PR で進める。手順（範囲と仕様の事前合意、役割分担、
+  TDD、レビューの往復とマージ条件）は `.agents/skills/pr-pipeline/SKILL.md`
+  に従う。
+
 ## レビュー観点
 
 - レビューを行うときは `.agents/skills/review-checklist/SKILL.md` を読むこと
