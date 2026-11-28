@@ -13,7 +13,16 @@ import io
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-from app.config import ACCOUNT_TYPES, JST, TRADE_STATUSES
+from app.config import (
+    ACCOUNT_TYPES,
+    INDUSTRY_ALIASES,
+    INDUSTRY_PALETTE,
+    JST,
+    REIT_INDUSTRY,
+    TRADE_STATUSES,
+    TSE_INDUSTRIES,
+    UNCLASSIFIED_INDUSTRY,
+)
 
 
 class LinkageError(Exception):
@@ -840,6 +849,20 @@ def benefit_deadline_alerts(conn, alert_days, today=None):
     return alerts
 
 
+def normalize_industry(raw):
+    """The industry name a fetched value groups under.
+
+    A code whose industry has not been fetched yet (None) groups
+    under 「未分類」. Known fetched variants are unified to the
+    official TSE name through INDUSTRY_ALIASES, so codes carrying
+    different spellings of the same industry merge; any other value
+    is used as-is.
+    """
+    if raw is None:
+        return UNCLASSIFIED_INDUSTRY
+    return INDUSTRY_ALIASES.get(raw, raw)
+
+
 def industry_breakdown(conn):
     """Holdings grouped by industry, for the summary pie charts.
 
@@ -847,39 +870,71 @@ def industry_breakdown(conn):
     "count": value is the sum over held codes of latest price x shares
     (shares summed across accounts), count is the number of distinct
     held codes. The latest price is the newest price_points row, the
-    same source the dashboard treats as the current price. A code
-    whose industry has not been fetched yet groups under 「未分類」;
-    a code with no fetched price contributes 0 to the value and
-    still counts as one stock. Rows are ordered by value descending
-    so the largest slice comes first.
+    same source the dashboard treats as the current price. Industry
+    names are normalized first (see normalize_industry), so variant
+    spellings merge into the official name; a code with no fetched
+    price contributes 0 to the value and still counts as one stock.
+    Rows are ordered by value descending so the largest slice comes
+    first.
     """
     rows = conn.execute(
         """
         WITH latest AS (
           SELECT DISTINCT ON (code) code, price
           FROM price_points ORDER BY code, captured_at DESC
-        ),
-        held AS (
-          SELECT h.code,
-                 COALESCE(s.industry, '未分類') AS industry,
-                 SUM(h.shares) AS shares,
-                 l.price AS price
-          FROM holdings h
-          JOIN stocks s ON s.code = h.code
-          LEFT JOIN latest l ON l.code = h.code
-          GROUP BY h.code, s.industry, l.price
         )
-        SELECT industry,
-               SUM(COALESCE(price, 0) * shares) AS value,
-               COUNT(*) AS count
-        FROM held
-        GROUP BY industry
-        ORDER BY value DESC, industry
+        SELECT s.industry AS industry,
+               SUM(h.shares) AS shares,
+               l.price AS price
+        FROM holdings h
+        JOIN stocks s ON s.code = h.code
+        LEFT JOIN latest l ON l.code = h.code
+        GROUP BY h.code, s.industry, l.price
         """
     ).fetchall()
+    groups = {}
+    for r in rows:
+        name = normalize_industry(r["industry"])
+        price = float(r["price"]) if r["price"] is not None else 0.0
+        value, count = groups.get(name, (0.0, 0))
+        groups[name] = (value + price * r["shares"], count + 1)
+    result = [
+        dict(industry=name, value=value, count=count)
+        for name, (value, count) in groups.items()
+    ]
+    result.sort(key=lambda d: (-d["value"], d["industry"]))
+    return result
+
+
+def industry_colors(industries):
+    """Fixed slice colors for industry names, parallel to the input.
+
+    The color is decided by the industry's position in the canonical
+    order -- the TSE 33 in official order, then 「REIT」 in its fixed
+    slot, then any other values outside the list sorted by name, and
+    「未分類」 last -- cycling the DESIGN.md palette by position.
+    Positions do not depend on which industries are held, so an
+    industry keeps its color no matter how the portfolio changes.
+    """
+    unlisted = sorted(
+        name
+        for name in set(industries)
+        if name not in TSE_INDUSTRIES
+        and name not in (REIT_INDUSTRY, UNCLASSIFIED_INDUSTRY)
+    )
+
+    def position(name):
+        if name in TSE_INDUSTRIES:
+            return TSE_INDUSTRIES.index(name)
+        if name == REIT_INDUSTRY:
+            return len(TSE_INDUSTRIES)
+        if name == UNCLASSIFIED_INDUSTRY:
+            return len(TSE_INDUSTRIES) + 1 + len(unlisted)
+        return len(TSE_INDUSTRIES) + 1 + unlisted.index(name)
+
     return [
-        dict(industry=r["industry"], value=float(r["value"]), count=r["count"])
-        for r in rows
+        INDUSTRY_PALETTE[position(name) % len(INDUSTRY_PALETTE)]
+        for name in industries
     ]
 
 

@@ -137,24 +137,35 @@
 </div>
 <script src="/static/chart.umd.min.js"></script>
 <script>
-  const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
+  const INDUSTRY_VALUE_LABELS = {{ industry_chart["value_labels_json"]|safe }};
+  const INDUSTRY_COUNT_LABELS = {{ industry_chart["count_labels_json"]|safe }};
   const INDUSTRY_COLORS = {{ industry_chart["colors_json"]|safe }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
-  function industryPie(canvasId, data) {
+  function industryPie(canvasId, labels, data) {
     new Chart(document.getElementById(canvasId), {
       type: 'pie',
       data: {
-        labels: INDUSTRY_LABELS,
+        labels: labels,
         datasets: [{ data: data, backgroundColor: INDUSTRY_COLORS }]
       },
       options: {
         plugins: {
-          legend: { labels: { color: INDUSTRY_TEXT_COLOR } }
+          legend: { labels: { color: INDUSTRY_TEXT_COLOR } },
+          tooltip: {
+            callbacks: {
+              label: function (ctx) {
+                const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                const pct = total ? (ctx.parsed / total * 100).toFixed(1) : '0.0';
+                const name = ctx.label.replace(/\s+\d+\.\d+%$/, '');
+                return name + ': ' + ctx.parsed.toLocaleString('ja-JP') + ' (' + pct + '%)';
+              }
+            }
+          }
         }
       }
     });
   }
-  industryPie('industry-value-chart', {{ industry_chart["values_json"]|safe }});
-  industryPie('industry-count-chart', {{ industry_chart["counts_json"]|safe }});
+  industryPie('industry-value-chart', INDUSTRY_VALUE_LABELS, {{ industry_chart["values_json"]|safe }});
+  industryPie('industry-count-chart', INDUSTRY_COUNT_LABELS, {{ industry_chart["counts_json"]|safe }});
 </script>
 {% endblock %}

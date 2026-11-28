@@ -33,7 +33,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import fetch_service
-from app.config import ACCOUNT_TYPES, DATABASE_URL, INDUSTRY_PALETTE, JST
+from app.config import ACCOUNT_TYPES, DATABASE_URL, JST
 from app.db import SCHEMA, db, initialize_database
 from app.formatting import (
     fnum,
@@ -68,6 +68,7 @@ from app.services import (
     apply_import_row,
     benefit_deadline_alerts,
     industry_breakdown,
+    industry_colors,
     buy_linkage_applies,
     cancel_buy,
     cancel_sale,
@@ -482,14 +483,30 @@ def summary(request: Request):
             " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
             "                   WHERE p.code = h.code)"
         ).fetchone()["n"]
+    # Legend labels carry each industry's share of the basis total
+    # as a percentage with one decimal, so small slices stay readable
+    # without being grouped into 「その他」. Colors are fixed per
+    # industry by canonical position (see services.industry_colors).
+    total_value = sum(r["value"] for r in industry_rows)
+    total_count = sum(r["count"] for r in industry_rows)
+
+    def _share(part, total):
+        return f"{part / total * 100:.1f}" if total else "0.0"
+
     industry_chart = dict(
-        labels_json=_script_json([r["industry"] for r in industry_rows]),
+        value_labels_json=_script_json([
+            f"{r['industry']} {_share(r['value'], total_value)}%"
+            for r in industry_rows
+        ]),
+        count_labels_json=_script_json([
+            f"{r['industry']} {_share(r['count'], total_count)}%"
+            for r in industry_rows
+        ]),
         values_json=_script_json([r["value"] for r in industry_rows]),
         counts_json=_script_json([r["count"] for r in industry_rows]),
-        colors_json=_script_json([
-            INDUSTRY_PALETTE[i % len(INDUSTRY_PALETTE)]
-            for i in range(len(industry_rows))
-        ]),
+        colors_json=_script_json(
+            industry_colors([r["industry"] for r in industry_rows])
+        ),
     )
 
     movers = []
