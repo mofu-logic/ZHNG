@@ -1,0 +1,20 @@
+# ADR（Architecture Decision Record）
+
+このディレクトリは、後から理由を聞かれそうな決定と、覆しにくい
+決定の記録を置く場所です。「なぜそう決めたのか」を、コードや
+設定とは別に、決定した時点の背景とともに残します。
+
+- 書き方は [adr-authoring.md](adr-authoring.md) の規約に従うこと。
+- 新しい ADR は [000-format.md](000-format.md) の雛形から作ること。
+- ステータスが変わったら、この一覧も追従させること
+  （adr-authoring.md の E-1）。
+
+## 一覧
+
+| 番号 | タイトル | ステータス | 日付 |
+| --- | --- | --- | --- |
+| 001 | [配当は自動取得の値を唯一の正とする](001-dividend-auto-only.md) | Accepted | 2026-11-26 |
+| 002 | [PostgreSQL は 19 ではなく 18 を採用する](002-postgresql-18.md) | Accepted | 2026-11-26 |
+| 003 | [テストカバレッジの合格線は分岐カバレッジ 95% とする](003-coverage-gate-95.md) | Accepted | 2026-11-26 |
+| 004 | [Playwright の e2e テストは CI に入れずイベント実行とする](004-playwright-e2e-event-only.md) | Accepted | 2026-11-28 |
+| 005 | [口座区分が空の売買履歴は「保有に連動しない履歴」とする](005-empty-account-type-means-unlinked.md) | Accepted | 2026-11-28 |
