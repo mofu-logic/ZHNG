@@ -483,29 +483,36 @@ def summary(request: Request):
             " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
             "                   WHERE p.code = h.code)"
         ).fetchone()["n"]
-    # Legend labels carry each industry's share of the basis total
-    # as a percentage with one decimal, so small slices stay readable
-    # without being grouped into 「その他」. Colors are fixed per
-    # industry by canonical position (see services.industry_colors).
+    # Axis labels carry each industry's share of the basis total
+    # as a percentage with one decimal, so small bars stay readable
+    # without being grouped into 「その他」. Each chart is sorted by
+    # its own basis, descending; colors are fixed per industry by
+    # canonical position (see services.industry_colors), so the
+    # color arrays are built in each chart's bar order.
     total_value = sum(r["value"] for r in industry_rows)
     total_count = sum(r["count"] for r in industry_rows)
 
     def _share(part, total):
         return f"{part / total * 100:.1f}" if total else "0.0"
 
+    value_rows = sorted(industry_rows, key=lambda r: -r["value"])
+    count_rows = sorted(industry_rows, key=lambda r: -r["count"])
     industry_chart = dict(
         value_labels_json=_script_json([
             f"{r['industry']} {_share(r['value'], total_value)}%"
-            for r in industry_rows
+            for r in value_rows
         ]),
         count_labels_json=_script_json([
             f"{r['industry']} {_share(r['count'], total_count)}%"
-            for r in industry_rows
+            for r in count_rows
         ]),
-        values_json=_script_json([r["value"] for r in industry_rows]),
-        counts_json=_script_json([r["count"] for r in industry_rows]),
-        colors_json=_script_json(
-            industry_colors([r["industry"] for r in industry_rows])
+        values_json=_script_json([r["value"] for r in value_rows]),
+        counts_json=_script_json([r["count"] for r in count_rows]),
+        value_colors_json=_script_json(
+            industry_colors([r["industry"] for r in value_rows])
+        ),
+        count_colors_json=_script_json(
+            industry_colors([r["industry"] for r in count_rows])
         ),
     )
 
