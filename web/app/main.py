@@ -498,10 +498,9 @@ def summary(request: Request):
     def _share(part, total):
         return f"{part / total * 100:.1f}" if total else "0.0"
 
-    value_rows = sorted(industry_rows, key=lambda r: -r["value"])
-    base_colors = industry_colors([r["industry"] for r in value_rows])
+    base_colors = industry_colors([r["industry"] for r in industry_rows])
     segments = []
-    for row, base_color in zip(value_rows, base_colors):
+    for row, base_color in zip(industry_rows, base_colors):
         shades = industry_shades(base_color, len(row["stocks"]))
         for stock, color in zip(row["stocks"], shades):
             segments.append(dict(
@@ -516,7 +515,7 @@ def summary(request: Request):
         labels_json=_script_json([
             f"{r['industry']} {r['count']}銘柄"
             f" {_share(r['value'], total_value)}%"
-            for r in value_rows
+            for r in industry_rows
         ]),
         segments_json=_script_json(segments),
     )

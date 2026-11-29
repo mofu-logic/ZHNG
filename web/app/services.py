@@ -896,7 +896,7 @@ def industry_breakdown(conn):
         FROM holdings h
         JOIN stocks s ON s.code = h.code
         LEFT JOIN latest l ON l.code = h.code
-        GROUP BY h.code, s.code, s.name, s.industry, l.price
+        GROUP BY s.code, s.name, s.industry, l.price
         """
     ).fetchall()
     groups = {}
@@ -933,8 +933,6 @@ def industry_shades(base_color, count):
     if count <= 0:
         return []
     shades = [base_color]
-    if count == 1:
-        return shades
     r, g, b = (int(base_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
     hue, lightness, saturation = colorsys.rgb_to_hls(r, g, b)
     ceiling = 0.88 if lightness < 0.88 else 0.97
