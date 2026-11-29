@@ -66,7 +66,10 @@ DEF_RE = re.compile(r"POLICY_PARTS\s*=\s*\[([^\]]*)\]")
 # current policy, and building one checkbox per part.
 GENERATION_FRAGMENTS = [
     "POLICY_PARTS.map(",
-    ".split('・')",
+    # ".split('・')" is not generation-specific any more: since
+    # Issue #109 the dashboard filter also splits a row's saved
+    # policy on '・' to match per part (test_policy_filter.py),
+    # so it is no longer pinned to base.html alone.
     "currentParts.includes",
     "cb.type = 'checkbox'",
     "cb.checked = currentParts.includes",
