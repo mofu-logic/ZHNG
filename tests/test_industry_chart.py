@@ -752,21 +752,73 @@ def test_summary_no_note_when_all_prices_fetched(client, db):
     assert "価格未取得" not in section
 
 
+def _tooltip_callback(script):
+    """The body of the tooltip label callback in the chart script."""
+    match = re.search(
+        r"tooltip\s*:\s*\{.*?callbacks\s*:\s*\{.*?label\s*:\s*"
+        r"function\s*\([^)]*\)\s*\{(?P<body>.*?)\n\s*\}\s*\n",
+        script, re.DOTALL)
+    assert match, "tooltip label callback not found"
+    return match.group("body")
+
+
 def test_summary_tooltip_names_the_stock(client, db):
-    # The tooltip must be able to show the stock (name and code),
-    # its evaluation value and its share of the total: the chart
-    # setup configures tooltips and draws on the segment data
-    # (per-dataset labels or the segments themselves), not only on
-    # the industry axis label.
+    # The tooltip must show the stock (name and code), its
+    # evaluation value and its share of the total evaluation
+    # value. This pins the callback's behaviour, not just the
+    # presence of the word "tooltip": dropping the value or the
+    # percentage from the callback, or computing the percentage
+    # against anything other than the total of all segments,
+    # must fail here.
+    # Scenario totals: value 430000 in total; 1001 is 100000
+    # (23.3%), 2001 is 150000 (34.9%), 4001 is 0 (0.0%).
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
     script = _industry_script(section)
     assert "tooltip" in script.lower()
-    assert re.search(r"dataset\.label|segment", script)
-    # The data the tooltip names is embedded (see the segment test):
-    assert _segments(section)
+    # The percentage denominator is the total evaluation value:
+    # the sum of every embedded segment's value (the same total
+    # the heading and the axis labels use), computed once.
+    assert re.search(
+        r"industryTotal\s*=\s*INDUSTRY_SEGMENTS\.reduce\("
+        r"function\s*\(\s*sum\s*,\s*segment\s*\)\s*\{"
+        r"\s*return\s+sum\s*\+\s*segment\.value\s*;\s*\}\s*,\s*0\s*\)",
+        script)
+    callback = _tooltip_callback(script)
+    # The callback reads the hovered segment itself.
+    assert "ctx.dataset.segment" in callback
+    # The share is the segment's value over the total, as a
+    # percentage with one decimal (with 0.0% when there is no
+    # total, e.g. every price is missing).
+    assert re.search(
+        r"pct\s*=\s*industryTotal\s*\?\s*\(\s*segment\.value"
+        r"\s*/\s*industryTotal\s*\*\s*100\s*\)\.toFixed\(1\)"
+        r"\s*:\s*'0\.0'", callback)
+    # The returned label is exactly
+    # "name (code): value (pct%)" with full-width parentheses:
+    # the name and code, the value formatted with locale digit
+    # grouping, and the percentage followed by %.
+    assert re.search(
+        r"return\s+segment\.name\s*\+\s*'（'\s*\+\s*"
+        r"segment\.code\s*\+\s*'）: '\s*\+\s*"
+        r"segment\.value\.toLocaleString\(\s*'ja-JP'\s*\)"
+        r"\s*\+\s*' \('\s*\+\s*pct\s*\+\s*'%\)'\s*;", callback)
+    # The data the tooltip names is embedded, with the values
+    # the expected percentages above are computed from.
+    segments = _segments(section)
+    assert segments
+    by_code = {s["code"]: s for s in segments}
+    total = sum(float(s["value"]) for s in segments)
+    assert total == 430000.0
+    expected_pct = {
+        code: f"{float(seg['value']) / total * 100:.1f}"
+        for code, seg in by_code.items()
+    }
+    assert expected_pct["1001"] == "23.3"
+    assert expected_pct["2001"] == "34.9"
+    assert expected_pct["4001"] == "0.0"
 
 
 def test_summary_charts_only_show_held_industries(client, db):
