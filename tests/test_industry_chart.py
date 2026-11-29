@@ -39,6 +39,10 @@ Rules under test:
   share of the total evaluation value, on the count basis the share
   of the total number of stocks. The tooltips show the raw value
   and the share too.
+- Each chart's heading also carries the basis total, so the
+  denominator behind the percentages is visible: the value chart's
+  heading shows the total evaluation value (comma-separated), and
+  the count chart's heading shows the total number of stocks.
 - Small industries are not grouped into 「その他」: every held
   industry gets its own bar.
 
@@ -692,3 +696,60 @@ def test_summary_tiny_industry_not_grouped_into_other(client, db):
     for seq in _label_sequences(section):
         assert set(seq) == {"銀行業", "情報・通信業", "食料品"}
         assert "その他" not in seq
+
+
+# --- Totals in the chart headings --------------------------------------
+
+
+def _chart_heading_areas(body):
+    """The page areas belonging to each chart, heading first.
+
+    The value chart's area runs from its 「評価額ベース」 heading to
+    the count chart's 「銘柄数ベース」 heading; the count chart's
+    area runs from there to the chart script that follows the
+    section. A basis total belongs to its chart only if it is
+    rendered inside that chart's area.
+    """
+    section = _section(body)
+    value_area, rest = section.split("評価額ベース", 1)[1].split(
+        "銘柄数ベース", 1)
+    count_area = rest.split("<script", 1)[0]
+    return value_area, count_area
+
+
+def test_summary_value_heading_shows_total_value(client, db):
+    # Scenario totals: value 430000 across the four industries
+    # (200000 + 150000 + 80000 + 0).
+    _seed_summary_scenario(db)
+
+    value_area, _ = _chart_heading_areas(client.get("/summary").text)
+
+    # The total evaluation value sits with the value chart, in the
+    # app's comma-separated money format.
+    assert "430,000" in value_area
+
+
+def test_summary_count_heading_shows_total_stocks(client, db):
+    # Scenario totals: 5 distinct held codes.
+    _seed_summary_scenario(db)
+
+    _, count_area = _chart_heading_areas(client.get("/summary").text)
+
+    # The total number of stocks sits with the count chart.
+    assert re.search(r"5\s*(?:銘柄|件)", count_area)
+
+
+def test_summary_heading_totals_follow_the_data(client, db):
+    # A different portfolio: value 330000 (300000 + 3 x 10000) over
+    # 4 distinct codes. The headings must show these totals, not
+    # numbers fixed to one scenario.
+    _seed_holding(db, "1001", industry="銀行業", price=3000, shares=100)
+    for code in ("2001", "2002", "2003"):
+        _seed_holding(db, code, industry="情報・通信業", price=100,
+                      shares=100)
+
+    value_area, count_area = _chart_heading_areas(
+        client.get("/summary").text)
+
+    assert "330,000" in value_area
+    assert re.search(r"4\s*(?:銘柄|件)", count_area)
