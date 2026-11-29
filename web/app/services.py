@@ -868,19 +868,22 @@ def industry_breakdown(conn):
     """Holdings grouped by industry, for the summary stacked bar chart.
 
     One row per industry as a dict with keys "industry", "value",
-    "count" and "stocks": value is the sum over held codes of latest
-    price x shares (shares summed across accounts), count is the
-    number of distinct held codes, and stocks is one dict per
-    distinct held code with keys "code", "name" and "value" (that
-    code's latest price x shares summed across accounts; 0 when no
-    price has been fetched), ordered by value descending so the
-    chart can stack one segment per stock. The latest price is the
-    newest price_points row, the same source the dashboard treats
-    as the current price. Industry names are normalized first (see
-    normalize_industry), so variant spellings merge into the
-    official name; a code with no fetched price contributes 0 to
-    the value and still counts as one stock. Rows are ordered by
-    value descending so the largest industry comes first.
+    "count" and "stocks": value is the sum over holding rows of
+    latest price x shares, count is the number of holding rows
+    (code x account type), and stocks is one dict per holding row
+    with keys "code", "name", "value" and "account_type" (that
+    row's latest price x shares; 0 when no price has been
+    fetched). Rows of the same code sit next to each other: codes
+    are ordered by their total value (the sum of the code's rows)
+    descending, and rows inside one code are ordered by their own
+    value descending, so the chart can stack one segment per
+    holding row. The latest price is the newest price_points row,
+    the same source the dashboard treats as the current price.
+    Industry names are normalized first (see normalize_industry),
+    so variant spellings merge into the official name; a code with
+    no fetched price contributes 0 to the value and still counts
+    as one holding row. Rows are ordered by value descending so
+    the largest industry comes first.
     """
     rows = conn.execute(
         """
@@ -891,12 +894,12 @@ def industry_breakdown(conn):
         SELECT s.code AS code,
                s.name AS name,
                s.industry AS industry,
-               SUM(h.shares) AS shares,
+               h.account_type AS account_type,
+               h.shares AS shares,
                l.price AS price
         FROM holdings h
         JOIN stocks s ON s.code = h.code
         LEFT JOIN latest l ON l.code = h.code
-        GROUP BY s.code, s.name, s.industry, l.price
         """
     ).fetchall()
     groups = {}
@@ -910,11 +913,24 @@ def industry_breakdown(conn):
         group["value"] += value
         group["count"] += 1
         group["stocks"].append(
-            dict(code=r["code"], name=r["name"], value=value)
+            dict(code=r["code"], name=r["name"], value=value,
+                 account_type=r["account_type"])
         )
     result = list(groups.values())
     for group in result:
-        group["stocks"].sort(key=lambda s: (-s["value"], s["code"]))
+        code_totals = {}
+        for s in group["stocks"]:
+            code_totals[s["code"]] = code_totals.get(s["code"], 0.0) + s["value"]
+
+        def row_order(stock):
+            # Codes first, by their total value descending (code
+            # ascending breaks ties); then the rows of one code by
+            # their own value descending (account type ascending
+            # breaks ties), so rows of one code stay together.
+            return (-code_totals[stock["code"]], stock["code"],
+                    -stock["value"], stock["account_type"])
+
+        group["stocks"].sort(key=row_order)
     result.sort(key=lambda d: (-d["value"], d["industry"]))
     return result
 

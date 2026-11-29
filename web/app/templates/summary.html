@@ -188,7 +188,7 @@
             label: function (ctx) {
               const segment = ctx.dataset.segment;
               const pct = industryTotal ? (segment.value / industryTotal * 100).toFixed(1) : '0.0';
-              return segment.name + '（' + segment.code + '）: ¥' + segment.value.toLocaleString('ja-JP') + ' (' + pct + '%)';
+              return segment.name + ' (' + segment.code + ')： ' + segment.account_type + '： ¥' + segment.value.toLocaleString('ja-JP') + ' (' + pct + '%)';
             }
           }
         }
