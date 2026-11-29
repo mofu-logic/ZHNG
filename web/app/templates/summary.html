@@ -138,6 +138,7 @@
 <script>
   const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
   const INDUSTRY_SEGMENTS = {{ industry_chart["segments_json"]|safe }};
+  const INDUSTRY_TOTALS = {{ industry_chart["totals_json"]|safe }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
   const industryOrder = [];
   INDUSTRY_SEGMENTS.forEach(function (segment) {
@@ -176,6 +177,11 @@
         legend: { display: false },
         tooltip: {
           callbacks: {
+            title: function (items) {
+              const label = items[0].label;
+              const total = INDUSTRY_TOTALS[items[0].dataIndex];
+              return label + ' ¥' + total.toLocaleString('ja-JP');
+            },
             label: function (ctx) {
               const segment = ctx.dataset.segment;
               const pct = industryTotal ? (segment.value / industryTotal * 100).toFixed(1) : '0.0';

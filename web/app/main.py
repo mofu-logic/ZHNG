@@ -518,6 +518,10 @@ def summary(request: Request):
             for r in industry_rows
         ]),
         segments_json=_script_json(segments),
+        # The per-industry totals for the tooltip title: the
+        # server-side "value" of industry_breakdown is the single
+        # source, passed in label (bar) order alongside the labels.
+        totals_json=_script_json([r["value"] for r in industry_rows]),
     )
 
     movers = []
