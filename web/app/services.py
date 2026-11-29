@@ -8,6 +8,7 @@ db.py と config.py にのみ依存する（循環 import を作らない）。
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 """
 
+import colorsys
 import csv
 import io
 from datetime import datetime
@@ -864,18 +865,22 @@ def normalize_industry(raw):
 
 
 def industry_breakdown(conn):
-    """Holdings grouped by industry, for the summary bar charts.
+    """Holdings grouped by industry, for the summary stacked bar chart.
 
-    One row per industry as a dict with keys "industry", "value" and
-    "count": value is the sum over held codes of latest price x shares
-    (shares summed across accounts), count is the number of distinct
-    held codes. The latest price is the newest price_points row, the
-    same source the dashboard treats as the current price. Industry
-    names are normalized first (see normalize_industry), so variant
-    spellings merge into the official name; a code with no fetched
-    price contributes 0 to the value and still counts as one stock.
-    Rows are ordered by value descending so the largest industry
-    comes first.
+    One row per industry as a dict with keys "industry", "value",
+    "count" and "stocks": value is the sum over held codes of latest
+    price x shares (shares summed across accounts), count is the
+    number of distinct held codes, and stocks is one dict per
+    distinct held code with keys "code", "name" and "value" (that
+    code's latest price x shares summed across accounts; 0 when no
+    price has been fetched), ordered by value descending so the
+    chart can stack one segment per stock. The latest price is the
+    newest price_points row, the same source the dashboard treats
+    as the current price. Industry names are normalized first (see
+    normalize_industry), so variant spellings merge into the
+    official name; a code with no fetched price contributes 0 to
+    the value and still counts as one stock. Rows are ordered by
+    value descending so the largest industry comes first.
     """
     rows = conn.execute(
         """
@@ -883,27 +888,65 @@ def industry_breakdown(conn):
           SELECT DISTINCT ON (code) code, price
           FROM price_points ORDER BY code, captured_at DESC
         )
-        SELECT s.industry AS industry,
+        SELECT s.code AS code,
+               s.name AS name,
+               s.industry AS industry,
                SUM(h.shares) AS shares,
                l.price AS price
         FROM holdings h
         JOIN stocks s ON s.code = h.code
         LEFT JOIN latest l ON l.code = h.code
-        GROUP BY h.code, s.industry, l.price
+        GROUP BY h.code, s.code, s.name, s.industry, l.price
         """
     ).fetchall()
     groups = {}
     for r in rows:
         name = normalize_industry(r["industry"])
         price = float(r["price"]) if r["price"] is not None else 0.0
-        value, count = groups.get(name, (0.0, 0))
-        groups[name] = (value + price * r["shares"], count + 1)
-    result = [
-        dict(industry=name, value=value, count=count)
-        for name, (value, count) in groups.items()
-    ]
+        value = price * r["shares"]
+        group = groups.setdefault(
+            name, dict(industry=name, value=0.0, count=0, stocks=[])
+        )
+        group["value"] += value
+        group["count"] += 1
+        group["stocks"].append(
+            dict(code=r["code"], name=r["name"], value=value)
+        )
+    result = list(groups.values())
+    for group in result:
+        group["stocks"].sort(key=lambda s: (-s["value"], s["code"]))
     result.sort(key=lambda d: (-d["value"], d["industry"]))
     return result
+
+
+def industry_shades(base_color, count):
+    """A deterministic shade sequence derived from one base color.
+
+    Returns ``count`` hex colors for the segments of one industry's
+    bar: the first color is ``base_color`` itself (the darkest, for
+    the largest segment) and each following color is strictly
+    lighter than the previous one (HLS lightness increases
+    monotonically toward a fixed ceiling, so the sequence does not
+    depend on ``count`` for its first color). ``count`` of 0
+    returns an empty list.
+    """
+    if count <= 0:
+        return []
+    shades = [base_color]
+    if count == 1:
+        return shades
+    r, g, b = (int(base_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    hue, lightness, saturation = colorsys.rgb_to_hls(r, g, b)
+    ceiling = 0.88 if lightness < 0.88 else 0.97
+    for i in range(1, count):
+        step_lightness = lightness + (ceiling - lightness) * i / count
+        sr, sg, sb = colorsys.hls_to_rgb(hue, step_lightness, saturation)
+        shades.append(
+            "#%02x%02x%02x" % (
+                round(sr * 255), round(sg * 255), round(sb * 255)
+            )
+        )
+    return shades
 
 
 def industry_colors(industries):
