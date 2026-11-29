@@ -52,6 +52,35 @@ Yen amount format addendum (agreed 2026-11-29):
   「業種名 N銘柄 P%」 with no yen amount, and the
   tooltip title keeps the form added by the previous addendum.
 
+Heading and tooltip order addendum (agreed 2026-11-29):
+- The chart heading changes from
+  「評価額ベース（合計 ¥x,xxx,xxx）」 to
+  「{総銘柄数}銘柄 評価額合計： ¥x,xxx,xxx」 (e.g.
+  「69銘柄 評価額合計： ¥36,489,170」): the total number of
+  stocks, then 「評価額合計」, a full-width colon 「：」 plus
+  one half-width space, then the total evaluation value in the
+  usual yen form. The total stock count is the server-side
+  count of the chart's stocks (the sum of the per-industry
+  counts of services.industry_breakdown, i.e. the number of
+  distinct held codes), and the total value is the same
+  server-side total as before. This supersedes the heading
+  form in the original spec above.
+- The tooltip title's order is unified with the tooltip body
+  (amount first, then percentage): the title changes from
+  「業種名 N銘柄 P% ¥x,xxx,xxx」 to
+  「業種名 N銘柄 ¥x,xxx,xxx (P%)」 (e.g.
+  「銀行業 1銘柄 ¥3,830,400 (10.5%)」), with the percentage in
+  half-width parentheses. This supersedes the title form in
+  the tooltip title addendum above. The tooltip body
+  「銘柄名（コード）: ¥評価額 (全体比%)」 is unchanged.
+- The industry total in the title keeps exactly one source:
+  the server-side per-industry total embedded in the page
+  (totals_json etc.); the JavaScript must not rebuild it by
+  adding up segments.
+- Nothing else changes: the axis labels stay
+  「業種名 N銘柄 P%」, the x-axis ticks keep the yen form,
+  and the price-less stocks note is unchanged.
+
 Rules carried over from the previous spec (Issue #73):
 - Only currently held codes count.
 - A held code whose industry has not been fetched yet (NULL) is
@@ -711,15 +740,42 @@ def test_summary_no_count_basis_chart(client, db):
 
 def test_summary_value_heading_shows_total_value(client, db):
     # Scenario totals: value 430000 across the four industries
-    # (200000 + 150000 + 80000 + 0).
+    # (200000 + 150000 + 80000 + 0), over five distinct held
+    # codes (1001, 1002, 2001, 3001, 4001).
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
-    # The heading keeps the form 評価額ベース（合計 ¥…） with the
-    # total in the app's comma-separated money format.
-    assert "評価額ベース" in section
-    assert "430,000" in section
+    # The heading is 「{総銘柄数}銘柄 評価額合計： ¥{合計評価額}」:
+    # the total stock count first, then the total value in the
+    # app's yen format, after a full-width colon plus one
+    # half-width space.
+    assert "5銘柄 評価額合計： ¥430,000" in section
+    # The old heading form is gone.
+    assert "評価額ベース" not in section
+    assert "（合計" not in section
+
+
+def test_summary_heading_stock_count_follows_the_data(client, db):
+    # A different portfolio: two distinct codes, one of them
+    # (1001) held in two accounts. The heading's stock count is
+    # the number of distinct held codes (2), not the number of
+    # holding rows (3) and not a constant from the scenario.
+    # Values: 1001 is 1000 x (100 + 50) = 150000, 2001 is
+    # 500 x 300 = 150000, so the total is 300000.
+    _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100,
+                  account_type="特定")
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('1001', 'NISA', 900, 50)"
+    )
+    db.commit()
+    _seed_holding(db, "2001", industry="情報・通信業", price=500, shares=300)
+
+    section = _section(client.get("/summary").text)
+
+    assert "2銘柄 評価額合計： ¥300,000" in section
+    assert "3銘柄 評価額合計" not in section
 
 
 def test_summary_heading_total_follows_the_data(client, db):
@@ -731,8 +787,10 @@ def test_summary_heading_total_follows_the_data(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert "評価額ベース" in section
-    assert "330,000" in section
+    # Four distinct codes (1001, 2001, 2002, 2003) and a total
+    # value of 330000, in the new heading form.
+    assert "4銘柄 評価額合計： ¥330,000" in section
+    assert "評価額ベース" not in section
 
 
 def test_summary_value_chart_notes_price_less_stocks(client, db):
@@ -964,18 +1022,41 @@ def test_summary_embeds_industry_totals_follow_the_data(client, db):
     }
 
 
+def _returned_expression(callback):
+    """The return expression of a callback, with the variables it
+    uses expanded by their assignments in the same callback (one
+    level), so a value formatted into a variable just above the
+    return is checked together with the return itself."""
+    match = re.search(r"return\s+(?P<expr>[^;]+);", callback)
+    assert match, callback
+    expr = match.group("expr")
+    expanded = expr
+    for var in set(re.findall(r"\b([A-Za-z_$][\w$]*)\b", expr)):
+        assign = re.search(
+            r"(?:const|let|var)\s+" + re.escape(var) + r"\s*=\s*([^;]+);",
+            callback)
+        if assign:
+            expanded = re.sub(
+                r"\b" + re.escape(var) + r"\b",
+                "(" + assign.group(1) + ")", expanded)
+    return expanded
+
+
 def test_summary_tooltip_title_shows_industry_total(client, db):
-    # The tooltip's first line is the axis label plus the
-    # industry's total: 「業種名 N銘柄 P% ¥x,xxx,xxx」. With the
-    # scenario, the titles are e.g. 「情報・通信業 2銘柄 46.5%
-    # ¥200,000」 and 「銀行業 1銘柄 34.9% ¥150,000」: the label
-    # text, then the yen sign and the industry total formatted
-    # with locale digit grouping (no fraction).
+    # The tooltip's first line shows the industry, its stock
+    # count, its total evaluation value and its share, in the
+    # amount-then-percentage order of the tooltip body:
+    # 「業種名 N銘柄 ¥x,xxx,xxx (P%)」. With the scenario, the
+    # titles are e.g. 「情報・通信業 2銘柄 ¥200,000 (46.5%)」
+    # and 「銀行業 1銘柄 ¥150,000 (34.9%)」: the industry name
+    # and stock count, then the yen sign and the industry total
+    # formatted with locale digit grouping (no fraction), then
+    # the percentage in half-width parentheses.
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
-    # The labels the titles build on, and the totals they append,
+    # The labels the titles build on, and the totals they show,
     # are the embedded server-side ones.
     assert "情報・通信業 2銘柄 46.5%" in section
     assert "銀行業 1銘柄 34.9%" in section
@@ -984,31 +1065,62 @@ def test_summary_tooltip_title_shows_industry_total(client, db):
 
     script = _industry_script(section)
     callback = _tooltip_title_callback(script)
-    # The title is returned by the callback: it starts from the
-    # hovered bar's label (Chart.js passes the tooltip items,
-    # whose label is the axis label) and appends ' ¥' plus a
-    # locale-grouped amount, in that order. The amount may be
-    # formatted inline in the return, or via a variable assigned
-    # from the label / the formatted total just above it.
-    direct = re.search(
-        r"return\s+[^;]*\.label[^;]*'\s*¥'\s*\+[^;]*"
-        r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)",
-        callback)
-    if not direct:
-        label_var = re.search(
-            r"(?:const|let|var)\s+(\w+)\s*=\s*[^;]*\.label\b", callback)
-        assert label_var, callback
-        assert re.search(
-            r"return\s+[^;]*\b" + re.escape(label_var.group(1))
-            + r"\b[^;]*'\s*¥'\s*\+[^;]*"
-            r"(?:\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)|\w+)",
-            callback), callback
-        assert re.search(
-            r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)", callback), callback
     assert "¥" in callback
-    # No fraction formatting sneaks in: the amount is an integer
-    # yen value, grouped with toLocaleString as above.
-    assert "toFixed" not in callback
+    # The amount is formatted with locale digit grouping.
+    assert re.search(
+        r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)", callback), callback
+    # The title is returned by the callback, and in the returned
+    # expression the yen amount comes before the parenthesised
+    # percentage: 「… ¥合計 (P%)」, in that order.
+    returned = _returned_expression(callback)
+    assert "¥" in returned, returned
+    yen_at = returned.index("¥")
+    paren_at = returned.find("(", yen_at)
+    assert paren_at != -1, returned
+    assert "%" in returned[paren_at:], returned
+    # The raw axis label (「業種名 N銘柄 P%」, percentage last)
+    # must not be used as the title's prefix as-is: the label
+    # has to be transformed so its percentage moves after the
+    # amount (e.g. by matching / slicing / replacing it), or
+    # the title built from data other than the raw label.
+    # Appending the amount to the untouched label would keep
+    # the old percentage-then-amount order.
+    assert not re.search(
+        r"return\s+[^;]*\.label\s*\+", callback), callback
+    assert not re.search(
+        r"return\s+label\s*\+", callback), callback
+    if ".label" in callback or re.search(r"\blabel\b", callback):
+        assert any(op in callback for op in (
+            ".replace(", ".slice(", ".split(", ".match(",
+            ".substring(", ".substr(", "indexOf(",
+        )), callback
+
+
+def test_summary_tooltip_title_orders_amount_before_percentage(client, db):
+    # Dedicated pin for the order itself: in the title
+    # callback's returned expression, the yen-formatted amount
+    # precedes the parenthesised percentage, and no percentage
+    # part precedes the amount in that expression. The old form
+    # 「業種名 N銘柄 P% ¥合計」 (percentage, then amount, no
+    # parentheses) must fail here.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    callback = _tooltip_title_callback(script)
+    returned = _returned_expression(callback)
+    assert "¥" in returned, returned
+    yen_at = returned.index("¥")
+    # No '%' literal and no percentage variable is concatenated
+    # before the yen amount in the returned expression.
+    assert "%" not in returned[:yen_at], returned
+    # After the amount: an opening parenthesis, then the
+    # percentage (a pct variable or a '%' literal), then '%'.
+    after = returned[yen_at:]
+    assert "(" in after, returned
+    assert "%" in after, returned
+    assert after.index("(") < after.rindex("%"), returned
 
 
 def test_summary_tooltip_title_does_not_sum_segments(client, db):
