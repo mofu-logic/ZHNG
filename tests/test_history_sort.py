@@ -119,16 +119,17 @@ def _post_sale(client, **kw):
 # (header label, data-type); the trailing operation column is
 # (None, None): present in the table but never sortable.
 BUY_HEADERS = [
-    ("買付日", "str"),
+    ("注文日", "str"),
+    ("約定日", "str"),
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
+    ("約定状態", "str"),
     ("口座", "str"),
-    ("取得単価", "num"),
-    ("株数", "num"),
-    ("購入方針", "str"),
+    ("買い単価", "num"),
+    ("約定株数／注文株数", "num"),
+    ("方針", "str"),
     ("購入契機", "str"),
     ("メモ", "str"),
-    ("約定状態", "str"),
     (None, None),
 ]
 
@@ -137,11 +138,11 @@ SALE_HEADERS = [
     ("約定日", "str"),
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
+    ("約定状態", "str"),
     ("口座", "str"),
     ("売り単価", "num"),
     ("約定株数／注文株数", "num"),
     ("損益", "num"),
-    ("約定状態", "str"),
     ("メモ", "str"),
     (None, None),
 ]
@@ -192,7 +193,7 @@ def test_history_tables_sort_wiring(client, db):
 
 def test_num_cells_carry_raw_sort_values(client, db):
     _seed_stock(db, "1111", "銘柄甲")
-    _post_buy(client, avg_price=1234.5, shares=300)
+    _post_buy(client, avg_price=1234.5, shares=300, executed_shares=300)
     # Profits whose formatted text would mis-order as strings
     # ("+10,000" < "+9,000"), plus a partial fill whose executed and
     # ordered counts differ.
@@ -204,43 +205,43 @@ def test_num_cells_carry_raw_sort_values(client, db):
                sell_shares=100, executed_shares=30)
     page = client.get("/history").text
 
-    # Cell indexes: the account column sits at index 3 in both
-    # tables (right after the stock name), shifting the numeric
-    # cells one place from the old layout.
+    # Cell indexes: the account column sits at index 5 in both
+    # tables (after the status column), so the numeric cells are
+    # price at 6, the combined share cell at 7, profit at 8 (sales).
     buy_row = _table_by_id(page, "buys")["rows"][0]
-    assert buy_row[4]["text"].strip() == "1,234.5"
-    assert float(buy_row[4]["attrs"]["data-v"]) == 1234.5
-    assert buy_row[5]["text"].strip() == "300"
-    assert float(buy_row[5]["attrs"]["data-v"]) == 300
+    assert buy_row[6]["text"].strip() == "1,234.5"
+    assert float(buy_row[6]["attrs"]["data-v"]) == 1234.5
+    assert buy_row[7]["text"].strip() == "300 / 300"
+    assert float(buy_row[7]["attrs"]["data-v"]) == 300
 
     sale_rows = _table_by_id(page, "sales")["rows"]
     profits = sorted(
-        float(r[7]["attrs"]["data-v"]) for r in sale_rows
+        float(r[8]["attrs"]["data-v"]) for r in sale_rows
     )
     assert profits == [-9000, 3000, 10000]
     for r in sale_rows:
-        assert float(r[5]["attrs"]["data-v"]) > 0  # sell price
-    partial = [r for r in sale_rows if r[6]["text"].strip() == "30 / 100"]
+        assert float(r[6]["attrs"]["data-v"]) > 0  # sell price
+    partial = [r for r in sale_rows if r[7]["text"].strip() == "30 / 100"]
     assert len(partial) == 1
-    # The combined executed/ordered cell sorts by one raw count.
-    assert float(partial[0][6]["attrs"]["data-v"]) in (30, 100)
+    # The combined executed/ordered cell sorts by the executed count.
+    assert float(partial[0][7]["attrs"]["data-v"]) == 30
 
 
 def test_default_order_is_newest_first(client, db):
     # Regression: with no sorting applied, the server-side order is
-    # unchanged (buys by purchase date, sales by order date, newest
+    # unchanged (buys by executed date, sales by order date, newest
     # first; same-day rows newest id first).
     for code, name in (("1111", "銘柄甲"), ("2222", "銘柄乙"), ("3333", "銘柄丙")):
         _seed_stock(db, code, name)
-    _post_buy(client, code="1111", name="銘柄甲", purchase_date="2026-01-10")
-    _post_buy(client, code="2222", name="銘柄乙", purchase_date="2026-03-05")
-    _post_buy(client, code="3333", name="銘柄丙", purchase_date="2026-03-05")
+    _post_buy(client, code="1111", name="銘柄甲", executed_date="2026-01-10")
+    _post_buy(client, code="2222", name="銘柄乙", executed_date="2026-03-05")
+    _post_buy(client, code="3333", name="銘柄丙", executed_date="2026-03-05")
     _post_sale(client, code="1111", name="銘柄甲", order_start_date="2026-02-01")
     _post_sale(client, code="2222", name="銘柄乙", order_start_date="2026-04-01")
     page = client.get("/history").text
     tables = _tables(page)
     assert len(tables) == 2
-    buy_codes = [r[1]["text"].strip() for r in tables[0]["rows"]]
+    buy_codes = [r[2]["text"].strip() for r in tables[0]["rows"]]
     assert buy_codes == ["3333", "2222", "1111"]
     sale_codes = [r[2]["text"].strip() for r in tables[1]["rows"]]
     assert sale_codes == ["2222", "1111"]
@@ -251,7 +252,7 @@ def test_cancelled_and_unlinked_rows_still_render(client, db):
     # into the table without breaking its rendering (sorting itself
     # only reorders DOM rows, so these rows sort like any other).
     _seed_stock(db, "1111", "銘柄甲")
-    linked = _post_buy(client, account_type="特定", purchase_date="2026-01-15")
+    linked = _post_buy(client, account_type="特定", executed_date="2026-01-15")
     r = client.post(f"/api/v1/buys/{linked['id']}/cancel")
     assert r.status_code == 200, r.text
     _post_buy(client, status="注文中")
@@ -260,19 +261,19 @@ def test_cancelled_and_unlinked_rows_still_render(client, db):
     rows = tables[0]["rows"]
     assert len(rows) == 2
     # With the link-state column gone, the rows are told apart by
-    # the account cell (index 3, right after the stock name): the
+    # the account cell (index 5, after the status column): the
     # cancelled row is the linked one （特定）, the unlinked row's
-    # cell stays empty. The operation cell is the last (index 10).
-    by_account = {r[3]["text"].strip(): r for r in rows}
+    # cell stays empty. The operation cell is the last (index 11).
+    by_account = {r[5]["text"].strip(): r for r in rows}
     assert set(by_account) == {"特定", ""}
     # The cancelled row loses its cancel button, keeps delete.
-    assert by_account["特定"][10]["text"].strip() == "削除"
+    assert by_account["特定"][11]["text"].strip() == "削除"
     # The unlinked row keeps both actions.
-    assert "取消" in by_account[""][10]["text"]
-    assert "削除" in by_account[""][10]["text"]
+    assert "取消" in by_account[""][11]["text"]
+    assert "削除" in by_account[""][11]["text"]
     # No cell carries a link-state tag any more.
     for r in rows:
-        assert len(r) == 11
+        assert len(r) == 12
         texts = [c["text"].strip() for c in r]
         assert "取消済み" not in texts
         assert "対象外" not in texts

@@ -284,10 +284,10 @@ def dashboard(request: Request):
                    COALESCE(d.policy,
                      (SELECT policy FROM buy_lots b WHERE b.code = h.code
                       ORDER BY (b.avg_price = h.avg_price AND b.shares = h.shares) DESC,
-                               b.purchase_date DESC NULLS LAST, b.id DESC LIMIT 1)) AS policy,
-                   (SELECT purchase_date FROM buy_lots b WHERE b.code = h.code
+                               b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1)) AS policy,
+                   (SELECT executed_date FROM buy_lots b WHERE b.code = h.code
                     ORDER BY (b.avg_price = h.avg_price AND b.shares = h.shares) DESC,
-                             b.purchase_date DESC NULLS LAST, b.id DESC LIMIT 1) AS purchase_date
+                             b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1) AS purchase_date
             FROM holdings h
             JOIN stocks s ON s.code = h.code
             LEFT JOIN dividend_benefits d ON d.code = h.code
@@ -596,7 +596,7 @@ def summary(request: Request):
 def history(request: Request):
     with db() as conn:
         buys = conn.execute(
-            "SELECT * FROM buy_lots ORDER BY purchase_date DESC NULLS LAST, id DESC"
+            "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
         ).fetchall()
         sales = conn.execute(
             "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
@@ -677,6 +677,9 @@ def _buy_out(r):
         purchase_date=_date_out(r["purchase_date"]), policy=r["policy"],
         trigger_note=r["trigger_note"], note=r["note"], status=r["status"],
         account_type=r["account_type"], cancelled_at=r["cancelled_at"],
+        order_start_date=_date_out(r["order_start_date"]),
+        executed_date=_date_out(r["executed_date"]),
+        executed_shares=r["executed_shares"],
     )
 
 
@@ -754,6 +757,9 @@ class BuyIn(BaseModel):
     note: str | None = None
     status: str | None = None
     account_type: str | None = None
+    order_start_date: date | None = None
+    executed_date: date | None = None
+    executed_shares: int | None = Field(default=None, ge=0)
 
     @field_validator("account_type")
     @classmethod
@@ -823,6 +829,9 @@ class BuyOut(BaseModel):
     status: str
     account_type: str | None
     cancelled_at: datetime | None
+    order_start_date: date | None
+    executed_date: date | None
+    executed_shares: int | None
 
 
 class SaleOut(BaseModel):
@@ -876,7 +885,7 @@ class SettingsOut(BaseModel):
 def api_buys_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT * FROM buy_lots ORDER BY purchase_date DESC NULLS LAST, id DESC"
+            "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
         ).fetchall()
     return [_buy_out(r) for r in rows]
 
