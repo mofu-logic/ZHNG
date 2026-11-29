@@ -123,14 +123,14 @@
 
 <h2>業種別比率</h2>
 <div style="padding-left:16px">
-<div style="font-size:16px">評価額ベース</div>
+<div style="font-size:16px">評価額ベース（合計 ¥{{ industry_chart["total_value"]|yen }}）</div>
 <div style="max-width:640px;margin:8px 0 16px">
   <canvas id="industry-value-chart"></canvas>
 </div>
 {% if priceless_count %}
 <div class="sub" style="margin-bottom:16px">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
 {% endif %}
-<div style="font-size:16px">銘柄数ベース</div>
+<div style="font-size:16px">銘柄数ベース（全{{ industry_chart["total_count"] }}銘柄）</div>
 <div style="max-width:640px;margin-top:8px">
   <canvas id="industry-count-chart"></canvas>
 </div>

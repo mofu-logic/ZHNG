@@ -498,6 +498,8 @@ def summary(request: Request):
     value_rows = sorted(industry_rows, key=lambda r: -r["value"])
     count_rows = sorted(industry_rows, key=lambda r: -r["count"])
     industry_chart = dict(
+        total_value=total_value,
+        total_count=total_count,
         value_labels_json=_script_json([
             f"{r['industry']} {_share(r['value'], total_value)}%"
             for r in value_rows
