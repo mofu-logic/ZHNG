@@ -47,7 +47,6 @@
   // Writes go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
-  const POLICY_PARTS = ['値上がり', '配当', '優待'];
   const codeInput = document.getElementById('candidate-code');
   const previewEl = document.getElementById('candidate-preview');
   const submitBtn = document.getElementById('candidate-submit');
@@ -151,22 +150,7 @@
       policyBox.style.display = 'flex';
       policyBox.style.alignItems = 'center';
       policyBox.style.gap = '18px';
-      const currentParts = (cur.policy || '').split('・');
-      const policyChecks = POLICY_PARTS.map(p => {
-        const lab = document.createElement('label');
-        lab.style.fontWeight = '400';
-        lab.style.display = 'inline-flex';
-        lab.style.flexDirection = 'row';
-        lab.style.alignItems = 'center';
-        lab.style.gap = '5px';
-        const cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.value = p;
-        cb.checked = currentParts.includes(p);
-        lab.append(cb, document.createTextNode(p));
-        policyBox.appendChild(lab);
-        return cb;
-      });
+      const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyLabel.appendChild(policyBox);
       const memoLabel = document.createElement('label');
       memoLabel.textContent = 'メモ';
@@ -202,9 +186,7 @@
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         const tv = targetInput.value.trim();
-        const policy = POLICY_PARTS.filter(
-          (p, i) => policyChecks[i].checked
-        ).join('・');
+        const policy = policyFromChecks(policyChecks);
         close({
           policy: policy || null,
           memo: memoArea.value.trim() || null,
