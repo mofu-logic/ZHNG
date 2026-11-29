@@ -877,13 +877,13 @@ def industry_breakdown(conn):
     are ordered by their total value (the sum of the code's rows)
     descending, and rows inside one code are ordered by their own
     value descending, so the chart can stack one segment per
-    holding row. The latest price is
-    the newest price_points row, the same source the dashboard treats
-    as the current price. Industry names are normalized first (see
-    normalize_industry), so variant spellings merge into the
-    official name; a code with no fetched price contributes 0 to
-    the value and still counts as one holding row. Rows are ordered by
-    value descending so the largest industry comes first.
+    holding row. The latest price is the newest price_points row,
+    the same source the dashboard treats as the current price.
+    Industry names are normalized first (see normalize_industry),
+    so variant spellings merge into the official name; a code with
+    no fetched price contributes 0 to the value and still counts
+    as one holding row. Rows are ordered by value descending so
+    the largest industry comes first.
     """
     rows = conn.execute(
         """
@@ -921,10 +921,16 @@ def industry_breakdown(conn):
         code_totals = {}
         for s in group["stocks"]:
             code_totals[s["code"]] = code_totals.get(s["code"], 0.0) + s["value"]
-        group["stocks"].sort(
-            key=lambda s: (-code_totals[s["code"]], s["code"],
-                           -s["value"], s["account_type"])
-        )
+
+        def row_order(stock):
+            # Codes first, by their total value descending (code
+            # ascending breaks ties); then the rows of one code by
+            # their own value descending (account type ascending
+            # breaks ties), so rows of one code stay together.
+            return (-code_totals[stock["code"]], stock["code"],
+                    -stock["value"], stock["account_type"])
+
+        group["stocks"].sort(key=row_order)
     result.sort(key=lambda d: (-d["value"], d["industry"]))
     return result
 
