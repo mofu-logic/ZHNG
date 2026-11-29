@@ -39,6 +39,19 @@ Tooltip title addendum (agreed 2026-11-29):
   the title callback. The JavaScript must not rebuild an industry
   total by adding up that industry's segments.
 
+Yen amount format addendum (agreed 2026-11-29):
+- Amounts on this chart are shown in the form 「¥x,xxx,xxx」
+  (yen sign immediately before the amount, comma-separated, no
+  fraction). This applies to the tooltip body as well as to the
+  title: the body becomes
+  「銘柄名（コード）: ¥評価額 (全体比%)」.
+- The numeric ticks of the value (x) axis use the same form:
+  the x scale's ticks carry a callback that formats each tick
+  value as 「¥x,xxx,xxx」.
+- Nothing else changes: the y-axis labels stay
+  「業種名 N銘柄 P%」 with no yen amount, and the
+  tooltip title keeps the form added by the previous addendum.
+
 Rules carried over from the previous spec (Issue #73):
 - Only currently held codes count.
 - A held code whose industry has not been fetched yet (NULL) is
@@ -1123,3 +1136,126 @@ def test_summary_tiny_industry_not_grouped_into_other(client, db):
     for seq in _label_sequences(section):
         assert set(seq) == {"銀行業", "情報・通信業", "食料品"}
         assert "その他" not in seq
+
+
+def _axis_block(script, axis):
+    """The scales block for one axis ("x" or "y") in the chart script."""
+    scales_match = re.search(r"scales\s*:\s*\{", script)
+    assert scales_match, "scales not found"
+    scales = script[scales_match.start():]
+    match = re.search(r"\b" + axis + r"\s*:\s*\{", scales)
+    assert match, axis + " scale not found"
+    rest = scales[match.start():]
+    if axis == "y":
+        x_match = re.search(r"\bx\s*:\s*\{", rest)
+        if x_match:
+            rest = rest[:x_match.start()]
+    return rest
+
+
+def _ticks_callback_text(axis_block):
+    """The text from a ticks callback in an axis block, or ""."""
+    match = re.search(r"callback\s*:", axis_block)
+    if not match:
+        return ""
+    return axis_block[match.start():match.start() + 500]
+
+
+def _yen_formatted(text, value_expr):
+    """True if text formats value_expr as yen: a string literal
+    ending in the yen sign (so the sign sits immediately before
+    the amount, with no intervening space) concatenated with the
+    locale-grouped value. Accepts the formatting inline or via a
+    variable assigned from that concatenation in the same text."""
+    grouped = re.escape(value_expr) + r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)"
+    direct = re.search(
+        r"['\"][^'\"]*¥['\"]\s*\+\s*(?:\(\s*)?" + grouped, text)
+    if direct:
+        return True
+    fallback = re.search(
+        r"['\"][^'\"]*¥['\"]\s*\+[^;]*\.toLocaleString\("
+        r"\s*['\"]ja-JP['\"]\s*\)", text)
+    return bool(fallback) and value_expr in text
+
+
+def test_summary_tooltip_body_shows_yen_amount(client, db):
+    # The tooltip body (its second line) shows the segment's
+    # evaluation value in yen form: 「銘柄名（コード）:
+    # ¥評価額 (全体比%)」 -- the yen sign immediately
+    # before the locale-grouped value, with the name, code and
+    # percentage parts unchanged. Before this change the body
+    # had no yen sign at all.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    callback = _tooltip_callback(script)
+    # The yen sign is present in the label callback at all, and
+    # it formats the segment's own value (not a total, not a
+    # constant): the data behind it is the embedded segments.
+    assert "¥" in callback, callback
+    assert _yen_formatted(callback, "segment.value"), callback
+    # The yen amount sits in the returned label after the
+    # 「名前（コード）: 」 prefix and before the
+    # 「 (全体比%)」 suffix: in the return expression (or in
+    # a variable it uses, assigned above it) the yen-formatted
+    # value comes after the code part and before the percentage.
+    assert "segment.name" in callback
+    assert "segment.code" in callback
+    assert "pct" in callback
+    yen_at = callback.index("¥")
+    assert callback.index("segment.code") < yen_at
+    assert yen_at < callback.rindex("pct")
+    segments = _segments(section)
+    assert {s["code"] for s in segments} >= {"1001", "2001"}
+    by_code = {s["code"]: s for s in segments}
+    assert float(by_code["1001"]["value"]) == 100000.0
+    assert float(by_code["2001"]["value"]) == 150000.0
+
+
+def test_summary_x_axis_ticks_show_yen_amount(client, db):
+    # The numeric ticks under the chart (the x / value scale)
+    # show amounts in yen form 「¥x,xxx,xxx」: the x scale's
+    # ticks carry a callback that returns the yen sign
+    # immediately before the tick value formatted with locale
+    # digit grouping. Before this change the ticks had only a
+    # color, so the axis showed plain numbers.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    x_block = _axis_block(script, "x")
+    assert "ticks" in x_block
+    callback_text = _ticks_callback_text(x_block)
+    assert callback_text, x_block
+    # The callback takes the tick value as its parameter and
+    # formats that parameter (not a constant) as yen.
+    param_match = re.search(
+        r"callback\s*:\s*(?:function\s*\(\s*([A-Za-z_$][\w$]*)"
+        r"|\(\s*([A-Za-z_$][\w$]*)\s*\)\s*=>"
+        r"|([A-Za-z_$][\w$]*)\s*=>)",
+        callback_text)
+    assert param_match, callback_text
+    param = next(g for g in param_match.groups() if g)
+    assert _yen_formatted(callback_text, param), callback_text
+    # The formatted value is what the callback produces: it is
+    # returned, directly or via an arrow expression.
+    assert "return" in callback_text or "=>" in callback_text
+
+
+def test_summary_y_axis_ticks_have_no_yen_amount(client, db):
+    # Invariant: only the x (value) ticks gain the yen form.
+    # The y axis keeps carrying the industry labels
+    # 「業種名 N銘柄 P%」 through the chart labels, and
+    # its ticks must not gain a yen callback or a yen sign.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    y_block = _axis_block(script, "y")
+    assert "ticks" in y_block
+    assert "¥" not in y_block, y_block
+    assert "callback" not in y_block, y_block
