@@ -25,6 +25,20 @@ industry (stocks.industry), on the evaluation-value basis only:
 - The old count-basis chart (銘柄数ベース） is gone: no heading,
   no canvas and no data for it.
 
+Tooltip title addendum (agreed 2026-11-29):
+- The tooltip's first line (its title) is the axis label plus the
+  industry's total evaluation value, in the form
+  「業種名 N銘柄 P% ¥x,xxx,xxx」 (yen sign, comma-separated, no
+  fraction). The tooltip body (「銘柄名（コード）: 評価額 (全体比%)」)
+  is unchanged, and the axis labels themselves keep the form
+  「業種名 N銘柄 P%」 with no yen amount: only the tooltip title
+  changes.
+- The industry total shown in the title has exactly one source:
+  the server-side per-industry total (the "value" of
+  services.industry_breakdown), embedded in the page and read by
+  the title callback. The JavaScript must not rebuild an industry
+  total by adding up that industry's segments.
+
 Rules carried over from the previous spec (Issue #73):
 - Only currently held codes count.
 - A held code whose industry has not been fetched yet (NULL) is
@@ -819,6 +833,216 @@ def test_summary_tooltip_names_the_stock(client, db):
     assert expected_pct["1001"] == "23.3"
     assert expected_pct["2001"] == "34.9"
     assert expected_pct["4001"] == "0.0"
+
+
+def _tooltip_title_callback(script):
+    """The body of the tooltip title callback in the chart script."""
+    match = re.search(
+        r"title\s*:\s*(?:function\s*\([^)]*\)|\([^)]*\)\s*=>)\s*"
+        r"\{(?P<body>.*?)\n\s*\},?\s*\n",
+        script, re.DOTALL)
+    assert match, "tooltip title callback not found"
+    return match.group("body")
+
+
+# Numeric fields, other than a segment's own "value", that may carry
+# a per-industry total on an embedded row or segment object.
+_TOTAL_FIELDS = (
+    "total", "total_value", "industry_total", "industry_value",
+    "industry_total_value", "amount",
+)
+
+
+def _embedded_industry_totals(section):
+    """Per-industry totals embedded in the page as server-side data.
+
+    Accepts the shapes a server-side embedding can take: a list of
+    row objects carrying an industry and a total field, a mapping
+    of industry name to total, a parallel list of totals in label
+    (bar) order, or a total field carried on each segment object.
+    Segment objects themselves (code/name/value/color) do not
+    count: their "value" is the stock's value, not the industry's.
+    Returns a dict of industry -> float total (possibly empty).
+    """
+    totals = {}
+    label_arrays = _label_arrays(section)
+    labels = label_arrays[0] if label_arrays else []
+    label_industries = [_LABEL_SUFFIX.sub("", v) for v in labels]
+
+    def note(industry, value):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            totals.setdefault(industry, float(value))
+
+    def walk(value):
+        if isinstance(value, dict):
+            if "industry" in value and isinstance(value.get("industry"), str):
+                for field in _TOTAL_FIELDS:
+                    if field in value:
+                        note(value["industry"], value[field])
+                if {"code", "name", "value", "color"} <= set(value):
+                    # A segment: an extra total field is the
+                    # server-side industry total for its industry.
+                    for field in _TOTAL_FIELDS:
+                        if field in value:
+                            note(value["industry"], value[field])
+                elif "value" in value and "code" not in value:
+                    note(value["industry"], value["value"])
+            elif value and all(
+                    isinstance(v, (int, float)) and not isinstance(v, bool)
+                    for v in value.values()):
+                # A mapping of industry name -> total.
+                for industry, total in value.items():
+                    if industry in label_industries:
+                        note(industry, total)
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            if (value and len(value) == len(label_industries)
+                    and all(isinstance(v, (int, float))
+                            and not isinstance(v, bool) for v in value)):
+                # A parallel list of totals in label (bar) order.
+                for industry, total in zip(label_industries, value):
+                    note(industry, total)
+            for v in value:
+                walk(v)
+
+    for value in _json_values(section):
+        walk(value)
+    return totals
+
+
+def test_summary_embeds_industry_totals_from_server(client, db):
+    # The industry totals the tooltip title shows come from the
+    # server: the per-industry "value" of industry_breakdown,
+    # embedded in the page. Scenario totals: 情報・通信業 200000
+    # (1000x100 + 2000x50), 銀行業 150000 (500x300), 未分類 80000
+    # (800x100), サービス業 0 (price not fetched).
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    expected = {
+        r["industry"]: float(r["value"])
+        for r in services.industry_breakdown(db)
+    }
+    assert expected == {
+        "情報・通信業": 200000.0,
+        "銀行業": 150000.0,
+        UNCLASSIFIED: 80000.0,
+        "サービス業": 0.0,
+    }
+    assert _embedded_industry_totals(section) == expected
+
+
+def test_summary_embeds_industry_totals_follow_the_data(client, db):
+    # A different portfolio embeds different totals, so the totals
+    # cannot be constants: 銀行業 300000 (3000x100) and
+    # 情報・通信業 30000 (3 codes x 100x100).
+    _seed_holding(db, "1001", industry="銀行業", price=3000, shares=100)
+    for code in ("2001", "2002", "2003"):
+        _seed_holding(db, code, industry="情報・通信業", price=100,
+                      shares=100)
+
+    section = _section(client.get("/summary").text)
+
+    assert _embedded_industry_totals(section) == {
+        "銀行業": 300000.0,
+        "情報・通信業": 30000.0,
+    }
+
+
+def test_summary_tooltip_title_shows_industry_total(client, db):
+    # The tooltip's first line is the axis label plus the
+    # industry's total: 「業種名 N銘柄 P% ¥x,xxx,xxx」. With the
+    # scenario, the titles are e.g. 「情報・通信業 2銘柄 46.5%
+    # ¥200,000」 and 「銀行業 1銘柄 34.9% ¥150,000」: the label
+    # text, then the yen sign and the industry total formatted
+    # with locale digit grouping (no fraction).
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    # The labels the titles build on, and the totals they append,
+    # are the embedded server-side ones.
+    assert "情報・通信業 2銘柄 46.5%" in section
+    assert "銀行業 1銘柄 34.9%" in section
+    assert _embedded_industry_totals(section)["情報・通信業"] == 200000.0
+    assert _embedded_industry_totals(section)["銀行業"] == 150000.0
+
+    script = _industry_script(section)
+    callback = _tooltip_title_callback(script)
+    # The title is returned by the callback: it starts from the
+    # hovered bar's label (Chart.js passes the tooltip items,
+    # whose label is the axis label) and appends ' ¥' plus a
+    # locale-grouped amount, in that order. The amount may be
+    # formatted inline in the return, or via a variable assigned
+    # from the label / the formatted total just above it.
+    direct = re.search(
+        r"return\s+[^;]*\.label[^;]*'\s*¥'\s*\+[^;]*"
+        r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)",
+        callback)
+    if not direct:
+        label_var = re.search(
+            r"(?:const|let|var)\s+(\w+)\s*=\s*[^;]*\.label\b", callback)
+        assert label_var, callback
+        assert re.search(
+            r"return\s+[^;]*\b" + re.escape(label_var.group(1))
+            + r"\b[^;]*'\s*¥'\s*\+[^;]*"
+            r"(?:\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)|\w+)",
+            callback), callback
+        assert re.search(
+            r"\.toLocaleString\(\s*['\"]ja-JP['\"]\s*\)", callback), callback
+    assert "¥" in callback
+    # No fraction formatting sneaks in: the amount is an integer
+    # yen value, grouped with toLocaleString as above.
+    assert "toFixed" not in callback
+
+
+def test_summary_tooltip_title_does_not_sum_segments(client, db):
+    # The industry total has one source only: the embedded
+    # server-side totals. The title callback must read the total
+    # from that embedded data; it must not rebuild it by adding
+    # up the industry's segments in JavaScript (no reduce, no
+    # filtering INDUSTRY_SEGMENTS, no summing segment values).
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    callback = _tooltip_title_callback(script)
+    assert "reduce" not in callback
+    assert "INDUSTRY_SEGMENTS" not in callback
+    assert ".filter(" not in callback
+    assert "segment.value" not in callback
+    # Whatever total variable the callback reads, its definition
+    # in the script must be the embedded server-side data, not a
+    # computation over the segments.
+    total_vars = set(re.findall(
+        r"\b([A-Za-z_$][\w$]*(?:[Tt]otal|[Tt]otals)[\w$]*)\b", callback))
+    for var in total_vars:
+        definition = re.search(
+            r"(?:const|let|var)\s+" + re.escape(var) + r"\s*=\s*([^;]+);",
+            script)
+        if definition is not None:
+            assert "INDUSTRY_SEGMENTS" not in definition.group(1)
+            assert "reduce" not in definition.group(1)
+
+
+def test_summary_axis_labels_have_no_yen_amount(client, db):
+    # Only the tooltip title gains the yen amount: the axis labels
+    # stay exactly 「業種名 N銘柄 P%」. (The plain substring checks
+    # elsewhere cannot catch a label that grew a " ¥…" suffix, so
+    # the embedded label arrays are checked exactly here.)
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    label_arrays = _label_arrays(section)
+    assert label_arrays
+    for labels in label_arrays:
+        for label in labels:
+            assert "¥" not in label
+            assert re.fullmatch(r".+ \d+銘柄 \d+\.\d+%", label)
 
 
 def test_summary_charts_only_show_held_industries(client, db):
