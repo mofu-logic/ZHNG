@@ -829,7 +829,7 @@ def test_summary_tooltip_names_the_stock(client, db):
     # grouping, and the percentage followed by %.
     assert re.search(
         r"return\s+segment\.name\s*\+\s*'（'\s*\+\s*"
-        r"segment\.code\s*\+\s*'）: '\s*\+\s*"
+        r"segment\.code\s*\+\s*'）: ¥'\s*\+\s*"
         r"segment\.value\.toLocaleString\(\s*'ja-JP'\s*\)"
         r"\s*\+\s*' \('\s*\+\s*pct\s*\+\s*'%\)'\s*;", callback)
     # The data the tooltip names is embedded, with the values
