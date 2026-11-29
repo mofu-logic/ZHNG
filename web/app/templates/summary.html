@@ -1,42 +1,43 @@
 {% extends "base.html" %}
+{% from "_macros.html" import code_link %}
 {% block content %}
-<div class="sub" style="font-size:15px">更新日時：{% if updated_at %}{{ updated_at.strftime('%Y/%m/%d %H:%M') }}{% else %}―{% endif %}</div>
+<div class="note">更新日時：{% if updated_at %}{{ updated_at.strftime('%Y/%m/%d %H:%M') }}{% else %}―{% endif %}</div>
 
 <h2>バッチ取得結果</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 {% if batch %}
 <div style="font-size:16px">{{ batch.done }}/{{ batch.total }}銘柄、取得完了（{{ batch.started.strftime('%H:%M') }}〜{{ batch.finished.strftime('%H:%M') }}、約{{ batch.minutes }}分）{% if batch.ng %} ／ 失敗 {{ batch.ng }}件{% endif %}</div>
 {% else %}
-<div class="sub">完了したバッチはまだありません。</div>
+<div class="note">完了したバッチはまだありません。</div>
 {% endif %}
 </div>
 
 <h2>日経平均</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 {% if nikkei %}
 <div style="font-size:16px">
   {{ nikkei.prev_date.strftime('%m/%d') }} 終値 {{ nikkei.prev_close|price }} → {{ nikkei.date.strftime('%m/%d') }} 終値 {{ nikkei.close|price }}
   （<span class="{{ 'pos' if nikkei.diff >= 0 else 'neg' }}">{{ nikkei.diff|signed2 }} ／ {{ nikkei.pct|pcts }}</span>）
 </div>
 {% else %}
-<div class="sub">日経平均のデータはまだありません（次回の夜間バッチから取得します）。</div>
+<div class="note">日経平均のデータはまだありません（次回の夜間バッチから取得します）。</div>
 {% endif %}
 </div>
 
 {% if deadline_alerts %}
 <h2>優待期限アラート</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 <div class="tblwrap">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
   <tbody>
   {% for a in deadline_alerts %}
     <tr>
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ a.code }}" target="_blank" rel="noopener noreferrer">{{ a.code }}</a></td>
+      <td class="code">{{ code_link(a.code) }}</td>
       <td><span class="name">{{ a.name }}</span></td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
-      <td class="num">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
+      <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
@@ -47,14 +48,14 @@
 
 {% if target_hits %}
 <h2>希望購入価格に到達した購入候補</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 <div class="tblwrap">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">現在値</th><th class="num">希望購入価格</th><th class="num">差額</th></tr></thead>
   <tbody>
   {% for t in target_hits %}
     <tr>
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ t.code }}" target="_blank" rel="noopener noreferrer">{{ t.code }}</a></td>
+      <td class="code">{{ code_link(t.code) }}</td>
       <td><span class="name">{{ t.name }}</span></td>
       <td class="num">{{ t.close_price|price }}</td>
       <td class="num">{{ t.target_price|price }}</td>
@@ -69,21 +70,21 @@
 
 {% if movers %}
 <h2>銘柄の騰落数</h2>
-<div style="padding-left:16px">
+<div class="section-body">
   <div>値上がり銘柄数：{{ counts.up }}銘柄</div>
   <div>値下がり銘柄数：{{ counts.down }}銘柄</div>
   <div>変わらず銘柄数：{{ counts.flat }}銘柄</div>
 </div>
 
 <h2>値動きの大きかった銘柄 Top10</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 <div class="tblwrap">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">{{ prev_date.strftime('%m/%d') }} 終値</th><th class="num">{{ latest_date.strftime('%m/%d') }} 終値</th><th class="num">騰落率</th></tr></thead>
   <tbody>
   {% for m in movers %}
     <tr>
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ m.code }}" target="_blank" rel="noopener noreferrer">{{ m.code }}</a></td>
+      <td class="code">{{ code_link(m.code) }}</td>
       <td><span class="name">{{ m.name }}</span></td>
       <td class="num">{{ m.prev_price|price }}</td>
       <td class="num">{{ m.price|price }}</td>
@@ -96,12 +97,12 @@
 </div>
 {% else %}
 <h2>値動きの大きかった銘柄 Top10</h2>
-<div class="sub" style="padding-left:16px">データがまだありません。</div>
+<div class="note section-body">データがまだありません。</div>
 {% endif %}
 
 <h2>配当予想の変化</h2>
-<div style="padding-left:16px">
-<div class="sub">変化した銘柄数：{{ changes|length }}銘柄</div>
+<div class="section-body">
+<div class="note">変化した銘柄数：{{ changes|length }}銘柄</div>
 {% if changes %}
 <div class="tblwrap" style="margin-top:8px">
 <table>
@@ -109,7 +110,7 @@
   <tbody>
   {% for c in changes %}
     <tr>
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ c.code }}" target="_blank" rel="noopener noreferrer">{{ c.code }}</a></td>
+      <td class="code">{{ code_link(c.code) }}</td>
       <td><span class="name">{{ c.name }}</span></td>
       <td class="num">{{ c.old_div|price }} → {{ c.new_div|price }}</td>
       <td class="num">{{ c.old_yield|pctv }} → {{ c.new_yield|pctv }}</td>
@@ -122,13 +123,13 @@
 </div>
 
 <h2>業種別比率</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 <div style="font-size:16px">評価額ベース（合計 ¥{{ industry_chart["total_value"]|yen }}）</div>
 <div style="max-width:640px;margin:8px 0 16px">
   <canvas id="industry-value-chart"></canvas>
 </div>
 {% if priceless_count %}
-<div class="sub" style="margin-bottom:16px">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
+<div class="note" style="margin-bottom:16px">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
 {% endif %}
 <div style="font-size:16px">銘柄数ベース（全{{ industry_chart["total_count"] }}銘柄）</div>
 <div style="max-width:640px;margin-top:8px">

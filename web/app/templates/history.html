@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import memo_tip %}
+{% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
 <div class="tabs">
   <button type="button" class="tab active" data-tab="buy">購入履歴</button>
@@ -20,7 +20,7 @@
   {% for b in buys %}
     <tr>
       <td class="date">{{ b.purchase_date or '―' }}</td>
-      <td class="code">{{ b.code or '' }}</td>
+      <td class="code">{{ code_link(b.code) }}</td>
       <td><span class="name">{{ b.name or '' }}</span></td>
       <td>{{ b.account_type or '' }}</td>
       <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
@@ -38,6 +38,7 @@
   </tbody>
 </table>
 </div>
+{% if not buys %}<div class="note" style="margin-top:10px">購入履歴はまだありません。</div>{% endif %}
 </div>
 
 <div id="panel-sell" style="display:none">
@@ -55,7 +56,7 @@
     <tr>
       <td class="date">{{ s.order_start_date or '―' }}</td>
       <td class="date">{{ s.executed_date or '―' }}</td>
-      <td class="code">{{ s.code or '' }}</td>
+      <td class="code">{{ code_link(s.code) }}</td>
       <td><span class="name">{{ s.name or '' }}</span></td>
       <td>{{ s.account_type or '' }}</td>
       <td class="num" data-v="{{ s.sell_price or 0 }}">{{ s.sell_price|price }}</td>
@@ -72,7 +73,8 @@
   </tbody>
 </table>
 </div>
-<div class="foot">約定状態は購入・売却とも「注文中／一部約定／約定済」で統一しています。</div>
+{% if not sales %}<div class="note" style="margin-top:10px">売却履歴はまだありません。</div>{% endif %}
+<div class="note" style="margin-top:10px">約定状態は購入・売却とも「注文中／一部約定／約定済」で統一しています。</div>
 </div>
 
 <div class="dlg-overlay" id="buy-add-overlay" style="display:none">
