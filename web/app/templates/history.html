@@ -210,7 +210,14 @@
   document.querySelectorAll('[data-del]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const label = btn.dataset.del === 'buys' ? '購入' : '売却';
-      if (CONFIRM_DIALOGS_ENABLED && !confirm('この' + label + '履歴を削除しますか？')) return;
+      if (CONFIRM_DIALOGS_ENABLED) {
+        const ok = await showDialog({
+          title: label + '履歴の削除',
+          message: 'この' + label + '履歴を削除しますか？',
+          okText: '削除する', cancelText: 'キャンセル', danger: true,
+        });
+        if (!ok) return;
+      }
       await apiJson('DELETE', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id, undefined, '削除できませんでした');
       await showDialog({
         title: '削除しました',
