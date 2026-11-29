@@ -82,9 +82,12 @@
   .code a:hover { text-decoration: underline; }
   .name { font-weight: 600; }
   .memo { min-width: 170px; max-width: 280px; white-space: normal; }
-  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; align-items: flex-start; }
   .filters input, .filters select { font-size: 14.5px; font-weight: 400; padding: 6px 8px; border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-surface); }
-  .filters label { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid #aebdd2; border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 5px 8px 5px 10px; display: flex; align-items: center; gap: 7px; }
+  .filters > label, .filters > .filter-item { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid #aebdd2; border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 5px 8px 5px 10px; display: flex; align-items: center; gap: 7px; }
+  .filters > .filter-item { flex-direction: column; align-items: stretch; gap: 6px; }
+  .filters .filter-row { display: flex; align-items: center; gap: 10px; }
+  .filters .filter-row label { display: inline-flex; align-items: center; gap: 5px; font-weight: 400; }
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 5px 14px; margin-right: 10px; white-space: nowrap; }
   button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.sub { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
