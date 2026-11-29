@@ -142,9 +142,11 @@
   const INDUSTRY_VALUE_COLORS = {{ industry_chart["value_colors_json"]|safe }};
   const INDUSTRY_COUNT_COLORS = {{ industry_chart["count_colors_json"]|safe }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
-  function industryBar(canvasId, labels, data, colors) {
+  function industryBar(canvasId, labels, data, colors, integerTicks) {
     const canvas = document.getElementById(canvasId);
     canvas.parentElement.style.height = Math.max(120, labels.length * 28) + 'px';
+    const xTicks = { color: INDUSTRY_TEXT_COLOR };
+    if (integerTicks) { xTicks.stepSize = 1; }
     new Chart(canvas, {
       type: 'bar',
       data: {
@@ -169,12 +171,12 @@
         },
         scales: {
           y: { ticks: { color: INDUSTRY_TEXT_COLOR } },
-          x: { beginAtZero: true }
+          x: { beginAtZero: true, ticks: xTicks }
         }
       }
     });
   }
-  industryBar('industry-value-chart', INDUSTRY_VALUE_LABELS, {{ industry_chart["values_json"]|safe }}, INDUSTRY_VALUE_COLORS);
-  industryBar('industry-count-chart', INDUSTRY_COUNT_LABELS, {{ industry_chart["counts_json"]|safe }}, INDUSTRY_COUNT_COLORS);
+  industryBar('industry-value-chart', INDUSTRY_VALUE_LABELS, {{ industry_chart["values_json"]|safe }}, INDUSTRY_VALUE_COLORS, false);
+  industryBar('industry-count-chart', INDUSTRY_COUNT_LABELS, {{ industry_chart["counts_json"]|safe }}, INDUSTRY_COUNT_COLORS, true);
 </script>
 {% endblock %}
