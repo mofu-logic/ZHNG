@@ -512,6 +512,11 @@ def summary(request: Request):
             ))
     industry_chart = dict(
         total_value=total_value,
+        # Total stock count for the heading: the sum of the
+        # per-industry counts of industry_breakdown (each is a
+        # distinct-code count), i.e. the number of distinct
+        # held codes. Server-side value, like total_value.
+        total_count=sum(r["count"] for r in industry_rows),
         labels_json=_script_json([
             f"{r['industry']} {r['count']}銘柄"
             f" {_share(r['value'], total_value)}%"

@@ -124,7 +124,7 @@
 
 <h2>業種別比率</h2>
 <div class="section-body">
-<div style="font-size:16px">評価額ベース（合計 ¥{{ industry_chart["total_value"]|yen }}）</div>
+<div style="font-size:16px">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
 <div style="overflow-x:auto">
 <div style="width:1280px;margin:8px 0 16px">
   <canvas id="industry-value-chart"></canvas>
@@ -180,7 +180,10 @@
             title: function (items) {
               const label = items[0].label;
               const total = INDUSTRY_TOTALS[items[0].dataIndex];
-              return label + ' ¥' + total.toLocaleString('ja-JP');
+              const base = label.slice(0, label.lastIndexOf(' '));
+              const pctMatch = label.match(/(\d+(?:\.\d+)?%)$/);
+              const pct = pctMatch ? pctMatch[1] : '0.0%';
+              return base + ' ¥' + total.toLocaleString('ja-JP') + ' (' + pct + ')';
             },
             label: function (ctx) {
               const segment = ctx.dataset.segment;
