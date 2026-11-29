@@ -22,6 +22,7 @@
     --color-positive: #177245;
     --color-negative: #c62f3b;
     --color-danger: #c62f3b;
+    --color-attention: #d99a2b;
     --color-overlay: rgba(20, 28, 45, 0.45);
     --radius-sm: 6px;
     --radius-md: 8px;
@@ -48,8 +49,12 @@
   html.sb-collapsed .side-item { justify-content: center; padding: 9px 0; }
   html.sb-collapsed .side-item .side-label { display: none; }
   main { flex: 1; min-width: 0; margin: 0; padding: 12px 14px 32px; }
-  h2 { font-size: 18px; margin: 20px 0 8px; }
-  .sub { color: var(--color-ink-sub); font-size: 13.5px; }
+  h2, h3 { font-size: 18px; margin: 20px 0 8px; }
+  .note { color: var(--color-ink-sub); font-size: 14px; }
+  a { color: var(--color-navy-mid); }
+  .section-body { padding-left: 16px; }
+  .attention { color: var(--color-attention); font-weight: 700; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
@@ -82,10 +87,9 @@
   .filters label { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid #aebdd2; border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 5px 8px 5px 10px; display: flex; align-items: center; gap: 7px; }
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 5px 14px; margin-right: 10px; white-space: nowrap; }
   button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
-  button.sub { background: var(--color-surface); color: var(--color-navy); }
+  button.sub { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   input[type="text"], input[type="number"], input[type="date"] { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
   .tag { display: inline-block; font-size: 12.5px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: #43506a; background: var(--color-surface-hover); }
-  .foot { color: var(--color-ink-sub); font-size: 13px; margin-top: 10px; }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
   .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
@@ -113,7 +117,7 @@
   .switch:checked { background: var(--color-navy); }
   .switch:checked::after { transform: translateX(calc(var(--switch-w) - var(--switch-knob) - 2 * var(--switch-pad))); }
   .switch:focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
-  .switch-cell { text-align: right; padding-right: 53px; }
+  .switch-cell { text-align: right; padding-right: 16px; }
   input[type="checkbox"]:not(.switch) { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0; border: 1.5px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); display: inline-grid; place-content: center; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast), border-color var(--motion-fast); }
   input[type="checkbox"]:not(.switch):checked { background: var(--color-navy); border-color: var(--color-navy); }
   input[type="checkbox"]:not(.switch):checked::after { content: ""; width: 5px; height: 10px; border: solid var(--color-surface); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }

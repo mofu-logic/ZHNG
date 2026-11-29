@@ -7,12 +7,12 @@
 
 from helpers import single_line_info
 
-EXPECTED_SWITCH_INSET_PX = 53
+EXPECTED_SWITCH_INSET_PX = 16
 TOLERANCE_PX = 1
 
 
 def test_settings_switches_aligned_right(page, app_server):
-    """設定画面の3スイッチは、行の右端から同じ距離（53px）にそろう。"""
+    """設定画面の3スイッチは、行の右端から同じ距離（16px）にそろう。"""
     page.goto(app_server + "/settings")
     distances = page.locator("input.switch").evaluate_all(
         """(els) => els.map(el => {

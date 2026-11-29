@@ -1,6 +1,7 @@
 {% extends "base.html" %}
+{% from "_macros.html" import code_link %}
 {% block content %}
-<div class="sub">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（夜間バッチ {{ fetch_start_time }} JST ＋ 手動取得）</div>
+<div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（夜間バッチ {{ fetch_start_time }} JST ＋ 手動取得）</div>
 
 <div class="kpis">
   <div class="kpi"><div class="k">保有株 評価額合計<span class="help" tabindex="0" data-tip="保有している全銘柄について「現在値 × 保有株数」を合計した、今の時価での評価額です。">?</span></div><div class="v">¥{{ kpi.total_value|yen }}</div><div class="t">{{ kpi.count }}銘柄</div></div>
@@ -66,7 +67,7 @@
   <tbody>
   {% for i in items %}
     <tr data-search="{{ (i.name ~ ' ' ~ i.code)|lower }}" data-policy="{{ i.policy or '' }}" data-account="{{ i.account_type or '' }}" data-pnl="{{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-ynow="{{ i.y_now or 0 }}" data-ybuy="{{ i.y_buy or 0 }}" data-ybnow="{{ i.yb_now or 0 }}">
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ i.code }}" target="_blank" rel="noopener noreferrer">{{ i.code }}</a></td>
+      <td class="code">{{ code_link(i.code) }}</td>
       <td><span class="name">{{ i.name }}</span></td>
       <td>{{ i.account_type or '' }}</td>
       <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
@@ -89,6 +90,8 @@
   </tbody>
 </table>
 </div>
+
+{% if not items %}<div class="note" style="margin-top:10px">保有株はまだありません。</div>{% endif %}
 
 <div class="dlg-overlay" id="holding-add-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-add-title">
@@ -115,7 +118,7 @@
     <div class="dlg-title" id="holding-import-title">保有株のインポート</div>
     <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
       <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
-      <div class="sub">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
+      <div class="note">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
       <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="コード"></label>
       <label>口座の列 <input type="text" name="account_type_col" placeholder="口座"></label>
       <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="平均取得単価"></label>

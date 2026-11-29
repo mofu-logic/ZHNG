@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>設定</h2>
-<div class="sub">KPIの税率・目標値と、アプリ全体の設定です。保存すると即座に反映されます。</div>
+<div class="note">KPIの税率・目標値と、アプリ全体の設定です。保存すると即座に反映されます。</div>
 <form id="settings-form" style="margin-top:14px; max-width:640px">
   <h3>KPI</h3>
   <table>
@@ -15,7 +15,7 @@
         <td><input type="number" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td>目標：月あたり所得（税引き後）（円）<br><span class="sub">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
+        <td>目標：月あたり所得（税引き後）（円）<br><span class="note">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
         <td><input type="text" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:#eef1f6; color:#43506a"></td>
       </tr>
       <tr>
@@ -42,7 +42,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">株価と配当の夜間バッチを開始する時刻（JST）です。変更は再起動なしで反映されます。</div>
+  <div class="note">株価と配当の夜間バッチを開始する時刻（JST）です。変更は再起動なしで反映されます。</div>
 
   <h3 style="margin-top:22px">優待</h3>
   <table>
@@ -53,7 +53,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーと優待メモの画面上部にアラートを表示します。</div>
+  <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーと優待メモの画面上部にアラートを表示します。</div>
 
   <h3 style="margin-top:22px">操作</h3>
   <table>
@@ -64,7 +64,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">保有の削除、売買履歴の取消・削除、購入候補の削除を実行する前に、確認ダイアログを表示します。オフにすると確認なしでそのまま実行されます（結果のダイアログは表示されます）。</div>
+  <div class="note">保有の削除、売買履歴の取消・削除、購入候補の削除を実行する前に、確認ダイアログを表示します。オフにすると確認なしでそのまま実行されます（結果のダイアログは表示されます）。</div>
 
   <h3 style="margin-top:22px">ログ</h3>
   <table>
@@ -75,7 +75,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">保存期間を過ぎた動作ログは、起動時とこの設定の保存時に削除されます。</div>
+  <div class="note">保存期間を過ぎた動作ログは、起動時とこの設定の保存時に削除されます。</div>
 
   <h3 style="margin-top:22px">OpenTelemetry連携</h3>
   <table>
@@ -90,7 +90,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">構造化ログを OTLP/HTTP で外部コレクタへ送信します。変更は再起動なしで反映されます。送信に失敗してもアプリの動作には影響しません。</div>
+  <div class="note">構造化ログを OTLP/HTTP で外部コレクタへ送信します。変更は再起動なしで反映されます。送信に失敗してもアプリの動作には影響しません。</div>
 
   <h3 style="margin-top:22px">開発者向け</h3>
   <table>
@@ -101,7 +101,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="sub">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
+  <div class="note">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
   {% if swagger_enabled %}
   <div style="margin-top:6px"><a href="/docs" target="_blank" rel="noopener">/docs を開く（Swagger UI）</a></div>
   {% endif %}
