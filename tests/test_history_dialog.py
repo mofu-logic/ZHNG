@@ -254,16 +254,21 @@ def test_buy_form_field_hints(client, db):
     block = _form_block(client.get("/history").text, "buy-form")
     # 銘柄コード: the name is filled from the stock master.
     assert "マスタから自動" in _field_text(block, "code")
-    # 購入方針 / 購入契機 / メモ: a hint beyond the bare label, saying
-    # what belongs in the field.
+    # 購入契機 / メモ: a hint beyond the bare label, saying what
+    # belongs in the field.
     for field, label in (
-        ("policy", "購入方針"),
         ("trigger_note", "購入契機"),
         ("note", "メモ"),
     ):
         text = _field_text(block, field)
         assert text.startswith(label), field
         assert len(text) - len(label) >= 4, field
+    # 方針: no longer a text input -- the shared policy checkboxes
+    # under the shortened label, with its hint kept.
+    block_text = re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", block))
+    assert "方針" in block_text
+    assert "購入方針" not in block_text
+    assert "この銘柄を買う目的" in block_text
 
 
 def test_sell_form_field_hints(client, db):

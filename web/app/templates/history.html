@@ -13,22 +13,23 @@
 <div class="tblwrap">
 <table id="buys">
   <thead><tr>
-    <th class="sortable" data-type="str">買付日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">取得単価</th><th class="sortable num" data-type="num">株数</th>
-    <th class="sortable" data-type="str">購入方針</th><th class="sortable" data-type="str">購入契機</th><th class="sortable" data-type="str">メモ</th><th class="sortable" data-type="str">約定状態</th><th></th>
+    <th class="sortable" data-type="str">注文日</th><th class="sortable" data-type="str">約定日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">約定状態</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">買い単価</th><th class="sortable num" data-type="num">約定株数／注文株数</th>
+    <th class="sortable" data-type="str">方針</th><th class="sortable" data-type="str">購入契機</th><th class="sortable" data-type="str">メモ</th><th></th>
   </tr></thead>
   <tbody>
   {% for b in buys %}
     <tr>
-      <td class="date">{{ b.purchase_date or '―' }}</td>
+      <td class="date">{{ b.order_start_date or '―' }}</td>
+      <td class="date">{{ b.executed_date or '―' }}</td>
       <td class="code">{{ code_link(b.code) }}</td>
       <td><span class="name">{{ b.name or '' }}</span></td>
+      <td class="nowrap"><span class="tag">{{ b.status }}</span></td>
       <td>{{ b.account_type or '' }}</td>
       <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
-      <td class="num" data-v="{{ b.shares or 0 }}">{{ b.shares or '' }}</td>
+      <td class="num" data-v="{{ b.executed_shares or 0 }}">{{ b.executed_shares or 0 }} / {{ b.shares or '' }}</td>
       <td>{{ b.policy or '' }}</td>
       <td>{{ b.trigger_note or '' }}</td>
       <td>{{ memo_tip(b.note) }}</td>
-      <td class="nowrap"><span class="tag">{{ b.status }}</span></td>
       <td>
         {% if not b.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="buys" data-id="{{ b.id }}">取消</button>{% endif %}
         <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}">削除</button>
@@ -48,8 +49,8 @@
 <div class="tblwrap">
 <table id="sales">
   <thead><tr>
-    <th class="sortable" data-type="str">注文日</th><th class="sortable" data-type="str">約定日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">売り単価</th>
-    <th class="sortable num" data-type="num">約定株数／注文株数</th><th class="sortable num" data-type="num">損益</th><th class="sortable" data-type="str">約定状態</th><th class="sortable" data-type="str">メモ</th><th></th>
+    <th class="sortable" data-type="str">注文日</th><th class="sortable" data-type="str">約定日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">約定状態</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">売り単価</th>
+    <th class="sortable num" data-type="num">約定株数／注文株数</th><th class="sortable num" data-type="num">損益</th><th class="sortable" data-type="str">メモ</th><th></th>
   </tr></thead>
   <tbody>
   {% for s in sales %}
@@ -58,11 +59,11 @@
       <td class="date">{{ s.executed_date or '―' }}</td>
       <td class="code">{{ code_link(s.code) }}</td>
       <td><span class="name">{{ s.name or '' }}</span></td>
+      <td class="nowrap"><span class="tag">{{ s.status }}</span></td>
       <td>{{ s.account_type or '' }}</td>
       <td class="num" data-v="{{ s.sell_price or 0 }}">{{ s.sell_price|price }}</td>
       <td class="num" data-v="{{ s.executed_shares or 0 }}">{{ s.executed_shares or 0 }} / {{ s.sell_shares or '' }}</td>
       <td class="num {{ 'pos' if (s.profit or 0) >= 0 else 'neg' }}" data-v="{{ s.profit or 0 }}">{{ s.profit|signed }}</td>
-      <td class="nowrap"><span class="tag">{{ s.status }}</span></td>
       <td>{{ memo_tip(s.memo) }}</td>
       <td>
         {% if not s.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}">取消</button>{% endif %}
@@ -91,11 +92,16 @@
         <span class="hint">保有と紐づける口座です。約定済みの買いはこの口座の保有に反映されます</span></label>
       <label>取得単価<input type="number" name="avg_price" step="any" min="0">
         <span class="hint">1株あたりの取得単価（円）です</span></label>
-      <label>株数<input type="number" name="shares" min="0">
-        <span class="hint">購入した株数です</span></label>
-      <label>買付日<input type="date" name="purchase_date">
-        <span class="hint">実際に買い付けた日です</span></label>
-      <label>購入方針<input type="text" name="policy">
+      <label>注文株数<input type="number" name="shares" min="0">
+        <span class="hint">注文した株数です</span></label>
+      <label>約定株数<input type="number" name="executed_shares" min="0">
+        <span class="hint">実際に約定した株数です</span></label>
+      <label>注文日<input type="date" name="order_start_date">
+        <span class="hint">注文を出した日です</span></label>
+      <label>約定日<input type="date" name="executed_date">
+        <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
+      <label>方針
+        <span id="buy-policy-checks" style="display:flex; align-items:center; gap:18px"></span>
         <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></label>
       <label>購入契機<input type="text" name="trigger_note">
         <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
@@ -152,6 +158,7 @@
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
+  const buyPolicyChecks = buildPolicyChecks('', document.getElementById('buy-policy-checks'));
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -159,7 +166,10 @@
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
       avg_price: numOrNull(f.get('avg_price')), shares: intOrNull(f.get('shares')),
-      purchase_date: strOrNull(f.get('purchase_date')), policy: strOrNull(f.get('policy')),
+      executed_shares: intOrNull(f.get('executed_shares')),
+      order_start_date: strOrNull(f.get('order_start_date')),
+      executed_date: strOrNull(f.get('executed_date')),
+      policy: policyFromChecks(buyPolicyChecks) || null,
       trigger_note: strOrNull(f.get('trigger_note')), note: strOrNull(f.get('note')),
       status: f.get('status'),
     });

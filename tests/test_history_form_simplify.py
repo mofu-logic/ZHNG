@@ -92,10 +92,14 @@ def test_buy_form_has_no_name_input(client, db):
     # Everything else the buy table shows stays an input, including
     # the account type (asked again so screen trades can link to
     # holdings; see test_history_account_type_ui.py).
+    # The policy is no longer a named input: it is the shared
+    # policy checkboxes (see test_history_columns.py), built by JS.
     for field in ("code", "account_type", "avg_price", "shares",
-                  "purchase_date", "policy", "trigger_note", "note",
-                  "status"):
+                  "order_start_date", "executed_date", "executed_shares",
+                  "trigger_note", "note", "status"):
         assert field in names, field
+    assert "purchase_date" not in names
+    assert "policy" not in names
 
 
 def test_sell_form_drops_filled_and_unlisted_inputs(client, db):
@@ -117,10 +121,13 @@ def test_forms_do_not_submit_removed_fields(client, db):
     page = client.get("/history").text
     buy_js = _handler_js(page, "buy-form", "getElementById('sell-form')")
     assert "f.get('name')" not in buy_js
+    assert "purchase_date" not in buy_js
     for kept in ("code", "account_type", "avg_price", "shares",
-                 "purchase_date", "policy", "trigger_note", "note",
-                 "status"):
+                 "order_start_date", "executed_date", "executed_shares",
+                 "trigger_note", "note", "status"):
         assert f"f.get('{kept}')" in buy_js, kept
+    # The policy is read from the shared checkboxes, not a form field.
+    assert "policyFromChecks" in buy_js
     sell_js = _handler_js(page, "sell-form", "location.hash = 'sell'")
     for removed in ("name", "buy_price", "shares", "purchase_date",
                     "profit"):
