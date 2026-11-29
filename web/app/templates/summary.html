@@ -185,14 +185,14 @@
             label: function (ctx) {
               const segment = ctx.dataset.segment;
               const pct = industryTotal ? (segment.value / industryTotal * 100).toFixed(1) : '0.0';
-              return segment.name + '（' + segment.code + '）: ' + segment.value.toLocaleString('ja-JP') + ' (' + pct + '%)';
+              return segment.name + '（' + segment.code + '）: ¥' + segment.value.toLocaleString('ja-JP') + ' (' + pct + '%)';
             }
           }
         }
       },
       scales: {
         y: { stacked: true, ticks: { color: INDUSTRY_TEXT_COLOR } },
-        x: { stacked: true, beginAtZero: true, ticks: { color: INDUSTRY_TEXT_COLOR } }
+        x: { stacked: true, beginAtZero: true, ticks: { color: INDUSTRY_TEXT_COLOR, callback: function (value) { return '¥' + value.toLocaleString('ja-JP'); } } }
       }
     }
   });
