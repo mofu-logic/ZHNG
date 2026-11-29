@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import memo_tip %}
+{% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
 <div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
   <h2 style="margin:0">購入候補</h2>
@@ -22,7 +22,7 @@
   <tbody>
   {% for r in rows %}
     <tr>
-      <td class="code"><a href="https://finance.yahoo.co.jp/quote/{{ r.code }}" target="_blank" rel="noopener">{{ r.code }}</a></td>
+      <td class="code">{{ code_link(r.code) }}</td>
       <td><span class="name">{{ r.name or '' }}</span></td>
       <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
       <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
@@ -41,7 +41,7 @@
 </table>
 </div>
 {% if not rows %}
-<div class="sub" style="margin-top:10px">まだ登録がありません。</div>
+<div class="note" style="margin-top:10px">まだ登録がありません。</div>
 {% endif %}
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
@@ -64,7 +64,7 @@
       previewEl.textContent = '';
       return;
     }
-    previewEl.innerHTML = '<span class="sub">確認中…</span>';
+    previewEl.innerHTML = '<span class="note">確認中…</span>';
     const seq = ++previewSeq;
     previewTimer = setTimeout(async () => {
       try {
@@ -83,7 +83,7 @@
         previewEl.appendChild(name);
         if (d.close_price != null) {
           const price = document.createElement('span');
-          price.className = 'sub';
+          price.className = 'note';
           price.textContent = '（現在値 ' + Number(d.close_price).toLocaleString('ja-JP') + '円）';
           previewEl.appendChild(price);
         }

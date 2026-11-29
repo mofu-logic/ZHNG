@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import memo_tip %}
+{% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
 <div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
   <h2 style="margin:0">優待メモ</h2>
@@ -7,18 +7,18 @@
 </div>
 {% if deadline_alerts %}
 <h2>優待期限アラート</h2>
-<div style="padding-left:16px">
+<div class="section-body">
 <div class="tblwrap">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
   <tbody>
   {% for a in deadline_alerts %}
     <tr>
-      <td class="code">{{ a.code }}</td>
+      <td class="code">{{ code_link(a.code) }}</td>
       <td><span class="name">{{ a.name }}</span></td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
-      <td class="num">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
+      <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
@@ -36,7 +36,7 @@
   <tbody>
   {% for r in rows %}
     <tr>
-      <td class="code">{{ r.code }}</td>
+      <td class="code">{{ code_link(r.code) }}</td>
       <td><span class="name">{{ r.name or '' }}</span></td>
       <td>{{ r.shareholder_no or '' }}</td>
       <td class="date">{{ r.deadline_1 or '' }}</td>
@@ -54,7 +54,7 @@
 </table>
 </div>
 {% if not rows %}
-<div class="sub" style="margin-top:10px">対象の銘柄がありません。</div>
+<div class="note" style="margin-top:10px">対象の銘柄がありません。</div>
 {% endif %}
 <script>
   // Updates go through the JSON API (/api/v1), same as external clients.

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import memo_tip %}
+{% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
 <div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
   <h2 style="margin:0">配当・優待マスタ</h2>
@@ -14,7 +14,7 @@
   <tbody>
   {% for r in rows %}
     <tr>
-      <td class="code date">{{ r.code }}<br><span class="code">登録 {{ r.created_on or '―' }}</span></td>
+      <td class="code date">{{ code_link(r.code) }}<br><span class="code">登録 {{ r.created_on or '―' }}</span></td>
       <td><span class="name">{{ r.name or '' }}</span></td>
       <td class="num" data-v="{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast or 0) }}">{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast if r.dividend_forecast is not none else '―') }}</td>
       <td class="num" data-v="{{ r.benefit_value or 0 }}">{% if r.benefit_value is not none %}{{ r.benefit_value|yen }}{% else %}―{% endif %}</td>
@@ -29,6 +29,7 @@
   </tbody>
 </table>
 </div>
+{% if not rows %}<div class="note" style="margin-top:10px">配当・優待マスタはまだありません。</div>{% endif %}
 <script>
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};

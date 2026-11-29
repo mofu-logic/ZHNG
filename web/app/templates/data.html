@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import code_link %}
 {% block content %}
 <div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
   <h2 style="margin:0">データ更新</h2>
@@ -6,11 +7,11 @@
 レート制限を避けるため1件ごとに25〜45秒の間隔を空けるため全件の取得には時間がかかります。
 取得した1株配当は、配当・優待マスタへ自動で反映されます。">?</span>
 </div>
-<div class="sub" id="run-status" style="margin-top:8px; font-size:14px">
+<div class="note" id="run-status" style="margin-top:8px">
   {% if fetching %}取得を実行中です…{% endif %}
 </div>
 <form method="post" action="/fetch" style="margin:12px 0">
-  <button type="submit" id="fetch-btn" {% if fetching %}disabled style="opacity:.5; cursor:not-allowed"{% endif %}>今すぐ株価を取得</button>
+  <button type="submit" id="fetch-btn" {% if fetching %}disabled{% endif %}>今すぐ株価を取得</button>
 </form>
 
 <h2>取得履歴（直近3回）</h2>
@@ -32,7 +33,7 @@
 </div>
 
 <h2>日次データ（直近3回）</h2>
-<div class="sub">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・時価総額・1株配当（会社予想）・配当利回り・PER・PBR）。</div>
+<div class="note">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・時価総額・1株配当（会社予想）・配当利回り・PER・PBR）。</div>
 <div class="tblwrap" style="margin-top:8px">
 <table>
   <thead><tr><th>日付</th><th class="num">銘柄数</th></tr></thead>
@@ -51,7 +52,7 @@
   <tbody>
   {% for p in prices %}
     <tr>
-      <td class="code">{{ p.code }}</td>
+      <td class="code">{{ code_link(p.code) }}</td>
       <td><span class="name">{{ p.name or '' }}</span></td>
       <td class="num">{{ p.price|price }}</td>
       <td class="date">{{ p.captured_at.strftime('%Y/%m/%d %H:%M') }}</td>
@@ -71,8 +72,6 @@
       if (s.running) {
         statusEl.textContent = '取得を実行中です： ' + s.done + '/' + s.total + '件 完了';
         btn.disabled = true;
-        btn.style.opacity = '.5';
-        btn.style.cursor = 'not-allowed';
         setTimeout(poll, 10000);
       } else if (statusEl.textContent.includes('実行中')) {
         location.reload();
