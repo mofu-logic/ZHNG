@@ -864,7 +864,7 @@ def normalize_industry(raw):
 
 
 def industry_breakdown(conn):
-    """Holdings grouped by industry, for the summary pie charts.
+    """Holdings grouped by industry, for the summary bar charts.
 
     One row per industry as a dict with keys "industry", "value" and
     "count": value is the sum over held codes of latest price x shares
@@ -874,8 +874,8 @@ def industry_breakdown(conn):
     names are normalized first (see normalize_industry), so variant
     spellings merge into the official name; a code with no fetched
     price contributes 0 to the value and still counts as one stock.
-    Rows are ordered by value descending so the largest slice comes
-    first.
+    Rows are ordered by value descending so the largest industry
+    comes first.
     """
     rows = conn.execute(
         """
@@ -907,7 +907,7 @@ def industry_breakdown(conn):
 
 
 def industry_colors(industries):
-    """Fixed slice colors for industry names, parallel to the input.
+    """Fixed colors for industry names, parallel to the input.
 
     The color is decided by the industry's position in the canonical
     order -- the TSE 33 in official order, then 「REIT」 in its fixed
