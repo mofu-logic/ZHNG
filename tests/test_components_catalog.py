@@ -114,11 +114,19 @@ def test_note_rule_is_14px_ink_sub(rules):
 
 
 def test_sub_and_foot_classes_are_gone_from_css(rules):
-    defined = set()
+    # Standalone .sub / .foot selectors must be gone (merged into
+    # .note). A compound selector such as button.sub -- the
+    # sub-action button type, pinned separately by
+    # test_button_sub_border_uses_border_input -- is a different
+    # hook and does not count here.
+    standalone = set()
     for sel, _body in rules:
-        defined.update(re.findall(r"\.([a-zA-Z][\w-]*)", sel))
-    assert "sub" not in defined, ".sub must be merged into .note"
-    assert "foot" not in defined, ".foot must be merged into .note"
+        for part in sel.split(","):
+            standalone.update(
+                re.findall(r"^\.([a-zA-Z][\w-]*)$", part.strip())
+            )
+    assert "sub" not in standalone, ".sub must be merged into .note"
+    assert "foot" not in standalone, ".foot must be merged into .note"
 
 
 @pytest.mark.parametrize("template_name", TEMPLATE_NAMES)

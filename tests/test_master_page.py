@@ -102,5 +102,9 @@ def test_master_page_date_cells_use_nowrap_class(client, db):
     # the .date (white-space: nowrap) class so a date never wraps onto
     # two lines.
     assert '<td class="date">2026-03-15</td>' in page
-    assert '<td class="code date">9999<br>' in page
+    # The code itself is the shared Yahoo quote link (code_link
+    # macro, Issue #95); the cell keeps its .code.date classes.
+    assert ('<td class="code date"><a href="https://finance.yahoo.co.jp/'
+            'quote/9999" target="_blank" rel="noopener noreferrer">'
+            '9999</a><br>') in page
     assert "登録 2026-01-20" in page

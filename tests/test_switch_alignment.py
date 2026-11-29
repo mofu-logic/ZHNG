@@ -19,22 +19,16 @@ one alignment rule.
   "switch-cell" (the confirm row included; no row is special).
 - app.css aligns the switch through that cell: the .switch-cell
   rule right-aligns the cell's content and sets a single
-  padding-right of 53px, so every switch's right edge sits
-  exactly 53px in from the right edge of its row, regardless of
+  padding-right of 16px, so every switch's right edge sits
+  exactly 16px in from the right edge of its row, regardless of
   the label length or of other rows in the same table.
 
-The 53px inset is the reference row's measured current
-position. Rendering the production settings page (form width
-640px) in headless Chromium and measuring the three switches
-gave, for the distance from each switch's right edge to the
-right edge of its row: confirm_dialogs_enabled 53px,
-swagger_enabled 99.5px, otel_enabled 348.9px (the otel value
-column is widened to about 399px by the endpoint input, the
-confirm value column is 103px). The spec defines the shared
-inset as the reference row's measured 53px, so the reference
-row keeps its exact position while the other two rows move to
-match it. These tests pin the mechanism (shared hook + one
-rule + the defined inset), not rendered pixels.
+The inset was originally the reference row's measured current
+position (53px). The Issue #95 component-catalogue decisions
+(2026-11-29) changed the shared inset to 16px, so all three
+rows now sit 16px in from the right edge of their row. These
+tests pin the mechanism (shared hook + one rule + the defined
+inset), not rendered pixels.
 
 The switch itself (size, colours, transition) and the settings
 save behaviour are unchanged; they stay pinned by
@@ -117,9 +111,9 @@ def test_switch_cell_rule_right_aligns_with_reference_inset(rules):
     # geometry: its right edge is measured from the row's right
     # edge, not from the end of the label.
     assert "text-align: right" in body
-    # One shared inset, equal to the reference (confirm) row's
-    # measured current distance from the right edge (53px).
-    assert re.search(r"padding-right\s*:\s*53px", body), body
+    # One shared inset: 16px from the right edge, as decided in
+    # the Issue #95 component-catalogue review (was 53px).
+    assert re.search(r"padding-right\s*:\s*16px", body), body
 
 
 # --------------------------------------------------- reference row unchanged
