@@ -503,3 +503,66 @@ def test_dashboard_buy_date_comes_from_executed_date(client, db):
     # The 買付日 is the buy's executed date after the migration,
     # not its order date, and the cell renders (page does not break).
     assert row[15]["text"].strip() == "2026-02-03"
+
+
+# --------------------------------- review fixes (R1 / R4, Issue #108)
+
+def _apply_schema(db):
+    from app import main
+    db.execute(main.SCHEMA)
+    db.commit()
+
+
+def _insert_legacy_buy(db, code, status, shares, executed_shares):
+    db.execute(
+        'INSERT INTO buy_lots(code, name, avg_price, shares, status,'
+        ' executed_shares) VALUES (%s, %s, 1000, %s, %s, %s)',
+        (code, '銘柄甲', shares, status, executed_shares),
+    )
+    db.commit()
+
+
+def test_schema_migration_fills_executed_shares_for_existing_rows(db):
+    # R1: rows created before executed_shares existed carry NULL.
+    # Applying the schema (which runs at every startup) must fill
+    # 約定済 rows with shares, non-約定済 rows with 0, and must not
+    # overwrite values that are already set. Idempotent on re-apply.
+    _insert_legacy_buy(db, '1111', '約定済', 100, None)
+    _insert_legacy_buy(db, '2222', '注文中', 50, None)
+    _insert_legacy_buy(db, '3333', '一部約定', 40, None)
+    _insert_legacy_buy(db, '4444', '約定済', 100, 30)
+    _apply_schema(db)
+    _apply_schema(db)
+    rows = {
+        r['code']: r['executed_shares']
+        for r in db.execute(
+            'SELECT code, executed_shares FROM buy_lots'
+        ).fetchall()
+    }
+    assert rows['1111'] == 100
+    assert rows['2222'] == 0
+    assert rows['3333'] == 0
+    assert rows['4444'] == 30
+
+
+def test_migrated_executed_buy_displays_full_executed_shares(client, db):
+    # R1 display side: a migrated 約定済 buy must not render as
+    # '0 / 注文株数' (which reads as unexecuted).
+    _seed_stock(db, '1111', '銘柄甲')
+    _insert_legacy_buy(db, '1111', '約定済', 100, None)
+    _apply_schema(db)
+    page = client.get('/history').text
+    rows = _table_by_id(page, 'buys')['rows']
+    assert len(rows) == 1
+    assert rows[0][7]['text'].strip() == '100 / 100'
+    assert float(rows[0][7]['attrs']['data-v']) == 100
+
+
+def test_buy_form_price_label_matches_table_and_design(client, db):
+    # R4: the buy form's unit-price label is 「買い単価」, matching
+    # the table header and DESIGN.md section 12 (not 「取得単価」).
+    page = client.get('/history').text
+    block = _form_block(page, 'buy-form')
+    text = re.sub(r'<[^>]+>', '', block)
+    assert '買い単価' in text
+    assert '取得単価' not in text

@@ -80,6 +80,15 @@ ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS executed_shares integer;
 -- 空（NULL）のまま。purchase_date 自体は移行元として残す。
 UPDATE buy_lots SET executed_date = purchase_date
   WHERE executed_date IS NULL AND purchase_date IS NOT NULL;
+-- 買いの約定株数の移行（既存DB向け。冪等：executed_shares が NULL の
+-- 行だけを対象にする）。移行前の行は約定状態だけが手がかりで、
+-- 約定済みの行は注文株数（shares）の全部が約定したものとして埋め、
+-- それ以外の行は 0 にする。埋めないと表で「0 / 注文株数」と表示され、
+-- 約定済みの購入が未約定に見える。
+UPDATE buy_lots SET executed_shares = shares
+  WHERE executed_shares IS NULL AND status = '約定済';
+UPDATE buy_lots SET executed_shares = 0
+  WHERE executed_shares IS NULL AND status IS DISTINCT FROM '約定済';
 ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS account_type text;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
