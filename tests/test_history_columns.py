@@ -566,3 +566,39 @@ def test_buy_form_price_label_matches_table_and_design(client, db):
     text = re.sub(r'<[^>]+>', '', block)
     assert '買い単価' in text
     assert '取得単価' not in text
+
+
+# --------------------------------- regression: script init order (hotfix)
+
+def test_history_script_does_not_call_build_policy_checks_at_top_level():
+    # Regression: base.html defines buildPolicyChecks in its trailing
+    # script, which runs AFTER the content block. history.html's inline
+    # script therefore must not call it at top level (depth 0): doing
+    # so raised "buildPolicyChecks is not defined" in production and
+    # killed every handler in the script. The call must be deferred
+    # until the buy dialog opens (inside a function / callback).
+    src = HISTORY_TEMPLATE.read_text(encoding="utf-8")
+    m = re.search(r"<script>(.*?)</script>", src, re.S)
+    assert m, "history.html inline script not found"
+    script = m.group(1)
+    depths = []
+    depth = 0
+    i = 0
+    needle = "buildPolicyChecks("
+    while i < len(script):
+        if script.startswith(needle, i):
+            depths.append(depth)
+            i += len(needle)
+            continue
+        ch = script[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+        i += 1
+    assert depths, "history.html must still call buildPolicyChecks"
+    assert all(d >= 1 for d in depths), (
+        "buildPolicyChecks must not be called at top level of the "
+        f"history.html script (depths={depths}); defer it until the "
+        "buy dialog opens, after base.html has defined it"
+    )
