@@ -47,7 +47,7 @@
       <td class="date">{{ r.form_arrival_2 or '' }}</td>
       <td class="date">{{ r.item_arrival_1 or '' }}</td>
       <td class="date">{{ r.item_arrival_2 or '' }}</td>
-      <td class="nowrap"><button type="button" class="delbtn" style="color:#20304d" data-edit-memo="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-memo="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
     </tr>
   {% endfor %}
   </tbody>

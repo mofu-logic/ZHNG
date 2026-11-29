@@ -34,7 +34,7 @@
       <td>{{ memo_tip(r.memo) }}</td>
       <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag" style="color:#c62f3b;border-color:#c62f3b;font-weight:700">到達</span>{% endif %}</td>
       <td class="date">{{ r.snap_date or '―' }}</td>
-      <td class="nowrap"><button type="button" class="delbtn" style="color:#20304d" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
     </tr>
   {% endfor %}
   </tbody>
