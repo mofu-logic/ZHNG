@@ -144,6 +144,37 @@
   });
   window.addEventListener('scroll', hideTip, true);
 
+  // Policy checkboxes, shared by the policy editors (candidates /
+  // dividend-benefit master): the parts list, the checkbox
+  // generation and the save join live only here.
+  const POLICY_PARTS = ['値上がり', '配当', '優待'];
+  // Build one checkbox per part into `box`, checked when the part
+  // appears in the current policy string (parts joined with '・').
+  // Returns the checkboxes in POLICY_PARTS order.
+  function buildPolicyChecks(policy, box) {
+    const currentParts = (policy || '').split('・');
+    return POLICY_PARTS.map(p => {
+      const lab = document.createElement('label');
+      lab.style.fontWeight = '400';
+      lab.style.display = 'inline-flex';
+      lab.style.flexDirection = 'row';
+      lab.style.alignItems = 'center';
+      lab.style.gap = '5px';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = p;
+      cb.checked = currentParts.includes(p);
+      lab.append(cb, document.createTextNode(p));
+      box.appendChild(lab);
+      return cb;
+    });
+  }
+  // Join the checked parts back into the saved policy string, in
+  // POLICY_PARTS order (値上がり -> 配当 -> 優待), with '・'.
+  function policyFromChecks(checks) {
+    return POLICY_PARTS.filter((p, i) => checks[i].checked).join('・');
+  }
+
   function strOrNull(v) { v = (v || '').trim(); return v === '' ? null : v; }
   function numOrNull(v) { return v === '' || v == null ? null : Number(v); }
   function intOrNull(v) { return v === '' || v == null ? null : parseInt(v, 10); }
