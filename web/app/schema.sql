@@ -71,6 +71,24 @@ CREATE TABLE IF NOT EXISTS holding_events(
   avg_price_before numeric, avg_price_after numeric,
   reverses_event_id integer, created_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS account_type text;
+ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS order_start_date date;
+ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS executed_date date;
+ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS executed_shares integer;
+-- 買いの日付の移行（既存DB向け。冪等：移行済みの行は executed_date が
+-- 入っているため対象にならない）。従来の買付日（purchase_date）を
+-- 約定日（executed_date）として引き継ぐ。注文日は移行元が無いため
+-- 空（NULL）のまま。purchase_date 自体は移行元として残す。
+UPDATE buy_lots SET executed_date = purchase_date
+  WHERE executed_date IS NULL AND purchase_date IS NOT NULL;
+-- 買いの約定株数の移行（既存DB向け。冪等：executed_shares が NULL の
+-- 行だけを対象にする）。移行前の行は約定状態だけが手がかりで、
+-- 約定済みの行は注文株数（shares）の全部が約定したものとして埋め、
+-- それ以外の行は 0 にする。埋めないと表で「0 / 注文株数」と表示され、
+-- 約定済みの購入が未約定に見える。
+UPDATE buy_lots SET executed_shares = shares
+  WHERE executed_shares IS NULL AND status = '約定済';
+UPDATE buy_lots SET executed_shares = 0
+  WHERE executed_shares IS NULL AND status IS DISTINCT FROM '約定済';
 ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS account_type text;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS cancelled_at timestamptz;

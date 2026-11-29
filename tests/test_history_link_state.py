@@ -115,7 +115,7 @@ def test_history_cancelled_row_renders_without_state_tag(client, db):
     assert page.count('data-del="buys"') == 1
 
 
-def test_history_account_column_follows_stock_name(client, db):
+def test_history_account_column_follows_status(client, db):
     _seed_stock(db)
     _post_buy(client, account_type="特定")
     _post_sale(client, account_type="特定")
@@ -126,6 +126,8 @@ def test_history_account_column_follows_stock_name(client, db):
     for head in heads:
         labels = _labels(head)
         # The header is the short 口座 (never 口座区分 in a table),
-        # sitting right after the stock name, as on the dashboard.
+        # sitting right after 約定状態, which follows the stock name
+        # (column order fixed by Issue #108).
         assert "口座区分" not in labels
-        assert labels.index("口座") == labels.index("銘柄名") + 1
+        assert labels.index("約定状態") == labels.index("銘柄名") + 1
+        assert labels.index("口座") == labels.index("銘柄名") + 2
