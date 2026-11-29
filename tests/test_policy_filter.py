@@ -80,7 +80,7 @@ def _src():
 
 
 def _scripts(source):
-    return re.findall(r"<script>(.*?)</script>", source, re.S)
+    return re.findall(r"<script>(.*?)</script>", source, re.S | re.IGNORECASE)
 
 
 def _filter_script(source):
