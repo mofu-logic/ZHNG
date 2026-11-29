@@ -283,7 +283,7 @@ def test_dashboard_renders_match_radios_any_default(client, db):
     )
     match_radios = [r for r in radios if 'name="f-policy-match"' in r]
     assert len(match_radios) == 2, (
-        "the 一致 group must be two radios named f-policy-match; "
+        "the 選び方 group must be two radios named f-policy-match; "
         f"got {match_radios!r}"
     )
     values = sorted(
@@ -295,9 +295,9 @@ def test_dashboard_renders_match_radios_any_default(client, db):
     assert 'value="any"' in checked[0], (
         "いずれか (any) is the default match mode"
     )
-    # Labels: 一致 heading plus いずれか / すべて next to the radios.
+    # Labels: 選び方 heading plus いずれか / すべて next to the radios.
     filters = page[page.index('class="filters"'):page.index('id="holdings"')]
-    assert "一致" in filters
+    assert "選び方" in filters
     assert "いずれか" in filters
     assert "すべて" in filters
 
@@ -308,8 +308,8 @@ def test_dashboard_match_row_comes_before_checks_row(client, db):
     seed_settings(db)
     page = client.get("/").text
     filters = page[page.index('class="filters"'):page.index('id="holdings"')]
-    assert filters.index("一致") < filters.index('id="f-policy-checks"'), (
-        "two-row layout: first row is the 一致 radios, second row "
+    assert filters.index("選び方") < filters.index('id="f-policy-checks"'), (
+        "two-row layout: first row is the 選び方 radios, second row "
         "is the policy checkboxes"
     )
     assert filters.index('name="f-policy-match"') < filters.index(
