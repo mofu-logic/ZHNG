@@ -83,7 +83,7 @@
       <td class="nowrap">{{ i.policy or '' }}</td>
       <td class="date">{{ i.purchase_date or '' }}</td>
       <td class="memo">{{ i.judgment_note or '' }}</td>
-      <td class="nowrap"><button type="button" class="delbtn" style="color:#20304d" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="delbtn" data-holding-delete="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="delbtn" data-holding-delete="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}">削除</button></td>
     </tr>
   {% endfor %}
   </tbody>

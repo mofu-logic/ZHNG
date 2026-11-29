@@ -23,7 +23,7 @@
       <td>{{ memo_tip(r.judgment_note) }}</td>
       <td>{{ r.policy or '' }}</td>
       <td>{{ '候補' if r.funding_target else '―' }}</td>
-      <td class="nowrap"><button type="button" class="delbtn" style="color:#20304d" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
     </tr>
   {% endfor %}
   </tbody>
