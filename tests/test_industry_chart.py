@@ -61,8 +61,9 @@ Heading and tooltip order addendum (agreed 2026-11-29):
   one half-width space, then the total evaluation value in the
   usual yen form. The total stock count is the server-side
   count of the chart's stocks (the sum of the per-industry
-  counts of services.industry_breakdown, i.e. the number of
-  distinct held codes), and the total value is the same
+  counts of services.industry_breakdown; under the holding-row
+  addendum below that is the number of holding rows), and the
+  total value is the same
   server-side total as before. This supersedes the heading
   form in the original spec above.
 - The tooltip title's order is unified with the tooltip body
@@ -81,6 +82,35 @@ Heading and tooltip order addendum (agreed 2026-11-29):
   「業種名 N銘柄 P%」, the x-axis ticks keep the yen form,
   and the price-less stocks note is unchanged.
 
+Holding-row unit addendum (agreed 2026-11-29):
+- The unit of a stock in this chart changes from the code
+  (accounts summed) to the holding row (code x account type).
+  services.industry_breakdown's "stocks" carries one dict per
+  holding row, with keys "code", "name", "value" and
+  "account_type": value is that row's shares x latest price
+  (accounts are NOT summed). The industry "value" is still the
+  sum over all rows, and "count" is now the number of holding
+  rows, not the number of distinct codes.
+- Ordering: rows of the same code sit next to each other.
+  Codes are ordered by their total value (the sum of the
+  code's rows) descending, and rows inside one code are
+  ordered by their own value descending.
+- The heading's total stock count (industry_chart
+  ["total_count"]) is now the total number of holding rows:
+  the computation (the sum of the per-industry counts) is the
+  same, only the meaning of "count" changed.
+- The tooltip body becomes
+  「銘柄名 (銘柄コード)： 口座区分： ¥金額 (割合%)」
+  (e.g. 「テイ・エス テック (7313)： NISA： ¥1,234,567 (1.2%)」):
+  half-width parentheses around the code, a full-width colon
+  plus one half-width space as the separator, the segment's
+  account type, and the row's share of the total evaluation
+  value with one decimal in half-width parentheses. The
+  segments embedded by main.py carry "account_type" too.
+- Unchanged: the price-less note still counts distinct codes,
+  the tooltip title (first line) is unchanged, and the axis
+  labels are unchanged apart from the count now meaning rows.
+
 Rules carried over from the previous spec (Issue #73):
 - Only currently held codes count.
 - A held code whose industry has not been fetched yet (NULL) is
@@ -93,8 +123,9 @@ Rules carried over from the previous spec (Issue #73):
   stocks are not reflected in the chart because their price has not
   been fetched, with the number of such stocks (distinct codes).
   With no price-less code, no note is shown.
-- The same code held in two accounts is one stock; its value sums
-  both accounts' shares, in the industry total and in its segment.
+- (Superseded by the holding-row addendum above: the same code
+  held in two accounts is now two holding rows; only the
+  industry total still sums both accounts' shares.)
 - Industry names are normalized to the official TSE names through
   an explicit alias table before aggregation (「情報・通信」 ->
   「情報・通信業」, 「証券業」 -> 「証券、商品先物取引業」); the
@@ -104,11 +135,13 @@ Rules carried over from the previous spec (Issue #73):
 
 Data contracts defined by these tests:
 - services.industry_breakdown(conn) returns one row per industry
-  as a dict with keys "industry", "value" and "count" (as before)
-  plus "stocks": the industry's held stocks, one dict per distinct
-  code with keys "code", "name" and "value" (latest price x shares
-  summed across accounts; 0 when no price has been fetched),
-  ordered by value descending.
+  as a dict with keys "industry", "value" and "count" (count is
+  now the number of holding rows) plus "stocks": the industry's
+  holding rows, one dict per holding row with keys "code",
+  "name", "value" and "account_type" (that row's latest price x
+  shares; 0 when no price has been fetched), ordered by code
+  total descending with rows of one code adjacent, ordered by
+  their own value descending inside the code.
 - services.industry_shades(base_color, count) returns ``count``
   hex colors: a deterministic shade sequence for one industry's
   segments. The first color is the base color itself (the darkest)
@@ -116,7 +149,8 @@ Data contracts defined by these tests:
   one, so the sequence is monotonic. Asking for more shades does
   not change the first color.
 - The summary page embeds the segment data as JSON objects with
-  keys "industry", "code", "name", "value" and "color" (the
+  keys "industry", "code", "name", "value", "account_type" and
+  "color" (the
   segment's shade), in bar order (industry value descending, then
   segment value descending), so the tooltip can show each stock.
 
@@ -364,14 +398,16 @@ def test_breakdown_includes_stock_details_sorted_by_value(db):
     rows = {r["industry"]: r for r in services.industry_breakdown(db)}
 
     stocks = rows["情報・通信業"]["stocks"]
-    assert [(s["code"], s["name"], float(s["value"])) for s in stocks] == [
-        ("1002", "大きい銘柄", 200000.0),
-        ("1003", "中くらい銘柄", 50000.0),
-        ("1001", "小さい銘柄", 10000.0),
+    assert [(s["code"], s["name"], float(s["value"]), s["account_type"])
+            for s in stocks] == [
+        ("1002", "大きい銘柄", 200000.0, "特定"),
+        ("1003", "中くらい銘柄", 50000.0, "特定"),
+        ("1001", "小さい銘柄", 10000.0, "特定"),
     ]
     bank = rows["銀行業"]["stocks"]
-    assert [(s["code"], s["name"], float(s["value"])) for s in bank] == [
-        ("2001", "銀行銘柄", 150000.0),
+    assert [(s["code"], s["name"], float(s["value"]), s["account_type"])
+            for s in bank] == [
+        ("2001", "銀行銘柄", 150000.0, "特定"),
     ]
     # The stock values add up to the industry total.
     for row in rows.values():
@@ -380,9 +416,13 @@ def test_breakdown_includes_stock_details_sorted_by_value(db):
         assert len(row["stocks"]) == row["count"]
 
 
-def test_breakdown_stock_details_merge_two_accounts(db):
-    # The same code in two accounts is one segment whose value sums
-    # both accounts' shares.
+def test_breakdown_stock_details_split_two_accounts(db):
+    # The same code in two accounts is NOT merged: it comes back
+    # as one stock row per holding row (code x account type),
+    # each carrying its account_type and its own value (that
+    # row's shares x latest price), ordered by row value
+    # descending inside the code. The industry total still sums
+    # both rows.
     _seed_holding(db, "1001", name="銀行銘柄", industry="銀行業",
                   price=1000, shares=100, account_type="特定")
     db.execute(
@@ -394,9 +434,13 @@ def test_breakdown_stock_details_merge_two_accounts(db):
     rows = services.industry_breakdown(db)
 
     assert len(rows) == 1
+    assert float(rows[0]["value"]) == 150000.0
+    assert rows[0]["count"] == 2
     stocks = rows[0]["stocks"]
-    assert [(s["code"], float(s["value"])) for s in stocks] == [
-        ("1001", 150000.0),
+    assert [(s["code"], s["account_type"], float(s["value"]))
+            for s in stocks] == [
+        ("1001", "特定", 100000.0),
+        ("1001", "NISA", 50000.0),
     ]
 
 
@@ -415,7 +459,7 @@ def test_breakdown_stock_details_include_price_less_stock_at_zero(db):
     ]
 
 
-def test_breakdown_same_code_two_accounts_counts_once(db):
+def test_breakdown_same_code_two_accounts_counts_rows(db):
     _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100,
                   account_type="特定")
     db.execute(
@@ -426,8 +470,44 @@ def test_breakdown_same_code_two_accounts_counts_once(db):
 
     got = _as_map(services.industry_breakdown(db))
 
-    # Value sums both accounts (100 + 50 shares); the stock counts once.
-    assert got == {"銀行業": (150000.0, 1)}
+    # Value sums both accounts (100 + 50 shares); the count is
+    # the number of holding rows (2), not distinct codes (1).
+    assert got == {"銀行業": (150000.0, 2)}
+
+
+def test_breakdown_stock_rows_grouped_by_code_total(db):
+    # Rows of the same code sit next to each other. Codes are
+    # ordered by the code's total value (sum of its rows)
+    # descending -- not by individual row value -- and rows
+    # inside one code are ordered by their own value descending.
+    # 1001 totals 110000 (60000 + 50000), so it leads even though
+    # 1003's single row (105000) beats each of 1001's rows alone;
+    # a plain row-value sort would put 1003 first.
+    _seed_holding(db, "1001", name="銘柄1001", industry="情報・通信業",
+                  price=1000, shares=60, account_type="特定")  # 60000
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('1001', 'NISA', 900, 50)"
+    )
+    db.commit()
+    _seed_holding(db, "1002", name="銘柄1002", industry="情報・通信業",
+                  price=1000, shares=100)  # 100000
+    _seed_holding(db, "1003", name="銘柄1003", industry="情報・通信業",
+                  price=1000, shares=105)  # 105000
+
+    rows = services.industry_breakdown(db)
+
+    assert len(rows) == 1
+    assert rows[0]["count"] == 4
+    assert float(rows[0]["value"]) == 315000.0
+    stocks = rows[0]["stocks"]
+    assert [(s["code"], s["account_type"], float(s["value"]))
+            for s in stocks] == [
+        ("1001", "特定", 60000.0),
+        ("1001", "NISA", 50000.0),
+        ("1003", "特定", 105000.0),
+        ("1002", "特定", 100000.0),
+    ]
 
 
 def test_breakdown_uses_latest_price(db):
@@ -683,6 +763,10 @@ def test_summary_embeds_stock_segments(client, db):
     assert set(by_code) == {"1001", "1002", "2001", "3001", "4001"}
     assert by_code["1001"]["name"] == "銘柄1001"
     assert by_code["1001"]["industry"] == "情報・通信業"
+    # Every segment carries its holding row's account type
+    # (the scenario seeds every holding in 特定).
+    for seg in segments:
+        assert seg["account_type"] == "特定"
     assert float(by_code["1001"]["value"]) == 100000.0
     assert float(by_code["2001"]["value"]) == 150000.0
     # The price-less stock is embedded too, at value 0.
@@ -695,6 +779,34 @@ def test_summary_embeds_stock_segments(client, db):
     # Every segment carries a hex shade color.
     for seg in segments:
         assert _HEX_COLOR.match(seg["color"])
+
+
+def test_summary_embeds_segments_per_holding_row(client, db):
+    # One code held in two accounts embeds as two segments (one
+    # per holding row), each with its account_type and its own
+    # value, adjacent and ordered by row value descending inside
+    # the code (the code's total, 150000, puts it before 2001's
+    # 100000). The axis label's count is the row count (3).
+    _seed_holding(db, "1001", name="銘柄1001", industry="銀行業",
+                  price=1000, shares=100, account_type="特定")
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('1001', 'NISA', 900, 50)"
+    )
+    db.commit()
+    _seed_holding(db, "2001", name="銘柄2001", industry="銀行業",
+                  price=500, shares=200, account_type="特定")
+
+    section = _section(client.get("/summary").text)
+
+    segments = _segments(section)
+    assert [(s["code"], s["account_type"], float(s["value"]))
+            for s in segments] == [
+        ("1001", "特定", 100000.0),
+        ("1001", "NISA", 50000.0),
+        ("2001", "特定", 100000.0),
+    ]
+    assert "銀行業 3銘柄 100.0%" in section
 
 
 def test_summary_segment_colors_derive_from_industry_base(client, db):
@@ -759,8 +871,8 @@ def test_summary_value_heading_shows_total_value(client, db):
 def test_summary_heading_stock_count_follows_the_data(client, db):
     # A different portfolio: two distinct codes, one of them
     # (1001) held in two accounts. The heading's stock count is
-    # the number of distinct held codes (2), not the number of
-    # holding rows (3) and not a constant from the scenario.
+    # the number of holding rows (3), not the number of distinct
+    # held codes (2) and not a constant from the scenario.
     # Values: 1001 is 1000 x (100 + 50) = 150000, 2001 is
     # 500 x 300 = 150000, so the total is 300000.
     _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100,
@@ -774,8 +886,8 @@ def test_summary_heading_stock_count_follows_the_data(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert "2銘柄 評価額合計： ¥300,000" in section
-    assert "3銘柄 評価額合計" not in section
+    assert "3銘柄 評価額合計： ¥300,000" in section
+    assert "2銘柄 評価額合計" not in section
 
 
 def test_summary_heading_total_follows_the_data(client, db):
@@ -882,14 +994,18 @@ def test_summary_tooltip_names_the_stock(client, db):
         r"\s*/\s*industryTotal\s*\*\s*100\s*\)\.toFixed\(1\)"
         r"\s*:\s*'0\.0'", callback)
     # The returned label is exactly
-    # "name (code): value (pct%)" with full-width parentheses:
-    # the name and code, the value formatted with locale digit
-    # grouping, and the percentage followed by %.
+    # "name (code)： account_type： ¥value (pct%)": half-width
+    # parentheses around the code, a full-width colon plus one
+    # half-width space as each separator, the segment's account
+    # type, the value formatted with locale digit grouping, and
+    # the percentage followed by %.
     assert re.search(
-        r"return\s+segment\.name\s*\+\s*'（'\s*\+\s*"
-        r"segment\.code\s*\+\s*'）: ¥'\s*\+\s*"
+        r"return\s+segment\.name\s*\+\s*' \('\s*\+\s*"
+        r"segment\.code\s*\+\s*'\)： '\s*\+\s*"
+        r"segment\.account_type\s*\+\s*'： ¥'\s*\+\s*"
         r"segment\.value\.toLocaleString\(\s*'ja-JP'\s*\)"
-        r"\s*\+\s*' \('\s*\+\s*pct\s*\+\s*'%\)'\s*;", callback)
+        r"\s*\+\s*' \('\s*\+\s*pct\s*\+\s*'%\)'\s*;",
+        callback)
     # The data the tooltip names is embedded, with the values
     # the expected percentages above are computed from.
     segments = _segments(section)
@@ -1292,11 +1408,10 @@ def _yen_formatted(text, value_expr):
 
 def test_summary_tooltip_body_shows_yen_amount(client, db):
     # The tooltip body (its second line) shows the segment's
-    # evaluation value in yen form: 「銘柄名（コード）:
+    # evaluation value in yen form: 「銘柄名 (コード)： 口座区分：
     # ¥評価額 (全体比%)」 -- the yen sign immediately
-    # before the locale-grouped value, with the name, code and
-    # percentage parts unchanged. Before this change the body
-    # had no yen sign at all.
+    # before the locale-grouped value, after the name, code and
+    # account type parts and before the percentage.
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
@@ -1309,15 +1424,18 @@ def test_summary_tooltip_body_shows_yen_amount(client, db):
     assert "¥" in callback, callback
     assert _yen_formatted(callback, "segment.value"), callback
     # The yen amount sits in the returned label after the
-    # 「名前（コード）: 」 prefix and before the
+    # 「名前 (コード)： 口座区分： 」 prefix and before the
     # 「 (全体比%)」 suffix: in the return expression (or in
     # a variable it uses, assigned above it) the yen-formatted
     # value comes after the code part and before the percentage.
     assert "segment.name" in callback
     assert "segment.code" in callback
+    assert "segment.account_type" in callback
     assert "pct" in callback
     yen_at = callback.index("¥")
-    assert callback.index("segment.code") < yen_at
+    assert callback.index("segment.code") < callback.index(
+        "segment.account_type")
+    assert callback.index("segment.account_type") < yen_at
     assert yen_at < callback.rindex("pct")
     segments = _segments(section)
     assert {s["code"] for s in segments} >= {"1001", "2001"}
