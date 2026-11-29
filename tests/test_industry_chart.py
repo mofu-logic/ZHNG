@@ -1,82 +1,75 @@
-"""Industry breakdown charts on /summary （業種別比率グラフ）.
+"""Industry breakdown chart on /summary （業種別比率グラフ）.
 
-Agreed spec (Issue #73, chart form revised 2026-11-29): the summary
-page shows two horizontal bar charts of the current holdings broken
-down by industry (stocks.industry), because a single basis hides part
-of the picture:
+Agreed spec (Issue #103, agreed 2026-11-29): the summary page shows
+ONE horizontal bar chart of the current holdings broken down by
+industry (stocks.industry), on the evaluation-value basis only:
 
-1. by evaluation value — per industry, the sum over held codes of
-   latest price x shares held;
-2. by number of stocks — per industry, the count of distinct held
-   codes.
+- Each bar is one industry, and the bar is split into one segment
+  per held stock (a stacked horizontal bar). Industries are ordered
+  by total evaluation value, descending (as before); inside a bar,
+  the segments are ordered by the stock's evaluation value,
+  descending, left to right.
+- The axis labels carry the industry name, the number of stocks and
+  the industry's share of the total evaluation value with one
+  decimal, in the form 「業種名 N銘柄 P%」 (e.g. 「小売業 8銘柄
+  5.8%」). The heading keeps the form 「評価額ベース（合計 ¥…）」.
+- Segment colors derive from the industry's fixed color (the
+  canonical-position rule of services.industry_colors, unchanged):
+  the largest segment takes the industry's base color and the
+  following segments take progressively lighter shades of it.
+  Segment borders are white lines. There is no legend.
+- The chart area is about twice as wide as before and scrolls
+  horizontally when it does not fit.
+- Tooltips show the stock's name and code, its evaluation value and
+  its share of the total evaluation value.
+- The old count-basis chart (銘柄数ベース） is gone: no heading,
+  no canvas and no data for it.
 
-Rules under test:
-- Only currently held codes count (purchase candidates and codes no
-  longer held do not).
+Rules carried over from the previous spec (Issue #73):
+- Only currently held codes count.
 - A held code whose industry has not been fetched yet (NULL) is
   grouped under 「未分類」.
-- A held code with no fetched price contributes 0 to the value basis
-  and still counts as one stock on the count basis.
-- Because a price-less code is effectively invisible on the value
-  chart, the value chart carries a note when at least one held code
-  has no price: it says that some stocks are not reflected in the
-  chart because their price has not been fetched, with the number of
-  such stocks (distinct codes). With no price-less code, no note is
-  shown. The count chart needs no note (the codes are counted
-  correctly there).
-- The same code held in two accounts is one stock on the count basis,
-  while its value sums both accounts' shares.
-- The charts sit at the end of the summary page, after 配当予想の変化,
-  and are drawn with Chart.js as horizontal bars (one bar per held
-  industry).
-- Each chart is sorted by its own basis value, descending: the value
-  chart by evaluation value, the count chart by number of stocks.
-  The two charts can therefore list the industries in different
-  orders.
-- There is no legend: the industry names sit on the category axis.
-  The axis labels carry the industry's share as a percentage with
-  one decimal (e.g. 「情報・通信業 12.3%」): on the value basis the
-  share of the total evaluation value, on the count basis the share
-  of the total number of stocks. The tooltips show the raw value
-  and the share too.
-- Each chart's heading also carries the basis total, so the
-  denominator behind the percentages is visible: the value chart's
-  heading shows the total evaluation value (comma-separated), and
-  the count chart's heading shows the total number of stocks.
-- Small industries are not grouped into 「その他」: every held
-  industry gets its own bar.
+- A held code with no fetched price contributes 0 to the value and
+  still counts as one stock (it appears in the breakdown as a
+  zero-value stock and in the label's stock count). Because such a
+  code is effectively invisible on the chart, the chart carries a
+  note when at least one held code has no price: it says that some
+  stocks are not reflected in the chart because their price has not
+  been fetched, with the number of such stocks (distinct codes).
+  With no price-less code, no note is shown.
+- The same code held in two accounts is one stock; its value sums
+  both accounts' shares, in the industry total and in its segment.
+- Industry names are normalized to the official TSE names through
+  an explicit alias table before aggregation (「情報・通信」 ->
+  「情報・通信業」, 「証券業」 -> 「証券、商品先物取引業」); the
+  fetched value 「REIT銘柄一覧」 becomes the app's own category
+  「REIT」.
+- Small industries are not grouped into 「その他」.
 
-Additional rules (agreed 2026-11-29, recorded on Issue #73):
-- Before aggregation and coloring, industry names are normalized to
-  the official TSE names through an explicit alias table. Known
-  aliases: 「情報・通信」 -> 「情報・通信業」, 「証券業」 ->
-  「証券、商品先物取引業」. Codes that normalize to the same official
-  name merge into one industry. Values with no alias entry are used
-  as-is.
-- The fetched value 「REIT銘柄一覧」 is not an exchange industry at
-  all (it sticks to REIT investment corporations, which have no TSE
-  industry); it is replaced by the app's own category name 「REIT」
-  and treated as an industry of its own — never folded into
-  「未分類」.
-- Bar colors are fixed per industry, not assigned by rank or by
-  position on the chart: the color is decided by the industry's
-  position in a canonical order. The canonical order is: the TSE 33
-  industries in their official order, then 「REIT」, then any other
-  industry values outside the list sorted by name, and 「未分類」
-  last of all. The DESIGN.md section 7 palette (10 colors) cycles
-  by position (position mod 10). Positions of the TSE industries
-  and of 「REIT」 are fixed by the canonical order itself, so an
-  industry keeps its color no matter which other industries are
-  held or how the bars are sorted, and industries that are not
-  held never appear on the charts.
+Data contracts defined by these tests:
+- services.industry_breakdown(conn) returns one row per industry
+  as a dict with keys "industry", "value" and "count" (as before)
+  plus "stocks": the industry's held stocks, one dict per distinct
+  code with keys "code", "name" and "value" (latest price x shares
+  summed across accounts; 0 when no price has been fetched),
+  ordered by value descending.
+- services.industry_shades(base_color, count) returns ``count``
+  hex colors: a deterministic shade sequence for one industry's
+  segments. The first color is the base color itself (the darkest)
+  and each following color is strictly lighter than the previous
+  one, so the sequence is monotonic. Asking for more shades does
+  not change the first color.
+- The summary page embeds the segment data as JSON objects with
+  keys "industry", "code", "name", "value" and "color" (the
+  segment's shade), in bar order (industry value descending, then
+  segment value descending), so the tooltip can show each stock.
 
-The aggregation lives in services.industry_breakdown(conn), returning
-one row per industry as a dict with keys "industry", "value" and
-"count". The price store is deliberately not pinned down: the seeds
-put the same price into price_points (latest row) and
-daily_snapshots (latest close), so the tests verify the arithmetic of
-"latest price x shares" whichever store the implementation reads.
+The price store is deliberately not pinned down: the seeds put the
+same price into price_points (latest row) and daily_snapshots
+(latest close), so the tests verify the arithmetic of "latest price
+x shares" whichever store the implementation reads.
 """
+import colorsys
 import json
 import re
 
@@ -106,12 +99,7 @@ TSE_INDUSTRIES = [
 
 
 def _expected_color(industry, unlisted=()):
-    """The fixed color of an industry under the canonical mapping.
-
-    ``unlisted`` names the industry values outside the TSE list (and
-    not REIT) that are present alongside; they sit after the fixed
-    REIT slot, sorted by name, and 「未分類」 sits after them.
-    """
+    """The fixed base color of an industry under the canonical mapping."""
     base = len(TSE_INDUSTRIES)
     if industry in TSE_INDUSTRIES:
         position = TSE_INDUSTRIES.index(industry)
@@ -168,11 +156,16 @@ def _as_map(rows):
 
 
 def _seed_summary_scenario(db):
-    _seed_holding(db, "1001", industry="情報・通信業", price=1000, shares=100)
-    _seed_holding(db, "1002", industry="情報・通信業", price=2000, shares=50)
-    _seed_holding(db, "2001", industry="銀行業", price=500, shares=300)
-    _seed_holding(db, "3001", industry=None, price=800, shares=100)
-    _seed_holding(db, "4001", industry="サービス業", price=None, shares=100)
+    _seed_holding(db, "1001", name="銘柄1001", industry="情報・通信業",
+                  price=1000, shares=100)
+    _seed_holding(db, "1002", name="銘柄1002", industry="情報・通信業",
+                  price=2000, shares=50)
+    _seed_holding(db, "2001", name="銘柄2001", industry="銀行業",
+                  price=500, shares=300)
+    _seed_holding(db, "3001", name="銘柄3001", industry=None,
+                  price=800, shares=100)
+    _seed_holding(db, "4001", name="銘柄4001", industry="サービス業",
+                  price=None, shares=100)
 
 
 def _section(body):
@@ -181,7 +174,20 @@ def _section(body):
 
 
 _HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
-_PERCENT_SUFFIX = re.compile(r"\s+\d+\.\d+%$")
+_LABEL_SUFFIX = re.compile(r"\s+\d+銘柄\s+\d+\.\d+%$")
+
+
+def _json_values(text):
+    """Every JSON array/object embedded in the text, parsed."""
+    values = []
+    decoder = json.JSONDecoder()
+    for m in re.finditer(r"[\[{]", text):
+        try:
+            value, _ = decoder.raw_decode(text[m.start():])
+        except ValueError:
+            continue
+        values.append(value)
+    return values
 
 
 def _json_arrays(text):
@@ -197,7 +203,7 @@ def _json_arrays(text):
 
 
 def _label_arrays(section):
-    """The charts' label arrays, exactly as embedded (with shares)."""
+    """The chart's label arrays, exactly as embedded."""
     return [
         a for a in _json_arrays(section)
         if all(isinstance(v, str) for v in a)
@@ -206,36 +212,58 @@ def _label_arrays(section):
 
 
 def _label_sequences(section):
-    """Per-chart industry name sequences, shares stripped off."""
+    """Per-chart industry name sequences, label suffixes stripped."""
     return [
-        [_PERCENT_SUFFIX.sub("", v) for v in a]
+        [_LABEL_SUFFIX.sub("", v) for v in a]
         for a in _label_arrays(section)
     ]
 
 
-def _color_sequences(section):
-    """Per-chart bar color arrays, in each chart's bar order."""
-    return [
-        a for a in _json_arrays(section)
-        if all(isinstance(v, str) and _HEX_COLOR.match(v) for v in a)
-    ]
+def _segments(section):
+    """The embedded stock segments, in embedded (bar) order.
+
+    A segment is a JSON object carrying at least the industry, the
+    stock's code, name and evaluation value, and its shade color.
+    """
+    found = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            if {"industry", "code", "name", "value", "color"} <= set(value):
+                found.append(value)
+            for v in value.values():
+                walk(v)
+        elif isinstance(value, list):
+            for v in value:
+                walk(v)
+
+    for value in _json_values(section):
+        walk(value)
+    # The same JSON may be reachable from several start offsets.
+    unique = []
+    for seg in found:
+        if seg not in unique:
+            unique.append(seg)
+    return unique
 
 
-def _number_arrays(section):
-    return [
-        a for a in _json_arrays(section)
-        if all(
-            isinstance(v, (int, float)) and not isinstance(v, bool)
-            for v in a
-        )
-    ]
+def _segments_by_industry(section):
+    grouped = {}
+    for seg in _segments(section):
+        grouped.setdefault(seg["industry"], []).append(seg)
+    return grouped
 
 
 def _industry_script(section):
-    """The script block that builds the industry charts."""
+    """The script block that builds the industry chart."""
     chart_at = section.index("new Chart")
     script = section[section.rfind("<script", 0, chart_at):]
     return script[:script.index("</script>")]
+
+
+def _lightness(hex_color):
+    r, g, b = (int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    return colorsys.rgb_to_hls(r, g, b)[1]
 
 
 # --- Aggregation ------------------------------------------------------
@@ -253,6 +281,82 @@ def test_breakdown_by_value_and_count(db):
         # Price not fetched yet: value 0, still counts as one stock.
         "サービス業": (0.0, 1),
     }
+
+
+def test_breakdown_rows_ordered_by_value_descending(db):
+    _seed_summary_scenario(db)
+
+    rows = services.industry_breakdown(db)
+
+    assert [r["industry"] for r in rows] == [
+        "情報・通信業", "銀行業", UNCLASSIFIED, "サービス業",
+    ]
+
+
+def test_breakdown_includes_stock_details_sorted_by_value(db):
+    # Each industry row carries its stocks (code, name, value),
+    # largest first, so the chart can stack one segment per stock.
+    _seed_holding(db, "1001", name="小さい銘柄", industry="情報・通信業",
+                  price=100, shares=100)   # 10000
+    _seed_holding(db, "1002", name="大きい銘柄", industry="情報・通信業",
+                  price=2000, shares=100)  # 200000
+    _seed_holding(db, "1003", name="中くらい銘柄", industry="情報・通信業",
+                  price=500, shares=100)   # 50000
+    _seed_holding(db, "2001", name="銀行銘柄", industry="銀行業",
+                  price=500, shares=300)   # 150000
+
+    rows = {r["industry"]: r for r in services.industry_breakdown(db)}
+
+    stocks = rows["情報・通信業"]["stocks"]
+    assert [(s["code"], s["name"], float(s["value"])) for s in stocks] == [
+        ("1002", "大きい銘柄", 200000.0),
+        ("1003", "中くらい銘柄", 50000.0),
+        ("1001", "小さい銘柄", 10000.0),
+    ]
+    bank = rows["銀行業"]["stocks"]
+    assert [(s["code"], s["name"], float(s["value"])) for s in bank] == [
+        ("2001", "銀行銘柄", 150000.0),
+    ]
+    # The stock values add up to the industry total.
+    for row in rows.values():
+        assert sum(float(s["value"]) for s in row["stocks"]) == float(
+            row["value"])
+        assert len(row["stocks"]) == row["count"]
+
+
+def test_breakdown_stock_details_merge_two_accounts(db):
+    # The same code in two accounts is one segment whose value sums
+    # both accounts' shares.
+    _seed_holding(db, "1001", name="銀行銘柄", industry="銀行業",
+                  price=1000, shares=100, account_type="特定")
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('1001', 'NISA', 900, 50)"
+    )
+    db.commit()
+
+    rows = services.industry_breakdown(db)
+
+    assert len(rows) == 1
+    stocks = rows[0]["stocks"]
+    assert [(s["code"], float(s["value"])) for s in stocks] == [
+        ("1001", 150000.0),
+    ]
+
+
+def test_breakdown_stock_details_include_price_less_stock_at_zero(db):
+    _seed_holding(db, "1001", name="価格あり銘柄", industry="銀行業",
+                  price=1000, shares=100)
+    _seed_holding(db, "4001", name="価格なし銘柄", industry="銀行業",
+                  price=None, shares=100)
+
+    rows = services.industry_breakdown(db)
+
+    stocks = rows[0]["stocks"]
+    assert [(s["code"], float(s["value"])) for s in stocks] == [
+        ("1001", 100000.0),
+        ("4001", 0.0),
+    ]
 
 
 def test_breakdown_same_code_two_accounts_counts_once(db):
@@ -355,6 +459,50 @@ def test_breakdown_reit_is_its_own_industry(db):
     }
 
 
+# --- Shade sequences ----------------------------------------------------
+
+
+def test_shades_start_from_base_color():
+    base = _expected_color("銀行業")
+
+    shades = services.industry_shades(base, 3)
+
+    assert len(shades) == 3
+    # The first (largest) segment takes the industry's base color.
+    assert shades[0].lower() == base.lower()
+
+
+def test_shades_are_deterministic_and_monotonic():
+    base = _expected_color("情報・通信業")
+
+    first = services.industry_shades(base, 4)
+    second = services.industry_shades(base, 4)
+
+    # Same input, same sequence.
+    assert first == second
+    assert all(_HEX_COLOR.match(c) for c in first)
+    # Segments are distinguishable and get strictly lighter, so the
+    # sequence is monotonic away from the darkest base color.
+    assert len(set(c.lower() for c in first)) == 4
+    lightness = [_lightness(c) for c in first]
+    assert lightness == sorted(lightness)
+    assert len(set(lightness)) == 4
+
+
+def test_shades_first_color_stable_when_count_changes():
+    base = _expected_color("銀行業")
+
+    assert services.industry_shades(base, 1) == [base] or \
+        services.industry_shades(base, 1)[0].lower() == base.lower()
+    for n in (2, 3, 5):
+        assert services.industry_shades(base, n)[0].lower() == base.lower()
+        assert len(services.industry_shades(base, n)) == n
+
+
+def test_shades_zero_count_is_empty():
+    assert services.industry_shades(_expected_color("銀行業"), 0) == []
+
+
 # --- Summary page -----------------------------------------------------
 
 
@@ -369,25 +517,28 @@ def test_summary_has_industry_section_at_the_end(client, db):
     assert r.text.index(SECTION_HEADING) > r.text.index("配当予想の変化")
 
 
-def test_summary_industry_charts_are_horizontal_bars(client, db):
+def test_summary_industry_chart_is_one_stacked_horizontal_bar(client, db):
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
-    # Two charts (value basis and count basis), drawn with Chart.js.
-    assert section.count("<canvas") >= 2
+    # One chart only (the count-basis chart is gone), drawn with
+    # Chart.js as a stacked horizontal bar.
+    assert section.count("<canvas") == 1
+    assert "industry-count-chart" not in section
     assert "new Chart" in section
     script = _industry_script(section)
-    # Horizontal bars: Chart.js bar type with a vertical index axis,
-    # and no pie chart left in the industry script.
     assert re.search(r"type:\s*['\"]bar['\"]", script)
     assert re.search(r"indexAxis:\s*['\"]y['\"]", script)
     assert not re.search(r"type:\s*['\"]pie['\"]", script)
+    # Stacked on both axes, so the segments pile into a single bar
+    # per industry.
+    assert re.search(r"stacked\s*:\s*true", script)
 
 
-def test_summary_industry_charts_have_no_legend(client, db):
-    # Industry names sit on the category axis, so the charts must
-    # turn their legend off instead of repeating the names there.
+def test_summary_industry_chart_has_no_legend(client, db):
+    # Industry names sit on the category axis and stocks are named
+    # in the tooltips, so the chart must turn its legend off.
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
@@ -396,12 +547,156 @@ def test_summary_industry_charts_have_no_legend(client, db):
     assert re.search(r"legend\s*:\s*\{[^}]*display\s*:\s*false", script)
 
 
-def test_summary_charts_sorted_by_their_own_basis(client, db):
+def test_summary_segments_have_white_borders(client, db):
+    # Segment boundaries are white lines.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    script = _industry_script(section)
+    assert re.search(
+        r"borderColor\s*:\s*['\"](#fff(?:fff)?|white)['\"]", script)
+    assert re.search(r"borderWidth\s*:\s*[1-9]", script)
+
+
+def test_summary_chart_area_is_wide_and_scrolls_horizontally(client, db):
+    # About twice the old 640px width; what does not fit scrolls.
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    widths = [
+        int(w) for w in re.findall(r"(?:max-)?width\s*:\s*(\d+)px", section)
+    ]
+    assert any(w >= 1000 for w in widths)
+    assert re.search(r"overflow-x\s*:\s*(auto|scroll)", section)
+
+
+def test_summary_labels_carry_stock_count_and_percentage(client, db):
+    # Scenario totals: value 430000 (情報・通信業 200000 over 2
+    # stocks, 銀行業 150000, 未分類 80000, サービス業 0).
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    # Labels are 「業種名 N銘柄 P%」 with P the share of the total
+    # evaluation value, one decimal.
+    assert "情報・通信業 2銘柄 46.5%" in section
+    assert "銀行業 1銘柄 34.9%" in section
+    assert "未分類 1銘柄 18.6%" in section
+    assert "サービス業 1銘柄 0.0%" in section
+    # The old label form (no stock count) is not used any more.
+    assert "情報・通信業 46.5%" not in section
+    # One label array, in industry value order (descending).
+    assert ["情報・通信業", "銀行業", UNCLASSIFIED, "サービス業"] \
+        in _label_sequences(section)
+    assert len(_label_arrays(section)) == 1
+
+
+def test_summary_chart_sorted_by_value_with_matching_segments(client, db):
     # One 銀行業 code worth 300000, and three 情報・通信業 codes
-    # worth 10000 each (30000 in total): the value chart leads with
-    # 銀行業, the count chart leads with 情報・通信業. Each chart
-    # is sorted by its own basis, descending, and each bar keeps
-    # its industry's fixed color in that chart's order.
+    # worth 10000 each (30000 in total): the single chart leads
+    # with 銀行業, and the segments follow in the same order.
+    _seed_holding(db, "1001", name="銀行銘柄", industry="銀行業",
+                  price=3000, shares=100)
+    for code in ("2001", "2002", "2003"):
+        _seed_holding(db, code, name=f"銘柄{code}", industry="情報・通信業",
+                      price=100, shares=100)
+
+    section = _section(client.get("/summary").text)
+
+    assert ["銀行業 1銘柄 90.9%", "情報・通信業 3銘柄 9.1%"] \
+        in _label_arrays(section)
+    segments = _segments(section)
+    assert [s["industry"] for s in segments] == [
+        "銀行業", "情報・通信業", "情報・通信業", "情報・通信業",
+    ]
+    assert float(segments[0]["value"]) == 300000.0
+    assert [float(s["value"]) for s in segments[1:]] == [10000.0] * 3
+
+
+def test_summary_embeds_stock_segments(client, db):
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    segments = _segments(section)
+    by_code = {s["code"]: s for s in segments}
+    # Every held stock appears once, with its name, its industry
+    # and its evaluation value, so the tooltip can name it.
+    assert set(by_code) == {"1001", "1002", "2001", "3001", "4001"}
+    assert by_code["1001"]["name"] == "銘柄1001"
+    assert by_code["1001"]["industry"] == "情報・通信業"
+    assert float(by_code["1001"]["value"]) == 100000.0
+    assert float(by_code["2001"]["value"]) == 150000.0
+    # The price-less stock is embedded too, at value 0.
+    assert float(by_code["4001"]["value"]) == 0.0
+    # Segments inside an industry are ordered by value descending.
+    grouped = _segments_by_industry(section)
+    for segs in grouped.values():
+        values = [float(s["value"]) for s in segs]
+        assert values == sorted(values, reverse=True)
+    # Every segment carries a hex shade color.
+    for seg in segments:
+        assert _HEX_COLOR.match(seg["color"])
+
+
+def test_summary_segment_colors_derive_from_industry_base(client, db):
+    # Three 情報・通信業 stocks of decreasing value and one 銀行業
+    # stock: the largest segment of each industry takes the
+    # industry's fixed base color, the rest are lighter shades of
+    # that same base, all distinct.
+    _seed_holding(db, "1001", name="銘柄1001", industry="情報・通信業",
+                  price=3000, shares=100)
+    _seed_holding(db, "1002", name="銘柄1002", industry="情報・通信業",
+                  price=2000, shares=100)
+    _seed_holding(db, "1003", name="銘柄1003", industry="情報・通信業",
+                  price=1000, shares=100)
+    _seed_holding(db, "2001", name="銘柄2001", industry="銀行業",
+                  price=500, shares=100)
+
+    section = _section(client.get("/summary").text)
+
+    grouped = _segments_by_industry(section)
+    it_colors = [s["color"] for s in grouped["情報・通信業"]]
+    assert it_colors[0].lower() == _expected_color("情報・通信業")
+    assert len({c.lower() for c in it_colors}) == 3
+    lightness = [_lightness(c) for c in it_colors]
+    assert lightness == sorted(lightness)
+    assert len(set(lightness)) == 3
+    bank_colors = [s["color"] for s in grouped["銀行業"]]
+    assert bank_colors[0].lower() == _expected_color("銀行業")
+
+
+def test_summary_no_count_basis_chart(client, db):
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    # The count-basis chart is abolished: no heading, no canvas.
+    assert "銘柄数ベース" not in section
+    assert "industry-count-chart" not in section
+    # Its old labels (share of the stock count) are gone too:
+    # 情報・通信業 was 40.0% on the count basis.
+    assert "情報・通信業 40.0%" not in section
+    assert "情報・通信業 2銘柄 40.0%" not in section
+
+
+def test_summary_value_heading_shows_total_value(client, db):
+    # Scenario totals: value 430000 across the four industries
+    # (200000 + 150000 + 80000 + 0).
+    _seed_summary_scenario(db)
+
+    section = _section(client.get("/summary").text)
+
+    # The heading keeps the form 評価額ベース（合計 ¥…） with the
+    # total in the app's comma-separated money format.
+    assert "評価額ベース" in section
+    assert "430,000" in section
+
+
+def test_summary_heading_total_follows_the_data(client, db):
+    # A different portfolio: value 330000 (300000 + 3 x 10000).
     _seed_holding(db, "1001", industry="銀行業", price=3000, shares=100)
     for code in ("2001", "2002", "2003"):
         _seed_holding(db, code, industry="情報・通信業", price=100,
@@ -409,42 +704,13 @@ def test_summary_charts_sorted_by_their_own_basis(client, db):
 
     section = _section(client.get("/summary").text)
 
-    # Data arrays in each chart's bar order.
-    assert [300000, 30000] in _number_arrays(section)
-    assert [3, 1] in _number_arrays(section)
-    # Label arrays carry each basis' shares, in the same order:
-    # value 300000/330000 = 90.9% and 30000/330000 = 9.1%;
-    # count 3/4 = 75.0% and 1/4 = 25.0%.
-    assert ["銀行業 90.9%", "情報・通信業 9.1%"] in _label_arrays(section)
-    assert ["情報・通信業 75.0%", "銀行業 25.0%"] in _label_arrays(section)
-    # Colors follow the bars of each chart: 銀行業 is canonical
-    # position 27 (#b0562f), 情報・通信業 position 24 (#2e8b8b).
-    assert ["#b0562f", "#2e8b8b"] in _color_sequences(section)
-    assert ["#2e8b8b", "#b0562f"] in _color_sequences(section)
-
-
-def test_summary_industry_charts_carry_both_bases_data(client, db):
-    _seed_summary_scenario(db)
-
-    body = client.get("/summary").text
-
-    section = _section(body)
-    # Both bases are labelled, and every group label is in the data.
-    assert "評価額" in section
-    assert "銘柄数" in section
-    for label in ("情報・通信業", "銀行業", "サービス業", UNCLASSIFIED):
-        assert label in section
-    # Value-basis totals (latest price x shares, summed per industry).
-    assert "200000" in section  # 情報・通信業: 1000x100 + 2000x50
-    assert "150000" in section  # 銀行業: 500x300
-    assert "80000" in section   # 未分類: 800x100
-    # The value data is embedded largest first.
-    assert [200000, 150000, 80000, 0] in _number_arrays(section)
+    assert "評価額ベース" in section
+    assert "330,000" in section
 
 
 def test_summary_value_chart_notes_price_less_stocks(client, db):
     # The scenario has one price-less held code (4001, サービス業):
-    # it is invisible on the value chart, so the chart must say so,
+    # it is invisible on the chart, so the chart must say so,
     # with the count.
     _seed_summary_scenario(db)
 
@@ -486,93 +752,78 @@ def test_summary_no_note_when_all_prices_fetched(client, db):
     assert "価格未取得" not in section
 
 
-# --- Fixed industry colors --------------------------------------------
+def _tooltip_callback(script):
+    """The body of the tooltip label callback in the chart script."""
+    match = re.search(
+        r"tooltip\s*:\s*\{.*?callbacks\s*:\s*\{.*?label\s*:\s*"
+        r"function\s*\([^)]*\)\s*\{(?P<body>.*?)\n\s*\}\s*\n",
+        script, re.DOTALL)
+    assert match, "tooltip label callback not found"
+    return match.group("body")
 
 
-def test_summary_industry_colors_follow_canonical_positions(client, db):
-    # 建設業 has the largest value, so on the value chart it leads;
-    # the bar colors still come from the canonical positions 0, 1
-    # and 2, not from the bar order.
-    _seed_holding(db, "1001", industry="水産・農林業", price=2000, shares=100)
-    _seed_holding(db, "1002", industry="鉱業", price=1000, shares=100)
-    _seed_holding(db, "1003", industry="建設業", price=3000, shares=100)
-
-    section = _section(client.get("/summary").text)
-
-    # Value chart order: 建設業 (300000), 水産・農林業 (200000),
-    # 鉱業 (100000); colors stay with their industries.
-    assert ["建設業", "水産・農林業", "鉱業"] in _label_sequences(section)
-    assert ["#4a7fb5", "#20304d", "#38557f"] in _color_sequences(section)
-
-
-def test_summary_industry_color_wraps_after_ten(client, db):
-    # ガラス・土石製品 is the 11th industry (position 10), so the
-    # palette cycles back to the first color: both bars take the
-    # color of position 0 on either chart.
-    _seed_holding(db, "1001", industry="水産・農林業", price=2000, shares=100)
-    _seed_holding(db, "1002", industry="ガラス・土石製品", price=1000,
-                  shares=100)
+def test_summary_tooltip_names_the_stock(client, db):
+    # The tooltip must show the stock (name and code), its
+    # evaluation value and its share of the total evaluation
+    # value. This pins the callback's behaviour, not just the
+    # presence of the word "tooltip": dropping the value or the
+    # percentage from the callback, or computing the percentage
+    # against anything other than the total of all segments,
+    # must fail here.
+    # Scenario totals: value 430000 in total; 1001 is 100000
+    # (23.3%), 2001 is 150000 (34.9%), 4001 is 0 (0.0%).
+    _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
-    sequences = _color_sequences(section)
-    assert sequences
-    assert all(seq == ["#20304d", "#20304d"] for seq in sequences)
-
-
-def test_summary_industry_colors_stable_with_few_holdings(client, db):
-    _seed_holding(db, "1001", industry="情報・通信業", price=2000, shares=100)
-    _seed_holding(db, "2001", industry="銀行業", price=1500, shares=100)
-
-    section = _section(client.get("/summary").text)
-
-    # Value chart order is 情報・通信業 then 銀行業, and each bar
-    # carries its canonical color (positions 24 and 27).
-    assert ["#2e8b8b", "#b0562f"] in _color_sequences(section)
-
-
-def test_summary_industry_colors_stable_with_many_holdings(client, db):
-    # The same two industries as the few-holdings case, plus three
-    # more: adding holdings must not move their colors.
-    _seed_holding(db, "1001", industry="情報・通信業", price=2000, shares=100)
-    _seed_holding(db, "2001", industry="銀行業", price=1500, shares=100)
-    _seed_holding(db, "3001", industry="建設業", price=3000, shares=100)
-    _seed_holding(db, "3002", industry="食料品", price=500, shares=100)
-    _seed_holding(db, "3003", industry="サービス業", price=800, shares=100)
-
-    section = _section(client.get("/summary").text)
-
-    # Value chart order (all values distinct): 建設業 300000,
-    # 情報・通信業 200000, 銀行業 150000, サービス業 80000,
-    # 食料品 50000 — with the canonical color of each industry.
-    assert ["建設業", "情報・通信業", "銀行業", "サービス業", "食料品"] \
-        in _label_sequences(section)
-    assert ["#4a7fb5", "#2e8b8b", "#b0562f", "#4a7fb5", "#7ba7cc"] \
-        in _color_sequences(section)
-
-
-def test_summary_unlisted_industries_appended_after_canonical(client, db):
-    # Industry values outside the TSE list sit after the 33 and the
-    # REIT slot, sorted by name, and 未分類 comes after them; the
-    # value chart's bar order does not change their colors.
-    _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100)
-    _seed_holding(db, "2001", industry="テストA業", price=2000, shares=100)
-    _seed_holding(db, "2002", industry="テストB業", price=1500, shares=100)
-    _seed_holding(db, "3001", industry=None, price=800, shares=100)
-
-    section = _section(client.get("/summary").text)
-
-    # Value chart order: テストA業 (200000), テストB業 (150000),
-    # 銀行業 (100000), 未分類 (80000). Colors by canonical
-    # position: テストA業 34, テストB業 35, 銀行業 27, 未分類 36.
-    assert ["テストA業", "テストB業", "銀行業", UNCLASSIFIED] \
-        in _label_sequences(section)
-    assert ["#2e8b8b", "#66a03c", "#b0562f", "#d99a2b"] \
-        in _color_sequences(section)
+    script = _industry_script(section)
+    assert "tooltip" in script.lower()
+    # The percentage denominator is the total evaluation value:
+    # the sum of every embedded segment's value (the same total
+    # the heading and the axis labels use), computed once.
+    assert re.search(
+        r"industryTotal\s*=\s*INDUSTRY_SEGMENTS\.reduce\("
+        r"function\s*\(\s*sum\s*,\s*segment\s*\)\s*\{"
+        r"\s*return\s+sum\s*\+\s*segment\.value\s*;\s*\}\s*,\s*0\s*\)",
+        script)
+    callback = _tooltip_callback(script)
+    # The callback reads the hovered segment itself.
+    assert "ctx.dataset.segment" in callback
+    # The share is the segment's value over the total, as a
+    # percentage with one decimal (with 0.0% when there is no
+    # total, e.g. every price is missing).
+    assert re.search(
+        r"pct\s*=\s*industryTotal\s*\?\s*\(\s*segment\.value"
+        r"\s*/\s*industryTotal\s*\*\s*100\s*\)\.toFixed\(1\)"
+        r"\s*:\s*'0\.0'", callback)
+    # The returned label is exactly
+    # "name (code): value (pct%)" with full-width parentheses:
+    # the name and code, the value formatted with locale digit
+    # grouping, and the percentage followed by %.
+    assert re.search(
+        r"return\s+segment\.name\s*\+\s*'（'\s*\+\s*"
+        r"segment\.code\s*\+\s*'）: '\s*\+\s*"
+        r"segment\.value\.toLocaleString\(\s*'ja-JP'\s*\)"
+        r"\s*\+\s*' \('\s*\+\s*pct\s*\+\s*'%\)'\s*;", callback)
+    # The data the tooltip names is embedded, with the values
+    # the expected percentages above are computed from.
+    segments = _segments(section)
+    assert segments
+    by_code = {s["code"]: s for s in segments}
+    total = sum(float(s["value"]) for s in segments)
+    assert total == 430000.0
+    expected_pct = {
+        code: f"{float(seg['value']) / total * 100:.1f}"
+        for code, seg in by_code.items()
+    }
+    assert expected_pct["1001"] == "23.3"
+    assert expected_pct["2001"] == "34.9"
+    assert expected_pct["4001"] == "0.0"
 
 
 def test_summary_charts_only_show_held_industries(client, db):
-    _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100)
+    _seed_holding(db, "1001", name="銀行銘柄", industry="銀行業",
+                  price=1000, shares=100)
     # Not held: a purchase candidate and a stock with no holding.
     db.execute(
         "INSERT INTO stocks(code, name, market, industry)"
@@ -588,99 +839,51 @@ def test_summary_charts_only_show_held_industries(client, db):
 
     section = _section(client.get("/summary").text)
 
-    # Only the held industry appears, with its fixed color even
-    # though it is the only bar on each chart.
+    # Only the held industry appears, as the whole portfolio.
     assert "情報・通信業" not in section
     assert "建設業" not in section
-    assert "銀行業 100.0%" in section
+    assert "銀行業 1銘柄 100.0%" in section
     for seq in _label_sequences(section):
         assert seq == ["銀行業"]
-    for seq in _color_sequences(section):
-        assert seq == ["#b0562f"]
+    segments = _segments(section)
+    assert [s["industry"] for s in segments] == ["銀行業"]
+    assert segments[0]["color"].lower() == _expected_color("銀行業")
 
 
 def test_summary_normalized_industries_merge_into_one_bar(client, db):
     # The alias 「情報・通信」 normalizes to 「情報・通信業」, so the
-    # two codes form one industry with the official name's color.
-    _seed_holding(db, "1001", industry="情報・通信業", price=1000, shares=100)
-    _seed_holding(db, "1002", industry="情報・通信", price=2000, shares=50)
+    # two codes form one industry bar with two segments.
+    _seed_holding(db, "1001", name="銘柄1001", industry="情報・通信業",
+                  price=1000, shares=100)
+    _seed_holding(db, "1002", name="銘柄1002", industry="情報・通信",
+                  price=2000, shares=50)
 
     section = _section(client.get("/summary").text)
 
-    # The merged industry is the whole portfolio on both bases.
-    assert "情報・通信業 100.0%" in section
+    assert "情報・通信業 2銘柄 100.0%" in section
     for seq in _label_sequences(section):
         assert seq == ["情報・通信業"]
-    for seq in _color_sequences(section):
-        assert seq == [_expected_color("情報・通信業")]
+    segments = _segments(section)
+    assert {s["code"] for s in segments} == {"1001", "1002"}
+    assert all(s["industry"] == "情報・通信業" for s in segments)
+    assert segments[0]["color"].lower() == _expected_color("情報・通信業")
 
 
-def test_summary_reit_industry_color_and_label(client, db):
+def test_summary_reit_industry_label_and_base_color(client, db):
     # A holding fetched as 「REIT銘柄一覧」 shows up as 「REIT」,
     # in the fixed slot right after the TSE 33 (position 33).
-    _seed_holding(db, "1001", industry="銀行業", price=1000, shares=100)
-    _seed_holding(db, "2001", industry="REIT銘柄一覧", price=2000, shares=100)
+    _seed_holding(db, "1001", name="銘柄1001", industry="銀行業",
+                  price=1000, shares=100)
+    _seed_holding(db, "2001", name="銘柄2001", industry="REIT銘柄一覧",
+                  price=2000, shares=100)
 
     section = _section(client.get("/summary").text)
 
-    # Value chart order: REIT (200000) then 銀行業 (100000), each
-    # with its canonical color (positions 33 and 27).
+    # Value order: REIT (200000) then 銀行業 (100000).
     assert [REIT, "銀行業"] in _label_sequences(section)
-    assert ["#7ba7cc", "#b0562f"] in _color_sequences(section)
-
-
-def test_summary_reit_sits_before_other_unlisted(client, db):
-    # Color positions in the tail: REIT first, then other unlisted
-    # values by name, then 未分類 — regardless of bar order.
-    _seed_holding(db, "1001", industry="REIT銘柄一覧", price=1000, shares=100)
-    _seed_holding(db, "2001", industry="テストA業", price=2000, shares=100)
-    _seed_holding(db, "3001", industry=None, price=800, shares=100)
-
-    section = _section(client.get("/summary").text)
-
-    # Value chart order: テストA業 (200000), REIT (100000),
-    # 未分類 (80000). Colors by canonical position: テストA業 34,
-    # REIT 33, 未分類 35.
-    assert ["テストA業", REIT, UNCLASSIFIED] in _label_sequences(section)
-    assert ["#2e8b8b", "#7ba7cc", "#66a03c"] in _color_sequences(section)
-
-
-# --- Percentages --------------------------------------------------------
-
-
-def test_summary_labels_carry_percentages(client, db):
-    # Scenario totals: value 430000 (情報・通信業 200000, 銀行業
-    # 150000, 未分類 80000, サービス業 0); count 5 stocks
-    # (情報・通信業 2, the others 1 each).
-    _seed_summary_scenario(db)
-
-    section = _section(client.get("/summary").text)
-
-    # Value basis: share of the total evaluation value, one decimal.
-    assert "情報・通信業 46.5%" in section
-    assert "銀行業 34.9%" in section
-    assert "未分類 18.6%" in section
-    assert "サービス業 0.0%" in section
-    # Count basis: share of the total number of stocks.
-    assert "情報・通信業 40.0%" in section
-    assert "銀行業 20.0%" in section
-    assert "未分類 20.0%" in section
-    assert "サービス業 20.0%" in section
-
-
-def test_summary_tooltip_shows_percentages(client, db):
-    # The charts must configure their tooltips to include the share
-    # (%), not only the raw value: a tooltip configuration has to be
-    # part of the chart setup for the industry charts.
-    _seed_summary_scenario(db)
-
-    section = _section(client.get("/summary").text)
-
-    # Scope to the script block that builds the industry charts: the
-    # rest of the page carries unrelated scripts (the shared memo
-    # tooltip in base.html among them).
-    script = _industry_script(section)
-    assert "tooltip" in script.lower()
+    grouped = _segments_by_industry(section)
+    assert grouped[REIT][0]["color"].lower() == "#7ba7cc"
+    assert grouped["銀行業"][0]["color"].lower() == "#b0562f"
 
 
 def test_summary_tiny_industry_not_grouped_into_other(client, db):
@@ -692,64 +895,7 @@ def test_summary_tiny_industry_not_grouped_into_other(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert "食料品 0.5%" in section
+    assert "食料品 1銘柄 0.5%" in section
     for seq in _label_sequences(section):
         assert set(seq) == {"銀行業", "情報・通信業", "食料品"}
         assert "その他" not in seq
-
-
-# --- Totals in the chart headings --------------------------------------
-
-
-def _chart_heading_areas(body):
-    """The page areas belonging to each chart, heading first.
-
-    The value chart's area runs from its 「評価額ベース」 heading to
-    the count chart's 「銘柄数ベース」 heading; the count chart's
-    area runs from there to the chart script that follows the
-    section. A basis total belongs to its chart only if it is
-    rendered inside that chart's area.
-    """
-    section = _section(body)
-    value_area, rest = section.split("評価額ベース", 1)[1].split(
-        "銘柄数ベース", 1)
-    count_area = rest.split("<script", 1)[0]
-    return value_area, count_area
-
-
-def test_summary_value_heading_shows_total_value(client, db):
-    # Scenario totals: value 430000 across the four industries
-    # (200000 + 150000 + 80000 + 0).
-    _seed_summary_scenario(db)
-
-    value_area, _ = _chart_heading_areas(client.get("/summary").text)
-
-    # The total evaluation value sits with the value chart, in the
-    # app's comma-separated money format.
-    assert "430,000" in value_area
-
-
-def test_summary_count_heading_shows_total_stocks(client, db):
-    # Scenario totals: 5 distinct held codes.
-    _seed_summary_scenario(db)
-
-    _, count_area = _chart_heading_areas(client.get("/summary").text)
-
-    # The total number of stocks sits with the count chart.
-    assert re.search(r"5\s*(?:銘柄|件)", count_area)
-
-
-def test_summary_heading_totals_follow_the_data(client, db):
-    # A different portfolio: value 330000 (300000 + 3 x 10000) over
-    # 4 distinct codes. The headings must show these totals, not
-    # numbers fixed to one scenario.
-    _seed_holding(db, "1001", industry="銀行業", price=3000, shares=100)
-    for code in ("2001", "2002", "2003"):
-        _seed_holding(db, code, industry="情報・通信業", price=100,
-                      shares=100)
-
-    value_area, count_area = _chart_heading_areas(
-        client.get("/summary").text)
-
-    assert "330,000" in value_area
-    assert re.search(r"4\s*(?:銘柄|件)", count_area)

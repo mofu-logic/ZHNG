@@ -125,59 +125,70 @@
 <h2>業種別比率</h2>
 <div class="section-body">
 <div style="font-size:16px">評価額ベース（合計 ¥{{ industry_chart["total_value"]|yen }}）</div>
-<div style="max-width:640px;margin:8px 0 16px">
+<div style="overflow-x:auto">
+<div style="width:1280px;margin:8px 0 16px">
   <canvas id="industry-value-chart"></canvas>
 </div>
-{% if priceless_count %}
-<div class="note" style="margin-bottom:16px">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
-{% endif %}
-<div style="font-size:16px">銘柄数ベース（全{{ industry_chart["total_count"] }}銘柄）</div>
-<div style="max-width:640px;margin-top:8px">
-  <canvas id="industry-count-chart"></canvas>
 </div>
+{% if priceless_count %}
+<div class="note">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
+{% endif %}
 </div>
 <script src="/static/chart.umd.min.js"></script>
 <script>
-  const INDUSTRY_VALUE_LABELS = {{ industry_chart["value_labels_json"]|safe }};
-  const INDUSTRY_COUNT_LABELS = {{ industry_chart["count_labels_json"]|safe }};
-  const INDUSTRY_VALUE_COLORS = {{ industry_chart["value_colors_json"]|safe }};
-  const INDUSTRY_COUNT_COLORS = {{ industry_chart["count_colors_json"]|safe }};
+  const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
+  const INDUSTRY_SEGMENTS = {{ industry_chart["segments_json"]|safe }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
-  function industryBar(canvasId, labels, data, colors, integerTicks) {
-    const canvas = document.getElementById(canvasId);
-    canvas.parentElement.style.height = Math.max(120, labels.length * 28) + 'px';
-    const xTicks = { color: INDUSTRY_TEXT_COLOR };
-    if (integerTicks) { xTicks.stepSize = 1; }
-    new Chart(canvas, {
-      type: 'bar',
-      data: {
-        labels: labels,
-        datasets: [{ data: data, backgroundColor: colors }]
-      },
-      options: {
-        indexAxis: 'y',
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              label: function (ctx) {
-                const total = ctx.dataset.data.reduce((a, b) => a + b, 0);
-                const pct = total ? (ctx.parsed.x / total * 100).toFixed(1) : '0.0';
-                const name = ctx.label.replace(/\s+\d+\.\d+%$/, '');
-                return name + ': ' + ctx.parsed.x.toLocaleString('ja-JP') + ' (' + pct + '%)';
-              }
+  const industryOrder = [];
+  INDUSTRY_SEGMENTS.forEach(function (segment) {
+    if (!industryOrder.includes(segment.industry)) {
+      industryOrder.push(segment.industry);
+    }
+  });
+  const industryTotal = INDUSTRY_SEGMENTS.reduce(function (sum, segment) {
+    return sum + segment.value;
+  }, 0);
+  const industryDatasets = INDUSTRY_SEGMENTS.map(function (segment) {
+    const data = industryOrder.map(function (industry) {
+      return industry === segment.industry ? segment.value : 0;
+    });
+    return {
+      label: segment.name + '（' + segment.code + '）',
+      data: data,
+      backgroundColor: segment.color,
+      borderColor: '#fff',
+      borderWidth: 1,
+      segment: segment
+    };
+  });
+  const industryCanvas = document.getElementById('industry-value-chart');
+  industryCanvas.parentElement.style.height = Math.max(120, INDUSTRY_LABELS.length * 28) + 'px';
+  new Chart(industryCanvas, {
+    type: 'bar',
+    data: {
+      labels: INDUSTRY_LABELS,
+      datasets: industryDatasets
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: function (ctx) {
+              const segment = ctx.dataset.segment;
+              const pct = industryTotal ? (segment.value / industryTotal * 100).toFixed(1) : '0.0';
+              return segment.name + '（' + segment.code + '）: ' + segment.value.toLocaleString('ja-JP') + ' (' + pct + '%)';
             }
           }
-        },
-        scales: {
-          y: { ticks: { color: INDUSTRY_TEXT_COLOR } },
-          x: { beginAtZero: true, ticks: xTicks }
         }
+      },
+      scales: {
+        y: { stacked: true, ticks: { color: INDUSTRY_TEXT_COLOR } },
+        x: { stacked: true, beginAtZero: true, ticks: { color: INDUSTRY_TEXT_COLOR } }
       }
-    });
-  }
-  industryBar('industry-value-chart', INDUSTRY_VALUE_LABELS, {{ industry_chart["values_json"]|safe }}, INDUSTRY_VALUE_COLORS, false);
-  industryBar('industry-count-chart', INDUSTRY_COUNT_LABELS, {{ industry_chart["counts_json"]|safe }}, INDUSTRY_COUNT_COLORS, true);
+    }
+  });
 </script>
 {% endblock %}

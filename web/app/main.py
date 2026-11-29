@@ -69,6 +69,7 @@ from app.services import (
     benefit_deadline_alerts,
     industry_breakdown,
     industry_colors,
+    industry_shades,
     buy_linkage_applies,
     cancel_buy,
     cancel_sale,
@@ -483,39 +484,40 @@ def summary(request: Request):
             " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
             "                   WHERE p.code = h.code)"
         ).fetchone()["n"]
-    # Axis labels carry each industry's share of the basis total
-    # as a percentage with one decimal, so small bars stay readable
-    # without being grouped into 「その他」. Each chart is sorted by
-    # its own basis, descending; colors are fixed per industry by
-    # canonical position (see services.industry_colors), so the
-    # color arrays are built in each chart's bar order.
+    # Axis labels carry the industry name, its stock count and its
+    # share of the total evaluation value as a percentage with one
+    # decimal, so small bars stay readable without being
+    # grouped into a catch-all category. Bars are ordered by
+    # evaluation value descending; each bar is stacked from one
+    # segment per held stock (largest first), colored with shades
+    # of the industry's fixed color (see
+    # services.industry_colors / industry_shades), so the segments
+    # are embedded in bar order for the chart and its tooltips.
     total_value = sum(r["value"] for r in industry_rows)
-    total_count = sum(r["count"] for r in industry_rows)
 
     def _share(part, total):
         return f"{part / total * 100:.1f}" if total else "0.0"
 
-    value_rows = sorted(industry_rows, key=lambda r: -r["value"])
-    count_rows = sorted(industry_rows, key=lambda r: -r["count"])
+    base_colors = industry_colors([r["industry"] for r in industry_rows])
+    segments = []
+    for row, base_color in zip(industry_rows, base_colors):
+        shades = industry_shades(base_color, len(row["stocks"]))
+        for stock, color in zip(row["stocks"], shades):
+            segments.append(dict(
+                industry=row["industry"],
+                code=stock["code"],
+                name=stock["name"],
+                value=stock["value"],
+                color=color,
+            ))
     industry_chart = dict(
         total_value=total_value,
-        total_count=total_count,
-        value_labels_json=_script_json([
-            f"{r['industry']} {_share(r['value'], total_value)}%"
-            for r in value_rows
+        labels_json=_script_json([
+            f"{r['industry']} {r['count']}銘柄"
+            f" {_share(r['value'], total_value)}%"
+            for r in industry_rows
         ]),
-        count_labels_json=_script_json([
-            f"{r['industry']} {_share(r['count'], total_count)}%"
-            for r in count_rows
-        ]),
-        values_json=_script_json([r["value"] for r in value_rows]),
-        counts_json=_script_json([r["count"] for r in count_rows]),
-        value_colors_json=_script_json(
-            industry_colors([r["industry"] for r in value_rows])
-        ),
-        count_colors_json=_script_json(
-            industry_colors([r["industry"] for r in count_rows])
-        ),
+        segments_json=_script_json(segments),
     )
 
     movers = []
