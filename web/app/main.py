@@ -342,12 +342,11 @@ def dashboard(request: Request):
         target_y_now=st.get("target_yield_now"),
         target_y_value=st.get("target_yield_portfolio", 0.04),
     )
-    policies = sorted({i["policy"] for i in items if i["policy"]})
     accounts = list(ACCOUNT_TYPES)
     return templates.TemplateResponse(
         request,
         "dashboard.html",
-        dict(items=items, kpi=kpi, price_at=price_at, policies=policies, accounts=accounts,
+        dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
              fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
     )

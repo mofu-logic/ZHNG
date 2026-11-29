@@ -15,9 +15,14 @@
 <div class="filters">
   <span class="fcount" id="f-count"></span>
   <label>検索 <input type="text" id="f-q" placeholder="銘柄名・コード"></label>
-  <label>方針
-    <select id="f-policy"><option value="">すべて</option>{% for p in policies %}<option>{{ p }}</option>{% endfor %}</select>
-  </label>
+  <div style="flex-basis:100%; display:flex; flex-direction:column; gap:6px">
+    <div style="display:flex; align-items:center; gap:10px">
+      <span>方針　一致</span>
+      <label><input type="radio" name="f-policy-match" value="any" checked> いずれか</label>
+      <label><input type="radio" name="f-policy-match" value="all"> すべて</label>
+    </div>
+    <div id="f-policy-checks" style="display:flex; align-items:center; gap:18px"></div>
+  </div>
   <label>口座
     <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
   </label>
@@ -153,19 +158,30 @@
     });
   }
   // filtering
-  const fq = document.getElementById('f-q'), fp = document.getElementById('f-policy'),
+  const fq = document.getElementById('f-q'),
         fa = document.getElementById('f-account'), fn = document.getElementById('f-pnl'),
         fy = document.getElementById('f-yield'), fc = document.getElementById('f-count'),
-        fymax = document.getElementById('f-yield-max'), fyt = document.getElementById('f-yield-type');
+        fymax = document.getElementById('f-yield-max'), fyt = document.getElementById('f-yield-type'),
+        fpc = document.getElementById('f-policy-checks');
+  let policyChecks = [];
   function applyFilter() {
     const q = fq.value.trim().toLowerCase();
     const ymin = parseFloat(fy.value);
     const ymax = parseFloat(fymax.value);
+    const checkedParts = policyChecks.filter(c => c.checked).map(c => c.value);
+    const policyMatchEl = document.querySelector('input[name="f-policy-match"]:checked');
+    const policyMatch = policyMatchEl ? policyMatchEl.value : 'any';
     let shown = 0;
     rows.forEach(r => {
       let ok = true;
       if (q && !r.dataset.search.includes(q)) ok = false;
-      if (fp.value && r.dataset.policy !== fp.value) ok = false;
+      if (checkedParts.length) {
+        const parts = r.dataset.policy ? r.dataset.policy.split('・') : [];
+        const policyOk = policyMatch === 'all'
+          ? checkedParts.every(p => parts.includes(p))
+          : checkedParts.some(p => parts.includes(p));
+        if (!policyOk) ok = false;
+      }
       if (fa.value && r.dataset.account !== fa.value) ok = false;
       if (fn.value && r.dataset.pnl !== fn.value) ok = false;
       const yv = parseFloat(r.dataset[fyt.value]) * 100;
@@ -177,7 +193,16 @@
     fc.textContent = shown + ' 件表示';
     stripe();
   }
-  [fq, fp, fa, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
+  [fq, fa, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
+  document.querySelectorAll('input[name="f-policy-match"]').forEach(el => el.addEventListener('change', applyFilter));
+  fpc.addEventListener('change', applyFilter);
+  // buildPolicyChecks is defined in base.html's trailing script,
+  // which runs after this content-block script, so it must not be
+  // called at top level here (#120). Defer to DOMContentLoaded.
+  document.addEventListener('DOMContentLoaded', () => {
+    policyChecks = buildPolicyChecks('', fpc);
+    applyFilter();
+  });
   applyFilter();
 </script>
 <script>
