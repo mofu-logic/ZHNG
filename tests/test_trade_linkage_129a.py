@@ -428,8 +428,8 @@ def test_api_sale_coverage_uses_derivation_up_to_executed_date(
 
 def test_api_sale_coverage_at_date_allows_sale_covered_then(client, db):
     # 現在の保有は後の基点で40株に確定しているが、約定日 d(-20) の
-    # 時点では100株あったため、この売りは登録できる。現在の保有は
-    # 基点が正なので40株のまま。
+    # 時点では100株あった。129d 以降は基点より前の売りとして選択
+    # フローを経て登録でき、現在の保有は基点が正なので40株のまま。
     _seed_stock(db)
     _seed_event(db, kind="buy", on=d(-30), delta=100, price=800,
                 source_type="buy_lot", source_id=1)
@@ -437,8 +437,15 @@ def test_api_sale_coverage_at_date_allows_sale_covered_then(client, db):
                 abs_shares=40, abs_avg_price=800,
                 source_type="manual", source_id=None)
     _seed_holding(db, shares=40, avg_price=800)
+    # 129d の選択フロー: 基点より前の売りはまず 409 で選択を
+    # 求められ、基点に含まれていると選んで再送すると登録できる。
     r = client.post("/api/v1/sales", json=_sale_payload(
         executed_shares=80, executed_date=d(-20).isoformat()))
+    assert r.status_code == 409
+    assert db.execute("SELECT * FROM sales").fetchall() == []
+    r = client.post("/api/v1/sales", json=_sale_payload(
+        executed_shares=80, executed_date=d(-20).isoformat(),
+        baseline_included=True))
     assert r.status_code == 201
     events = [ev for ev in _events(db) if ev["kind"] == "sell"]
     assert len(events) == 1
