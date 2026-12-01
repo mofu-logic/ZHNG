@@ -327,6 +327,30 @@ def test_holding_out_broker_is_none_when_unspecified(client, db):
     assert "broker" in r.json() and r.json()["broker"] is None, r.json()
 
 
+def test_zero_share_holding_create_returns_broker_none(client, db):
+    # R1（レビュー所見）: 0株登録は0株基点で保有行が残らないため、
+    # 応答はリクエストから組み立てるフォールバック経路を通る。
+    # その応答も HoldingOut の必須項目 broker を含み、201 で
+    # broker: null を返すこと（修正前は応答検証エラーで 500）。
+    _seed_stock(db)
+    r = client.post(
+        "/api/v1/holdings",
+        json={
+            "code": "9999",
+            "account_type": "特定",
+            "avg_price": 800,
+            "shares": 0,
+        },
+    )
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert "broker" in body, (
+        f"0株登録の応答に broker がありません: {sorted(body)}"
+    )
+    assert body["broker"] is None, body
+    assert body["shares"] == 0, body
+
+
 def test_openapi_schemas_include_broker_and_new_event_fields(client, db):
     doc = client.get("/openapi.json").json()
     schemas = doc["components"]["schemas"]
