@@ -81,7 +81,8 @@ def sell(event_id, on, shares, **overrides):
 
 def baseline(event_id, on, shares, avg_price, **overrides):
     return ev(event_id, "baseline", on, abs_shares=shares,
-              abs_avg_price=D(str(avg_price)), **overrides)
+              abs_avg_price=D(str(avg_price)) if avg_price is not None else None,
+              **overrides)
 
 
 def derive(events):
