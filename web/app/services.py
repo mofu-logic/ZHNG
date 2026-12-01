@@ -1924,9 +1924,9 @@ def parse_import_row(cells):
     account means 特定, and a named account outside the allowlist
     (ACCOUNT_TYPES) is a row error. Numbers may carry comma
     separators.
-    avg_price comes back as a Decimal so the weighted average in
-    "add" mode stays exact. Raises ImportRowError with the reason
-    when the row cannot be imported.
+    avg_price comes back as a Decimal so the baseline's absolute
+    average price stays exact. Raises ImportRowError with the
+    reason when the row cannot be imported.
     """
     code = (cells.get("code") or "").strip().upper()
     if not code:
@@ -1963,74 +1963,6 @@ def parse_import_row(cells):
             raise ImportRowError(f"{label}が負の値です")
         values[field] = number
     return values
-
-
-def apply_import_row(conn, *, code, account_type, mode, values):
-    """Apply one parsed import row to holdings.
-
-    `values` holds only the mapped items (see parse_import_row);
-    the caller has already made sure shares is among them, and
-    avg_price too whenever this row creates a holding or mode is
-    "add". Returns "added", "updated" or "skipped":
-
-    - no holding yet: created in every mode;
-    - "skip": an existing holding is left untouched (no event);
-    - "overwrite": the mapped items replace the stored ones,
-      unmapped items keep their values;
-    - "add": shares are added and the average price re-averaged.
-
-    Creations and changes are recorded as import events.
-    """
-    holding = _holding_row(conn, code, account_type)
-    if holding is None:
-        shares, avg_price = values["shares"], values["avg_price"]
-        conn.execute(
-            "INSERT INTO holdings(code, account_type, avg_price, shares)"
-            " VALUES (%s,%s,%s,%s)",
-            (code, account_type, avg_price, shares),
-        )
-        _record_event(
-            conn, code=code, account_type=account_type, kind="import",
-            source_type="import", source_id=None, delta_shares=shares,
-            before=(0, None), after=(shares, avg_price),
-        )
-        return "added"
-    if mode == "skip":
-        return "skipped"
-    before = (holding["shares"], holding["avg_price"])
-    if mode == "add":
-        added = values["shares"]
-        total = holding["shares"] + added
-        if total:
-            new_avg = (
-                holding["avg_price"] * holding["shares"]
-                + values["avg_price"] * added
-            ) / total
-        else:
-            new_avg = values["avg_price"]
-        conn.execute(
-            "UPDATE holdings SET shares = %s, avg_price = %s"
-            " WHERE id = %s",
-            (total, new_avg, holding["id"]),
-        )
-        after = (total, new_avg)
-    else:  # overwrite
-        merged = {
-            field: values.get(field, holding[field])
-            for field in ("avg_price", "shares")
-        }
-        conn.execute(
-            "UPDATE holdings SET avg_price = %s, shares = %s"
-            " WHERE id = %s",
-            (merged["avg_price"], merged["shares"], holding["id"]),
-        )
-        after = (merged["shares"], merged["avg_price"])
-    _record_event(
-        conn, code=code, account_type=account_type, kind="import",
-        source_type="import", source_id=None,
-        delta_shares=after[0] - before[0], before=before, after=after,
-    )
-    return "updated"
 
 
 def list_candidate_rows(conn):

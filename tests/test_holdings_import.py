@@ -1099,7 +1099,6 @@ def test_dashboard_import_result_uses_new_summary_shape(client, db):
     seed_stock_holding(db)
     _seed_broker(db)
     page = client.get("/").text
-    modal = _import_modal(page)
     # The request carries broker / as_of fields (named form inputs
     # are picked up by FormData) and the result reads the new
     # response shape instead of the abolished mode counts.
