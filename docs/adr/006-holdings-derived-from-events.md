@@ -48,3 +48,7 @@ date: "2026-11-30"
 
 - ADR-001 の Decision 項（配当は自動取得の値を唯一の正とする）：自動で取れる値を正とする考え方は、本 ADR の「記録された出来事を正とする」方針と通底する。
 - ADR-005 の Decision 項（口座区分が空の売買履歴は「保有に連動しない履歴」とする）：口座区分を持たない履歴がイベントを生まない点は、本 ADR のモデルでも維持する。
+- web/app/schema.sql（holdings が保有の現在状態を持ち、holding_events が変更前後の株数・平均単価（shares_before／shares_after／avg_price_before／avg_price_after）を持つ台帳であること。保有の一意インデックス holdings_code_account_uidx は (code, account_type) で、証券会社の区別を含まないこと）
+- web/app/services.py の _record_event と _latest_open_event、_rollback_plan、cancel_buy／cancel_sale／delete_buy／delete_sale（現在状態への反映と台帳への記録を操作ごとに同期させること。巻き戻しはその保有の最新の未取消イベントに限られ、最新のイベントでない連動は blocked になること）
+- web/app/services.py の apply_import_row（インポートの値で holdings を直接書き換え、kind が import のイベントとして台帳に記録すること。import のイベントも _latest_open_event の対象に含まれるため、その下にある履歴は巻き戻せなくなり、import のイベント自体を巻き戻す処理は取消し・削除系の関数にはないこと）
+- web/app/services.py の create_buy と create_sale（約定株数は登録時に受け取って保有へ連動させるもので、登録後に約定の進捗を差分として後から足す処理は同ファイルにないこと）
