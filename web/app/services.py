@@ -598,11 +598,12 @@ def _converted_event_plan(conn, event):
     return event_date, None, True
 
 
-def _convert_legacy_key(conn, *, key, source_type, source_id):
+def _convert_legacy_key(conn, *, key, source_type=None, source_id=None):
     """Rewrite a key's legacy events in place into new-model form
     (the rows themselves are kept; only their new-model columns
     are filled in), void the events the legacy reversals undid,
-    then void the deleted trade's events and re-derive the key.
+    then void the deleted trade's events (only when source_type /
+    source_id name one) and re-derive the key.
     A legacy chain that starts from a non-empty holding first
     gains a starting baseline holding that recorded before state,
     dated the day before the chain's first event, so the
@@ -653,7 +654,8 @@ def _convert_legacy_key(conn, *, key, source_type, source_id):
             "UPDATE holding_events SET voided_at = now() WHERE id = %s",
             (target_id,),
         )
-    _void_trade_delta_events(conn, source_type, source_id)
+    if source_type is not None:
+        _void_trade_delta_events(conn, source_type, source_id)
     _rebuild_key(conn, code, account_type, broker)
 
 
@@ -1186,6 +1188,326 @@ def delete_sale(conn, sale_id):
             kind="sell", row=row)
     conn.execute("DELETE FROM sales WHERE id = %s", (sale_id,))
     return "deleted"
+
+
+# ------------------------------------------------ corrections (130b)
+# Issue #130, spec 3.3 / 3.1 (decision B): a linked trade's record
+# is corrected by posting a correction event (kind='correction',
+# corrects_event_id pointing at the trade's first delta event --
+# its primary event) that carries the primary's complete corrected
+# values, never by rewriting the original event. The derivation
+# merges only the latest correction per target, field by field, so
+# the correction must carry event_date / delta_shares / price in
+# full. After applying, the trade record is realigned to the
+# effective values and sale profits are recalculated: a buy
+# correction recalculates every sale of the same key that has
+# delta events, a sale correction recalculates that sale itself.
+
+_CORRECTION_MERGE_FIELDS = (
+    "event_date", "delta_shares", "price", "abs_shares",
+    "abs_avg_price", "ratio",
+)
+
+
+def _effective_trade_events(conn, source_type, source_id):
+    """A trade's delta events with each event's latest correction
+    merged in (the derivation's merge, per event). Voided events
+    and correction events themselves are not delta events."""
+    rows = _trade_delta_events(conn, source_type, source_id)
+    events = [
+        dict(r) for r in rows
+        if r["voided_at"] is None
+        and r["kind"] not in ("correction", "baseline_correction")
+        and r["corrects_event_id"] is None
+    ]
+    if not events:
+        return []
+    ids = [e["id"] for e in events]
+    corrections = conn.execute(
+        "SELECT * FROM holding_events WHERE corrects_event_id = ANY(%s)"
+        " AND kind IN ('correction', 'baseline_correction')"
+        " AND voided_at IS NULL ORDER BY id",
+        (ids,),
+    ).fetchall()
+    latest = {}
+    for corr in corrections:
+        latest[corr["corrects_event_id"]] = dict(corr)
+    effective = []
+    for event in events:
+        merged = dict(event)
+        corr = latest.get(event["id"])
+        if corr is not None:
+            for field in _CORRECTION_MERGE_FIELDS:
+                if corr.get(field) is not None:
+                    merged[field] = corr[field]
+            if corr.get("not_in_baseline"):
+                merged["not_in_baseline"] = True
+        effective.append(merged)
+    return effective
+
+
+def _recalculate_sale_profit(conn, sale):
+    """Recalculate one sale's profit / buy_price from its delta
+    events (spec 3.1 decision B): each event contributes
+    (its effective price - the derived average acquisition price
+    at its date with that event itself excluded) x |delta|, and
+    buy_price is the |delta|-weighted average of those averages.
+    An event's effective price resolves as: its correction's
+    price, else the event's own price, else the sale record's
+    sell_price (registration-posted sale events carry price=None).
+    The sales row is updated only when a value actually changed."""
+    events = _effective_trade_events(conn, "sale", sale["id"])
+    if not events:
+        return
+    key = (sale["code"], sale["account_type"], sale["broker"])
+    profit = Decimal(0)
+    weighted = Decimal(0)
+    total_abs = 0
+    for event in events:
+        delta = event["delta_shares"]
+        if not delta:
+            continue
+        count = abs(delta)
+        upto_events = [
+            e for e in _key_events(conn, *key, upto=event["event_date"])
+            if e["id"] != event["id"]
+        ]
+        _, avg_at = derive_state(upto_events)
+        if avg_at is None:
+            continue
+        price = event["price"]
+        if price is None:
+            price = sale["sell_price"]
+        if price is None:
+            continue
+        avg_dec = Decimal(str(avg_at))
+        profit += (Decimal(str(price)) - avg_dec) * count
+        weighted += avg_dec * count
+        total_abs += count
+    if total_abs == 0:
+        return
+    buy_price = weighted / Decimal(total_abs)
+    changed = (
+        sale["profit"] is None
+        or Decimal(str(sale["profit"])) != profit
+        or sale["buy_price"] is None
+        or Decimal(str(sale["buy_price"])) != buy_price
+    )
+    if changed:
+        conn.execute(
+            "UPDATE sales SET profit = %s, buy_price = %s WHERE id = %s",
+            (profit, buy_price, sale["id"]),
+        )
+
+
+def _prepare_correction(conn, *, source_type, source_id, kind, row,
+                        executed_date, executed_shares, price,
+                        convert_legacy):
+    """Validate a correction and resolve its primary event.
+
+    Returns (effective events, primary event, the primary's new
+    signed delta). executed_shares is the trade's corrected
+    executed total, so the primary's delta is the total minus the
+    other delta events' effective deltas. Raises LinkageError
+    (422) for an unlinked trade, a trade without delta events,
+    an over-order total, a future date, or a total below the
+    other events' deltas. A legacy-only trade is converted onto
+    the new model first when convert_legacy is set (apply only;
+    a preview must not change state)."""
+    if row["account_type"] is None:
+        raise LinkageError("口座区分のない取引は訂正できません")
+    events = _effective_trade_events(conn, source_type, source_id)
+    if not events and convert_legacy:
+        legacy = _legacy_linkage_event(conn, source_type, source_id, kind)
+        if legacy is not None:
+            key = (legacy["code"], legacy["account_type"],
+                   legacy["broker"])
+            _convert_legacy_key(conn, key=key)
+            events = _effective_trade_events(conn, source_type, source_id)
+    if not events:
+        raise LinkageError("約定のない取引は訂正できません")
+    order_shares = row["shares"] if kind == "buy" else row["sell_shares"]
+    _validate_execution(order_shares=order_shares,
+                        executed_shares=executed_shares,
+                        executed_date=executed_date)
+    primary = events[0]
+    others_abs = sum(abs(e["delta_shares"]) for e in events[1:])
+    if executed_shares < others_abs:
+        raise LinkageError(
+            "訂正後の約定株数が他の約定の株数を下回っています")
+    sign = 1 if kind == "buy" else -1
+    new_delta = sign * (executed_shares - others_abs)
+    return events, primary, new_delta
+
+
+def _preview_correction(conn, *, source_type, source_id, kind, row,
+                        executed_date, executed_shares, price):
+    """The before/after derived state of a correction, computed
+    with a synthetic in-memory correction so nothing changes.
+    crosses_baseline_on is the earliest baseline date in the
+    interval the primary's date move crosses (departure excluded,
+    arrival included), or None."""
+    _, primary, new_delta = _prepare_correction(
+        conn, source_type=source_type, source_id=source_id, kind=kind,
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price,
+        convert_legacy=False)
+    key = (row["code"], row["account_type"], row["broker"])
+    events = _key_events(conn, *key)
+    shares_before, avg_before = derive_state(events)
+    synthetic = {
+        "id": max((e.get("id") or 0 for e in events), default=0) + 1,
+        "kind": "correction",
+        "corrects_event_id": primary["id"],
+        "event_date": executed_date,
+        "delta_shares": new_delta,
+        "price": Decimal(str(price)),
+        "abs_shares": None,
+        "abs_avg_price": None,
+        "ratio": None,
+        "voided_at": None,
+        "not_in_baseline": False,
+    }
+    shares_after, avg_after = derive_state(events + [synthetic])
+    departure = primary["event_date"]
+    crosses = None
+    if departure is not None and departure != executed_date:
+        baseline_dates = sorted({
+            e["event_date"] for e in events
+            if e.get("kind") == "baseline"
+            and e.get("event_date") is not None
+            and e.get("voided_at") is None
+        })
+        if departure < executed_date:
+            crossed = [d for d in baseline_dates
+                       if departure < d <= executed_date]
+        else:
+            crossed = [d for d in baseline_dates
+                       if executed_date <= d < departure]
+        if crossed:
+            crosses = min(crossed)
+    return {
+        "shares_before": shares_before,
+        "shares_after": shares_after,
+        "avg_before": float(avg_before) if avg_before is not None else None,
+        "avg_after": float(avg_after) if avg_after is not None else None,
+        "crosses_baseline_on": crosses,
+    }
+
+
+def _apply_correction(conn, *, source_type, source_id, kind, row,
+                      executed_date, executed_shares, price):
+    """Post the correction event, rebuild the key, realign the
+    trade record to the effective values, and recalculate the
+    affected sale profits. An inconsistent derivation (negative
+    shares etc.) does not block the correction."""
+    _, primary, new_delta = _prepare_correction(
+        conn, source_type=source_type, source_id=source_id, kind=kind,
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price,
+        convert_legacy=True)
+    key = (primary["code"], primary["account_type"], primary["broker"])
+    conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, delta_shares, price,"
+        " corrects_event_id)"
+        " VALUES (%s,%s,%s,'correction',%s,%s,%s,%s,%s,%s)",
+        (key[0], key[1], key[2], source_type, source_id,
+         executed_date, new_delta, Decimal(str(price)), primary["id"]),
+    )
+    _rebuild_key(conn, *key)
+    effective = _effective_trade_events(conn, source_type, source_id)
+    total = sum(abs(e["delta_shares"]) for e in effective)
+    max_date = max(e["event_date"] for e in effective)
+    primary_eff = next(e for e in effective if e["id"] == primary["id"])
+    primary_price = primary_eff["price"]
+    if primary_price is None:
+        primary_price = Decimal(str(price))
+    if kind == "buy":
+        conn.execute(
+            "UPDATE buy_lots SET executed_shares = %s,"
+            " executed_date = %s, avg_price = %s WHERE id = %s",
+            (total, max_date, primary_price, source_id),
+        )
+        sales = conn.execute(
+            "SELECT * FROM sales WHERE code = %s"
+            " AND account_type = %s AND broker IS NOT DISTINCT FROM %s",
+            key,
+        ).fetchall()
+        for sale in sales:
+            _recalculate_sale_profit(conn, sale)
+    else:
+        conn.execute(
+            "UPDATE sales SET executed_shares = %s,"
+            " executed_date = %s, sell_price = %s WHERE id = %s",
+            (total, max_date, primary_price, source_id),
+        )
+        updated = conn.execute(
+            "SELECT * FROM sales WHERE id = %s", (source_id,)
+        ).fetchone()
+        _recalculate_sale_profit(conn, updated)
+    return "ok"
+
+
+def preview_buy_correction(conn, lot_id, *, executed_date,
+                           executed_shares, price):
+    """Preview a buy correction. Returns ('not_found', None) or
+    ('ok', preview dict); validation raises LinkageError (422)."""
+    row = conn.execute(
+        "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found", None
+    return "ok", _preview_correction(
+        conn, source_type="buy_lot", source_id=lot_id, kind="buy",
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price)
+
+
+def apply_buy_correction(conn, lot_id, *, executed_date,
+                         executed_shares, price):
+    """Apply a buy correction. Returns 'not_found' or 'ok';
+    validation raises LinkageError (422) and changes nothing
+    beyond a legacy conversion already posted by _prepare."""
+    row = conn.execute(
+        "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found"
+    return _apply_correction(
+        conn, source_type="buy_lot", source_id=lot_id, kind="buy",
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price)
+
+
+def preview_sale_correction(conn, sale_id, *, executed_date,
+                            executed_shares, price):
+    """Preview a sale correction. Same outcomes as
+    preview_buy_correction."""
+    row = conn.execute(
+        "SELECT * FROM sales WHERE id = %s", (sale_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found", None
+    return "ok", _preview_correction(
+        conn, source_type="sale", source_id=sale_id, kind="sell",
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price)
+
+
+def apply_sale_correction(conn, sale_id, *, executed_date,
+                          executed_shares, price):
+    """Apply a sale correction. Same outcomes as
+    apply_buy_correction."""
+    row = conn.execute(
+        "SELECT * FROM sales WHERE id = %s", (sale_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found"
+    return _apply_correction(
+        conn, source_type="sale", source_id=sale_id, kind="sell",
+        row=row, executed_date=executed_date,
+        executed_shares=executed_shares, price=price)
 
 
 def find_holding(conn, code, account_type):
