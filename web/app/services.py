@@ -379,6 +379,22 @@ def _record_baseline_event(conn, *, code, account_type, broker,
     )
 
 
+def _place_baseline_on_key(conn, *, key, shares, avg_price):
+    """Place a today-dated baseline carrying the absolute state
+    (shares, avg_price) on one key and re-derive its holding row:
+    a legacy event list on the key is converted to the new model
+    first, so the baseline sits on the converted deltas. Shared by
+    direct registration (create_holding) and alignment
+    (align_holding), the two 130c entry points that set a key's
+    absolute state."""
+    if _has_legacy_events(conn, *key):
+        _convert_legacy_key(conn, key=key)
+    _record_baseline_event(
+        conn, code=key[0], account_type=key[1], broker=key[2],
+        shares=shares, avg_price=avg_price)
+    _rebuild_key(conn, *key)
+
+
 def _trade_delta_events(conn, source_type, source_id):
     """A trade's new-model delta events: the events it posted under
     the 129a model (event_date set, signed delta_shares). Legacy
@@ -1727,12 +1743,8 @@ def create_holding(conn, *, code, account_type, avg_price, shares):
     (no holding row remains). The caller has already made sure
     the stock master knows the code."""
     key = (code, account_type, None)
-    if _has_legacy_events(conn, *key):
-        _convert_legacy_key(conn, key=key)
-    _record_baseline_event(
-        conn, code=code, account_type=account_type, broker=None,
-        shares=shares, avg_price=avg_price)
-    _rebuild_key(conn, *key)
+    _place_baseline_on_key(
+        conn, key=key, shares=shares, avg_price=avg_price)
     return _holding_row_key(conn, *key)
 
 
@@ -1752,12 +1764,8 @@ def align_holding(conn, holding_id, *, shares, avg_price):
     if row is None:
         return "not_found"
     key = (row["code"], row["account_type"], row["broker"])
-    if _has_legacy_events(conn, *key):
-        _convert_legacy_key(conn, key=key)
-    _record_baseline_event(
-        conn, code=key[0], account_type=key[1], broker=key[2],
-        shares=shares, avg_price=avg_price)
-    _rebuild_key(conn, *key)
+    _place_baseline_on_key(
+        conn, key=key, shares=shares, avg_price=avg_price)
     return "ok"
 
 
