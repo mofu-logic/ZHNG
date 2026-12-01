@@ -18,3 +18,4 @@
 | 003 | [テストカバレッジの合格線は分岐カバレッジ 95% とする](003-coverage-gate-95.md) | Accepted | 2026-11-26 |
 | 004 | [Playwright の e2e テストは CI に入れずイベント実行とする](004-playwright-e2e-event-only.md) | Accepted | 2026-11-28 |
 | 005 | [口座区分が空の売買履歴は「保有に連動しない履歴」とする](005-empty-account-type-means-unlinked.md) | Accepted | 2026-11-28 |
+| 006 | [保有の正をイベント列とし、保有を導出結果とする](006-holdings-derived-from-events.md) | Accepted | 2026-11-30 |
