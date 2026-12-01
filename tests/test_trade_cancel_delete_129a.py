@@ -118,7 +118,9 @@ def _sale(client, **over):
 def test_cancel_new_model_buy_marks_only_and_stays_consistent_on_rebuy(
         client, db):
     _seed_stock(db)
-    buy_id = _buy(client)
+    # 129c: 完全約定した注文は取り消せないため、注文株数を増やして
+    # 一部約定の注文にする（約定済みの100株はそのまま）。
+    buy_id = _buy(client, shares=200, status="一部約定")
     assert _holding(db)["shares"] == 100
 
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
@@ -172,7 +174,8 @@ def test_cancel_new_model_buy_not_blocked_by_later_event(client, db):
     # 後のイベントがあっても新モデルの取消は順序制約で blocked に
     # ならない（記録のみ）。
     _seed_stock(db)
-    buy1 = _buy(client, executed_date=d(-20).isoformat())
+    buy1 = _buy(client, shares=200, status="一部約定",
+                executed_date=d(-20).isoformat())
     _buy(client, avg_price=1200, executed_date=d(-10).isoformat())
     assert _holding(db)["shares"] == 200
 
@@ -247,7 +250,7 @@ def test_delete_cancelled_new_model_buy_voids_event(client, db):
     # 取消（記録のみ）の後に削除したら、差分イベントが void され、
     # 保有からも消える（削除は §3.2 の void で表す）。
     _seed_stock(db)
-    buy_id = _buy(client)
+    buy_id = _buy(client, shares=200, status="一部約定")
     assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     assert _holding(db)["shares"] == 100
 
@@ -265,7 +268,7 @@ def test_delete_new_model_buy_does_not_touch_other_broker(client, db):
     _seed_broker(db, OTHER_BROKER)
     buy_a = _buy(client, broker=BROKER)
     buy_b = _buy(client, broker=OTHER_BROKER, avg_price=2000,
-                 shares=50, executed_shares=50)
+                 shares=100, executed_shares=50, status="一部約定")
     assert _holding(db, broker=BROKER)["shares"] == 100
     assert _holding(db, broker=OTHER_BROKER)["shares"] == 50
 
@@ -289,14 +292,14 @@ def test_delete_new_model_buy_does_not_touch_other_broker(client, db):
 # ------------------------------------------------------- 旧モデル: 従来どおり
 
 
-def _seed_legacy_buy(db, shares=100, avg_price=1000):
+def _seed_legacy_buy(db, shares=100, avg_price=1000, status="約定済"):
     """旧モデルイベント（event_date なし）だけを持つ買いを直接積む。"""
     _seed_stock(db)
     lot = db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares, status,"
-        " account_type) VALUES ('9999', 'テスト銘柄', %s, %s, '約定済',"
+        " account_type) VALUES ('9999', 'テスト銘柄', %s, %s, %s,"
         " '特定') RETURNING *",
-        (avg_price, shares),
+        (avg_price, shares, status),
     ).fetchone()
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
@@ -316,7 +319,10 @@ def _seed_legacy_buy(db, shares=100, avg_price=1000):
 
 
 def test_cancel_legacy_only_buy_still_rolls_back(client, db):
-    buy_id = _seed_legacy_buy(db)
+    # 129c: executed_shares が NULL の旧行は保存状態が「約定済」なら
+    # 完全約定として取り消せないため、巻き戻しの確認は一部約定の
+    # 旧行で行う（巻き戻し自体の振る舞いは従来どおり）。
+    buy_id = _seed_legacy_buy(db, status="一部約定")
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
     assert r.status_code == 200
     assert _holding(db) is None

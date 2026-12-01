@@ -416,7 +416,10 @@ def test_cancel_buy_marks_only_new_model(client, db):
     # 要対応-1 修正: 129a の新モデル取引の取消は cancelled_at の
     # 記録のみで、ロールバック（reversal）も void もしない。
     _seed_stock_only(db)
-    buy_id = _buy(client).json()["id"]
+    # 129c: 完全約定した注文は取り消せないため、約定済みの分を
+    # そのままに注文株数を増やして一部約定の注文にする。
+    buy_id = _buy(client, shares=200, executed_shares=100,
+                  status="一部約定").json()["id"]
 
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
     assert r.status_code == 200
@@ -439,7 +442,8 @@ def test_cancel_buy_marks_only_new_model(client, db):
 
 def test_cancel_buy_marks_only_existing_holding(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
-    buy_id = _buy(client).json()["id"]
+    buy_id = _buy(client, shares=200, executed_shares=100,
+                  status="一部約定").json()["id"]
     assert float(_holding(db)["avg_price"]) == 900.0
 
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
@@ -451,7 +455,8 @@ def test_cancel_buy_marks_only_existing_holding(client, db):
 
 def test_cancel_twice_is_409(client, db):
     _seed_stock_only(db)
-    buy_id = _buy(client).json()["id"]
+    buy_id = _buy(client, shares=200, executed_shares=100,
+                  status="一部約定").json()["id"]
     assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 409
 
@@ -463,8 +468,10 @@ def test_cancel_unknown_id_is_404(client, db):
 
 def test_cancel_new_model_not_blocked_by_later_event(client, db):
     _seed_stock_only(db)
-    buy1 = _buy(client, avg_price=1000, shares=100).json()["id"]
-    buy2 = _buy(client, avg_price=1200, shares=100).json()["id"]
+    buy1 = _buy(client, avg_price=1000, shares=200,
+                executed_shares=100, status="一部約定").json()["id"]
+    buy2 = _buy(client, avg_price=1200, shares=200,
+                executed_shares=100, status="一部約定").json()["id"]
     holding = _holding(db)
     assert holding["shares"] == 200
     assert float(holding["avg_price"]) == 1100.0
@@ -487,7 +494,8 @@ def test_cancel_new_model_not_blocked_by_later_event_of_other_kind(
     # then the buy), as derivation is date-ordered.
     sale_id = _sale(client, executed_shares=30,
                     executed_date="2026-11-24").json()["id"]
-    buy_id = _buy(client, avg_price=900, shares=10,
+    buy_id = _buy(client, avg_price=900, shares=20,
+                  executed_shares=10, status="一部約定",
                   executed_date="2026-11-25").json()["id"]
     # 100 - 30 + 10 = 80 shares; both cancels are mark-only.
     assert client.post(f"/api/v1/sales/{sale_id}/cancel").status_code == 200
@@ -501,7 +509,7 @@ def test_cancel_unlinked_buy_marks_only(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     plain = client.post(
         "/api/v1/buys",
-        json={"code": "9999", "name": "テスト銘柄", "status": "約定済"},
+        json={"code": "9999", "name": "テスト銘柄", "status": "注文中"},
     ).json()
     pending = _buy(client, status="注文中").json()
     for buy_id in (plain["id"], pending["id"]):
@@ -538,7 +546,10 @@ def test_cancel_sale_marks_only_new_model(client, db):
 
 def test_cancel_sale_marks_only_deleted_holding(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
-    sale_id = _sale(client, executed_shares=100).json()["id"]
+    # 129c: 完全約定した注文は取り消せないため、注文株数を増やして
+    # 一部約定のまま全株を売却した形にする。
+    sale_id = _sale(client, sell_shares=200,
+                    executed_shares=100).json()["id"]
     assert _holding(db) is None
 
     r = client.post(f"/api/v1/sales/{sale_id}/cancel")
@@ -622,7 +633,8 @@ def test_delete_sale_not_blocked_by_later_event(client, db):
 
 def test_delete_cancelled_buy_voids_event(client, db):
     _seed_stock_only(db)
-    buy_id = _buy(client).json()["id"]
+    buy_id = _buy(client, shares=200, executed_shares=100,
+                  status="一部約定").json()["id"]
     # The new-model cancel only marks, so the holding still stands.
     assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     assert _holding(db)["shares"] == 100
@@ -666,7 +678,8 @@ def test_delete_unlinked_buy_still_works(client, db):
 
 def test_history_page_linkage_ui(client, db):
     seed_stock_holding(db)
-    linked = _buy(client).json()
+    linked = _buy(client, shares=200, executed_shares=100,
+                  status="一部約定").json()
     client.post(
         "/api/v1/buys",
         json={"code": "9999", "name": "テスト銘柄", "status": "約定済"},
@@ -690,9 +703,10 @@ def test_history_page_linkage_ui(client, db):
 
     assert client.post(f"/api/v1/buys/{linked['id']}/cancel").status_code == 200
     page = client.get("/history").text
-    # No 取消済み tag either: the cancelled row is told apart only
-    # by losing its cancel button (delete stays).
-    assert "取消済み" not in page
+    # 129c: the cancelled row's status carries a 取消済み tag
+    # (spec 3.7), and the row also loses its cancel button
+    # (delete stays).
+    assert "取消済み" in page
     assert page.count('data-cancel="buys"') == 1
     assert page.count('data-del="buys"') == 2
 
@@ -826,7 +840,8 @@ def test_cancel_sale_leaves_deleted_holding_row_deleted(client, db):
     # the (new-model) sale only marks it, so the row stays deleted.
     # The sell event still carries the before state for reference.
     seed_stock_holding(db)  # 特定: 100 shares @ 800
-    sale_id = _sale(client, executed_shares=100).json()["id"]
+    sale_id = _sale(client, sell_shares=200,
+                    executed_shares=100).json()["id"]
     assert _holding(db) is None
     # 129a: events are [baseline, sell]; the sell carries the
     # before state.

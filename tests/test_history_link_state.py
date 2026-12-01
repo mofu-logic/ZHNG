@@ -12,7 +12,9 @@ Two owner decisions about the /history tables:
   still roll it back, and holding_events / cancelled_at stay (the
   linkage suite pins those behaviours). A cancelled row is still
   told apart on screen, by losing its cancel button -- that
-  rendering keys off cancelled_at directly.
+  rendering keys off cancelled_at directly. (129c later added a
+  取消済み tag to the status cell itself, spec 3.7; that tag is
+  part of the status display, not the removed link-state column.)
 
 - The account column moved next to the stock name and its header
   shortened to 口座, matching the holdings table on the dashboard.
@@ -97,15 +99,20 @@ def test_history_tables_have_no_link_state_column(client, db):
     assert page.count('data-del="sales"') == 1
 
 
-def test_history_cancelled_row_renders_without_state_tag(client, db):
+def test_history_cancelled_row_renders_without_link_state_tag(
+        client, db):
     _seed_stock(db)
-    buy = _post_buy(client, account_type="特定")
+    # 129c: 完全約定した注文は取り消せないため、一部約定の買いで
+    # 取消済みの行を作る。
+    buy = _post_buy(client, account_type="特定", executed_shares=30,
+                    status="一部約定")
     r = client.post(f"/api/v1/buys/{buy['id']}/cancel")
     assert r.status_code == 200, r.text
 
     page = client.get("/history").text
-    # The cancelled row renders like any other row: no state tags.
-    assert "取消済み" not in page
+    # No link-state tags; the status cell itself marks the order
+    # cancelled (129c, spec 3.7).
+    assert "取消済み" in page
     assert "反映済み" not in page
     assert "対象外" not in page
     assert "テスト銘柄" in page

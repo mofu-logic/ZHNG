@@ -227,7 +227,7 @@ def test_buy_cancel_response_carries_code_and_name(client, db):
     # The data source for the history cancel message: the cancel
     # response (BuyOut) already returns code and name.
     seed_stock_holding(db)
-    r = _buy(client)
+    r = _buy(client, shares=100, executed_shares=50, status="一部約定")
     assert r.status_code == 201
     lot_id = r.json()["id"]
     r = client.post(f"/api/v1/buys/{lot_id}/cancel")

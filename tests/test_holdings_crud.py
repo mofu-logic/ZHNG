@@ -311,7 +311,8 @@ def test_delete_after_buy_cancelled_still_blocked_new_model(client, db):
     # 要対応-1 修正: 新モデルの取消は記録のみで買いイベントは
     # 立ったままなので、保有の削除は引き続きブロックされる。
     seed_stock_holding(db)  # snapshot: 100 @ 800
-    buy = _buy(client).json()  # linked: 150 shares
+    buy = _buy(client, shares=100, executed_shares=50,
+               status="一部約定").json()  # linked: 150 shares
     assert client.post(f"/api/v1/buys/{buy['id']}/cancel").status_code == 200
     holding = _holding(db)
     assert holding["shares"] == 150  # mark-only: not restored
@@ -367,7 +368,8 @@ def test_holding_events_after_cancel_new_model_has_no_reversal(
         client, db):
     # 要対応-1 修正: 新モデルの取消はイベントを積まない（記録のみ）。
     seed_stock_holding(db)
-    buy = _buy(client).json()
+    buy = _buy(client, shares=100, executed_shares=50,
+               status="一部約定").json()
     assert client.post(f"/api/v1/buys/{buy['id']}/cancel").status_code == 200
     holding = _holding(db)
 
@@ -471,7 +473,7 @@ def test_delete_readded_holding_after_full_sale(client, db):
 
 def test_cancel_sale_marks_only_with_manual_readd(client, db):
     seed_stock_holding(db)
-    sale = _sale(client, sell_shares=100, executed_shares=100).json()
+    sale = _sale(client, sell_shares=200, executed_shares=100).json()
     assert _holding(db) is None
     _add(client, avg_price=900, shares=50)
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
@@ -488,7 +490,7 @@ def test_cancel_sale_marks_only_with_manual_readd(client, db):
 
 def test_cancel_sale_marks_only_after_readded_row_deleted(client, db):
     seed_stock_holding(db)
-    sale = _sale(client, sell_shares=100, executed_shares=100).json()
+    sale = _sale(client, sell_shares=200, executed_shares=100).json()
     created = _add(client, avg_price=900, shares=50).json()
     assert client.delete(f"/api/v1/holdings/{created['id']}").status_code == 204
     # Mark-only: the manual delete is a later change, but a
@@ -504,7 +506,9 @@ def test_delete_blocked_by_buy_on_manual_add_and_cancel_marks_only(
         client, db):
     _seed_stock_only(db)
     _add(client)  # manual: 100 @ 800
-    buy = _buy(client, avg_price=1000, shares=50).json()  # -> 150 shares
+    buy = _buy(client, avg_price=1000, shares=100,
+               executed_shares=50,
+               status="一部約定").json()  # -> 150 shares
     holding = _holding(db)
     assert holding["shares"] == 150
     # The newest change is the buy linkage: the delete is blocked.
