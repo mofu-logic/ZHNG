@@ -13,16 +13,22 @@ Domain rules under test:
 - A sale links by executed_shares: it subtracts from the holding
   and deletes the row at zero shares. Exceeding the holding (or
   having no holding at all) is a 422 and registers nothing.
-- Cancelling a trade (POST .../cancel) marks it cancelled_at and,
-  when it has a linkage event that is still the latest event for
-  that holding, posts a reversal event (kind "cancel",
-  reverses_event_id -> the original) restoring the holding exactly
-  (shares and average price; a row deleted by a sale comes back, a
-  row created by a buy disappears). With a later event in between
-  the cancel is a 409, as is a second cancel.
-- Deleting a linked, uncancelled trade rolls the linkage back
-  first (kind "delete" reversal event, same 409 condition);
-  deleting a cancelled trade leaves holdings alone.
+- Cancelling a trade (POST .../cancel) marks it cancelled_at.
+  Trades registered under the 129a new model (their linkage event
+  carries an event_date) are only marked: the executed part keeps
+  standing in the derivation (spec 3.7 anticipated; the detailed
+  rules arrive in 129c), and no reversal event is posted. Trades
+  with only legacy linkage events (no event_date) keep the old
+  rollback: a reversal event (kind "cancel", reverses_event_id ->
+  the original) restoring the holding exactly, blocked (409) by a
+  later event, as is a second cancel.
+- Deleting a linked trade under the new model voids its delta
+  events (voided_at) and rebuilds the holding from the remaining
+  events (spec 3.2), with no ordering constraint; deleting a
+  cancelled new-model trade voids there, because its cancel only
+  marked it. Legacy-only trades keep the old rollback on delete
+  (kind "delete" reversal event, same 409 condition), and deleting
+  an already-cancelled legacy trade leaves holdings alone.
 
 Conventions pinned here for the event log: delta_shares is signed
 (buy +, sale -), shares_before is 0 and avg_price_before is NULL
@@ -406,36 +412,32 @@ def test_sale_without_account_type_does_not_link(client, db):
 # ---------------------------------------------------------------- cancel: buys
 
 
-def test_cancel_buy_restores_new_holding(client, db):
+def test_cancel_buy_marks_only_new_model(client, db):
+    # 要対応-1 修正: 129a の新モデル取引の取消は cancelled_at の
+    # 記録のみで、ロールバック（reversal）も void もしない。
     _seed_stock_only(db)
     buy_id = _buy(client).json()["id"]
-    original = _events(db)[0]
 
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
     assert r.status_code == 200
     assert r.json()["cancelled_at"] is not None
 
-    # The holding row created by the buy is gone again.
-    assert _holding(db) is None
+    # The holding row created by the buy stays: the executed part
+    # keeps standing in the derivation.
+    holding = _holding(db)
+    assert holding is not None
+    assert holding["shares"] == 100
+    assert float(holding["avg_price"]) == 1000.0
 
     events = _events(db)
-    assert len(events) == 2
-    rev = events[1]
-    assert rev["kind"] == "cancel"
-    assert rev["source_type"] == "buy_lot"
-    assert rev["source_id"] == buy_id
-    assert rev["reverses_event_id"] == original["id"]
-    assert rev["delta_shares"] == -100
-    assert rev["shares_before"] == 100
-    assert rev["shares_after"] == 0
-    assert float(rev["avg_price_before"]) == 1000.0
-    assert rev["avg_price_after"] is None
+    assert len(events) == 1
+    assert events[0]["voided_at"] is None
 
     listed = client.get("/api/v1/buys").json()
     assert listed[0]["cancelled_at"] is not None
 
 
-def test_cancel_buy_restores_existing_holding(client, db):
+def test_cancel_buy_marks_only_existing_holding(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     buy_id = _buy(client).json()["id"]
     assert float(_holding(db)["avg_price"]) == 900.0
@@ -443,8 +445,8 @@ def test_cancel_buy_restores_existing_holding(client, db):
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
     assert r.status_code == 200
     holding = _holding(db)
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 800.0
+    assert holding["shares"] == 200
+    assert float(holding["avg_price"]) == 900.0
 
 
 def test_cancel_twice_is_409(client, db):
@@ -459,7 +461,7 @@ def test_cancel_unknown_id_is_404(client, db):
     assert client.post("/api/v1/sales/424242/cancel").status_code == 404
 
 
-def test_cancel_blocked_by_later_event(client, db):
+def test_cancel_new_model_not_blocked_by_later_event(client, db):
     _seed_stock_only(db)
     buy1 = _buy(client, avg_price=1000, shares=100).json()["id"]
     buy2 = _buy(client, avg_price=1200, shares=100).json()["id"]
@@ -467,34 +469,32 @@ def test_cancel_blocked_by_later_event(client, db):
     assert holding["shares"] == 200
     assert float(holding["avg_price"]) == 1100.0
 
-    # buy1's event is no longer the latest for this holding.
-    assert client.post(f"/api/v1/buys/{buy1}/cancel").status_code == 409
+    # New-model cancels are mark-only, so a later event does not
+    # block them and the holding never moves.
+    assert client.post(f"/api/v1/buys/{buy1}/cancel").status_code == 200
+    buys = {b["id"]: b for b in client.get("/api/v1/buys").json()}
+    assert buys[buy1]["cancelled_at"] is not None
+    assert client.post(f"/api/v1/buys/{buy2}/cancel").status_code == 200
     holding = _holding(db)
     assert holding["shares"] == 200
     assert float(holding["avg_price"]) == 1100.0
-    buys = {b["id"]: b for b in client.get("/api/v1/buys").json()}
-    assert buys[buy1]["cancelled_at"] is None
-
-    # Cancelling in reverse order works.
-    assert client.post(f"/api/v1/buys/{buy2}/cancel").status_code == 200
-    holding = _holding(db)
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 1000.0
-    assert client.post(f"/api/v1/buys/{buy1}/cancel").status_code == 200
-    assert _holding(db) is None
 
 
-def test_cancel_blocked_by_later_event_of_other_kind(client, db):
+def test_cancel_new_model_not_blocked_by_later_event_of_other_kind(
+        client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
-    sale_id = _sale(client, executed_shares=30).json()["id"]
-    buy_id = _buy(client, avg_price=900, shares=10).json()["id"]
-    # The buy event is now the latest for this holding.
-    assert client.post(f"/api/v1/sales/{sale_id}/cancel").status_code == 409
-    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
+    # Explicit executed dates state the chronology (sale first,
+    # then the buy), as derivation is date-ordered.
+    sale_id = _sale(client, executed_shares=30,
+                    executed_date="2026-11-24").json()["id"]
+    buy_id = _buy(client, avg_price=900, shares=10,
+                  executed_date="2026-11-25").json()["id"]
+    # 100 - 30 + 10 = 80 shares; both cancels are mark-only.
     assert client.post(f"/api/v1/sales/{sale_id}/cancel").status_code == 200
+    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     holding = _holding(db)
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 800.0
+    assert holding["shares"] == 80
+    assert float(holding["avg_price"]) == 812.5
 
 
 def test_cancel_unlinked_buy_marks_only(client, db):
@@ -517,52 +517,35 @@ def test_cancel_unlinked_buy_marks_only(client, db):
 # ---------------------------------------------------------------- cancel: sales
 
 
-def test_cancel_sale_restores_holding(client, db):
+def test_cancel_sale_marks_only_new_model(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=30).json()["id"]
     assert _holding(db)["shares"] == 70
-    # 129a: events are [baseline, sell]; the sell is the linkage
-    # event the cancel reverses.
-    original = _events(db)[1]
 
     r = client.post(f"/api/v1/sales/{sale_id}/cancel")
     assert r.status_code == 200
     assert r.json()["cancelled_at"] is not None
 
+    # Mark-only: the executed sale keeps standing, no reversal.
     holding = _holding(db)
-    assert holding["shares"] == 100
+    assert holding["shares"] == 70
     assert float(holding["avg_price"]) == 800.0
 
     events = _events(db)
-    assert len(events) == 3
-    rev = events[2]
-    assert rev["kind"] == "cancel"
-    assert rev["source_type"] == "sale"
-    assert rev["source_id"] == sale_id
-    assert rev["reverses_event_id"] == original["id"]
-    assert rev["delta_shares"] == 30
-    assert rev["shares_before"] == 70
-    assert rev["shares_after"] == 100
+    assert [ev["kind"] for ev in events] == ["baseline", "sell"]
+    assert all(ev["voided_at"] is None for ev in events)
 
 
-def test_cancel_sale_revives_deleted_holding(client, db):
+def test_cancel_sale_marks_only_deleted_holding(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=100).json()["id"]
     assert _holding(db) is None
 
     r = client.post(f"/api/v1/sales/{sale_id}/cancel")
     assert r.status_code == 200
-    holding = _holding(db)
-    assert holding is not None
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 800.0
-
-    # 129a: events are [baseline, sell, cancel reversal].
-    rev = _events(db)[2]
-    assert rev["shares_before"] == 0
-    assert rev["shares_after"] == 100
-    assert rev["avg_price_before"] is None
-    assert float(rev["avg_price_after"]) == 800.0
+    # Mark-only: the row deleted by the executed sale stays deleted.
+    assert _holding(db) is None
+    assert [ev["kind"] for ev in _events(db)] == ["baseline", "sell"]
 
 
 def test_cancel_sale_twice_is_409(client, db):
@@ -575,7 +558,7 @@ def test_cancel_sale_twice_is_409(client, db):
 # ---------------------------------------------------------------- delete rollback
 
 
-def test_delete_linked_buy_rolls_back(client, db):
+def test_delete_linked_buy_voids_event(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     buy_id = _buy(client).json()["id"]
     # 129a: events are [baseline, buy]; the buy is the linkage event.
@@ -588,27 +571,27 @@ def test_delete_linked_buy_rolls_back(client, db):
     assert holding["shares"] == 100
     assert float(holding["avg_price"]) == 800.0
 
+    # 要対応-1 修正: 削除は void で表し、reversal は作らない。
     events = _events(db)
-    assert len(events) == 3
-    rev = events[2]
-    assert rev["kind"] == "delete"
-    assert rev["reverses_event_id"] == original["id"]
-    assert rev["delta_shares"] == -100
-    assert rev["shares_after"] == 100
-    assert float(rev["avg_price_after"]) == 800.0
+    assert len(events) == 2
+    assert events[1]["id"] == original["id"]
+    assert events[1]["voided_at"] is not None
 
 
-def test_delete_buy_blocked_by_later_event(client, db):
+def test_delete_buy_not_blocked_by_later_event(client, db):
     _seed_stock_only(db)
     buy1 = _buy(client, avg_price=1000, shares=100).json()["id"]
     _buy(client, avg_price=1200, shares=100)
-    assert client.delete(f"/api/v1/buys/{buy1}").status_code == 409
-    # Nothing was deleted or rolled back.
-    assert db.execute("SELECT count(*) c FROM buy_lots").fetchone()["c"] == 2
-    assert _holding(db)["shares"] == 200
+    # New-model deletes have no ordering constraint: voiding buy1
+    # leaves buy2 standing on its own.
+    assert client.delete(f"/api/v1/buys/{buy1}").status_code == 204
+    assert db.execute("SELECT count(*) c FROM buy_lots").fetchone()["c"] == 1
+    holding = _holding(db)
+    assert holding["shares"] == 100
+    assert float(holding["avg_price"]) == 1200.0
 
 
-def test_delete_sale_blocked_by_later_event(client, db):
+def test_delete_sale_not_blocked_by_later_event(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     # 129a: derivation is date-ordered, so the intended chronology
     # (sale first, then the buy) is stated with explicit executed
@@ -621,37 +604,37 @@ def test_delete_sale_blocked_by_later_event(client, db):
     assert holding["shares"] == 80
     assert float(holding["avg_price"]) == 812.5
 
-    # The buy event is now the latest for this holding, so the sale's
-    # linkage can no longer be rolled back on its own.
-    assert client.delete(f"/api/v1/sales/{sale_id}").status_code == 409
-    # Nothing was deleted or rolled back.
-    assert db.execute("SELECT count(*) c FROM sales").fetchone()["c"] == 1
+    # No ordering constraint: the sale deletes first, and the
+    # holding rebuilds from baseline + buy.
+    assert client.delete(f"/api/v1/sales/{sale_id}").status_code == 204
+    assert db.execute("SELECT count(*) c FROM sales").fetchone()["c"] == 0
     holding = _holding(db)
-    assert holding["shares"] == 80
-    assert float(holding["avg_price"]) == 812.5
-    # baseline + sell + buy
+    assert holding["shares"] == 110
+    assert float(holding["avg_price"]) == pytest.approx(89000 / 110)
+    # baseline + sell (voided) + buy
     assert len(_events(db)) == 3
 
-    # Deleting in reverse order works.
     assert client.delete(f"/api/v1/buys/{buy_id}").status_code == 204
-    assert client.delete(f"/api/v1/sales/{sale_id}").status_code == 204
     holding = _holding(db)
     assert holding["shares"] == 100
     assert float(holding["avg_price"]) == 800.0
 
 
-def test_delete_cancelled_buy_does_not_touch_holdings(client, db):
+def test_delete_cancelled_buy_voids_event(client, db):
     _seed_stock_only(db)
     buy_id = _buy(client).json()["id"]
+    # The new-model cancel only marks, so the holding still stands.
     assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
-    assert _holding(db) is None
+    assert _holding(db)["shares"] == 100
+    # Deleting the cancelled buy voids its event here.
     assert client.delete(f"/api/v1/buys/{buy_id}").status_code == 204
     assert _holding(db) is None
-    # Only the buy event and its cancel reversal exist.
-    assert len(_events(db)) == 2
+    events = _events(db)
+    assert len(events) == 1
+    assert events[0]["voided_at"] is not None
 
 
-def test_delete_linked_sale_rolls_back(client, db):
+def test_delete_linked_sale_voids_event(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=40).json()["id"]
     assert _holding(db)["shares"] == 60
@@ -662,10 +645,10 @@ def test_delete_linked_sale_rolls_back(client, db):
     assert holding["shares"] == 100
     assert float(holding["avg_price"]) == 800.0
     events = _events(db)
-    # 129a: baseline + sell + delete reversal.
-    assert len(events) == 3
-    assert events[2]["kind"] == "delete"
-    assert events[2]["reverses_event_id"] == events[1]["id"]
+    # 129a: baseline + sell (voided); no delete reversal.
+    assert len(events) == 2
+    assert events[1]["kind"] == "sell"
+    assert events[1]["voided_at"] is not None
 
 
 def test_delete_unlinked_buy_still_works(client, db):
@@ -835,13 +818,13 @@ def test_buy_named_unknown_code_without_linkage_skips_fetch(
     assert _events(db) == []
 
 
-# ---------------------- sale reversal restores the deleted row
+# ---------------------- sale cancel and the deleted row
 
 
-def test_cancel_sale_restores_deleted_holding_row(client, db):
+def test_cancel_sale_leaves_deleted_holding_row_deleted(client, db):
     # A sale of every share deletes the holdings row; cancelling
-    # the sale brings the row back with the shares and average
-    # price the event recorded as its before state.
+    # the (new-model) sale only marks it, so the row stays deleted.
+    # The sell event still carries the before state for reference.
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=100).json()["id"]
     assert _holding(db) is None
@@ -853,7 +836,4 @@ def test_cancel_sale_restores_deleted_holding_row(client, db):
 
     r = client.post(f"/api/v1/sales/{sale_id}/cancel")
     assert r.status_code == 200
-    holding = _holding(db)
-    assert holding is not None
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 800.0
+    assert _holding(db) is None

@@ -329,6 +329,47 @@ def _record_delta_event(conn, *, code, account_type, broker, kind,
     )
 
 
+def _trade_delta_events(conn, source_type, source_id):
+    """A trade's new-model delta events: the events it posted under
+    the 129a model (event_date set, signed delta_shares). Legacy
+    linkage events and their reversals carry no event_date, so a
+    trade that only has those returns an empty list here and keeps
+    the legacy rollback path."""
+    return conn.execute(
+        "SELECT * FROM holding_events WHERE source_type = %s"
+        " AND source_id = %s AND event_date IS NOT NULL"
+        " AND delta_shares IS NOT NULL ORDER BY id",
+        (source_type, source_id),
+    ).fetchall()
+
+
+def _void_trade_delta_events(conn, source_type, source_id):
+    """Void every new-model delta event of a trade (spec 3.2: a
+    deletion is expressed as a void) and rebuild each affected key's
+    holdings row from the remaining events. No ordering constraint
+    applies: voiding one trade leaves later events of the same key
+    standing, and keys are rebuilt per (code, account_type, broker),
+    so other brokers' rows are never touched. Returns True when the
+    trade had new-model delta events."""
+    events = _trade_delta_events(conn, source_type, source_id)
+    if not events:
+        return False
+    keys = []
+    for event in events:
+        if event["voided_at"] is None:
+            conn.execute(
+                "UPDATE holding_events SET voided_at = now()"
+                " WHERE id = %s",
+                (event["id"],),
+            )
+        key = (event["code"], event["account_type"], event["broker"])
+        if key not in keys:
+            keys.append(key)
+    for code, account_type, broker in keys:
+        _rebuild_key(conn, code, account_type, broker)
+    return True
+
+
 def _validate_broker(conn, broker):
     """A named broker must be registered in the brokers master."""
     if broker is None:
@@ -421,10 +462,14 @@ def _apply_buy_delta(conn, lot):
 
 
 def cancel_buy(conn, lot_id):
-    """Mark a buy cancelled, rolling its holdings linkage back when
-    it has one. Returns (outcome, row): 'not_found', 'already' and
-    'blocked' map to 404/409/409 at the API layer, 'ok' carries the
-    updated row. A buy without a linkage event is only marked."""
+    """Mark a buy cancelled. A buy with new-model delta events is
+    only marked (no rollback): cancelling an order cuts off its
+    unexecuted remainder (spec 3.7, anticipated here), so the
+    executed part keeps standing in the derivation. A buy with only
+    legacy linkage events rolls back as before. Returns (outcome,
+    row): 'not_found', 'already' and 'blocked' map to 404/409/409
+    at the API layer, 'ok' carries the updated row. A buy without a
+    linkage event is only marked."""
     row = conn.execute(
         "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
     ).fetchone()
@@ -432,12 +477,13 @@ def cancel_buy(conn, lot_id):
         return "not_found", None
     if row["cancelled_at"] is not None:
         return "already", row
-    outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
-    if outcome == "blocked":
-        return "blocked", row
-    if event is not None:
-        _apply_reversal(conn, event, kind="cancel",
-                        source_type="buy_lot", source_id=lot_id)
+    if not _trade_delta_events(conn, "buy_lot", lot_id):
+        outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
+        if outcome == "blocked":
+            return "blocked", row
+        if event is not None:
+            _apply_reversal(conn, event, kind="cancel",
+                            source_type="buy_lot", source_id=lot_id)
     row = conn.execute(
         "UPDATE buy_lots SET cancelled_at = now() WHERE id = %s"
         " RETURNING *",
@@ -447,16 +493,21 @@ def cancel_buy(conn, lot_id):
 
 
 def delete_buy(conn, lot_id):
-    """Delete a buy lot, rolling its linkage back first when it has
-    one and is not already cancelled. Returns 'not_found',
-    'blocked' (a later event sits on the holding; nothing is
-    deleted) or 'deleted'."""
+    """Delete a buy lot. A buy with new-model delta events has them
+    all voided and its keys rebuilt (spec 3.2), with no ordering
+    constraint; this also applies to an already-cancelled buy,
+    whose cancel only marked it, so the void happens here. A buy
+    with only legacy linkage events rolls back first when it is not
+    already cancelled. Returns 'not_found', 'blocked' (legacy path
+    only: a later event sits on the holding; nothing is deleted) or
+    'deleted'."""
     row = conn.execute(
         "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
     ).fetchone()
     if row is None:
         return "not_found"
-    if row["cancelled_at"] is None:
+    if not _void_trade_delta_events(conn, "buy_lot", lot_id) \
+            and row["cancelled_at"] is None:
         outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
         if outcome == "blocked":
             return "blocked"
@@ -554,8 +605,9 @@ def _apply_sale_delta(conn, sale, holding, event_date):
 
 
 def cancel_sale(conn, sale_id):
-    """Mark a sale cancelled, rolling its holdings linkage back
-    when it has one. Same outcomes as cancel_buy."""
+    """Mark a sale cancelled. Same rule as cancel_buy: a sale with
+    new-model delta events is only marked, a sale with only legacy
+    linkage events rolls back. Same outcomes as cancel_buy."""
     row = conn.execute(
         "SELECT * FROM sales WHERE id = %s", (sale_id,)
     ).fetchone()
@@ -563,12 +615,13 @@ def cancel_sale(conn, sale_id):
         return "not_found", None
     if row["cancelled_at"] is not None:
         return "already", row
-    outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
-    if outcome == "blocked":
-        return "blocked", row
-    if event is not None:
-        _apply_reversal(conn, event, kind="cancel",
-                        source_type="sale", source_id=sale_id)
+    if not _trade_delta_events(conn, "sale", sale_id):
+        outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
+        if outcome == "blocked":
+            return "blocked", row
+        if event is not None:
+            _apply_reversal(conn, event, kind="cancel",
+                            source_type="sale", source_id=sale_id)
     row = conn.execute(
         "UPDATE sales SET cancelled_at = now() WHERE id = %s"
         " RETURNING *",
@@ -578,14 +631,17 @@ def cancel_sale(conn, sale_id):
 
 
 def delete_sale(conn, sale_id):
-    """Delete a sale, rolling its linkage back first when it has
-    one and is not already cancelled. Same outcomes as delete_buy."""
+    """Delete a sale. Same rule as delete_buy: new-model delta
+    events are voided and the keys rebuilt, legacy linkage rolls
+    back first when not already cancelled. Same outcomes as
+    delete_buy."""
     row = conn.execute(
         "SELECT * FROM sales WHERE id = %s", (sale_id,)
     ).fetchone()
     if row is None:
         return "not_found"
-    if row["cancelled_at"] is None:
+    if not _void_trade_delta_events(conn, "sale", sale_id) \
+            and row["cancelled_at"] is None:
         outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
         if outcome == "blocked":
             return "blocked"
