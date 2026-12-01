@@ -128,6 +128,15 @@ def derive_state(events):
         if e.get("event_date") is not None:
             by_date.setdefault(e["event_date"], []).append(e)
 
+    # 基点へ保留される印つき差分は日付ループの前に1回だけ抜き出す
+    # （基点日のたびに effective 全体を走査しない）。
+    deferred = [
+        e for e in effective
+        if e.get("kind") not in ("baseline", "ratio")
+        and e.get("delta_shares") is not None
+        and e.get("not_in_baseline")
+    ]
+
     for on in sorted(by_date):
         day = by_date[on]
         baselines = [e for e in day if e.get("kind") == "baseline"]
@@ -138,18 +147,11 @@ def derive_state(events):
             avg = _dec(base.get("abs_avg_price")) if base_shares != 0 else None
             # この基点へ保留されていた印つき差分と、同日の印つき差分が
             # 基点の直後に効く。
-            pending = []
-            for e in effective:
-                if e.get("kind") == "baseline" or e.get("kind") == "ratio":
-                    continue
-                if e.get("delta_shares") is None:
-                    continue
-                if not e.get("not_in_baseline"):
-                    continue
-                if e.get("event_date") is None or e["event_date"] > on:
-                    continue
-                if defer_target(e) == on:
-                    pending.append(e)
+            pending = [
+                e for e in deferred
+                if e.get("event_date") is not None and e["event_date"] <= on
+                and defer_target(e) == on
+            ]
             for e in sorted(pending, key=lambda e: (e["event_date"], _event_id(e))):
                 apply_delta(e)
             continue
