@@ -90,6 +90,12 @@
           {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
         </select>
         <span class="hint">保有と紐づける口座です。約定済みの買いはこの口座の保有に反映されます</span></label>
+      <label>証券会社
+        <select name="broker">
+          <option value="">未指定</option>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <span class="hint">保有と紐づける証券会社です</span></label>
       <label>買い単価<input type="number" name="avg_price" step="any" min="0">
         <span class="hint">1株あたりの買い単価（円）です</span></label>
       <label>注文株数<input type="number" name="shares" min="0">
@@ -130,6 +136,12 @@
           {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
         </select>
         <span class="hint">保有と紐づける口座です。約定した株数はこの口座の保有から差し引かれます</span></label>
+      <label>証券会社
+        <select name="broker">
+          <option value="">未指定</option>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <span class="hint">保有と紐づける証券会社です</span></label>
       <label>売り単価<input type="number" name="sell_price" step="any" min="0">
         <span class="hint">1株あたりの売り単価（円）です</span></label>
       <label>注文株数<input type="number" name="sell_shares" min="0">
@@ -176,6 +188,7 @@
     const d = await apiJson('POST', '/api/v1/buys', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
+      broker: strOrNull(f.get('broker')),
       avg_price: numOrNull(f.get('avg_price')), shares: intOrNull(f.get('shares')),
       executed_shares: intOrNull(f.get('executed_shares')),
       order_start_date: strOrNull(f.get('order_start_date')),
@@ -196,6 +209,7 @@
     const d = await apiJson('POST', '/api/v1/sales', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
+      broker: strOrNull(f.get('broker')),
       sell_price: numOrNull(f.get('sell_price')), sell_shares: intOrNull(f.get('sell_shares')),
       executed_shares: intOrNull(f.get('executed_shares')),
       order_start_date: strOrNull(f.get('order_start_date')),

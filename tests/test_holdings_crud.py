@@ -21,8 +21,10 @@ linkage in test_holdings_linkage.py):
   holding's latest unreversed linkage event is a buy/sell event
   the delete is a 409 — the trade side must be cancelled first.
   Snapshot rows (no events) and manually added rows delete
-  freely, and a holding whose linkage event was cancelled is
-  deletable again. An unknown id is a 404.
+  freely. (Under the 129a new model a trade cancel only marks the
+  trade, so it no longer makes the holding deletable again; a
+  legacy linkage event cancelled by a reversal still does.)
+  An unknown id is a 404.
 - GET /api/v1/holdings/{id}/events returns the events of that
   holding's (code, account_type), newest first: kind, source,
   share and average-price before/after, the reversal reference
@@ -301,18 +303,21 @@ def test_delete_blocked_by_sell_linkage(client, db):
     r = client.delete(f"/api/v1/holdings/{holding['id']}")
     assert r.status_code == 409
     assert _holding(db)["shares"] == 70
-    assert [e["kind"] for e in _events(db)] == ["sell"]
+    # 129a: a starting baseline for the legacy holding comes first.
+    assert [e["kind"] for e in _events(db)] == ["baseline", "sell"]
 
 
-def test_delete_after_buy_cancelled_is_allowed(client, db):
+def test_delete_after_buy_cancelled_still_blocked_new_model(client, db):
+    # 要対応-1 修正: 新モデルの取消は記録のみで買いイベントは
+    # 立ったままなので、保有の削除は引き続きブロックされる。
     seed_stock_holding(db)  # snapshot: 100 @ 800
     buy = _buy(client).json()  # linked: 150 shares
     assert client.post(f"/api/v1/buys/{buy['id']}/cancel").status_code == 200
     holding = _holding(db)
-    assert holding["shares"] == 100  # restored to the snapshot state
+    assert holding["shares"] == 150  # mark-only: not restored
     r = client.delete(f"/api/v1/holdings/{holding['id']}")
-    assert r.status_code == 204
-    assert _holding(db) is None
+    assert r.status_code == 409
+    assert _holding(db)["shares"] == 150
 
 
 def test_delete_unknown_id_is_404(client, db):
@@ -332,8 +337,10 @@ def test_holding_events_newest_first_with_fields(client, db):
     r = client.get(f"/api/v1/holdings/{holding['id']}/events")
     assert r.status_code == 200
     events = r.json()
-    assert len(events) == 2
-    sell_ev, buy_ev = events  # newest first
+    # 129a: the starting baseline for the seeded legacy holding is
+    # listed too (oldest, so last in newest-first order).
+    assert len(events) == 3
+    sell_ev, buy_ev = events[0], events[1]  # newest first
 
     assert sell_ev["kind"] == "sell"
     assert sell_ev["source_type"] == "sale"
@@ -356,22 +363,22 @@ def test_holding_events_newest_first_with_fields(client, db):
     assert float(buy_ev["avg_price_after"]) == pytest.approx(866.67, abs=0.01)
 
 
-def test_holding_events_include_cancel_reversal(client, db):
+def test_holding_events_after_cancel_new_model_has_no_reversal(
+        client, db):
+    # 要対応-1 修正: 新モデルの取消はイベントを積まない（記録のみ）。
     seed_stock_holding(db)
     buy = _buy(client).json()
     assert client.post(f"/api/v1/buys/{buy['id']}/cancel").status_code == 200
     holding = _holding(db)
 
     events = client.get(f"/api/v1/holdings/{holding['id']}/events").json()
+    # 129a: baseline + buy only; the buy is neither reversed nor voided.
     assert len(events) == 2
-    cancel_ev, buy_ev = events
-    assert cancel_ev["kind"] == "cancel"
-    assert cancel_ev["source_type"] == "buy_lot"
-    assert cancel_ev["reverses_event_id"] == buy_ev["id"]
-    assert cancel_ev["delta_shares"] == -50
-    assert cancel_ev["shares_before"] == 150
-    assert cancel_ev["shares_after"] == 100
-    assert float(cancel_ev["avg_price_after"]) == 800.0
+    buy_ev = events[0]
+    assert buy_ev["kind"] == "buy"
+    assert buy_ev["source_type"] == "buy_lot"
+    assert buy_ev["source_id"] == buy["id"]
+    assert buy_ev["delta_shares"] == 50
 
 
 def test_holding_events_for_manual_add(client, db):
@@ -408,7 +415,8 @@ def test_holding_events_scoped_per_account(client, db):
 
     tokutei = _holding(db, account_type="特定")
     events = client.get(f"/api/v1/holdings/{tokutei['id']}/events").json()
-    assert len(events) == 1
+    # 129a: baseline + buy for the seeded legacy holding.
+    assert len(events) == 2
     assert events[0]["kind"] == "buy"
 
 
@@ -440,12 +448,13 @@ def test_dashboard_holdings_controls(client, db):
 
 # ------------------------------------------------- mixed manual / linkage
 # The "latest unreversed event" of a holding is judged across
-# every event kind, not just buy/sell: a manual add on top of a
-# sale blocks the sale's cancel (the re-added row must not be
-# overwritten by the sale's before-state), the re-added row
-# itself deletes freely (its newest change is the manual add, not
-# the old sale), and a manual delete is itself a later change, so
-# the sale stays blocked even after the re-added row is deleted.
+# every event kind, not just buy/sell, for the holding's own
+# delete: the re-added row itself deletes freely (its newest
+# change is the manual add, not the old sale). Trade cancels under
+# the new model are mark-only (要対応-1 修正), so a manual add on
+# top of a sale no longer blocks the sale's cancel — and, because
+# nothing is rolled back, the re-added row is never overwritten
+# by the sale's before-state either.
 
 
 def test_delete_readded_holding_after_full_sale(client, db):
@@ -456,40 +465,43 @@ def test_delete_readded_holding_after_full_sale(client, db):
     r = client.delete(f"/api/v1/holdings/{created['id']}")
     assert r.status_code == 204
     assert _holding(db) is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add", "delete"]
+    assert [e["kind"] for e in _events(db)] == [
+        "baseline", "sell", "add", "delete"]
 
 
-def test_cancel_sale_blocked_by_manual_readd(client, db):
+def test_cancel_sale_marks_only_with_manual_readd(client, db):
     seed_stock_holding(db)
     sale = _sale(client, sell_shares=100, executed_shares=100).json()
     assert _holding(db) is None
     _add(client, avg_price=900, shares=50)
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
-    assert r.status_code == 409
-    # The manually re-added holding is untouched, and the sale is
-    # not marked cancelled.
+    assert r.status_code == 200
+    # Mark-only: the manually re-added holding is untouched (no
+    # rollback overwrites it), and the sale is marked cancelled.
     holding = _holding(db)
     assert holding["shares"] == 50
     assert float(holding["avg_price"]) == 900.0
     sales = client.get("/api/v1/sales").json()
-    assert sales[0]["cancelled_at"] is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add"]
+    assert sales[0]["cancelled_at"] is not None
+    assert [e["kind"] for e in _events(db)] == ["baseline", "sell", "add"]
 
 
-def test_cancel_sale_still_blocked_after_readded_row_deleted(client, db):
+def test_cancel_sale_marks_only_after_readded_row_deleted(client, db):
     seed_stock_holding(db)
     sale = _sale(client, sell_shares=100, executed_shares=100).json()
     created = _add(client, avg_price=900, shares=50).json()
     assert client.delete(f"/api/v1/holdings/{created['id']}").status_code == 204
-    # The manual delete counts as a later change on this holding,
-    # so the sale cannot be cancelled over it either.
+    # Mark-only: the manual delete is a later change, but a
+    # new-model cancel does not roll anything back over it.
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
-    assert r.status_code == 409
+    assert r.status_code == 200
     assert _holding(db) is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add", "delete"]
+    assert [e["kind"] for e in _events(db)] == [
+        "baseline", "sell", "add", "delete"]
 
 
-def test_delete_blocked_by_buy_on_manual_add_until_cancelled(client, db):
+def test_delete_blocked_by_buy_on_manual_add_and_cancel_marks_only(
+        client, db):
     _seed_stock_only(db)
     _add(client)  # manual: 100 @ 800
     buy = _buy(client, avg_price=1000, shares=50).json()  # -> 150 shares
@@ -498,12 +510,11 @@ def test_delete_blocked_by_buy_on_manual_add_until_cancelled(client, db):
     # The newest change is the buy linkage: the delete is blocked.
     r = client.delete(f"/api/v1/holdings/{holding['id']}")
     assert r.status_code == 409
-    # After cancelling the buy, the newest unreversed change is
-    # the manual add again, and the delete goes through.
+    # Cancelling the buy is mark-only under the new model, so the
+    # buy event still stands and the delete stays blocked.
     assert client.post(f"/api/v1/buys/{buy['id']}/cancel").status_code == 200
     holding = _holding(db)
-    assert holding["shares"] == 100
-    assert float(holding["avg_price"]) == 800.0
+    assert holding["shares"] == 150
     r = client.delete(f"/api/v1/holdings/{holding['id']}")
-    assert r.status_code == 204
-    assert _holding(db) is None
+    assert r.status_code == 409
+    assert _holding(db)["shares"] == 150

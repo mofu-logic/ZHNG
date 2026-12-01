@@ -78,7 +78,8 @@ def test_history_buy_invalid_status_falls_back(client, db):
         (0, "注文中", None),  # nothing executed yet, no profit
         (50, "一部約定", 5000.0),  # (200 - 100) x 50
         (100, "約定済", 10000.0),  # fully executed
-        (150, "約定済", 15000.0),  # over-execution still counts as done
+        # Over-execution (150 > 100 ordered) is no longer a case
+        # here: since 129a it is a registration error (422).
     ],
 )
 def test_sell_auto_status_and_profit(
@@ -119,7 +120,10 @@ def test_sell_explicit_profit_and_status_win(client, db):
     )
     body = r.json()
     assert body["profit"] == 1234.0
-    assert body["status"] == "約定済"
+    # Since 129a the status is derived from the executed shares
+    # (0 executed -> 注文中); the explicitly sent status no longer
+    # wins over the derivation.
+    assert body["status"] == "注文中"
     client.delete(f"/api/v1/sales/{body['id']}")
 
 

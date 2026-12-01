@@ -39,9 +39,10 @@ in test_holdings_crud.py):
   state, changes carry the before/after state and the share
   delta. Skipped rows record no event.
 - Import events take part in the cancellation stacking rule like
-  any other change on the holding: once an import lands on top of
-  a buy linkage, cancelling that buy is a 409 and the holding
-  keeps its imported state.
+  any other change on the holding for legacy trades. A buy under
+  the 129a new model cancels mark-only, so an import on top of it
+  no longer blocks the cancel — and the holding still keeps its
+  imported state, because nothing is rolled back.
 - The answer is 200 with the summary
   {"added", "updated", "skipped", "failed", "failures"}, where
   "failures" lists {"row", "reason"} per failed row and
@@ -595,9 +596,11 @@ def test_import_row_value_edge_cases(client, db):
 
 
 # ------------------------------------------------- stacking with trades
-# An import event is a later change on the holding like any other:
-# once an import lands on top of a buy linkage, cancelling that buy
-# is blocked (409) and the holding keeps its imported state.
+# An import event is a later change on the holding like any other
+# for legacy rollback. For a buy registered under the 129a new
+# model, though, cancelling is mark-only (要対応-1 修正): an
+# import on top no longer blocks the cancel, and because nothing
+# is rolled back the holding keeps its imported state.
 
 
 def _buy_linked(client, **over):
@@ -614,7 +617,7 @@ def _buy_linked(client, **over):
     return client.post("/api/v1/buys", json=payload)
 
 
-def test_import_overwrite_blocks_cancel_of_underlying_buy(client, db):
+def test_import_overwrite_cancel_of_new_model_buy_marks_only(client, db):
     _seed_stock(db)
     buy_id = _buy_linked(client).json()["id"]
     assert _holding(db)["shares"] == 100
@@ -627,18 +630,18 @@ def test_import_overwrite_blocks_cancel_of_underlying_buy(client, db):
     assert h["shares"] == 150
     assert float(h["avg_price"]) == 1200.0
 
-    # The import is the latest change on this holding, so the buy
-    # underneath it can no longer be cancelled.
-    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 409
+    # The buy is new-model, so its cancel is mark-only: the import
+    # on top does not block it, and the imported state stands.
+    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     h = _holding(db)
     assert h["shares"] == 150
     assert float(h["avg_price"]) == 1200.0
     buys = {b["id"]: b for b in client.get("/api/v1/buys").json()}
-    assert buys[buy_id]["cancelled_at"] is None
+    assert buys[buy_id]["cancelled_at"] is not None
     assert [e["kind"] for e in _events(db)] == ["buy", "import"]
 
 
-def test_import_add_blocks_cancel_of_underlying_buy(client, db):
+def test_import_add_cancel_of_new_model_buy_marks_only(client, db):
     _seed_stock(db)
     buy_id = _buy_linked(client).json()["id"]
 
@@ -650,12 +653,12 @@ def test_import_add_blocks_cancel_of_underlying_buy(client, db):
     assert h["shares"] == 200
     assert float(h["avg_price"]) == 750.0
 
-    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 409
+    assert client.post(f"/api/v1/buys/{buy_id}/cancel").status_code == 200
     h = _holding(db)
     assert h["shares"] == 200
     assert float(h["avg_price"]) == 750.0
     buys = {b["id"]: b for b in client.get("/api/v1/buys").json()}
-    assert buys[buy_id]["cancelled_at"] is None
+    assert buys[buy_id]["cancelled_at"] is not None
     assert [e["kind"] for e in _events(db)] == ["buy", "import"]
 
 
