@@ -69,6 +69,7 @@ from app.services import (
     LinkageError,
     add_buy_execution,
     add_sale_execution,
+    align_holding,
     apply_buy_correction,
     correction_dialog_defaults,
     apply_sale_correction,
@@ -91,7 +92,6 @@ from app.services import (
     decode_import_text,
     delete_buy,
     delete_candidate,
-    delete_holding,
     delete_sale,
     find_holding,
     get_benefit_memo_row,
@@ -1322,17 +1322,9 @@ def api_holdings_create(payload: HoldingIn):
     code = payload.code.strip().upper()
     fetched = None
     with db() as conn:
-        duplicate = (
-            find_holding(conn, code, payload.account_type) is not None
-        )
         known = conn.execute(
             "SELECT 1 FROM stocks WHERE code = %s", (code,)
         ).fetchone()
-    if duplicate:
-        raise HTTPException(
-            status_code=409,
-            detail="この銘柄・口座の保有はすでに登録されています",
-        )
     if known is None:
         # A code the stock master does not know yet is fetched from
         # Yahoo first, like purchase-candidate registration and
@@ -1353,8 +1345,22 @@ def api_holdings_create(payload: HoldingIn):
             avg_price=payload.avg_price, shares=payload.shares,
         )
         conn.commit()
-        out = _holding_out(get_holding(conn, row["id"]))
-    emit_event("holding.added", id=row["id"], code=code,
+        if row is not None:
+            out = _holding_out(get_holding(conn, row["id"]))
+        else:
+            # A 0-share registration is a 0-share baseline: no
+            # holding row remains, so the response is built from
+            # the request itself.
+            stock = conn.execute(
+                "SELECT name FROM stocks WHERE code = %s", (code,)
+            ).fetchone()
+            out = dict(
+                id=0, code=code,
+                name=stock["name"] if stock else None,
+                account_type=payload.account_type,
+                avg_price=None, shares=0,
+            )
+    emit_event("holding.added", id=out["id"], code=code,
                account_type=payload.account_type)
     return out
 
@@ -1461,21 +1467,50 @@ def api_holdings_import(
     return result
 
 
-@app.delete("/api/v1/holdings/{id}", status_code=204, tags=["holdings"])
-def api_holdings_delete(id: int):
+@app.get("/api/v1/holdings/{id}", response_model=HoldingOut, tags=["holdings"])
+def api_holdings_get(id: int):
     with db() as conn:
-        outcome = delete_holding(conn, id)
-        if outcome == "deleted":
+        row = get_holding(conn, id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="holding not found")
+    return _holding_out(row)
+
+
+@app.delete("/api/v1/holdings/{id}", status_code=404, include_in_schema=False)
+def api_holdings_delete_removed(id: int):
+    # 130c: holding deletion is abolished (a holding is zeroed by
+    # aligning it to 0 shares). The path itself stays in the API
+    # through the single-holding GET above, so without this stub a
+    # DELETE would answer 405 instead of the abolished endpoint's
+    # 404. The stub is kept out of the OpenAPI schema.
+    raise HTTPException(status_code=404, detail="holding not found")
+
+
+class HoldingAlignIn(BaseModel):
+    shares: int = Field(ge=0)
+    avg_price: float | None = Field(default=None, ge=0)
+
+    @field_validator("avg_price")
+    @classmethod
+    def _avg_price_required_for_positive_shares(cls, v, info):
+        if v is None and (info.data.get("shares") or 0) > 0:
+            raise ValueError(
+                "株数が0より大きい場合は平均取得単価を指定してください"
+            )
+        return v
+
+
+@app.post("/api/v1/holdings/{id}/align", status_code=204, tags=["holdings"])
+def api_holdings_align(id: int, payload: HoldingAlignIn):
+    with db() as conn:
+        outcome = align_holding(
+            conn, id, shares=payload.shares, avg_price=payload.avg_price
+        )
+        if outcome == "ok":
             conn.commit()
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="holding not found")
-    if outcome == "blocked":
-        raise HTTPException(
-            status_code=409,
-            detail="売買履歴との連動が残っているため削除できません。"
-                   "先に売買履歴を取り消してください",
-        )
-    emit_event("holding.deleted", id=id)
+    emit_event("holding.aligned", id=id, shares=payload.shares)
     return None
 
 

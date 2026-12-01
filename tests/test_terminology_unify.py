@@ -184,16 +184,6 @@ def test_api_json_save_failure_wording(client, db):
         assert "保存できませんでした" in page, path
 
 
-# --- A-9: dialog confirm buttons use the verb form -------------------
-
-def test_dashboard_delete_dialog_button_is_verb_form(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    page = client.get("/").text
-    assert "okText: '削除する'" in page
-    assert "okText: '削除'," not in page
-
-
 # --- A-10: OpenAPI description spells the master name in full --------
 
 def test_openapi_description_uses_master_name(client, db):
