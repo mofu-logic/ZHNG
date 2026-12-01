@@ -429,16 +429,22 @@ def test_import_without_dropped_mappings_still_works(client, db):
     # Green（回帰防止）: 対象項目を含まない対応付けでのインポートは
     # 従来どおり動く。
     _seed_stock(db)
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s) ON CONFLICT DO NOTHING",
+        ("テスト証券",),
+    )
+    db.commit()
     csv = "コード,株数,平均取得単価\n9999,100,800\n".encode("utf-8")
     r = client.post(
         "/api/v1/holdings/import",
         files={"file": ("holdings.csv", csv, "text/csv")},
         data={"code_col": "コード", "shares_col": "株数",
-              "avg_price_col": "平均取得単価"},
+              "avg_price_col": "平均取得単価",
+              "broker": "テスト証券"},
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["added"] == 1
+    assert body["baselines"] == 1
     assert body["failed"] == 0
 
 

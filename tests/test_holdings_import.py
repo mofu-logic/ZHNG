@@ -981,7 +981,10 @@ def test_import_baseline_over_new_model_buy_then_cancel_marks_only(
         client, db):
     _seed_broker(db)
     _seed_stock(db)
-    buy = _buy_linked(client)
+    # 一部約定（注文200株・約定100株）で組む: 完全約定した注文の
+    # 取消は仕様 §3.7 でできないため、取消できる買いは一部約定に限る。
+    buy = _buy_linked(client, shares=200, executed_shares=100,
+                      status="一部約定")
     assert buy.status_code in (200, 201), buy.text
     buy_id = buy.json()["id"]
     assert _holding(db)["shares"] == 100
