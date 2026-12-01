@@ -14,21 +14,19 @@ Domain rules under test:
   and deletes the row at zero shares. Exceeding the holding (or
   having no holding at all) is a 422 and registers nothing.
 - Cancelling a trade (POST .../cancel) marks it cancelled_at.
-  Trades registered under the 129a new model (their linkage event
-  carries an event_date) are only marked: the executed part keeps
-  standing in the derivation (spec 3.7 anticipated; the detailed
-  rules arrive in 129c), and no reversal event is posted. Trades
-  with only legacy linkage events (no event_date) keep the old
-  rollback: a reversal event (kind "cancel", reverses_event_id ->
-  the original) restoring the holding exactly, blocked (409) by a
-  later event, as is a second cancel.
-- Deleting a linked trade under the new model voids its delta
-  events (voided_at) and rebuilds the holding from the remaining
-  events (spec 3.2), with no ordering constraint; deleting a
-  cancelled new-model trade voids there, because its cancel only
-  marked it. Legacy-only trades keep the old rollback on delete
-  (kind "delete" reversal event, same 409 condition), and deleting
-  an already-cancelled legacy trade leaves holdings alone.
+  Since 130a the cancel is mark-only for every trade, new model
+  or legacy: the executed part keeps standing in the derivation
+  (spec 3.7), no reversal event is posted, and a later event
+  never blocks the cancel (a second cancel still 409s).
+- Deleting a linked trade voids its delta events (voided_at) and
+  rebuilds the holding from the remaining events (spec 3.2),
+  with no ordering constraint; deleting a cancelled trade voids
+  there, because its cancel only marked it. Legacy-only trades
+  are brought onto the same model on delete (130a): the key's
+  legacy events are converted in place (or, behind a new-model
+  starting baseline, the baseline is corrected by the trade's
+  share) and the trade's event voided, so the holding re-derives
+  the same way.
 
 Conventions pinned here for the event log: delta_shares is signed
 (buy +, sale -), shares_before is 0 and avg_price_before is NULL
@@ -566,7 +564,7 @@ def test_cancel_sale_twice_is_409(client, db):
     assert client.post(f"/api/v1/sales/{sale_id}/cancel").status_code == 409
 
 
-# ---------------------------------------------------------------- delete rollback
+# ---------------------------------------------------------------- delete
 
 
 def test_delete_linked_buy_voids_event(client, db):

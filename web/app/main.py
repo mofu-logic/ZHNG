@@ -1028,11 +1028,6 @@ def _raise_for_cancel_outcome(outcome, *, not_found_detail):
             status_code=409,
             detail="完全約定した注文は取り消せません",
         )
-    if outcome == "blocked":
-        raise HTTPException(
-            status_code=409,
-            detail="この履歴より後の保有変更があるため、取り消せません",
-        )
 
 
 @app.post("/api/v1/buys/{lot_id}/cancel", response_model=BuyOut, tags=["buys"])
@@ -1086,11 +1081,6 @@ def api_buys_delete(lot_id: int):
             conn.commit()
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="buy lot not found")
-    if outcome == "blocked":
-        raise HTTPException(
-            status_code=409,
-            detail="この履歴より後の保有変更があるため、削除できません",
-        )
     emit_event("history.buy_deleted", id=lot_id)
     return None
 
@@ -1159,11 +1149,6 @@ def api_sales_delete(sale_id: int):
             conn.commit()
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="sale not found")
-    if outcome == "blocked":
-        raise HTTPException(
-            status_code=409,
-            detail="この履歴より後の保有変更があるため、削除できません",
-        )
     emit_event("history.sell_deleted", id=sale_id)
     return None
 

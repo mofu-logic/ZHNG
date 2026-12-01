@@ -38,11 +38,10 @@ in test_holdings_crud.py):
   source_type manual): creations go from (0, NULL) to the new
   state, changes carry the before/after state and the share
   delta. Skipped rows record no event.
-- Import events take part in the cancellation stacking rule like
-  any other change on the holding for legacy trades. A buy under
-  the 129a new model cancels mark-only, so an import on top of it
-  no longer blocks the cancel — and the holding still keeps its
-  imported state, because nothing is rolled back.
+- Cancelling a trade is mark-only for new-model and legacy
+  trades alike (130a), so an import on top of a trade never
+  blocks its cancel — and the holding still keeps its imported
+  state, because nothing is rolled back.
 - The answer is 200 with the summary
   {"added", "updated", "skipped", "failed", "failures"}, where
   "failures" lists {"row", "reason"} per failed row and
@@ -596,11 +595,10 @@ def test_import_row_value_edge_cases(client, db):
 
 
 # ------------------------------------------------- stacking with trades
-# An import event is a later change on the holding like any other
-# for legacy rollback. For a buy registered under the 129a new
-# model, though, cancelling is mark-only (要対応-1 修正): an
-# import on top no longer blocks the cancel, and because nothing
-# is rolled back the holding keeps its imported state.
+# Cancelling is mark-only for new-model and legacy trades alike
+# (130a), so an import on top of a buy does not block its cancel,
+# and because nothing is rolled back the holding keeps its
+# imported state.
 
 
 def _buy_linked(client, **over):
