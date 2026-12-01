@@ -1816,14 +1816,14 @@ def align_holding(conn, holding_id, *, shares, avg_price):
     return "ok"
 
 
-def list_holding_events(conn, code, account_type):
+def list_holding_events(conn, code, account_type, broker=None):
     """The holding's events, newest first. Events belong to the
-    (code, account_type) pair, not to a row id: a holding deleted
-    and re-registered keeps its history under the same key."""
+    (code, account_type, broker) key, not to a row id: a holding
+    deleted and re-registered keeps its history under the same key."""
     return conn.execute(
         "SELECT * FROM holding_events"
-        " WHERE code = %s AND account_type = %s ORDER BY id DESC",
-        (code, account_type),
+        f" WHERE {_KEY_WHERE} ORDER BY id DESC",
+        (code, account_type, broker),
     ).fetchall()
 
 
