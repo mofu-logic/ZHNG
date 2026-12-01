@@ -187,6 +187,17 @@ def derive_trade_status(order_shares, executed_shares, stored_status):
     return "約定済"
 
 
+def _is_fully_executed(order_shares, executed_shares, stored_status):
+    """Whether an order has no unexecuted remainder left to cancel
+    (spec 3.7: a fully executed order cannot be cancelled). The
+    judgement reuses derive_trade_status, so it follows the executed
+    total rather than the stored status; for legacy rows whose
+    executed_shares is NULL the derivation falls back to the stored
+    status, which makes a stored 約定済 row fully executed."""
+    return derive_trade_status(
+        order_shares, executed_shares, stored_status) == "約定済"
+
+
 def _effective_buy_executed(*, status, shares, executed_shares):
     """How many shares of a buy count as executed for linkage.
 
@@ -637,8 +648,10 @@ def cancel_buy(conn, lot_id):
     unexecuted remainder (spec 3.7, anticipated here), so the
     executed part keeps standing in the derivation. A buy with only
     legacy linkage events rolls back as before. Returns (outcome,
-    row): 'not_found', 'already' and 'blocked' map to 404/409/409
-    at the API layer, 'ok' carries the updated row. A buy without a
+    row): 'not_found', 'already', 'blocked' and 'fully_executed'
+    (a fully executed order has no remainder to cut off, spec 3.7)
+    map to 404/409/409/409 at the API layer, 'ok' carries the
+    updated row. A buy without a
     linkage event is only marked."""
     row = conn.execute(
         "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
@@ -647,6 +660,9 @@ def cancel_buy(conn, lot_id):
         return "not_found", None
     if row["cancelled_at"] is not None:
         return "already", row
+    if _is_fully_executed(row["shares"], row["executed_shares"],
+                          row["status"]):
+        return "fully_executed", row
     if not _trade_delta_events(conn, "buy_lot", lot_id):
         outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
         if outcome == "blocked":
@@ -785,6 +801,9 @@ def cancel_sale(conn, sale_id):
         return "not_found", None
     if row["cancelled_at"] is not None:
         return "already", row
+    if _is_fully_executed(row["sell_shares"], row["executed_shares"],
+                          row["status"]):
+        return "fully_executed", row
     if not _trade_delta_events(conn, "sale", sale_id):
         outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
         if outcome == "blocked":

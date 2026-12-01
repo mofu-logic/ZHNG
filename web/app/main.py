@@ -1009,6 +1009,11 @@ def api_buys_cancel(lot_id: int):
         raise HTTPException(status_code=404, detail="buy lot not found")
     if outcome == "already":
         raise HTTPException(status_code=409, detail="すでに取り消されています")
+    if outcome == "fully_executed":
+        raise HTTPException(
+            status_code=409,
+            detail="完全約定した注文は取り消せません",
+        )
     if outcome == "blocked":
         raise HTTPException(
             status_code=409,
@@ -1109,6 +1114,11 @@ def api_sales_cancel(sale_id: int):
         raise HTTPException(status_code=404, detail="sale not found")
     if outcome == "already":
         raise HTTPException(status_code=409, detail="すでに取り消されています")
+    if outcome == "fully_executed":
+        raise HTTPException(
+            status_code=409,
+            detail="完全約定した注文は取り消せません",
+        )
     if outcome == "blocked":
         raise HTTPException(
             status_code=409,
