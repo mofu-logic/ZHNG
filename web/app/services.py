@@ -300,22 +300,21 @@ def _effective_baseline_shares(events, baseline):
     """A baseline's shares with its latest correction applied
     (the correction merge of the derivation, for one baseline)."""
     shares = baseline.get("abs_shares") or 0
-    latest = None
+    baseline_id = baseline.get("id")
     voided_ids = {e.get("id") for e in events
                   if e.get("voided_at") is not None}
-    for e in events:
-        if e.get("kind") not in ("correction", "baseline_correction"):
-            continue
-        if e.get("voided_at") is not None:
-            continue
-        if e.get("corrects_event_id") != baseline.get("id"):
-            continue
-        if baseline.get("id") in voided_ids:
-            continue
-        if latest is None or (e.get("id") or 0) > (latest.get("id") or 0):
-            latest = e
-    if latest is not None and latest.get("abs_shares") is not None:
-        shares = latest["abs_shares"]
+    if baseline_id in voided_ids:
+        return shares
+    corrections = [
+        e for e in events
+        if e.get("kind") in ("correction", "baseline_correction")
+        and e.get("voided_at") is None
+        and e.get("corrects_event_id") == baseline_id
+    ]
+    if corrections:
+        latest = max(corrections, key=lambda e: e.get("id") or 0)
+        if latest.get("abs_shares") is not None:
+            shares = latest["abs_shares"]
     return shares
 
 
@@ -519,9 +518,10 @@ def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
     # the schema migration for existing rows).
     if executed_date is None:
         executed_date = purchase_date
-    if buy_linkage_applies(account_type=account_type, status=status,
-                           shares=shares, avg_price=avg_price,
-                           executed_shares=executed_shares):
+    linkage = buy_linkage_applies(
+        account_type=account_type, status=status, shares=shares,
+        avg_price=avg_price, executed_shares=executed_shares)
+    if linkage:
         # The baseline choice is judged before any other
         # validation (spec 3.5): nothing is registered until the
         # user chooses.
@@ -547,9 +547,7 @@ def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
          trigger_note, note, final_status, account_type,
          order_start_date, executed_date, executed_shares, broker),
     ).fetchone()
-    if buy_linkage_applies(account_type=account_type, status=status,
-                           shares=shares, avg_price=avg_price,
-                           executed_shares=executed_shares):
+    if linkage:
         _apply_buy_delta(conn, row,
                          not_in_baseline=baseline_included is False)
     return row
@@ -653,12 +651,13 @@ def add_buy_execution(conn, lot_id, *, executed_date,
     ).fetchone()
     if row is None:
         return "not_found", None
-    if row["account_type"] is not None:
-        _require_baseline_choice(
-            conn, code=row["code"], account_type=row["account_type"],
-            broker=row["broker"], event_date=executed_date,
-            delta_shares=executed_shares, price=price,
-            baseline_included=baseline_included)
+    # _baseline_choice no-ops for orders without an account type,
+    # so no guard is needed here (same for add_sale_execution).
+    _require_baseline_choice(
+        conn, code=row["code"], account_type=row["account_type"],
+        broker=row["broker"], event_date=executed_date,
+        delta_shares=executed_shares, price=price,
+        baseline_included=baseline_included)
     _validate_execution_addition(
         row, order_shares=row["shares"], add_shares=executed_shares,
         executed_date=executed_date)
@@ -714,13 +713,11 @@ def add_sale_execution(conn, sale_id, *, executed_date,
     ).fetchone()
     if row is None:
         return "not_found", None
-    baseline_choice = None
-    if row["account_type"] is not None:
-        baseline_choice = _require_baseline_choice(
-            conn, code=row["code"], account_type=row["account_type"],
-            broker=row["broker"], event_date=executed_date,
-            delta_shares=-executed_shares, price=price,
-            baseline_included=baseline_included)
+    baseline_choice = _require_baseline_choice(
+        conn, code=row["code"], account_type=row["account_type"],
+        broker=row["broker"], event_date=executed_date,
+        delta_shares=-executed_shares, price=price,
+        baseline_included=baseline_included)
     _validate_execution_addition(
         row, order_shares=row["sell_shares"],
         add_shares=executed_shares, executed_date=executed_date)
