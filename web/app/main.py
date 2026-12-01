@@ -293,7 +293,7 @@ def dashboard(request: Request):
               SELECT DISTINCT ON (code) code, price, captured_at
               FROM price_points ORDER BY code, captured_at DESC
             )
-            SELECT h.id, h.code, h.account_type, h.avg_price, h.shares,
+            SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
                    s.name, s.market,
                    d.dividend_forecast, d.benefit_value, d.judgment_note,
                    l.price AS cur_price, l.captured_at AS price_at,
