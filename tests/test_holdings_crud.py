@@ -465,7 +465,8 @@ def test_buy_on_manual_add_and_cancel_marks_only(client, db):
     _add(client)  # manual baseline: 100 @ 800
     buy = _buy(client, avg_price=1000, shares=100,
                executed_shares=50,
-               status="一部約定").json()  # -> 150 shares
+               status="一部約定",
+               baseline_included=False).json()  # -> 150 shares
     holding = _holding(db)
     assert holding["shares"] == 150
     # Cancelling the buy is mark-only under the new model, so the

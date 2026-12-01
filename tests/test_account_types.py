@@ -142,7 +142,9 @@ def test_holding_add_futsu_accepted(client, db):
     events = _events(db)
     assert len(events) == 1
     assert events[0]["account_type"] == "普通"
-    assert events[0]["kind"] == "add"
+    assert events[0]["kind"] == "baseline"
+    assert events[0]["abs_shares"] == 100
+    assert float(events[0]["abs_avg_price"]) == 800.0
 
 
 def test_holding_same_code_in_three_accounts(client, db):
