@@ -1229,8 +1229,14 @@ def _effective_trade_events(conn, source_type, source_id):
         " AND voided_at IS NULL ORDER BY id",
         (ids,),
     ).fetchall()
+    return _merge_corrections(events, corrections)
+
+
+def _merge_corrections(events, corrections):
+    """Merge each event's latest correction into it (the
+    derivation's merge, per event), corrections in id order."""
     latest = {}
-    for corr in corrections:
+    for corr in sorted(corrections, key=lambda c: c.get("id") or 0):
         latest[corr["corrects_event_id"]] = dict(corr)
     effective = []
     for event in events:
@@ -1246,11 +1252,173 @@ def _effective_trade_events(conn, source_type, source_id):
     return effective
 
 
+def _effective_events_from_list(events, source_type, source_id):
+    """_effective_trade_events over an in-memory event list (the
+    simulated legacy conversion below): a trade's delta events
+    from the list, with corrections from the same list merged."""
+    delta = [
+        dict(e) for e in events
+        if e.get("source_type") == source_type
+        and e.get("source_id") == source_id
+        and e.get("voided_at") is None
+        and e.get("kind") not in ("correction", "baseline_correction")
+        and e.get("corrects_event_id") is None
+        and e.get("event_date") is not None
+        and e.get("delta_shares") is not None
+    ]
+    delta.sort(key=lambda e: e.get("id") or 0)
+    if not delta:
+        return []
+    ids = {e["id"] for e in delta}
+    corrections = [
+        e for e in events
+        if e.get("kind") in ("correction", "baseline_correction")
+        and e.get("voided_at") is None
+        and e.get("corrects_event_id") in ids
+    ]
+    return _merge_corrections(delta, corrections)
+
+
+def _simulated_converted_key_events(conn, key):
+    """The key's event list as _convert_legacy_key would leave it,
+    built in memory only (nothing is written): legacy events are
+    rewritten by their conversion plan, legacy reversals void
+    their targets and drop out, and a legacy chain that starts
+    from a non-empty holding gains the same starting baseline the
+    conversion inserts. New-model events pass through unchanged.
+    Used so a preview (and the history dialog defaults) can treat
+    a legacy-only trade exactly as the apply path will after the
+    real conversion, without changing any state."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM holding_events"
+        f" WHERE {_KEY_WHERE} ORDER BY id",
+        key).fetchall()]
+    legacy = [e for e in rows if e.get("event_date") is None]
+    if not legacy:
+        return [e for e in rows if e.get("event_date") is not None]
+    plans = {e["id"]: _converted_event_plan(conn, e) for e in legacy}
+    converted = [e for e in rows if e.get("event_date") is not None]
+    first = legacy[0]
+    if first["shares_before"]:
+        converted.append({
+            "id": min(e["id"] for e in rows) - 1,
+            "code": key[0], "account_type": key[1], "broker": key[2],
+            "kind": "baseline", "source_type": "manual",
+            "source_id": None,
+            "event_date": plans[first["id"]][0] - timedelta(days=1),
+            "delta_shares": None, "price": None,
+            "abs_shares": first["shares_before"],
+            "abs_avg_price": first["avg_price_before"],
+            "corrects_event_id": None, "voided_at": None,
+            "not_in_baseline": False,
+        })
+    void_ids = set()
+    for event in legacy:
+        if event["reverses_event_id"] is not None:
+            void_ids.add(event["reverses_event_id"])
+            continue
+        event_date, price, as_baseline = plans[event["id"]]
+        merged = dict(event)
+        if as_baseline:
+            merged.update(
+                kind="baseline", event_date=event_date,
+                delta_shares=None, price=None,
+                abs_shares=event["shares_after"],
+                abs_avg_price=event["avg_price_after"])
+        else:
+            merged.update(event_date=event_date, price=price)
+        converted.append(merged)
+    for event in converted:
+        if event.get("id") in void_ids and event.get("voided_at") is None:
+            event["voided_at"] = "simulated-void"
+    converted.sort(key=lambda e: e.get("id") or 0)
+    return converted
+
+
+def correction_dialog_defaults(conn, *, source_type, source_id, kind,
+                               row):
+    """The correction dialog's initial values for one history row,
+    or None when the row cannot be corrected (unlinked, cancelled,
+    or no delta events -- a legacy-only trade counts through the
+    simulated conversion, as its preview/apply do). The date and
+    price are the primary (first delta) event's effective values;
+    the shares are the trade's effective executed total."""
+    if row["account_type"] is None or row["cancelled_at"] is not None:
+        return None
+    events = _effective_trade_events(conn, source_type, source_id)
+    if not events:
+        legacy = _legacy_linkage_event(conn, source_type, source_id, kind)
+        if legacy is None:
+            return None
+        key = (legacy["code"], legacy["account_type"], legacy["broker"])
+        events = _effective_events_from_list(
+            _simulated_converted_key_events(conn, key),
+            source_type, source_id)
+        if not events:
+            return None
+    primary = events[0]
+    price = primary["price"]
+    if price is None:
+        price = row["avg_price"] if kind == "buy" else row["sell_price"]
+    return {
+        "executed_date": primary["event_date"],
+        "executed_shares": sum(abs(e["delta_shares"]) for e in events),
+        "price": price,
+    }
+
+
+def _derived_avg_before_event(conn, key, target):
+    """The derived average acquisition price just before `target`
+    is processed, in the derivation's processing order (spec 3.1:
+    by date, and within one date by recording order -- derive_state
+    groups by event_date and applies each day in id order, with a
+    day's baseline / ratio ahead of its deltas). Only events the
+    derivation would process before the target count: earlier
+    dates in full, and on the target's own date the baseline /
+    ratio events plus the deltas recorded before it. A later buy
+    recorded on the same day therefore does not enter the average
+    of an earlier sale that day. Corrections are included when
+    their target event is included (the derivation merges them
+    into that event, wherever the correction itself is dated);
+    the target's own correction is not, as the target is excluded.
+    A sale delta never moves the average (moving-average method),
+    so excluding the target itself does not change the result."""
+    events = _key_events(conn, *key)
+    target_date = target["event_date"]
+    target_id = target["id"]
+
+    def processed_before(event):
+        on = event.get("event_date")
+        if on is None:
+            return False
+        if on != target_date:
+            return on < target_date
+        if event.get("kind") in ("baseline", "ratio"):
+            return True
+        return (event.get("id") or 0) < target_id
+
+    prefix = []
+    included_ids = set()
+    for event in events:
+        if event.get("kind") in ("correction", "baseline_correction"):
+            continue
+        if processed_before(event):
+            prefix.append(event)
+            included_ids.add(event.get("id"))
+    for event in events:
+        if event.get("kind") in ("correction", "baseline_correction") \
+                and event.get("voided_at") is None \
+                and event.get("corrects_event_id") in included_ids:
+            prefix.append(event)
+    return derive_state(prefix)[1]
+
+
 def _recalculate_sale_profit(conn, sale):
     """Recalculate one sale's profit / buy_price from its delta
     events (spec 3.1 decision B): each event contributes
     (its effective price - the derived average acquisition price
-    at its date with that event itself excluded) x |delta|, and
+    just before it in the derivation's processing order, with
+    that event itself excluded) x |delta|, and
     buy_price is the |delta|-weighted average of those averages.
     An event's effective price resolves as: its correction's
     price, else the event's own price, else the sale record's
@@ -1268,11 +1436,7 @@ def _recalculate_sale_profit(conn, sale):
         if not delta:
             continue
         count = abs(delta)
-        upto_events = [
-            e for e in _key_events(conn, *key, upto=event["event_date"])
-            if e["id"] != event["id"]
-        ]
-        _, avg_at = derive_state(upto_events)
+        avg_at = _derived_avg_before_event(conn, key, event)
         if avg_at is None:
             continue
         price = event["price"]
@@ -1302,7 +1466,7 @@ def _recalculate_sale_profit(conn, sale):
 
 def _prepare_correction(conn, *, source_type, source_id, kind, row,
                         executed_date, executed_shares, price,
-                        convert_legacy):
+                        convert_legacy, simulated_events=None):
     """Validate a correction and resolve its primary event.
 
     Returns (effective events, primary event, the primary's new
@@ -1313,10 +1477,18 @@ def _prepare_correction(conn, *, source_type, source_id, kind, row,
     an over-order total, a future date, or a total below the
     other events' deltas. A legacy-only trade is converted onto
     the new model first when convert_legacy is set (apply only;
-    a preview must not change state)."""
+    a preview must not change state); a preview instead passes
+    simulated_events, the in-memory converted event list, and
+    resolves the trade's events from it."""
+    if row["cancelled_at"] is not None:
+        raise LinkageError("取消済みの取引は訂正できません")
     if row["account_type"] is None:
         raise LinkageError("口座区分のない取引は訂正できません")
-    events = _effective_trade_events(conn, source_type, source_id)
+    if simulated_events is not None:
+        events = _effective_events_from_list(
+            simulated_events, source_type, source_id)
+    else:
+        events = _effective_trade_events(conn, source_type, source_id)
     if not events and convert_legacy:
         legacy = _legacy_linkage_event(conn, source_type, source_id, kind)
         if legacy is not None:
@@ -1347,13 +1519,20 @@ def _preview_correction(conn, *, source_type, source_id, kind, row,
     crosses_baseline_on is the earliest baseline date in the
     interval the primary's date move crosses (departure excluded,
     arrival included), or None."""
+    simulated = None
+    if not _effective_trade_events(conn, source_type, source_id):
+        legacy = _legacy_linkage_event(conn, source_type, source_id, kind)
+        if legacy is not None:
+            legacy_key = (legacy["code"], legacy["account_type"],
+                          legacy["broker"])
+            simulated = _simulated_converted_key_events(conn, legacy_key)
     _, primary, new_delta = _prepare_correction(
         conn, source_type=source_type, source_id=source_id, kind=kind,
         row=row, executed_date=executed_date,
         executed_shares=executed_shares, price=price,
-        convert_legacy=False)
+        convert_legacy=False, simulated_events=simulated)
     key = (row["code"], row["account_type"], row["broker"])
-    events = _key_events(conn, *key)
+    events = simulated if simulated is not None else _key_events(conn, *key)
     shares_before, avg_before = derive_state(events)
     synthetic = {
         "id": max((e.get("id") or 0 for e in events), default=0) + 1,

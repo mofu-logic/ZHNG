@@ -70,6 +70,7 @@ from app.services import (
     add_buy_execution,
     add_sale_execution,
     apply_buy_correction,
+    correction_dialog_defaults,
     apply_sale_correction,
     preview_buy_correction,
     preview_sale_correction,
@@ -622,29 +623,29 @@ def history(request: Request):
                 "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
             ).fetchall(), "sell_shares")
         # Rows that can be corrected (spec 3.3): linked trades
-        # (account type set) holding new-model delta events.
-        correctable = {
-            (r["source_type"], r["source_id"])
-            for r in conn.execute(
-                "SELECT DISTINCT source_type, source_id"
-                " FROM holding_events WHERE event_date IS NOT NULL"
-                " AND delta_shares IS NOT NULL AND voided_at IS NULL"
-                " AND corrects_event_id IS NULL"
-                " AND kind NOT IN ('correction', 'baseline_correction')"
-            ).fetchall()
-        }
-        buys = [
-            dict(b, can_correct=bool(
-                b["account_type"] and not b["cancelled_at"]
-                and ("buy_lot", b["id"]) in correctable))
-            for b in buys
-        ]
-        sales = [
-            dict(s, can_correct=bool(
-                s["account_type"] and not s["cancelled_at"]
-                and ("sale", s["id"]) in correctable))
-            for s in sales
-        ]
+        # (account type set, not cancelled) holding delta events;
+        # a legacy-only trade counts through the simulated
+        # conversion, as its preview does. The dialog's initial
+        # values come from the same resolution: the primary
+        # event's effective date / price and the trade's total
+        # executed shares.
+        def _with_correction(row, source_type, kind):
+            defaults = correction_dialog_defaults(
+                conn, source_type=source_type, source_id=row["id"],
+                kind=kind, row=row)
+            if defaults is None:
+                return dict(row, can_correct=False, corr_date="",
+                            corr_shares=row["executed_shares"] or 0,
+                            corr_price="")
+            price = defaults["price"]
+            return dict(
+                row, can_correct=True,
+                corr_date=defaults["executed_date"] or "",
+                corr_shares=defaults["executed_shares"],
+                corr_price=price if price is not None else "")
+
+        buys = [_with_correction(b, "buy_lot", "buy") for b in buys]
+        sales = [_with_correction(s, "sale", "sell") for s in sales]
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
