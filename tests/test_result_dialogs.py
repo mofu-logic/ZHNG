@@ -13,11 +13,10 @@ sentence as the message), always naming the stock by code and name:
 - 保有株の追加 (dashboard, POST /api/v1/holdings):
   title 追加しました / "{code} {name} を追加しました。"
   (code and name from the POST response)
-- 保有の削除 (dashboard, DELETE /api/v1/holdings/{id}):
-  title 削除しました / "{code} {name} を削除しました。"
-  (the response is 204 with no body, so the values come from the
-  delete button's dataset; the button gains data-code next to the
-  data-name it already carries)
+- (130c) 保有の削除は廃止されたため、この一覧から外した。
+  保有を0にする操作は「実績に合わせる (0株)」であり、その
+  結果ダイアログは test_holding_align_130c.py 側の画面契約と
+  あわせて実装側で扱う。
 - 購入の追加 (history, POST /api/v1/buys):
   title 追加しました / "{code} {name} の購入を追加しました。"
 - 売却の追加 (history, POST /api/v1/sales):
@@ -46,12 +45,6 @@ from test_holdings_crud import _add, _buy, _seed_stock_only
 
 def _holding_add_handler(page):
     start = page.index("getElementById('holding-add-save')")
-    end = page.index("querySelectorAll('[data-holding-delete]')", start)
-    return page[start:end]
-
-
-def _holding_delete_handler(page):
-    start = page.index("querySelectorAll('[data-holding-delete]')")
     end = page.index("holding-import-overlay", start)
     return page[start:end]
 
@@ -111,26 +104,6 @@ def test_holding_add_success_dialog(client, db):
     assert ".name" in js
     assert "showDialog({" in js
     assert js.index("を追加しました。") < js.index("location.reload()")
-
-
-def test_holding_delete_success_dialog(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    js = _holding_delete_handler(client.get("/").text)
-    assert "を削除しました。" in js
-    # 204 response: the wording comes from the button's dataset.
-    assert "dataset.code" in js
-    assert "dataset.name" in js
-    # Confirmation, success and failure dialogs alike.
-    assert js.count("showDialog({") >= 3
-    assert js.index("を削除しました。") < js.index("location.reload()")
-
-
-def test_holding_delete_button_carries_code(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    page = client.get("/").text
-    assert 'data-code="9999"' in page
 
 
 # ------------------------------------------------------ history (/history)
