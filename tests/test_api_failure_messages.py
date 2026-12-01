@@ -16,8 +16,10 @@ Inventory of the other write paths: they call fetch directly and
 already pass a dedicated message to showDialog, so they are pinned
 here as guards and do not change:
 
-- dashboard: 追加できませんでした / 削除できませんでした /
-  インポートできませんでした
+- dashboard: 追加できませんでした /
+  インポートできませんでした / 実績に合わせられませんでした
+  (130c: 保有の削除は廃止され、失敗メッセージは
+  実績に合わせる操作のものに置き換わった)
 - candidates: 登録できませんでした / 保存できませんでした /
   削除できませんでした
 - master, benefit-memos: 保存できませんでした (their own dialogs)
@@ -53,7 +55,7 @@ def test_dashboard_dedicated_failure_messages_kept(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
     assert "追加できませんでした" in page
-    assert "削除できませんでした" in page
+    assert "実績に合わせられませんでした" in page
     assert "インポートできませんでした" in page
 
 

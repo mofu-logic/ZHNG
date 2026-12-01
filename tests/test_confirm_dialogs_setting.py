@@ -1,9 +1,10 @@
 """Confirmation dialogs can be switched off in settings.
 
-Four operations ask for confirmation before they run: 保有の削除
-(dashboard), 履歴の取消 and 履歴の削除 (history), and 候補の削除
-(candidates) -- all through showDialog (the history delete used
-the native confirm until Issue #94). The user asked for a
+Three operations ask for confirmation before they run: 履歴の取消
+and 履歴の削除 (history), and 候補の削除 (candidates) -- all
+through showDialog (the history delete used the native confirm
+until Issue #94). (130c: 保有の削除 on the dashboard was
+abolished, so its confirmation site is gone.) The user asked for a
 settings switch for those confirmations:
 
 - a new settings key "confirm_dialogs_enabled" -- the *_enabled
@@ -121,12 +122,6 @@ def test_pages_render_confirm_flag_off(client, db, path):
 
 # -------------------------------------------- confirmation sites consult it
 
-def _holding_delete_handler(page):
-    start = page.index("querySelectorAll('[data-holding-delete]')")
-    end = page.index("holding-import-overlay", start)
-    return page[start:end]
-
-
 def _cancel_handler(page):
     start = page.index("querySelectorAll('[data-cancel]')")
     end = page.index("querySelectorAll('[data-del]')", start)
@@ -142,15 +137,6 @@ def _history_delete_handler(page):
 def _candidate_delete_handler(page):
     start = page.index("querySelectorAll('[data-del-candidate]')")
     return page[start:]
-
-
-def test_dashboard_delete_consults_flag(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    js = _holding_delete_handler(client.get("/").text)
-    assert "CONFIRM_DIALOGS_ENABLED" in js
-    # The confirmation itself stays for the enabled path.
-    assert "showDialog({" in js
 
 
 def test_history_cancel_consults_flag(client, db):
