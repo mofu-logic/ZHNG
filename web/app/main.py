@@ -304,6 +304,9 @@ def dashboard(request: Request):
             ORDER BY h.code, h.account_type
             """
         ).fetchall()
+        brokers = conn.execute(
+            "SELECT name FROM brokers ORDER BY name"
+        ).fetchall()
 
     items = []
     price_at = None
@@ -356,6 +359,7 @@ def dashboard(request: Request):
         request,
         "dashboard.html",
         dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
+             brokers=brokers,
              fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
     )
