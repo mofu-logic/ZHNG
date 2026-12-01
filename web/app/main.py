@@ -69,6 +69,11 @@ from app.services import (
     LinkageError,
     add_buy_execution,
     add_sale_execution,
+    apply_buy_correction,
+    correction_dialog_defaults,
+    apply_sale_correction,
+    preview_buy_correction,
+    preview_sale_correction,
     apply_import_row,
     benefit_deadline_alerts,
     industry_breakdown,
@@ -617,6 +622,30 @@ def history(request: Request):
             conn.execute(
                 "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
             ).fetchall(), "sell_shares")
+        # Rows that can be corrected (spec 3.3): linked trades
+        # (account type set, not cancelled) holding delta events;
+        # a legacy-only trade counts through the simulated
+        # conversion, as its preview does. The dialog's initial
+        # values come from the same resolution: the primary
+        # event's effective date / price and the trade's total
+        # executed shares.
+        def _with_correction(row, source_type, kind):
+            defaults = correction_dialog_defaults(
+                conn, source_type=source_type, source_id=row["id"],
+                kind=kind, row=row)
+            if defaults is None:
+                return dict(row, can_correct=False, corr_date="",
+                            corr_shares=row["executed_shares"] or 0,
+                            corr_price="")
+            price = defaults["price"]
+            return dict(
+                row, can_correct=True,
+                corr_date=defaults["executed_date"] or "",
+                corr_shares=defaults["executed_shares"],
+                corr_price=price if price is not None else "")
+
+        buys = [_with_correction(b, "buy_lot", "buy") for b in buys]
+        sales = [_with_correction(s, "sale", "sell") for s in sales]
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
@@ -832,6 +861,20 @@ class ExecutionIn(BaseModel):
     executed_shares: int = Field(gt=0)
     price: float = Field(ge=0)
     baseline_included: bool | None = None
+
+
+class CorrectionIn(BaseModel):
+    executed_date: date
+    executed_shares: int = Field(ge=0)
+    price: float = Field(ge=0)
+
+
+class CorrectionPreviewOut(BaseModel):
+    shares_before: int
+    shares_after: int
+    avg_before: float | None
+    avg_after: float | None
+    crosses_baseline_on: date | None
 
 
 class BenefitIn(BaseModel):
@@ -1064,6 +1107,56 @@ def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
     return out_fn(row)
 
 
+def _preview_correction(preview_fn, trade_id, payload, *,
+                        not_found_detail):
+    """Shared flow for buy/sale correction previews: map the
+    service outcome to 200 / 404 and validation to 422."""
+    try:
+        with db() as conn:
+            outcome, result = preview_fn(
+                conn, trade_id, **payload.model_dump())
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    return result
+
+
+def _apply_correction_endpoint(apply_fn, trade_id, payload, *,
+                               not_found_detail, event_name):
+    """Shared flow for buy/sale correction applications: commit
+    on success (204), map validation to 422 and an unknown trade
+    to 404."""
+    try:
+        with db() as conn:
+            outcome = apply_fn(conn, trade_id, **payload.model_dump())
+            if outcome == "ok":
+                conn.commit()
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    emit_event(event_name, id=trade_id)
+    return None
+
+
+@app.post("/api/v1/buys/{lot_id}/correction-preview",
+          response_model=CorrectionPreviewOut, tags=["buys"])
+def api_buys_correction_preview(lot_id: int, payload: CorrectionIn):
+    return _preview_correction(
+        preview_buy_correction, lot_id, payload,
+        not_found_detail="buy lot not found")
+
+
+@app.post("/api/v1/buys/{lot_id}/corrections", status_code=204,
+          tags=["buys"])
+def api_buys_correction_apply(lot_id: int, payload: CorrectionIn):
+    return _apply_correction_endpoint(
+        apply_buy_correction, lot_id, payload,
+        not_found_detail="buy lot not found",
+        event_name="history.buy_corrected")
+
+
 @app.post("/api/v1/buys/{lot_id}/executions", response_model=BuyOut,
           tags=["buys"])
 def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
@@ -1130,6 +1223,23 @@ def api_sales_cancel(sale_id: int):
     _raise_for_cancel_outcome(outcome, not_found_detail="sale not found")
     emit_event("history.sell_cancelled", id=sale_id, code=row["code"])
     return _sale_out(row)
+
+
+@app.post("/api/v1/sales/{sale_id}/correction-preview",
+          response_model=CorrectionPreviewOut, tags=["sales"])
+def api_sales_correction_preview(sale_id: int, payload: CorrectionIn):
+    return _preview_correction(
+        preview_sale_correction, sale_id, payload,
+        not_found_detail="sale not found")
+
+
+@app.post("/api/v1/sales/{sale_id}/corrections", status_code=204,
+          tags=["sales"])
+def api_sales_correction_apply(sale_id: int, payload: CorrectionIn):
+    return _apply_correction_endpoint(
+        apply_sale_correction, sale_id, payload,
+        not_found_detail="sale not found",
+        event_name="history.sell_corrected")
 
 
 @app.post("/api/v1/sales/{sale_id}/executions",

@@ -32,6 +32,7 @@
       <td>{{ memo_tip(b.note) }}</td>
       <td>
         {% if not b.cancelled_at and b.status != '約定済' %}<button type="button" class="rowbtn" data-exec="buys" data-id="{{ b.id }}">約定を追加</button>{% endif %}
+        {% if b.can_correct %}<button type="button" class="rowbtn" data-correct="buys" data-id="{{ b.id }}" data-date="{{ b.corr_date }}" data-shares="{{ b.corr_shares }}" data-price="{{ b.corr_price }}">訂正</button>{% endif %}
         {% if not b.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="buys" data-id="{{ b.id }}">取消</button>{% endif %}
         <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}">削除</button>
       </td>
@@ -68,6 +69,7 @@
       <td>{{ memo_tip(s.memo) }}</td>
       <td>
         {% if not s.cancelled_at and s.status != '約定済' %}<button type="button" class="rowbtn" data-exec="sales" data-id="{{ s.id }}">約定を追加</button>{% endif %}
+        {% if s.can_correct %}<button type="button" class="rowbtn" data-correct="sales" data-id="{{ s.id }}" data-date="{{ s.corr_date }}" data-shares="{{ s.corr_shares }}" data-price="{{ s.corr_price }}">訂正</button>{% endif %}
         {% if not s.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}">取消</button>{% endif %}
         <button type="button" class="delbtn" data-del="sales" data-id="{{ s.id }}" data-code="{{ s.code or '' }}" data-name="{{ s.name or '' }}">削除</button>
       </td>
@@ -182,6 +184,26 @@
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="exec-add-cancel">キャンセル</button>
         <button type="submit">約定を追加</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="dlg-overlay" id="correct-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="correct-title">
+    <div class="dlg-title" id="correct-title">訂正</div>
+    <form class="addform" id="correct-form" style="display:grid; gap:10px">
+      <label>約定日<input type="date" name="executed_date" required>
+        <span class="hint">訂正後の約定日です</span></label>
+      <label>約定株数<input type="number" name="executed_shares" min="0" required>
+        <span class="hint">訂正後の約定株数の合計です</span></label>
+      <label>単価<input type="number" name="price" step="any" min="0" required>
+        <span class="hint">訂正後の1株あたりの単価（円）です</span></label>
+      <div id="correct-preview" style="display:none"></div>
+      <div class="dlg-btns">
+        <button type="button" class="dlg-cancel" id="correct-cancel">キャンセル</button>
+        <button type="button" id="correct-apply" style="display:none">訂正する</button>
+        <button type="submit">影響を確認</button>
       </div>
     </form>
   </div>
@@ -381,6 +403,71 @@
       message: d.code + ' ' + d.name + ' に約定を追加しました。',
     });
     if (execTarget.kind === 'sales') location.hash = 'sell';
+    location.reload();
+  });
+
+  // Corrections share one dialog, like execution additions: the
+  // row button picks the target trade and pre-fills its current
+  // effective values. Submitting first fetches the preview
+  // (correction-preview) and shows the before/after holding state;
+  // the apply button then posts to corrections.
+  let correctTarget = null;
+  let correctPayload = null;
+  const correctOverlay = document.getElementById('correct-overlay');
+  const correctForm = document.getElementById('correct-form');
+  const correctPreview = document.getElementById('correct-preview');
+  const correctApply = document.getElementById('correct-apply');
+  function openCorrectDialog() {
+    correctOverlay.style.display = 'flex';
+    requestAnimationFrame(() => correctOverlay.classList.add('show'));
+  }
+  function closeCorrectDialog() {
+    correctOverlay.classList.remove('show');
+    setTimeout(() => { correctOverlay.style.display = 'none'; }, 150);
+  }
+  document.querySelectorAll('[data-correct]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      correctTarget = { kind: btn.dataset.correct, id: btn.dataset.id };
+      correctPayload = null;
+      correctForm.elements['executed_date'].value = btn.dataset.date || '';
+      correctForm.elements['executed_shares'].value = btn.dataset.shares || '';
+      correctForm.elements['price'].value = btn.dataset.price || '';
+      correctPreview.style.display = 'none';
+      correctPreview.textContent = '';
+      correctApply.style.display = 'none';
+      openCorrectDialog();
+    });
+  });
+  document.getElementById('correct-cancel').addEventListener('click', closeCorrectDialog);
+  correctOverlay.addEventListener('click', (e) => { if (e.target === correctOverlay) closeCorrectDialog(); });
+  correctForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    correctPayload = {
+      executed_date: strOrNull(f.get('executed_date')),
+      executed_shares: intOrNull(f.get('executed_shares')),
+      price: numOrNull(f.get('price')),
+    };
+    const p = await apiJson('POST', '/api/v1/' + correctTarget.kind + '/' + correctTarget.id + '/correction-preview', correctPayload, '訂正できませんでした');
+    const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
+    let text = '保有株数：' + p.shares_before + ' → ' + p.shares_after
+      + '／平均取得単価：' + fmtAvg(p.avg_before) + ' → ' + fmtAvg(p.avg_after);
+    if (p.crosses_baseline_on) {
+      text += '（' + p.crosses_baseline_on + ' の保有株一覧の基点を跨ぎます）';
+    }
+    correctPreview.textContent = text;
+    correctPreview.style.display = '';
+    correctApply.style.display = '';
+  });
+  correctApply.addEventListener('click', async () => {
+    if (!correctTarget || !correctPayload) return;
+    await apiJson('POST', '/api/v1/' + correctTarget.kind + '/' + correctTarget.id + '/corrections', correctPayload, '訂正できませんでした');
+    const label = correctTarget.kind === 'buys' ? '購入' : '売却';
+    await showDialog({
+      title: '訂正しました',
+      message: label + '履歴を訂正しました。',
+    });
+    if (correctTarget.kind === 'sales') location.hash = 'sell';
     location.reload();
   });
 
