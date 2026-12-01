@@ -547,7 +547,8 @@ def test_api_sale_execution_coverage_uses_derivation_up_to_executed_date(
 def test_api_sale_execution_coverage_at_date_allows_covered_execution(
         client, db):
     # 約定日 d(-20) の時点では100株あった（その後の基点で現在は
-    # 40株に確定）ため、この約定追加は登録できる。
+    # 40株に確定）。129d 以降は基点より前の約定追加として選択
+    # フローを経て登録できる。
     _seed_stock(db)
     db.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
@@ -569,9 +570,16 @@ def test_api_sale_execution_coverage_at_date_allows_covered_execution(
     )
     db.commit()
     sale = _sale(client)
+    # 129d の選択フロー: 基点より前の約定追加はまず 409 で選択を
+    # 求められ、基点に含まれていると選んで再送すると登録できる。
     r = _add_sale_execution(
         client, sale["id"], executed_date=d(-20).isoformat(),
         executed_shares=80, price=1200)
+    assert r.status_code == 409, r.text
+    assert [ev for ev in _events(db) if ev["kind"] == "sell"] == []
+    r = _add_sale_execution(
+        client, sale["id"], executed_date=d(-20).isoformat(),
+        executed_shares=80, price=1200, baseline_included=True)
     assert r.status_code == 200, r.text
     assert r.json()["profit"] == pytest.approx((1200 - 800) * 80)
     events = [ev for ev in _events(db) if ev["kind"] == "sell"]

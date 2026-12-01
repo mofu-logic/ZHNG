@@ -187,6 +187,20 @@
   </div>
 </div>
 
+<div class="dlg-overlay" id="baseline-choice-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="baseline-choice-title">
+    <div class="dlg-title" id="baseline-choice-title">基点に含まれている取引ですか</div>
+    <p>この取引の約定日以降に基点があります。基点は <span id="baseline_date"></span> 時点の一覧で、株数は <span id="baseline_shares"></span> 株です。この取引がその一覧に含まれているかを、証券会社の現在の表示と合うほうから選んでください。</p>
+    <p>基点に含まれている場合の現在の株数：<span id="shares_if_included"></span> 株<br>
+    基点に含まれていない場合の現在の株数：<span id="shares_if_not_included"></span> 株</p>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="baseline-choice-cancel">キャンセル</button>
+      <button type="button" id="baseline-choice-not-included">含まれていない</button>
+      <button type="button" id="baseline-choice-included">含まれている</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
@@ -202,10 +216,59 @@
     }
     return buyPolicyChecks;
   }
+
+  // Baseline choice (spec 3.5): when a registration or execution
+  // addition is dated on or before a baseline, the API answers
+  // 409 with the choice figures instead of registering. Show the
+  // figures in the baseline choice dialog, let the user pick, and
+  // resend with baseline_included (true/false). Cancelling the
+  // dialog aborts the registration.
+  const baselineOverlay = document.getElementById('baseline-choice-overlay');
+  let baselineChoiceResolve = null;
+  function closeBaselineChoice(value) {
+    baselineOverlay.classList.remove('show');
+    setTimeout(() => { baselineOverlay.style.display = 'none'; }, 150);
+    if (baselineChoiceResolve) baselineChoiceResolve(value);
+    baselineChoiceResolve = null;
+  }
+  function showBaselineChoice(choice) {
+    document.getElementById('baseline_date').textContent = choice.baseline_date;
+    document.getElementById('baseline_shares').textContent = choice.baseline_shares;
+    document.getElementById('shares_if_included').textContent = choice.shares_if_included;
+    document.getElementById('shares_if_not_included').textContent = choice.shares_if_not_included;
+    baselineOverlay.style.display = 'flex';
+    requestAnimationFrame(() => baselineOverlay.classList.add('show'));
+    return new Promise(resolve => { baselineChoiceResolve = resolve; });
+  }
+  document.getElementById('baseline-choice-included').addEventListener('click', () => closeBaselineChoice(true));
+  document.getElementById('baseline-choice-not-included').addEventListener('click', () => closeBaselineChoice(false));
+  document.getElementById('baseline-choice-cancel').addEventListener('click', () => closeBaselineChoice(null));
+  baselineOverlay.addEventListener('click', (e) => { if (e.target === baselineOverlay) closeBaselineChoice(null); });
+  async function postWithBaselineChoice(url, payload, failMsg = '保存できませんでした') {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    if (r.status === 409) {
+      const body = await r.json();
+      const choice = Object.assign({}, body, body.detail || {});
+      if (choice.baseline_date !== undefined) {
+        const included = await showBaselineChoice(choice);
+        if (included === null) throw new Error('baseline choice cancelled');
+        return apiJson('POST', url, Object.assign({}, payload, {baseline_included: included}), failMsg);
+      }
+    }
+    if (!r.ok) {
+      await showDialog({title: 'エラー', message: failMsg + '（' + r.status + '）'});
+      throw new Error('api ' + r.status);
+    }
+    return r.json();
+  }
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const d = await apiJson('POST', '/api/v1/buys', {
+    const d = await postWithBaselineChoice('/api/v1/buys', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
       broker: strOrNull(f.get('broker')),
@@ -226,7 +289,7 @@
   document.getElementById('sell-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const d = await apiJson('POST', '/api/v1/sales', {
+    const d = await postWithBaselineChoice('/api/v1/sales', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
       broker: strOrNull(f.get('broker')),
@@ -308,7 +371,7 @@
   document.getElementById('exec-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const d = await apiJson('POST', '/api/v1/' + execTarget.kind + '/' + execTarget.id + '/executions', {
+    const d = await postWithBaselineChoice('/api/v1/' + execTarget.kind + '/' + execTarget.id + '/executions', {
       executed_date: strOrNull(f.get('executed_date')),
       executed_shares: intOrNull(f.get('executed_shares')),
       price: numOrNull(f.get('price')),

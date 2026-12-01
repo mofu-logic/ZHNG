@@ -33,6 +33,17 @@ class LinkageError(Exception):
     caller turns this into a 422 and nothing is registered)."""
 
 
+class BaselineChoiceRequired(Exception):
+    """A trade on or before a baseline needs the user's choice of
+    whether the baseline already includes it (spec 3.5). Carries
+    the choice figures; the caller turns this into a 409 and
+    nothing is registered."""
+
+    def __init__(self, choice):
+        super().__init__("基点に含まれているか選択してください")
+        self.choice = choice
+
+
 class ExecutionConflictError(Exception):
     """An execution cannot be added because of the order's current
     state (the caller turns this into a 409 and nothing changes)."""
@@ -285,6 +296,89 @@ def _derive_key_upto(conn, code, account_type, broker, upto):
                                     upto=upto))
 
 
+def _effective_baseline_shares(events, baseline):
+    """A baseline's shares with its latest correction applied
+    (the correction merge of the derivation, for one baseline)."""
+    shares = baseline.get("abs_shares") or 0
+    latest = None
+    voided_ids = {e.get("id") for e in events
+                  if e.get("voided_at") is not None}
+    for e in events:
+        if e.get("kind") not in ("correction", "baseline_correction"):
+            continue
+        if e.get("voided_at") is not None:
+            continue
+        if e.get("corrects_event_id") != baseline.get("id"):
+            continue
+        if baseline.get("id") in voided_ids:
+            continue
+        if latest is None or (e.get("id") or 0) > (latest.get("id") or 0):
+            latest = e
+    if latest is not None and latest.get("abs_shares") is not None:
+        shares = latest["abs_shares"]
+    return shares
+
+
+def _baseline_choice(conn, *, code, account_type, broker, event_date,
+                     delta_shares, price):
+    """The baseline-choice figures for a delta on `event_date`, or
+    None when no choice is needed (spec 3.5 / 2.3): a choice is
+    needed when the key has a baseline on or after the delta's
+    date. shares_if_included is the current derived share count
+    (the baseline absorbs the delta); shares_if_not_included is
+    the count derived with the delta marked not_in_baseline, so
+    it applies right after the first such baseline."""
+    if account_type is None or event_date is None or not delta_shares:
+        return None
+    # Corrections carry no event_date of their own, so the choice
+    # figures derive from the key's full event list, not the
+    # date-filtered one _key_events returns.
+    events = [dict(r) for r in conn.execute(
+        "SELECT * FROM holding_events"
+        f" WHERE {_KEY_WHERE} ORDER BY id",
+        (code, account_type, broker)).fetchall()]
+    baselines = [
+        e for e in events
+        if e.get("kind") == "baseline"
+        and e.get("event_date") is not None
+        and e["event_date"] >= event_date
+        and e.get("voided_at") is None
+    ]
+    if not baselines:
+        return None
+    baseline = min(baselines,
+                   key=lambda e: (e["event_date"], e.get("id") or 0))
+    current = derive_state(events)[0]
+    synthetic = {
+        "id": max((e.get("id") or 0 for e in events), default=0) + 1,
+        "kind": "buy" if delta_shares > 0 else "sell",
+        "event_date": event_date,
+        "delta_shares": delta_shares,
+        "price": price,
+        "not_in_baseline": True,
+        "voided_at": None,
+        "corrects_event_id": None,
+    }
+    not_included = derive_state(events + [synthetic])[0]
+    return {
+        "baseline_date": baseline["event_date"],
+        "baseline_shares": _effective_baseline_shares(events, baseline),
+        "shares_if_included": current,
+        "shares_if_not_included": not_included,
+    }
+
+
+def _require_baseline_choice(conn, *, baseline_included, **kwargs):
+    """Raise BaselineChoiceRequired when a baseline on or after
+    the trade's date exists and the user has not chosen yet.
+    Returns the choice figures (or None) so callers that proceed
+    with a choice know the baseline scenario applied."""
+    choice = _baseline_choice(conn, **kwargs)
+    if choice is not None and baseline_included is None:
+        raise BaselineChoiceRequired(choice)
+    return choice
+
+
 def _rebuild_key(conn, code, account_type, broker):
     """Rebuild one key's holdings row from its new-model events
     (the single-key counterpart of derivation.rebuild_holdings)."""
@@ -332,16 +426,17 @@ def _ensure_starting_baseline(conn, *, code, account_type, broker,
 
 def _record_delta_event(conn, *, code, account_type, broker, kind,
                         source_type, source_id, delta_shares, price,
-                        event_date, before, after):
+                        event_date, before, after,
+                        not_in_baseline=False):
     conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, source_id, delta_shares, price, event_date,"
         " shares_before, shares_after, avg_price_before,"
-        " avg_price_after)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        " avg_price_after, not_in_baseline)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
         (code, account_type, broker, kind, source_type, source_id,
          delta_shares, price, event_date,
-         before[0], after[0], before[1], after[1]),
+         before[0], after[0], before[1], after[1], not_in_baseline),
     )
 
 
@@ -415,7 +510,8 @@ def _validate_execution(*, order_shares, executed_shares,
 def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
                policy, trigger_note, note, status, account_type=None,
                order_start_date=None, executed_date=None,
-               executed_shares=None, broker=None):
+               executed_shares=None, broker=None,
+               baseline_included=None):
     broker = broker or None
     final_status = final_buy_status(status)
     # Legacy callers that still send only purchase_date keep its
@@ -423,6 +519,19 @@ def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
     # the schema migration for existing rows).
     if executed_date is None:
         executed_date = purchase_date
+    if buy_linkage_applies(account_type=account_type, status=status,
+                           shares=shares, avg_price=avg_price,
+                           executed_shares=executed_shares):
+        # The baseline choice is judged before any other
+        # validation (spec 3.5): nothing is registered until the
+        # user chooses.
+        _require_baseline_choice(
+            conn, code=code, account_type=account_type, broker=broker,
+            event_date=executed_date,
+            delta_shares=_effective_buy_executed(
+                status=status, shares=shares,
+                executed_shares=executed_shares),
+            price=avg_price, baseline_included=baseline_included)
     _validate_broker(conn, broker)
     _validate_execution(order_shares=shares,
                         executed_shares=executed_shares,
@@ -441,11 +550,12 @@ def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
     if buy_linkage_applies(account_type=account_type, status=status,
                            shares=shares, avg_price=avg_price,
                            executed_shares=executed_shares):
-        _apply_buy_delta(conn, row)
+        _apply_buy_delta(conn, row,
+                         not_in_baseline=baseline_included is False)
     return row
 
 
-def _apply_buy_delta(conn, lot):
+def _apply_buy_delta(conn, lot, *, not_in_baseline=False):
     """Post a buy's executed shares as a new-model delta event and
     rebuild the key's holding from the event list."""
     code = lot["code"]
@@ -473,7 +583,7 @@ def _apply_buy_delta(conn, lot):
         conn, code=code, account_type=account_type, broker=broker,
         kind="buy", source_type="buy_lot", source_id=lot["id"],
         delta_shares=executed, price=price, event_date=event_date,
-        before=before, after=after)
+        before=before, after=after, not_in_baseline=not_in_baseline)
     _rebuild_key(conn, code, account_type, broker)
 
 
@@ -533,7 +643,7 @@ def _point_in_time_state(conn, *, code, account_type, broker,
 
 
 def add_buy_execution(conn, lot_id, *, executed_date,
-                      executed_shares, price):
+                      executed_shares, price, baseline_included=None):
     """Add one execution to a buy order. Returns (outcome, row):
     'not_found' carries no row, 'ok' the updated buy_lots row.
     Validation failures raise LinkageError (422) or
@@ -543,6 +653,12 @@ def add_buy_execution(conn, lot_id, *, executed_date,
     ).fetchone()
     if row is None:
         return "not_found", None
+    if row["account_type"] is not None:
+        _require_baseline_choice(
+            conn, code=row["code"], account_type=row["account_type"],
+            broker=row["broker"], event_date=executed_date,
+            delta_shares=executed_shares, price=price,
+            baseline_included=baseline_included)
     _validate_execution_addition(
         row, order_shares=row["shares"], add_shares=executed_shares,
         executed_date=executed_date)
@@ -574,7 +690,8 @@ def add_buy_execution(conn, lot_id, *, executed_date,
             broker=broker, kind="buy", source_type="buy_lot",
             source_id=lot_id, delta_shares=executed_shares,
             price=price_dec, event_date=executed_date,
-            before=before, after=after)
+            before=before, after=after,
+            not_in_baseline=baseline_included is False)
         _rebuild_key(conn, code, account_type, broker)
     row = conn.execute(
         "UPDATE buy_lots SET executed_shares = %s,"
@@ -585,7 +702,7 @@ def add_buy_execution(conn, lot_id, *, executed_date,
 
 
 def add_sale_execution(conn, sale_id, *, executed_date,
-                       executed_shares, price):
+                       executed_shares, price, baseline_included=None):
     """Add one execution to a sale order. Same outcomes and errors
     as add_buy_execution. The coverage check and the profit use the
     derivation up to the execution date (spec 3.1): the holding at
@@ -597,6 +714,13 @@ def add_sale_execution(conn, sale_id, *, executed_date,
     ).fetchone()
     if row is None:
         return "not_found", None
+    baseline_choice = None
+    if row["account_type"] is not None:
+        baseline_choice = _require_baseline_choice(
+            conn, code=row["code"], account_type=row["account_type"],
+            broker=row["broker"], event_date=executed_date,
+            delta_shares=-executed_shares, price=price,
+            baseline_included=baseline_included)
     _validate_execution_addition(
         row, order_shares=row["sell_shares"],
         add_shares=executed_shares, executed_date=executed_date)
@@ -612,7 +736,7 @@ def add_sale_execution(conn, sale_id, *, executed_date,
         shares_at, avg_at = _point_in_time_state(
             conn, code=code, account_type=account_type,
             broker=broker, on_date=executed_date, holding=holding)
-        if shares_at < executed_shares:
+        if baseline_choice is None and shares_at < executed_shares:
             raise LinkageError(
                 "約定株数が保有株数を超えているため、"
                 "約定を追加できません"
@@ -632,7 +756,8 @@ def add_sale_execution(conn, sale_id, *, executed_date,
             broker=broker, kind="sell", source_type="sale",
             source_id=sale_id, delta_shares=-executed_shares,
             price=price_dec, event_date=executed_date,
-            before=(shares_at, avg_at), after=after)
+            before=(shares_at, avg_at), after=after,
+            not_in_baseline=baseline_included is False)
         _rebuild_key(conn, code, account_type, broker)
     row = conn.execute(
         "UPDATE sales SET executed_shares = %s, executed_date = %s,"
@@ -707,9 +832,20 @@ def delete_buy(conn, lot_id):
 def create_sale(conn, *, code, name, buy_price,
                 sell_price, sell_shares, executed_shares, order_start_date,
                 executed_date, profit, status, memo, account_type=None,
-                broker=None):
+                broker=None, baseline_included=None):
     broker = broker or None
     ex = executed_shares or 0
+    baseline_choice = None
+    if account_type is not None and ex > 0:
+        # The baseline choice comes before the coverage check
+        # (spec 3.5): a sale dated before a baseline is not judged
+        # against the holding at its own date until the user has
+        # chosen whether the baseline includes it.
+        baseline_choice = _require_baseline_choice(
+            conn, code=code, account_type=account_type, broker=broker,
+            event_date=executed_date or datetime.now(JST).date(),
+            delta_shares=-ex, price=sell_price,
+            baseline_included=baseline_included)
     _validate_broker(conn, broker)
     _validate_execution(order_shares=sell_shares,
                         executed_shares=executed_shares,
@@ -746,10 +882,14 @@ def create_sale(conn, *, code, name, buy_price,
             status = "一部約定"
         else:
             status = "注文中"
-    if account_type is not None and ex > 0:
+    if account_type is not None and ex > 0 and baseline_choice is None:
         # The sale links by its executed shares: the holding at the
         # sale's point in time must cover them, otherwise the sale
         # itself is refused (LinkageError -> 422, nothing stored).
+        # A sale the user placed relative to a baseline (the choice
+        # above) is exempt: included sales are absorbed by the
+        # baseline, and not-included sales are covered by the
+        # baseline's own state when they apply after it.
         if shares_at is None or shares_at < ex:
             raise LinkageError(
                 "約定株数が保有株数を超えているため、売却を登録できません"
@@ -765,11 +905,13 @@ def create_sale(conn, *, code, name, buy_price,
          memo, account_type, broker),
     ).fetchone()
     if account_type is not None and ex > 0:
-        _apply_sale_delta(conn, row, holding, event_date)
+        _apply_sale_delta(conn, row, holding, event_date,
+                          not_in_baseline=baseline_included is False)
     return row
 
 
-def _apply_sale_delta(conn, sale, holding, event_date):
+def _apply_sale_delta(conn, sale, holding, event_date, *,
+                      not_in_baseline=False):
     """Post a sale's executed shares as a new-model delta event and
     rebuild the key's holding from the event list."""
     code = sale["code"]
@@ -786,7 +928,7 @@ def _apply_sale_delta(conn, sale, holding, event_date):
         conn, code=code, account_type=account_type, broker=broker,
         kind="sell", source_type="sale", source_id=sale["id"],
         delta_shares=-ex, price=None, event_date=event_date,
-        before=before, after=after)
+        before=before, after=after, not_in_baseline=not_in_baseline)
     _rebuild_key(conn, code, account_type, broker)
 
 
