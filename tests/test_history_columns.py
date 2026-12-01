@@ -499,10 +499,10 @@ def test_dashboard_buy_date_comes_from_executed_date(client, db):
     rows = _table_by_id(page.text, "holdings")["rows"]
     assert len(rows) == 1
     row = rows[0]
-    # Holdings columns: ... 14=方針, 15=買付日, 16=判断メモ, 17=ops.
+    # Holdings columns: ... 15=方針, 16=買付日, 17=判断メモ, 18=ops.
     # The 買付日 is the buy's executed date after the migration,
     # not its order date, and the cell renders (page does not break).
-    assert row[15]["text"].strip() == "2026-02-03"
+    assert row[16]["text"].strip() == "2026-02-03"
 
 
 # --------------------------------- review fixes (R1 / R4, Issue #108)

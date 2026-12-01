@@ -55,6 +55,7 @@
       <th class="sortable" data-type="str">銘柄コード</th>
       <th class="sortable" data-type="str">銘柄名</th>
       <th class="sortable" data-type="str">口座</th>
+      <th class="sortable" data-type="str">証券会社</th>
       <th class="sortable num" data-type="num">現在値</th>
       <th class="sortable num" data-type="num">平均取得単価</th>
       <th class="sortable num" data-type="num">株数</th>
@@ -78,6 +79,7 @@
       <td class="code">{{ code_link(i.code) }}</td>
       <td><span class="name">{{ i.name }}</span></td>
       <td>{{ i.account_type or '' }}</td>
+      <td>{{ i.broker or '' }}</td>
       <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
       <td class="num" data-v="{{ i.avg_price }}">{{ i.avg_price|price }}</td>
       <td class="num" data-v="{{ i.shares }}">{{ i.shares }}</td>
