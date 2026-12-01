@@ -271,10 +271,10 @@ def test_buy_executed_shares_negative_is_422(client, db):
     ).fetchone()["c"] == 0
 
 
-def test_buy_linkage_still_uses_order_shares_not_executed(client, db):
-    # Regression pin (spec point 3): the holdings linkage is out of
-    # scope for this change. A linked buy (約定済 + account) moves
-    # the holding by shares (注文株数), not by executed_shares.
+def test_buy_linkage_uses_executed_shares_not_order_shares(client, db):
+    # Updated for 129a: the earlier pin (linkage by order shares)
+    # is superseded -- a linked buy now moves the holding by
+    # executed_shares (約定株数), not by shares (注文株数).
     _seed_stock(db, "1111", "銘柄甲")
     _post_buy(
         client, account_type="特定", shares=100, executed_shares=30,
@@ -283,7 +283,7 @@ def test_buy_linkage_still_uses_order_shares_not_executed(client, db):
         "SELECT shares FROM holdings WHERE code = '1111'"
     ).fetchone()
     assert holding is not None
-    assert holding["shares"] == 100
+    assert holding["shares"] == 30
 
 
 # ------------------------------------------------------------- buy form

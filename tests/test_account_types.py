@@ -195,9 +195,11 @@ def test_sale_futsu_links_to_holding(client, db):
     holding = _holding(db)
     assert holding["shares"] == 70
     events = _events(db)
-    assert len(events) == 1
-    assert events[0]["account_type"] == "普通"
-    assert events[0]["kind"] == "sell"
+    # 129a: a starting baseline for the legacy holding precedes
+    # the sell delta event.
+    assert len(events) == 2
+    assert events[1]["account_type"] == "普通"
+    assert events[1]["kind"] == "sell"
 
 
 @pytest.mark.parametrize("bad", ["新NISA", "一般"])
