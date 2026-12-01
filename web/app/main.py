@@ -64,6 +64,7 @@ from app.services import (
     IMPORT_FIELDS,
     ImportFormatError,
     ImportRowError,
+    BaselineChoiceRequired,
     ExecutionConflictError,
     LinkageError,
     add_buy_execution,
@@ -758,6 +759,14 @@ def _holding_event_out(r):
     )
 
 
+def _raise_baseline_choice(e):
+    """Turn a service-layer baseline choice into the 409 response:
+    the choice figures ride in detail (spec 3.5)."""
+    choice = dict(e.choice)
+    choice["baseline_date"] = _date_out(choice["baseline_date"])
+    raise HTTPException(status_code=409, detail=choice)
+
+
 def _validate_account_type(v):
     """口座区分は許可リスト（ACCOUNT_TYPES）の値だけを受け付ける。
 
@@ -787,6 +796,7 @@ class BuyIn(BaseModel):
     executed_date: date | None = None
     executed_shares: int | None = Field(default=None, ge=0)
     broker: str | None = None
+    baseline_included: bool | None = None
 
     @field_validator("account_type")
     @classmethod
@@ -809,6 +819,7 @@ class SaleIn(BaseModel):
     memo: str | None = None
     account_type: str | None = None
     broker: str | None = None
+    baseline_included: bool | None = None
 
     @field_validator("account_type")
     @classmethod
@@ -820,6 +831,7 @@ class ExecutionIn(BaseModel):
     executed_date: date
     executed_shares: int = Field(gt=0)
     price: float = Field(ge=0)
+    baseline_included: bool | None = None
 
 
 class BenefitIn(BaseModel):
@@ -990,6 +1002,8 @@ def api_buys_create(payload: BuyIn):
             kwargs["name"] = name
             row = create_buy(conn, **kwargs)
             conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
     except LinkageError as e:
         # Over-execution, a future executed date or an unregistered
         # broker: the buy itself is not registered either.
@@ -1043,6 +1057,8 @@ def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
                 conn, trade_id, **payload.model_dump())
             if outcome == "ok":
                 conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
     except ExecutionConflictError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except LinkageError as e:
@@ -1102,6 +1118,8 @@ def api_sales_create(payload: SaleIn):
             kwargs["name"] = name
             row = create_sale(conn, **kwargs)
             conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
     except LinkageError as e:
         # The executed shares exceed the holding for the named
         # account: the sale itself is not registered either.
