@@ -33,6 +33,11 @@ class LinkageError(Exception):
     caller turns this into a 422 and nothing is registered)."""
 
 
+class ExecutionConflictError(Exception):
+    """An execution cannot be added because of the order's current
+    state (the caller turns this into a 409 and nothing changes)."""
+
+
 def _upsert_stock(conn, code, name):
     if code and name:
         conn.execute(
@@ -459,6 +464,171 @@ def _apply_buy_delta(conn, lot):
         delta_shares=executed, price=price, event_date=event_date,
         before=before, after=after)
     _rebuild_key(conn, code, account_type, broker)
+
+
+# ------------------------------------------------ executions (129b)
+# Issue #129, spec 3.1: "約定を追加する" adds one execution (date,
+# shares, price) to an open order. The progress is posted as a delta
+# event under the original trade's source (kind buy/sell, the
+# execution price in price) and the holding is rebuilt through the
+# derivation, exactly like the 129a registration deltas. The trade
+# record's executed_shares becomes the executed total and its
+# executed_date the latest execution date. Orders without an
+# account type record the progress and run the same validation but
+# post no event, so their holdings never move.
+
+
+def _validate_execution_addition(row, *, order_shares, add_shares,
+                                 executed_date):
+    """Checks shared by buy/sale execution additions: a cancelled
+    order takes no more executions (409, spec 3.7), a legacy row
+    whose executed_shares is NULL is outside the execution model,
+    and the shared registration checks (total may not exceed the
+    order, the executed date may not be in the future) apply to the
+    new executed total."""
+    if row["cancelled_at"] is not None:
+        raise ExecutionConflictError(
+            "取り消した注文には約定を追加できません"
+        )
+    if row["executed_shares"] is None:
+        raise LinkageError(
+            "約定株数が記録されていない履歴には約定を追加できません"
+        )
+    _validate_execution(
+        order_shares=order_shares,
+        executed_shares=row["executed_shares"] + add_shares,
+        executed_date=executed_date)
+
+
+def _execution_totals(row, add_shares, executed_date):
+    """The trade record's new (executed_shares, executed_date)
+    after an addition: shares accumulate, the date is the latest
+    execution date."""
+    new_date = executed_date
+    if row["executed_date"] is not None:
+        new_date = max(row["executed_date"], executed_date)
+    return row["executed_shares"] + add_shares, new_date
+
+
+def _point_in_time_state(conn, *, code, account_type, broker,
+                         on_date, holding):
+    """The holding state at a trade's point in time (spec 3.1): a
+    key with new-model events derives up to that date, a key
+    without them uses its current holdings row."""
+    if _has_new_model_events(conn, code, account_type, broker):
+        return _derive_key_upto(conn, code, account_type, broker,
+                                on_date)
+    return _holding_state(holding)
+
+
+def add_buy_execution(conn, lot_id, *, executed_date,
+                      executed_shares, price):
+    """Add one execution to a buy order. Returns (outcome, row):
+    'not_found' carries no row, 'ok' the updated buy_lots row.
+    Validation failures raise LinkageError (422) or
+    ExecutionConflictError (409) and change nothing."""
+    row = conn.execute(
+        "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found", None
+    _validate_execution_addition(
+        row, order_shares=row["shares"], add_shares=executed_shares,
+        executed_date=executed_date)
+    new_total, new_date = _execution_totals(
+        row, executed_shares, executed_date)
+    if row["account_type"] is not None:
+        code = row["code"]
+        account_type = row["account_type"]
+        broker = row["broker"]
+        price_dec = Decimal(str(price))
+        holding = _holding_row_key(conn, code, account_type, broker)
+        before = _point_in_time_state(
+            conn, code=code, account_type=account_type,
+            broker=broker, on_date=executed_date, holding=holding)
+        _ensure_starting_baseline(
+            conn, code=code, account_type=account_type,
+            broker=broker, on_date=executed_date, holding=holding)
+        total = before[0] + executed_shares
+        if before[0] == 0:
+            after = (total, price_dec)
+        elif before[1] is None:
+            after = (total, None)
+        else:
+            after = (total, (
+                Decimal(str(before[1])) * before[0]
+                + price_dec * executed_shares) / total)
+        _record_delta_event(
+            conn, code=code, account_type=account_type,
+            broker=broker, kind="buy", source_type="buy_lot",
+            source_id=lot_id, delta_shares=executed_shares,
+            price=price_dec, event_date=executed_date,
+            before=before, after=after)
+        _rebuild_key(conn, code, account_type, broker)
+    row = conn.execute(
+        "UPDATE buy_lots SET executed_shares = %s,"
+        " executed_date = %s WHERE id = %s RETURNING *",
+        (new_total, new_date, lot_id),
+    ).fetchone()
+    return "ok", row
+
+
+def add_sale_execution(conn, sale_id, *, executed_date,
+                       executed_shares, price):
+    """Add one execution to a sale order. Same outcomes and errors
+    as add_buy_execution. The coverage check and the profit use the
+    derivation up to the execution date (spec 3.1): the holding at
+    that point must cover the execution, and the profit grows by
+    (execution price - the average acquisition price at that
+    point) x executed shares, accumulated on sales.profit."""
+    row = conn.execute(
+        "SELECT * FROM sales WHERE id = %s", (sale_id,)
+    ).fetchone()
+    if row is None:
+        return "not_found", None
+    _validate_execution_addition(
+        row, order_shares=row["sell_shares"],
+        add_shares=executed_shares, executed_date=executed_date)
+    new_total, new_date = _execution_totals(
+        row, executed_shares, executed_date)
+    profit = row["profit"]
+    if row["account_type"] is not None:
+        code = row["code"]
+        account_type = row["account_type"]
+        broker = row["broker"]
+        price_dec = Decimal(str(price))
+        holding = _holding_row_key(conn, code, account_type, broker)
+        shares_at, avg_at = _point_in_time_state(
+            conn, code=code, account_type=account_type,
+            broker=broker, on_date=executed_date, holding=holding)
+        if shares_at < executed_shares:
+            raise LinkageError(
+                "約定株数が保有株数を超えているため、"
+                "約定を追加できません"
+            )
+        if avg_at is not None:
+            profit = (
+                Decimal(str(profit)) if profit is not None
+                else Decimal(0)
+            ) + (price_dec - Decimal(str(avg_at))) * executed_shares
+        _ensure_starting_baseline(
+            conn, code=code, account_type=account_type,
+            broker=broker, on_date=executed_date, holding=holding)
+        remaining = shares_at - executed_shares
+        after = (remaining, avg_at) if remaining else (0, None)
+        _record_delta_event(
+            conn, code=code, account_type=account_type,
+            broker=broker, kind="sell", source_type="sale",
+            source_id=sale_id, delta_shares=-executed_shares,
+            price=price_dec, event_date=executed_date,
+            before=(shares_at, avg_at), after=after)
+        _rebuild_key(conn, code, account_type, broker)
+    row = conn.execute(
+        "UPDATE sales SET executed_shares = %s, executed_date = %s,"
+        " profit = %s WHERE id = %s RETURNING *",
+        (new_total, new_date, profit, sale_id),
+    ).fetchone()
+    return "ok", row
 
 
 def cancel_buy(conn, lot_id):
