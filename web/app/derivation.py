@@ -186,6 +186,18 @@ def _row_to_event(row):
     return dict(zip(keys, row))
 
 
+# holdings / holding_events のキー（銘柄×口座区分×証券会社）の一致条件。
+_KEY_WHERE = (
+    "code = %s AND account_type = %s AND broker IS NOT DISTINCT FROM %s"
+)
+
+
+def _row_to_key(row):
+    if isinstance(row, dict):
+        return (row["code"], row["account_type"], row["broker"])
+    return (row[0], row[1], row[2])
+
+
 def rebuild_holdings(conn):
     """新モデルイベント（event_date が NULL でないもの）を持つキーだけ
     holdings を導出結果に合わせて再構築する。"""
@@ -193,31 +205,23 @@ def rebuild_holdings(conn):
         "SELECT DISTINCT code, account_type, broker FROM holding_events"
         " WHERE event_date IS NOT NULL"
     ).fetchall()
-    keys = []
-    for row in key_rows:
-        if isinstance(row, dict):
-            keys.append((row["code"], row["account_type"], row["broker"]))
-        else:
-            keys.append((row[0], row[1], row[2]))
+    keys = [_row_to_key(row) for row in key_rows]
     for code, account_type, broker in keys:
         rows = conn.execute(
             f"SELECT {_EVENT_COLUMNS} FROM holding_events"
-            " WHERE code = %s AND account_type = %s"
-            " AND broker IS NOT DISTINCT FROM %s ORDER BY id",
+            f" WHERE {_KEY_WHERE} ORDER BY id",
             (code, account_type, broker),
         ).fetchall()
         shares, avg = derive_state([_row_to_event(r) for r in rows])
         if shares == 0:
             conn.execute(
-                "DELETE FROM holdings WHERE code = %s"
-                " AND account_type = %s AND broker IS NOT DISTINCT FROM %s",
+                f"DELETE FROM holdings WHERE {_KEY_WHERE}",
                 (code, account_type, broker),
             )
         else:
             cur = conn.execute(
                 "UPDATE holdings SET avg_price = %s, shares = %s"
-                " WHERE code = %s AND account_type = %s"
-                " AND broker IS NOT DISTINCT FROM %s",
+                f" WHERE {_KEY_WHERE}",
                 (avg, shares, code, account_type, broker),
             )
             if cur.rowcount == 0:
