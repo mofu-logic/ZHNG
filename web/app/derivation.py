@@ -24,6 +24,10 @@ def _dec(value):
     return Decimal(str(value))
 
 
+def _event_id(event):
+    return event.get("id") or 0
+
+
 def derive_state(events):
     events = list(events)
     voided_ids = {e.get("id") for e in events if e.get("voided_at") is not None}
@@ -39,7 +43,7 @@ def derive_state(events):
         if target is None or target in voided_ids:
             continue
         prev = latest_correction.get(target)
-        if prev is None or (e.get("id") or 0) > (prev.get("id") or 0):
+        if prev is None or _event_id(e) > _event_id(prev):
             latest_correction[target] = e
 
     effective = []
@@ -128,7 +132,7 @@ def derive_state(events):
         day = by_date[on]
         baselines = [e for e in day if e.get("kind") == "baseline"]
         if baselines:
-            base = max(baselines, key=lambda e: e.get("id") or 0)
+            base = max(baselines, key=_event_id)
             base_shares = base.get("abs_shares") or 0
             shares = base_shares
             avg = _dec(base.get("abs_avg_price")) if base_shares != 0 else None
@@ -146,14 +150,14 @@ def derive_state(events):
                     continue
                 if defer_target(e) == on:
                     pending.append(e)
-            for e in sorted(pending, key=lambda e: (e["event_date"], e.get("id") or 0)):
+            for e in sorted(pending, key=lambda e: (e["event_date"], _event_id(e))):
                 apply_delta(e)
             continue
         # 比率は同日の差分より先に適用する（変換後の単位で差分が効く）。
         for e in sorted((e for e in day if e.get("kind") == "ratio"),
-                        key=lambda e: e.get("id") or 0):
+                        key=_event_id):
             apply_ratio(e)
-        for e in sorted(day, key=lambda e: e.get("id") or 0):
+        for e in sorted(day, key=_event_id):
             if e.get("kind") == "ratio" or e.get("delta_shares") is None:
                 continue
             if e.get("not_in_baseline"):
