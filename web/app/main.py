@@ -1393,7 +1393,7 @@ def api_holdings_create(payload: HoldingIn):
                 id=0, code=code,
                 name=stock["name"] if stock else None,
                 account_type=payload.account_type,
-                avg_price=None, shares=0,
+                avg_price=None, shares=0, broker=None,
             )
     emit_event("holding.added", id=out["id"], code=code,
                account_type=payload.account_type)
