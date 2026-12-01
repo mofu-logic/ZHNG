@@ -505,9 +505,8 @@ def _execution_totals(row, add_shares, executed_date):
     after an addition: shares accumulate, the date is the latest
     execution date."""
     new_date = executed_date
-    if row["executed_date"] is not None \
-            and row["executed_date"] > executed_date:
-        new_date = row["executed_date"]
+    if row["executed_date"] is not None:
+        new_date = max(row["executed_date"], executed_date)
     return row["executed_shares"] + add_shares, new_date
 
 

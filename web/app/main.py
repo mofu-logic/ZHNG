@@ -1018,13 +1018,15 @@ def api_buys_cancel(lot_id: int):
     return _buy_out(row)
 
 
-@app.post("/api/v1/buys/{lot_id}/executions", response_model=BuyOut,
-          tags=["buys"])
-def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
+def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
+                   event_name, out_fn):
+    """Shared flow for buy/sale execution additions: post the
+    execution, commit on success, and map the service errors to
+    409 (conflict) / 422 (validation) / 404 (unknown trade)."""
     try:
         with db() as conn:
-            outcome, row = add_buy_execution(
-                conn, lot_id, **payload.model_dump())
+            outcome, row = add_fn(
+                conn, trade_id, **payload.model_dump())
             if outcome == "ok":
                 conn.commit()
     except ExecutionConflictError as e:
@@ -1032,10 +1034,18 @@ def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
     except LinkageError as e:
         raise HTTPException(status_code=422, detail=str(e))
     if outcome == "not_found":
-        raise HTTPException(status_code=404, detail="buy lot not found")
-    emit_event("history.buy_execution_added", id=lot_id,
-               code=row["code"])
-    return _buy_out(row)
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    emit_event(event_name, id=trade_id, code=row["code"])
+    return out_fn(row)
+
+
+@app.post("/api/v1/buys/{lot_id}/executions", response_model=BuyOut,
+          tags=["buys"])
+def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
+    return _add_execution(
+        add_buy_execution, lot_id, payload,
+        not_found_detail="buy lot not found",
+        event_name="history.buy_execution_added", out_fn=_buy_out)
 
 
 @app.delete("/api/v1/buys/{lot_id}", status_code=204, tags=["buys"])
@@ -1111,21 +1121,10 @@ def api_sales_cancel(sale_id: int):
 @app.post("/api/v1/sales/{sale_id}/executions",
           response_model=SaleOut, tags=["sales"])
 def api_sales_add_execution(sale_id: int, payload: ExecutionIn):
-    try:
-        with db() as conn:
-            outcome, row = add_sale_execution(
-                conn, sale_id, **payload.model_dump())
-            if outcome == "ok":
-                conn.commit()
-    except ExecutionConflictError as e:
-        raise HTTPException(status_code=409, detail=str(e))
-    except LinkageError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    if outcome == "not_found":
-        raise HTTPException(status_code=404, detail="sale not found")
-    emit_event("history.sell_execution_added", id=sale_id,
-               code=row["code"])
-    return _sale_out(row)
+    return _add_execution(
+        add_sale_execution, sale_id, payload,
+        not_found_detail="sale not found",
+        event_name="history.sell_execution_added", out_fn=_sale_out)
 
 
 @app.delete("/api/v1/sales/{sale_id}", status_code=204, tags=["sales"])
