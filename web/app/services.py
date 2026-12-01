@@ -11,8 +11,10 @@ db.py と config.py にのみ依存する（循環 import を作らない）。
 import colorsys
 import csv
 import io
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+
+from app.derivation import derive_state
 
 from app.config import (
     ACCOUNT_TYPES,
@@ -165,75 +167,252 @@ def final_buy_status(status):
     return status if status in TRADE_STATUSES else "約定済"
 
 
-def buy_linkage_applies(*, account_type, status, shares, avg_price):
+def derive_trade_status(order_shares, executed_shares, stored_status):
+    """The display status of a trade, derived from the ordered and
+    executed share counts (Issue #129, spec 3.1): the stored value
+    is not the source of truth. Rows whose executed_shares is NULL
+    (legacy data from before the column existed) keep their stored
+    status, because no derivation is possible for them."""
+    if executed_shares is None:
+        return stored_status
+    if executed_shares == 0:
+        return "注文中"
+    if order_shares is not None and executed_shares < order_shares:
+        return "一部約定"
+    return "約定済"
+
+
+def _effective_buy_executed(*, status, shares, executed_shares):
+    """How many shares of a buy count as executed for linkage.
+
+    An explicit executed_shares wins. Without one, the legacy
+    convention stands: a buy stored as 約定済 executed in full,
+    anything else executed nothing."""
+    if executed_shares is not None:
+        return executed_shares
+    if final_buy_status(status) == "約定済" and shares:
+        return shares
+    return 0
+
+
+def buy_linkage_applies(*, account_type, status, shares, avg_price,
+                        executed_shares=None):
     """Whether registering a buy also moves the holding: the trade
-    must name an account, be executed, and carry a quantity and a
-    price (the holding's average cannot be derived without both)."""
+    must name an account, have executed shares, and carry a price
+    (the holding's average cannot be derived without one)."""
     return (
         account_type is not None
-        and final_buy_status(status) == "約定済"
-        and bool(shares)
+        and _effective_buy_executed(
+            status=status, shares=shares,
+            executed_shares=executed_shares) > 0
         and avg_price is not None
     )
 
 
-def _apply_buy_linkage(conn, lot):
-    code, account_type = lot["code"], lot["account_type"]
-    shares = lot["shares"]
-    price = Decimal(str(lot["avg_price"]))
-    holding = _holding_row(conn, code, account_type)
-    if holding is None:
-        before = (0, None)
-        after = (shares, price)
-        conn.execute(
-            "INSERT INTO holdings(code, account_type, avg_price, shares)"
-            " VALUES (%s, %s, %s, %s)",
-            (code, account_type, price, shares),
-        )
-    else:
-        total = holding["shares"] + shares
-        new_avg = (
-            holding["avg_price"] * holding["shares"] + price * shares
-        ) / total
-        before = (holding["shares"], holding["avg_price"])
-        after = (total, new_avg)
-        conn.execute(
-            "UPDATE holdings SET shares = %s, avg_price = %s"
-            " WHERE id = %s",
-            (total, new_avg, holding["id"]),
-        )
-    _record_event(
-        conn, code=code, account_type=account_type, kind="buy",
-        source_type="buy_lot", source_id=lot["id"],
-        delta_shares=shares, before=before, after=after,
+# ------------------------------------------------- new-model linkage (129a)
+# Issue #129: a trade that names an account type posts a delta event
+# (kind buy/sell, event_date = the executed date, signed delta_shares,
+# the trade's broker) to holding_events for the key
+# (code, account_type, broker), and the holding is rebuilt from the
+# event list through the derivation. A key that has no new-model
+# events yet but does have a holdings row first gets a starting
+# baseline event (the row's state, dated the day before the trade)
+# so the derivation starts from the row's state.
+
+_KEY_WHERE = (
+    "code = %s AND account_type = %s AND broker IS NOT DISTINCT FROM %s"
+)
+
+
+def _holding_row_key(conn, code, account_type, broker):
+    return conn.execute(
+        f"SELECT * FROM holdings WHERE {_KEY_WHERE}",
+        (code, account_type, broker),
+    ).fetchone()
+
+
+def _has_new_model_events(conn, code, account_type, broker):
+    row = conn.execute(
+        "SELECT 1 AS x FROM holding_events"
+        f" WHERE {_KEY_WHERE} AND event_date IS NOT NULL LIMIT 1",
+        (code, account_type, broker),
+    ).fetchone()
+    return row is not None
+
+
+def _key_events(conn, code, account_type, broker, upto=None):
+    sql = (
+        "SELECT * FROM holding_events"
+        f" WHERE {_KEY_WHERE} AND event_date IS NOT NULL"
     )
+    params = [code, account_type, broker]
+    if upto is not None:
+        sql += " AND event_date <= %s"
+        params.append(upto)
+    sql += " ORDER BY id"
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def _derive_key_upto(conn, code, account_type, broker, upto):
+    """(shares, avg_price) derived from the key's new-model events
+    up to and including `upto` (same-day events already recorded
+    count, in recording order)."""
+    return derive_state(_key_events(conn, code, account_type, broker,
+                                    upto=upto))
+
+
+def _rebuild_key(conn, code, account_type, broker):
+    """Rebuild one key's holdings row from its new-model events
+    (the single-key counterpart of derivation.rebuild_holdings)."""
+    shares, avg = derive_state(
+        _key_events(conn, code, account_type, broker))
+    if shares == 0:
+        conn.execute(
+            f"DELETE FROM holdings WHERE {_KEY_WHERE}",
+            (code, account_type, broker),
+        )
+        return
+    cur = conn.execute(
+        "UPDATE holdings SET avg_price = %s, shares = %s"
+        f" WHERE {_KEY_WHERE}",
+        (avg, shares, code, account_type, broker),
+    )
+    if cur.rowcount == 0:
+        conn.execute(
+            "INSERT INTO holdings(code, account_type, broker,"
+            " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
+            (code, account_type, broker, avg, shares),
+        )
+
+
+def _ensure_starting_baseline(conn, *, code, account_type, broker,
+                              on_date, holding):
+    """Place the one-time starting baseline for a key that still
+    lives only as a holdings row: the row's state, dated the day
+    before the trade that first links under the new model. Keys
+    that already have new-model events (or no holdings row) need
+    no baseline."""
+    if holding is None:
+        return
+    if _has_new_model_events(conn, code, account_type, broker):
+        return
+    conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, abs_shares,"
+        " abs_avg_price)"
+        " VALUES (%s,%s,%s,'baseline','manual',NULL,%s,%s,%s)",
+        (code, account_type, broker, on_date - timedelta(days=1),
+         holding["shares"], holding["avg_price"]),
+    )
+
+
+def _record_delta_event(conn, *, code, account_type, broker, kind,
+                        source_type, source_id, delta_shares, price,
+                        event_date, before, after):
+    conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, delta_shares, price, event_date,"
+        " shares_before, shares_after, avg_price_before,"
+        " avg_price_after)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (code, account_type, broker, kind, source_type, source_id,
+         delta_shares, price, event_date,
+         before[0], after[0], before[1], after[1]),
+    )
+
+
+def _validate_broker(conn, broker):
+    """A named broker must be registered in the brokers master."""
+    if broker is None:
+        return
+    row = conn.execute(
+        "SELECT 1 AS x FROM brokers WHERE name = %s", (broker,)
+    ).fetchone()
+    if row is None:
+        raise LinkageError(
+            f"証券会社「{broker}」は登録されていません"
+        )
+
+
+def _validate_execution(*, order_shares, executed_shares,
+                        executed_date):
+    """Registration-time checks shared by buys and sales (spec
+    3.1): executed shares may not exceed the order, and the
+    executed date may not be in the future (JST)."""
+    if executed_shares is not None and order_shares is not None \
+            and executed_shares > order_shares:
+        raise LinkageError("約定株数が注文株数を超えています")
+    if executed_date is not None \
+            and executed_date > datetime.now(JST).date():
+        raise LinkageError("約定日が未来日のため登録できません")
 
 
 def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
                policy, trigger_note, note, status, account_type=None,
                order_start_date=None, executed_date=None,
-               executed_shares=None):
+               executed_shares=None, broker=None):
+    broker = broker or None
     final_status = final_buy_status(status)
     # Legacy callers that still send only purchase_date keep its
     # meaning: the old 買付日 is the executed date (same fallback as
     # the schema migration for existing rows).
     if executed_date is None:
         executed_date = purchase_date
+    _validate_broker(conn, broker)
+    _validate_execution(order_shares=shares,
+                        executed_shares=executed_shares,
+                        executed_date=executed_date)
     _upsert_stock(conn, code, name)
     row = conn.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares, purchase_date,"
         " policy, trigger_note, note, status, account_type,"
-        " order_start_date, executed_date, executed_shares)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " order_start_date, executed_date, executed_shares, broker)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " RETURNING *",
         (code, name, avg_price, shares, purchase_date, policy,
          trigger_note, note, final_status, account_type,
-         order_start_date, executed_date, executed_shares),
+         order_start_date, executed_date, executed_shares, broker),
     ).fetchone()
     if buy_linkage_applies(account_type=account_type, status=status,
-                           shares=shares, avg_price=avg_price):
-        _apply_buy_linkage(conn, row)
+                           shares=shares, avg_price=avg_price,
+                           executed_shares=executed_shares):
+        _apply_buy_delta(conn, row)
     return row
+
+
+def _apply_buy_delta(conn, lot):
+    """Post a buy's executed shares as a new-model delta event and
+    rebuild the key's holding from the event list."""
+    code = lot["code"]
+    account_type = lot["account_type"]
+    broker = lot["broker"]
+    executed = _effective_buy_executed(
+        status=lot["status"], shares=lot["shares"],
+        executed_shares=lot["executed_shares"])
+    event_date = lot["executed_date"] or datetime.now(JST).date()
+    price = Decimal(str(lot["avg_price"]))
+    holding = _holding_row_key(conn, code, account_type, broker)
+    _ensure_starting_baseline(
+        conn, code=code, account_type=account_type, broker=broker,
+        on_date=event_date, holding=holding)
+    before = (
+        (holding["shares"], holding["avg_price"]) if holding
+        else (0, None)
+    )
+    if holding is None:
+        after = (executed, price)
+    else:
+        total = holding["shares"] + executed
+        new_avg = (
+            holding["avg_price"] * holding["shares"] + price * executed
+        ) / total
+        after = (total, new_avg)
+    _record_delta_event(
+        conn, code=code, account_type=account_type, broker=broker,
+        kind="buy", source_type="buy_lot", source_id=lot["id"],
+        delta_shares=executed, price=price, event_date=event_date,
+        before=before, after=after)
+    _rebuild_key(conn, code, account_type, broker)
 
 
 def cancel_buy(conn, lot_id):
@@ -283,42 +462,37 @@ def delete_buy(conn, lot_id):
     return "deleted"
 
 
-def _apply_sale_linkage(conn, sale, holding):
-    ex = sale["executed_shares"]
-    remaining = holding["shares"] - ex
-    before = (holding["shares"], holding["avg_price"])
-    if remaining == 0:
-        after = (0, None)
-        conn.execute("DELETE FROM holdings WHERE id = %s", (holding["id"],))
-    else:
-        after = (remaining, holding["avg_price"])
-        conn.execute(
-            "UPDATE holdings SET shares = %s WHERE id = %s",
-            (remaining, holding["id"]),
-        )
-    _record_event(
-        conn, code=sale["code"], account_type=sale["account_type"],
-        kind="sell", source_type="sale", source_id=sale["id"],
-        delta_shares=-ex, before=before, after=after,
-    )
-
-
 def create_sale(conn, *, code, name, buy_price,
                 sell_price, sell_shares, executed_shares, order_start_date,
-                executed_date, profit, status, memo, account_type=None):
+                executed_date, profit, status, memo, account_type=None,
+                broker=None):
+    broker = broker or None
     ex = executed_shares or 0
+    _validate_broker(conn, broker)
+    _validate_execution(order_shares=sell_shares,
+                        executed_shares=executed_shares,
+                        executed_date=executed_date)
+    event_date = executed_date or datetime.now(JST).date()
     holding = None
+    shares_at = None
+    avg_at = None
     if account_type is not None:
-        # The named account's holding is read once, before anything
-        # moves it: it supplies the average price a sale without an
-        # explicit buy price derives from, and the coverage check
-        # for the executed shares below.
-        holding = _holding_row(conn, code, account_type)
-    if buy_price is None and holding is not None \
-            and holding["avg_price"] is not None:
-        # No buy price was sent: the holding's average price, as it
-        # stands before this sale, is what the profit derives from.
-        buy_price = float(holding["avg_price"])
+        # The state at the sale's own point in time (its executed
+        # date) decides both coverage and the average price the
+        # profit derives from (spec 3.1): a key with new-model
+        # events derives up to that date, a key without them uses
+        # its current holdings row.
+        holding = _holding_row_key(conn, code, account_type, broker)
+        if _has_new_model_events(conn, code, account_type, broker):
+            shares_at, avg_at = _derive_key_upto(
+                conn, code, account_type, broker, event_date)
+        elif holding is not None:
+            shares_at = holding["shares"]
+            avg_at = holding["avg_price"]
+    if buy_price is None and avg_at is not None:
+        # No buy price was sent: the average price at the sale's
+        # point in time is what the profit derives from.
+        buy_price = float(avg_at)
     pf = profit
     if pf is None and buy_price is not None and sell_price is not None and ex:
         pf = (sell_price - buy_price) * ex
@@ -331,10 +505,10 @@ def create_sale(conn, *, code, name, buy_price,
         else:
             status = "注文中"
     if account_type is not None and ex > 0:
-        # The sale links by its executed shares: the holding for
-        # this exact account must cover them, otherwise the sale
+        # The sale links by its executed shares: the holding at the
+        # sale's point in time must cover them, otherwise the sale
         # itself is refused (LinkageError -> 422, nothing stored).
-        if holding is None or holding["shares"] < ex:
+        if shares_at is None or shares_at < ex:
             raise LinkageError(
                 "約定株数が保有株数を超えているため、売却を登録できません"
             )
@@ -342,15 +516,39 @@ def create_sale(conn, *, code, name, buy_price,
     row = conn.execute(
         "INSERT INTO sales(code, name, buy_price,"
         " sell_price, sell_shares, executed_shares, order_start_date,"
-        " executed_date, profit, status, memo, account_type)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+        " executed_date, profit, status, memo, account_type, broker)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
         (code, name, buy_price, sell_price,
          sell_shares, ex, order_start_date, executed_date, pf, status,
-         memo, account_type),
+         memo, account_type, broker),
     ).fetchone()
-    if holding is not None and ex > 0:
-        _apply_sale_linkage(conn, row, holding)
+    if account_type is not None and ex > 0:
+        _apply_sale_delta(conn, row, holding, event_date)
     return row
+
+
+def _apply_sale_delta(conn, sale, holding, event_date):
+    """Post a sale's executed shares as a new-model delta event and
+    rebuild the key's holding from the event list."""
+    code = sale["code"]
+    account_type = sale["account_type"]
+    broker = sale["broker"]
+    ex = sale["executed_shares"]
+    _ensure_starting_baseline(
+        conn, code=code, account_type=account_type, broker=broker,
+        on_date=event_date, holding=holding)
+    before = (
+        (holding["shares"], holding["avg_price"]) if holding
+        else (0, None)
+    )
+    remaining = before[0] - ex
+    after = (remaining, before[1]) if remaining else (0, None)
+    _record_delta_event(
+        conn, code=code, account_type=account_type, broker=broker,
+        kind="sell", source_type="sale", source_id=sale["id"],
+        delta_shares=-ex, price=None, event_date=event_date,
+        before=before, after=after)
+    _rebuild_key(conn, code, account_type, broker)
 
 
 def cancel_sale(conn, sale_id):

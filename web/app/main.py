@@ -78,6 +78,7 @@ from app.services import (
     create_buy,
     create_holding,
     create_sale,
+    derive_trade_status,
     decode_import_text,
     delete_buy,
     delete_candidate,
@@ -594,16 +595,28 @@ def summary(request: Request):
 @app.get("/history", response_class=HTMLResponse)
 def history(request: Request):
     with db() as conn:
-        buys = conn.execute(
-            "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
-        ).fetchall()
-        sales = conn.execute(
-            "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
+        buys = [
+            dict(r, status=derive_trade_status(
+                r["shares"], r["executed_shares"], r["status"]))
+            for r in conn.execute(
+                "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
+            ).fetchall()
+        ]
+        sales = [
+            dict(r, status=derive_trade_status(
+                r["sell_shares"], r["executed_shares"], r["status"]))
+            for r in conn.execute(
+                "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
+            ).fetchall()
+        ]
+        brokers = conn.execute(
+            "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
         confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "history.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
+             brokers=brokers,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
     )
 
@@ -674,11 +687,14 @@ def _buy_out(r):
         id=r["id"], code=r["code"], name=r["name"],
         avg_price=fnum(r["avg_price"]), shares=r["shares"],
         purchase_date=_date_out(r["purchase_date"]), policy=r["policy"],
-        trigger_note=r["trigger_note"], note=r["note"], status=r["status"],
+        trigger_note=r["trigger_note"], note=r["note"],
+        status=derive_trade_status(
+            r["shares"], r["executed_shares"], r["status"]),
         account_type=r["account_type"], cancelled_at=r["cancelled_at"],
         order_start_date=_date_out(r["order_start_date"]),
         executed_date=_date_out(r["executed_date"]),
         executed_shares=r["executed_shares"],
+        broker=r.get("broker"),
     )
 
 
@@ -690,8 +706,12 @@ def _sale_out(r):
         executed_shares=r["executed_shares"],
         order_start_date=_date_out(r["order_start_date"]),
         executed_date=_date_out(r["executed_date"]),
-        profit=fnum(r["profit"]), status=r["status"], memo=r["memo"],
+        profit=fnum(r["profit"]),
+        status=derive_trade_status(
+            r["sell_shares"], r["executed_shares"], r["status"]),
+        memo=r["memo"],
         account_type=r["account_type"], cancelled_at=r["cancelled_at"],
+        broker=r.get("broker"),
     )
 
 
@@ -759,6 +779,7 @@ class BuyIn(BaseModel):
     order_start_date: date | None = None
     executed_date: date | None = None
     executed_shares: int | None = Field(default=None, ge=0)
+    broker: str | None = None
 
     @field_validator("account_type")
     @classmethod
@@ -780,6 +801,7 @@ class SaleIn(BaseModel):
     status: str | None = None
     memo: str | None = None
     account_type: str | None = None
+    broker: str | None = None
 
     @field_validator("account_type")
     @classmethod
@@ -831,6 +853,7 @@ class BuyOut(BaseModel):
     order_start_date: date | None
     executed_date: date | None
     executed_shares: int | None
+    broker: str | None
 
 
 class SaleOut(BaseModel):
@@ -848,6 +871,7 @@ class SaleOut(BaseModel):
     memo: str | None
     account_type: str | None
     cancelled_at: datetime | None
+    broker: str | None
 
 
 class BenefitOut(BaseModel):
@@ -942,15 +966,21 @@ def api_buys_create(payload: BuyIn):
         fetch_unknown=buy_linkage_applies(
             account_type=payload.account_type, status=payload.status,
             shares=payload.shares, avg_price=payload.avg_price,
+            executed_shares=payload.executed_shares,
         ),
     )
-    with db() as conn:
-        if fetched is not None:
-            upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
-        kwargs = payload.model_dump()
-        kwargs["name"] = name
-        row = create_buy(conn, **kwargs)
-        conn.commit()
+    try:
+        with db() as conn:
+            if fetched is not None:
+                upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
+            kwargs = payload.model_dump()
+            kwargs["name"] = name
+            row = create_buy(conn, **kwargs)
+            conn.commit()
+    except LinkageError as e:
+        # Over-execution, a future executed date or an unregistered
+        # broker: the buy itself is not registered either.
+        raise HTTPException(status_code=422, detail=str(e))
     emit_event("history.buy_created", id=row["id"], code=row["code"],
                status=row["status"])
     return _buy_out(row)
@@ -1092,9 +1122,11 @@ class HoldingEventOut(BaseModel):
     kind: str
     source_type: str
     source_id: int | None
-    delta_shares: int
-    shares_before: int
-    shares_after: int
+    # New-model events (baselines and other non-delta kinds) carry
+    # no delta or before/after state, so these three are nullable.
+    delta_shares: int | None
+    shares_before: int | None
+    shares_after: int | None
     avg_price_before: float | None
     avg_price_after: float | None
     reverses_event_id: int | None

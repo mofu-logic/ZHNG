@@ -170,8 +170,11 @@ def test_buy_executed_adds_with_weighted_average(client, db):
     assert float(holding["avg_price"]) == 900.0
 
     events = _events(db)
-    assert len(events) == 1
-    ev = events[0]
+    # 129a: a starting baseline for the legacy holding precedes
+    # the buy delta event.
+    assert len(events) == 2
+    assert events[0]["kind"] == "baseline"
+    ev = events[1]
     assert ev["delta_shares"] == 100
     assert ev["shares_before"] == 100
     assert ev["shares_after"] == 200
@@ -316,8 +319,11 @@ def test_sale_executed_shares_reduce_holding(client, db):
     assert float(holding["avg_price"]) == 800.0  # a sale never moves the average
 
     events = _events(db)
-    assert len(events) == 1
-    ev = events[0]
+    # 129a: a starting baseline for the legacy holding precedes
+    # the sell delta event.
+    assert len(events) == 2
+    assert events[0]["kind"] == "baseline"
+    ev = events[1]
     assert ev["code"] == "9999"
     assert ev["account_type"] == "特定"
     assert ev["kind"] == "sell"
@@ -337,9 +343,10 @@ def test_sale_all_shares_deletes_holding(client, db):
     assert r.status_code == 201
     assert _holding(db) is None
     events = _events(db)
-    assert len(events) == 1
-    assert events[0]["shares_after"] == 0
-    assert events[0]["avg_price_after"] is None
+    # 129a: baseline + sell.
+    assert len(events) == 2
+    assert events[1]["shares_after"] == 0
+    assert events[1]["avg_price_after"] is None
 
 
 def test_sale_exceeding_holding_is_422(client, db):
@@ -514,7 +521,9 @@ def test_cancel_sale_restores_holding(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=30).json()["id"]
     assert _holding(db)["shares"] == 70
-    original = _events(db)[0]
+    # 129a: events are [baseline, sell]; the sell is the linkage
+    # event the cancel reverses.
+    original = _events(db)[1]
 
     r = client.post(f"/api/v1/sales/{sale_id}/cancel")
     assert r.status_code == 200
@@ -525,8 +534,8 @@ def test_cancel_sale_restores_holding(client, db):
     assert float(holding["avg_price"]) == 800.0
 
     events = _events(db)
-    assert len(events) == 2
-    rev = events[1]
+    assert len(events) == 3
+    rev = events[2]
     assert rev["kind"] == "cancel"
     assert rev["source_type"] == "sale"
     assert rev["source_id"] == sale_id
@@ -548,7 +557,8 @@ def test_cancel_sale_revives_deleted_holding(client, db):
     assert holding["shares"] == 100
     assert float(holding["avg_price"]) == 800.0
 
-    rev = _events(db)[1]
+    # 129a: events are [baseline, sell, cancel reversal].
+    rev = _events(db)[2]
     assert rev["shares_before"] == 0
     assert rev["shares_after"] == 100
     assert rev["avg_price_before"] is None
@@ -568,7 +578,8 @@ def test_cancel_sale_twice_is_409(client, db):
 def test_delete_linked_buy_rolls_back(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     buy_id = _buy(client).json()["id"]
-    original = _events(db)[0]
+    # 129a: events are [baseline, buy]; the buy is the linkage event.
+    original = _events(db)[1]
     assert float(_holding(db)["avg_price"]) == 900.0
 
     assert client.delete(f"/api/v1/buys/{buy_id}").status_code == 204
@@ -578,8 +589,8 @@ def test_delete_linked_buy_rolls_back(client, db):
     assert float(holding["avg_price"]) == 800.0
 
     events = _events(db)
-    assert len(events) == 2
-    rev = events[1]
+    assert len(events) == 3
+    rev = events[2]
     assert rev["kind"] == "delete"
     assert rev["reverses_event_id"] == original["id"]
     assert rev["delta_shares"] == -100
@@ -599,8 +610,13 @@ def test_delete_buy_blocked_by_later_event(client, db):
 
 def test_delete_sale_blocked_by_later_event(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
-    sale_id = _sale(client, executed_shares=30).json()["id"]
-    buy_id = _buy(client, avg_price=900, shares=10).json()["id"]
+    # 129a: derivation is date-ordered, so the intended chronology
+    # (sale first, then the buy) is stated with explicit executed
+    # dates instead of relying on registration order.
+    sale_id = _sale(client, executed_shares=30,
+                    executed_date="2026-11-24").json()["id"]
+    buy_id = _buy(client, avg_price=900, shares=10,
+                  executed_date="2026-11-25").json()["id"]
     holding = _holding(db)
     assert holding["shares"] == 80
     assert float(holding["avg_price"]) == 812.5
@@ -613,7 +629,8 @@ def test_delete_sale_blocked_by_later_event(client, db):
     holding = _holding(db)
     assert holding["shares"] == 80
     assert float(holding["avg_price"]) == 812.5
-    assert len(_events(db)) == 2
+    # baseline + sell + buy
+    assert len(_events(db)) == 3
 
     # Deleting in reverse order works.
     assert client.delete(f"/api/v1/buys/{buy_id}").status_code == 204
@@ -645,9 +662,10 @@ def test_delete_linked_sale_rolls_back(client, db):
     assert holding["shares"] == 100
     assert float(holding["avg_price"]) == 800.0
     events = _events(db)
-    assert len(events) == 2
-    assert events[1]["kind"] == "delete"
-    assert events[1]["reverses_event_id"] == events[0]["id"]
+    # 129a: baseline + sell + delete reversal.
+    assert len(events) == 3
+    assert events[2]["kind"] == "delete"
+    assert events[2]["reverses_event_id"] == events[1]["id"]
 
 
 def test_delete_unlinked_buy_still_works(client, db):
@@ -827,7 +845,9 @@ def test_cancel_sale_restores_deleted_holding_row(client, db):
     seed_stock_holding(db)  # 特定: 100 shares @ 800
     sale_id = _sale(client, executed_shares=100).json()["id"]
     assert _holding(db) is None
-    ev = _events(db)[0]
+    # 129a: events are [baseline, sell]; the sell carries the
+    # before state.
+    ev = _events(db)[1]
     assert ev["shares_before"] == 100
     assert float(ev["avg_price_before"]) == 800.0
 

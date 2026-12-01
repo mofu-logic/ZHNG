@@ -301,7 +301,8 @@ def test_delete_blocked_by_sell_linkage(client, db):
     r = client.delete(f"/api/v1/holdings/{holding['id']}")
     assert r.status_code == 409
     assert _holding(db)["shares"] == 70
-    assert [e["kind"] for e in _events(db)] == ["sell"]
+    # 129a: a starting baseline for the legacy holding comes first.
+    assert [e["kind"] for e in _events(db)] == ["baseline", "sell"]
 
 
 def test_delete_after_buy_cancelled_is_allowed(client, db):
@@ -332,8 +333,10 @@ def test_holding_events_newest_first_with_fields(client, db):
     r = client.get(f"/api/v1/holdings/{holding['id']}/events")
     assert r.status_code == 200
     events = r.json()
-    assert len(events) == 2
-    sell_ev, buy_ev = events  # newest first
+    # 129a: the starting baseline for the seeded legacy holding is
+    # listed too (oldest, so last in newest-first order).
+    assert len(events) == 3
+    sell_ev, buy_ev = events[0], events[1]  # newest first
 
     assert sell_ev["kind"] == "sell"
     assert sell_ev["source_type"] == "sale"
@@ -363,8 +366,9 @@ def test_holding_events_include_cancel_reversal(client, db):
     holding = _holding(db)
 
     events = client.get(f"/api/v1/holdings/{holding['id']}/events").json()
-    assert len(events) == 2
-    cancel_ev, buy_ev = events
+    # 129a: baseline + buy + cancel reversal.
+    assert len(events) == 3
+    cancel_ev, buy_ev = events[0], events[1]
     assert cancel_ev["kind"] == "cancel"
     assert cancel_ev["source_type"] == "buy_lot"
     assert cancel_ev["reverses_event_id"] == buy_ev["id"]
@@ -408,7 +412,8 @@ def test_holding_events_scoped_per_account(client, db):
 
     tokutei = _holding(db, account_type="特定")
     events = client.get(f"/api/v1/holdings/{tokutei['id']}/events").json()
-    assert len(events) == 1
+    # 129a: baseline + buy for the seeded legacy holding.
+    assert len(events) == 2
     assert events[0]["kind"] == "buy"
 
 
@@ -456,7 +461,8 @@ def test_delete_readded_holding_after_full_sale(client, db):
     r = client.delete(f"/api/v1/holdings/{created['id']}")
     assert r.status_code == 204
     assert _holding(db) is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add", "delete"]
+    assert [e["kind"] for e in _events(db)] == [
+        "baseline", "sell", "add", "delete"]
 
 
 def test_cancel_sale_blocked_by_manual_readd(client, db):
@@ -473,7 +479,7 @@ def test_cancel_sale_blocked_by_manual_readd(client, db):
     assert float(holding["avg_price"]) == 900.0
     sales = client.get("/api/v1/sales").json()
     assert sales[0]["cancelled_at"] is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add"]
+    assert [e["kind"] for e in _events(db)] == ["baseline", "sell", "add"]
 
 
 def test_cancel_sale_still_blocked_after_readded_row_deleted(client, db):
@@ -486,7 +492,8 @@ def test_cancel_sale_still_blocked_after_readded_row_deleted(client, db):
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
     assert r.status_code == 409
     assert _holding(db) is None
-    assert [e["kind"] for e in _events(db)] == ["sell", "add", "delete"]
+    assert [e["kind"] for e in _events(db)] == [
+        "baseline", "sell", "add", "delete"]
 
 
 def test_delete_blocked_by_buy_on_manual_add_until_cancelled(client, db):
