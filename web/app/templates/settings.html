@@ -182,6 +182,16 @@
   // (/api/v1/brokers), not the settings form above.
   const BROKER_CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
+  // Shared failure dialog for the broker API calls below: the API's
+  // detail message when there is one, otherwise the status code.
+  async function showBrokerError(r, title) {
+    const d = await r.json().catch(() => ({}));
+    await showDialog({
+      title,
+      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+    });
+  }
+
   document.getElementById('broker-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -199,11 +209,7 @@
       location.reload();
       return;
     }
-    const d = await r.json().catch(() => ({}));
-    await showDialog({
-      title: '追加できませんでした',
-      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
-    });
+    await showBrokerError(r, '追加できませんでした');
   });
 
   // Rename dialog with a name field (same modal shell as showDialog,
@@ -266,11 +272,7 @@
         body: JSON.stringify({name: newName}),
       });
       if (r.ok) { location.reload(); return; }
-      const d = await r.json().catch(() => ({}));
-      await showDialog({
-        title: '名称変更できませんでした',
-        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
-      });
+      await showBrokerError(r, '名称変更できませんでした');
     });
   });
 
@@ -296,11 +298,7 @@
         location.reload();
         return;
       }
-      const d = await r.json().catch(() => ({}));
-      await showDialog({
-        title: '削除できませんでした',
-        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
-      });
+      await showBrokerError(r, '削除できませんでした');
     });
   });
 </script>

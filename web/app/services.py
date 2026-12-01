@@ -2376,12 +2376,20 @@ def broker_reference_counts(conn, name):
     }
 
 
+def _nonzero_broker_references(counts):
+    """(table, count) pairs with at least one reference, in table order."""
+    return [
+        (table, counts[table])
+        for table in BROKER_REFERENCE_TABLES
+        if counts[table]
+    ]
+
+
 def broker_reference_summary(counts):
     """Non-zero reference counts as text, e.g. 「保有（holdings）2件」."""
     return "、".join(
-        f"{BROKER_REFERENCE_LABELS[table]}（{table}）{counts[table]}件"
-        for table in BROKER_REFERENCE_TABLES
-        if counts[table]
+        f"{BROKER_REFERENCE_LABELS[table]}（{table}）{count}件"
+        for table, count in _nonzero_broker_references(counts)
     )
 
 
@@ -2398,9 +2406,8 @@ def list_brokers(conn):
             references=counts,
             reference_total=sum(counts.values()),
             usage_text="、".join(
-                f"{BROKER_REFERENCE_LABELS[table]} {counts[table]}件"
-                for table in BROKER_REFERENCE_TABLES
-                if counts[table]
+                f"{BROKER_REFERENCE_LABELS[table]} {count}件"
+                for table, count in _nonzero_broker_references(counts)
             ),
         ))
     return brokers

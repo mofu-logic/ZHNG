@@ -1919,6 +1919,19 @@ def _broker_out(name, counts):
     )
 
 
+def _raise_broker_not_found():
+    raise HTTPException(
+        status_code=404, detail="証券会社が登録されていません"
+    )
+
+
+def _raise_broker_duplicate():
+    raise HTTPException(
+        status_code=409,
+        detail="この証券会社はすでに登録されています",
+    )
+
+
 @app.get("/api/v1/brokers", response_model=list[BrokerOut], tags=["brokers"])
 def api_brokers_list():
     with db() as conn:
@@ -1931,10 +1944,7 @@ def api_brokers_create(payload: BrokerIn):
     name = payload.name
     with db() as conn:
         if broker_exists(conn, name):
-            raise HTTPException(
-                status_code=409,
-                detail="この証券会社はすでに登録されています",
-            )
+            _raise_broker_duplicate()
         create_broker(conn, name)
         conn.commit()
         counts = broker_reference_counts(conn, name)
@@ -1947,14 +1957,9 @@ def api_brokers_rename(name: str, payload: BrokerIn):
     new_name = payload.name
     with db() as conn:
         if not broker_exists(conn, name):
-            raise HTTPException(
-                status_code=404, detail="証券会社が登録されていません"
-            )
+            _raise_broker_not_found()
         if new_name != name and broker_exists(conn, new_name):
-            raise HTTPException(
-                status_code=409,
-                detail="この証券会社はすでに登録されています",
-            )
+            _raise_broker_duplicate()
         rename_broker(conn, name, new_name)
         conn.commit()
         counts = broker_reference_counts(conn, new_name)
@@ -1966,9 +1971,7 @@ def api_brokers_rename(name: str, payload: BrokerIn):
 def api_brokers_delete(name: str):
     with db() as conn:
         if not broker_exists(conn, name):
-            raise HTTPException(
-                status_code=404, detail="証券会社が登録されていません"
-            )
+            _raise_broker_not_found()
         counts = broker_reference_counts(conn, name)
         if any(counts.values()):
             raise HTTPException(
