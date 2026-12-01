@@ -13,8 +13,10 @@
   voided_at を付け、キー単位で再導出して holdings を合わせる
   （仕様 §3.2）。旧方式の「最新のイベントでなければ blocked」という
   順序制約は新モデル分には適用しない。別証券会社のキーには触れない。
-- 旧モデルイベント（event_date を持たないイベント）のみの取引の
-  取消・削除は従来どおりロールバックする（移行期の併存）。
+- 旧モデルイベント（event_date を持たないイベント）のみの取引も、
+  130a で新モデルに統一された: 取消は記録のみ、削除は旧イベント列を
+  新モデル形式へ変換して void＋再導出する（詳細は
+  test_trade_delete_unify_130a.py）。
 """
 import datetime
 
@@ -289,7 +291,7 @@ def test_delete_new_model_buy_does_not_touch_other_broker(client, db):
     assert _holding(db, broker=OTHER_BROKER)["shares"] == 50
 
 
-# ------------------------------------------------------- 旧モデル: 従来どおり
+# ------------------------------------------------------- 旧モデル: 130a で統一
 
 
 def _seed_legacy_buy(db, shares=100, avg_price=1000, status="約定済"):
@@ -318,24 +320,35 @@ def _seed_legacy_buy(db, shares=100, avg_price=1000, status="約定済"):
     return lot["id"]
 
 
-def test_cancel_legacy_only_buy_still_rolls_back(client, db):
+def test_cancel_legacy_only_buy_marks_only(client, db):
+    # 130a: 旧モデルの取消も新モデルと同じく記録のみに統一された。
     # 129c: executed_shares が NULL の旧行は保存状態が「約定済」なら
-    # 完全約定として取り消せないため、巻き戻しの確認は一部約定の
-    # 旧行で行う（巻き戻し自体の振る舞いは従来どおり）。
+    # 完全約定として取り消せないため、確認は一部約定の旧行で行う。
     buy_id = _seed_legacy_buy(db, status="一部約定")
     r = client.post(f"/api/v1/buys/{buy_id}/cancel")
     assert r.status_code == 200
-    assert _holding(db) is None
+    assert r.json()["cancelled_at"] is not None
+    # 巻き戻さない: 約定済みの保有はそのまま残る。
+    holding = _holding(db)
+    assert holding is not None
+    assert holding["shares"] == 100
+    assert float(holding["avg_price"]) == 1000.0
+    # reversal イベントは作らず、元のイベントも void しない。
     events = _events(db)
-    assert [ev["kind"] for ev in events] == ["buy", "cancel"]
-    assert events[1]["reverses_event_id"] == events[0]["id"]
+    assert [ev["kind"] for ev in events] == ["buy"]
+    assert events[0]["voided_at"] is None
 
 
-def test_delete_legacy_only_buy_still_rolls_back(client, db):
+def test_delete_legacy_only_buy_converts_and_voids(client, db):
+    # 130a: 旧モデルの削除は、旧イベント行を新モデル形式へ書き換えて
+    # void し、再導出する（reversal イベントは作らない）。
+    # 最終的な保有（消える）は従来のロールバックと同じ。
     buy_id = _seed_legacy_buy(db)
     r = client.delete(f"/api/v1/buys/{buy_id}")
     assert r.status_code == 204
     assert _holding(db) is None
     events = _events(db)
-    assert [ev["kind"] for ev in events] == ["buy", "delete"]
-    assert events[1]["reverses_event_id"] == events[0]["id"]
+    assert len(events) == 1
+    assert events[0]["kind"] == "buy"
+    assert events[0]["event_date"] is not None
+    assert events[0]["voided_at"] is not None
