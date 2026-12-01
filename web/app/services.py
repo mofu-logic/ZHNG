@@ -362,42 +362,49 @@ def _record_delta_event(conn, *, code, account_type, broker, kind,
 
 
 def _record_baseline_event(conn, *, code, account_type, broker,
-                           shares, avg_price, source_type="manual"):
-    """Place a baseline event dated today (JST) carrying the
-    absolute state (shares, avg_price). A 0-share baseline carries
-    no average price (NULL), mirroring the derivation, which reads
-    a 0-share baseline's average as None. The caller rebuilds the
-    key afterwards."""
+                           shares, avg_price, event_date,
+                           source_type="manual"):
+    """Place a baseline event carrying the absolute state
+    (shares, avg_price), dated `event_date` (the caller resolves
+    the date, so the mark clearing in _place_baseline_on_key and
+    this event always share one date). A 0-share baseline carries
+    no average price (NULL), mirroring the derivation, which
+    reads a 0-share baseline's average as None. The caller
+    rebuilds the key afterwards."""
     conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, source_id, event_date, abs_shares,"
         " abs_avg_price)"
         " VALUES (%s,%s,%s,'baseline',%s,NULL,%s,%s,%s)",
         (code, account_type, broker, source_type,
-         datetime.now(JST).date(), shares,
+         event_date, shares,
          avg_price if shares else None),
     )
 
 
-def _place_baseline_on_key(conn, *, key, shares, avg_price):
-    """Place a today-dated baseline carrying the absolute state
+def _place_baseline_on_key(conn, *, key, shares, avg_price,
+                           event_date=None, source_type="manual"):
+    """Place a baseline carrying the absolute state
     (shares, avg_price) on one key and re-derive its holding row:
     a legacy event list on the key is converted to the new model
     first, so the baseline sits on the converted deltas. Shared by
     direct registration (create_holding) and alignment
     (align_holding), the two 130c entry points that set a key's
-    absolute state.
+    absolute state, and by the CSV import (131a), which passes its
+    own baseline date and source_type "import".
 
     A baseline is the state at the end of its day (spec section
-    2), so deltas dated on or before today are included in it.
-    A delta still marked not_in_baseline would otherwise be
-    deferred by the derivation to this new baseline and applied
-    right after it, double-counting a delta the stated absolute
-    state already reflects. Clear the mark on the key's live
-    (not voided) marked events dated today or earlier before
-    placing the baseline; the events themselves (delta, date,
-    price) stay as recorded history. Deltas dated after today
-    and voided events keep their mark."""
+    2), so deltas dated on or before the baseline's date are
+    included in it. A delta still marked not_in_baseline would
+    otherwise be deferred by the derivation to this new baseline
+    and applied right after it, double-counting a delta the
+    stated absolute state already reflects. Clear the mark on the
+    key's live (not voided) marked events dated on or before the
+    baseline's date before placing the baseline; the events
+    themselves (delta, date, price) stay as recorded history.
+    Deltas dated after the baseline's date and voided events keep
+    their mark."""
+    on = event_date or datetime.now(JST).date()
     if _has_legacy_events(conn, *key):
         _convert_legacy_key(conn, key=key)
     conn.execute(
@@ -405,12 +412,34 @@ def _place_baseline_on_key(conn, *, key, shares, avg_price):
         f" WHERE {_KEY_WHERE}"
         " AND voided_at IS NULL AND not_in_baseline"
         " AND event_date IS NOT NULL AND event_date <= %s",
-        (*key, datetime.now(JST).date()),
+        (*key, on),
     )
     _record_baseline_event(
         conn, code=key[0], account_type=key[1], broker=key[2],
-        shares=shares, avg_price=avg_price)
+        shares=shares, avg_price=avg_price, source_type=source_type,
+        event_date=on)
     _rebuild_key(conn, *key)
+
+
+def apply_import_baseline(conn, *, code, account_type, broker,
+                          shares, avg_price, event_date):
+    """Place one import row as a baseline on its key (spec 3.5):
+    the row's absolute state (shares, avg_price) dated
+    `event_date`, recorded with source_type "import". Returns the
+    key's share count just before the baseline is placed (the
+    holding row's count, or the count derived from the key's
+    events when the key has no row), for the import summary's
+    discrepancy report."""
+    key = (code, account_type, broker)
+    holding = _holding_row_key(conn, *key)
+    if holding is not None:
+        before_shares = holding["shares"]
+    else:
+        before_shares = derive_state(_key_events(conn, *key))[0]
+    _place_baseline_on_key(
+        conn, key=key, shares=shares, avg_price=avg_price,
+        event_date=event_date, source_type="import")
+    return before_shares
 
 
 def _trade_delta_events(conn, source_type, source_id):
@@ -1895,9 +1924,9 @@ def parse_import_row(cells):
     account means 特定, and a named account outside the allowlist
     (ACCOUNT_TYPES) is a row error. Numbers may carry comma
     separators.
-    avg_price comes back as a Decimal so the weighted average in
-    "add" mode stays exact. Raises ImportRowError with the reason
-    when the row cannot be imported.
+    avg_price comes back as a Decimal so the baseline's absolute
+    average price stays exact. Raises ImportRowError with the
+    reason when the row cannot be imported.
     """
     code = (cells.get("code") or "").strip().upper()
     if not code:
@@ -1934,74 +1963,6 @@ def parse_import_row(cells):
             raise ImportRowError(f"{label}が負の値です")
         values[field] = number
     return values
-
-
-def apply_import_row(conn, *, code, account_type, mode, values):
-    """Apply one parsed import row to holdings.
-
-    `values` holds only the mapped items (see parse_import_row);
-    the caller has already made sure shares is among them, and
-    avg_price too whenever this row creates a holding or mode is
-    "add". Returns "added", "updated" or "skipped":
-
-    - no holding yet: created in every mode;
-    - "skip": an existing holding is left untouched (no event);
-    - "overwrite": the mapped items replace the stored ones,
-      unmapped items keep their values;
-    - "add": shares are added and the average price re-averaged.
-
-    Creations and changes are recorded as import events.
-    """
-    holding = _holding_row(conn, code, account_type)
-    if holding is None:
-        shares, avg_price = values["shares"], values["avg_price"]
-        conn.execute(
-            "INSERT INTO holdings(code, account_type, avg_price, shares)"
-            " VALUES (%s,%s,%s,%s)",
-            (code, account_type, avg_price, shares),
-        )
-        _record_event(
-            conn, code=code, account_type=account_type, kind="import",
-            source_type="import", source_id=None, delta_shares=shares,
-            before=(0, None), after=(shares, avg_price),
-        )
-        return "added"
-    if mode == "skip":
-        return "skipped"
-    before = (holding["shares"], holding["avg_price"])
-    if mode == "add":
-        added = values["shares"]
-        total = holding["shares"] + added
-        if total:
-            new_avg = (
-                holding["avg_price"] * holding["shares"]
-                + values["avg_price"] * added
-            ) / total
-        else:
-            new_avg = values["avg_price"]
-        conn.execute(
-            "UPDATE holdings SET shares = %s, avg_price = %s"
-            " WHERE id = %s",
-            (total, new_avg, holding["id"]),
-        )
-        after = (total, new_avg)
-    else:  # overwrite
-        merged = {
-            field: values.get(field, holding[field])
-            for field in ("avg_price", "shares")
-        }
-        conn.execute(
-            "UPDATE holdings SET avg_price = %s, shares = %s"
-            " WHERE id = %s",
-            (merged["avg_price"], merged["shares"], holding["id"]),
-        )
-        after = (merged["shares"], merged["avg_price"])
-    _record_event(
-        conn, code=code, account_type=account_type, kind="import",
-        source_type="import", source_id=None,
-        delta_shares=after[0] - before[0], before=before, after=after,
-    )
-    return "updated"
 
 
 def list_candidate_rows(conn):

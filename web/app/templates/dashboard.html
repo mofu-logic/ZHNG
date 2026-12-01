@@ -146,17 +146,25 @@
       <label>口座の列 <input type="text" name="account_type_col" placeholder="口座"></label>
       <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="平均取得単価"></label>
       <label>株数の列 <input type="text" name="shares_col" placeholder="株数"></label>
-      <label>既存の保有と重なった行
-        <select name="mode">
-          <option value="overwrite">上書き（CSVの値で置き換え）</option>
-          <option value="skip" selected>スキップ（何もしない）</option>
-          <option value="add">合算（株数を加算し平均単価を加重平均）</option>
+      <label>証券会社
+        <select name="broker" required>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
         </select>
       </label>
+      {% if not brokers %}
+      <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
+      {% endif %}
+      <div>
+        <div>この一覧はいつの時点のものですか</div>
+        <div class="note">いつの時点の実績かで今日の売買の扱いが変わるため確認します。</div>
+        <label><input type="radio" name="as_of_kind" value="prev_business_day" checked> 前営業日時点（今日の売買は一覧に含まれていないものとして別に数える）</label>
+        <label><input type="radio" name="as_of_kind" value="today"> 当日時点（今日の売買は一覧に含まれているものとして扱う）</label>
+        <label><input type="radio" name="as_of_kind" value="date"> 日付を指定（指定した日の終了時点の実績として扱う） <input type="date" name="as_of_date"></label>
+      </div>
     </form>
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-import-cancel">キャンセル</button>
-      <button type="button" id="holding-import-run">インポート</button>
+      <button type="button" id="holding-import-run"{% if not brokers %} disabled{% endif %}>インポート</button>
     </div>
   </div>
 </div>
@@ -332,8 +340,8 @@
   importOverlay.addEventListener('click', (e) => { if (e.target === importOverlay) closeImport(); });
   const importRunBtn = document.getElementById('holding-import-run');
   importRunBtn.addEventListener('click', async () => {
-    // Disable the button while the import runs: a second submit in
-    // "add" mode would merge the same rows twice.
+    // Disable the button while the import runs: a second submit
+    // would place the same rows twice.
     if (importRunBtn.disabled) return;
     importRunBtn.disabled = true;
     try {
@@ -353,9 +361,12 @@
         return;
       }
       const s = await r.json();
-      let message = '追加 ' + s.added + ' 件／更新 ' + s.updated + ' 件／スキップ ' + s.skipped + ' 件／失敗 ' + s.failed + ' 件';
+      let message = '取り込み ' + s.baselines + ' 件／失敗 ' + s.failed + ' 件';
       if (s.failures && s.failures.length) {
         message += '\n' + s.failures.map(f => f.row + '行目：' + f.reason).join('\n');
+      }
+      if (s.discrepancies && s.discrepancies.length) {
+        message += '\n食い違いがありました：\n' + s.discrepancies.map(dsc => dsc.code + '（' + dsc.account_type + '）取り込み前 ' + dsc.before_shares + ' 株／CSV ' + dsc.csv_shares + ' 株').join('\n');
       }
       closeImport();
       await showDialog({title: 'インポート結果', message});

@@ -594,14 +594,22 @@ def test_rebuild_holdings_rebuilds_only_new_model_keys(db):
     assert holdings[("4444", "証券A")] == (30, D("300"))
 
 
+def test_apply_import_row_is_removed():
+    """廃止された旧インポート適用ロジック（skip/overwrite/add）は
+    本番コードに残っていないこと（仕様 §3.5、PR #148 レビュー）。"""
+    from app import services
+
+    assert not hasattr(services, "apply_import_row")
+
+
 # ------------------------------------------- DB: 現行モデルとの等価性
 
 
 def test_equivalence_with_current_services(db):
     """現行 services の操作で作った保有と、等価な新モデルイベント列
     からの導出が一致すること。対象は買い・売り・手動追加・
-    インポート（add モード＝買い相当、overwrite は基点相当として
-    導出側では baseline で表す）の範囲とする。
+    インポート（基点設置に一本化され、導出側では baseline で表す）
+    の範囲とする。
     """
     from app import services
     from app.derivation import derive_state
@@ -620,9 +628,14 @@ def test_equivalence_with_current_services(db):
         sell_price=2500, sell_shares=50, executed_shares=50,
         order_start_date=None, executed_date=jan(7), profit=None,
         status="約定済", memo=None, account_type="特定")
-    services.apply_import_row(
-        db, code=code, account_type="特定", mode="add",
-        values={"shares": 50, "avg_price": 1200})
+    # インポートは基点設置に一本化された（仕様 §3.5）: 買い・売りの
+    # 積み上げ（150株・平均取得単価1500）の上に、CSVの絶対値
+    # （200株・1425）を基点として置くと、その値がそのまま正になる。
+    # 1425 は旧合算（add）で 50株@1200 を足した場合の加重平均と
+    # 同じ値で、基点経由でも同じ最終状態に届くことを示す。
+    services.apply_import_baseline(
+        db, code=code, account_type="特定", broker=None,
+        shares=200, avg_price=D("1425"), event_date=jan(8))
     db.commit()
 
     holding = services.find_holding(db, code, "特定")
@@ -631,7 +644,7 @@ def test_equivalence_with_current_services(db):
         buy(1, jan(5), 100, 1000),
         buy(2, jan(6), 100, 2000),
         sell(3, jan(7), 50),
-        buy(4, jan(8), 50, 1200),  # インポート add は買い相当
+        baseline(4, jan(8), 200, 1425),  # インポートは基点相当
     ]
     assert derive_state(events) == (holding["shares"],
                                     holding["avg_price"])
