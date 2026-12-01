@@ -1010,9 +1010,10 @@ def test_import_baseline_over_new_model_buy_then_cancel_marks_only(
 
 
 # ---------------------------------------------------------------- page
-# The dashboard modal itself is outside 131a (service/API layer);
-# this only guards that the import entry point and the column
-# mapping inputs remain on the page.
+# The dashboard modal follows the same contract as the API
+# (review fix for PR #148): broker selection from the master,
+# the as-of question, no mode selection, and a result display
+# based on baselines / failures / discrepancies.
 
 
 def test_dashboard_import_controls(client, db):
@@ -1027,3 +1028,85 @@ def test_dashboard_import_controls(client, db):
                   "shares_col"):
         assert f'name="{field}"' in page, field
     assert "/api/v1/holdings/import" in page
+
+
+def _import_modal(page):
+    start = page.index('id="holding-import-overlay"')
+    end = page.index("</script>", start)
+    return page[start:end]
+
+
+def test_dashboard_import_modal_has_no_mode_selection(client, db):
+    seed_stock_holding(db)
+    _seed_broker(db)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    assert 'name="mode"' not in modal
+    assert "合算" not in modal
+
+
+def test_dashboard_import_modal_broker_select_from_master(client, db):
+    seed_stock_holding(db)
+    _seed_broker(db)
+    _seed_broker(db, OTHER_BROKER)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    assert 'name="broker"' in modal
+    assert f'value="{BROKER}"' in modal
+    assert f'value="{OTHER_BROKER}"' in modal
+    # Brokers are registered, so the import can proceed and no
+    # registration guidance is shown.
+    assert "設定画面で証券会社を登録してください" not in modal
+    assert 'id="holding-import-run" disabled' not in modal
+
+
+def test_dashboard_import_modal_without_brokers_guides_to_settings(client, db):
+    seed_stock_holding(db)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    assert "設定画面で証券会社を登録してください" in modal
+    assert 'href="/settings"' in modal
+    # The import cannot proceed while no broker is registered.
+    assert 'id="holding-import-run" disabled' in modal
+
+
+def test_dashboard_import_modal_as_of_question(client, db):
+    seed_stock_holding(db)
+    _seed_broker(db)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    assert "この一覧はいつの時点のものですか" in modal
+    # The reason for asking: it changes how today's trades count.
+    assert "今日の売買" in modal
+    assert 'name="as_of_kind"' in modal
+    assert 'value="prev_business_day"' in modal
+    assert 'value="today"' in modal
+    assert 'value="date"' in modal
+    # prev_business_day is the default choice.
+    assert 'value="prev_business_day" checked' in modal
+    assert "前営業日時点" in modal
+    assert "当日時点" in modal
+    assert "日付を指定" in modal
+    # Each choice carries a note on what it means for today's trades.
+    assert "今日の売買は一覧に含まれていないものとして別に数える" in modal
+    assert "今日の売買は一覧に含まれているものとして扱う" in modal
+    assert "指定した日の終了時点の実績として扱う" in modal
+    assert 'name="as_of_date"' in modal
+    assert 'type="date"' in modal
+
+
+def test_dashboard_import_result_uses_new_summary_shape(client, db):
+    seed_stock_holding(db)
+    _seed_broker(db)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    # The request carries broker / as_of fields (named form inputs
+    # are picked up by FormData) and the result reads the new
+    # response shape instead of the abolished mode counts.
+    assert "s.baselines" in page
+    assert "s.discrepancies" in page
+    assert "s.added" not in page
+    assert "s.updated" not in page
+    assert "s.skipped" not in page
+    assert "before_shares" in page
+    assert "csv_shares" in page

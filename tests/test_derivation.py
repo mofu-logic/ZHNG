@@ -594,6 +594,14 @@ def test_rebuild_holdings_rebuilds_only_new_model_keys(db):
     assert holdings[("4444", "証券A")] == (30, D("300"))
 
 
+def test_apply_import_row_is_removed():
+    """廃止された旧インポート適用ロジック（skip/overwrite/add）は
+    本番コードに残っていないこと（仕様 §3.5、PR #148 レビュー）。"""
+    from app import services
+
+    assert not hasattr(services, "apply_import_row")
+
+
 # ------------------------------------------- DB: 現行モデルとの等価性
 
 
