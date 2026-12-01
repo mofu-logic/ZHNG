@@ -378,7 +378,7 @@
     }
   });
 
-  const KIND_LABEL = {buy: '買い連動', sell: '売り連動', cancel: '取消', delete: '削除', add: '手動追加', import: 'インポート', baseline: '基点'};
+  const KIND_LABEL = {buy: '買い連動', sell: '売り連動', cancel: '取消', delete: '削除', add: '手動追加', import: 'インポート', baseline: '基点', correction: '訂正', baseline_correction: '基点の訂正'};
   const SOURCE_LABEL = {buy_lot: '買い履歴', sale: '売り履歴', manual: '手動', import: 'インポート'};
   function fmtPrice(v) { return v == null ? '―' : Number(v).toLocaleString('ja-JP'); }
   function openHoldingHistory(id, name) {
@@ -420,12 +420,20 @@
         const tb = document.createElement('tbody');
         events.forEach(ev => {
           const tr = document.createElement('tr');
+          const isAbsolute = ev.kind === 'baseline' || ev.kind === 'baseline_correction' || ev.kind === 'correction';
+          const signedDelta = (ev.delta_shares > 0 ? '+' : '') + ev.delta_shares;
+          const sharesText = isAbsolute
+            ? (ev.abs_shares != null ? String(ev.abs_shares) : (ev.delta_shares != null ? signedDelta : '―'))
+            : ev.shares_before + ' → ' + ev.shares_after + '（' + signedDelta + '）';
+          const priceText = isAbsolute
+            ? fmtPrice(ev.abs_avg_price != null ? ev.abs_avg_price : ev.price)
+            : fmtPrice(ev.avg_price_before) + ' → ' + fmtPrice(ev.avg_price_after);
           const cells = [
             new Date(ev.created_at).toLocaleString('ja-JP'),
             (KIND_LABEL[ev.kind] || ev.kind) + (ev.reverses_event_id && ev.kind !== 'cancel' ? '（巻き戻し）' : ''),
             SOURCE_LABEL[ev.source_type] || ev.source_type,
-            ev.shares_before + ' → ' + ev.shares_after + '（' + (ev.delta_shares > 0 ? '+' : '') + ev.delta_shares + '）',
-            fmtPrice(ev.avg_price_before) + ' → ' + fmtPrice(ev.avg_price_after),
+            sharesText,
+            priceText,
           ];
           cells.forEach((c, i) => {
             const td = document.createElement('td');
