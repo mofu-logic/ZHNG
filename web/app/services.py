@@ -362,20 +362,22 @@ def _record_delta_event(conn, *, code, account_type, broker, kind,
 
 
 def _record_baseline_event(conn, *, code, account_type, broker,
-                           shares, avg_price, source_type="manual",
-                           event_date=None):
+                           shares, avg_price, event_date,
+                           source_type="manual"):
     """Place a baseline event carrying the absolute state
-    (shares, avg_price), dated `event_date` (today (JST) when not
-    given). A 0-share baseline carries no average price (NULL),
-    mirroring the derivation, which reads a 0-share baseline's
-    average as None. The caller rebuilds the key afterwards."""
+    (shares, avg_price), dated `event_date` (the caller resolves
+    the date, so the mark clearing in _place_baseline_on_key and
+    this event always share one date). A 0-share baseline carries
+    no average price (NULL), mirroring the derivation, which
+    reads a 0-share baseline's average as None. The caller
+    rebuilds the key afterwards."""
     conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, source_id, event_date, abs_shares,"
         " abs_avg_price)"
         " VALUES (%s,%s,%s,'baseline',%s,NULL,%s,%s,%s)",
         (code, account_type, broker, source_type,
-         event_date or datetime.now(JST).date(), shares,
+         event_date, shares,
          avg_price if shares else None),
     )
 
