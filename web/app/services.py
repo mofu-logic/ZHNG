@@ -362,42 +362,47 @@ def _record_delta_event(conn, *, code, account_type, broker, kind,
 
 
 def _record_baseline_event(conn, *, code, account_type, broker,
-                           shares, avg_price, source_type="manual"):
-    """Place a baseline event dated today (JST) carrying the
-    absolute state (shares, avg_price). A 0-share baseline carries
-    no average price (NULL), mirroring the derivation, which reads
-    a 0-share baseline's average as None. The caller rebuilds the
-    key afterwards."""
+                           shares, avg_price, source_type="manual",
+                           event_date=None):
+    """Place a baseline event carrying the absolute state
+    (shares, avg_price), dated `event_date` (today (JST) when not
+    given). A 0-share baseline carries no average price (NULL),
+    mirroring the derivation, which reads a 0-share baseline's
+    average as None. The caller rebuilds the key afterwards."""
     conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, source_id, event_date, abs_shares,"
         " abs_avg_price)"
         " VALUES (%s,%s,%s,'baseline',%s,NULL,%s,%s,%s)",
         (code, account_type, broker, source_type,
-         datetime.now(JST).date(), shares,
+         event_date or datetime.now(JST).date(), shares,
          avg_price if shares else None),
     )
 
 
-def _place_baseline_on_key(conn, *, key, shares, avg_price):
-    """Place a today-dated baseline carrying the absolute state
+def _place_baseline_on_key(conn, *, key, shares, avg_price,
+                           event_date=None, source_type="manual"):
+    """Place a baseline carrying the absolute state
     (shares, avg_price) on one key and re-derive its holding row:
     a legacy event list on the key is converted to the new model
     first, so the baseline sits on the converted deltas. Shared by
     direct registration (create_holding) and alignment
     (align_holding), the two 130c entry points that set a key's
-    absolute state.
+    absolute state, and by the CSV import (131a), which passes its
+    own baseline date and source_type "import".
 
     A baseline is the state at the end of its day (spec section
-    2), so deltas dated on or before today are included in it.
-    A delta still marked not_in_baseline would otherwise be
-    deferred by the derivation to this new baseline and applied
-    right after it, double-counting a delta the stated absolute
-    state already reflects. Clear the mark on the key's live
-    (not voided) marked events dated today or earlier before
-    placing the baseline; the events themselves (delta, date,
-    price) stay as recorded history. Deltas dated after today
-    and voided events keep their mark."""
+    2), so deltas dated on or before the baseline's date are
+    included in it. A delta still marked not_in_baseline would
+    otherwise be deferred by the derivation to this new baseline
+    and applied right after it, double-counting a delta the
+    stated absolute state already reflects. Clear the mark on the
+    key's live (not voided) marked events dated on or before the
+    baseline's date before placing the baseline; the events
+    themselves (delta, date, price) stay as recorded history.
+    Deltas dated after the baseline's date and voided events keep
+    their mark."""
+    on = event_date or datetime.now(JST).date()
     if _has_legacy_events(conn, *key):
         _convert_legacy_key(conn, key=key)
     conn.execute(
@@ -405,12 +410,34 @@ def _place_baseline_on_key(conn, *, key, shares, avg_price):
         f" WHERE {_KEY_WHERE}"
         " AND voided_at IS NULL AND not_in_baseline"
         " AND event_date IS NOT NULL AND event_date <= %s",
-        (*key, datetime.now(JST).date()),
+        (*key, on),
     )
     _record_baseline_event(
         conn, code=key[0], account_type=key[1], broker=key[2],
-        shares=shares, avg_price=avg_price)
+        shares=shares, avg_price=avg_price, source_type=source_type,
+        event_date=on)
     _rebuild_key(conn, *key)
+
+
+def apply_import_baseline(conn, *, code, account_type, broker,
+                          shares, avg_price, event_date):
+    """Place one import row as a baseline on its key (spec 3.5):
+    the row's absolute state (shares, avg_price) dated
+    `event_date`, recorded with source_type "import". Returns the
+    key's share count just before the baseline is placed (the
+    holding row's count, or the count derived from the key's
+    events when the key has no row), for the import summary's
+    discrepancy report."""
+    key = (code, account_type, broker)
+    holding = _holding_row_key(conn, *key)
+    if holding is not None:
+        before_shares = holding["shares"]
+    else:
+        before_shares = derive_state(_key_events(conn, *key))[0]
+    _place_baseline_on_key(
+        conn, key=key, shares=shares, avg_price=avg_price,
+        event_date=event_date, source_type="import")
+    return before_shares
 
 
 def _trade_delta_events(conn, source_type, source_id):

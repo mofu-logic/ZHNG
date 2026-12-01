@@ -75,7 +75,7 @@ from app.services import (
     apply_sale_correction,
     preview_buy_correction,
     preview_sale_correction,
-    apply_import_row,
+    apply_import_baseline,
     benefit_deadline_alerts,
     industry_breakdown,
     industry_colors,
@@ -93,7 +93,6 @@ from app.services import (
     delete_buy,
     delete_candidate,
     delete_sale,
-    find_holding,
     get_benefit_memo_row,
     get_holding,
     list_benefit_memo_rows,
@@ -1309,12 +1308,18 @@ class HoldingImportFailureOut(BaseModel):
     reason: str
 
 
+class HoldingImportDiscrepancyOut(BaseModel):
+    code: str
+    account_type: str
+    before_shares: int
+    csv_shares: int
+
+
 class HoldingImportOut(BaseModel):
-    added: int
-    updated: int
-    skipped: int
+    baselines: int
     failed: int
     failures: list[HoldingImportFailureOut]
+    discrepancies: list[HoldingImportDiscrepancyOut]
 
 
 @app.post("/api/v1/holdings", status_code=201, response_model=HoldingOut, tags=["holdings"])
@@ -1372,12 +1377,60 @@ def api_holdings_import(
     account_type_col: str | None = Form(None),
     avg_price_col: str | None = Form(None),
     shares_col: str | None = Form(None),
-    mode: str = Form("skip"),
+    broker: str | None = Form(None),
+    as_of_kind: str | None = Form(None),
+    as_of_date: str | None = Form(None),
 ):
-    if mode not in ("overwrite", "skip", "add"):
+    # The import is scoped to one broker (spec 3.5): the broker is
+    # required and must be registered in the brokers master.
+    broker = (broker or "").strip()
+    if not broker:
         raise HTTPException(
             status_code=422,
-            detail="mode は overwrite / skip / add のいずれかを指定してください",
+            detail="証券会社（broker）を指定してください",
+        )
+    with db() as conn:
+        registered = conn.execute(
+            "SELECT 1 FROM brokers WHERE name = %s", (broker,)
+        ).fetchone()
+    if registered is None:
+        raise HTTPException(
+            status_code=422,
+            detail="証券会社が登録されていません。"
+            "設定画面で証券会社を登録してください",
+        )
+    # The baseline's date comes from the as-of branch the user
+    # picked (spec 3.5): the previous business day by default,
+    # today, or an explicit date (never in the future).
+    today = datetime.now(JST).date()
+    kind = (as_of_kind or "prev_business_day").strip()
+    if kind == "prev_business_day":
+        baseline_date = _prev_trading_date(today, None)
+    elif kind == "today":
+        baseline_date = today
+    elif kind == "date":
+        if not (as_of_date or "").strip():
+            raise HTTPException(
+                status_code=422,
+                detail="日付を指定する場合は as_of_date が必要です",
+            )
+        try:
+            baseline_date = date.fromisoformat(as_of_date.strip())
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="as_of_date は YYYY-MM-DD 形式で指定してください",
+            )
+        if baseline_date > today:
+            raise HTTPException(
+                status_code=422,
+                detail="as_of_date に未来の日付は指定できません",
+            )
+    else:
+        raise HTTPException(
+            status_code=422,
+            detail="as_of_kind は prev_business_day / today / date"
+            " のいずれかを指定してください",
         )
     specs = {
         "code": code_col,
@@ -1405,12 +1458,13 @@ def api_holdings_import(
         rows = resolve_import_rows(text, mapping)
     except ImportFormatError as e:
         raise HTTPException(status_code=422, detail=str(e))
-    counts = {"added": 0, "updated": 0, "skipped": 0}
+    baselines = 0
     failures = []
+    discrepancies = []
     for number, cells in rows:
         if "shares" not in mapping:
-            # Shares are the core of a holding row: without a
-            # mapping for them no row can be imported at all.
+            # Shares are the core of a baseline: without a mapping
+            # for them no row can be imported at all.
             failures.append(HoldingImportFailureOut(
                 row=number, reason="株数の対応付け（shares_col）がありません"))
             continue
@@ -1421,18 +1475,17 @@ def api_holdings_import(
                 row=number, reason=str(e)))
             continue
         code, account_type = values["code"], values["account_type"]
-        with db() as conn:
-            known = conn.execute(
-                "SELECT 1 FROM stocks WHERE code = %s", (code,)
-            ).fetchone()
-            exists = find_holding(conn, code, account_type) is not None
-        if (not exists or mode == "add") and "avg_price" not in values:
-            # A creation needs a price, and "add" needs one to
-            # re-average; without a mapping the row cannot go in.
+        if "avg_price" not in values:
+            # A baseline carries an absolute average price too:
+            # without a mapping the row cannot be placed.
             failures.append(HoldingImportFailureOut(
                 row=number,
                 reason="平均取得単価の対応付け（avg_price_col）がありません"))
             continue
+        with db() as conn:
+            known = conn.execute(
+                "SELECT 1 FROM stocks WHERE code = %s", (code,)
+            ).fetchone()
         fetched = None
         if known is None:
             # Same path as the manual add: a code the stock master
@@ -1450,20 +1503,25 @@ def api_holdings_import(
         with db() as conn:
             if fetched is not None:
                 upsert_stock_info(conn, code, fetched[0], fetched[1])
-            outcome = apply_import_row(
+            before_shares = apply_import_baseline(
                 conn, code=code, account_type=account_type,
-                mode=mode, values=values,
+                broker=broker, shares=values["shares"],
+                avg_price=values["avg_price"],
+                event_date=baseline_date,
             )
             conn.commit()
-        counts[outcome] += 1
+        baselines += 1
+        if before_shares != values["shares"]:
+            discrepancies.append(HoldingImportDiscrepancyOut(
+                code=code, account_type=account_type,
+                before_shares=before_shares,
+                csv_shares=values["shares"]))
     result = HoldingImportOut(
-        added=counts["added"], updated=counts["updated"],
-        skipped=counts["skipped"], failed=len(failures),
-        failures=failures,
+        baselines=baselines, failed=len(failures),
+        failures=failures, discrepancies=discrepancies,
     )
-    emit_event("holding.imported", mode=mode, added=result.added,
-               updated=result.updated, skipped=result.skipped,
-               failed=result.failed)
+    emit_event("holding.imported", broker=broker,
+               baselines=result.baselines, failed=result.failed)
     return result
 
 
