@@ -999,14 +999,14 @@ def api_buys_create(payload: BuyIn):
     return _buy_out(row)
 
 
-@app.post("/api/v1/buys/{lot_id}/cancel", response_model=BuyOut, tags=["buys"])
-def api_buys_cancel(lot_id: int):
-    with db() as conn:
-        outcome, row = cancel_buy(conn, lot_id)
-        if outcome == "ok":
-            conn.commit()
+def _raise_for_cancel_outcome(outcome, *, not_found_detail):
+    """Map a cancel_buy/cancel_sale outcome to its HTTP error.
+
+    Shared by the buy and sale cancel endpoints: every non-'ok'
+    outcome raises, 'ok' returns without raising. Only the
+    not-found detail differs between buys and sales."""
     if outcome == "not_found":
-        raise HTTPException(status_code=404, detail="buy lot not found")
+        raise HTTPException(status_code=404, detail=not_found_detail)
     if outcome == "already":
         raise HTTPException(status_code=409, detail="すでに取り消されています")
     if outcome == "fully_executed":
@@ -1019,6 +1019,15 @@ def api_buys_cancel(lot_id: int):
             status_code=409,
             detail="この履歴より後の保有変更があるため、取り消せません",
         )
+
+
+@app.post("/api/v1/buys/{lot_id}/cancel", response_model=BuyOut, tags=["buys"])
+def api_buys_cancel(lot_id: int):
+    with db() as conn:
+        outcome, row = cancel_buy(conn, lot_id)
+        if outcome == "ok":
+            conn.commit()
+    _raise_for_cancel_outcome(outcome, not_found_detail="buy lot not found")
     emit_event("history.buy_cancelled", id=lot_id, code=row["code"])
     return _buy_out(row)
 
@@ -1110,20 +1119,7 @@ def api_sales_cancel(sale_id: int):
         outcome, row = cancel_sale(conn, sale_id)
         if outcome == "ok":
             conn.commit()
-    if outcome == "not_found":
-        raise HTTPException(status_code=404, detail="sale not found")
-    if outcome == "already":
-        raise HTTPException(status_code=409, detail="すでに取り消されています")
-    if outcome == "fully_executed":
-        raise HTTPException(
-            status_code=409,
-            detail="完全約定した注文は取り消せません",
-        )
-    if outcome == "blocked":
-        raise HTTPException(
-            status_code=409,
-            detail="この履歴より後の保有変更があるため、取り消せません",
-        )
+    _raise_for_cancel_outcome(outcome, not_found_detail="sale not found")
     emit_event("history.sell_cancelled", id=sale_id, code=row["code"])
     return _sale_out(row)
 
