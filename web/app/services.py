@@ -386,9 +386,27 @@ def _place_baseline_on_key(conn, *, key, shares, avg_price):
     first, so the baseline sits on the converted deltas. Shared by
     direct registration (create_holding) and alignment
     (align_holding), the two 130c entry points that set a key's
-    absolute state."""
+    absolute state.
+
+    A baseline is the state at the end of its day (spec section
+    2), so deltas dated on or before today are included in it.
+    A delta still marked not_in_baseline would otherwise be
+    deferred by the derivation to this new baseline and applied
+    right after it, double-counting a delta the stated absolute
+    state already reflects. Clear the mark on the key's live
+    (not voided) marked events dated today or earlier before
+    placing the baseline; the events themselves (delta, date,
+    price) stay as recorded history. Deltas dated after today
+    and voided events keep their mark."""
     if _has_legacy_events(conn, *key):
         _convert_legacy_key(conn, key=key)
+    conn.execute(
+        "UPDATE holding_events SET not_in_baseline = FALSE"
+        f" WHERE {_KEY_WHERE}"
+        " AND voided_at IS NULL AND not_in_baseline"
+        " AND event_date IS NOT NULL AND event_date <= %s",
+        (*key, datetime.now(JST).date()),
+    )
     _record_baseline_event(
         conn, code=key[0], account_type=key[1], broker=key[2],
         shares=shares, avg_price=avg_price)
