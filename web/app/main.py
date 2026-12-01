@@ -64,7 +64,10 @@ from app.services import (
     IMPORT_FIELDS,
     ImportFormatError,
     ImportRowError,
+    ExecutionConflictError,
     LinkageError,
+    add_buy_execution,
+    add_sale_execution,
     apply_import_row,
     benefit_deadline_alerts,
     industry_breakdown,
@@ -813,6 +816,12 @@ class SaleIn(BaseModel):
         return _validate_account_type(v)
 
 
+class ExecutionIn(BaseModel):
+    executed_date: date
+    executed_shares: int = Field(gt=0)
+    price: float = Field(ge=0)
+
+
 class BenefitIn(BaseModel):
     benefit_value: float | None = None
     benefit_desc: str | None = None
@@ -1009,6 +1018,26 @@ def api_buys_cancel(lot_id: int):
     return _buy_out(row)
 
 
+@app.post("/api/v1/buys/{lot_id}/executions", response_model=BuyOut,
+          tags=["buys"])
+def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
+    try:
+        with db() as conn:
+            outcome, row = add_buy_execution(
+                conn, lot_id, **payload.model_dump())
+            if outcome == "ok":
+                conn.commit()
+    except ExecutionConflictError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="buy lot not found")
+    emit_event("history.buy_execution_added", id=lot_id,
+               code=row["code"])
+    return _buy_out(row)
+
+
 @app.delete("/api/v1/buys/{lot_id}", status_code=204, tags=["buys"])
 def api_buys_delete(lot_id: int):
     with db() as conn:
@@ -1076,6 +1105,26 @@ def api_sales_cancel(sale_id: int):
             detail="この履歴より後の保有変更があるため、取り消せません",
         )
     emit_event("history.sell_cancelled", id=sale_id, code=row["code"])
+    return _sale_out(row)
+
+
+@app.post("/api/v1/sales/{sale_id}/executions",
+          response_model=SaleOut, tags=["sales"])
+def api_sales_add_execution(sale_id: int, payload: ExecutionIn):
+    try:
+        with db() as conn:
+            outcome, row = add_sale_execution(
+                conn, sale_id, **payload.model_dump())
+            if outcome == "ok":
+                conn.commit()
+    except ExecutionConflictError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="sale not found")
+    emit_event("history.sell_execution_added", id=sale_id,
+               code=row["code"])
     return _sale_out(row)
 
 
