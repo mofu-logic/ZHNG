@@ -252,7 +252,9 @@ def test_cancelled_and_unlinked_rows_still_render(client, db):
     # into the table without breaking its rendering (sorting itself
     # only reorders DOM rows, so these rows sort like any other).
     _seed_stock(db, "1111", "銘柄甲")
-    linked = _post_buy(client, account_type="特定", executed_date="2026-01-15")
+    linked = _post_buy(client, account_type="特定",
+                       executed_shares=30, status="一部約定",
+                       executed_date="2026-01-15")
     r = client.post(f"/api/v1/buys/{linked['id']}/cancel")
     assert r.status_code == 200, r.text
     _post_buy(client, status="注文中")

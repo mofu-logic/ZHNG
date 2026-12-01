@@ -23,7 +23,7 @@
       <td class="date">{{ b.executed_date or '―' }}</td>
       <td class="code">{{ code_link(b.code) }}</td>
       <td><span class="name">{{ b.name or '' }}</span></td>
-      <td class="nowrap"><span class="tag">{{ b.status }}</span></td>
+      <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
       <td>{{ b.account_type or '' }}</td>
       <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
       <td class="num" data-v="{{ b.executed_shares or 0 }}">{{ b.executed_shares or 0 }} / {{ b.shares or '' }}</td>
@@ -60,7 +60,7 @@
       <td class="date">{{ s.executed_date or '―' }}</td>
       <td class="code">{{ code_link(s.code) }}</td>
       <td><span class="name">{{ s.name or '' }}</span></td>
-      <td class="nowrap"><span class="tag">{{ s.status }}</span></td>
+      <td class="nowrap"><span class="tag">{{ s.status }}</span>{% if s.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
       <td>{{ s.account_type or '' }}</td>
       <td class="num" data-v="{{ s.sell_price or 0 }}">{{ s.sell_price|price }}</td>
       <td class="num" data-v="{{ s.executed_shares or 0 }}">{{ s.executed_shares or 0 }} / {{ s.sell_shares or '' }}</td>
@@ -249,8 +249,8 @@
       const label = btn.dataset.cancel === 'buys' ? '購入' : '売却';
       if (CONFIRM_DIALOGS_ENABLED) {
         const ok = await showDialog({
-          title: label + '履歴の取消',
-          message: 'この' + label + '履歴を取り消しますか？保有への反映も元に戻ります。',
+          title: label + '注文の取消し',
+          message: 'この' + label + '注文を取り消しますか？未約定分を打ち切り、約定済みの分はそのまま残ります。',
           okText: '取り消す', cancelText: 'キャンセル', danger: true,
         });
         if (!ok) return;

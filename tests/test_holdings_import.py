@@ -619,7 +619,8 @@ def _buy_linked(client, **over):
 
 def test_import_overwrite_cancel_of_new_model_buy_marks_only(client, db):
     _seed_stock(db)
-    buy_id = _buy_linked(client).json()["id"]
+    buy_id = _buy_linked(client, shares=200, executed_shares=100,
+                         status="一部約定").json()["id"]
     assert _holding(db)["shares"] == 100
 
     data = _csv(["9999,特定,1200,150,0,0,"])
@@ -643,7 +644,8 @@ def test_import_overwrite_cancel_of_new_model_buy_marks_only(client, db):
 
 def test_import_add_cancel_of_new_model_buy_marks_only(client, db):
     _seed_stock(db)
-    buy_id = _buy_linked(client).json()["id"]
+    buy_id = _buy_linked(client, shares=200, executed_shares=100,
+                         status="一部約定").json()["id"]
 
     data = _csv(["9999,特定,500,100,0,0,"])
     r = _import(client, data, FULL_MAPPING, mode="add")
