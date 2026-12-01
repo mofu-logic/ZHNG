@@ -108,6 +108,41 @@
 
   <div style="margin-top:14px"><button type="submit">保存</button></div>
 </form>
+
+<h3 style="margin-top:22px">証券会社</h3>
+<div class="note">売買履歴や保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
+<form class="addform" id="broker-form" style="margin-top:12px">
+  <label>証券会社名<input type="text" name="broker_name" required maxlength="100" pattern=".*\S.*" title="証券会社名は1文字以上100文字以内で入力してください" placeholder="例：◯◯証券" autocomplete="off"></label>
+  <button type="submit">証券会社の追加</button>
+</form>
+<div class="tblwrap" style="margin-top:10px">
+<table id="brokers">
+  <thead><tr>
+    <th>証券会社名</th><th class="num">保有</th><th class="num">買い履歴</th><th class="num">売り履歴</th><th class="num">保有イベント</th><th></th>
+  </tr></thead>
+  <tbody>
+  {% for b in brokers %}
+    <tr>
+      <td>{{ b.name }}</td>
+      <td class="num">{{ b.references.holdings }}</td>
+      <td class="num">{{ b.references.buy_lots }}</td>
+      <td class="num">{{ b.references.sales }}</td>
+      <td class="num">{{ b.references.holding_events }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-rename-broker="{{ b.name }}">名称変更</button>
+      {% if b.reference_total > 0 %}
+        <span class="note">使用中のため削除できません（{{ b.usage_text }}）</span>
+      {% else %}
+        <button type="button" class="delbtn" data-del-broker="{{ b.name }}">削除</button>
+      {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not brokers %}
+<div class="note" style="margin-top:10px">証券会社はまだ登録がありません。</div>
+{% endif %}
 <script>
   // Saving goes through the JSON API (/api/v1), same as external clients.
   document.getElementById('settings-form').addEventListener('submit', async (e) => {
@@ -141,5 +176,142 @@
   }
   [taxEl, totalEl].forEach(el => el.addEventListener('input', calcMonthly));
   calcMonthly();
+</script>
+<script>
+  // Broker master maintenance goes through its own JSON API
+  // (/api/v1/brokers), not the settings form above.
+  const BROKER_CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
+
+  // Shared failure dialog for the broker API calls below: the API's
+  // detail message when there is one, otherwise the status code.
+  async function showBrokerError(r, title) {
+    const d = await r.json().catch(() => ({}));
+    // Only a string detail is shown as-is: a 422 from the API carries
+    // an array of validation errors, which would otherwise reach the
+    // dialog as "[object Object]".
+    const message = (typeof d.detail === 'string' && d.detail)
+      ? d.detail
+      : r.status === 422
+        ? '証券会社名は1文字以上100文字以内で入力してください'
+        : ('エラーが発生しました（' + r.status + '）');
+    await showDialog({title, message});
+  }
+
+  document.getElementById('broker-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const name = (f.get('broker_name') || '').trim();
+    if (!name) {
+      await showDialog({
+        title: '追加できませんでした',
+        message: '証券会社名は1文字以上100文字以内で入力してください',
+      });
+      return;
+    }
+    const r = await fetch('/api/v1/brokers', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name}),
+    });
+    if (r.status === 201) {
+      await showDialog({
+        title: '追加しました',
+        message: name + ' を追加しました。',
+      });
+      location.reload();
+      return;
+    }
+    await showBrokerError(r, '追加できませんでした');
+  });
+
+  // Rename dialog with a name field (same modal shell as showDialog,
+  // following the candidate editor pattern).
+  function openBrokerRenameDialog(current) {
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.className = 'dlg-overlay';
+      const dlg = document.createElement('div');
+      dlg.className = 'dlg';
+      dlg.setAttribute('role', 'dialog');
+      dlg.setAttribute('aria-modal', 'true');
+      const t = document.createElement('div');
+      t.className = 'dlg-title';
+      t.textContent = '証券会社の名称変更';
+      const form = document.createElement('div');
+      form.className = 'addform';
+      const nameLabel = document.createElement('label');
+      nameLabel.textContent = '証券会社名';
+      const nameInput = document.createElement('input');
+      nameInput.type = 'text';
+      nameInput.maxLength = 100;
+      nameInput.value = current;
+      nameLabel.appendChild(nameInput);
+      form.append(nameLabel);
+      const btns = document.createElement('div');
+      btns.className = 'dlg-btns';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'dlg-cancel';
+      cancel.textContent = 'キャンセル';
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = '変更する';
+      const close = (val) => {
+        overlay.classList.remove('show');
+        setTimeout(() => overlay.remove(), 150);
+        resolve(val);
+      };
+      cancel.addEventListener('click', () => close(null));
+      save.addEventListener('click', () => close(nameInput.value.trim()));
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+      btns.append(cancel, save);
+      dlg.append(t, form, btns);
+      overlay.appendChild(dlg);
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => overlay.classList.add('show'));
+      nameInput.focus();
+    });
+  }
+
+  document.querySelectorAll('[data-rename-broker]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const current = btn.dataset.renameBroker;
+      const newName = await openBrokerRenameDialog(current);
+      if (!newName || newName === current) return;
+      const r = await fetch('/api/v1/brokers/' + encodeURIComponent(current), {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: newName}),
+      });
+      if (r.ok) { location.reload(); return; }
+      await showBrokerError(r, '名称変更できませんでした');
+    });
+  });
+
+  document.querySelectorAll('[data-del-broker]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.delBroker;
+      if (BROKER_CONFIRM_DIALOGS_ENABLED) {
+        const ok = await showDialog({
+          title: '証券会社を削除しますか？',
+          message: name + ' を証券会社から削除します。',
+          okText: '削除する',
+          cancelText: 'キャンセル',
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      const r = await fetch('/api/v1/brokers/' + encodeURIComponent(name), {method: 'DELETE'});
+      if (r.status === 204) {
+        await showDialog({
+          title: '削除しました',
+          message: name + ' を削除しました。',
+        });
+        location.reload();
+        return;
+      }
+      await showBrokerError(r, '削除できませんでした');
+    });
+  });
 </script>
 {% endblock %}

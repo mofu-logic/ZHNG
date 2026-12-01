@@ -2345,3 +2345,106 @@ def upsert_benefit_memo(conn, code, **fields):
         (code, *fields.values()),
     )
     return True
+
+
+# ------------------------------------------------------------- brokers
+# The brokers master (Issue #135a): names are the primary key, and the
+# same name string is carried on holdings / buy_lots / sales /
+# holding_events rows, so a rename must propagate to all four tables
+# in the caller's transaction.
+
+BROKER_REFERENCE_TABLES = (
+    "holdings", "buy_lots", "sales", "holding_events",
+)
+
+BROKER_REFERENCE_LABELS = {
+    "holdings": "保有",
+    "buy_lots": "買い履歴",
+    "sales": "売り履歴",
+    "holding_events": "保有イベント",
+}
+
+
+def broker_reference_counts(conn, name):
+    """How many rows in each referencing table use this broker."""
+    return {
+        table: conn.execute(
+            f"SELECT count(*) AS n FROM {table} WHERE broker = %s",
+            (name,),
+        ).fetchone()["n"]
+        for table in BROKER_REFERENCE_TABLES
+    }
+
+
+def _nonzero_broker_references(counts):
+    """(table, count) pairs with at least one reference, in table order."""
+    return [
+        (table, counts[table])
+        for table in BROKER_REFERENCE_TABLES
+        if counts[table]
+    ]
+
+
+def broker_reference_summary(counts):
+    """Non-zero reference counts as text, e.g. 「保有（holdings）2件」."""
+    return "、".join(
+        f"{BROKER_REFERENCE_LABELS[table]}（{table}）{count}件"
+        for table, count in _nonzero_broker_references(counts)
+    )
+
+
+def list_brokers(conn):
+    """All registered brokers in name order, with reference counts."""
+    rows = conn.execute(
+        "SELECT name FROM brokers ORDER BY name"
+    ).fetchall()
+    brokers = []
+    for r in rows:
+        counts = broker_reference_counts(conn, r["name"])
+        brokers.append(dict(
+            name=r["name"],
+            references=counts,
+            reference_total=sum(counts.values()),
+            usage_text="、".join(
+                f"{BROKER_REFERENCE_LABELS[table]} {count}件"
+                for table, count in _nonzero_broker_references(counts)
+            ),
+        ))
+    return brokers
+
+
+def broker_exists(conn, name):
+    row = conn.execute(
+        "SELECT 1 AS x FROM brokers WHERE name = %s", (name,)
+    ).fetchone()
+    return row is not None
+
+
+def create_broker(conn, name):
+    conn.execute("INSERT INTO brokers(name) VALUES (%s)", (name,))
+
+
+def rename_broker(conn, old_name, new_name):
+    """Rename a broker and propagate the new name to every table
+    that carries it. Returns False when the broker is not registered."""
+    cur = conn.execute(
+        "UPDATE brokers SET name = %s WHERE name = %s",
+        (new_name, old_name),
+    )
+    if cur.rowcount == 0:
+        return False
+    for table in BROKER_REFERENCE_TABLES:
+        conn.execute(
+            f"UPDATE {table} SET broker = %s WHERE broker = %s",
+            (new_name, old_name),
+        )
+    return True
+
+
+def delete_broker(conn, name):
+    """Delete a broker row. Returns False when it is not registered;
+    the caller checks reference counts first."""
+    cur = conn.execute(
+        "DELETE FROM brokers WHERE name = %s", (name,)
+    )
+    return cur.rowcount > 0
