@@ -783,6 +783,7 @@ def _holding_out(r):
         id=r["id"], code=r["code"], name=r.get("name"),
         account_type=r["account_type"],
         avg_price=fnum(r["avg_price"]), shares=r["shares"],
+        broker=r.get("broker"),
     )
 
 
@@ -796,6 +797,14 @@ def _holding_event_out(r):
         avg_price_after=fnum(r["avg_price_after"]),
         reverses_event_id=r["reverses_event_id"],
         created_at=r["created_at"],
+        broker=r.get("broker"),
+        event_date=_date_out(r.get("event_date")),
+        abs_shares=r.get("abs_shares"),
+        abs_avg_price=fnum(r.get("abs_avg_price")),
+        price=fnum(r.get("price")),
+        corrects_event_id=r.get("corrects_event_id"),
+        voided_at=r.get("voided_at"),
+        not_in_baseline=bool(r.get("not_in_baseline")),
     )
 
 
@@ -1295,6 +1304,7 @@ class HoldingOut(BaseModel):
     account_type: str
     avg_price: float | None
     shares: int
+    broker: str | None
 
 
 class HoldingEventOut(BaseModel):
@@ -1313,6 +1323,14 @@ class HoldingEventOut(BaseModel):
     avg_price_after: float | None
     reverses_event_id: int | None
     created_at: datetime
+    broker: str | None
+    event_date: date | None
+    abs_shares: int | None
+    abs_avg_price: float | None
+    price: float | None
+    corrects_event_id: int | None
+    voided_at: datetime | None
+    not_in_baseline: bool
 
 
 class HoldingImportFailureOut(BaseModel):
@@ -1603,7 +1621,8 @@ def api_holdings_events(id: int):
         holding = get_holding(conn, id)
         if holding is not None:
             rows = list_holding_events(
-                conn, holding["code"], holding["account_type"]
+                conn, holding["code"], holding["account_type"],
+                holding["broker"],
             )
     if holding is None:
         raise HTTPException(status_code=404, detail="holding not found")
