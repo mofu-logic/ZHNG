@@ -1370,6 +1370,30 @@ def api_holdings_create(payload: HoldingIn):
     return out
 
 
+def _require_registered_broker(broker):
+    """The broker a holdings import is scoped to (spec 3.5): it
+    is required and must be registered in the brokers master.
+    Returns the stripped name; a missing or unregistered broker
+    is a 422."""
+    broker = (broker or "").strip()
+    if not broker:
+        raise HTTPException(
+            status_code=422,
+            detail="証券会社（broker）を指定してください",
+        )
+    with db() as conn:
+        registered = conn.execute(
+            "SELECT 1 FROM brokers WHERE name = %s", (broker,)
+        ).fetchone()
+    if registered is None:
+        raise HTTPException(
+            status_code=422,
+            detail="証券会社が登録されていません。"
+            "設定画面で証券会社を登録してください",
+        )
+    return broker
+
+
 def _import_baseline_date(as_of_kind, as_of_date):
     """The baseline date for a holdings import, from the as-of
     branch the user picked (spec 3.5): the previous business day
@@ -1419,24 +1443,7 @@ def api_holdings_import(
     as_of_kind: str | None = Form(None),
     as_of_date: str | None = Form(None),
 ):
-    # The import is scoped to one broker (spec 3.5): the broker is
-    # required and must be registered in the brokers master.
-    broker = (broker or "").strip()
-    if not broker:
-        raise HTTPException(
-            status_code=422,
-            detail="証券会社（broker）を指定してください",
-        )
-    with db() as conn:
-        registered = conn.execute(
-            "SELECT 1 FROM brokers WHERE name = %s", (broker,)
-        ).fetchone()
-    if registered is None:
-        raise HTTPException(
-            status_code=422,
-            detail="証券会社が登録されていません。"
-            "設定画面で証券会社を登録してください",
-        )
+    broker = _require_registered_broker(broker)
     baseline_date = _import_baseline_date(as_of_kind, as_of_date)
     specs = {
         "code": code_col,
