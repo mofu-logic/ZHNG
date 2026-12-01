@@ -592,23 +592,27 @@ def summary(request: Request):
     )
 
 
+def _rows_with_derived_status(rows, order_shares_field):
+    """Rows as plain dicts with the status derived from the ordered
+    and executed share counts (see services.derive_trade_status)."""
+    return [
+        dict(r, status=derive_trade_status(
+            r[order_shares_field], r["executed_shares"], r["status"]))
+        for r in rows
+    ]
+
+
 @app.get("/history", response_class=HTMLResponse)
 def history(request: Request):
     with db() as conn:
-        buys = [
-            dict(r, status=derive_trade_status(
-                r["shares"], r["executed_shares"], r["status"]))
-            for r in conn.execute(
+        buys = _rows_with_derived_status(
+            conn.execute(
                 "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
-            ).fetchall()
-        ]
-        sales = [
-            dict(r, status=derive_trade_status(
-                r["sell_shares"], r["executed_shares"], r["status"]))
-            for r in conn.execute(
+            ).fetchall(), "shares")
+        sales = _rows_with_derived_status(
+            conn.execute(
                 "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
-            ).fetchall()
-        ]
+            ).fetchall(), "sell_shares")
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()

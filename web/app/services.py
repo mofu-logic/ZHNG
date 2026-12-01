@@ -224,6 +224,14 @@ _KEY_WHERE = (
 )
 
 
+def _holding_state(holding):
+    """A holdings row as a (shares, avg_price) state tuple; a
+    missing row is the empty state (0, None)."""
+    if holding is None:
+        return (0, None)
+    return (holding["shares"], holding["avg_price"])
+
+
 def _holding_row_key(conn, code, account_type, broker):
     return conn.execute(
         f"SELECT * FROM holdings WHERE {_KEY_WHERE}",
@@ -395,10 +403,7 @@ def _apply_buy_delta(conn, lot):
     _ensure_starting_baseline(
         conn, code=code, account_type=account_type, broker=broker,
         on_date=event_date, holding=holding)
-    before = (
-        (holding["shares"], holding["avg_price"]) if holding
-        else (0, None)
-    )
+    before = _holding_state(holding)
     if holding is None:
         after = (executed, price)
     else:
@@ -537,10 +542,7 @@ def _apply_sale_delta(conn, sale, holding, event_date):
     _ensure_starting_baseline(
         conn, code=code, account_type=account_type, broker=broker,
         on_date=event_date, holding=holding)
-    before = (
-        (holding["shares"], holding["avg_price"]) if holding
-        else (0, None)
-    )
+    before = _holding_state(holding)
     remaining = before[0] - ex
     after = (remaining, before[1]) if remaining else (0, None)
     _record_delta_event(
