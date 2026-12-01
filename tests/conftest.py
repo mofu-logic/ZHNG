@@ -57,6 +57,7 @@ TABLES = [
     "holding_events",
     "stocks",
     "settings",
+    "brokers",
 ]
 
 

@@ -192,6 +192,10 @@ def test_applying_schema_to_empty_database_builds_full_structure(scratch_db):
     indexdef = row[0].upper()
     assert "UNIQUE" in indexdef
     assert "WHERE" not in indexdef, "部分インデックスのままです"
+    for column in ("CODE", "ACCOUNT_TYPE", "BROKER"):
+        assert column in indexdef, (
+            f"一意インデックスに {column} が含まれていません: {row[0]}"
+        )
 
 
 def test_allowlist_constraint_values_match_account_types(scratch_db):

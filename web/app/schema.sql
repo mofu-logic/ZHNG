@@ -164,3 +164,40 @@ ALTER TABLE daily_snapshots DROP COLUMN IF EXISTS captured_at;
 ALTER TABLE price_points DROP COLUMN IF EXISTS prev_close;
 ALTER TABLE price_points DROP COLUMN IF EXISTS source;
 ALTER TABLE dividend_benefits DROP COLUMN IF EXISTS info_updated_on;
+
+-- Issue #127 基盤（売買履歴ライフサイクル再設計の新データモデル）。
+-- 証券会社マスタと新モデルの列を追加する。すべて冪等で、起動の
+-- たびに走っても安全な形にしてある。既存の列（shares_before /
+-- shares_after / avg_price_before / avg_price_after /
+-- reverses_event_id）は現行の連動コードがまだ使うため残す。
+CREATE TABLE IF NOT EXISTS brokers(
+  name text PRIMARY KEY);
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS broker text;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS event_date date;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS price numeric;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS abs_shares integer;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS abs_avg_price numeric;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS corrects_event_id integer;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS voided_at timestamptz;
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS not_in_baseline boolean NOT NULL DEFAULT FALSE;
+-- 新モデルでは基点イベント等が差分・前後の値を持たないため、
+-- NOT NULL を外す。DROP NOT NULL は繰り返し実行しても安全。
+ALTER TABLE holding_events ALTER COLUMN delta_shares DROP NOT NULL;
+ALTER TABLE holding_events ALTER COLUMN shares_before DROP NOT NULL;
+ALTER TABLE holding_events ALTER COLUMN shares_after DROP NOT NULL;
+ALTER TABLE holdings ADD COLUMN IF NOT EXISTS broker text;
+ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS broker text;
+ALTER TABLE sales ADD COLUMN IF NOT EXISTS broker text;
+-- 保有の一意インデックスを (code, account_type, broker) へ張り替える。
+-- CREATE ... IF NOT EXISTS では既存の旧定義は置き換わらないため、
+-- 旧定義（broker を含まない）のときだけ落としてから作り直す。
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_indexes
+             WHERE indexname = 'holdings_code_account_uidx'
+               AND indexdef NOT LIKE '%broker%') THEN
+    DROP INDEX holdings_code_account_uidx;
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS holdings_code_account_uidx
+  ON holdings (code, account_type, broker);
