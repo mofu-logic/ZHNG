@@ -92,7 +92,7 @@
       <td class="nowrap">{{ i.policy or '' }}</td>
       <td class="date">{{ i.purchase_date or '' }}</td>
       <td class="memo">{{ i.judgment_note or '' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="delbtn" data-holding-delete="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -117,6 +117,21 @@
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-add-cancel">キャンセル</button>
       <button type="button" id="holding-add-save">追加</button>
+    </div>
+  </div>
+</div>
+
+<div class="dlg-overlay" id="holding-align-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-align-title">
+    <div class="dlg-title" id="holding-align-title">実績に合わせる</div>
+    <div class="note" id="holding-align-target"></div>
+    <form class="addform" id="holding-align-form" style="display:grid; gap:10px">
+      <label>株数 <input type="number" name="shares" min="0" required></label>
+      <label>平均取得単価 <input type="number" name="avg_price" step="any" min="0"></label>
+    </form>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="holding-align-cancel">キャンセル</button>
+      <button type="button" id="holding-align-save">合わせる</button>
     </div>
   </div>
 </div>
@@ -209,7 +224,7 @@
   applyFilter();
 </script>
 <script>
-  // Manual holding registration / deletion / event history.
+  // Manual holding registration / alignment / event history.
   // Writes go through the JSON API (/api/v1), same as external clients.
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
   const addOverlay = document.getElementById('holding-add-overlay');
@@ -254,30 +269,51 @@
     });
   });
 
-  document.querySelectorAll('[data-holding-delete]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (CONFIRM_DIALOGS_ENABLED) {
-        const ok = await showDialog({
-          title: '保有の削除',
-          message: btn.dataset.name + '（' + btn.dataset.account + '）の保有を削除しますか？',
-          okText: '削除する', cancelText: 'キャンセル', danger: true,
-        });
-        if (!ok) return;
-      }
-      const r = await fetch('/api/v1/holdings/' + btn.dataset.holdingDelete, {method: 'DELETE'});
-      if (r.ok) {
-        await showDialog({
-          title: '削除しました',
-          message: btn.dataset.code + ' ' + btn.dataset.name + ' を削除しました。',
-        });
-        location.reload();
-        return;
-      }
-      const d = await r.json().catch(() => ({}));
+  const alignOverlay = document.getElementById('holding-align-overlay');
+  const alignForm = document.getElementById('holding-align-form');
+  const alignTarget = document.getElementById('holding-align-target');
+  let alignId = null;
+  const closeAlign = () => {
+    alignOverlay.classList.remove('show');
+    setTimeout(() => { alignOverlay.style.display = 'none'; }, 150);
+  };
+  document.getElementById('holding-align-cancel').addEventListener('click', closeAlign);
+  alignOverlay.addEventListener('click', (e) => { if (e.target === alignOverlay) closeAlign(); });
+  document.querySelectorAll('[data-holding-align]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      alignId = btn.dataset.holdingAlign;
+      alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
+      alignForm.elements.shares.value = btn.dataset.shares;
+      alignForm.elements.avg_price.value = btn.dataset.avgPrice;
+      alignOverlay.style.display = 'flex';
+      requestAnimationFrame(() => alignOverlay.classList.add('show'));
+    });
+  });
+  document.getElementById('holding-align-save').addEventListener('click', async () => {
+    const fd = new FormData(alignForm);
+    const shares = intOrNull(fd.get('shares'));
+    const values = {
+      shares: shares,
+      avg_price: shares === 0 ? null : numOrNull(fd.get('avg_price')),
+    };
+    const r = await fetch('/api/v1/holdings/' + alignId + '/align', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(values),
+    });
+    if (r.ok) {
+      closeAlign();
       await showDialog({
-        title: '削除できませんでした',
-        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+        title: '実績に合わせました',
+        message: '保有を実績に合わせました。',
       });
+      location.reload();
+      return;
+    }
+    const d = await r.json().catch(() => ({}));
+    await showDialog({
+      title: '実績に合わせられませんでした',
+      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
     });
   });
 
@@ -329,7 +365,7 @@
     }
   });
 
-  const KIND_LABEL = {buy: '買い連動', sell: '売り連動', cancel: '取消', delete: '削除', add: '手動追加', import: 'インポート'};
+  const KIND_LABEL = {buy: '買い連動', sell: '売り連動', cancel: '取消', delete: '削除', add: '手動追加', import: 'インポート', baseline: '基点'};
   const SOURCE_LABEL = {buy_lot: '買い履歴', sale: '売り履歴', manual: '手動', import: 'インポート'};
   function fmtPrice(v) { return v == null ? '―' : Number(v).toLocaleString('ja-JP'); }
   function openHoldingHistory(id, name) {

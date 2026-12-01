@@ -101,25 +101,6 @@ def _record_event(conn, *, code, account_type, kind, source_type,
     )
 
 
-def _latest_open_event(conn, code, account_type):
-    """The newest event for a holding that still stands: not a
-    reversal itself and not undone by one. Every kind counts --
-    buy/sell linkage, manual add/delete, future imports -- because
-    any later change, whoever made it, sits on top of the earlier
-    ones. Only the trade behind this event may be rolled back:
-    undoing an older one would silently rewrite the newer changes
-    on top of it."""
-    return conn.execute(
-        "SELECT * FROM holding_events e"
-        " WHERE e.code = %s AND e.account_type = %s"
-        " AND e.reverses_event_id IS NULL"
-        " AND NOT EXISTS (SELECT 1 FROM holding_events r"
-        "                 WHERE r.reverses_event_id = e.id)"
-        " ORDER BY e.id DESC LIMIT 1",
-        (code, account_type),
-    ).fetchone()
-
-
 def final_buy_status(status):
     """The status a buy is stored with: anything outside the shared
     vocabulary (including None) means the order has executed."""
@@ -213,6 +194,18 @@ def _has_new_model_events(conn, code, account_type, broker):
     row = conn.execute(
         "SELECT 1 AS x FROM holding_events"
         f" WHERE {_KEY_WHERE} AND event_date IS NOT NULL LIMIT 1",
+        (code, account_type, broker),
+    ).fetchone()
+    return row is not None
+
+
+def _has_legacy_events(conn, code, account_type, broker):
+    """Whether the key still has legacy events (event_date NULL):
+    such a key is converted to the new model before a baseline is
+    placed on it (130c, same conversion as 130a/130b)."""
+    row = conn.execute(
+        "SELECT 1 AS x FROM holding_events"
+        f" WHERE {_KEY_WHERE} AND event_date IS NULL LIMIT 1",
         (code, account_type, broker),
     ).fetchone()
     return row is not None
@@ -365,6 +358,24 @@ def _record_delta_event(conn, *, code, account_type, broker, kind,
         (code, account_type, broker, kind, source_type, source_id,
          delta_shares, price, event_date,
          before[0], after[0], before[1], after[1], not_in_baseline),
+    )
+
+
+def _record_baseline_event(conn, *, code, account_type, broker,
+                           shares, avg_price, source_type="manual"):
+    """Place a baseline event dated today (JST) carrying the
+    absolute state (shares, avg_price). A 0-share baseline carries
+    no average price (NULL), mirroring the derivation, which reads
+    a 0-share baseline's average as None. The caller rebuilds the
+    key afterwards."""
+    conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, abs_shares,"
+        " abs_avg_price)"
+        " VALUES (%s,%s,%s,'baseline',%s,NULL,%s,%s,%s)",
+        (code, account_type, broker, source_type,
+         datetime.now(JST).date(), shares,
+         avg_price if shares else None),
     )
 
 
@@ -1705,49 +1716,49 @@ def get_holding(conn, holding_id):
 
 def create_holding(conn, *, code, account_type, avg_price, shares):
     """Register a holding directly (the cover for initial
-    registration and for trades that left no history) and record
-    the manual add in holding_events: the before state is \"not
-    held\" (0 shares, no average price). The caller has already
-    checked that no holding exists for (code, account_type) and
-    that the stock master knows the code."""
-    row = conn.execute(
-        "INSERT INTO holdings(code, account_type, avg_price, shares)"
-        " VALUES (%s,%s,%s,%s) RETURNING *",
-        (code, account_type, avg_price, shares),
-    ).fetchone()
-    _record_event(
-        conn, code=code, account_type=account_type, kind="add",
-        source_type="manual", source_id=None, delta_shares=shares,
-        before=(0, None), after=(shares, avg_price),
-    )
-    return row
+    registration and for trades that left no history). Since 130c
+    the registration is recorded as a baseline event dated today
+    carrying the registered absolute values (source_type
+    "manual"), after any legacy event list of the key is converted
+    to the new model; the holding row itself is re-derived, so
+    registering over an existing key replaces it with the
+    registered values instead of summing. Returns the re-derived
+    holding row, or None when the registered state is 0 shares
+    (no holding row remains). The caller has already made sure
+    the stock master knows the code."""
+    key = (code, account_type, None)
+    if _has_legacy_events(conn, *key):
+        _convert_legacy_key(conn, key=key)
+    _record_baseline_event(
+        conn, code=code, account_type=account_type, broker=None,
+        shares=shares, avg_price=avg_price)
+    _rebuild_key(conn, *key)
+    return _holding_row_key(conn, *key)
 
 
-def delete_holding(conn, holding_id):
-    """Delete a holding row, recording a manual delete event first.
-    Returns 'not_found', 'blocked' or
-    'deleted': while the holding's latest unreversed linkage event
-    is a buy/sell event the delete is blocked — the trade side
-    must be cancelled first, otherwise the ledger would lose the
-    thread back to the trade that made the change. A manual add
-    as the latest event does not block: the row's newest change is
-    manual, so deleting it by hand keeps the ledger consistent."""
+def align_holding(conn, holding_id, *, shares, avg_price):
+    """Align a holding to the actual state (spec 3.4): place a
+    baseline event dated today (JST) carrying the given absolute
+    values on the holding's key (code, account_type, broker) and
+    re-derive the holding. A legacy event list on the key is
+    converted to the new model first, so the baseline sits on the
+    converted deltas and later deletions of those trades cannot
+    correct the baseline away. Aligning to 0 shares removes the
+    holding row (the baseline's average price is stored as NULL).
+    Returns 'not_found' or 'ok'."""
     row = conn.execute(
         "SELECT * FROM holdings WHERE id = %s", (holding_id,)
     ).fetchone()
     if row is None:
         return "not_found"
-    latest = _latest_open_event(conn, row["code"], row["account_type"])
-    if latest is not None and latest["kind"] in ("buy", "sell"):
-        return "blocked"
-    _record_event(
-        conn, code=row["code"], account_type=row["account_type"],
-        kind="delete", source_type="manual", source_id=None,
-        delta_shares=-row["shares"],
-        before=(row["shares"], row["avg_price"]), after=(0, None),
-    )
-    conn.execute("DELETE FROM holdings WHERE id = %s", (holding_id,))
-    return "deleted"
+    key = (row["code"], row["account_type"], row["broker"])
+    if _has_legacy_events(conn, *key):
+        _convert_legacy_key(conn, key=key)
+    _record_baseline_event(
+        conn, code=key[0], account_type=key[1], broker=key[2],
+        shares=shares, avg_price=avg_price)
+    _rebuild_key(conn, *key)
+    return "ok"
 
 
 def list_holding_events(conn, code, account_type):
