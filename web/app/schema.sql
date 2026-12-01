@@ -189,15 +189,20 @@ ALTER TABLE holdings ADD COLUMN IF NOT EXISTS broker text;
 ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS broker text;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS broker text;
 -- 保有の一意インデックスを (code, account_type, broker) へ張り替える。
+-- broker が NULL 同士の行も同一キーとして重複を弾くため、
+-- NULLS NOT DISTINCT を付ける（通常の一意インデックスでは
+-- NULL 同士は別物として扱われ、証券会社未指定の重複が通ってしまう）。
 -- CREATE ... IF NOT EXISTS では既存の旧定義は置き換わらないため、
--- 旧定義（broker を含まない）のときだけ落としてから作り直す。
+-- 旧定義（broker を含まない、または NULLS NOT DISTINCT を含まない）
+-- のときだけ落としてから作り直す。
 DO $$
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_indexes
              WHERE indexname = 'holdings_code_account_uidx'
-               AND indexdef NOT LIKE '%broker%') THEN
+               AND (indexdef NOT LIKE '%broker%'
+                    OR indexdef NOT LIKE '%NULLS NOT DISTINCT%')) THEN
     DROP INDEX holdings_code_account_uidx;
   END IF;
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS holdings_code_account_uidx
-  ON holdings (code, account_type, broker);
+  ON holdings (code, account_type, broker) NULLS NOT DISTINCT;
