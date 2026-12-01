@@ -85,6 +85,10 @@ def test_buy_rejected_account_message_says_kouza(client, db):
 
 def test_import_rejected_account_reason_says_kouza(client, db):
     _seed_stock(db)
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)", ("テスト証券",)
+    )
+    db.commit()
     text = "コード,口座,平均取得単価,株数\n9999,一般,800,100\n"
     r = client.post(
         "/api/v1/holdings/import",
@@ -94,6 +98,7 @@ def test_import_rejected_account_reason_says_kouza(client, db):
             "account_type_col": "口座",
             "avg_price_col": "平均取得単価",
             "shares_col": "株数",
+            "broker": "テスト証券",
         },
     )
     assert r.status_code == 200

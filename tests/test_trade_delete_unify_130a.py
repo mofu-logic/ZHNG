@@ -31,7 +31,7 @@ _seed_legacy_buy と同じ流儀（取引行・保有行・event_date なしの
 連動イベントを直接積む）。手動追加の後の変更は、現行の手動
 イベント（kind="add", source_type="manual", event_date なし）
 と同じ形のフィクスチャで積む。インポートの後の変更は実際の
-インポートAPI（mode="add"）で作る。
+インポートAPI（131a の基点設置）で作る。
 
 Red の確認（想定）: 現行実装では旧モデルの取消・削除は旧
 ロールバック（_rollback_plan / _apply_reversal）で処理され、
@@ -311,8 +311,17 @@ def _sale_api(client, **over):
     return r.json()["id"]
 
 
-def _import_add(client, shares=50, avg_price=2000):
-    """実際のインポートAPI（mode="add"）で保有へ後の変更を積む。"""
+def _import_baseline(client, db, shares=50, avg_price=2000,
+                     on=None):
+    """実際のインポートAPI（131a の基点設置）で基点を置く。
+
+    基点は (code, 口座, broker) キーへの絶対値の設置なので、
+    対象の旧モデル買いと同じ broker のキーに置く。基点の
+    発生日 `on` は呼び出し側が買いの日付との前後関係を決めて
+    渡す（基点より後の差分は基点の上に効き、基点以前の差分は
+    基点に吸収される）。
+    """
+    _seed_broker(db, BROKER)
     text = (
         "コード,口座,平均取得単価,株数\n"
         f"9999,特定,{avg_price},{shares}\n"
@@ -326,11 +335,13 @@ def _import_add(client, shares=50, avg_price=2000):
             "account_type_col": "口座",
             "avg_price_col": "平均取得単価",
             "shares_col": "株数",
-            "mode": "add",
+            "broker": BROKER,
+            "as_of_kind": "date",
+            "as_of_date": on.isoformat(),
         },
     )
     assert r.status_code == 200, r.text
-    assert r.json()["updated"] == 1, r.text
+    assert r.json()["baselines"] == 1, r.text
 
 
 # ------------------------------------------- 1. 取消: 記録のみに統一
@@ -468,14 +479,24 @@ def test_delete_legacy_buy_with_later_manual_add_preserves_manual_part(
 
 def test_delete_legacy_buy_with_later_import_preserves_imported_part(
         client, db):
-    buy_id = _legacy_buy(db, executed=100, avg_price=1000)
-    _import_add(client, shares=50, avg_price=2000)  # -> 150株
-    _assert_holding(db, 150, 200000 / 150)
+    # シナリオの前提（基点設置への書き換えに伴い明示する）:
+    # - 旧モデルの買いは broker=BROKER のキーに置く。インポートの
+    #   基点も同じキーに置く（キーが違えば別の保有になる）。
+    # - 旧モデルの買いには約定日が無く、新モデルへの変換では
+    #   イベントの記録日（今日）が買いの日付になる。
+    # - 基点の発生日はその前日とする。基点（前日時点の実績
+    #   50株@2000）より後の差分である買いは基点の上に効くので、
+    #   インポート後の保有は 50株 + 買い100株 = 150株になる。
+    buy_id = _legacy_buy(db, executed=100, avg_price=1000,
+                         broker=BROKER)
+    _import_baseline(client, db, shares=50, avg_price=2000,
+                     on=d(-1))
+    _assert_holding(db, 150, 200000 / 150, broker=BROKER)
 
     r = client.delete(f"/api/v1/buys/{buy_id}")
     assert r.status_code == 204, r.text
-    # インポートで積まれた分だけが残る。
-    _assert_holding(db, 50, 2000)
+    # インポートで置いた基点の分だけが残る。
+    _assert_holding(db, 50, 2000, broker=BROKER)
 
 
 def test_delete_legacy_buy_preserves_later_cancelled_trade_effect(

@@ -258,21 +258,33 @@ IMPORT_MAPPING = {
 }
 
 
+BROKER = "テスト証券"
+
+
+def _seed_broker(db, name=BROKER):
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s) ON CONFLICT DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
 def _import(client, rows):
     text = "\n".join([IMPORT_HEADER] + rows) + "\n"
     return client.post(
         "/api/v1/holdings/import",
         files={"file": ("holdings.csv", text.encode("utf-8"), "text/csv")},
-        data=dict(IMPORT_MAPPING),
+        data=dict(IMPORT_MAPPING, broker=BROKER),
     )
 
 
 def test_import_futsu_row(client, db):
     _seed_stock(db)
+    _seed_broker(db)
     r = _import(client, ["9999,普通,800,100"])
     assert r.status_code == 200
     body = r.json()
-    assert body["added"] == 1
+    assert body["baselines"] == 1
     assert body["failed"] == 0
     assert _holding(db) is not None
 
@@ -281,6 +293,7 @@ def test_import_outside_allowlist_row_fails_others_still_import(client, db):
     _seed_stock(db, "9999")
     _seed_stock(db, "1111", "別銘柄")
     _seed_stock(db, "2222", "第三銘柄")
+    _seed_broker(db)
     r = _import(client, [
         "9999,特定,800,100",           # row 2: ok
         "1111,新NISA,900,50",          # row 3: outside the allowlist
@@ -288,7 +301,7 @@ def test_import_outside_allowlist_row_fails_others_still_import(client, db):
     ])
     assert r.status_code == 200
     body = r.json()
-    assert body["added"] == 2
+    assert body["baselines"] == 2
     assert body["failed"] == 1
     assert body["failures"][0]["row"] == 3
     assert "口座" in body["failures"][0]["reason"]
