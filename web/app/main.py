@@ -1370,6 +1370,44 @@ def api_holdings_create(payload: HoldingIn):
     return out
 
 
+def _import_baseline_date(as_of_kind, as_of_date):
+    """The baseline date for a holdings import, from the as-of
+    branch the user picked (spec 3.5): the previous business day
+    by default, today, or an explicit date (never in the future).
+    An unknown branch, a missing date or a future date is a 422."""
+    today = datetime.now(JST).date()
+    kind = (as_of_kind or "prev_business_day").strip()
+    if kind == "prev_business_day":
+        return _prev_trading_date(today, None)
+    if kind == "today":
+        return today
+    if kind == "date":
+        raw = (as_of_date or "").strip()
+        if not raw:
+            raise HTTPException(
+                status_code=422,
+                detail="日付を指定する場合は as_of_date が必要です",
+            )
+        try:
+            baseline_date = date.fromisoformat(raw)
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="as_of_date は YYYY-MM-DD 形式で指定してください",
+            )
+        if baseline_date > today:
+            raise HTTPException(
+                status_code=422,
+                detail="as_of_date に未来の日付は指定できません",
+            )
+        return baseline_date
+    raise HTTPException(
+        status_code=422,
+        detail="as_of_kind は prev_business_day / today / date"
+        " のいずれかを指定してください",
+    )
+
+
 @app.post("/api/v1/holdings/import", response_model=HoldingImportOut, tags=["holdings"])
 def api_holdings_import(
     file: UploadFile = File(...),
@@ -1399,39 +1437,7 @@ def api_holdings_import(
             detail="証券会社が登録されていません。"
             "設定画面で証券会社を登録してください",
         )
-    # The baseline's date comes from the as-of branch the user
-    # picked (spec 3.5): the previous business day by default,
-    # today, or an explicit date (never in the future).
-    today = datetime.now(JST).date()
-    kind = (as_of_kind or "prev_business_day").strip()
-    if kind == "prev_business_day":
-        baseline_date = _prev_trading_date(today, None)
-    elif kind == "today":
-        baseline_date = today
-    elif kind == "date":
-        if not (as_of_date or "").strip():
-            raise HTTPException(
-                status_code=422,
-                detail="日付を指定する場合は as_of_date が必要です",
-            )
-        try:
-            baseline_date = date.fromisoformat(as_of_date.strip())
-        except ValueError:
-            raise HTTPException(
-                status_code=422,
-                detail="as_of_date は YYYY-MM-DD 形式で指定してください",
-            )
-        if baseline_date > today:
-            raise HTTPException(
-                status_code=422,
-                detail="as_of_date に未来の日付は指定できません",
-            )
-    else:
-        raise HTTPException(
-            status_code=422,
-            detail="as_of_kind は prev_business_day / today / date"
-            " のいずれかを指定してください",
-        )
+    baseline_date = _import_baseline_date(as_of_kind, as_of_date)
     specs = {
         "code": code_col,
         "account_type": account_type_col,
