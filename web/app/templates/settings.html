@@ -112,7 +112,7 @@
 <h3 style="margin-top:22px">証券会社</h3>
 <div class="note">売買履歴や保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
 <form class="addform" id="broker-form" style="margin-top:12px">
-  <label>証券会社名<input type="text" name="broker_name" required maxlength="100" placeholder="例：◯◯証券" autocomplete="off"></label>
+  <label>証券会社名<input type="text" name="broker_name" required maxlength="100" pattern=".*\S.*" title="証券会社名は1文字以上100文字以内で入力してください" placeholder="例：◯◯証券" autocomplete="off"></label>
   <button type="submit">証券会社の追加</button>
 </form>
 <div class="tblwrap" style="margin-top:10px">
@@ -186,16 +186,28 @@
   // detail message when there is one, otherwise the status code.
   async function showBrokerError(r, title) {
     const d = await r.json().catch(() => ({}));
-    await showDialog({
-      title,
-      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
-    });
+    // Only a string detail is shown as-is: a 422 from the API carries
+    // an array of validation errors, which would otherwise reach the
+    // dialog as "[object Object]".
+    const message = (typeof d.detail === 'string' && d.detail)
+      ? d.detail
+      : r.status === 422
+        ? '証券会社名は1文字以上100文字以内で入力してください'
+        : ('エラーが発生しました（' + r.status + '）');
+    await showDialog({title, message});
   }
 
   document.getElementById('broker-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
     const name = (f.get('broker_name') || '').trim();
+    if (!name) {
+      await showDialog({
+        title: '追加できませんでした',
+        message: '証券会社名は1文字以上100文字以内で入力してください',
+      });
+      return;
+    }
     const r = await fetch('/api/v1/brokers', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},

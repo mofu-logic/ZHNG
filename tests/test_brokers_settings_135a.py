@@ -406,3 +406,49 @@ def test_settings_page_shows_reason_for_in_use_broker(client, db):
         r"参照されているため|紐づく[^<]{0,20}があるため",
         page,
     ), "使用中の証券会社への削除できない理由の表示がありません"
+
+
+# ------------------------------------------ 422 failure dialog (regression)
+
+GENERIC_BROKER_NAME_MESSAGE = "証券会社名は1文字以上100文字以内で入力してください"
+
+
+def _show_broker_error_js(page):
+    m = re.search(r"async function showBrokerError.*?^  }", page, re.S | re.M)
+    assert m, "showBrokerError が設定画面にありません"
+    return m.group(0)
+
+
+def test_broker_error_dialog_uses_only_string_detail(client, db):
+    # FastAPI の 422 では detail が検証エラーの配列になるため、それを
+    # そのまま showDialog に渡すと「[object Object]」と表示される。
+    # detail が文字列のときだけ使い、そうでない場合は利用者に分かる
+    # 汎用文言に落とすこと。
+    page = client.get("/settings").text
+    js = _show_broker_error_js(page)
+    assert "typeof" in js and "string" in js, js
+    assert "d.detail ||" not in js, js
+    assert GENERIC_BROKER_NAME_MESSAGE in page
+
+
+def test_broker_add_whitespace_only_name_shows_understandable_message(client, db):
+    # 空白のみの名前は追加フォームの required を通過し、JS が trim
+    # して空文字を POST すると 422 になる到達経路がある。その場合で
+    # も、失敗ダイアログには意味の分かる文言が出ること（API 側で
+    # 422 になること自体は test_broker_create_rejects_empty_name が固定）。
+    r = client.post("/api/v1/brokers", json={"name": "   "})
+    assert r.status_code == 422
+    assert isinstance(r.json().get("detail"), list)
+    page = client.get("/settings").text
+    js = _show_broker_error_js(page)
+    assert "typeof" in js and "string" in js, js
+    assert GENERIC_BROKER_NAME_MESSAGE in js or GENERIC_BROKER_NAME_MESSAGE in page
+    # 追加フォーム側でも、空白のみの名前を送信前に弾けること:
+    # 入力欄に空白以外を要求する pattern があるか、送信ハンドラが
+    # 空文字を fetch 前に弾いていること。
+    form_input = re.search(r"<input[^>]*name=\"broker_name\"[^>]*>", page)
+    assert form_input, page
+    handler = re.search(r"broker-form.*?addEventListener", page, re.S)
+    has_pattern = "pattern=" in form_input.group(0) and r"\S" in form_input.group(0)
+    has_js_guard = bool(handler) and "!name" in page
+    assert has_pattern or has_js_guard, page
