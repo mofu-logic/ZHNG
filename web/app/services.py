@@ -73,9 +73,11 @@ def upsert_stock_info(conn, code, name, market):
 # ------------------------------------------------------------ holdings linkage
 # A trade that names an account type moves the holding for
 # (code, account_type) when it registers, and every such move is
-# recorded in holding_events with the before/after state. Cancelling
-# or deleting the trade posts a reversal event that restores the
-# recorded "before" state exactly. Trades without an account type
+# recorded in holding_events with the before/after state. Since
+# Issue #130 (130a) cancelling a trade only marks it, new model and
+# legacy alike, and deleting one is expressed through the new
+# model's void + re-derivation (legacy-only keys are converted
+# first; see _delete_legacy_trade). Trades without an account type
 # (including every row from before this feature) never link.
 
 
@@ -99,14 +101,6 @@ def _record_event(conn, *, code, account_type, kind, source_type,
     )
 
 
-def _linkage_event(conn, source_type, source_id, kind):
-    return conn.execute(
-        "SELECT * FROM holding_events WHERE source_type = %s"
-        " AND source_id = %s AND kind = %s",
-        (source_type, source_id, kind),
-    ).fetchone()
-
-
 def _latest_open_event(conn, code, account_type):
     """The newest event for a holding that still stands: not a
     reversal itself and not undone by one. Every kind counts --
@@ -124,57 +118,6 @@ def _latest_open_event(conn, code, account_type):
         " ORDER BY e.id DESC LIMIT 1",
         (code, account_type),
     ).fetchone()
-
-
-def _apply_reversal(conn, event, *, kind, source_type, source_id):
-    """Undo a linkage event, restoring the holding to the exact
-    state the event recorded as its "before" (shares and average
-    price; a holding row the event deleted comes back, one it
-    created disappears). The reversal is itself recorded as an
-    event pointing at the original."""
-    code, account_type = event["code"], event["account_type"]
-    holding = _holding_row(conn, code, account_type)
-    current = (
-        (holding["shares"], holding["avg_price"]) if holding else (0, None)
-    )
-    target = (event["shares_before"], event["avg_price_before"])
-    if target[0] == 0:
-        if holding is not None:
-            conn.execute(
-                "DELETE FROM holdings WHERE id = %s", (holding["id"],)
-            )
-    elif holding is None:
-        conn.execute(
-            "INSERT INTO holdings(code, account_type, avg_price, shares)"
-            " VALUES (%s, %s, %s, %s)",
-            (code, account_type, target[1], target[0]),
-        )
-    else:
-        conn.execute(
-            "UPDATE holdings SET shares = %s, avg_price = %s"
-            " WHERE id = %s",
-            (target[0], target[1], holding["id"]),
-        )
-    _record_event(
-        conn, code=code, account_type=account_type, kind=kind,
-        source_type=source_type, source_id=source_id,
-        delta_shares=-event["delta_shares"],
-        before=current, after=target, reverses=event["id"],
-    )
-
-
-def _rollback_plan(conn, source_type, source_id, kind):
-    """How cancelling/deleting a trade interacts with its linkage
-    event: 'plain' (no linkage event, nothing to roll back),
-    'rollback' (the event is still the holding's latest open event)
-    or 'blocked' (a later event sits on top of it)."""
-    event = _linkage_event(conn, source_type, source_id, kind)
-    if event is None:
-        return "plain", None
-    latest = _latest_open_event(conn, event["code"], event["account_type"])
-    if latest is None or latest["id"] != event["id"]:
-        return "blocked", event
-    return "rollback", event
 
 
 def final_buy_status(status):
@@ -298,24 +241,10 @@ def _derive_key_upto(conn, code, account_type, broker, upto):
 
 def _effective_baseline_shares(events, baseline):
     """A baseline's shares with its latest correction applied
-    (the correction merge of the derivation, for one baseline)."""
-    shares = baseline.get("abs_shares") or 0
-    baseline_id = baseline.get("id")
-    voided_ids = {e.get("id") for e in events
-                  if e.get("voided_at") is not None}
-    if baseline_id in voided_ids:
-        return shares
-    corrections = [
-        e for e in events
-        if e.get("kind") in ("correction", "baseline_correction")
-        and e.get("voided_at") is None
-        and e.get("corrects_event_id") == baseline_id
-    ]
-    if corrections:
-        latest = max(corrections, key=lambda e: e.get("id") or 0)
-        if latest.get("abs_shares") is not None:
-            shares = latest["abs_shares"]
-    return shares
+    (the correction merge of the derivation, for one baseline).
+    The shares half of _effective_baseline_state (defined with
+    the legacy-deletion helpers below)."""
+    return _effective_baseline_state(events, baseline)[0]
 
 
 def _baseline_choice(conn, *, code, account_type, broker, event_date,
@@ -443,8 +372,8 @@ def _trade_delta_events(conn, source_type, source_id):
     """A trade's new-model delta events: the events it posted under
     the 129a model (event_date set, signed delta_shares). Legacy
     linkage events and their reversals carry no event_date, so a
-    trade that only has those returns an empty list here and keeps
-    the legacy rollback path."""
+    trade that only has those returns an empty list here and goes
+    through the legacy deletion path (_delete_legacy_trade)."""
     return conn.execute(
         "SELECT * FROM holding_events WHERE source_type = %s"
         " AND source_id = %s AND event_date IS NOT NULL"
@@ -478,6 +407,290 @@ def _void_trade_delta_events(conn, source_type, source_id):
     for code, account_type, broker in keys:
         _rebuild_key(conn, code, account_type, broker)
     return True
+
+
+# --------------------------------------- legacy deletion (130a)
+# Issue #130: deleting a trade that only has legacy linkage events
+# (event_date NULL) is unified onto the new model. When the trade's
+# key already lives under the new model behind a starting baseline,
+# the baseline is corrected by the trade's share of it; otherwise
+# the key's whole legacy event list is rewritten in place into
+# new-model form. Either way the trade's own event ends up voided
+# and the holding re-derived, exactly like a new-model deletion.
+
+
+def _legacy_linkage_event(conn, source_type, source_id, kind):
+    """A trade's legacy linkage event (event_date NULL), or None
+    when the trade never linked under the legacy model."""
+    return conn.execute(
+        "SELECT * FROM holding_events WHERE source_type = %s"
+        " AND source_id = %s AND kind = %s AND event_date IS NULL"
+        " ORDER BY id LIMIT 1",
+        (source_type, source_id, kind),
+    ).fetchone()
+
+
+def _jst_date(value):
+    """The JST calendar date of a timestamp (a date passes through)."""
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(JST)
+        return value.date()
+    return value
+
+
+def _effective_baseline_state(events, baseline):
+    """A baseline's (shares, avg_price) with its latest correction
+    applied, mirroring the derivation's correction merge for one
+    baseline (a voided baseline keeps its own values, as in
+    _effective_baseline_shares)."""
+    shares = baseline.get("abs_shares") or 0
+    avg = baseline.get("abs_avg_price")
+    baseline_id = baseline.get("id")
+    voided_ids = {e.get("id") for e in events
+                  if e.get("voided_at") is not None}
+    if baseline_id in voided_ids:
+        return shares, avg
+    corrections = [
+        e for e in events
+        if e.get("kind") in ("correction", "baseline_correction")
+        and e.get("voided_at") is None
+        and e.get("corrects_event_id") == baseline_id
+    ]
+    if corrections:
+        latest = max(corrections, key=lambda e: e.get("id") or 0)
+        if latest.get("abs_shares") is not None:
+            shares = latest["abs_shares"]
+        if latest.get("abs_avg_price") is not None:
+            avg = latest["abs_avg_price"]
+    return shares, avg
+
+
+def _starting_baseline(events):
+    """The starting baseline of a key's new-model events, or None
+    when the key has no baseline or no delta event at all.
+
+    The detection mirrors derive_state: voided events do not
+    exist, corrections are not standalone events (they merge into
+    their target), a not_in_baseline delta dated before a baseline
+    applies right after that baseline instead of disqualifying it,
+    and an ordinary delta dated before a baseline is absorbed by
+    it. So no delta dated before a baseline can disqualify it, and
+    the baseline the derivation's current state builds on is the
+    last one (by date, then id, as in the derivation's same-day
+    choice): every later delta builds on it, and every earlier
+    delta is absorbed by it or deferred to it."""
+    effective = [
+        e for e in events
+        if e.get("voided_at") is None
+        and e.get("kind") not in ("correction", "baseline_correction")
+        and e.get("event_date") is not None
+    ]
+    deltas = [e for e in effective if e.get("delta_shares") is not None]
+    if not deltas:
+        return None
+    baselines = [e for e in effective if e.get("kind") == "baseline"]
+    if not baselines:
+        return None
+    return max(baselines,
+               key=lambda e: (e["event_date"], e.get("id") or 0))
+
+
+def _adjust_starting_baseline(conn, *, key, baseline, events, event,
+                              kind, row, source_type, source_id):
+    """Subtract a legacy trade's share from the key's starting
+    baseline by posting a baseline_correction against it: a buy
+    removes its shares and their cost (at the buy lot's average
+    price) from the baseline's absolute state, a sale adds its
+    shares back at the baseline's unchanged average. The
+    correction carries the baseline's own event_date so
+    _key_events includes it (a NULL date would be filtered out)
+    without moving the baseline in the derivation -- the
+    correction merge replaces the baseline's event_date with the
+    correction's, so a later date would re-date the baseline
+    after the deltas that build on it and absorb them. Its
+    delta_shares stays NULL."""
+    code, account_type, broker = key
+    shares, avg = _effective_baseline_state(events, baseline)
+    delta = abs(event["delta_shares"])
+    if kind == "buy":
+        new_shares = shares - delta
+        if new_shares == 0:
+            new_avg = None
+        else:
+            total = (
+                Decimal(shares) * Decimal(str(avg))
+                if avg is not None else Decimal(0)
+            )
+            if row["avg_price"] is not None:
+                total -= Decimal(delta) * Decimal(str(row["avg_price"]))
+            new_avg = total / Decimal(new_shares)
+    else:
+        new_shares = shares + delta
+        new_avg = avg
+    conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, abs_shares,"
+        " abs_avg_price, corrects_event_id)"
+        " VALUES (%s,%s,%s,'baseline_correction',%s,%s,%s,%s,%s,%s)",
+        (code, account_type, broker, source_type, source_id,
+         baseline["event_date"], new_shares, new_avg,
+         baseline["id"]),
+    )
+
+
+def _trade_row_for_event(conn, event):
+    """The trade record behind a legacy linkage event, or None
+    when the record is already gone."""
+    table = {"buy_lot": "buy_lots", "sale": "sales"}.get(
+        event["source_type"])
+    if table is None:
+        return None
+    return conn.execute(
+        f"SELECT * FROM {table} WHERE id = %s",
+        (event["source_id"],),
+    ).fetchone()
+
+
+def _converted_event_plan(conn, event):
+    """How one legacy event rewrites into new-model form, as
+    (event_date, price, as_baseline): a trade's linkage event
+    becomes a delta dated by the trade's executed date (the
+    event's own JST recording date when the trade carries none)
+    priced from the trade record; any other event with a positive
+    delta becomes a delta whose price is restored from its
+    recorded before/after totals; anything else becomes a
+    baseline holding its recorded after state."""
+    if event["kind"] in ("buy", "sell") \
+            and event["source_type"] in ("buy_lot", "sale"):
+        trade = _trade_row_for_event(conn, event)
+        event_date = None
+        price = None
+        if trade is not None:
+            event_date = trade["executed_date"]
+            if event["kind"] == "buy":
+                price = trade["avg_price"]
+            else:
+                price = trade["sell_price"]
+        if event_date is None:
+            event_date = _jst_date(event["created_at"])
+        if price is None and event["kind"] == "buy":
+            price = event["avg_price_after"]
+        return event_date, price, False
+    event_date = _jst_date(event["created_at"])
+    delta = event["delta_shares"] or 0
+    if delta > 0:
+        if event["avg_price_after"] is None:
+            return event_date, None, False
+        before_total = (
+            Decimal(event["shares_before"])
+            * Decimal(str(event["avg_price_before"]))
+            if event["avg_price_before"] is not None else Decimal(0)
+        )
+        after_total = (
+            Decimal(event["shares_after"])
+            * Decimal(str(event["avg_price_after"]))
+        )
+        price = (after_total - before_total) / Decimal(delta)
+        return event_date, price, False
+    return event_date, None, True
+
+
+def _convert_legacy_key(conn, *, key, source_type, source_id):
+    """Rewrite a key's legacy events in place into new-model form
+    (the rows themselves are kept; only their new-model columns
+    are filled in), void the events the legacy reversals undid,
+    then void the deleted trade's events and re-derive the key.
+    A legacy chain that starts from a non-empty holding first
+    gains a starting baseline holding that recorded before state,
+    dated the day before the chain's first event, so the
+    derivation starts where the legacy chain started."""
+    code, account_type, broker = key
+    legacy = [dict(r) for r in conn.execute(
+        "SELECT * FROM holding_events"
+        f" WHERE {_KEY_WHERE} AND event_date IS NULL ORDER BY id",
+        (code, account_type, broker)).fetchall()]
+    if not legacy:
+        return
+    plans = {e["id"]: _converted_event_plan(conn, e) for e in legacy}
+    first = legacy[0]
+    if first["shares_before"]:
+        conn.execute(
+            "INSERT INTO holding_events(code, account_type, broker,"
+            " kind, source_type, source_id, event_date, abs_shares,"
+            " abs_avg_price)"
+            " VALUES (%s,%s,%s,'baseline','manual',NULL,%s,%s,%s)",
+            (code, account_type, broker,
+             plans[first["id"]][0] - timedelta(days=1),
+             first["shares_before"], first["avg_price_before"]),
+        )
+    void_ids = []
+    for event in legacy:
+        if event["reverses_event_id"] is not None:
+            # A legacy reversal is not itself converted: it voids
+            # the converted event it pointed at.
+            void_ids.append(event["reverses_event_id"])
+            continue
+        event_date, price, as_baseline = plans[event["id"]]
+        if as_baseline:
+            conn.execute(
+                "UPDATE holding_events SET kind = 'baseline',"
+                " event_date = %s, delta_shares = NULL, price = NULL,"
+                " abs_shares = %s, abs_avg_price = %s WHERE id = %s",
+                (event_date, event["shares_after"],
+                 event["avg_price_after"], event["id"]),
+            )
+        else:
+            conn.execute(
+                "UPDATE holding_events SET event_date = %s,"
+                " price = %s WHERE id = %s",
+                (event_date, price, event["id"]),
+            )
+    for target_id in void_ids:
+        conn.execute(
+            "UPDATE holding_events SET voided_at = now() WHERE id = %s",
+            (target_id,),
+        )
+    _void_trade_delta_events(conn, source_type, source_id)
+    _rebuild_key(conn, code, account_type, broker)
+
+
+def _delete_legacy_trade(conn, *, source_type, source_id, kind, row):
+    """Bring a legacy-only trade's deletion onto the new model.
+
+    A trade with no legacy linkage event never touched holdings,
+    so nothing happens here. When the trade's key already has a
+    starting baseline (the key moved to the new model and the
+    legacy trade's effect is folded into that baseline), the
+    baseline is corrected by the trade's share -- unless the
+    legacy rollback already undid the trade, in which case its
+    effect is not in the baseline either and only the record
+    goes. Otherwise the key's legacy events are converted and the
+    trade voided through the derivation. Only the trade's own
+    key is ever touched."""
+    event = _legacy_linkage_event(conn, source_type, source_id, kind)
+    if event is None:
+        return
+    key = (event["code"], event["account_type"], event["broker"])
+    events = _key_events(conn, *key)
+    baseline = _starting_baseline(events)
+    if baseline is not None:
+        reversed_row = conn.execute(
+            "SELECT 1 AS x FROM holding_events"
+            " WHERE reverses_event_id = %s LIMIT 1",
+            (event["id"],),
+        ).fetchone()
+        if reversed_row is None:
+            _adjust_starting_baseline(
+                conn, key=key, baseline=baseline, events=events,
+                event=event, kind=kind, row=row,
+                source_type=source_type, source_id=source_id)
+        _rebuild_key(conn, *key)
+        return
+    _convert_legacy_key(
+        conn, key=key, source_type=source_type, source_id=source_id)
 
 
 def _validate_broker(conn, broker):
@@ -777,16 +990,14 @@ def add_sale_execution(conn, sale_id, *, executed_date,
 
 
 def cancel_buy(conn, lot_id):
-    """Mark a buy cancelled. A buy with new-model delta events is
-    only marked (no rollback): cancelling an order cuts off its
-    unexecuted remainder (spec 3.7, anticipated here), so the
-    executed part keeps standing in the derivation. A buy with only
-    legacy linkage events rolls back as before. Returns (outcome,
-    row): 'not_found', 'already', 'blocked' and 'fully_executed'
-    (a fully executed order has no remainder to cut off, spec 3.7)
-    map to 404/409/409/409 at the API layer, 'ok' carries the
-    updated row. A buy without a
-    linkage event is only marked."""
+    """Mark a buy cancelled. Cancelling only records cancelled_at,
+    for new-model and legacy trades alike (Issue #130): cancelling
+    an order cuts off its unexecuted remainder (spec 3.7), so the
+    executed part keeps standing and holdings are never touched.
+    Returns (outcome, row): 'not_found', 'already' and
+    'fully_executed' (a fully executed order has no remainder to
+    cut off, spec 3.7) map to 404/409/409 at the API layer, 'ok'
+    carries the updated row."""
     row = conn.execute(
         "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
     ).fetchone()
@@ -797,13 +1008,6 @@ def cancel_buy(conn, lot_id):
     if _is_fully_executed(row["shares"], row["executed_shares"],
                           row["status"]):
         return "fully_executed", row
-    if not _trade_delta_events(conn, "buy_lot", lot_id):
-        outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
-        if outcome == "blocked":
-            return "blocked", row
-        if event is not None:
-            _apply_reversal(conn, event, kind="cancel",
-                            source_type="buy_lot", source_id=lot_id)
     row = conn.execute(
         "UPDATE buy_lots SET cancelled_at = now() WHERE id = %s"
         " RETURNING *",
@@ -817,23 +1021,18 @@ def delete_buy(conn, lot_id):
     all voided and its keys rebuilt (spec 3.2), with no ordering
     constraint; this also applies to an already-cancelled buy,
     whose cancel only marked it, so the void happens here. A buy
-    with only legacy linkage events rolls back first when it is not
-    already cancelled. Returns 'not_found', 'blocked' (legacy path
-    only: a later event sits on the holding; nothing is deleted) or
+    with only legacy linkage events is brought onto the same model
+    first (_delete_legacy_trade). Returns 'not_found' or
     'deleted'."""
     row = conn.execute(
         "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
     ).fetchone()
     if row is None:
         return "not_found"
-    if not _void_trade_delta_events(conn, "buy_lot", lot_id) \
-            and row["cancelled_at"] is None:
-        outcome, event = _rollback_plan(conn, "buy_lot", lot_id, "buy")
-        if outcome == "blocked":
-            return "blocked"
-        if event is not None:
-            _apply_reversal(conn, event, kind="delete",
-                            source_type="buy_lot", source_id=lot_id)
+    if not _void_trade_delta_events(conn, "buy_lot", lot_id):
+        _delete_legacy_trade(
+            conn, source_type="buy_lot", source_id=lot_id,
+            kind="buy", row=row)
     conn.execute("DELETE FROM buy_lots WHERE id = %s", (lot_id,))
     return "deleted"
 
@@ -950,9 +1149,9 @@ def _apply_sale_delta(conn, sale, holding, event_date, *,
 
 
 def cancel_sale(conn, sale_id):
-    """Mark a sale cancelled. Same rule as cancel_buy: a sale with
-    new-model delta events is only marked, a sale with only legacy
-    linkage events rolls back. Same outcomes as cancel_buy."""
+    """Mark a sale cancelled. Same rule as cancel_buy: only
+    cancelled_at is recorded, for new-model and legacy trades
+    alike. Same outcomes as cancel_buy."""
     row = conn.execute(
         "SELECT * FROM sales WHERE id = %s", (sale_id,)
     ).fetchone()
@@ -963,13 +1162,6 @@ def cancel_sale(conn, sale_id):
     if _is_fully_executed(row["sell_shares"], row["executed_shares"],
                           row["status"]):
         return "fully_executed", row
-    if not _trade_delta_events(conn, "sale", sale_id):
-        outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
-        if outcome == "blocked":
-            return "blocked", row
-        if event is not None:
-            _apply_reversal(conn, event, kind="cancel",
-                            source_type="sale", source_id=sale_id)
     row = conn.execute(
         "UPDATE sales SET cancelled_at = now() WHERE id = %s"
         " RETURNING *",
@@ -980,22 +1172,18 @@ def cancel_sale(conn, sale_id):
 
 def delete_sale(conn, sale_id):
     """Delete a sale. Same rule as delete_buy: new-model delta
-    events are voided and the keys rebuilt, legacy linkage rolls
-    back first when not already cancelled. Same outcomes as
+    events are voided and the keys rebuilt, legacy-only trades are
+    brought onto the same model first. Same outcomes as
     delete_buy."""
     row = conn.execute(
         "SELECT * FROM sales WHERE id = %s", (sale_id,)
     ).fetchone()
     if row is None:
         return "not_found"
-    if not _void_trade_delta_events(conn, "sale", sale_id) \
-            and row["cancelled_at"] is None:
-        outcome, event = _rollback_plan(conn, "sale", sale_id, "sell")
-        if outcome == "blocked":
-            return "blocked"
-        if event is not None:
-            _apply_reversal(conn, event, kind="delete",
-                            source_type="sale", source_id=sale_id)
+    if not _void_trade_delta_events(conn, "sale", sale_id):
+        _delete_legacy_trade(
+            conn, source_type="sale", source_id=sale_id,
+            kind="sell", row=row)
     conn.execute("DELETE FROM sales WHERE id = %s", (sale_id,))
     return "deleted"
 
@@ -1078,7 +1266,7 @@ def list_holding_events(conn, code, account_type):
 # 1-based column number) and applied row by row in one of three
 # modes. Creations and changes are recorded as holding_events with
 # kind / source_type "import", so an import sits on the same ledger
-# (and the same rollback stack) as every other change.
+# as every other change on the same ledger.
 
 
 class ImportFormatError(Exception):
