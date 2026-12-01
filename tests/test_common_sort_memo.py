@@ -78,6 +78,7 @@ HOLDINGS_HEADERS = [
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
     ("口座", "str"),
+    ("証券会社", "str"),
     ("現在値", "num"),
     ("平均取得単価", "num"),
     ("株数", "num"),
@@ -191,9 +192,9 @@ def test_holdings_table_markup_unchanged(client, db):
     row = table["rows"][0]
     # Numeric cells carry the raw values the shared sort compares:
     # current price, average buy price, share count.
-    assert float(row[3]["attrs"]["data-v"]) == 1000
-    assert float(row[4]["attrs"]["data-v"]) == 800
-    assert float(row[5]["attrs"]["data-v"]) == 100
+    assert float(row[4]["attrs"]["data-v"]) == 1000
+    assert float(row[5]["attrs"]["data-v"]) == 800
+    assert float(row[6]["attrs"]["data-v"]) == 100
 
 
 def test_candidates_table_markup_unchanged(client, db, monkeypatch):
