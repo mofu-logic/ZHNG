@@ -733,7 +733,19 @@ def add_sale_execution(conn, sale_id, *, executed_date,
         shares_at, avg_at = _point_in_time_state(
             conn, code=code, account_type=account_type,
             broker=broker, on_date=executed_date, holding=holding)
-        if baseline_choice is None and shares_at < executed_shares:
+        # Coverage (spec 3.1): without a baseline choice the
+        # holding at the execution date must cover the execution.
+        # An included execution is absorbed by the baseline and
+        # exempt; a not-included one applies right after the
+        # baseline, so it is exempt only when the baseline's state
+        # covers it (shares_if_not_included stays non-negative).
+        if baseline_choice is None:
+            uncovered = shares_at < executed_shares
+        elif baseline_included is False:
+            uncovered = baseline_choice["shares_if_not_included"] < 0
+        else:
+            uncovered = False
+        if uncovered:
             raise LinkageError(
                 "約定株数が保有株数を超えているため、"
                 "約定を追加できません"
@@ -879,15 +891,23 @@ def create_sale(conn, *, code, name, buy_price,
             status = "一部約定"
         else:
             status = "注文中"
-    if account_type is not None and ex > 0 and baseline_choice is None:
+    if account_type is not None and ex > 0:
         # The sale links by its executed shares: the holding at the
         # sale's point in time must cover them, otherwise the sale
         # itself is refused (LinkageError -> 422, nothing stored).
         # A sale the user placed relative to a baseline (the choice
-        # above) is exempt: included sales are absorbed by the
-        # baseline, and not-included sales are covered by the
-        # baseline's own state when they apply after it.
-        if shares_at is None or shares_at < ex:
+        # above) is exempt only when the baseline covers it:
+        # included sales are absorbed by the baseline, and
+        # not-included sales apply right after the baseline, so
+        # they are exempt only when the resulting share count
+        # (shares_if_not_included) stays non-negative.
+        if baseline_choice is None:
+            uncovered = shares_at is None or shares_at < ex
+        elif baseline_included is False:
+            uncovered = baseline_choice["shares_if_not_included"] < 0
+        else:
+            uncovered = False
+        if uncovered:
             raise LinkageError(
                 "約定株数が保有株数を超えているため、売却を登録できません"
             )

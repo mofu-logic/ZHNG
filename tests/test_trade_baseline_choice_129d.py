@@ -397,6 +397,41 @@ def test_api_sale_resend_not_included_marks_and_applies_after_baseline(
     assert float(holding["avg_price"]) == 800.0
 
 
+
+def test_api_sale_resend_not_included_exceeding_baseline_is_refused(
+        client, db):
+    # 要対応-1 回帰: 「含まれていない」売りは基点の後ろに効くため、
+    # 基点の株数を超える売りはカバー判定で 422 にする（従来は免除
+    # されて登録が通り、導出がマイナス株数になっていた）。
+    _seed_stock(db)
+    _seed_baseline(db, on=d(-10), shares=40, avg_price=800)
+    payload = _sale_payload(sell_shares=80, executed_shares=80)
+    r = client.post("/api/v1/sales", json=payload)
+    _assert_choice(r, baseline_date=d(-10), baseline_shares=40,
+                   shares_if_included=40, shares_if_not_included=-40)
+    r = client.post(
+        "/api/v1/sales",
+        json=_sale_payload(sell_shares=80, executed_shares=80,
+                           baseline_included=False))
+    assert r.status_code == 422, r.text
+    assert client.get("/api/v1/sales").json() == []
+    assert _delta_events(db) == []
+    assert _holding(db)["shares"] == 40
+
+
+def test_api_sale_resend_included_exceeding_baseline_is_absorbed(
+        client, db):
+    # 「含まれている」売りは基点に吸収されるため、基点の株数を
+    # 超えても従来どおり免除され登録できる。
+    _seed_stock(db)
+    _seed_baseline(db, on=d(-10), shares=40, avg_price=800)
+    r = client.post(
+        "/api/v1/sales",
+        json=_sale_payload(sell_shares=80, executed_shares=80,
+                           baseline_included=True))
+    assert r.status_code == 201, r.text
+    assert _holding(db)["shares"] == 40
+
 # ------------------------------------------------------- 約定追加: 選択フロー
 
 
@@ -522,6 +557,23 @@ def test_api_sale_execution_before_baseline_choice_and_resend(client, db):
     assert ev["not_in_baseline"]
     assert _holding(db)["shares"] == 70
 
+
+
+def test_api_sale_execution_resend_not_included_exceeding_baseline_is_refused(
+        client, db):
+    # 要対応-1 回帰（約定追加）: 基点の株数を超える売り約定の
+    # 「含まれていない」再送もカバー判定で 422 にする。
+    _seed_stock(db)
+    sale = _sale_order(client)
+    _seed_baseline(db, on=d(-10), shares=40, avg_price=800)
+    r = client.post(
+        f"/api/v1/sales/{sale['id']}/executions",
+        json=_execution_payload(price=1200, executed_shares=80,
+                                baseline_included=False))
+    assert r.status_code == 422, r.text
+    assert _delta_events(db) == []
+    assert client.get("/api/v1/sales").json()[0]["executed_shares"] == 0
+    assert _holding(db)["shares"] == 40
 
 # ------------------------------------------------------- ガード（従来どおり）
 
