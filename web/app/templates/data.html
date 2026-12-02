@@ -10,6 +10,9 @@
 <div class="note" id="run-status" style="margin-top:8px">
   {% if fetching %}取得を実行中です…{% endif %}
 </div>
+{% if fetch_refusal %}
+<div class="note">{{ fetch_refusal }}</div>
+{% endif %}
 <form method="post" action="/fetch" style="margin:12px 0">
   <button type="submit" id="fetch-btn" {% if fetching %}disabled{% endif %}>今すぐ株価を取得</button>
 </form>

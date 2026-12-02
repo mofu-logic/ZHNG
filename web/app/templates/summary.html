@@ -10,6 +10,12 @@
 {% else %}
 <div class="note">完了したバッチはまだありません。</div>
 {% endif %}
+{% if fetch_notice %}
+<div class="note">{{ fetch_notice.reason }}対処：{{ fetch_notice.remedy }}</div>
+{% endif %}
+{% if holiday_failed %}
+<div class="note">祝日の取得に失敗しました。取引日の判定は保持済みのデータ（無い場合は土日）で続けています。</div>
+{% endif %}
 </div>
 
 <h2>日経平均</h2>
