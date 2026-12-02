@@ -15,7 +15,7 @@ There is no upper bound.
 """
 import pytest
 
-from conftest import seed_stock_holding
+from conftest import seed_settings, seed_stock_holding
 
 
 def _stored_benefit_value(db):
@@ -69,3 +69,37 @@ def test_benefit_value_none_accepted(client, db):
     assert r.status_code == 200
     assert r.json()["benefit_value"] is None
     assert _stored_benefit_value(db) is None
+
+
+# ------------------------------------------ 422 failure dialog (R1 regression)
+
+MASTER_422_MESSAGE = "優待体感額は0以上で入力してください"
+
+
+def test_master_save_error_dialog_uses_only_string_detail(client, db):
+    # FastAPI の 422 では detail が検証エラーの配列になるため、それを
+    # そのまま showDialog に渡すと「[object Object]」と表示される。
+    # settings.html の showBrokerError の先例に倣い、detail が文字列の
+    # ときだけ使い、422 では具体的な案内文を出すこと。
+    seed_settings(db)
+    seed_stock_holding(db)
+    page = client.get("/master").text
+    assert "typeof d.detail" in page and "'string'" in page, page
+    assert "d.detail ||" not in page, page
+    assert MASTER_422_MESSAGE in page
+
+
+def test_master_negative_value_422_detail_is_list_and_guidance_exists(client, db):
+    # 画面から到達可能な経路: 負値を PUT すると 422 で detail は配列。
+    # その場合でも、失敗ダイアログに出せる具体的な案内文が画面にあること。
+    seed_settings(db)
+    seed_stock_holding(db)
+    r = client.put(
+        "/api/v1/dividend-benefits/9999", json={"benefit_value": -1}
+    )
+    assert r.status_code == 422
+    assert isinstance(r.json().get("detail"), list)
+    page = client.get("/master").text
+    assert "保存できませんでした" in page
+    assert MASTER_422_MESSAGE in page
+    assert "d.detail ||" not in page, page
