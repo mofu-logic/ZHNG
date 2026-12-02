@@ -437,3 +437,53 @@ def test_delete_other_acquisition_on_empty_key_removes_holding(client, db):
     ).fetchone()
     assert row["voided_at"] is not None
     assert _holding(db, account_type="特定", broker=BROKER) is None
+
+
+# ------------------------------------------------- 同日の先行差分（要対応1）
+
+
+def test_other_acquisition_same_day_after_buy_records_before_after(
+        client, db):
+    # ケースA: 同日に買い100株@900があるキーへ同日にその他の取得
+    # 100株@700を登録すると、記録される before/after は導出の処理順
+    # （同日の差分は記録順）での直前・直後、すなわち
+    # (100株, 900円) -> (200株, 800円) でなければならない。
+    _seed_stock(db)
+    _seed_broker(db)
+    services.create_buy(
+        db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
+        purchase_date=None, policy=None, trigger_note=None, note=None,
+        status="約定済", account_type="特定", broker=BROKER,
+        executed_date=d(-5), executed_shares=100,
+    )
+    db.commit()
+    _assert_holding(db, 100, 900, account_type="特定", broker=BROKER)
+    resp = _post(client, price=700)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 200, 800, account_type="特定", broker=BROKER)
+    event = _acquisition_event(db)
+    assert event["shares_before"] == 100
+    assert event["shares_after"] == 200
+    assert float(event["avg_price_before"]) == pytest.approx(900)
+    assert float(event["avg_price_after"]) == pytest.approx(800)
+
+
+def test_other_acquisition_same_day_second_acquisition_records_before_after(
+        client, db):
+    # ケースB: 同日にその他の取得100株@800、続けて100株@600を登録
+    # すると、2件目の before/after は (100株, 800円) -> (200株, 700円)
+    # でなければならない。
+    _seed_stock(db)
+    _seed_broker(db)
+    resp = _post(client, price=800)
+    assert resp.status_code == 201, resp.text
+    resp = _post(client, price=600)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 200, 700, account_type="特定", broker=BROKER)
+    events = _acquisition_events(db)
+    assert len(events) == 2
+    second = events[1]
+    assert second["shares_before"] == 100
+    assert second["shares_after"] == 200
+    assert float(second["avg_price_before"]) == pytest.approx(800)
+    assert float(second["avg_price_after"]) == pytest.approx(700)
