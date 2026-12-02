@@ -102,6 +102,8 @@ from app.services import (
     delete_stock_event,
     list_stock_events,
     preview_delete_stock_event,
+    preview_delete_buy,
+    preview_delete_sale,
     derive_trade_status,
     decode_import_text,
     delete_buy,
@@ -932,11 +934,14 @@ class CorrectionIn(BaseModel):
     price: float = Field(ge=0)
 
 
-class CorrectionPreviewOut(BaseModel):
+class TradeDeletePreviewOut(BaseModel):
     shares_before: int
     shares_after: int
     avg_before: float | None
     avg_after: float | None
+
+
+class CorrectionPreviewOut(TradeDeletePreviewOut):
     crosses_baseline_on: date | None
 
 
@@ -1229,6 +1234,16 @@ def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
         event_name="history.buy_execution_added", out_fn=_buy_out)
 
 
+@app.post("/api/v1/buys/{lot_id}/delete-preview",
+          response_model=TradeDeletePreviewOut, tags=["buys"])
+def api_buys_delete_preview(lot_id: int):
+    with db() as conn:
+        outcome, preview = preview_delete_buy(conn, lot_id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="buy lot not found")
+    return preview
+
+
 @app.delete("/api/v1/buys/{lot_id}", status_code=204, tags=["buys"])
 def api_buys_delete(lot_id: int):
     with db() as conn:
@@ -1312,6 +1327,16 @@ def api_sales_add_execution(sale_id: int, payload: ExecutionIn):
         add_sale_execution, sale_id, payload,
         not_found_detail="sale not found",
         event_name="history.sell_execution_added", out_fn=_sale_out)
+
+
+@app.post("/api/v1/sales/{sale_id}/delete-preview",
+          response_model=TradeDeletePreviewOut, tags=["sales"])
+def api_sales_delete_preview(sale_id: int):
+    with db() as conn:
+        outcome, preview = preview_delete_sale(conn, sale_id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="sale not found")
+    return preview
 
 
 @app.delete("/api/v1/sales/{sale_id}", status_code=204, tags=["sales"])
