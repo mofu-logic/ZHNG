@@ -183,9 +183,6 @@ def derive_state(events):
     effective, _voided_ids = _prepare(events)
     baseline_dates = _baseline_dates(effective)
 
-    def defer_target(event):
-        return _defer_target(event, baseline_dates)
-
     state = _DerivationState()
 
     by_date = {}
@@ -212,7 +209,7 @@ def derive_state(events):
             pending = [
                 e for e in deferred
                 if e.get("event_date") is not None and e["event_date"] <= on
-                and defer_target(e) == on
+                and _defer_target(e, baseline_dates) == on
             ]
             for e in sorted(pending, key=lambda e: (e["event_date"], _event_id(e))):
                 state.apply_delta(e)
@@ -225,7 +222,7 @@ def derive_state(events):
             if e.get("kind") == "ratio" or e.get("delta_shares") is None:
                 continue
             if e.get("not_in_baseline"):
-                target = defer_target(e)
+                target = _defer_target(e, baseline_dates)
                 if target is not None and target > on:
                     continue  # 後ろの基点の直後まで保留する
             state.apply_delta(e)
@@ -264,13 +261,12 @@ def derive_trace(events):
         on = e.get("event_date")
         if on is None:
             return False
-        if e.get("not_in_baseline"):
-            target = _defer_target(e, baseline_dates)
-            if target is None:
-                return False
-            return any(d > target for d in baseline_dates)
         target = _defer_target(e, baseline_dates)
-        return target is not None
+        if target is None:
+            return False
+        if e.get("not_in_baseline"):
+            return any(d > target for d in baseline_dates)
+        return True
 
     # 同日の基点は記録順で最後のものだけが適用される。
     winning_baseline_id = {}
