@@ -71,9 +71,11 @@ from app.services import (
     add_buy_execution,
     add_sale_execution,
     align_holding,
+    apply_baseline_correction,
     apply_buy_correction,
     correction_dialog_defaults,
     apply_sale_correction,
+    preview_baseline_correction,
     preview_buy_correction,
     preview_sale_correction,
     apply_import_baseline,
@@ -690,8 +692,8 @@ def history(request: Request):
 _KIND_LABEL = {
     "buy": "買い連動", "sell": "売り連動", "cancel": "取消",
     "delete": "削除", "add": "手動追加", "import": "インポート",
-    "baseline": "基点", "correction": "訂正",
-    "baseline_correction": "基点の訂正", "ratio": "分割・併合",
+    "baseline": "保有状態", "correction": "訂正",
+    "baseline_correction": "保有状態の訂正", "ratio": "分割・併合",
     "transfer": "移管・移動", "other_acquisition": "その他の取得",
 }
 _SOURCE_LABEL = {
@@ -1031,6 +1033,11 @@ class CorrectionIn(BaseModel):
     executed_date: date
     executed_shares: int = Field(ge=0)
     price: float = Field(ge=0)
+
+class BaselineCorrectionIn(BaseModel):
+    event_date: date
+    abs_shares: int = Field(ge=0)
+    abs_avg_price: float = Field(ge=0)
 
 
 class TradeDeletePreviewOut(BaseModel):
@@ -1417,6 +1424,23 @@ def api_sales_correction_apply(sale_id: int, payload: CorrectionIn):
         apply_sale_correction, sale_id, payload,
         not_found_detail="sale not found",
         event_name="history.sell_corrected")
+
+
+@app.post("/api/v1/holding-events/{event_id}/correction-preview",
+          response_model=CorrectionPreviewOut, tags=["holdings"])
+def api_holding_event_correction_preview(event_id: int, payload: BaselineCorrectionIn):
+    return _preview_correction(
+        preview_baseline_correction, event_id, payload,
+        not_found_detail="holding event not found")
+
+
+@app.post("/api/v1/holding-events/{event_id}/corrections", status_code=204,
+          tags=["holdings"])
+def api_holding_event_correction_apply(event_id: int, payload: BaselineCorrectionIn):
+    return _apply_correction_endpoint(
+        apply_baseline_correction, event_id, payload,
+        not_found_detail="holding event not found",
+        event_name="holding.baseline_corrected")
 
 
 @app.post("/api/v1/sales/{sale_id}/executions",
