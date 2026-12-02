@@ -569,3 +569,78 @@ def test_holding_events_api_includes_ratio_and_event_group_id(client, db):
     assert "ratio" in row, "応答に ratio が含まれません"
     assert float(row["ratio"]) == pytest.approx(3)
     assert "event_group_id" in row, "応答に event_group_id が含まれません"
+
+
+# --------------------------------- 割り切れない比率（循環小数）の回帰
+# 倍率を Decimal の商（28桁）で保持すると 1/3 が有限桁になり、
+# 端数の無い併合でも端数が出たと誤判定され、導出で株数が 0 に
+# なっていた（レビュー要対応1）。倍率は ratio_from／ratio_to の
+# 分数として正確に扱うこと。
+
+
+def test_schema_adds_ratio_from_and_ratio_to_columns(scratch_db):
+    scratch_db.execute(_schema_text())
+    scratch_db.commit()
+    # 冪等: 再適用しても壊れず、列は存在し続ける。
+    scratch_db.execute(_schema_text())
+    scratch_db.commit()
+    cols = {
+        row[0]: row[1]
+        for row in scratch_db.execute(
+            "SELECT column_name, data_type FROM information_schema.columns"
+            " WHERE table_schema = 'public'"
+            " AND table_name = 'holding_events'"
+        ).fetchall()
+    }
+    assert cols.get("ratio_from") == "integer", (
+        "holding_events.ratio_from（integer）がありません"
+    )
+    assert cols.get("ratio_to") == "integer", (
+        "holding_events.ratio_to（integer）がありません"
+    )
+
+
+def test_consolidation_3_to_1_without_fraction_needs_no_price(client, db):
+    # 3株@900 を 3→1: ちょうど1株@2700。端数は無いので単価不要。
+    _seed_stock(db)
+    _seed_holding(db, avg_price=900, shares=3)
+    resp = _post(client, ratio_from=3, ratio_to=1)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 1, 2700)
+    event = _ratio_event(db)
+    assert event["ratio_from"] == 3
+    assert event["ratio_to"] == 1
+    assert event["price"] is None
+
+
+def test_consolidation_3_to_2_without_fraction_needs_no_price(client, db):
+    # 3株@900 を 3→2: ちょうど2株@1350。端数は無いので単価不要。
+    _seed_stock(db)
+    _seed_holding(db, avg_price=900, shares=3)
+    resp = _post(client, ratio_from=3, ratio_to=2)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 2, 1350)
+    event = _ratio_event(db)
+    assert event["ratio_from"] == 3
+    assert event["ratio_to"] == 2
+
+
+def test_consolidation_3_to_1_with_fraction_records_exact_profit(client, db):
+    # 5株@900 を 3→1: 5/3株 → 1株@2700、端数2/3株。
+    # 端数損益 = 2/3×3000 − 2/3×(900÷(1/3)) = 2000 − 1800 = 200。
+    _seed_stock(db)
+    _seed_holding(db, avg_price=900, shares=5)
+    resp = _post(client, ratio_from=3, ratio_to=1)
+    assert resp.status_code == 422, resp.text
+    resp = _post(client, ratio_from=3, ratio_to=1, fraction_price=3000)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 1, 2700)
+    rows = _list_stock_events(db)
+    row = _stock_event_row(rows)
+    numbers = _numbers(row)
+    assert any(abs(n - 2 / 3) < 1e-9 for n in numbers), (
+        f"一覧の戻り値に端数2/3株が現れません: {row!r}"
+    )
+    assert any(abs(n - 200) < 1e-6 for n in numbers), (
+        f"一覧の戻り値に端数損益200が現れません: {row!r}"
+    )
