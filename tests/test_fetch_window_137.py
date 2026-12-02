@@ -209,7 +209,6 @@ def test_fetch_all_refused_for_manual_during_market_hours(
 @pytest.mark.parametrize(
     "moment",
     [
-        _at(WED, 8, 59),  # just before the open
         _at(WED, 15, 30),  # the close itself: the market is over
         _at(date(2026, 11, 28), 10, 0),  # Saturday: not a trading day
         _at(date(2026, 12, 31), 10, 0),  # year-end closure (Dec 31)
@@ -241,6 +240,20 @@ def test_fetch_all_refused_when_estimate_overruns_next_open(
     _seed_many_stocks(db, 481)
     fake_fetch()
     _freeze_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
+    asyncio.run(main.fetch_all("batch"))
+    _assert_refused(db, OVERRUN_WORDS)
+
+
+def test_fetch_all_refused_when_estimate_overruns_same_day_open(
+    db, fake_fetch, monkeypatch
+):
+    # Wednesday 08:59, just before the open: the deadline is the
+    # first trading day's 09:00 after the start, i.e. that same
+    # morning's 09:00. Two codes x 45s plus the 1-hour buffer would
+    # finish after 09:00, so the fetch is refused as an overrun.
+    _seed_two_stocks(db)
+    fake_fetch()
+    _freeze_time(monkeypatch, _at(WED, 8, 59))
     asyncio.run(main.fetch_all("batch"))
     _assert_refused(db, OVERRUN_WORDS)
 
