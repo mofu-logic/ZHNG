@@ -594,16 +594,15 @@ def summary(request: Request):
     fetch_notice = None
     if run:
         reason = fetch_service.refusal_reason_from_note(run["note"])
-        remedies = {
-            fetch_service.REASON_MARKET_OPEN: (
-                "市場が閉まった後（15:30以降）に手動で取得できます。"
-            ),
-            fetch_service.REASON_OVERRUN: (
-                "設定で取得開始時刻を変更してください。"
-            ),
-        }
-        if reason is not None:
-            fetch_notice = dict(reason=reason, remedy=remedies[reason])
+        # 完了見込み超過の理由は締切日を含む文言のため、定数との
+        # 完全一致ではなく種別で対処文言を出し分ける。
+        remedy = None
+        if reason == fetch_service.REASON_MARKET_OPEN:
+            remedy = "市場が閉まった後（15:30以降）に手動で取得できます。"
+        elif fetch_service.is_overrun_reason(reason):
+            remedy = "設定で取得開始時刻を変更してください。"
+        if reason is not None and remedy is not None:
+            fetch_notice = dict(reason=reason, remedy=remedy)
     holiday_failed = fetch_service.holiday_refresh_failed(db=db)
     batch = None
     if run:

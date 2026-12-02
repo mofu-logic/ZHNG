@@ -272,6 +272,73 @@ def test_fetch_all_starts_when_estimate_exactly_fits(
     assert run["ng_count"] == 0
 
 
+def _refused_note(db):
+    run = _only_run(db)
+    assert run["total_count"] == 0
+    return run["note"] or ""
+
+
+@pytest.mark.parametrize(
+    "moment,count,deadline_day",
+    [
+        # Nightly batch at 01:00 on a trading day: the deadline is
+        # that same day's 09:00, not the next trading day's.
+        (_at(WED, 1, 0), 600, "2026年11月25日"),
+        # Just before the open (08:59): same-day 09:00 deadline.
+        (_at(WED, 8, 59), 2, "2026年11月25日"),
+        # After the close: the deadline is the next trading day's
+        # 09:00 (Thursday 2026-11-26), and the reason must say so.
+        (_at(WED, 16, 0), 2000, "2026年11月26日"),
+    ],
+)
+def test_overrun_reason_names_the_actual_deadline(
+    db, fake_fetch, monkeypatch, moment, count, deadline_day
+):
+    # Regression (review of #137): the overrun reason used to claim
+    # "the next trading day's 09:00" in every case, which is false
+    # when the deadline is the same day's 09:00 (the standard 01:00
+    # nightly batch, or a start just before the open). The reason
+    # recorded in fetch_runs must name the actual deadline date.
+    _seed_many_stocks(db, count)
+    fake_fetch()
+    _freeze_time(monkeypatch, moment)
+    asyncio.run(main.fetch_all("batch"))
+    note = _refused_note(db)
+    assert "完了見込み" in note
+    assert deadline_day in note, note
+    assert "9:00" in note
+    if deadline_day == "2026年11月25日":
+        assert "翌取引日" not in note, note
+
+
+def test_summary_shows_overrun_deadline_and_remedy_for_same_day(
+    client, db, fake_fetch, monkeypatch
+):
+    # The dynamic reason must still reach the summary page together
+    # with the remedy keyed to the overrun reason.
+    _seed_many_stocks(db, 600)
+    fake_fetch()
+    _freeze_time(monkeypatch, _at(WED, 1, 0))
+    asyncio.run(main.fetch_all("batch"))
+    page = client.get("/summary").text
+    assert "2026年11月25日" in page
+    assert "翌取引日" not in page
+    assert "設定" in page
+    assert "開始時刻" in page
+
+
+def test_data_page_shows_overrun_reason_with_actual_deadline(
+    client, db, fake_fetch, monkeypatch
+):
+    _seed_many_stocks(db, 600)
+    fake_fetch()
+    _freeze_time(monkeypatch, _at(WED, 1, 0))
+    asyncio.run(main.fetch_all("batch"))
+    page = client.get("/data").text
+    assert "2026年11月25日" in page
+    assert "翌取引日" not in page
+
+
 # --- 3. Refusal displays ------------------------------------------------
 
 

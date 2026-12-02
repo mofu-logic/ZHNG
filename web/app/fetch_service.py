@@ -41,19 +41,50 @@ REASON_MARKET_OPEN = (
     "市場が開いているため取得を開始しませんでした"
     "（取引時間 9:00〜15:30）"
 )
-REASON_OVERRUN = (
+# 完了見込み超過の理由は締切の日付を含むため固定文ではない。締切は
+# 「開始時刻より後にある最初の取引日の 9:00」で、開始が取引日の
+# 寄り付き前なら当日、引け後なら翌取引日になる。
+_OVERRUN_REASON_RE = re.compile(
+    r"完了見込みが \d{4}年\d{1,2}月\d{1,2}日 の 9:00 を超えるため"
+    r"取得を開始しませんでした"
+)
+# 日付を含まない旧文言（「翌取引日」固定）で記録された run の note も
+# 理由として拾えるように残す。
+_LEGACY_OVERRUN_REASON = (
     "完了見込みが翌取引日の 9:00 を超えるため"
     "取得を開始しませんでした"
 )
-REFUSAL_REASONS = (REASON_MARKET_OPEN, REASON_OVERRUN)
+
+
+def overrun_reason(deadline_date):
+    """完了見込み超過の理由文言。実際の締切日を入れて返す。"""
+    return (
+        f"完了見込みが {deadline_date.year}年{deadline_date.month}月"
+        f"{deadline_date.day}日 の 9:00 を超えるため"
+        "取得を開始しませんでした"
+    )
+
+
+def is_overrun_reason(reason):
+    """reason が完了見込み超過の理由文言なら True。"""
+    if not reason:
+        return False
+    return (
+        _OVERRUN_REASON_RE.fullmatch(reason) is not None
+        or reason == _LEGACY_OVERRUN_REASON
+    )
 
 
 def refusal_reason_from_note(note):
     """Return the fetch-refusal reason recorded in a run note, or None."""
     text = note or ""
-    for reason in REFUSAL_REASONS:
-        if reason in text:
-            return reason
+    if REASON_MARKET_OPEN in text:
+        return REASON_MARKET_OPEN
+    m = _OVERRUN_REASON_RE.search(text)
+    if m:
+        return m.group(0)
+    if _LEGACY_OVERRUN_REASON in text:
+        return _LEGACY_OVERRUN_REASON
     return None
 
 
@@ -101,7 +132,7 @@ def _fetch_refusal(now, total, holidays):
     deadline = datetime.combine(deadline_date, MARKET_OPEN, tzinfo=JST)
     finish = now + timedelta(seconds=ESTIMATED_SECONDS_PER_CODE * total)
     if finish + ESTIMATE_BUFFER > deadline:
-        return REASON_OVERRUN
+        return overrun_reason(deadline_date)
     return None
 
 
