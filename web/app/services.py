@@ -1268,6 +1268,16 @@ def delete_sale(conn, sale_id):
 # every change simulated in memory, so nothing is written.
 
 
+def _simulated_voided(events, should_void):
+    """A copy of `events` with the ones `should_void` selects
+    marked voided (in memory only; nothing is written)."""
+    return [
+        dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
+        if should_void(e) else e
+        for e in events
+    ]
+
+
 def _delete_preview_dict(before, after):
     return {
         "shares_before": before[0],
@@ -1287,11 +1297,8 @@ def _preview_delete_trade(conn, *, source_type, source_id, kind, row):
         events = _key_events(conn, *key)
         before = derive_state(events)
         void_ids = {e["id"] for e in delta_events}
-        simulated = [
-            dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
-            if e.get("id") in void_ids else e
-            for e in events
-        ]
+        simulated = _simulated_voided(
+            events, lambda e: e.get("id") in void_ids)
         return _delete_preview_dict(before, derive_state(simulated))
     event = _legacy_linkage_event(conn, source_type, source_id, kind)
     if event is None:
@@ -1336,14 +1343,12 @@ def _preview_delete_trade(conn, *, source_type, source_id, kind, row):
             before, derive_state(events + [synthetic]))
     simulated = _simulated_converted_key_events(conn, key)
     before = derive_state(simulated)
-    voided = [
-        dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
-        if e.get("source_type") == source_type
+    voided = _simulated_voided(
+        simulated,
+        lambda e: e.get("source_type") == source_type
         and e.get("source_id") == source_id
         and e.get("delta_shares") is not None
-        and e.get("event_date") is not None else e
-        for e in simulated
-    ]
+        and e.get("event_date") is not None)
     return _delete_preview_dict(before, derive_state(voided))
 
 
@@ -2482,11 +2487,8 @@ def preview_delete_stock_event(conn, event_id):
     for key in keys:
         events = _key_events(conn, *key)
         shares_before, avg_before = derive_state(events)
-        simulated = [
-            dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
-            if e.get("id") in void_ids else e
-            for e in events
-        ]
+        simulated = _simulated_voided(
+            events, lambda e: e.get("id") in void_ids)
         shares_after, avg_after = derive_state(simulated)
         entries.append({
             "code": key[0], "account_type": key[1], "broker": key[2],
