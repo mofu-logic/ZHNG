@@ -12,6 +12,7 @@ import colorsys
 import csv
 import io
 import math
+import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
@@ -1964,6 +1965,11 @@ def list_stock_events(conn):
     ).fetchall()
     result = []
     seen_groups = set()
+    by_group = {}
+    for row in rows:
+        group = row.get("event_group_id")
+        if group is not None:
+            by_group.setdefault(group, []).append(row)
     for row in rows:
         group = row.get("event_group_id")
         if group is not None:
@@ -1974,8 +1980,265 @@ def list_stock_events(conn):
         fraction, profit = _stock_event_fraction_and_profit(conn, item)
         item["fraction_shares"] = fraction
         item["fraction_profit"] = profit
+        if group is not None and len(by_group.get(group, [])) > 1 \
+                and item.get("kind") == "transfer":
+            item = _fold_transfer_pair(item, by_group[group])
         result.append(item)
     return result
+
+
+def _fmt_event_amount(value):
+    """A price / amount for display: integral values without a
+    decimal part (1500, not 1500.00)."""
+    if value is None:
+        return ""
+    d = Decimal(str(value))
+    if d == d.to_integral_value():
+        return str(int(d))
+    return str(d.normalize())
+
+
+def _key_label(account_type, broker):
+    if broker:
+        return f"{account_type}／{broker}"
+    return f"{account_type}"
+
+
+def _fold_transfer_pair(first, pair):
+    """Fold a transfer pair (two transfer events sharing an
+    event_group_id) into one list row: the outgoing side (negative
+    delta) is the base, and the row carries both keys, the moved
+    share count, the incoming side's price and a display detail
+    string so the history screen can show 元 → 先 in one line."""
+    from_event = next(
+        (e for e in pair if (e.get("delta_shares") or 0) < 0), pair[0])
+    to_event = next((e for e in pair if e is not from_event), pair[-1])
+    item = dict(from_event)
+    item["from_code"] = from_event["code"]
+    item["to_code"] = to_event["code"]
+    item["from_account_type"] = from_event["account_type"]
+    item["from_broker"] = from_event["broker"]
+    item["to_account_type"] = to_event["account_type"]
+    item["to_broker"] = to_event["broker"]
+    item["shares"] = abs(from_event.get("delta_shares") or 0)
+    item["allocated_shares"] = to_event.get("delta_shares")
+    item["price"] = to_event.get("price")
+    item["name"] = first.get("name")
+    if item.get("source_type") == "code_change":
+        item["detail"] = (
+            f"{from_event['code']} → {to_event['code']}"
+            f"（{_key_label(from_event['account_type'], from_event['broker'])}）"
+            f"、{to_event.get('delta_shares')}株")
+    else:
+        detail = (
+            f"{_key_label(from_event['account_type'], from_event['broker'])}"
+            f" → {_key_label(to_event['account_type'], to_event['broker'])}"
+            f"、{abs(from_event.get('delta_shares') or 0)}株")
+        if item.get("source_type") == "reprice" \
+                and to_event.get("price") is not None:
+            detail += f"、単価 {_fmt_event_amount(to_event['price'])}円"
+        item["detail"] = detail
+    return item
+
+
+
+def _stock_event_state_before(conn, key, event_date, holding):
+    """The state just before a new stock event on `event_date`, in
+    the derivation's processing order: derived from the key's
+    events when it already lives on the new model, otherwise the
+    holdings row's state (the ratio events' rule)."""
+    if _has_new_model_events(conn, *key):
+        return _derived_state_before_event(
+            conn, key, {"id": None, "event_date": event_date})
+    return _holding_state(holding)
+
+
+def _validate_account_type_value(account_type):
+    if account_type not in ACCOUNT_TYPES:
+        raise LinkageError(
+            "口座は" + "・".join(ACCOUNT_TYPES)
+            + "のいずれかを指定してください")
+
+
+def _insert_transfer_event(conn, *, code, account_type, broker,
+                           source_type, event_date, delta_shares,
+                           price, before, after, group_id):
+    return conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, delta_shares, price,"
+        " shares_before, shares_after, avg_price_before,"
+        " avg_price_after, event_group_id)"
+        " VALUES (%s,%s,%s,'transfer',%s,NULL,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " RETURNING *",
+        (code, account_type, broker, source_type, event_date,
+         delta_shares, price, before[0], after[0], before[1], after[1],
+         group_id),
+    ).fetchone()
+
+
+def _pair_after_states(from_before, to_before, shares, price):
+    """(from_after, to_after) for moving `shares` at `price` from
+    one key to another: the source keeps its average (moving-average
+    method) and the destination averages the incoming price in."""
+    from_after_shares = from_before[0] - shares
+    from_after = (
+        from_after_shares,
+        from_before[1] if from_after_shares else None)
+    to_after_shares = to_before[0] + shares
+    if to_after_shares == 0:
+        to_after = (0, None)
+    elif to_before[0] == 0 or to_before[1] is None or price is None:
+        to_after = (to_after_shares, price)
+    else:
+        to_after = (
+            to_after_shares,
+            (Decimal(to_before[0]) * Decimal(str(to_before[1]))
+             + Decimal(shares) * Decimal(str(price)))
+            / Decimal(to_after_shares))
+    return from_after, to_after
+
+
+def create_transfer_stock_event(conn, *, code, from_account_type,
+                                from_broker=None, to_account_type,
+                                to_broker=None, shares, event_date,
+                                source_type="transfer"):
+    """Register a transfer / reprice pair (Issue #133 133b): the
+    source key loses `shares` (price NULL) and the destination key
+    gains them, both as kind='transfer' events sharing one
+    event_group_id, distinguished by source_type. A transfer
+    inherits the source key's derived average acquisition price
+    just before the event; a reprice instead uses the latest daily
+    snapshot close on or before the event date, returned as
+    used_price / used_price_date. Raises LinkageError (422) for a
+    same-key pair, an unregistered broker, an account type outside
+    the allowlist, insufficient source shares, or (reprice) a
+    missing snapshot. Returns a dict with both recorded rows."""
+    from_broker = from_broker or None
+    to_broker = to_broker or None
+    _validate_account_type_value(from_account_type)
+    _validate_account_type_value(to_account_type)
+    from_key = (code, from_account_type, from_broker)
+    to_key = (code, to_account_type, to_broker)
+    if from_key == to_key:
+        raise LinkageError("移管元と移管先が同じキーです")
+    _validate_broker(conn, from_broker)
+    _validate_broker(conn, to_broker)
+    from_holding = _holding_row_key(conn, *from_key)
+    to_holding = _holding_row_key(conn, *to_key)
+    from_before = _stock_event_state_before(
+        conn, from_key, event_date, from_holding)
+    if from_before[0] < shares:
+        raise LinkageError("移管元の株数が不足しています")
+    to_before = _stock_event_state_before(
+        conn, to_key, event_date, to_holding)
+    used_price = None
+    used_price_date = None
+    if source_type == "reprice":
+        snap = conn.execute(
+            "SELECT * FROM daily_snapshots WHERE code = %s"
+            " AND snap_date <= %s ORDER BY snap_date DESC LIMIT 1",
+            (code, event_date),
+        ).fetchone()
+        if snap is None:
+            raise LinkageError(
+                "単価付け替えに使う終値のスナップショットがありません")
+        price = Decimal(str(snap["close_price"]))
+        used_price = price
+        used_price_date = snap["snap_date"]
+    else:
+        price = (Decimal(str(from_before[1]))
+                 if from_before[1] is not None else None)
+    from_after, to_after = _pair_after_states(
+        from_before, to_before, shares, price)
+    _ensure_starting_baseline(
+        conn, code=from_key[0], account_type=from_key[1],
+        broker=from_key[2], on_date=event_date, holding=from_holding)
+    _ensure_starting_baseline(
+        conn, code=to_key[0], account_type=to_key[1],
+        broker=to_key[2], on_date=event_date, holding=to_holding)
+    group_id = uuid.uuid4().hex
+    from_row = _insert_transfer_event(
+        conn, code=code, account_type=from_account_type,
+        broker=from_broker, source_type=source_type,
+        event_date=event_date, delta_shares=-shares, price=None,
+        before=from_before, after=from_after, group_id=group_id)
+    to_row = _insert_transfer_event(
+        conn, code=code, account_type=to_account_type,
+        broker=to_broker, source_type=source_type,
+        event_date=event_date, delta_shares=shares, price=price,
+        before=to_before, after=to_after, group_id=group_id)
+    _rebuild_key(conn, *from_key)
+    _rebuild_key(conn, *to_key)
+    return {
+        "id": from_row["id"], "code": code, "kind": "transfer",
+        "source_type": source_type, "event_group_id": group_id,
+        "event_date": event_date, "from_event": from_row,
+        "to_event": to_row, "used_price": used_price,
+        "used_price_date": used_price_date,
+    }
+
+
+def create_code_change_stock_event(conn, *, code, new_code,
+                                   account_type, broker=None,
+                                   event_date, allocated_shares):
+    """Register a code change pair (Issue #133 133b): the old key
+    is emptied (all its derived shares) and the new key (new_code x
+    the same account / broker) starts with `allocated_shares`,
+    carrying over the old key's total acquisition amount, so its
+    average price is total / allocated_shares. The caller resolves
+    and registers the new code's name in the stock master first.
+    Raises LinkageError (422) for the same code, an unregistered
+    broker, an account type outside the allowlist, or no holding
+    on the old key. Returns a dict with both recorded rows."""
+    broker = broker or None
+    if new_code == code:
+        raise LinkageError("新しい銘柄コードが元の銘柄と同じです")
+    _validate_account_type_value(account_type)
+    _validate_broker(conn, broker)
+    from_key = (code, account_type, broker)
+    to_key = (new_code, account_type, broker)
+    from_holding = _holding_row_key(conn, *from_key)
+    to_holding = _holding_row_key(conn, *to_key)
+    from_before = _stock_event_state_before(
+        conn, from_key, event_date, from_holding)
+    if from_before[0] == 0:
+        raise LinkageError("銘柄変更元の保有がありません")
+    to_before = _stock_event_state_before(
+        conn, to_key, event_date, to_holding)
+    total = (Decimal(from_before[0]) * Decimal(str(from_before[1]))
+             if from_before[1] is not None else None)
+    price = total / Decimal(allocated_shares) if total is not None else None
+    # The source side empties completely; the destination side gains
+    # allocated_shares at the carried-over price.
+    from_after = (0, None)
+    _, to_after = _pair_after_states(
+        (0, None), to_before, allocated_shares, price)
+    _ensure_starting_baseline(
+        conn, code=from_key[0], account_type=from_key[1],
+        broker=from_key[2], on_date=event_date, holding=from_holding)
+    _ensure_starting_baseline(
+        conn, code=to_key[0], account_type=to_key[1],
+        broker=to_key[2], on_date=event_date, holding=to_holding)
+    group_id = uuid.uuid4().hex
+    from_row = _insert_transfer_event(
+        conn, code=code, account_type=account_type, broker=broker,
+        source_type="code_change", event_date=event_date,
+        delta_shares=-from_before[0], price=None,
+        before=from_before, after=from_after, group_id=group_id)
+    to_row = _insert_transfer_event(
+        conn, code=new_code, account_type=account_type, broker=broker,
+        source_type="code_change", event_date=event_date,
+        delta_shares=allocated_shares, price=price,
+        before=to_before, after=to_after, group_id=group_id)
+    _rebuild_key(conn, *from_key)
+    _rebuild_key(conn, *to_key)
+    return {
+        "id": from_row["id"], "code": code, "kind": "transfer",
+        "source_type": "code_change", "event_group_id": group_id,
+        "event_date": event_date, "from_event": from_row,
+        "to_event": to_row, "used_price": None,
+        "used_price_date": None,
+    }
 
 
 def _stock_event_group(conn, event_id):

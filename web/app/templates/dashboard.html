@@ -379,7 +379,7 @@
   });
 
   const KIND_LABEL = {buy: '買い連動', sell: '売り連動', cancel: '取消', delete: '削除', add: '手動追加', import: 'インポート', baseline: '基点', correction: '訂正', baseline_correction: '基点の訂正', ratio: '分割・併合', transfer: '移管・移動', other_acquisition: 'その他の取得'};
-  const SOURCE_LABEL = {buy_lot: '買い履歴', sale: '売り履歴', manual: '手動', import: 'インポート'};
+  const SOURCE_LABEL = {buy_lot: '買い履歴', sale: '売り履歴', manual: '手動', import: 'インポート', transfer: '株式イベント', reprice: '株式イベント', code_change: '株式イベント'};
   function fmtPrice(v) { return v == null ? '―' : Number(v).toLocaleString('ja-JP'); }
   function openHoldingHistory(id, name) {
     return new Promise(async resolve => {
