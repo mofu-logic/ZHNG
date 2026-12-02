@@ -150,9 +150,17 @@
       });
       if (r.ok) { location.reload(); return; }
       const d = await r.json().catch(() => ({}));
+      // Only a string detail is shown as-is: a 422 from the API carries
+      // an array of validation errors, which would otherwise reach the
+      // dialog as "[object Object]".
+      const message = (typeof d.detail === 'string' && d.detail)
+        ? d.detail
+        : r.status === 422
+          ? '優待体感額は0以上で入力してください'
+          : ('エラーが発生しました（' + r.status + '）');
       await showDialog({
         title: '保存できませんでした',
-        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+        message,
       });
     });
   });
