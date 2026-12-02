@@ -37,10 +37,6 @@ ESTIMATED_SECONDS_PER_CODE = 45
 ESTIMATE_BUFFER = timedelta(hours=1)
 MARKET_OPEN = time(9, 0)
 MARKET_CLOSE = time(15, 30)
-# Deep-night starts count as the previous evening's batch when
-# locating the next trading day, so its 09:00 is included.
-NIGHT_CUTOFF = time(5, 0)
-
 REASON_MARKET_OPEN = (
     "市場が開いているため取得を開始しませんでした"
     "（取引時間 9:00〜15:30）"
@@ -86,10 +82,11 @@ def _fetch_refusal(now, total, holidays):
     d = now.date()
     if _is_trading_day(d, holidays) and MARKET_OPEN <= now.time() < MARKET_CLOSE:
         return REASON_MARKET_OPEN
-    base = d - timedelta(days=1) if now.time() < NIGHT_CUTOFF else d
-    deadline = datetime.combine(
-        _next_trading_day(base, holidays), MARKET_OPEN, tzinfo=JST
-    )
+    if _is_trading_day(d, holidays) and now.time() < MARKET_OPEN:
+        deadline_date = d
+    else:
+        deadline_date = _next_trading_day(d, holidays)
+    deadline = datetime.combine(deadline_date, MARKET_OPEN, tzinfo=JST)
     finish = now + timedelta(seconds=ESTIMATED_SECONDS_PER_CODE * total)
     if finish + ESTIMATE_BUFFER > deadline:
         return REASON_OVERRUN
