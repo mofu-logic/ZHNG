@@ -38,7 +38,7 @@ def test_sidebar_layout(client, db):
     assert 'class="side-bottom"' in page
     # Main items on top in order, utility items in the bottom group.
     top = page.index("サマリー")
-    for label in ("保有株一覧", "売買履歴", "配当・優待マスタ", "購入候補"):
+    for label in ("保有株一覧", "取引履歴", "配当・優待マスタ", "購入候補"):
         nxt = page.index(label)
         assert top < nxt
         top = nxt
