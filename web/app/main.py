@@ -934,19 +934,15 @@ class CorrectionIn(BaseModel):
     price: float = Field(ge=0)
 
 
-class CorrectionPreviewOut(BaseModel):
-    shares_before: int
-    shares_after: int
-    avg_before: float | None
-    avg_after: float | None
-    crosses_baseline_on: date | None
-
-
 class TradeDeletePreviewOut(BaseModel):
     shares_before: int
     shares_after: int
     avg_before: float | None
     avg_after: float | None
+
+
+class CorrectionPreviewOut(TradeDeletePreviewOut):
+    crosses_baseline_on: date | None
 
 
 class BenefitIn(BaseModel):
