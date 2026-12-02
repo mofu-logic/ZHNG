@@ -591,6 +591,20 @@ def summary(request: Request):
         down=sum(1 for m in movers if m["pct"] < 0),
         flat=sum(1 for m in movers if m["pct"] == 0),
     )
+    fetch_notice = None
+    if run:
+        note_text = run["note"] or ""
+        if fetch_service.REASON_MARKET_OPEN in note_text:
+            fetch_notice = dict(
+                reason=fetch_service.REASON_MARKET_OPEN,
+                remedy="市場が閉まった後（15:30以降）に手動で取得できます。",
+            )
+        elif fetch_service.REASON_OVERRUN in note_text:
+            fetch_notice = dict(
+                reason=fetch_service.REASON_OVERRUN,
+                remedy="設定で取得開始時刻を変更してください。",
+            )
+    holiday_failed = fetch_service.holiday_refresh_failed(db=db)
     batch = None
     if run:
         mins = None
@@ -621,6 +635,8 @@ def summary(request: Request):
             industry_chart=industry_chart,
             priceless_count=priceless_count,
             deadline_alerts=deadline_alerts,
+            fetch_notice=fetch_notice,
+            holiday_failed=holiday_failed,
             latest_date=latest_date,
             prev_date=_prev_trading_date(latest_date, prev_date) if latest_date else None,
         ),
@@ -2206,14 +2222,20 @@ def api_candidates_create(payload: CandidateIn):
         )
     if not name:
         name = code  # title parse missed; stocks.name is NOT NULL
-    snap_date = (datetime.now(JST) - timedelta(hours=9)).date()
     with db() as conn:
         register_candidate(conn, code, market, name)
-        fetch_service._store_quote(conn, code, price, fields, snap_date, update_dividend=False)
+        # Candidate registration keeps only the price point: no daily
+        # snapshot is written for a research stock (Issue #137).
+        fetch_service._store_quote(
+            conn, code, price, fields, None,
+            update_dividend=False, store_snapshot=False,
+        )
         conn.commit()
         row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
     emit_event("candidate.added", code=code, name=name)
-    return _candidate_out(row)
+    out = _candidate_out(row)
+    out["close_price"] = float(price)
+    return out
 
 
 @app.delete("/api/v1/candidates/{code}", status_code=204, tags=["candidates"])
@@ -2341,6 +2363,16 @@ def data_page(request: Request):
             """
         ).fetchall()
         fetch_start_time = app_config(conn)["fetch_start_time"]
+    fetch_refusal = None
+    if runs:
+        latest_note = runs[0]["note"] or ""
+        for reason in (
+            fetch_service.REASON_MARKET_OPEN,
+            fetch_service.REASON_OVERRUN,
+        ):
+            if reason in latest_note:
+                fetch_refusal = reason
+                break
     runs_out = []
     for r in runs:
         d = dict(r)
@@ -2359,6 +2391,7 @@ def data_page(request: Request):
         dict(
             runs=runs_out, prices=prices, daily=daily,
             fetching=_fetch_lock.locked(), fetch_start_time=fetch_start_time,
+            fetch_refusal=fetch_refusal,
         ),
     )
 
