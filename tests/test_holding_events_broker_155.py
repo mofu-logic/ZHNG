@@ -307,9 +307,6 @@ def test_holding_out_includes_broker(client, db):
     # HoldingOut で返す残存エンドポイントが無いため、値ではなく
     # スキーマ側に寄せる。同ファイルの
     # test_openapi_schemas_include_broker_and_new_event_fields と同型）。
-    _seed_key(db, BROKER_A, shares=100, avg_price=800)
-    _holding(db, BROKER_A)
-
     doc = client.get("/openapi.json").json()
     hout = doc["components"]["schemas"]["HoldingOut"]["properties"]
     assert "broker" in hout, (
