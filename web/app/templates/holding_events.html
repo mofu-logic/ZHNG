@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>保有イベント</h2>
+<div class="note" style="margin-bottom:10px">銘柄・口座区分・証券会社の組み合わせ（キー）ごとに、保有を導出するイベント列を発生順に表示します。参照専用の画面です。</div>
+<form method="get" action="/holding-events" class="filters" style="margin-bottom:12px">
+  <label>銘柄
+    <select name="code">
+      <option value="">選択してください</option>
+      {% for k in codes %}
+      <option value="{{ k.code }}" {% if k.code == selected_code %}selected{% endif %}>{{ k.code }}{% if k.name %} {{ k.name }}{% endif %}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>口座区分
+    <select name="account_type">
+      {% for a in account_types %}
+      <option value="{{ a }}" {% if a == selected_account_type %}selected{% endif %}>{{ a }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>証券会社
+    <select name="broker">
+      <option value="" {% if not selected_broker %}selected{% endif %}>（未指定）</option>
+      {% for b in brokers %}
+      <option value="{{ b }}" {% if b == selected_broker %}selected{% endif %}>{{ b }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="submit">保有イベントを表示</button>
+</form>
+
+{% if not selected %}
+<div class="note">銘柄・口座区分・証券会社を選択してください。</div>
+{% else %}
+<div class="tblwrap">
+<table>
+  <thead><tr>
+    <th>発生日</th><th>記録日時</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th><th>状態</th>
+  </tr></thead>
+  <tbody>
+  {% for row in rows %}
+    <tr{% if row.status == 'voided' %} style="opacity:.55"{% endif %}>
+      <td class="date">{{ row.event.event_date or '―' }}</td>
+      <td class="date">{{ row.event.created_at.strftime('%Y/%m/%d %H:%M') if row.event.created_at else '―' }}</td>
+      <td>{{ row.kind_label }}</td>
+      <td>{{ row.source_label }}</td>
+      <td>{{ row.content }}</td>
+      <td>{% if row.state %}{{ row.state[0] }}株{% if row.state[1] is not none %}、平均取得単価 {{ row.state[1]|price }}円{% endif %}{% else %}―{% endif %}</td>
+      <td>{% if row.status == 'voided' %}ユーザー削除済み{% elif row.status == 'absorbed' %}一覧に反映済み{% else %}―{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endif %}
+{% endblock %}
