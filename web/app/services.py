@@ -2071,6 +2071,36 @@ def _insert_transfer_event(conn, *, code, account_type, broker,
     ).fetchone()
 
 
+def _record_transfer_pair(conn, *, source_type, event_date,
+                          from_key, from_holding, from_delta,
+                          from_before, from_after, to_key, to_holding,
+                          to_delta, to_price, to_before, to_after):
+    """Record one transfer pair: place the starting baselines of
+    both keys, insert the outgoing (price NULL) and incoming events
+    under one shared event_group_id, and rebuild both keys.
+    Returns (group_id, from_row, to_row)."""
+    _ensure_starting_baseline(
+        conn, code=from_key[0], account_type=from_key[1],
+        broker=from_key[2], on_date=event_date, holding=from_holding)
+    _ensure_starting_baseline(
+        conn, code=to_key[0], account_type=to_key[1],
+        broker=to_key[2], on_date=event_date, holding=to_holding)
+    group_id = uuid.uuid4().hex
+    from_row = _insert_transfer_event(
+        conn, code=from_key[0], account_type=from_key[1],
+        broker=from_key[2], source_type=source_type,
+        event_date=event_date, delta_shares=from_delta, price=None,
+        before=from_before, after=from_after, group_id=group_id)
+    to_row = _insert_transfer_event(
+        conn, code=to_key[0], account_type=to_key[1],
+        broker=to_key[2], source_type=source_type,
+        event_date=event_date, delta_shares=to_delta, price=to_price,
+        before=to_before, after=to_after, group_id=group_id)
+    _rebuild_key(conn, *from_key)
+    _rebuild_key(conn, *to_key)
+    return group_id, from_row, to_row
+
+
 def _pair_after_states(from_before, to_before, shares, price):
     """(from_after, to_after) for moving `shares` at `price` from
     one key to another: the source keeps its average (moving-average
@@ -2145,25 +2175,13 @@ def create_transfer_stock_event(conn, *, code, from_account_type,
                  if from_before[1] is not None else None)
     from_after, to_after = _pair_after_states(
         from_before, to_before, shares, price)
-    _ensure_starting_baseline(
-        conn, code=from_key[0], account_type=from_key[1],
-        broker=from_key[2], on_date=event_date, holding=from_holding)
-    _ensure_starting_baseline(
-        conn, code=to_key[0], account_type=to_key[1],
-        broker=to_key[2], on_date=event_date, holding=to_holding)
-    group_id = uuid.uuid4().hex
-    from_row = _insert_transfer_event(
-        conn, code=code, account_type=from_account_type,
-        broker=from_broker, source_type=source_type,
-        event_date=event_date, delta_shares=-shares, price=None,
-        before=from_before, after=from_after, group_id=group_id)
-    to_row = _insert_transfer_event(
-        conn, code=code, account_type=to_account_type,
-        broker=to_broker, source_type=source_type,
-        event_date=event_date, delta_shares=shares, price=price,
-        before=to_before, after=to_after, group_id=group_id)
-    _rebuild_key(conn, *from_key)
-    _rebuild_key(conn, *to_key)
+    group_id, from_row, to_row = _record_transfer_pair(
+        conn, source_type=source_type, event_date=event_date,
+        from_key=from_key, from_holding=from_holding,
+        from_delta=-shares, from_before=from_before,
+        from_after=from_after, to_key=to_key, to_holding=to_holding,
+        to_delta=shares, to_price=price, to_before=to_before,
+        to_after=to_after)
     return {
         "id": from_row["id"], "code": code, "kind": "transfer",
         "source_type": source_type, "event_group_id": group_id,
@@ -2208,25 +2226,13 @@ def create_code_change_stock_event(conn, *, code, new_code,
     from_after = (0, None)
     _, to_after = _pair_after_states(
         (0, None), to_before, allocated_shares, price)
-    _ensure_starting_baseline(
-        conn, code=from_key[0], account_type=from_key[1],
-        broker=from_key[2], on_date=event_date, holding=from_holding)
-    _ensure_starting_baseline(
-        conn, code=to_key[0], account_type=to_key[1],
-        broker=to_key[2], on_date=event_date, holding=to_holding)
-    group_id = uuid.uuid4().hex
-    from_row = _insert_transfer_event(
-        conn, code=code, account_type=account_type, broker=broker,
-        source_type="code_change", event_date=event_date,
-        delta_shares=-from_before[0], price=None,
-        before=from_before, after=from_after, group_id=group_id)
-    to_row = _insert_transfer_event(
-        conn, code=new_code, account_type=account_type, broker=broker,
-        source_type="code_change", event_date=event_date,
-        delta_shares=allocated_shares, price=price,
-        before=to_before, after=to_after, group_id=group_id)
-    _rebuild_key(conn, *from_key)
-    _rebuild_key(conn, *to_key)
+    group_id, from_row, to_row = _record_transfer_pair(
+        conn, source_type="code_change", event_date=event_date,
+        from_key=from_key, from_holding=from_holding,
+        from_delta=-from_before[0], from_before=from_before,
+        from_after=from_after, to_key=to_key, to_holding=to_holding,
+        to_delta=allocated_shares, to_price=price,
+        to_before=to_before, to_after=to_after)
     return {
         "id": from_row["id"], "code": code, "kind": "transfer",
         "source_type": "code_change", "event_group_id": group_id,
