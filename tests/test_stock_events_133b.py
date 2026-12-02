@@ -379,6 +379,32 @@ def test_reprice_without_any_snapshot_is_422(client, db):
     assert _holding(db, account_type="NISA", broker=BROKER_TO) is None
 
 
+def test_reprice_skips_null_close_snapshot_and_uses_older(client, db):
+    # 直近行の終値が NULL の場合は飛ばし、それより古い終値のある行を使う。
+    _seed_from_holding(db)
+    _seed_snapshot(db, snap_date=d(-10), close_price=1200)
+    _seed_snapshot(db, snap_date=d(-6), close_price=None)
+    resp = _post_transfer(client, kind="reprice")
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert float(body["used_price"]) == pytest.approx(1200)
+    assert str(body["used_price_date"]) == d(-10).isoformat()
+    _assert_holding(db, 60, 900, account_type="特定", broker=BROKER_FROM)
+    _assert_holding(db, 40, 1200, account_type="NISA", broker=BROKER_TO)
+
+
+def test_reprice_with_only_null_close_snapshots_is_422(client, db):
+    # 終値のある行が1件も無ければ、スナップショットなしと同じく 422。
+    _seed_from_holding(db)
+    _seed_snapshot(db, snap_date=d(-7), close_price=None)
+    _seed_snapshot(db, snap_date=d(-6), close_price=None)
+    resp = _post_transfer(client, kind="reprice")
+    assert resp.status_code == 422, resp.text
+    assert _transfer_events(db) == []
+    _assert_holding(db, 100, 900, account_type="特定", broker=BROKER_FROM)
+    assert _holding(db, account_type="NISA", broker=BROKER_TO) is None
+
+
 def test_reprice_same_key_and_insufficient_are_422(client, db):
     _seed_from_holding(db, shares=30)
     _seed_snapshot(db, snap_date=d(-7), close_price=1500)
