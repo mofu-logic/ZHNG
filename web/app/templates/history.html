@@ -40,7 +40,7 @@
         {% if not b.cancelled_at and b.status != '約定済' %}<button type="button" class="rowbtn" data-exec="buys" data-id="{{ b.id }}">約定を追加</button>{% endif %}
         {% if b.can_correct %}<button type="button" class="rowbtn" data-correct="buys" data-id="{{ b.id }}" data-date="{{ b.corr_date }}" data-shares="{{ b.corr_shares }}" data-price="{{ b.corr_price }}">訂正</button>{% endif %}
         {% if not b.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="buys" data-id="{{ b.id }}">取消</button>{% endif %}
-        <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}">削除</button>
+        <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}" data-account-type="{{ b.account_type or '' }}" data-broker="{{ b.broker or '' }}">削除</button>
       </td>
     </tr>
   {% endfor %}
@@ -77,7 +77,7 @@
         {% if not s.cancelled_at and s.status != '約定済' %}<button type="button" class="rowbtn" data-exec="sales" data-id="{{ s.id }}">約定を追加</button>{% endif %}
         {% if s.can_correct %}<button type="button" class="rowbtn" data-correct="sales" data-id="{{ s.id }}" data-date="{{ s.corr_date }}" data-shares="{{ s.corr_shares }}" data-price="{{ s.corr_price }}">訂正</button>{% endif %}
         {% if not s.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}">取消</button>{% endif %}
-        <button type="button" class="delbtn" data-del="sales" data-id="{{ s.id }}" data-code="{{ s.code or '' }}" data-name="{{ s.name or '' }}">削除</button>
+        <button type="button" class="delbtn" data-del="sales" data-id="{{ s.id }}" data-code="{{ s.code or '' }}" data-name="{{ s.name or '' }}" data-account-type="{{ s.account_type or '' }}" data-broker="{{ s.broker or '' }}">削除</button>
       </td>
     </tr>
   {% endfor %}
@@ -250,7 +250,7 @@
         <td class="code">{{ code_link(e.code) }} <span class="name">{{ e.name or '' }}</span></td>
         <td>{{ e.account_type or '' }}{% if e.broker %}／{{ e.broker }}{% endif %}</td>
         <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% elif e.kind == 'other_acquisition' %}{{ e.delta_shares }}株、単価 {{ e.price }}円{% endif %}</td>
-        <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}">削除</button></td>
+        <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}" data-code="{{ e.code or '' }}" data-name="{{ e.name or '' }}" data-kind-label="{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}">削除</button></td>
       </tr>
     {% endfor %}
     </tbody>
@@ -491,9 +491,18 @@
     btn.addEventListener('click', async () => {
       const label = btn.dataset.del === 'buys' ? '購入' : '売却';
       if (CONFIRM_DIALOGS_ENABLED) {
+        const p = await apiJson('POST', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id + '/delete-preview', undefined, '削除できませんでした');
+        const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
+        const target = [btn.dataset.name, btn.dataset.code, btn.dataset.accountType, btn.dataset.broker].filter(Boolean).join(' ');
+        let impact;
+        if (p.shares_before === p.shares_after && p.avg_before === p.avg_after) {
+          impact = '現在の保有への影響はありません。';
+        } else {
+          impact = '保有は ' + p.shares_before + '株（平均取得単価 ' + fmtAvg(p.avg_before) + '円）→ ' + p.shares_after + '株（' + fmtAvg(p.avg_after) + '円）に変わります';
+        }
         const ok = await showDialog({
           title: label + '履歴の削除',
-          message: 'この' + label + '履歴を削除しますか？',
+          message: target + ' の' + label + '履歴を削除しますか？' + impact,
           okText: '削除する', cancelText: 'キャンセル', danger: true,
         });
         if (!ok) return;
@@ -729,6 +738,7 @@
   // delete preview first, show the per-key before/after impact in a
   // dialog, and delete only after confirmation.
   let stockEventDeleteId = null;
+  let stockEventDeleteBtn = null;
   const seDeleteOverlay = document.getElementById('stock-event-delete-overlay');
   const seDeletePreview = document.getElementById('stock-event-delete-preview');
   function closeStockEventDelete() {
@@ -738,16 +748,18 @@
   document.querySelectorAll('[data-stock-event-del]').forEach(btn => {
     btn.addEventListener('click', async () => {
       stockEventDeleteId = btn.dataset.stockEventDel;
+      stockEventDeleteBtn = btn;
       const p = await apiJson('POST', '/api/v1/stock-events/' + stockEventDeleteId + '/delete-preview', undefined, '削除できませんでした');
       const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
-      if (p.keys && p.keys.length) {
-        seDeletePreview.textContent = p.keys.map(k =>
+      const changed = (p.keys || []).filter(k => k.shares_before !== k.shares_after || k.avg_before !== k.avg_after);
+      if (changed.length) {
+        seDeletePreview.textContent = changed.map(k =>
           k.code + '（' + k.account_type + (k.broker ? '／' + k.broker : '') + '）'
           + '：株数 ' + k.shares_before + ' → ' + k.shares_after
           + '／平均取得単価 ' + fmtAvg(k.avg_before) + ' → ' + fmtAvg(k.avg_after)
         ).join('\n');
       } else {
-        seDeletePreview.textContent = '現在の保有への影響はありません';
+        seDeletePreview.textContent = '現在の保有への影響はありません。';
       }
       seDeleteOverlay.style.display = 'flex';
       requestAnimationFrame(() => seDeleteOverlay.classList.add('show'));
@@ -760,7 +772,7 @@
     await apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした');
     await showDialog({
       title: '削除しました',
-      message: '株式イベントを削除しました。',
+      message: stockEventDeleteBtn.dataset.kindLabel + '（' + stockEventDeleteBtn.dataset.code + ' ' + stockEventDeleteBtn.dataset.name + '）を削除しました。',
     });
     location.reload();
   });
