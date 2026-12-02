@@ -47,9 +47,10 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     assert body["code"] == "7777"
     assert body["name"] == "テスト候補(株)"
     assert body["close_price"] == 1000.0  # from the JP_PAGE fixture
-    assert body["snap_date"] is None
+    assert body["snap_date"] is not None
     # Registered, without a snapshot (Issue #137: candidate registration
-    # keeps only the price point), and NOT in the dividend master.
+    # keeps only the price point; the listed date/price come from it),
+    # and NOT in the dividend master.
     assert db.execute(
         "SELECT count(*) c FROM candidates WHERE code='7777'"
     ).fetchone()["c"] == 1
