@@ -1877,15 +1877,10 @@ def create_stock_event(conn, *, code, account_type, broker=None,
     ratio = Decimal(ratio_to) / Decimal(ratio_from)
     key = (code, account_type, broker)
     holding = _holding_row_key(conn, *key)
-    if _has_new_model_events(conn, *key):
-        # The event is not recorded yet, so its id is beyond every
-        # existing one: the state before it in processing order is
-        # the state from earlier dates plus this date's baselines /
-        # ratios (this date's deltas apply after a ratio).
-        before = _derived_state_before_event(
-            conn, key, {"id": None, "event_date": event_date})
-    else:
-        before = _holding_state(holding)
+    # The event is not recorded yet, so its id is beyond every
+    # existing one: in processing order a ratio applies after this
+    # date's baselines / ratios and before this date's deltas.
+    before = _stock_event_state_before(conn, key, event_date, holding)
     fraction = _ratio_fraction_exact(before[0], ratio_from, ratio_to)
     if fraction > 0 and fraction_price is None:
         raise LinkageError(
