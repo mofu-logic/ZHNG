@@ -1927,13 +1927,7 @@ def create_other_acquisition_stock_event(conn, *, code, account_type,
     key = (code, account_type, broker)
     holding = _holding_row_key(conn, *key)
     before = _stock_event_state_before(conn, key, event_date, holding)
-    shares_after = before[0] + shares
-    if before[0] == 0 or before[1] is None:
-        avg_after = price
-    else:
-        avg_after = (
-            Decimal(before[0]) * Decimal(str(before[1]))
-            + Decimal(shares) * price) / Decimal(shares_after)
+    shares_after, avg_after = _state_after_incoming(before, shares, price)
     _ensure_starting_baseline(
         conn, code=code, account_type=account_type, broker=broker,
         on_date=event_date, holding=holding)
@@ -2146,6 +2140,22 @@ def _record_transfer_pair(conn, *, source_type, event_date,
     return group_id, from_row, to_row
 
 
+def _state_after_incoming(before, shares, price):
+    """The (shares, avg_price) state after `shares` arrive at
+    `price`: the incoming price is averaged into the existing
+    average, weighted by shares, and a key with no shares or no
+    average simply takes the incoming price."""
+    shares_after = before[0] + shares
+    if shares_after == 0:
+        return (0, None)
+    if before[0] == 0 or before[1] is None or price is None:
+        return (shares_after, price)
+    avg_after = (
+        Decimal(before[0]) * Decimal(str(before[1]))
+        + Decimal(shares) * Decimal(str(price))) / Decimal(shares_after)
+    return (shares_after, avg_after)
+
+
 def _pair_after_states(from_before, to_before, shares, price):
     """(from_after, to_after) for moving `shares` at `price` from
     one key to another: the source keeps its average (moving-average
@@ -2154,17 +2164,7 @@ def _pair_after_states(from_before, to_before, shares, price):
     from_after = (
         from_after_shares,
         from_before[1] if from_after_shares else None)
-    to_after_shares = to_before[0] + shares
-    if to_after_shares == 0:
-        to_after = (0, None)
-    elif to_before[0] == 0 or to_before[1] is None or price is None:
-        to_after = (to_after_shares, price)
-    else:
-        to_after = (
-            to_after_shares,
-            (Decimal(to_before[0]) * Decimal(str(to_before[1]))
-             + Decimal(shares) * Decimal(str(price)))
-            / Decimal(to_after_shares))
+    to_after = _state_after_incoming(to_before, shares, price)
     return from_after, to_after
 
 
