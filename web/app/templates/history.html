@@ -246,10 +246,10 @@
     {% for e in stock_events %}
       <tr>
         <td class="date">{{ e.event_date or '―' }}</td>
-        <td>{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}移管・移動{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}</td>
+        <td>{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}</td>
         <td class="code">{{ code_link(e.code) }} <span class="name">{{ e.name or '' }}</span></td>
         <td>{{ e.account_type or '' }}{% if e.broker %}／{{ e.broker }}{% endif %}</td>
-        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% endif %}</td>
+        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% endif %}</td>
         <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}">削除</button></td>
       </tr>
     {% endfor %}
@@ -266,12 +266,16 @@
       <div class="dlg-title" id="stock-event-add-title">株式イベントの追加</div>
       <form class="addform" id="stock-event-form" style="display:grid; gap:10px">
         <label>種別
-          <select name="kind">
+          <select name="kind" id="stock-event-kind">
             <option value="ratio" selected>分割・併合</option>
+            <option value="transfer">移管</option>
+            <option value="reprice">単価付け替え</option>
+            <option value="code_change">銘柄変更</option>
           </select>
           <span class="hint">株式分割・併合の記録です</span></label>
         <label>銘柄コード<input type="text" name="code" required>
           <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
+        <div id="se-single-key-fields" style="display:grid; gap:10px">
         <label><span>口座</span>
           <select name="account_type" required>
             <option value="">選択してください</option>
@@ -284,8 +288,44 @@
             {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
           </select>
           <span class="hint">保有と紐づける証券会社です</span></label>
+        </div>
+        <div id="se-transfer-fields" style="display:none; gap:10px">
+        <label><span>移管元の口座</span>
+          <select name="from_account_type">
+            <option value="">選択してください</option>
+            {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+          </select>
+          <span class="hint">移管元の保有と紐づける口座です</span></label>
+        <label>移管元の証券会社
+          <select name="from_broker">
+            <option value="">未指定</option>
+            {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+          </select>
+          <span class="hint">移管元の保有と紐づける証券会社です</span></label>
+        <label><span>移管先の口座</span>
+          <select name="to_account_type">
+            <option value="">選択してください</option>
+            {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+          </select>
+          <span class="hint">移管先の保有と紐づける口座です</span></label>
+        <label>移管先の証券会社
+          <select name="to_broker">
+            <option value="">未指定</option>
+            {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+          </select>
+          <span class="hint">移管先の保有と紐づける証券会社です</span></label>
+        <label>株数<input type="number" name="shares" min="0" step="1">
+          <span class="hint">移す株数です</span></label>
+        </div>
+        <div id="se-code-change-fields" style="display:none; gap:10px">
+        <label>新しい銘柄コード<input type="text" name="new_code">
+          <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span></label>
+        <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
+          <span class="hint">銘柄変更で割り当てられた株数です</span></label>
+        </div>
         <label>発生日<input type="date" name="event_date" required>
           <span class="hint">効力発生日です。効力発生日当日の売買は、換算後の単位で入力してください</span></label>
+        <div id="se-ratio-fields" style="display:grid; gap:10px">
         <label>比率
           <span style="display:flex; align-items:center; gap:6px">
             <input type="number" name="ratio_from" min="1" step="1" required style="width:5em"> 株を
@@ -294,6 +334,7 @@
           <span class="hint">分割・併合の比率です（例：1株を3株に）</span></label>
         <label>端数の売却単価<input type="number" name="fraction_price" step="any" min="0">
           <span class="hint">併合で端数が出る場合に入力してください。1株あたりの売却単価（円）です</span></label>
+        </div>
         <div class="dlg-btns">
           <button type="button" class="dlg-cancel" id="stock-event-add-cancel">キャンセル</button>
           <button type="submit">株式イベントを追加</button>
@@ -598,22 +639,70 @@
   wireDialog('buy-add-open', 'buy-add-overlay', 'buy-add-cancel', ensureBuyPolicyChecks);
   wireDialog('sell-add-open', 'sell-add-overlay', 'sell-add-cancel');
   wireDialog('stock-event-add-open', 'stock-event-add-overlay', 'stock-event-add-cancel');
+  const seKindSelect = document.getElementById('stock-event-kind');
+  function toggleStockEventFields() {
+    const kind = seKindSelect.value;
+    const sections = {
+      'se-ratio-fields': kind === 'ratio',
+      'se-single-key-fields': kind === 'ratio' || kind === 'code_change',
+      'se-transfer-fields': kind === 'transfer' || kind === 'reprice',
+      'se-code-change-fields': kind === 'code_change',
+    };
+    for (const [id, show] of Object.entries(sections)) {
+      const el = document.getElementById(id);
+      el.style.display = show ? 'grid' : 'none';
+      el.querySelectorAll('input, select').forEach(c => { c.disabled = !show; });
+    }
+  }
+  seKindSelect.addEventListener('change', toggleStockEventFields);
+  toggleStockEventFields();
   document.getElementById('stock-event-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const d = await apiJson('POST', '/api/v1/stock-events', {
-      kind: f.get('kind'),
-      code: strOrNull(f.get('code')),
-      account_type: strOrNull(f.get('account_type')),
-      broker: strOrNull(f.get('broker')),
-      event_date: strOrNull(f.get('event_date')),
-      ratio_from: intOrNull(f.get('ratio_from')),
-      ratio_to: intOrNull(f.get('ratio_to')),
-      fraction_price: numOrNull(f.get('fraction_price')),
-    }, '株式イベントを追加できませんでした');
+    const kind = f.get('kind');
+    let payload;
+    if (kind === 'transfer' || kind === 'reprice') {
+      payload = {
+        kind: kind,
+        code: strOrNull(f.get('code')),
+        from_account_type: strOrNull(f.get('from_account_type')),
+        from_broker: strOrNull(f.get('from_broker')),
+        to_account_type: strOrNull(f.get('to_account_type')),
+        to_broker: strOrNull(f.get('to_broker')),
+        shares: intOrNull(f.get('shares')),
+        event_date: strOrNull(f.get('event_date')),
+      };
+    } else if (kind === 'code_change') {
+      payload = {
+        kind: kind,
+        code: strOrNull(f.get('code')),
+        new_code: strOrNull(f.get('new_code')),
+        account_type: strOrNull(f.get('account_type')),
+        broker: strOrNull(f.get('broker')),
+        event_date: strOrNull(f.get('event_date')),
+        allocated_shares: intOrNull(f.get('allocated_shares')),
+      };
+    } else {
+      payload = {
+        kind: kind,
+        code: strOrNull(f.get('code')),
+        account_type: strOrNull(f.get('account_type')),
+        broker: strOrNull(f.get('broker')),
+        event_date: strOrNull(f.get('event_date')),
+        ratio_from: intOrNull(f.get('ratio_from')),
+        ratio_to: intOrNull(f.get('ratio_to')),
+        fraction_price: numOrNull(f.get('fraction_price')),
+      };
+    }
+    const d = await apiJson('POST', '/api/v1/stock-events', payload, '株式イベントを追加できませんでした');
+    let message = d.code + ' の株式イベントを追加しました。';
+    if (kind === 'reprice' && d.used_price !== null && d.used_price !== undefined) {
+      const usedDate = new Date(d.used_price_date + 'T00:00:00');
+      message = (usedDate.getMonth() + 1) + '月' + usedDate.getDate() + '日の終値 ' + d.used_price + '円を使いました';
+    }
     await showDialog({
       title: '追加しました',
-      message: d.code + ' の株式イベントを追加しました。',
+      message: message,
     });
     location.reload();
   });

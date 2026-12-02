@@ -95,7 +95,9 @@ from app.services import (
     create_buy,
     create_holding,
     create_sale,
+    create_code_change_stock_event,
     create_stock_event,
+    create_transfer_stock_event,
     delete_stock_event,
     list_stock_events,
     preview_delete_stock_event,
@@ -891,14 +893,24 @@ class StockEventIn(BaseModel):
     kind: str
     code: Annotated[str, StringConstraints(strip_whitespace=True,
                                            min_length=1)]
-    account_type: str
+    account_type: str | None = None
     broker: str | None = None
     event_date: date
     ratio_from: int | None = Field(default=None, gt=0)
     ratio_to: int | None = Field(default=None, gt=0)
     fraction_price: float | None = Field(default=None, ge=0)
+    # 133b: transfer / reprice pair fields.
+    from_account_type: str | None = None
+    from_broker: str | None = None
+    to_account_type: str | None = None
+    to_broker: str | None = None
+    shares: int | None = Field(default=None, gt=0)
+    # 133b: code change fields.
+    new_code: str | None = None
+    allocated_shares: int | None = Field(default=None, gt=0)
 
-    @field_validator("account_type")
+    @field_validator("account_type", "from_account_type",
+                     "to_account_type")
     @classmethod
     def _account_type_allowed(cls, v):
         return _validate_account_type(v)
@@ -1628,9 +1640,72 @@ def api_holdings_align(id: int, payload: HoldingAlignIn):
 
 @app.post("/api/v1/stock-events", status_code=201, tags=["stock-events"])
 def api_stock_events_create(payload: StockEventIn):
-    # 133a accepts ratio events (split / consolidation) only.
+    if payload.kind in ("transfer", "reprice"):
+        if payload.from_account_type is None \
+                or payload.to_account_type is None \
+                or payload.shares is None:
+            raise HTTPException(
+                status_code=422,
+                detail="移管元・移管先の口座と株数が必要です")
+        try:
+            with db() as conn:
+                result = create_transfer_stock_event(
+                    conn, code=payload.code,
+                    from_account_type=payload.from_account_type,
+                    from_broker=payload.from_broker,
+                    to_account_type=payload.to_account_type,
+                    to_broker=payload.to_broker,
+                    shares=payload.shares,
+                    event_date=payload.event_date,
+                    source_type=payload.kind)
+                conn.commit()
+        except LinkageError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        emit_event("stock_event.created", id=result["id"],
+                   code=result["code"], kind=result["kind"])
+        return dict(
+            id=result["id"], code=result["code"], kind=result["kind"],
+            source_type=result["source_type"],
+            event_group_id=result["event_group_id"],
+            event_date=_date_out(result["event_date"]),
+            used_price=fnum(result["used_price"]),
+            used_price_date=_date_out(result["used_price_date"]),
+        )
+    if payload.kind == "code_change":
+        if payload.new_code is None or payload.account_type is None \
+                or payload.allocated_shares is None:
+            raise HTTPException(
+                status_code=422,
+                detail="新しい銘柄コード・口座・割り当てられた株数が必要です")
+        # The new code's name resolves like a trade's (master first,
+        # Yahoo otherwise; a fetch failure aborts with 502).
+        name, fetched = _resolve_trade_name(payload.new_code, None)
+        try:
+            with db() as conn:
+                if fetched is not None:
+                    upsert_stock_info(
+                        conn, payload.new_code, fetched[0], fetched[1])
+                result = create_code_change_stock_event(
+                    conn, code=payload.code, new_code=payload.new_code,
+                    account_type=payload.account_type,
+                    broker=payload.broker,
+                    event_date=payload.event_date,
+                    allocated_shares=payload.allocated_shares)
+                conn.commit()
+        except LinkageError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        emit_event("stock_event.created", id=result["id"],
+                   code=result["code"], kind=result["kind"])
+        return dict(
+            id=result["id"], code=result["code"], kind=result["kind"],
+            source_type=result["source_type"],
+            event_group_id=result["event_group_id"],
+            event_date=_date_out(result["event_date"]),
+            new_code=payload.new_code, name=name,
+        )
+    # 133a accepts ratio events (split / consolidation).
     if payload.kind != "ratio" or payload.ratio_from is None \
-            or payload.ratio_to is None:
+            or payload.ratio_to is None or payload.account_type is None:
         raise HTTPException(
             status_code=422,
             detail="種別は分割・併合（ratio）のみで、比率が必要です")
