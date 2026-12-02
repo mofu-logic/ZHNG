@@ -39,7 +39,7 @@
 7. dashboard.html の KIND_LABEL に ratio='分割・併合'、
    transfer='移管・移動'、other_acquisition='その他の取得' が
    追加され、保有イベント API の応答に ratio と event_group_id が
-   含まれる。
+   含まれる。（baseline の表示名は #170 で「保有状態」に変更。）
 
 Red の確認（想定）: 現行実装には event_group_id 列、株式イベントの
 API・サービス層・履歴タブの表、KIND_LABEL の3種別、保有イベント

@@ -11,7 +11,7 @@
   無しで選べる。
 - 表の列は「発生日／記録日時／種別／発生源／内容／適用後の保有／
   状態」。種別・発生源の表示名は既存の KIND_LABEL／SOURCE_LABEL
-  （dashboard.html 内）と一致する（例: baseline＝基点、ratio＝
+  （dashboard.html 内）と一致する（例: baseline＝保有状態、ratio＝
   分割・併合、transfer＝移管・移動、other_acquisition＝その他の
   取得、buy_lot＝買い履歴、manual＝手動）。
 - void されたイベントの行に「ユーザー削除済み」、absorbed の
@@ -157,7 +157,7 @@ def test_selected_key_shows_only_that_keys_events(client, db):
                 on=datetime.date(2026, 2, 1), ratio=3)
     r = _get(client, code="9999", account_type="特定", broker=BROKER_A)
     assert r.status_code == 200, r.status_code
-    assert "基点" in r.text
+    assert "保有状態" in r.text
     assert "分割・併合" not in r.text
     # 表の行としては別キーの銘柄コードは出ない（選択肢の表示は除く）。
     table_at = r.text.index("適用後の保有")
@@ -183,7 +183,7 @@ def test_null_broker_key_selectable_without_broker_param(client, db):
     _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=234)
     r = _get(client, code="9999", account_type="特定")
     assert r.status_code == 200, r.status_code
-    assert "基点" in r.text
+    assert "保有状態" in r.text
     table_at = r.text.index("適用後の保有")
     assert "234" not in r.text[table_at:], (
         "broker 未指定のキーに他社のイベントが混ざっています"
@@ -208,7 +208,7 @@ def test_kind_and_source_labels_match_existing_labels(client, db):
                 delta_shares=10, price=1000)
     r = _get(client, code="9999", account_type="特定", broker=BROKER_A)
     assert r.status_code == 200, r.status_code
-    for label in ("基点", "分割・併合", "移管・移動", "その他の取得",
+    for label in ("保有状態", "分割・併合", "移管・移動", "その他の取得",
                   "買い履歴", "手動"):
         assert label in r.text, f"表示名「{label}」がありません"
 
