@@ -1447,25 +1447,42 @@ def _derived_avg_before_event(conn, key, target):
 def _derived_prefix_before_event(events, target):
     """The events the derivation processes before `target`, in
     list form for derive_state: earlier dates in full, and on the
-    target's own date the baseline / ratio events plus the deltas
-    recorded before it. The target itself is excluded; corrections
-    are included when their target event is included (the
-    derivation merges them into that event, wherever the
-    correction itself is dated)."""
+    target's own date the events processed before it in the
+    derivation's order (a day's baseline first, its ratios next in
+    id order, then its deltas in id order). A ratio target is
+    therefore preceded on its own date only by the baseline and
+    the ratios recorded before it, never by that date's deltas; a
+    delta target is preceded by the baseline, every ratio and the
+    deltas recorded before it. An unrecorded target (id None) sits
+    where a newly recorded event of its kind would sit: a ratio
+    after that date's existing ratios, a delta after all of that
+    date's existing deltas (as if it held the largest id). The
+    target itself is excluded; corrections are included when
+    their target event is included (the derivation merges them
+    into that event, wherever the correction itself is dated)."""
     target_date = target["event_date"]
     target_id = target["id"]
+    target_kind = target.get("kind")
 
     def processed_before(event):
-        if event.get("id") == target_id:
+        if target_id is not None and event.get("id") == target_id:
             return False
         on = event.get("event_date")
         if on is None:
             return False
         if on != target_date:
             return on < target_date
-        if event.get("kind") in ("baseline", "ratio"):
+        kind = event.get("kind")
+        if kind == "baseline":
             return True
-        return target_id is not None and (event.get("id") or 0) < target_id
+        if kind == "ratio":
+            if target_kind == "ratio":
+                return target_id is None or \
+                    (event.get("id") or 0) < target_id
+            return True
+        if target_kind == "ratio":
+            return False
+        return target_id is None or (event.get("id") or 0) < target_id
 
     prefix = []
     included_ids = set()
@@ -1880,7 +1897,8 @@ def create_stock_event(conn, *, code, account_type, broker=None,
     # The event is not recorded yet, so its id is beyond every
     # existing one: in processing order a ratio applies after this
     # date's baselines / ratios and before this date's deltas.
-    before = _stock_event_state_before(conn, key, event_date, holding)
+    before = _stock_event_state_before(
+        conn, key, event_date, holding, kind="ratio")
     fraction = _ratio_fraction_exact(before[0], ratio_from, ratio_to)
     if fraction > 0 and fraction_price is None:
         raise LinkageError(
@@ -1902,6 +1920,46 @@ def create_stock_event(conn, *, code, account_type, broker=None,
         " RETURNING *",
         (code, account_type, broker, event_date, ratio, ratio_from,
          ratio_to, price, before[0], shares_after, before[1], avg_after),
+    ).fetchone()
+    _rebuild_key(conn, *key)
+    return row
+
+
+def create_other_acquisition_stock_event(conn, *, code, account_type,
+                                         broker=None, shares, price,
+                                         event_date):
+    """Register an other-acquisition stock event (Issue #133 133c):
+    shares acquired other than by purchase (inheritance / gift),
+    recorded as a single kind='other_acquisition' event with
+    delta_shares=+shares and price=the inherited per-share price
+    (no event_group_id). The derivation mixes the inherited price
+    into the key's weighted average like any other positive delta.
+    A key that still lives only as a holdings row first gets its
+    starting baseline. Raises LinkageError (422) for an account
+    type outside the allowlist or an unregistered broker.
+    Returns the recorded event row."""
+    broker = broker or None
+    _validate_account_type_value(account_type)
+    _validate_broker(conn, broker)
+    price = Decimal(str(price))
+    key = (code, account_type, broker)
+    holding = _holding_row_key(conn, *key)
+    before = _stock_event_state_before(
+        conn, key, event_date, holding, kind="other_acquisition")
+    shares_after, avg_after = _state_after_incoming(before, shares, price)
+    _ensure_starting_baseline(
+        conn, code=code, account_type=account_type, broker=broker,
+        on_date=event_date, holding=holding)
+    row = conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, delta_shares, price,"
+        " shares_before, shares_after, avg_price_before,"
+        " avg_price_after)"
+        " VALUES (%s,%s,%s,'other_acquisition','manual',NULL,%s,%s,%s,"
+        "%s,%s,%s,%s)"
+        " RETURNING *",
+        (code, account_type, broker, event_date, shares, price,
+         before[0], shares_after, before[1], avg_after),
     ).fetchone()
     _rebuild_key(conn, *key)
     return row
@@ -2037,14 +2095,18 @@ def _fold_transfer_pair(first, pair):
 
 
 
-def _stock_event_state_before(conn, key, event_date, holding):
-    """The state just before a new stock event on `event_date`, in
-    the derivation's processing order: derived from the key's
-    events when it already lives on the new model, otherwise the
-    holdings row's state (the ratio events' rule)."""
+def _stock_event_state_before(conn, key, event_date, holding, kind=None):
+    """The state just before a new stock event of `kind` on
+    `event_date`, in the derivation's processing order: derived
+    from the key's events when it already lives on the new model,
+    otherwise the holdings row's state (the ratio events' rule).
+    The new event's kind decides where it sits on its own date:
+    a ratio before that date's deltas, a delta (transfer /
+    other_acquisition) after all of that date's existing deltas."""
     if _has_new_model_events(conn, *key):
         return _derived_state_before_event(
-            conn, key, {"id": None, "event_date": event_date})
+            conn, key,
+            {"id": None, "event_date": event_date, "kind": kind})
     return _holding_state(holding)
 
 
@@ -2101,6 +2163,22 @@ def _record_transfer_pair(conn, *, source_type, event_date,
     return group_id, from_row, to_row
 
 
+def _state_after_incoming(before, shares, price):
+    """The (shares, avg_price) state after `shares` arrive at
+    `price`: the incoming price is averaged into the existing
+    average, weighted by shares, and a key with no shares or no
+    average simply takes the incoming price."""
+    shares_after = before[0] + shares
+    if shares_after == 0:
+        return (0, None)
+    if before[0] == 0 or before[1] is None or price is None:
+        return (shares_after, price)
+    avg_after = (
+        Decimal(before[0]) * Decimal(str(before[1]))
+        + Decimal(shares) * Decimal(str(price))) / Decimal(shares_after)
+    return (shares_after, avg_after)
+
+
 def _pair_after_states(from_before, to_before, shares, price):
     """(from_after, to_after) for moving `shares` at `price` from
     one key to another: the source keeps its average (moving-average
@@ -2109,17 +2187,7 @@ def _pair_after_states(from_before, to_before, shares, price):
     from_after = (
         from_after_shares,
         from_before[1] if from_after_shares else None)
-    to_after_shares = to_before[0] + shares
-    if to_after_shares == 0:
-        to_after = (0, None)
-    elif to_before[0] == 0 or to_before[1] is None or price is None:
-        to_after = (to_after_shares, price)
-    else:
-        to_after = (
-            to_after_shares,
-            (Decimal(to_before[0]) * Decimal(str(to_before[1]))
-             + Decimal(shares) * Decimal(str(price)))
-            / Decimal(to_after_shares))
+    to_after = _state_after_incoming(to_before, shares, price)
     return from_after, to_after
 
 
@@ -2151,11 +2219,11 @@ def create_transfer_stock_event(conn, *, code, from_account_type,
     from_holding = _holding_row_key(conn, *from_key)
     to_holding = _holding_row_key(conn, *to_key)
     from_before = _stock_event_state_before(
-        conn, from_key, event_date, from_holding)
+        conn, from_key, event_date, from_holding, kind="transfer")
     if from_before[0] < shares:
         raise LinkageError("移管元の株数が不足しています")
     to_before = _stock_event_state_before(
-        conn, to_key, event_date, to_holding)
+        conn, to_key, event_date, to_holding, kind="transfer")
     used_price = None
     used_price_date = None
     if source_type == "reprice":
@@ -2214,11 +2282,11 @@ def create_code_change_stock_event(conn, *, code, new_code,
     from_holding = _holding_row_key(conn, *from_key)
     to_holding = _holding_row_key(conn, *to_key)
     from_before = _stock_event_state_before(
-        conn, from_key, event_date, from_holding)
+        conn, from_key, event_date, from_holding, kind="transfer")
     if from_before[0] == 0:
         raise LinkageError("銘柄変更元の保有がありません")
     to_before = _stock_event_state_before(
-        conn, to_key, event_date, to_holding)
+        conn, to_key, event_date, to_holding, kind="transfer")
     total = (Decimal(from_before[0]) * Decimal(str(from_before[1]))
              if from_before[1] is not None else None)
     price = total / Decimal(allocated_shares) if total is not None else None

@@ -96,6 +96,7 @@ from app.services import (
     create_holding,
     create_sale,
     create_code_change_stock_event,
+    create_other_acquisition_stock_event,
     create_stock_event,
     create_transfer_stock_event,
     delete_stock_event,
@@ -905,6 +906,8 @@ class StockEventIn(BaseModel):
     to_account_type: str | None = None
     to_broker: str | None = None
     shares: int | None = Field(default=None, gt=0)
+    # 133c: other acquisition field (the inherited per-share price).
+    price: float | None = Field(default=None, ge=0)
     # 133b: code change fields.
     new_code: str | None = None
     allocated_shares: int | None = Field(default=None, gt=0)
@@ -1702,6 +1705,30 @@ def api_stock_events_create(payload: StockEventIn):
             event_group_id=result["event_group_id"],
             event_date=_date_out(result["event_date"]),
             new_code=payload.new_code, name=name,
+        )
+    if payload.kind == "other_acquisition":
+        if payload.account_type is None or payload.shares is None \
+                or payload.price is None:
+            raise HTTPException(
+                status_code=422,
+                detail="口座・株数・引き継いだ単価が必要です")
+        try:
+            with db() as conn:
+                row = create_other_acquisition_stock_event(
+                    conn, code=payload.code,
+                    account_type=payload.account_type,
+                    broker=payload.broker, shares=payload.shares,
+                    price=payload.price, event_date=payload.event_date)
+                conn.commit()
+        except LinkageError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+        emit_event("stock_event.created", id=row["id"], code=row["code"],
+                   kind=row["kind"])
+        return dict(
+            id=row["id"], code=row["code"],
+            account_type=row["account_type"], broker=row["broker"],
+            kind=row["kind"], event_date=_date_out(row["event_date"]),
+            shares=row["delta_shares"], price=fnum(row["price"]),
         )
     # 133a accepts ratio events (split / consolidation).
     if payload.kind != "ratio" or payload.ratio_from is None \

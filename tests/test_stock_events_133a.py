@@ -644,3 +644,37 @@ def test_consolidation_3_to_1_with_fraction_records_exact_profit(client, db):
     assert any(abs(n - 200) < 1e-6 for n in numbers), (
         f"一覧の戻り値に端数損益200が現れません: {row!r}"
     )
+
+
+# ------------------------------------------- 同日の差分と比率の処理順
+
+
+def test_ratio_before_ignores_same_day_delta(client, db):
+    # 比率は同日の差分より先に適用される仕様のため、同日に買いが
+    # あっても比率イベントの before は同日の差分を含まない。
+    # 前日の買い100株@900、同日の買い100株@600があるキーへ同日に
+    # 1->3の分割を登録すると、比率の before/after は
+    # (100株, 900円) -> (300株, 300円) になる。導出後の保有は
+    # 比率適用後の300株@300に同日の買い100株@600が混ざり400株@375。
+    _seed_stock(db)
+    services.create_buy(
+        db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
+        purchase_date=None, policy=None, trigger_note=None, note=None,
+        status="約定済", account_type="特定",
+        executed_date=d(-10), executed_shares=100,
+    )
+    services.create_buy(
+        db, code="9999", name="テスト銘柄", avg_price=600, shares=100,
+        purchase_date=None, policy=None, trigger_note=None, note=None,
+        status="約定済", account_type="特定",
+        executed_date=d(-5), executed_shares=100,
+    )
+    db.commit()
+    resp = _post(client, ratio_from=1, ratio_to=3)
+    assert resp.status_code == 201, resp.text
+    event = _ratio_event(db)
+    assert event["shares_before"] == 100
+    assert event["shares_after"] == 300
+    assert float(event["avg_price_before"]) == pytest.approx(900)
+    assert float(event["avg_price_after"]) == pytest.approx(300)
+    _assert_holding(db, 400, 375)
