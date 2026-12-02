@@ -902,7 +902,7 @@ class CorrectionPreviewOut(BaseModel):
 
 
 class BenefitIn(BaseModel):
-    benefit_value: float | None = None
+    benefit_value: float | None = Field(default=None, ge=0)
     benefit_desc: str | None = None
     judgment_on: date | None = None
     judgment_note: str | None = None
