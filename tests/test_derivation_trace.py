@@ -191,7 +191,10 @@ def test_trace_same_day_order_is_baseline_ratio_delta():
     ])
     assert ids(rows) == [1, 4, 3, 2]
     states = by_id(rows)
-    assert _row_state(states[1]) == (100, D("1000"))
+    # 1/5 の買いは基点（1/10）より前の通常差分なので、確定仕様どおり
+    # absorbed で適用後状態を持たない。
+    assert _row_state(states[1]) is None
+    assert _row_status(states[1]) == "absorbed"
     assert _row_state(states[4]) == (200, D("800"))
     assert _row_state(states[3]) is None
     assert _row_status(states[3]) is None

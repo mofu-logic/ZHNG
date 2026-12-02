@@ -253,26 +253,10 @@ def derive_trace(events):
             and e.get("delta_shares") is not None
         )
 
-    # 通常差分の absorbed 判定。基点 B(d)（発生日以降で最初の基点）が
-    # ある差分のうち、同日の差分と、その基点の区間で最後の通常差分が
-    # 基点に吸収される（tests/test_derivation_trace.py の
-    # test_trace_same_day_order_is_baseline_ratio_delta と
-    # test_trace_delta_before_baseline_is_absorbed の双方が固定する
-    # 振る舞い。それより前の差分は適用時点の状態を保持する）。
-    segment_last = {}
-    for e in effective:
-        if not is_delta(e) or e.get("not_in_baseline"):
-            continue
-        on = e.get("event_date")
-        if on is None:
-            continue
-        target = _defer_target(e, baseline_dates)
-        if target is None:
-            continue
-        key = (on, _event_id(e))
-        if target not in segment_last or key > segment_last[target]:
-            segment_last[target] = key
-
+    # 通常差分の absorbed 判定（Issue #134 の確定仕様、2026-12-02）:
+    # 発生日以降（同日を含む）に有効な基点がある差分は、すべて基点に
+    # 吸収され、適用後状態を持たない。not_in_baseline の差分は、効く
+    # 基点より後ろに別の基点がある場合だけ吸収される（absorbed_of 内）。
     def absorbed_of(e):
         """実効（非 void）差分が基点に吸収されているか。"""
         if not is_delta(e):
@@ -286,9 +270,7 @@ def derive_trace(events):
                 return False
             return any(d > target for d in baseline_dates)
         target = _defer_target(e, baseline_dates)
-        if target is None:
-            return False
-        return on == target or segment_last.get(target) == (on, _event_id(e))
+        return target is not None
 
     # 同日の基点は記録順で最後のものだけが適用される。
     winning_baseline_id = {}
