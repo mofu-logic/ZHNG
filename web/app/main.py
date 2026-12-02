@@ -764,11 +764,13 @@ def holding_events_page(request: Request):
     codes = []
     seen_codes = set()
     brokers = []
+    seen_brokers = set()
     for r in key_rows:
         if r["code"] not in seen_codes:
             seen_codes.add(r["code"])
             codes.append(dict(code=r["code"], name=r["name"]))
-        if r["broker"] and r["broker"] not in brokers:
+        if r["broker"] and r["broker"] not in seen_brokers:
+            seen_brokers.add(r["broker"])
             brokers.append(r["broker"])
     return templates.TemplateResponse(
         request, "holding_events.html",
