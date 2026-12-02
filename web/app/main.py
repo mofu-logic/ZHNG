@@ -1572,25 +1572,6 @@ def api_holdings_import(
     return result
 
 
-@app.get("/api/v1/holdings/{id}", response_model=HoldingOut, tags=["holdings"])
-def api_holdings_get(id: int):
-    with db() as conn:
-        row = get_holding(conn, id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="holding not found")
-    return _holding_out(row)
-
-
-@app.delete("/api/v1/holdings/{id}", status_code=404, include_in_schema=False)
-def api_holdings_delete_removed(id: int):
-    # 130c: holding deletion is abolished (a holding is zeroed by
-    # aligning it to 0 shares). The path itself stays in the API
-    # through the single-holding GET above, so without this stub a
-    # DELETE would answer 405 instead of the abolished endpoint's
-    # 404. The stub is kept out of the OpenAPI schema.
-    raise HTTPException(status_code=404, detail="holding not found")
-
-
 class HoldingAlignIn(BaseModel):
     shares: int = Field(ge=0)
     avg_price: float | None = Field(default=None, ge=0)

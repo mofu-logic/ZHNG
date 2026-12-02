@@ -301,16 +301,17 @@ def test_correction_event_response_carries_corrects_event_id(client, db):
 
 
 def test_holding_out_includes_broker(client, db):
-    _seed_key(db, BROKER_A, shares=100, avg_price=800)
-    holding = _holding(db, BROKER_A)
-
-    r = client.get(f"/api/v1/holdings/{holding['id']}")
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert "broker" in body, (
-        f"HoldingOut に broker がありません: {sorted(body)}"
+    # #159 で単一保有 GET は廃止されたため、証券会社ありの保有に
+    # ついて HoldingOut に broker が含まれることは OpenAPI の
+    # HoldingOut スキーマで担保する（証券会社ありの保有を
+    # HoldingOut で返す残存エンドポイントが無いため、値ではなく
+    # スキーマ側に寄せる。同ファイルの
+    # test_openapi_schemas_include_broker_and_new_event_fields と同型）。
+    doc = client.get("/openapi.json").json()
+    hout = doc["components"]["schemas"]["HoldingOut"]["properties"]
+    assert "broker" in hout, (
+        f"HoldingOut に broker がありません: {sorted(hout)}"
     )
-    assert body["broker"] == BROKER_A, body
 
 
 def test_holding_out_broker_is_none_when_unspecified(client, db):
@@ -321,10 +322,6 @@ def test_holding_out_broker_is_none_when_unspecified(client, db):
         f"HoldingOut に broker がありません: {sorted(created)}"
     )
     assert created["broker"] is None, created
-
-    r = client.get(f"/api/v1/holdings/{created['id']}")
-    assert r.status_code == 200, r.text
-    assert "broker" in r.json() and r.json()["broker"] is None, r.json()
 
 
 def test_zero_share_holding_create_returns_broker_none(client, db):
