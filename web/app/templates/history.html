@@ -249,7 +249,7 @@
         <td>{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}</td>
         <td class="code">{{ code_link(e.code) }} <span class="name">{{ e.name or '' }}</span></td>
         <td>{{ e.account_type or '' }}{% if e.broker %}／{{ e.broker }}{% endif %}</td>
-        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% endif %}</td>
+        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% elif e.kind == 'other_acquisition' %}{{ e.delta_shares }}株、単価 {{ e.price }}円{% endif %}</td>
         <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}">削除</button></td>
       </tr>
     {% endfor %}
@@ -271,6 +271,7 @@
             <option value="transfer">移管</option>
             <option value="reprice">単価付け替え</option>
             <option value="code_change">銘柄変更</option>
+            <option value="other_acquisition">その他の取得</option>
           </select>
           <span class="hint">株式分割・併合の記録です</span></label>
         <label>銘柄コード<input type="text" name="code" required>
@@ -322,6 +323,12 @@
           <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span></label>
         <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
           <span class="hint">銘柄変更で割り当てられた株数です</span></label>
+        </div>
+        <div id="se-other-acquisition-fields" style="display:none; gap:10px">
+        <label>株数<input type="number" name="shares" min="0" step="1">
+          <span class="hint">取得した株数です</span></label>
+        <label>引き継いだ単価<input type="number" name="price" step="any" min="0">
+          <span class="hint">引き継いだ1株あたりの単価（円）です</span></label>
         </div>
         <label>発生日<input type="date" name="event_date" required>
           <span class="hint">効力発生日です。効力発生日当日の売買は、換算後の単位で入力してください</span></label>
@@ -644,7 +651,8 @@
     const kind = seKindSelect.value;
     const sections = {
       'se-ratio-fields': kind === 'ratio',
-      'se-single-key-fields': kind === 'ratio' || kind === 'code_change',
+      'se-single-key-fields': kind === 'ratio' || kind === 'code_change' || kind === 'other_acquisition',
+      'se-other-acquisition-fields': kind === 'other_acquisition',
       'se-transfer-fields': kind === 'transfer' || kind === 'reprice',
       'se-code-change-fields': kind === 'code_change',
     };
@@ -681,6 +689,16 @@
         broker: strOrNull(f.get('broker')),
         event_date: strOrNull(f.get('event_date')),
         allocated_shares: intOrNull(f.get('allocated_shares')),
+      };
+    } else if (kind === 'other_acquisition') {
+      payload = {
+        kind: kind,
+        code: strOrNull(f.get('code')),
+        account_type: strOrNull(f.get('account_type')),
+        broker: strOrNull(f.get('broker')),
+        shares: intOrNull(f.get('shares')),
+        price: numOrNull(f.get('price')),
+        event_date: strOrNull(f.get('event_date')),
       };
     } else {
       payload = {

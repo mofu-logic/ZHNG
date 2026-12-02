@@ -1907,6 +1907,51 @@ def create_stock_event(conn, *, code, account_type, broker=None,
     return row
 
 
+def create_other_acquisition_stock_event(conn, *, code, account_type,
+                                         broker=None, shares, price,
+                                         event_date):
+    """Register an other-acquisition stock event (Issue #133 133c):
+    shares acquired other than by purchase (inheritance / gift),
+    recorded as a single kind='other_acquisition' event with
+    delta_shares=+shares and price=the inherited per-share price
+    (no event_group_id). The derivation mixes the inherited price
+    into the key's weighted average like any other positive delta.
+    A key that still lives only as a holdings row first gets its
+    starting baseline. Raises LinkageError (422) for an account
+    type outside the allowlist or an unregistered broker.
+    Returns the recorded event row."""
+    broker = broker or None
+    _validate_account_type_value(account_type)
+    _validate_broker(conn, broker)
+    price = Decimal(str(price))
+    key = (code, account_type, broker)
+    holding = _holding_row_key(conn, *key)
+    before = _stock_event_state_before(conn, key, event_date, holding)
+    shares_after = before[0] + shares
+    if before[0] == 0 or before[1] is None:
+        avg_after = price
+    else:
+        avg_after = (
+            Decimal(before[0]) * Decimal(str(before[1]))
+            + Decimal(shares) * price) / Decimal(shares_after)
+    _ensure_starting_baseline(
+        conn, code=code, account_type=account_type, broker=broker,
+        on_date=event_date, holding=holding)
+    row = conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, delta_shares, price,"
+        " shares_before, shares_after, avg_price_before,"
+        " avg_price_after)"
+        " VALUES (%s,%s,%s,'other_acquisition','manual',NULL,%s,%s,%s,"
+        "%s,%s,%s,%s)"
+        " RETURNING *",
+        (code, account_type, broker, event_date, shares, price,
+         before[0], shares_after, before[1], avg_after),
+    ).fetchone()
+    _rebuild_key(conn, *key)
+    return row
+
+
 def _stock_event_fraction_and_profit(conn, event):
     """(fraction_shares, fraction_profit) of a ratio event, from
     the derived state just before it: the fraction is the part of
