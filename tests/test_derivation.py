@@ -666,3 +666,54 @@ def test_equivalence_with_current_services(db):
     assert manual is not None
     assert derive_state([baseline(1, jan(5), 80, 500)]) == (
         manual["shares"], manual["avg_price"])
+
+
+# --------------------------------- 割り切れない比率（分数）の回帰
+# ratio_from／ratio_to を持つイベントは、ratio の Decimal 商では
+# なく分数として正確に導出すること（レビュー要対応1）。
+
+
+def test_ratio_from_to_consolidation_3_to_1_is_exact():
+    # ratio には循環小数の近似（Decimal(1)/Decimal(3)）が入って
+    # いても、ratio_from／ratio_to が正として 1株@2700 になる。
+    shares, avg = derive([
+        buy(1, jan(5), 3, 900),
+        ev(2, "ratio", jan(6), ratio=D(1) / D(3),
+           ratio_from=3, ratio_to=1),
+    ])
+    assert shares == 1
+    assert avg == D("2700")
+
+
+def test_ratio_from_to_consolidation_3_to_2_is_exact():
+    shares, avg = derive([
+        buy(1, jan(5), 3, 900),
+        ev(2, "ratio", jan(6), ratio=D(2) / D(3),
+           ratio_from=3, ratio_to=2),
+    ])
+    assert shares == 2
+    assert avg == D("1350")
+
+
+def test_ratio_from_to_floors_fractional_shares():
+    # 5株 を 3→1: 5/3株 → 1株。平均単価は 900×3÷1 = 2700。
+    shares, avg = derive([
+        buy(1, jan(5), 5, 900),
+        ev(2, "ratio", jan(6), ratio=D(1) / D(3),
+           ratio_from=3, ratio_to=1),
+    ])
+    assert shares == 1
+    assert avg == D("2700")
+
+
+def test_ratio_correction_merges_ratio_from_and_ratio_to():
+    # 訂正が ratio_from／ratio_to を差し替えれば、導出も差し替え後の
+    # 分数で計算する（_MERGE_FIELDS に含まれること）。
+    shares, avg = derive([
+        buy(1, jan(5), 3, 900),
+        ev(2, "ratio", jan(6), ratio=D("3"), ratio_from=1, ratio_to=3),
+        ev(3, "correction", None, corrects_event_id=2,
+           ratio_from=3, ratio_to=1),
+    ])
+    assert shares == 1
+    assert avg == D("2700")
