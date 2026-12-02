@@ -45,6 +45,16 @@ REASON_OVERRUN = (
     "完了見込みが翌取引日の 9:00 を超えるため"
     "取得を開始しませんでした"
 )
+REFUSAL_REASONS = (REASON_MARKET_OPEN, REASON_OVERRUN)
+
+
+def refusal_reason_from_note(note):
+    """Return the fetch-refusal reason recorded in a run note, or None."""
+    text = note or ""
+    for reason in REFUSAL_REASONS:
+        if reason in text:
+            return reason
+    return None
 
 
 def _is_fixed_closure(d):
@@ -57,18 +67,19 @@ def _is_trading_day(d, holidays):
     return d not in holidays
 
 
-def _previous_trading_day(d, holidays):
-    cur = d - timedelta(days=1)
+def _shift_trading_day(d, holidays, step):
+    cur = d + timedelta(days=step)
     while not _is_trading_day(cur, holidays):
-        cur -= timedelta(days=1)
+        cur += timedelta(days=step)
     return cur
+
+
+def _previous_trading_day(d, holidays):
+    return _shift_trading_day(d, holidays, -1)
 
 
 def _next_trading_day(d, holidays):
-    cur = d + timedelta(days=1)
-    while not _is_trading_day(cur, holidays):
-        cur += timedelta(days=1)
-    return cur
+    return _shift_trading_day(d, holidays, 1)
 
 
 def _snapshot_date(now, holidays):
@@ -80,9 +91,10 @@ def _snapshot_date(now, holidays):
 
 def _fetch_refusal(now, total, holidays):
     d = now.date()
-    if _is_trading_day(d, holidays) and MARKET_OPEN <= now.time() < MARKET_CLOSE:
+    trading = _is_trading_day(d, holidays)
+    if trading and MARKET_OPEN <= now.time() < MARKET_CLOSE:
         return REASON_MARKET_OPEN
-    if _is_trading_day(d, holidays) and now.time() < MARKET_OPEN:
+    if trading and now.time() < MARKET_OPEN:
         deadline_date = d
     else:
         deadline_date = _next_trading_day(d, holidays)

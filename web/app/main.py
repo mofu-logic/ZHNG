@@ -593,17 +593,17 @@ def summary(request: Request):
     )
     fetch_notice = None
     if run:
-        note_text = run["note"] or ""
-        if fetch_service.REASON_MARKET_OPEN in note_text:
-            fetch_notice = dict(
-                reason=fetch_service.REASON_MARKET_OPEN,
-                remedy="市場が閉まった後（15:30以降）に手動で取得できます。",
-            )
-        elif fetch_service.REASON_OVERRUN in note_text:
-            fetch_notice = dict(
-                reason=fetch_service.REASON_OVERRUN,
-                remedy="設定で取得開始時刻を変更してください。",
-            )
+        reason = fetch_service.refusal_reason_from_note(run["note"])
+        remedies = {
+            fetch_service.REASON_MARKET_OPEN: (
+                "市場が閉まった後（15:30以降）に手動で取得できます。"
+            ),
+            fetch_service.REASON_OVERRUN: (
+                "設定で取得開始時刻を変更してください。"
+            ),
+        }
+        if reason is not None:
+            fetch_notice = dict(reason=reason, remedy=remedies[reason])
     holiday_failed = fetch_service.holiday_refresh_failed(db=db)
     batch = None
     if run:
@@ -2365,14 +2365,9 @@ def data_page(request: Request):
         fetch_start_time = app_config(conn)["fetch_start_time"]
     fetch_refusal = None
     if runs:
-        latest_note = runs[0]["note"] or ""
-        for reason in (
-            fetch_service.REASON_MARKET_OPEN,
-            fetch_service.REASON_OVERRUN,
-        ):
-            if reason in latest_note:
-                fetch_refusal = reason
-                break
+        fetch_refusal = fetch_service.refusal_reason_from_note(
+            runs[0]["note"]
+        )
     runs_out = []
     for r in runs:
         d = dict(r)
