@@ -1438,11 +1438,24 @@ def _derived_avg_before_event(conn, key, target):
     the target's own correction is not, as the target is excluded.
     A sale delta never moves the average (moving-average method),
     so excluding the target itself does not change the result."""
-    events = _key_events(conn, *key)
+    return derive_state(_derived_prefix_before_event(
+        _key_events(conn, *key), target))[1]
+
+
+def _derived_prefix_before_event(events, target):
+    """The events the derivation processes before `target`, in
+    list form for derive_state: earlier dates in full, and on the
+    target's own date the baseline / ratio events plus the deltas
+    recorded before it. The target itself is excluded; corrections
+    are included when their target event is included (the
+    derivation merges them into that event, wherever the
+    correction itself is dated)."""
     target_date = target["event_date"]
     target_id = target["id"]
 
     def processed_before(event):
+        if event.get("id") == target_id:
+            return False
         on = event.get("event_date")
         if on is None:
             return False
@@ -1465,7 +1478,7 @@ def _derived_avg_before_event(conn, key, target):
                 and event.get("voided_at") is None \
                 and event.get("corrects_event_id") in included_ids:
             prefix.append(event)
-    return derive_state(prefix)[1]
+    return prefix
 
 
 def _recalculate_sale_profit(conn, sale):
@@ -1822,36 +1835,8 @@ def _derived_state_before_event(conn, key, target):
     recorded before it plus the deltas recorded before it. The
     target itself is excluded; corrections count when their target
     event is included."""
-    events = _key_events(conn, *key)
-    target_date = target["event_date"]
-    target_id = target["id"]
-
-    def processed_before(event):
-        if event.get("id") == target_id:
-            return False
-        on = event.get("event_date")
-        if on is None:
-            return False
-        if on != target_date:
-            return on < target_date
-        if event.get("kind") in ("baseline", "ratio"):
-            return True
-        return target_id is not None and (event.get("id") or 0) < target_id
-
-    prefix = []
-    included_ids = set()
-    for event in events:
-        if event.get("kind") in ("correction", "baseline_correction"):
-            continue
-        if processed_before(event):
-            prefix.append(event)
-            included_ids.add(event.get("id"))
-    for event in events:
-        if event.get("kind") in ("correction", "baseline_correction") \
-                and event.get("voided_at") is None \
-                and event.get("corrects_event_id") in included_ids:
-            prefix.append(event)
-    return derive_state(prefix)
+    return derive_state(_derived_prefix_before_event(
+        _key_events(conn, *key), target))
 
 
 def _ratio_fraction(shares_before, ratio):
