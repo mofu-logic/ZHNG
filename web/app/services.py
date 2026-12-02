@@ -1784,10 +1784,8 @@ def _preview_correction(conn, *, source_type, source_id, kind, row,
         if crossed:
             crosses = min(crossed)
     return {
-        "shares_before": shares_before,
-        "shares_after": shares_after,
-        "avg_before": float(avg_before) if avg_before is not None else None,
-        "avg_after": float(avg_after) if avg_after is not None else None,
+        **_delete_preview_dict(
+            (shares_before, avg_before), (shares_after, avg_after)),
         "crosses_baseline_on": crosses,
     }
 
@@ -2492,10 +2490,8 @@ def preview_delete_stock_event(conn, event_id):
         shares_after, avg_after = derive_state(simulated)
         entries.append({
             "code": key[0], "account_type": key[1], "broker": key[2],
-            "shares_before": shares_before,
-            "shares_after": shares_after,
-            "avg_before": float(avg_before) if avg_before is not None else None,
-            "avg_after": float(avg_after) if avg_after is not None else None,
+            **_delete_preview_dict(
+                (shares_before, avg_before), (shares_after, avg_after)),
         })
     return "ok", {"keys": entries}
 
