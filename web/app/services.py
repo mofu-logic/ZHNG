@@ -2161,7 +2161,8 @@ def create_transfer_stock_event(conn, *, code, from_account_type,
     if source_type == "reprice":
         snap = conn.execute(
             "SELECT * FROM daily_snapshots WHERE code = %s"
-            " AND snap_date <= %s ORDER BY snap_date DESC LIMIT 1",
+            " AND snap_date <= %s AND close_price IS NOT NULL"
+            " ORDER BY snap_date DESC LIMIT 1",
             (code, event_date),
         ).fetchone()
         if snap is None:
