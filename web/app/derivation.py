@@ -172,6 +172,13 @@ def _defer_target(event, baseline_dates):
     return None
 
 
+def _is_delta(event):
+    return (
+        event.get("kind") not in ("baseline", "ratio")
+        and event.get("delta_shares") is not None
+    )
+
+
 def derive_state(events):
     effective, _voided_ids = _prepare(events)
     baseline_dates = _baseline_dates(effective)
@@ -190,8 +197,7 @@ def derive_state(events):
     # （基点日のたびに effective 全体を走査しない）。
     deferred = [
         e for e in effective
-        if e.get("kind") not in ("baseline", "ratio")
-        and e.get("delta_shares") is not None
+        if _is_delta(e)
         and e.get("not_in_baseline")
     ]
 
@@ -247,19 +253,13 @@ def derive_trace(events):
     def eff_of(event):
         return merged_by_id.get(event.get("id"), event)
 
-    def is_delta(e):
-        return (
-            e.get("kind") not in ("baseline", "ratio")
-            and e.get("delta_shares") is not None
-        )
-
     # 通常差分の absorbed 判定（Issue #134 の確定仕様、2026-12-02）:
     # 発生日以降（同日を含む）に有効な基点がある差分は、すべて基点に
     # 吸収され、適用後状態を持たない。not_in_baseline の差分は、効く
     # 基点より後ろに別の基点がある場合だけ吸収される（absorbed_of 内）。
     def absorbed_of(e):
         """実効（非 void）差分が基点に吸収されているか。"""
-        if not is_delta(e):
+        if not _is_delta(e):
             return False
         on = e.get("event_date")
         if on is None:
@@ -316,7 +316,7 @@ def derive_trace(events):
         pending = [
             e for e in non_corrections
             if e.get("id") in merged_by_id
-            and is_delta(eff_of(e))
+            and _is_delta(eff_of(e))
             and eff_of(e).get("not_in_baseline")
             and eff_of(e).get("event_date") is not None
             and eff_of(e)["event_date"] <= on
@@ -342,7 +342,7 @@ def derive_trace(events):
             eff = eff_of(e)
             if (
                 e.get("id") in merged_by_id
-                and is_delta(eff)
+                and _is_delta(eff)
                 and eff.get("not_in_baseline")
             ):
                 target = _defer_target(eff, baseline_dates)
@@ -378,7 +378,7 @@ def derive_trace(events):
             if on not in baseline_date_set:
                 state.apply_ratio(eff)
                 applied = True
-        elif is_delta(eff):
+        elif _is_delta(eff):
             if eff.get("not_in_baseline"):
                 # 表示位置がそのまま効く位置（基点の直後／発生日）。
                 state.apply_delta(eff)
