@@ -216,3 +216,11 @@ BEGIN
 END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS holdings_code_account_uidx
   ON holdings (code, account_type, broker) NULLS NOT DISTINCT;
+
+-- Issue #137 取引日カレンダー。国民の祝日（内閣府CSVから取得）と、
+-- 年次取得の状態（最終成功日と失敗フラグ）を保持する。
+CREATE TABLE IF NOT EXISTS trading_holidays(
+  holiday_date date PRIMARY KEY, name text);
+CREATE TABLE IF NOT EXISTS trading_calendar_state(
+  id integer PRIMARY KEY, last_success_date date,
+  refresh_failed boolean NOT NULL DEFAULT FALSE);

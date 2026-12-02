@@ -58,6 +58,8 @@ TABLES = [
     "stocks",
     "settings",
     "brokers",
+    "trading_holidays",
+    "trading_calendar_state",
 ]
 
 

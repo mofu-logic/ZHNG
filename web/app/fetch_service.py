@@ -13,7 +13,8 @@ db() と取得ロックは呼び出し側から注入する。手動取得 (/fet
 import asyncio
 import logging
 import random
-from datetime import datetime, timedelta
+import re
+from datetime import date, datetime, time, timedelta
 
 import httpx
 
@@ -30,6 +31,213 @@ from app.yahoo import (
 )
 
 logger = logging.getLogger("stock-app")
+
+HOLIDAY_CSV_URL = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv"
+ESTIMATED_SECONDS_PER_CODE = 45
+ESTIMATE_BUFFER = timedelta(hours=1)
+MARKET_OPEN = time(9, 0)
+MARKET_CLOSE = time(15, 30)
+REASON_MARKET_OPEN = (
+    "市場が開いているため取得を開始しませんでした"
+    "（取引時間 9:00〜15:30）"
+)
+# 完了見込み超過の理由は締切の日付を含むため固定文ではない。締切は
+# 「開始時刻より後にある最初の取引日の 9:00」で、開始が取引日の
+# 寄り付き前なら当日、引け後なら翌取引日になる。
+_OVERRUN_REASON_RE = re.compile(
+    r"完了見込みが \d{4}年\d{1,2}月\d{1,2}日 の 9:00 を超えるため"
+    r"取得を開始しませんでした"
+)
+# 日付を含まない旧文言（「翌取引日」固定）で記録された run の note も
+# 理由として拾えるように残す。
+_LEGACY_OVERRUN_REASON = (
+    "完了見込みが翌取引日の 9:00 を超えるため"
+    "取得を開始しませんでした"
+)
+
+
+def overrun_reason(deadline_date):
+    """完了見込み超過の理由文言。実際の締切日を入れて返す。"""
+    return (
+        f"完了見込みが {deadline_date.year}年{deadline_date.month}月"
+        f"{deadline_date.day}日 の 9:00 を超えるため"
+        "取得を開始しませんでした"
+    )
+
+
+def is_overrun_reason(reason):
+    """reason が完了見込み超過の理由文言なら True。"""
+    if not reason:
+        return False
+    return (
+        _OVERRUN_REASON_RE.fullmatch(reason) is not None
+        or reason == _LEGACY_OVERRUN_REASON
+    )
+
+
+def refusal_reason_from_note(note):
+    """Return the fetch-refusal reason recorded in a run note, or None."""
+    text = note or ""
+    if REASON_MARKET_OPEN in text:
+        return REASON_MARKET_OPEN
+    m = _OVERRUN_REASON_RE.search(text)
+    if m:
+        return m.group(0)
+    if _LEGACY_OVERRUN_REASON in text:
+        return _LEGACY_OVERRUN_REASON
+    return None
+
+
+def _is_fixed_closure(d):
+    return (d.month == 12 and d.day == 31) or (d.month == 1 and d.day <= 3)
+
+
+def _is_trading_day(d, holidays):
+    if d.weekday() >= 5 or _is_fixed_closure(d):
+        return False
+    return d not in holidays
+
+
+def _shift_trading_day(d, holidays, step):
+    cur = d + timedelta(days=step)
+    while not _is_trading_day(cur, holidays):
+        cur += timedelta(days=step)
+    return cur
+
+
+def _previous_trading_day(d, holidays):
+    return _shift_trading_day(d, holidays, -1)
+
+
+def _next_trading_day(d, holidays):
+    return _shift_trading_day(d, holidays, 1)
+
+
+def _snapshot_date(now, holidays):
+    d = now.date()
+    if _is_trading_day(d, holidays) and now.time() >= MARKET_CLOSE:
+        return d
+    return _previous_trading_day(d, holidays)
+
+
+def _fetch_refusal(now, total, holidays):
+    d = now.date()
+    trading = _is_trading_day(d, holidays)
+    if trading and MARKET_OPEN <= now.time() < MARKET_CLOSE:
+        return REASON_MARKET_OPEN
+    if trading and now.time() < MARKET_OPEN:
+        deadline_date = d
+    else:
+        deadline_date = _next_trading_day(d, holidays)
+    deadline = datetime.combine(deadline_date, MARKET_OPEN, tzinfo=JST)
+    finish = now + timedelta(seconds=ESTIMATED_SECONDS_PER_CODE * total)
+    if finish + ESTIMATE_BUFFER > deadline:
+        return overrun_reason(deadline_date)
+    return None
+
+
+def _load_holidays(conn):
+    return {
+        r["holiday_date"]
+        for r in conn.execute(
+            "SELECT holiday_date FROM trading_holidays"
+        ).fetchall()
+    }
+
+
+def _calendar_state(conn):
+    conn.execute(
+        "INSERT INTO trading_calendar_state(id) VALUES (1)"
+        " ON CONFLICT(id) DO NOTHING"
+    )
+    return conn.execute(
+        "SELECT * FROM trading_calendar_state WHERE id = 1"
+    ).fetchone()
+
+
+def _parse_holiday_csv(text):
+    rows = []
+    for line in text.splitlines():
+        parts = line.split(",")
+        if len(parts) < 2:
+            continue
+        m = re.fullmatch(r"(\d{4})/(\d{1,2})/(\d{1,2})", parts[0].strip())
+        if not m:
+            continue
+        rows.append(
+            (date(int(m.group(1)), int(m.group(2)), int(m.group(3))),
+             parts[1].strip())
+        )
+    return rows
+
+
+async def _refresh_holidays_if_needed(db, now):
+    with db() as conn:
+        state = _calendar_state(conn)
+        conn.commit()
+        last = state["last_success_date"]
+        if (
+            last is not None
+            and (now.date() - last).days < 365
+            and _load_holidays(conn)
+        ):
+            return
+    rows = None
+    try:
+        async with httpx.AsyncClient(
+            headers={"User-Agent": UA}, timeout=25
+        ) as client:
+            r = await client.get(HOLIDAY_CSV_URL)
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            content = getattr(r, "content", None)
+            if content:
+                try:
+                    text = content.decode("shift_jis")
+                except (UnicodeDecodeError, LookupError):
+                    text = r.text
+            else:
+                text = r.text
+            rows = _parse_holiday_csv(text)
+            if not rows:
+                raise RuntimeError("no holiday rows in CSV")
+    except Exception:
+        logger.exception("holiday CSV fetch failed")
+        rows = None
+    with db() as conn:
+        _calendar_state(conn)
+        if rows is None:
+            conn.execute(
+                "UPDATE trading_calendar_state"
+                " SET refresh_failed = TRUE WHERE id = 1"
+            )
+        else:
+            conn.execute("DELETE FROM trading_holidays")
+            for holiday_date, name in rows:
+                conn.execute(
+                    "INSERT INTO trading_holidays(holiday_date, name)"
+                    " VALUES (%s, %s) ON CONFLICT(holiday_date) DO NOTHING",
+                    (holiday_date, name),
+                )
+            conn.execute(
+                "UPDATE trading_calendar_state"
+                " SET last_success_date = %s, refresh_failed = FALSE"
+                " WHERE id = 1",
+                (now.date(),),
+            )
+        conn.commit()
+    if rows is None:
+        emit_event(
+            "fetch.holiday_failed", severity="WARNING",
+            error="holiday CSV fetch failed",
+        )
+
+
+def holiday_refresh_failed(db=_default_db):
+    with db() as conn:
+        state = _calendar_state(conn)
+        conn.commit()
+        return bool(state["refresh_failed"])
 
 
 def _store_snapshot(conn, code, price, fields, snap_date):
@@ -76,7 +284,7 @@ def _store_snapshot(conn, code, price, fields, snap_date):
 
 
 def _store_quote(conn, code, price, fields, snap_date, run_id=None,
-                 update_dividend=True):
+                 update_dividend=True, store_snapshot=True):
     """Save one fetched quote: the raw price point, the daily
     snapshot, and (for held stocks only) the dividend master
     auto-update with its change record. Candidates pass
@@ -96,7 +304,8 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
             int(volume) if volume is not None else None,
         ),
     )
-    _store_snapshot(conn, code, price, fields, snap_date)
+    if store_snapshot:
+        _store_snapshot(conn, code, price, fields, snap_date)
     if div is not None and update_dividend:
         old_row = conn.execute(
             "SELECT dividend_forecast FROM dividend_benefits"
@@ -165,6 +374,9 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
     if lock.locked():
         return
     async with lock:
+        now = datetime.now(JST)
+        if note == "batch":
+            await _refresh_holidays_if_needed(db, now)
         with db() as conn:
             # Targets: held stocks plus purchase candidates (candidates
             # are refreshed too, but never enter the dividend master).
@@ -194,6 +406,22 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
                     " OR industry_fetched_on < CURRENT_DATE - 180"
                 ).fetchall()
             }
+            holidays = _load_holidays(conn)
+            refusal = _fetch_refusal(now, len(targets), holidays)
+            snap_date = _snapshot_date(now, holidays)
+            if refusal is not None:
+                run_id = conn.execute(
+                    "INSERT INTO fetch_runs(started_at, finished_at, note,"
+                    " total_count, done_count, ok_count, ng_count)"
+                    " VALUES (now(), now(), %s, 0, 0, 0, 0) RETURNING id",
+                    (f"{note} / {refusal}",),
+                ).fetchone()["id"]
+                conn.commit()
+                emit_event(
+                    "fetch.refused", severity="WARNING", run_id=run_id,
+                    kind=note, reason=refusal,
+                )
+                return
             run_id = conn.execute(
                 "INSERT INTO fetch_runs(started_at, note, total_count, done_count)"
                 " VALUES (now(), %s, %s, 0) RETURNING id",
@@ -238,9 +466,6 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
                             except Exception:
                                 industry = None
                             await asyncio.sleep(random.uniform(3, 8))
-                        # The nightly batch reads the previous trading day's close;
-                        # JST-9h maps the fetch moment to that trading day.
-                        snap_date = (datetime.now(JST) - timedelta(hours=9)).date()
                         with db() as conn:
                             _store_quote(
                                 conn, code, price, fields, snap_date,
@@ -298,7 +523,6 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
                     nprice, nfields = parse_index_page(r.text)
                     if nprice is None or nprice <= 0:
                         raise RuntimeError("index price not found in page")
-                    snap_date = (datetime.now(JST) - timedelta(hours=9)).date()
                     with db() as conn:
                         # Only the OHLC fields are passed: the parsed
                         # page fields can carry more (e.g. volume), but
