@@ -2,6 +2,9 @@
 
 derive_state は1キー分のイベント dict 列から現在の
 (株数, 平均取得単価) を導出する純粋関数。
+derive_trace は同じ導出を1行ずつ追える形にしたもので、参照画面
+（Issue #134）が各イベントの適用後の状態とステータスを表示する
+ために使う。両者は訂正のマージと状態遷移を共有する。
 rebuild_holdings は新モデルイベントを持つキーだけ holdings を再構築する。
 """
 import math
@@ -30,7 +33,15 @@ def _event_id(event):
     return event.get("id") or 0
 
 
-def derive_state(events):
+def _prepare(events):
+    """void の除外と訂正のマージを行った実効イベント列を返す。
+
+    戻り値は (effective, voided_ids) 。effective は void された
+    イベントと訂正行を含まず、訂正対象のイベントには最新の
+    （id が最大の）非 void 訂正の非 None 項目がマージされている。
+    derive_state と derive_trace で導出の意味論を共有するための
+    共通処理。
+    """
     events = list(events)
     voided_ids = {e.get("id") for e in events if e.get("voided_at") is not None}
 
@@ -63,82 +74,116 @@ def derive_state(events):
             if corr.get("not_in_baseline"):
                 merged["not_in_baseline"] = True
         effective.append(merged)
+    return effective, voided_ids
 
-    baseline_dates = sorted(
-        {e["event_date"] for e in effective
-         if e.get("kind") == "baseline" and e.get("event_date") is not None}
-    )
 
-    def defer_target(event):
-        """not_in_baseline の差分が効く基点日（発生日以降で最初の基点）。
+class _DerivationState:
+    """導出途中の (株数, 平均取得単価) と、その状態遷移。"""
 
-        基点が無ければ None（発生日にそのまま効く）。
-        """
-        on = event.get("event_date")
-        if on is None:
-            return None
-        for d in baseline_dates:
-            if d >= on:
-                return d
-        return None
+    def __init__(self):
+        self.shares = 0
+        self.avg = None
 
-    shares = 0
-    avg = None
+    def snapshot(self):
+        return (self.shares, self.avg)
 
-    def apply_delta(e):
-        nonlocal shares, avg
+    def apply_baseline(self, e):
+        base_shares = e.get("abs_shares") or 0
+        self.shares = base_shares
+        self.avg = _dec(e.get("abs_avg_price")) if base_shares != 0 else None
+
+    def apply_delta(self, e):
         delta = e.get("delta_shares")
         if not delta:
             return
         price = _dec(e.get("price"))
         if delta > 0 and price is not None:
-            if shares == 0:
-                shares = delta
-                avg = price
+            if self.shares == 0:
+                self.shares = delta
+                self.avg = price
             else:
-                total = Decimal(shares) * avg if avg is not None else Decimal(0)
-                new_shares = shares + delta
+                total = (
+                    Decimal(self.shares) * self.avg
+                    if self.avg is not None else Decimal(0)
+                )
+                new_shares = self.shares + delta
                 if new_shares == 0:
-                    shares, avg = 0, None
+                    self.shares, self.avg = 0, None
                 else:
-                    avg = (total + Decimal(delta) * price) / Decimal(new_shares)
-                    shares = new_shares
+                    self.avg = (
+                        total + Decimal(delta) * price
+                    ) / Decimal(new_shares)
+                    self.shares = new_shares
         elif delta > 0:
-            shares = shares + delta
+            self.shares = self.shares + delta
         else:
-            new_shares = shares + delta
+            new_shares = self.shares + delta
             if new_shares == 0:
-                shares, avg = 0, None
+                self.shares, self.avg = 0, None
             else:
-                shares = new_shares
+                self.shares = new_shares
 
-    def apply_ratio(e):
-        nonlocal shares, avg
-        if shares == 0:
+    def apply_ratio(self, e):
+        if self.shares == 0:
             return
         ratio_from = e.get("ratio_from")
         ratio_to = e.get("ratio_to")
         if ratio_from is not None and ratio_to is not None:
             # 倍率を分数として整数演算で正確に求める（Decimal の商では
             # 循環小数になる比率で株数が誤って 0 になるため）。
-            new_shares = (shares * ratio_to) // ratio_from
+            new_shares = (self.shares * ratio_to) // ratio_from
             if new_shares == 0:
-                shares, avg = 0, None
+                self.shares, self.avg = 0, None
             else:
-                shares = new_shares
-                if avg is not None:
-                    avg = avg * _dec(ratio_from) / _dec(ratio_to)
+                self.shares = new_shares
+                if self.avg is not None:
+                    self.avg = self.avg * _dec(ratio_from) / _dec(ratio_to)
             return
         ratio = _dec(e.get("ratio"))
         if ratio is None:
             return
-        new_shares = math.floor(Decimal(shares) * ratio)
+        new_shares = math.floor(Decimal(self.shares) * ratio)
         if new_shares == 0:
-            shares, avg = 0, None
+            self.shares, self.avg = 0, None
         else:
-            shares = new_shares
-            if avg is not None:
-                avg = avg / ratio
+            self.shares = new_shares
+            if self.avg is not None:
+                self.avg = self.avg / ratio
+
+
+def _baseline_dates(effective):
+    return sorted(
+        {e["event_date"] for e in effective
+         if e.get("kind") == "baseline" and e.get("event_date") is not None}
+    )
+
+
+def _defer_target(event, baseline_dates):
+    """not_in_baseline の差分が効く基点日（発生日以降で最初の基点）。
+
+    基点が無ければ None（発生日にそのまま効く）。
+    """
+    on = event.get("event_date")
+    if on is None:
+        return None
+    for d in baseline_dates:
+        if d >= on:
+            return d
+    return None
+
+
+def _is_delta(event):
+    return (
+        event.get("kind") not in ("baseline", "ratio")
+        and event.get("delta_shares") is not None
+    )
+
+
+def derive_state(events):
+    effective, _voided_ids = _prepare(events)
+    baseline_dates = _baseline_dates(effective)
+
+    state = _DerivationState()
 
     by_date = {}
     for e in effective:
@@ -149,8 +194,7 @@ def derive_state(events):
     # （基点日のたびに effective 全体を走査しない）。
     deferred = [
         e for e in effective
-        if e.get("kind") not in ("baseline", "ratio")
-        and e.get("delta_shares") is not None
+        if _is_delta(e)
         and e.get("not_in_baseline")
     ]
 
@@ -159,35 +203,228 @@ def derive_state(events):
         baselines = [e for e in day if e.get("kind") == "baseline"]
         if baselines:
             base = max(baselines, key=_event_id)
-            base_shares = base.get("abs_shares") or 0
-            shares = base_shares
-            avg = _dec(base.get("abs_avg_price")) if base_shares != 0 else None
+            state.apply_baseline(base)
             # この基点へ保留されていた印つき差分と、同日の印つき差分が
             # 基点の直後に効く。
             pending = [
                 e for e in deferred
                 if e.get("event_date") is not None and e["event_date"] <= on
-                and defer_target(e) == on
+                and _defer_target(e, baseline_dates) == on
             ]
             for e in sorted(pending, key=lambda e: (e["event_date"], _event_id(e))):
-                apply_delta(e)
+                state.apply_delta(e)
             continue
         # 比率は同日の差分より先に適用する（変換後の単位で差分が効く）。
         for e in sorted((e for e in day if e.get("kind") == "ratio"),
                         key=_event_id):
-            apply_ratio(e)
+            state.apply_ratio(e)
         for e in sorted(day, key=_event_id):
             if e.get("kind") == "ratio" or e.get("delta_shares") is None:
                 continue
             if e.get("not_in_baseline"):
-                target = defer_target(e)
+                target = _defer_target(e, baseline_dates)
                 if target is not None and target > on:
                     continue  # 後ろの基点の直後まで保留する
-            apply_delta(e)
+            state.apply_delta(e)
 
+    shares, avg = state.snapshot()
     if shares == 0:
         avg = None
     return (shares, avg)
+
+
+def derive_trace(events):
+    """derive_state と同じ導出を、表示用の行列として返す（Issue #134）。
+
+    各行は {"event": 元のイベント, "state": 適用後の (株数, 平均取得
+    単価) または None, "status": None／"voided"／"absorbed"}。
+    並び順・ステータスの規則は tests/test_derivation_trace.py の
+    冒頭コメント（仕様）が正。
+    """
+    events = list(events)
+    effective, _voided_ids = _prepare(events)
+    merged_by_id = {e.get("id"): e for e in effective}
+    baseline_dates = _baseline_dates(effective)
+    baseline_date_set = set(baseline_dates)
+
+    def eff_of(event):
+        return merged_by_id.get(event.get("id"), event)
+
+    # 通常差分の absorbed 判定（Issue #134 の確定仕様、2026-12-02）:
+    # 発生日以降（同日を含む）に有効な基点がある差分は、すべて基点に
+    # 吸収され、適用後状態を持たない。not_in_baseline の差分は、効く
+    # 基点より後ろに別の基点がある場合だけ吸収される（absorbed_of 内）。
+    def absorbed_of(e):
+        """実効（非 void）差分が基点に吸収されているか。"""
+        if not _is_delta(e):
+            return False
+        on = e.get("event_date")
+        if on is None:
+            return False
+        target = _defer_target(e, baseline_dates)
+        if target is None:
+            return False
+        if e.get("not_in_baseline"):
+            return any(d > target for d in baseline_dates)
+        return True
+
+    # 同日の基点は記録順で最後のものだけが適用される。
+    winning_baseline_id = {}
+    for on in baseline_dates:
+        day_bases = [
+            e for e in effective
+            if e.get("kind") == "baseline" and e.get("event_date") == on
+        ]
+        winning_baseline_id[on] = _event_id(max(day_bases, key=_event_id))
+
+    non_corrections = [
+        e for e in events if e.get("kind") not in _CORRECTION_KINDS
+    ]
+    corrections = [
+        e for e in events if e.get("kind") in _CORRECTION_KINDS
+    ]
+
+    # ---- 表示順（導出の処理順）に並べる
+    ordered = []
+    placed = set()
+
+    def place(event):
+        ordered.append(event)
+        placed.add(event.get("id"))
+
+    legacy = [
+        e for e in non_corrections if eff_of(e).get("event_date") is None
+    ]
+    for e in sorted(legacy, key=_event_id):
+        place(e)
+
+    dated = [
+        e for e in non_corrections if eff_of(e).get("event_date") is not None
+    ]
+    for on in sorted({eff_of(e)["event_date"] for e in dated}):
+        day = [e for e in dated if eff_of(e).get("event_date") == on]
+        baselines = sorted(
+            (e for e in day if eff_of(e).get("kind") == "baseline"),
+            key=_event_id)
+        for e in baselines:
+            place(e)
+        # この基点へ保留されていた印つき差分（効く位置＝基点の直後）。
+        pending = [
+            e for e in non_corrections
+            if e.get("id") in merged_by_id
+            and _is_delta(eff_of(e))
+            and eff_of(e).get("not_in_baseline")
+            and eff_of(e).get("event_date") is not None
+            and eff_of(e)["event_date"] <= on
+            and _defer_target(eff_of(e), baseline_dates) == on
+            and e.get("id") not in placed
+        ]
+        for e in sorted(
+                pending,
+                key=lambda e: (eff_of(e)["event_date"], _event_id(e))):
+            place(e)
+        ratios = sorted(
+            (e for e in day if eff_of(e).get("kind") == "ratio"),
+            key=_event_id)
+        for e in ratios:
+            if e.get("id") not in placed:
+                place(e)
+        rest = sorted(
+            (e for e in day if eff_of(e).get("kind") not in ("baseline", "ratio")),
+            key=_event_id)
+        for e in rest:
+            if e.get("id") in placed:
+                continue
+            eff = eff_of(e)
+            if (
+                e.get("id") in merged_by_id
+                and _is_delta(eff)
+                and eff.get("not_in_baseline")
+            ):
+                target = _defer_target(eff, baseline_dates)
+                if target is not None and target > on:
+                    continue  # 効く基点の位置で置く
+            place(e)
+    for e in sorted(non_corrections, key=_event_id):
+        if e.get("id") not in placed:
+            place(e)
+
+    # ---- 導出を回しながら各行の適用後状態とステータスを決める
+    state = _DerivationState()
+    rows_by_id = {}
+    ordered_rows = []
+    for event in ordered:
+        eid = event.get("id")
+        if event.get("voided_at") is not None:
+            row = {"event": event, "state": None, "status": "voided"}
+            rows_by_id[eid] = row
+            ordered_rows.append(row)
+            continue
+        eff = eff_of(event)
+        on = eff.get("event_date")
+        kind = eff.get("kind")
+        applied = False
+        if on is None:
+            applied = False  # 旧モデルは導出の対象外
+        elif kind == "baseline":
+            if winning_baseline_id.get(on) == _event_id(eff):
+                state.apply_baseline(eff)
+                applied = True
+        elif kind == "ratio":
+            if on not in baseline_date_set:
+                state.apply_ratio(eff)
+                applied = True
+        elif _is_delta(eff):
+            if eff.get("not_in_baseline"):
+                # 表示位置がそのまま効く位置（基点の直後／発生日）。
+                state.apply_delta(eff)
+                applied = True
+            elif on in baseline_date_set:
+                applied = False  # 基点のある日は差分は適用されない
+            else:
+                state.apply_delta(eff)
+                applied = True
+        if absorbed_of(eff):
+            row = {"event": event, "state": None, "status": "absorbed"}
+        elif applied:
+            row = {
+                "event": event,
+                "state": state.snapshot(),
+                "status": None,
+            }
+        else:
+            row = {"event": event, "state": None, "status": None}
+        rows_by_id[eid] = row
+        ordered_rows.append(row)
+
+    # ---- 訂正行は対象イベントの直後へ
+    result = list(ordered_rows)
+    corrections_by_target = {}
+    for e in sorted(corrections, key=_event_id):
+        corrections_by_target.setdefault(
+            e.get("corrects_event_id"), []).append(e)
+    for target_id, corrs in corrections_by_target.items():
+        corr_rows = [
+            {
+                "event": e,
+                "state": None,
+                "status": "voided" if e.get("voided_at") is not None else None,
+            }
+            for e in corrs
+        ]
+        target_row = rows_by_id.get(target_id)
+        if target_row is None or target_row not in result:
+            result.extend(corr_rows)
+            continue
+        at = result.index(target_row) + 1
+        # 同じ対象への訂正が既に差し込まれていれば、その後ろに続ける。
+        while at < len(result) and result[at]["event"].get(
+                "kind") in _CORRECTION_KINDS and result[at]["event"].get(
+                "corrects_event_id") == target_id:
+            at += 1
+        for i, row in enumerate(corr_rows):
+            result.insert(at + i, row)
+    return result
 
 
 _EVENT_COLUMNS = (

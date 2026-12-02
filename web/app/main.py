@@ -33,6 +33,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app import fetch_service
+from app.derivation import derive_trace
 from app.config import ACCOUNT_TYPES, DATABASE_URL, JST
 from app.db import SCHEMA, db, initialize_database
 from app.formatting import (
@@ -679,6 +680,104 @@ def history(request: Request):
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
              brokers=brokers, stock_events=stock_events,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
+    )
+
+
+# ------------------------------------------------------------ 保有イベント参照
+# Issue #134: キー（銘柄×口座区分×証券会社）ごとのイベント列を導出の
+# 処理順に表示する参照専用画面。種別・発生源の表示名は dashboard.html
+# の KIND_LABEL／SOURCE_LABEL と同じ値を使う。
+_KIND_LABEL = {
+    "buy": "買い連動", "sell": "売り連動", "cancel": "取消",
+    "delete": "削除", "add": "手動追加", "import": "インポート",
+    "baseline": "基点", "correction": "訂正",
+    "baseline_correction": "基点の訂正", "ratio": "分割・併合",
+    "transfer": "移管・移動", "other_acquisition": "その他の取得",
+}
+_SOURCE_LABEL = {
+    "buy_lot": "買い履歴", "sale": "売り履歴", "manual": "手動",
+    "import": "インポート", "transfer": "株式イベント",
+    "reprice": "株式イベント", "code_change": "株式イベント",
+}
+
+
+def _kind_label(event):
+    if event.get("kind") == "transfer":
+        if event.get("source_type") == "reprice":
+            return "単価付け替え"
+        if event.get("source_type") == "code_change":
+            return "銘柄変更"
+    return _KIND_LABEL.get(event.get("kind"), event.get("kind") or "")
+
+
+def _event_content(event):
+    kind = event.get("kind")
+    if kind == "ratio":
+        if event.get("ratio") is not None:
+            return f"×{fmt_price(event['ratio'])}"
+        if event.get("ratio_from") is not None and event.get("ratio_to") is not None:
+            return f"{event['ratio_from']} → {event['ratio_to']}"
+        return "―"
+    parts = []
+    if event.get("abs_shares") is not None:
+        parts.append(f"{event['abs_shares']:,}株")
+    if event.get("abs_avg_price") is not None:
+        parts.append(f"平均取得単価 {fmt_price(event['abs_avg_price'])}円")
+    if event.get("delta_shares") is not None:
+        parts.append(f"{event['delta_shares']:+,}株")
+    if event.get("price") is not None:
+        parts.append(f"単価 {fmt_price(event['price'])}円")
+    return "、".join(parts) if parts else "―"
+
+
+@app.get("/holding-events", response_class=HTMLResponse)
+def holding_events_page(request: Request):
+    code = request.query_params.get("code")
+    account_type = request.query_params.get("account_type")
+    broker = request.query_params.get("broker") or None
+    selected = bool(code) and account_type in ACCOUNT_TYPES
+    with db() as conn:
+        key_rows = conn.execute(
+            "SELECT DISTINCT e.code, e.account_type, e.broker, s.name"
+            " FROM holding_events e"
+            " LEFT JOIN stocks s ON s.code = e.code"
+            " ORDER BY e.code, e.account_type, e.broker"
+        ).fetchall()
+        rows = []
+        if selected:
+            events = [
+                dict(r)
+                for r in list_holding_events(conn, code, account_type, broker)
+            ]
+            rows = [
+                dict(
+                    trace_row,
+                    kind_label=_kind_label(trace_row["event"]),
+                    source_label=_SOURCE_LABEL.get(
+                        trace_row["event"].get("source_type"),
+                        trace_row["event"].get("source_type") or "",
+                    ),
+                    content=_event_content(trace_row["event"]),
+                )
+                for trace_row in derive_trace(events)
+            ]
+    codes = []
+    seen_codes = set()
+    brokers = []
+    seen_brokers = set()
+    for r in key_rows:
+        if r["code"] not in seen_codes:
+            seen_codes.add(r["code"])
+            codes.append(dict(code=r["code"], name=r["name"]))
+        if r["broker"] and r["broker"] not in seen_brokers:
+            seen_brokers.add(r["broker"])
+            brokers.append(r["broker"])
+    return templates.TemplateResponse(
+        request, "holding_events.html",
+        dict(rows=rows, codes=codes, brokers=brokers,
+             account_types=ACCOUNT_TYPES, selected=selected,
+             selected_code=code or "", selected_account_type=account_type,
+             selected_broker=broker),
     )
 
 
