@@ -299,9 +299,13 @@ def dashboard(request: Request):
                    l.price AS cur_price, l.captured_at AS price_at,
                    COALESCE(d.policy,
                      (SELECT policy FROM buy_lots b WHERE b.code = h.code
+                      AND (b.account_type IS NULL OR b.account_type = h.account_type)
+                      AND b.broker IS NOT DISTINCT FROM h.broker
                       ORDER BY (b.avg_price = h.avg_price AND b.shares = h.shares) DESC,
                                b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1)) AS policy,
                    (SELECT executed_date FROM buy_lots b WHERE b.code = h.code
+                    AND (b.account_type IS NULL OR b.account_type = h.account_type)
+                    AND b.broker IS NOT DISTINCT FROM h.broker
                     ORDER BY (b.avg_price = h.avg_price AND b.shares = h.shares) DESC,
                              b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1) AS purchase_date
             FROM holdings h
