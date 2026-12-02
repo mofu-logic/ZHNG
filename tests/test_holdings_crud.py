@@ -134,7 +134,7 @@ def test_openapi_holdings_paths_and_schemas(client, db):
     paths = doc["paths"]
     assert "post" in paths["/api/v1/holdings"]
     # 130c: the holding delete endpoint is abolished.
-    assert "delete" not in paths["/api/v1/holdings/{id}"]
+    assert "delete" not in paths.get("/api/v1/holdings/{id}", {})
     assert "get" in paths["/api/v1/holdings/{id}/events"]
     schemas = doc["components"]["schemas"]
     hin = schemas["HoldingIn"]

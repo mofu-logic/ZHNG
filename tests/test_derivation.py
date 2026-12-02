@@ -47,10 +47,6 @@ def jan(day):
     return datetime.date(2026, 1, day)
 
 
-def feb(day):
-    return datetime.date(2026, 2, day)
-
-
 def ev(event_id, kind, on, **overrides):
     event = {
         "id": event_id,
@@ -602,6 +598,19 @@ def test_apply_import_row_is_removed():
     assert not hasattr(services, "apply_import_row")
 
 
+def _holding_row(conn, code, account_type):
+    """holdings テーブルへの直接クエリで保有行を取る。
+
+    旧 services.find_holding（#159 で削除）と同じ照合
+    （code と account_type のみ、証券会社は条件に含めない）で、
+    導出結果と保有行の一致の検証内容を従来と等価に保つ。
+    """
+    return conn.execute(
+        "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
+        (code, account_type),
+    ).fetchone()
+
+
 # ------------------------------------------- DB: 現行モデルとの等価性
 
 
@@ -638,7 +647,7 @@ def test_equivalence_with_current_services(db):
         shares=200, avg_price=D("1425"), event_date=jan(8))
     db.commit()
 
-    holding = services.find_holding(db, code, "特定")
+    holding = _holding_row(db, code, "特定")
     assert holding is not None
     events = [
         buy(1, jan(5), 100, 1000),
@@ -653,7 +662,7 @@ def test_equivalence_with_current_services(db):
     services.create_holding(db, code="8888", account_type="特定",
                             avg_price=500, shares=80)
     db.commit()
-    manual = services.find_holding(db, "8888", "特定")
+    manual = _holding_row(db, "8888", "特定")
     assert manual is not None
     assert derive_state([baseline(1, jan(5), 80, 500)]) == (
         manual["shares"], manual["avg_price"])

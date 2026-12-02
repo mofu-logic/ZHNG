@@ -81,26 +81,6 @@ def upsert_stock_info(conn, code, name, market):
 # (including every row from before this feature) never link.
 
 
-def _holding_row(conn, code, account_type):
-    return conn.execute(
-        "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
-        (code, account_type),
-    ).fetchone()
-
-
-def _record_event(conn, *, code, account_type, kind, source_type,
-                  source_id, delta_shares, before, after, reverses=None):
-    conn.execute(
-        "INSERT INTO holding_events(code, account_type, kind,"
-        " source_type, source_id, delta_shares, shares_before,"
-        " shares_after, avg_price_before, avg_price_after,"
-        " reverses_event_id)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-        (code, account_type, kind, source_type, source_id, delta_shares,
-         before[0], after[0], before[1], after[1], reverses),
-    )
-
-
 def final_buy_status(status):
     """The status a buy is stored with: anything outside the shared
     vocabulary (including None) means the order has executed."""
@@ -1761,11 +1741,6 @@ def apply_sale_correction(conn, sale_id, *, executed_date,
         conn, source_type="sale", source_id=sale_id, kind="sell",
         row=row, executed_date=executed_date,
         executed_shares=executed_shares, price=price)
-
-
-def find_holding(conn, code, account_type):
-    """The holding row for (code, account_type), or None."""
-    return _holding_row(conn, code, account_type)
 
 
 def get_holding(conn, holding_id):
