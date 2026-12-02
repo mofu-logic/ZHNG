@@ -1964,6 +1964,17 @@ def _stock_event_group(conn, event_id):
     ).fetchall()
 
 
+def _stock_event_keys(group):
+    """The distinct (code, account_type, broker) keys of a stock
+    event group, in first-appearance order."""
+    keys = []
+    for e in group:
+        key = (e["code"], e["account_type"], e["broker"])
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
 def preview_delete_stock_event(conn, event_id):
     """Preview voiding a stock event: returns ('not_found', None)
     or ('ok', preview), where the preview lists, per affected key,
@@ -1973,11 +1984,7 @@ def preview_delete_stock_event(conn, event_id):
     if group is None:
         return "not_found", None
     void_ids = {e["id"] for e in group}
-    keys = []
-    for e in group:
-        key = (e["code"], e["account_type"], e["broker"])
-        if key not in keys:
-            keys.append(key)
+    keys = _stock_event_keys(group)
     entries = []
     for key in keys:
         events = _key_events(conn, *key)
@@ -2004,11 +2011,7 @@ def delete_stock_event(conn, event_id):
     group = _stock_event_group(conn, event_id)
     if group is None:
         return "not_found"
-    keys = []
-    for e in group:
-        key = (e["code"], e["account_type"], e["broker"])
-        if key not in keys:
-            keys.append(key)
+    keys = _stock_event_keys(group)
     conn.execute(
         "UPDATE holding_events SET voided_at = now()"
         " WHERE id = ANY(%s)",
