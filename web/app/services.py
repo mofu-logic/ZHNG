@@ -14,6 +14,7 @@ import io
 import math
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from app.derivation import derive_state
 
@@ -1846,6 +1847,23 @@ def _ratio_fraction(shares_before, ratio):
     return product - math.floor(product)
 
 
+def _ratio_fraction_exact(shares_before, ratio_from, ratio_to):
+    """The fractional part of shares_before x (ratio_to / ratio_from),
+    as an exact Fraction in [0, 1). The Decimal quotient of the ratio
+    is a finite-digit approximation when the ratio is a repeating
+    decimal (e.g. 1/3), which made a fractionless consolidation look
+    fractional; the fraction form stays exact."""
+    product = Fraction(shares_before * ratio_to, ratio_from)
+    return product - math.floor(product)
+
+
+def _fraction_to_decimal(value):
+    """An exact Fraction as a Decimal (the presentation value for
+    list rows; judgement and derivation stay in Fraction / integer
+    arithmetic)."""
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
 def create_stock_event(conn, *, code, account_type, broker=None,
                        event_date, ratio_from, ratio_to,
                        fraction_price=None):
@@ -1867,7 +1885,7 @@ def create_stock_event(conn, *, code, account_type, broker=None,
             conn, key, {"id": None, "event_date": event_date})
     else:
         before = _holding_state(holding)
-    fraction = _ratio_fraction(before[0], ratio)
+    fraction = _ratio_fraction_exact(before[0], ratio_from, ratio_to)
     if fraction > 0 and fraction_price is None:
         raise LinkageError(
             "端数が出るため、端数の売却単価を入力してください")
@@ -1875,19 +1893,19 @@ def create_stock_event(conn, *, code, account_type, broker=None,
     _ensure_starting_baseline(
         conn, code=code, account_type=account_type, broker=broker,
         on_date=event_date, holding=holding)
-    shares_after = math.floor(Decimal(before[0]) * ratio)
+    shares_after = (before[0] * ratio_to) // ratio_from
     avg_after = (
-        before[1] / ratio
+        before[1] * ratio_from / ratio_to
         if shares_after and before[1] is not None else None)
     row = conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
-        " source_type, source_id, event_date, ratio, price,"
-        " shares_before, shares_after, avg_price_before,"
-        " avg_price_after)"
-        " VALUES (%s,%s,%s,'ratio','manual',NULL,%s,%s,%s,%s,%s,%s,%s)"
+        " source_type, source_id, event_date, ratio, ratio_from,"
+        " ratio_to, price, shares_before, shares_after,"
+        " avg_price_before, avg_price_after)"
+        " VALUES (%s,%s,%s,'ratio','manual',NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " RETURNING *",
-        (code, account_type, broker, event_date, ratio, price,
-         before[0], shares_after, before[1], avg_after),
+        (code, account_type, broker, event_date, ratio, ratio_from,
+         ratio_to, price, before[0], shares_after, before[1], avg_after),
     ).fetchone()
     _rebuild_key(conn, *key)
     return row
@@ -1904,6 +1922,22 @@ def _stock_event_fraction_and_profit(conn, event):
     key = (event["code"], event["account_type"], event["broker"])
     shares_before, avg_before = _derived_state_before_event(
         conn, key, event)
+    ratio_from = event.get("ratio_from")
+    ratio_to = event.get("ratio_to")
+    if ratio_from is not None and ratio_to is not None:
+        # Same exact fraction arithmetic as registration: the
+        # converted average is avg_before x ratio_from / ratio_to.
+        fraction = _ratio_fraction_exact(
+            shares_before, ratio_from, ratio_to)
+        if fraction == 0:
+            return None, None
+        profit = None
+        if event.get("price") is not None and avg_before is not None:
+            price = Fraction(Decimal(str(event["price"])))
+            avg_after = Fraction(avg_before) * ratio_from / ratio_to
+            profit = _fraction_to_decimal(
+                fraction * price - fraction * avg_after)
+        return _fraction_to_decimal(fraction), profit
     ratio = Decimal(str(event["ratio"]))
     fraction = _ratio_fraction(shares_before, ratio)
     if fraction == 0:
