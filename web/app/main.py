@@ -95,6 +95,10 @@ from app.services import (
     create_buy,
     create_holding,
     create_sale,
+    create_stock_event,
+    delete_stock_event,
+    list_stock_events,
+    preview_delete_stock_event,
     derive_trade_status,
     decode_import_text,
     delete_buy,
@@ -663,11 +667,12 @@ def history(request: Request):
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
+        stock_events = list_stock_events(conn)
         confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "history.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
-             brokers=brokers,
+             brokers=brokers, stock_events=stock_events,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
     )
 
@@ -809,6 +814,8 @@ def _holding_event_out(r):
         corrects_event_id=r.get("corrects_event_id"),
         voided_at=r.get("voided_at"),
         not_in_baseline=bool(r.get("not_in_baseline")),
+        ratio=fnum(r.get("ratio")),
+        event_group_id=r.get("event_group_id"),
     )
 
 
@@ -873,6 +880,23 @@ class SaleIn(BaseModel):
     account_type: str | None = None
     broker: str | None = None
     baseline_included: bool | None = None
+
+    @field_validator("account_type")
+    @classmethod
+    def _account_type_allowed(cls, v):
+        return _validate_account_type(v)
+
+
+class StockEventIn(BaseModel):
+    kind: str
+    code: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1)]
+    account_type: str
+    broker: str | None = None
+    event_date: date
+    ratio_from: int | None = Field(default=None, gt=0)
+    ratio_to: int | None = Field(default=None, gt=0)
+    fraction_price: float | None = Field(default=None, ge=0)
 
     @field_validator("account_type")
     @classmethod
@@ -1335,6 +1359,8 @@ class HoldingEventOut(BaseModel):
     corrects_event_id: int | None
     voided_at: datetime | None
     not_in_baseline: bool
+    ratio: float | None
+    event_group_id: str | None
 
 
 class HoldingImportFailureOut(BaseModel):
@@ -1597,6 +1623,60 @@ def api_holdings_align(id: int, payload: HoldingAlignIn):
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="holding not found")
     emit_event("holding.aligned", id=id, shares=payload.shares)
+    return None
+
+
+@app.post("/api/v1/stock-events", status_code=201, tags=["stock-events"])
+def api_stock_events_create(payload: StockEventIn):
+    # 133a accepts ratio events (split / consolidation) only.
+    if payload.kind != "ratio" or payload.ratio_from is None \
+            or payload.ratio_to is None:
+        raise HTTPException(
+            status_code=422,
+            detail="種別は分割・併合（ratio）のみで、比率が必要です")
+    try:
+        with db() as conn:
+            row = create_stock_event(
+                conn, code=payload.code,
+                account_type=payload.account_type, broker=payload.broker,
+                event_date=payload.event_date,
+                ratio_from=payload.ratio_from, ratio_to=payload.ratio_to,
+                fraction_price=payload.fraction_price)
+            conn.commit()
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    emit_event("stock_event.created", id=row["id"], code=row["code"],
+               kind=row["kind"])
+    return dict(
+        id=row["id"], code=row["code"], account_type=row["account_type"],
+        broker=row["broker"], kind=row["kind"],
+        event_date=_date_out(row["event_date"]),
+        ratio=fnum(row["ratio"]), price=fnum(row["price"]),
+    )
+
+
+@app.post("/api/v1/stock-events/{event_id}/delete-preview",
+          tags=["stock-events"])
+def api_stock_events_delete_preview(event_id: int):
+    with db() as conn:
+        outcome, preview = preview_delete_stock_event(conn, event_id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404,
+                            detail="stock event not found")
+    return preview
+
+
+@app.delete("/api/v1/stock-events/{event_id}", status_code=204,
+            tags=["stock-events"])
+def api_stock_events_delete(event_id: int):
+    with db() as conn:
+        outcome = delete_stock_event(conn, event_id)
+        if outcome == "ok":
+            conn.commit()
+    if outcome == "not_found":
+        raise HTTPException(status_code=404,
+                            detail="stock event not found")
+    emit_event("stock_event.deleted", id=event_id)
     return None
 
 

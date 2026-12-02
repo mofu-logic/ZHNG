@@ -15,6 +15,8 @@ _MERGE_FIELDS = (
     "abs_shares",
     "abs_avg_price",
     "ratio",
+    "ratio_from",
+    "ratio_to",
 )
 
 
@@ -112,8 +114,23 @@ def derive_state(events):
 
     def apply_ratio(e):
         nonlocal shares, avg
+        if shares == 0:
+            return
+        ratio_from = e.get("ratio_from")
+        ratio_to = e.get("ratio_to")
+        if ratio_from is not None and ratio_to is not None:
+            # 倍率を分数として整数演算で正確に求める（Decimal の商では
+            # 循環小数になる比率で株数が誤って 0 になるため）。
+            new_shares = (shares * ratio_to) // ratio_from
+            if new_shares == 0:
+                shares, avg = 0, None
+            else:
+                shares = new_shares
+                if avg is not None:
+                    avg = avg * _dec(ratio_from) / _dec(ratio_to)
+            return
         ratio = _dec(e.get("ratio"))
-        if ratio is None or shares == 0:
+        if ratio is None:
             return
         new_shares = math.floor(Decimal(shares) * ratio)
         if new_shares == 0:
@@ -175,7 +192,8 @@ def derive_state(events):
 
 _EVENT_COLUMNS = (
     "id, kind, event_date, delta_shares, price, abs_shares,"
-    " abs_avg_price, ratio, corrects_event_id, voided_at, not_in_baseline"
+    " abs_avg_price, ratio, ratio_from, ratio_to, corrects_event_id,"
+    " voided_at, not_in_baseline"
 )
 
 

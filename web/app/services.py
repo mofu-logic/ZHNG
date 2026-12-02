@@ -11,8 +11,10 @@ db.py と config.py にのみ依存する（循環 import を作らない）。
 import colorsys
 import csv
 import io
+import math
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 from app.derivation import derive_state
 
@@ -1437,11 +1439,24 @@ def _derived_avg_before_event(conn, key, target):
     the target's own correction is not, as the target is excluded.
     A sale delta never moves the average (moving-average method),
     so excluding the target itself does not change the result."""
-    events = _key_events(conn, *key)
+    return derive_state(_derived_prefix_before_event(
+        _key_events(conn, *key), target))[1]
+
+
+def _derived_prefix_before_event(events, target):
+    """The events the derivation processes before `target`, in
+    list form for derive_state: earlier dates in full, and on the
+    target's own date the baseline / ratio events plus the deltas
+    recorded before it. The target itself is excluded; corrections
+    are included when their target event is included (the
+    derivation merges them into that event, wherever the
+    correction itself is dated)."""
     target_date = target["event_date"]
     target_id = target["id"]
 
     def processed_before(event):
+        if event.get("id") == target_id:
+            return False
         on = event.get("event_date")
         if on is None:
             return False
@@ -1449,7 +1464,7 @@ def _derived_avg_before_event(conn, key, target):
             return on < target_date
         if event.get("kind") in ("baseline", "ratio"):
             return True
-        return (event.get("id") or 0) < target_id
+        return target_id is not None and (event.get("id") or 0) < target_id
 
     prefix = []
     included_ids = set()
@@ -1464,7 +1479,7 @@ def _derived_avg_before_event(conn, key, target):
                 and event.get("voided_at") is None \
                 and event.get("corrects_event_id") in included_ids:
             prefix.append(event)
-    return derive_state(prefix)[1]
+    return prefix
 
 
 def _recalculate_sale_profit(conn, sale):
@@ -1800,6 +1815,245 @@ def list_holding_events(conn, code, account_type, broker=None):
         f" WHERE {_KEY_WHERE} ORDER BY id DESC",
         (code, account_type, broker),
     ).fetchall()
+
+
+# ------------------------------------------------------- stock events (133a)
+# Issue #133: 株式イベント（売買以外の出来事）のうち、133a では
+# 比率イベント（株式分割・併合、kind="ratio"）だけを登録する。
+# 比率イベントは delta を持たず、倍率（ratio）を記録し、保有は
+# 導出で再構築される（株数は floor(株数×倍率)、平均取得単価は
+# 倍率で割る）。併合で端数（変換後単位で1株未満）が出る場合は
+# 端数の売却として扱い、その単価を price に記録する。
+
+_STOCK_EVENT_KINDS = ("ratio", "transfer", "other_acquisition")
+
+
+def _derived_state_before_event(conn, key, target):
+    """The derived (shares, avg_price) just before `target` is
+    processed, in the derivation's processing order (the shares
+    counterpart of _derived_avg_before_event): earlier dates in
+    full, and on the target's own date the baseline / ratio events
+    recorded before it plus the deltas recorded before it. The
+    target itself is excluded; corrections count when their target
+    event is included."""
+    return derive_state(_derived_prefix_before_event(
+        _key_events(conn, *key), target))
+
+
+def _ratio_fraction(shares_before, ratio):
+    """The fractional part of shares_before x ratio, as a Decimal
+    in [0, 1): the part that does not make a whole converted share."""
+    product = Decimal(shares_before) * ratio
+    return product - math.floor(product)
+
+
+def _ratio_fraction_exact(shares_before, ratio_from, ratio_to):
+    """The fractional part of shares_before x (ratio_to / ratio_from),
+    as an exact Fraction in [0, 1). The Decimal quotient of the ratio
+    is a finite-digit approximation when the ratio is a repeating
+    decimal (e.g. 1/3), which made a fractionless consolidation look
+    fractional; the fraction form stays exact."""
+    product = Fraction(shares_before * ratio_to, ratio_from)
+    return product - math.floor(product)
+
+
+def _fraction_to_decimal(value):
+    """An exact Fraction as a Decimal (the presentation value for
+    list rows; judgement and derivation stay in Fraction / integer
+    arithmetic)."""
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
+def create_stock_event(conn, *, code, account_type, broker=None,
+                       event_date, ratio_from, ratio_to,
+                       fraction_price=None):
+    """Register a ratio stock event (split / consolidation) and
+    rebuild the key's holding. Raises LinkageError (422) for an
+    unregistered broker or a fractional share without its price.
+    Returns the recorded event row."""
+    broker = broker or None
+    _validate_broker(conn, broker)
+    ratio = Decimal(ratio_to) / Decimal(ratio_from)
+    key = (code, account_type, broker)
+    holding = _holding_row_key(conn, *key)
+    if _has_new_model_events(conn, *key):
+        # The event is not recorded yet, so its id is beyond every
+        # existing one: the state before it in processing order is
+        # the state from earlier dates plus this date's baselines /
+        # ratios (this date's deltas apply after a ratio).
+        before = _derived_state_before_event(
+            conn, key, {"id": None, "event_date": event_date})
+    else:
+        before = _holding_state(holding)
+    fraction = _ratio_fraction_exact(before[0], ratio_from, ratio_to)
+    if fraction > 0 and fraction_price is None:
+        raise LinkageError(
+            "端数が出るため、端数の売却単価を入力してください")
+    price = Decimal(str(fraction_price)) if fraction > 0 else None
+    _ensure_starting_baseline(
+        conn, code=code, account_type=account_type, broker=broker,
+        on_date=event_date, holding=holding)
+    shares_after = (before[0] * ratio_to) // ratio_from
+    avg_after = (
+        before[1] * ratio_from / ratio_to
+        if shares_after and before[1] is not None else None)
+    row = conn.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, source_id, event_date, ratio, ratio_from,"
+        " ratio_to, price, shares_before, shares_after,"
+        " avg_price_before, avg_price_after)"
+        " VALUES (%s,%s,%s,'ratio','manual',NULL,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " RETURNING *",
+        (code, account_type, broker, event_date, ratio, ratio_from,
+         ratio_to, price, before[0], shares_after, before[1], avg_after),
+    ).fetchone()
+    _rebuild_key(conn, *key)
+    return row
+
+
+def _stock_event_fraction_and_profit(conn, event):
+    """(fraction_shares, fraction_profit) of a ratio event, from
+    the derived state just before it: the fraction is the part of
+    shares_before x ratio below one converted share, and its
+    profit is fraction x price - fraction x (avg_before / ratio).
+    Both are None when the event has no fraction."""
+    if event.get("kind") != "ratio" or event.get("ratio") is None:
+        return None, None
+    key = (event["code"], event["account_type"], event["broker"])
+    shares_before, avg_before = _derived_state_before_event(
+        conn, key, event)
+    ratio_from = event.get("ratio_from")
+    ratio_to = event.get("ratio_to")
+    if ratio_from is not None and ratio_to is not None:
+        # Same exact fraction arithmetic as registration: the
+        # converted average is avg_before x ratio_from / ratio_to.
+        fraction = _ratio_fraction_exact(
+            shares_before, ratio_from, ratio_to)
+        if fraction == 0:
+            return None, None
+        profit = None
+        if event.get("price") is not None and avg_before is not None:
+            price = Fraction(Decimal(str(event["price"])))
+            avg_after = Fraction(avg_before) * ratio_from / ratio_to
+            profit = _fraction_to_decimal(
+                fraction * price - fraction * avg_after)
+        return _fraction_to_decimal(fraction), profit
+    ratio = Decimal(str(event["ratio"]))
+    fraction = _ratio_fraction(shares_before, ratio)
+    if fraction == 0:
+        return None, None
+    profit = None
+    if event.get("price") is not None and avg_before is not None:
+        price = Decimal(str(event["price"]))
+        profit = fraction * price - fraction * (avg_before / ratio)
+    return fraction, profit
+
+
+def list_stock_events(conn):
+    """The stock events for the history screen: live (not voided)
+    ratio / transfer / other_acquisition events, oldest first,
+    with events sharing an event_group_id folded into one row.
+    Ratio rows carry their fractional shares and, when a price is
+    recorded, the fraction's profit."""
+    rows = conn.execute(
+        "SELECT e.*, s.name AS name FROM holding_events e"
+        " LEFT JOIN stocks s ON s.code = e.code"
+        " WHERE e.kind = ANY(%s) AND e.voided_at IS NULL"
+        " AND e.event_date IS NOT NULL ORDER BY e.event_date, e.id",
+        (list(_STOCK_EVENT_KINDS),),
+    ).fetchall()
+    result = []
+    seen_groups = set()
+    for row in rows:
+        group = row.get("event_group_id")
+        if group is not None:
+            if group in seen_groups:
+                continue
+            seen_groups.add(group)
+        item = dict(row)
+        fraction, profit = _stock_event_fraction_and_profit(conn, item)
+        item["fraction_shares"] = fraction
+        item["fraction_profit"] = profit
+        result.append(item)
+    return result
+
+
+def _stock_event_group(conn, event_id):
+    """The live stock event with `event_id` plus every live event
+    sharing its event_group_id, or None when there is no such live
+    stock event (unknown id or already voided)."""
+    target = conn.execute(
+        "SELECT * FROM holding_events WHERE id = %s", (event_id,)
+    ).fetchone()
+    if target is None or target["voided_at"] is not None \
+            or target["kind"] not in _STOCK_EVENT_KINDS:
+        return None
+    group = target.get("event_group_id")
+    if group is None:
+        return [target]
+    return conn.execute(
+        "SELECT * FROM holding_events WHERE event_group_id = %s"
+        " AND voided_at IS NULL ORDER BY id",
+        (group,),
+    ).fetchall()
+
+
+def _stock_event_keys(group):
+    """The distinct (code, account_type, broker) keys of a stock
+    event group, in first-appearance order."""
+    keys = []
+    for e in group:
+        key = (e["code"], e["account_type"], e["broker"])
+        if key not in keys:
+            keys.append(key)
+    return keys
+
+
+def preview_delete_stock_event(conn, event_id):
+    """Preview voiding a stock event: returns ('not_found', None)
+    or ('ok', preview), where the preview lists, per affected key,
+    the derived shares / average price before and after the void.
+    Nothing changes."""
+    group = _stock_event_group(conn, event_id)
+    if group is None:
+        return "not_found", None
+    void_ids = {e["id"] for e in group}
+    keys = _stock_event_keys(group)
+    entries = []
+    for key in keys:
+        events = _key_events(conn, *key)
+        shares_before, avg_before = derive_state(events)
+        simulated = [
+            dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
+            if e.get("id") in void_ids else e
+            for e in events
+        ]
+        shares_after, avg_after = derive_state(simulated)
+        entries.append({
+            "code": key[0], "account_type": key[1], "broker": key[2],
+            "shares_before": shares_before,
+            "shares_after": shares_after,
+            "avg_before": float(avg_before) if avg_before is not None else None,
+            "avg_after": float(avg_after) if avg_after is not None else None,
+        })
+    return "ok", {"keys": entries}
+
+
+def delete_stock_event(conn, event_id):
+    """Void a stock event (both sides of a pair together) and
+    rebuild the affected keys. Returns 'not_found' or 'ok'."""
+    group = _stock_event_group(conn, event_id)
+    if group is None:
+        return "not_found"
+    keys = _stock_event_keys(group)
+    conn.execute(
+        "UPDATE holding_events SET voided_at = now()"
+        " WHERE id = ANY(%s)",
+        ([e["id"] for e in group],),
+    )
+    for key in keys:
+        _rebuild_key(conn, *key)
+    return "ok"
 
 
 # ------------------------------------------------------------ holdings CSV import
