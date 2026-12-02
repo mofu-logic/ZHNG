@@ -182,6 +182,8 @@ ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS voided_at timestamptz;
 ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS not_in_baseline boolean NOT NULL DEFAULT FALSE;
 -- 比率イベント（株式分割・併合）の倍率はこの列に持つ（Issue #128）。
 ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS ratio numeric;
+-- 対になる株式イベント（移管など）をまとめる識別子（Issue #133 の土台）。
+ALTER TABLE holding_events ADD COLUMN IF NOT EXISTS event_group_id text;
 -- 新モデルでは基点イベント等が差分・前後の値を持たないため、
 -- NOT NULL を外す。DROP NOT NULL は繰り返し実行しても安全。
 ALTER TABLE holding_events ALTER COLUMN delta_shares DROP NOT NULL;
