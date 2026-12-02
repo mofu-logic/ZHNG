@@ -47,10 +47,6 @@ def jan(day):
     return datetime.date(2026, 1, day)
 
 
-def feb(day):
-    return datetime.date(2026, 2, day)
-
-
 def ev(event_id, kind, on, **overrides):
     event = {
         "id": event_id,

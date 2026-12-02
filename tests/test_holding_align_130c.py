@@ -549,7 +549,7 @@ def test_delete_holding_unknown_id_is_404(client, db):
 
 def test_openapi_has_no_holding_delete(client, db):
     doc = client.get("/openapi.json").json()
-    assert "delete" not in doc["paths"]["/api/v1/holdings/{id}"]
+    assert "delete" not in doc["paths"].get("/api/v1/holdings/{id}", {})
 
 
 # ------------------------------------------------------------------ 画面

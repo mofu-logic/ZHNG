@@ -1572,22 +1572,23 @@ def api_holdings_import(
     return result
 
 
-@app.get("/api/v1/holdings/{id}", response_model=HoldingOut, tags=["holdings"])
-def api_holdings_get(id: int):
-    with db() as conn:
-        row = get_holding(conn, id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="holding not found")
-    return _holding_out(row)
+@app.get("/api/v1/holdings/{id}", status_code=404, include_in_schema=False)
+def api_holdings_get_removed(id: int):
+    # #159: the single-holding GET is abolished. Without this stub
+    # the DELETE-only path below would answer 405 instead of the
+    # abolished endpoint's 404. The stub is kept out of the
+    # OpenAPI schema, like the DELETE stub.
+    raise HTTPException(status_code=404, detail="holding not found")
 
 
 @app.delete("/api/v1/holdings/{id}", status_code=404, include_in_schema=False)
 def api_holdings_delete_removed(id: int):
     # 130c: holding deletion is abolished (a holding is zeroed by
-    # aligning it to 0 shares). The path itself stays in the API
-    # through the single-holding GET above, so without this stub a
-    # DELETE would answer 405 instead of the abolished endpoint's
-    # 404. The stub is kept out of the OpenAPI schema.
+    # aligning it to 0 shares). Since #159 the single-holding GET
+    # is also abolished, so this path no longer exists in the API
+    # at all; without this stub a DELETE would answer 405 instead
+    # of the abolished endpoint's 404. The stub is kept out of
+    # the OpenAPI schema.
     raise HTTPException(status_code=404, detail="holding not found")
 
 
