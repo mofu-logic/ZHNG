@@ -2180,6 +2180,25 @@ def api_candidates_list():
     return [_candidate_out(r) for r in rows]
 
 
+def _price_or_prev_close(price, fields):
+    """The price a candidate is shown / registered with.
+
+    A live price wins as-is. When Yahoo shows no current price,
+    the previous close stands in for it and the caller flags the
+    substitution so the UI can say so. With neither, there is no
+    price to show at all: a 422, shared by preview and create so
+    the wording cannot drift between them."""
+    if price is not None:
+        return price, False
+    prev_close = fields.get("前日終値")
+    if prev_close is None or prev_close <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="株価が表示されていません。時間をおいて再度お試しください。",
+        )
+    return prev_close, True
+
+
 class CandidatePreviewOut(BaseModel):
     code: str
     name: str | None
@@ -2201,15 +2220,9 @@ def api_candidates_preview(code: str):
         market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
     except RuntimeError:
         raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
-    if price is not None:
-        return dict(code=code, name=name, close_price=price, price_is_prev_close=False)
-    prev_close = fields.get("前日終値")
-    if prev_close is not None and prev_close > 0:
-        return dict(code=code, name=name, close_price=prev_close, price_is_prev_close=True)
-    raise HTTPException(
-        status_code=422,
-        detail="株価が表示されていません。時間をおいて再度お試しください。",
-    )
+    price, price_is_prev_close = _price_or_prev_close(price, fields)
+    return dict(code=code, name=name, close_price=price,
+                price_is_prev_close=price_is_prev_close)
 
 
 @app.post("/api/v1/candidates", status_code=201, response_model=CandidateOut, tags=["candidates"])
@@ -2229,16 +2242,7 @@ def api_candidates_create(payload: CandidateIn):
         raise HTTPException(
             status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
         )
-    price_is_prev_close = False
-    if price is None:
-        prev_close = fields.get("前日終値")
-        if prev_close is None or prev_close <= 0:
-            raise HTTPException(
-                status_code=422,
-                detail="株価が表示されていません。時間をおいて再度お試しください。",
-            )
-        price = prev_close
-        price_is_prev_close = True
+    price, price_is_prev_close = _price_or_prev_close(price, fields)
     if not name:
         name = code  # title parse missed; stocks.name is NOT NULL
     with db() as conn:
