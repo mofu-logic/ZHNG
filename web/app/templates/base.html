@@ -253,7 +253,6 @@
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'sub';
-    clearBtn.style.margin = '0 0 8px';
     clearBtn.textContent = 'ソートをクリア';
     clearBtn.addEventListener('click', () => {
       try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
@@ -265,7 +264,17 @@
       stripeVisibleRows(tbody);
     });
     const anchor = table.closest('.tblwrap') || table;
-    anchor.parentNode.insertBefore(clearBtn, anchor);
+    const toolbar = document.createElement('div');
+    toolbar.className = 'tbltoolbar';
+    const prev = anchor.previousElementSibling;
+    const fcount = prev ? prev.querySelector('.fcount') : null;
+    if (fcount && prev.children.length === 1
+        && prev.textContent.trim() === fcount.textContent.trim()) {
+      toolbar.appendChild(fcount);
+      if (!prev.children.length && !prev.textContent.trim()) prev.remove();
+    }
+    toolbar.appendChild(clearBtn);
+    anchor.parentNode.insertBefore(toolbar, anchor);
     try {
       const saved = localStorage.getItem(sortStorageKey(table));
       if (saved) {
