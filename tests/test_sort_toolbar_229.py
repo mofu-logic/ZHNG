@@ -105,10 +105,6 @@ SORTABLE_PAGES = [
 PLAIN_PAGE = "/summary"
 
 
-def _base_source():
-    return (TEMPLATES_DIR / "base.html").read_text(encoding="utf-8")
-
-
 def _near(text, anchor, needle, window=300):
     """True when needle occurs within window chars of anchor."""
     i = text.find(anchor)
