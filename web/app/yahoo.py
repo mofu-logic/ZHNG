@@ -118,7 +118,7 @@ def parse_profile_page(html):
     return None
 
 
-async def fetch_one_quote(code):
+async def fetch_one_quote(code, *, allow_no_price=False):
     """Fetch one code right now (used when a purchase candidate is
     registered). Tries each exchange suffix in EXCHANGE_SUFFIXES order.
     A 404 means the code is not on that exchange; any other non-200
@@ -138,6 +138,8 @@ async def fetch_one_quote(code):
                 last_error = RuntimeError(f"HTTP {r.status_code}")
                 continue
             price, fields = parse_jp_page(r.text)
+            if price is None and allow_no_price:
+                return market, parse_stock_name(r.text, code), None, fields
             if price is None or price <= 0:
                 raise RuntimeError("price not found in page")
             return market, parse_stock_name(r.text, code), price, fields

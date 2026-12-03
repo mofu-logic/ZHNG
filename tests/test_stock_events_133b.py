@@ -470,7 +470,7 @@ def test_code_change_fetches_unknown_new_code_from_yahoo(client, db,
                                                          monkeypatch):
     _seed_from_holding(db)
 
-    async def fake_fetch(code):
+    async def fake_fetch(code, **kwargs):
         return ("東証", "取得銘柄", 1000, {})
 
     monkeypatch.setattr(app_main, "fetch_one_quote", fake_fetch)
@@ -488,7 +488,7 @@ def test_code_change_yahoo_failure_is_502_and_registers_nothing(
         client, db, monkeypatch):
     _seed_from_holding(db)
 
-    async def failing_fetch(code):
+    async def failing_fetch(code, **kwargs):
         raise RuntimeError("not found")
 
     monkeypatch.setattr(app_main, "fetch_one_quote", failing_fetch)

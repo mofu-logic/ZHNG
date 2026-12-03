@@ -70,7 +70,17 @@
         const r = await fetch('/api/v1/candidates/preview/' + encodeURIComponent(code));
         if (seq !== previewSeq) return;
         if (!r.ok) {
-          previewEl.innerHTML = '<span class="preview-err">銘柄が見つかりませんでした</span>';
+          if (r.status === 404) {
+            previewEl.innerHTML = '<span class="preview-err">銘柄が見つかりませんでした</span>';
+            return;
+          }
+          const err = await r.json().catch(() => ({}));
+          if (seq !== previewSeq) return;
+          previewEl.innerHTML = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'preview-err';
+          errSpan.textContent = err.detail || ('エラーが発生しました（' + r.status + '）');
+          previewEl.appendChild(errSpan);
           return;
         }
         const d = await r.json();
@@ -83,7 +93,7 @@
         if (d.close_price != null) {
           const price = document.createElement('span');
           price.className = 'note';
-          price.textContent = '（現在値 ' + Number(d.close_price).toLocaleString('ja-JP') + '円）';
+          price.textContent = (d.price_is_prev_close ? '（前日終値 ' : '（現在値 ') + Number(d.close_price).toLocaleString('ja-JP') + '円）';
           previewEl.appendChild(price);
         }
       } catch (e) {
@@ -107,7 +117,7 @@
       if (r.status === 201) {
         await showDialog({
           title: '登録しました',
-          message: d.code + ' ' + d.name + ' を登録しました。',
+          message: d.code + ' ' + d.name + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
         });
         location.reload();
         return;
