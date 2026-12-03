@@ -241,6 +241,174 @@ def _quote_rejection(price, fields):
     return None
 
 
+def _load_fetch_targets(conn):
+    """取得対象（保有銘柄＋購入候補）をコード順に返す。候補も
+    価格は更新するが、配当マスタには入れない（呼び出し側で判定）。"""
+    return conn.execute(
+        "SELECT code, market FROM ("
+        " SELECT DISTINCT h.code, s.market FROM holdings h"
+        " JOIN stocks s ON s.code = h.code"
+        " UNION"
+        " SELECT c.code, s.market FROM candidates c"
+        " JOIN stocks s ON s.code = c.code"
+        ") ORDER BY code"
+    ).fetchall()
+
+
+def _load_holding_codes(conn):
+    """保有銘柄コードの集合（配当マスタ自動更新の対象判定用）。"""
+    return {
+        r["code"]
+        for r in conn.execute(
+            "SELECT DISTINCT code FROM holdings"
+        ).fetchall()
+    }
+
+
+def _load_industry_due_codes(conn):
+    """業種の取得が要る銘柄コードの集合。業種はめったに変わらない
+    ため、未取得か約6か月古い場合だけプロフィールページも取る。"""
+    return {
+        r["code"]
+        for r in conn.execute(
+            "SELECT code FROM stocks WHERE industry IS NULL"
+            " OR industry_fetched_on IS NULL"
+            " OR industry_fetched_on < CURRENT_DATE - 180"
+        ).fetchall()
+    }
+
+
+def _record_refused_run(conn, note, refusal):
+    """取得を開始しない run を理由つきで記録し、run_id を返す。"""
+    run_id = conn.execute(
+        "INSERT INTO fetch_runs(started_at, finished_at, note,"
+        " total_count, done_count, ok_count, ng_count)"
+        " VALUES (now(), now(), %s, 0, 0, 0, 0) RETURNING id",
+        (f"{note} / {refusal}",),
+    ).fetchone()["id"]
+    conn.commit()
+    return run_id
+
+
+def _start_fetch_run(conn, note, total):
+    """取得を開始する run を記録し、run_id を返す。"""
+    run_id = conn.execute(
+        "INSERT INTO fetch_runs(started_at, note, total_count, done_count)"
+        " VALUES (now(), %s, %s, 0) RETURNING id",
+        (note, total),
+    ).fetchone()["id"]
+    conn.commit()
+    return run_id
+
+
+async def _fetch_industry(client, code, suffix):
+    """プロフィールページから業種を取る。失敗しても株価取得は
+    失敗させないため、取れなければ None を返す。"""
+    industry = None
+    try:
+        pr = await client.get(
+            f"https://finance.yahoo.co.jp/quote/{code}.{suffix}/profile"
+        )
+        if pr.status_code == 200:
+            industry = parse_profile_page(pr.text)
+    except Exception:
+        industry = None
+    await asyncio.sleep(random.uniform(3, 8))
+    return industry
+
+
+async def _fetch_and_store_one(client, target, *, db, snap_date,
+                               run_id, holding_codes, industry_due):
+    """1銘柄の株価ページを取得し、検証して保存する。失敗時は
+    例外を送出し、呼び出し側が銘柄単位の失敗として数える。"""
+    code = target["code"]
+    # All quotes come from the Yahoo! Finance Japan quote pages
+    # (suffix per exchange: .T/.N/.S/.F). The pages also carry
+    # the company-forecast dividend, which auto-updates the
+    # master.
+    suffix = suffix_for_market(target["market"])
+    r = await client.get(
+        f"https://finance.yahoo.co.jp/quote/{code}.{suffix}"
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    price, fields = parse_jp_page(r.text)
+    if price is None or price <= 0:
+        raise RuntimeError("price not found in page")
+    rejection = _quote_rejection(price, fields)
+    if rejection is not None:
+        raise RuntimeError(
+            f"implausible quote rejected: {rejection}"
+        )
+    industry = None
+    if code in industry_due:
+        industry = await _fetch_industry(client, code, suffix)
+    with db() as conn:
+        _store_quote(
+            conn, code, price, fields, snap_date,
+            run_id=run_id,
+            update_dividend=code in holding_codes,
+        )
+        if industry:
+            conn.execute(
+                "UPDATE stocks SET industry = %s,"
+                " industry_fetched_on = CURRENT_DATE"
+                " WHERE code = %s",
+                (industry, code),
+            )
+        conn.commit()
+
+
+def _record_fetch_progress(db, run_id, code):
+    """run の進捗（done_count）を1件進める。進捗更新の失敗は
+    銘柄単位の失敗ではないため、記録して続行する（一時的な DB の
+    hiccup でバッチ全体が止まらないようにする。_finish_run の
+    run 7 の不具合と同じ種類の対策）。"""
+    try:
+        with db() as conn:
+            conn.execute(
+                "UPDATE fetch_runs SET done_count = done_count + 1 WHERE id = %s",
+                (run_id,),
+            )
+            conn.commit()
+    except Exception:
+        logger.exception(
+            "fetch run %s: progress update failed for %s",
+            run_id,
+            code,
+        )
+
+
+async def _fetch_nikkei(db, snap_date, run_id):
+    """日経平均の終値を日次スナップショット（code N225）だけに
+    保存する。失敗しても銘柄側の件数には影響させない。"""
+    try:
+        async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=25) as ic:
+            r = await ic.get("https://finance.yahoo.co.jp/quote/998407.O")
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            nprice, nfields = parse_index_page(r.text)
+            if nprice is None or nprice <= 0:
+                raise RuntimeError("index price not found in page")
+            with db() as conn:
+                # Only the OHLC fields are passed: the parsed
+                # page fields can carry more (e.g. volume), but
+                # an index snapshot keeps the rest NULL.
+                _store_snapshot(
+                    conn,
+                    "N225",
+                    nprice,
+                    {
+                        key: nfields.get(key)
+                        for key in ("前日終値", "始値", "高値", "安値")
+                    },
+                    snap_date,
+                )
+                conn.commit()
+    except Exception:
+        logger.exception("Nikkei 225 fetch failed (run %s)", run_id)
+
+
 async def fetch_all(note="manual", *, db=_default_db, lock):
     """全銘柄を取得する。lock は必須: 手動取得と夜間バッチが同じ
     ロックを共有するため、呼び出し側 (main.py の _fetch_lock) を
@@ -252,56 +420,20 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
         if note == "batch":
             await _refresh_holidays_if_needed(db, now)
         with db() as conn:
-            # Targets: held stocks plus purchase candidates (candidates
-            # are refreshed too, but never enter the dividend master).
-            targets = conn.execute(
-                "SELECT code, market FROM ("
-                " SELECT DISTINCT h.code, s.market FROM holdings h"
-                " JOIN stocks s ON s.code = h.code"
-                " UNION"
-                " SELECT c.code, s.market FROM candidates c"
-                " JOIN stocks s ON s.code = c.code"
-                ") ORDER BY code"
-            ).fetchall()
-            holding_codes = {
-                r["code"]
-                for r in conn.execute(
-                    "SELECT DISTINCT code FROM holdings"
-                ).fetchall()
-            }
-            # Industry changes rarely: fetch the profile page only
-            # when the industry is unknown or ~6 months stale, so the
-            # extra request does not double every night's batch.
-            industry_due = {
-                r["code"]
-                for r in conn.execute(
-                    "SELECT code FROM stocks WHERE industry IS NULL"
-                    " OR industry_fetched_on IS NULL"
-                    " OR industry_fetched_on < CURRENT_DATE - 180"
-                ).fetchall()
-            }
+            targets = _load_fetch_targets(conn)
+            holding_codes = _load_holding_codes(conn)
+            industry_due = _load_industry_due_codes(conn)
             holidays = _load_holidays(conn)
             refusal = _fetch_refusal(now, len(targets), holidays)
             snap_date = _snapshot_date(now, holidays)
             if refusal is not None:
-                run_id = conn.execute(
-                    "INSERT INTO fetch_runs(started_at, finished_at, note,"
-                    " total_count, done_count, ok_count, ng_count)"
-                    " VALUES (now(), now(), %s, 0, 0, 0, 0) RETURNING id",
-                    (f"{note} / {refusal}",),
-                ).fetchone()["id"]
-                conn.commit()
+                run_id = _record_refused_run(conn, note, refusal)
                 emit_event(
                     "fetch.refused", severity="WARNING", run_id=run_id,
                     kind=note, reason=refusal,
                 )
                 return
-            run_id = conn.execute(
-                "INSERT INTO fetch_runs(started_at, note, total_count, done_count)"
-                " VALUES (now(), %s, %s, 0) RETURNING id",
-                (note, len(targets)),
-            ).fetchone()["id"]
-            conn.commit()
+            run_id = _start_fetch_run(conn, note, len(targets))
         emit_event("fetch.started", run_id=run_id, kind=note, total=len(targets))
         ok = ng = 0
         first_error = None
@@ -309,51 +441,12 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
             async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=25) as client:
                 for t in targets:
                     code = t["code"]
-                    # All quotes come from the Yahoo! Finance Japan quote pages
-                    # (suffix per exchange: .T/.N/.S/.F). The pages also carry
-                    # the company-forecast dividend, which auto-updates the
-                    # master.
-                    suffix = suffix_for_market(t["market"])
                     try:
-                        r = await client.get(
-                            f"https://finance.yahoo.co.jp/quote/{code}.{suffix}"
+                        await _fetch_and_store_one(
+                            client, t, db=db, snap_date=snap_date,
+                            run_id=run_id, holding_codes=holding_codes,
+                            industry_due=industry_due,
                         )
-                        if r.status_code != 200:
-                            raise RuntimeError(f"HTTP {r.status_code}")
-                        price, fields = parse_jp_page(r.text)
-                        if price is None or price <= 0:
-                            raise RuntimeError("price not found in page")
-                        rejection = _quote_rejection(price, fields)
-                        if rejection is not None:
-                            raise RuntimeError(
-                                f"implausible quote rejected: {rejection}"
-                            )
-                        industry = None
-                        if code in industry_due:
-                            # A failed profile fetch must not fail the quote.
-                            try:
-                                pr = await client.get(
-                                    f"https://finance.yahoo.co.jp/quote/{code}.{suffix}/profile"
-                                )
-                                if pr.status_code == 200:
-                                    industry = parse_profile_page(pr.text)
-                            except Exception:
-                                industry = None
-                            await asyncio.sleep(random.uniform(3, 8))
-                        with db() as conn:
-                            _store_quote(
-                                conn, code, price, fields, snap_date,
-                                run_id=run_id,
-                                update_dividend=code in holding_codes,
-                            )
-                            if industry:
-                                conn.execute(
-                                    "UPDATE stocks SET industry = %s,"
-                                    " industry_fetched_on = CURRENT_DATE"
-                                    " WHERE code = %s",
-                                    (industry, code),
-                                )
-                            conn.commit()
                         ok += 1
                     except Exception as e:
                         ng += 1
@@ -366,54 +459,14 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
                         )
                         if first_error is None:
                             first_error = f"{type(e).__name__}: {e}"[:120]
-                    # A progress-update failure is not a per-code failure:
-                    # log it and keep going, so a transient DB hiccup
-                    # cannot stall the whole batch (same class of bug as
-                    # the _finish_run one fixed for run 7).
-                    try:
-                        with db() as conn:
-                            conn.execute(
-                                "UPDATE fetch_runs SET done_count = done_count + 1 WHERE id = %s",
-                                (run_id,),
-                            )
-                            conn.commit()
-                    except Exception:
-                        logger.exception(
-                            "fetch run %s: progress update failed for %s",
-                            run_id,
-                            code,
-                        )
+                    _record_fetch_progress(db, run_id, code)
                     # Gentle pacing: Yahoo rate-limits bursts from this network.
                     # 25-45s with random jitter per request (verified 2026-11-25).
                     await asyncio.sleep(random.uniform(25, 45))
             # Nikkei 225 close, from the same source (Yahoo! Finance Japan,
             # quote/998407.O). Stored as a daily snapshot only (code N225);
             # a failure here must not affect the stock counts above.
-            try:
-                async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=25) as ic:
-                    r = await ic.get("https://finance.yahoo.co.jp/quote/998407.O")
-                    if r.status_code != 200:
-                        raise RuntimeError(f"HTTP {r.status_code}")
-                    nprice, nfields = parse_index_page(r.text)
-                    if nprice is None or nprice <= 0:
-                        raise RuntimeError("index price not found in page")
-                    with db() as conn:
-                        # Only the OHLC fields are passed: the parsed
-                        # page fields can carry more (e.g. volume), but
-                        # an index snapshot keeps the rest NULL.
-                        _store_snapshot(
-                            conn,
-                            "N225",
-                            nprice,
-                            {
-                                key: nfields.get(key)
-                                for key in ("前日終値", "始値", "高値", "安値")
-                            },
-                            snap_date,
-                        )
-                        conn.commit()
-            except Exception:
-                logger.exception("Nikkei 225 fetch failed (run %s)", run_id)
+            await _fetch_nikkei(db, snap_date, run_id)
         finally:
             await _finish_run(run_id, ok, ng, first_error, db=db)
         emit_event("fetch.finished", run_id=run_id, kind=note, ok=ok, ng=ng)
