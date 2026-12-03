@@ -16,13 +16,15 @@ from app.derivation import (
     _derived_prefix_before_event,
     derive_state,
 )
+from app.legacy_linkage import (
+    _convert_legacy_key,
+    _converted_event_plan,
+    _legacy_linkage_event,
+)
 from app.linkage import (
     _KEY_WHERE,
     LinkageError,
-    _convert_legacy_key,
-    _converted_event_plan,
     _key_events,
-    _legacy_linkage_event,
     _rebuild_key,
     _trade_delta_events,
     _validate_execution,
