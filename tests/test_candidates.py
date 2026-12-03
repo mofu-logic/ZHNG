@@ -3,7 +3,7 @@ inclusion, and isolation from the dividend master and the summary."""
 import asyncio
 
 import pytest
-from conftest import seed_stock_holding
+from conftest import freeze_fetch_time, seed_stock_holding
 from test_fetch import make_fake_client
 from test_parse import JP_PAGE
 
@@ -110,6 +110,7 @@ def test_candidate_unknown_code_not_registered(client, db, monkeypatch):
 def test_batch_includes_candidates_without_master_pollution(
     client, db, monkeypatch, no_sleep
 ):
+    freeze_fetch_time(monkeypatch)
     seed_stock_holding(db)  # holding 9999 with a master row
     db.execute(
         "INSERT INTO stocks(code, name, market)"
