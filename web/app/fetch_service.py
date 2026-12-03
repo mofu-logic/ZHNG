@@ -266,8 +266,9 @@ def _quote_rejection(price, fields):
     day_high = fields.get("高値")
     day_low = fields.get("安値")
     prev_close = fields.get("前日終値")
-    if volume is not None and price == volume:
-        return "price equals volume"
+    rejection = _reject_price_equals_volume(price, fields)
+    if rejection is not None:
+        return rejection
     if (
         open_price is None
         and day_high is None
@@ -275,12 +276,9 @@ def _quote_rejection(price, fields):
         and volume is None
     ):
         return "open/high/low/volume all missing"
-    if (
-        day_high is not None
-        and day_low is not None
-        and not day_low <= price <= day_high
-    ):
-        return "price outside the day range"
+    rejection = _reject_price_outside_day_range(price, fields)
+    if rejection is not None:
+        return rejection
     if (
         prev_close is not None
         and prev_close > 0
