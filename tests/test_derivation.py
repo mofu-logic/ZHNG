@@ -82,7 +82,7 @@ def baseline(event_id, on, shares, avg_price, **overrides):
 
 
 def derive(events):
-    from app.derivation import derive_state
+    from app.core.derivation import derive_state
 
     return derive_state(events)
 
@@ -553,7 +553,7 @@ def _holdings_by_key(conn):
 
 
 def test_rebuild_holdings_rebuilds_only_new_model_keys(db):
-    from app.derivation import rebuild_holdings
+    from app.core.derivation import rebuild_holdings
 
     # キーA: 既存行があり、新モデルイベントで更新される。
     _insert_holding(db, "1111", "証券A", 999, 10)
@@ -621,7 +621,7 @@ def test_equivalence_with_current_services(db):
     の範囲とする。
     """
     from app import services
-    from app.derivation import derive_state
+    from app.core.derivation import derive_state
 
     code = "9999"
     services.create_buy(

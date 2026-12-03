@@ -15,7 +15,7 @@ stock_events に置き、このモジュールが stock_events を import
 import uuid
 from decimal import Decimal
 
-from app.linkage import (
+from app.core.linkage import (
     LinkageError,
     _ensure_starting_baseline,
     _holding_row_key,
