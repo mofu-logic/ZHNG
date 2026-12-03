@@ -38,67 +38,78 @@ def _script_json(value):
     )
 
 
-@router.get("/summary", response_class=HTMLResponse)
-def summary(request: Request):
-    with db() as conn:
+def _latest_fetch_run(conn):
+    run = conn.execute(
+        "SELECT * FROM fetch_runs WHERE finished_at IS NOT NULL"
+        " AND note LIKE 'batch%' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    if run is None:
         run = conn.execute(
             "SELECT * FROM fetch_runs WHERE finished_at IS NOT NULL"
-            " AND note LIKE 'batch%' ORDER BY id DESC LIMIT 1"
+            " ORDER BY id DESC LIMIT 1"
         ).fetchone()
-        if run is None:
-            run = conn.execute(
-                "SELECT * FROM fetch_runs WHERE finished_at IS NOT NULL"
-                " ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-        dates = conn.execute(
-            "SELECT DISTINCT snap_date FROM daily_snapshots WHERE code <> 'N225'"
-            " ORDER BY snap_date DESC LIMIT 2"
-        ).fetchall()
-        latest_date = dates[0]["snap_date"] if dates else None
-        prev_date = dates[1]["snap_date"] if len(dates) > 1 else None
-        snaps = {}
-        if latest_date:
-            for r in conn.execute(
-                "SELECT * FROM daily_snapshots WHERE snap_date = %s", (latest_date,)
-            ).fetchall():
-                snaps[r["code"]] = r
-        prev_snaps = {}
-        if prev_date:
-            for r in conn.execute(
-                "SELECT * FROM daily_snapshots WHERE snap_date = %s", (prev_date,)
-            ).fetchall():
-                prev_snaps[r["code"]] = r
-        names = {
-            r["code"]: r["name"]
-            for r in conn.execute("SELECT code, name FROM stocks").fetchall()
-        }
-        changes = []
-        if run:
-            for c in conn.execute(
-                "SELECT * FROM dividend_changes WHERE run_id = %s ORDER BY code",
-                (run["id"],),
-            ).fetchall():
-                snap = snaps.get(c["code"]) or {}
-                prev_snap = prev_snaps.get(c["code"]) or {}
-                new_yield = fnum(snap.get("dividend_yield"))
-                if prev_snap.get("dividend_yield") is not None:
-                    old_yield = fnum(prev_snap["dividend_yield"])
-                elif snap.get("close_price") and c["old_div"] is not None:
-                    # Only one snapshot date so far: express the old yield
-                    # at the same (latest) price to isolate the dividend change.
-                    old_yield = float(c["old_div"]) / float(snap["close_price"]) * 100
-                else:
-                    old_yield = None
-                changes.append(
-                    dict(
-                        code=c["code"],
-                        name=names.get(c["code"], ""),
-                        old_div=fnum(c["old_div"]),
-                        new_div=fnum(c["new_div"]),
-                        old_yield=old_yield,
-                        new_yield=new_yield,
-                    )
+    return run
+
+
+def _snapshot_dates(conn):
+    dates = conn.execute(
+        "SELECT DISTINCT snap_date FROM daily_snapshots WHERE code <> 'N225'"
+        " ORDER BY snap_date DESC LIMIT 2"
+    ).fetchall()
+    latest_date = dates[0]["snap_date"] if dates else None
+    prev_date = dates[1]["snap_date"] if len(dates) > 1 else None
+    return latest_date, prev_date
+
+
+def _snapshots_by_code(conn, snap_date):
+    snaps = {}
+    if snap_date:
+        for r in conn.execute(
+            "SELECT * FROM daily_snapshots WHERE snap_date = %s", (snap_date,)
+        ).fetchall():
+            snaps[r["code"]] = r
+    return snaps
+
+
+def _stock_names(conn):
+    return {
+        r["code"]: r["name"]
+        for r in conn.execute("SELECT code, name FROM stocks").fetchall()
+    }
+
+
+def _dividend_changes(conn, run, snaps, prev_snaps, names):
+    changes = []
+    if run:
+        for c in conn.execute(
+            "SELECT * FROM dividend_changes WHERE run_id = %s ORDER BY code",
+            (run["id"],),
+        ).fetchall():
+            snap = snaps.get(c["code"]) or {}
+            prev_snap = prev_snaps.get(c["code"]) or {}
+            new_yield = fnum(snap.get("dividend_yield"))
+            if prev_snap.get("dividend_yield") is not None:
+                old_yield = fnum(prev_snap["dividend_yield"])
+            elif snap.get("close_price") and c["old_div"] is not None:
+                # Only one snapshot date so far: express the old yield
+                # at the same (latest) price to isolate the dividend change.
+                old_yield = float(c["old_div"]) / float(snap["close_price"]) * 100
+            else:
+                old_yield = None
+            changes.append(
+                dict(
+                    code=c["code"],
+                    name=names.get(c["code"], ""),
+                    old_div=fnum(c["old_div"]),
+                    new_div=fnum(c["new_div"]),
+                    old_yield=old_yield,
+                    new_yield=new_yield,
                 )
+            )
+    return changes
+
+
+def _nikkei_summary(snaps, latest_date, prev_date):
     # Nikkei 225: latest snapshot close = previous trading day,
     # its prev_close = the day before that.
     nikkei = None
@@ -114,33 +125,37 @@ def summary(request: Request):
             diff=close - prev_close,
             pct=(close - prev_close) / prev_close * 100,
         )
-    # Top movers: latest close vs previous close (previous snapshot date
-    # when available, otherwise the snapshot's own prev_close).
-    # Held stocks only: purchase candidates share the snapshot table
-    # but are not part of the portfolio summary.
-    with db() as conn:
-        holding_codes = {
-            r["code"]
-            for r in conn.execute("SELECT DISTINCT code FROM holdings").fetchall()
-        }
-        target_hits = [
-            dict(code=r["code"], name=r["name"],
-                 target_price=fnum(r["target_price"]),
-                 close_price=fnum(r["close_price"]))
-            for r in candidates_at_target(conn)
-        ]
-        deadline_alerts = benefit_deadline_alerts(
-            conn, app_config(conn)["benefit_deadline_alert_days"]
-        )
-        industry_rows = industry_breakdown(conn)
-        # Held codes with no fetched price are invisible on the
-        # value-basis chart (they contribute 0); the template notes
-        # how many such codes exist.
-        priceless_count = conn.execute(
-            "SELECT COUNT(DISTINCT h.code) AS n FROM holdings h"
-            " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
-            "                   WHERE p.code = h.code)"
-        ).fetchone()["n"]
+    return nikkei
+
+
+def _holding_codes(conn):
+    return {
+        r["code"]
+        for r in conn.execute("SELECT DISTINCT code FROM holdings").fetchall()
+    }
+
+
+def _target_hits(conn):
+    return [
+        dict(code=r["code"], name=r["name"],
+             target_price=fnum(r["target_price"]),
+             close_price=fnum(r["close_price"]))
+        for r in candidates_at_target(conn)
+    ]
+
+
+def _priceless_count(conn):
+    # Held codes with no fetched price are invisible on the
+    # value-basis chart (they contribute 0); the template notes
+    # how many such codes exist.
+    return conn.execute(
+        "SELECT COUNT(DISTINCT h.code) AS n FROM holdings h"
+        " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
+        "                   WHERE p.code = h.code)"
+    ).fetchone()["n"]
+
+
+def _industry_chart(industry_rows):
     # Axis labels carry the industry name, its stock count and its
     # share of the total evaluation value as a percentage with one
     # decimal, so small bars stay readable without being
@@ -168,7 +183,7 @@ def summary(request: Request):
                 account_type=stock["account_type"],
                 color=color,
             ))
-    industry_chart = dict(
+    return dict(
         total_value=total_value,
         # Total stock count for the heading: the sum of the
         # per-industry counts of industry_breakdown (each is a
@@ -188,6 +203,10 @@ def summary(request: Request):
         totals_json=_script_json([r["value"] for r in industry_rows]),
     )
 
+
+def _top_movers(snaps, prev_snaps, prev_date, holding_codes, names):
+    # Top movers: latest close vs previous close (previous snapshot
+    # date when available, otherwise the snapshot's own prev_close).
     movers = []
     for code, s in snaps.items():
         if code == "N225" or code not in holding_codes:
@@ -208,11 +227,18 @@ def summary(request: Request):
                 )
             )
     movers.sort(key=lambda m: abs(m["pct"]), reverse=True)
-    counts = dict(
+    return movers
+
+
+def _mover_counts(movers):
+    return dict(
         up=sum(1 for m in movers if m["pct"] > 0),
         down=sum(1 for m in movers if m["pct"] < 0),
         flat=sum(1 for m in movers if m["pct"] == 0),
     )
+
+
+def _fetch_notice(run):
     fetch_notice = None
     if run:
         reason = fetch_service.refusal_reason_from_note(run["note"])
@@ -225,7 +251,10 @@ def summary(request: Request):
             remedy = "設定で取得開始時刻を変更してください。"
         if reason is not None and remedy is not None:
             fetch_notice = dict(reason=reason, remedy=remedy)
-    holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
+    return fetch_notice
+
+
+def _batch_summary(run):
     batch = None
     if run:
         mins = None
@@ -242,6 +271,35 @@ def summary(request: Request):
             finished=run["finished_at"],
             minutes=mins,
         )
+    return batch
+
+
+@router.get("/summary", response_class=HTMLResponse)
+def summary(request: Request):
+    with db() as conn:
+        run = _latest_fetch_run(conn)
+        latest_date, prev_date = _snapshot_dates(conn)
+        snaps = _snapshots_by_code(conn, latest_date)
+        prev_snaps = _snapshots_by_code(conn, prev_date)
+        names = _stock_names(conn)
+        changes = _dividend_changes(conn, run, snaps, prev_snaps, names)
+    nikkei = _nikkei_summary(snaps, latest_date, prev_date)
+    # Top movers are held stocks only: purchase candidates share
+    # the snapshot table but are not part of the portfolio summary.
+    with db() as conn:
+        holding_codes = _holding_codes(conn)
+        target_hits = _target_hits(conn)
+        deadline_alerts = benefit_deadline_alerts(
+            conn, app_config(conn)["benefit_deadline_alert_days"]
+        )
+        industry_rows = industry_breakdown(conn)
+        priceless_count = _priceless_count(conn)
+    industry_chart = _industry_chart(industry_rows)
+    movers = _top_movers(snaps, prev_snaps, prev_date, holding_codes, names)
+    counts = _mover_counts(movers)
+    fetch_notice = _fetch_notice(run)
+    holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
+    batch = _batch_summary(run)
     return templates.TemplateResponse(
         request,
         "summary.html",
