@@ -24,7 +24,8 @@ def list_candidate_rows(conn):
                COALESCE(snap.snap_date, pp.captured_date) AS snap_date,
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
-               snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr
+               snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
+               snap.equity_ratio
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN LATERAL (

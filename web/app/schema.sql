@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS daily_snapshots(
   close_price numeric, prev_close numeric, open_price numeric,
   day_high numeric, day_low numeric, volume bigint,
   market_cap_m numeric, dividend_forecast numeric, dividend_yield numeric,
-  per numeric, pbr numeric,
+  per numeric, pbr numeric, equity_ratio numeric,
   PRIMARY KEY (code, snap_date));
 CREATE TABLE IF NOT EXISTS app_logs(
   id serial PRIMARY KEY, ts timestamptz NOT NULL, severity text,
@@ -224,3 +224,7 @@ CREATE TABLE IF NOT EXISTS trading_holidays(
 CREATE TABLE IF NOT EXISTS trading_calendar_state(
   id integer PRIMARY KEY, last_success_date date,
   refresh_failed boolean NOT NULL DEFAULT FALSE);
+
+-- Issue #112 購入候補の自己資本比率。PER・PBR と同じ
+-- daily_snapshots に持つ（既存DB向け。冪等）。
+ALTER TABLE daily_snapshots ADD COLUMN IF NOT EXISTS equity_ratio numeric;

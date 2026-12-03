@@ -15,7 +15,7 @@
 <table id="candidates">
   <thead><tr>
     <th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable num" data-type="num">現在値</th><th class="sortable num" data-type="num">前日比</th>
-    <th class="sortable num" data-type="num">1株配当</th><th class="sortable num" data-type="num">配当利回り</th><th class="sortable num" data-type="num">PER</th><th class="sortable num" data-type="num">PBR</th>
+    <th class="sortable num" data-type="num">1株配当</th><th class="sortable num" data-type="num">配当利回り</th><th class="sortable num" data-type="num">PER</th><th class="sortable num" data-type="num">PBR</th><th class="sortable num" data-type="num">自己資本比率</th>
     <th class="sortable" data-type="str">方針</th><th class="sortable" data-type="str">メモ</th><th class="sortable num" data-type="num">希望購入価格</th>
     <th class="sortable" data-type="str">取得日</th><th></th>
   </tr></thead>
@@ -30,6 +30,7 @@
       <td class="num" data-v="{{ r.dividend_yield or 0 }}">{{ r.dividend_yield|pctv }}</td>
       <td class="num" data-v="{{ r.per or 0 }}">{{ r.per|price }}</td>
       <td class="num" data-v="{{ r.pbr or 0 }}">{{ r.pbr|price }}</td>
+      <td class="num" data-v="{{ r.equity_ratio or 0 }}">{{ r.equity_ratio|pctv }}</td>
       <td>{{ r.policy or '' }}</td>
       <td>{{ memo_tip(r.memo) }}</td>
       <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag" style="color:#c62f3b;border-color:#c62f3b;font-weight:700">到達</span>{% endif %}</td>
