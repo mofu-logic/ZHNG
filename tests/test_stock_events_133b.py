@@ -59,7 +59,7 @@ import pytest
 
 from conftest import seed_settings
 
-from app import main as app_main
+from app.routes import trades as trades_routes
 from app import services
 from app.config import JST
 
@@ -473,7 +473,7 @@ def test_code_change_fetches_unknown_new_code_from_yahoo(client, db,
     async def fake_fetch(code, **kwargs):
         return ("東証", "取得銘柄", 1000, {})
 
-    monkeypatch.setattr(app_main, "fetch_one_quote", fake_fetch)
+    monkeypatch.setattr(trades_routes, "fetch_one_quote", fake_fetch)
     resp = _post_code_change(client, new_code="7777")
     assert resp.status_code == 201, resp.text
     row = db.execute(
@@ -491,7 +491,7 @@ def test_code_change_yahoo_failure_is_502_and_registers_nothing(
     async def failing_fetch(code, **kwargs):
         raise RuntimeError("not found")
 
-    monkeypatch.setattr(app_main, "fetch_one_quote", failing_fetch)
+    monkeypatch.setattr(trades_routes, "fetch_one_quote", failing_fetch)
     resp = _post_code_change(client, new_code="7777")
     assert resp.status_code == 502, resp.text
     assert _transfer_events(db, code="9999") == []

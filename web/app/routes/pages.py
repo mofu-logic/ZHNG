@@ -4,10 +4,10 @@ main.py から分割した画面ハンドラと、画面だけが使うヘルパ
 APIRouter としてここに置く（#78 単位2a）。main.py 側の基盤系
 （fetch_all 等）には依存しない。
 
-_date_out / _benefit_memo_out / _candidate_out は画面と /api/v1 の
-双方が使う行シリアライザで、もとは main.py にあった。画面と一緒に
-ここへ移し、main.py の API ハンドラはここから import して使う
-（このモジュールから main.py を import する方向は作らない）。
+行シリアライザ（_date_out / _benefit_memo_out / _candidate_out
+など）は routes/serializers.py に集約した（#78 単位2b-1）。
+画面はそこから import して使う（このモジュールから main.py を
+import する方向は作らない）。
 """
 import json
 from datetime import timedelta
@@ -37,50 +37,13 @@ from app.services import (
 )
 from app.settings import app_config, get_settings, settings_full_view
 from app.templating import templates
+from app.routes.serializers import (
+    _benefit_memo_out,
+    _candidate_out,
+    _date_out,
+)
 
 router = APIRouter()
-
-
-def _date_out(v):
-    return v.isoformat() if v is not None else None
-
-
-def _benefit_memo_out(r):
-    return dict(
-        code=r["code"], name=r.get("name"),
-        shareholder_no=r["shareholder_no"],
-        deadline_1=_date_out(r["deadline_1"]),
-        deadline_2=_date_out(r["deadline_2"]),
-        delivery_waiting=bool(r["delivery_waiting"]),
-        status=r["status"],
-        form_arrival_1=_date_out(r["form_arrival_1"]),
-        form_arrival_2=_date_out(r["form_arrival_2"]),
-        item_arrival_1=_date_out(r["item_arrival_1"]),
-        item_arrival_2=_date_out(r["item_arrival_2"]),
-    )
-
-
-def _candidate_out(r):
-    close = fnum(r["close_price"])
-    prev = fnum(r["prev_close"])
-    change = change_pct = None
-    if close is not None and prev:
-        change = close - prev
-        change_pct = change / prev * 100
-    target = fnum(r["target_price"])
-    return dict(
-        code=r["code"], name=r["name"],
-        added_at=r["added_at"].isoformat() if r["added_at"] else None,
-        snap_date=_date_out(r["snap_date"]),
-        close_price=close, prev_close=prev,
-        change=change, change_pct=change_pct,
-        dividend_forecast=fnum(r["dividend_forecast"]),
-        dividend_yield=fnum(r["dividend_yield"]),
-        per=fnum(r["per"]), pbr=fnum(r["pbr"]),
-        policy=r["policy"], memo=r["memo"], target_price=target,
-        reached=(target is not None and close is not None
-                 and close <= target),
-    )
 
 
 # ---------------------------------------------------------------- pages
