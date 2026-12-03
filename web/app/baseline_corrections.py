@@ -10,8 +10,10 @@ corrections.py から baseline correction 節（Issue #170）を
 from decimal import Decimal
 
 from app.derivation import (
-    _delete_preview_dict,
     derive_state,
+)
+from app.derivation_trace import (
+    _delete_preview_dict,
 )
 from app.linkage import (
     _key_events,
