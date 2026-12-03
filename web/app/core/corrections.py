@@ -1,8 +1,8 @@
 """売買の訂正のサービス層。
 
 services.py から切り出した corrections 節（Issue #181 単位7）を
-残したモジュール。削除プレビューは app.delete_previews へ、
-保有状態の訂正は app.baseline_corrections へ切り出した
+残したモジュール。削除プレビューは app.core.delete_previews へ、
+保有状態の訂正は app.core.baseline_corrections へ切り出した
 （Issue #199）。振る舞いは変えない（純粋な移動）。
 
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。

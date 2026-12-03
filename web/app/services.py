@@ -121,7 +121,7 @@ from app.core.baseline_placement import (
     create_holding as create_holding,
 )
 
-from app.stock_events import (
+from app.core.stock_events import (
     _STOCK_EVENT_KINDS as _STOCK_EVENT_KINDS,
     _derived_state_before_event as _derived_state_before_event,
     _fmt_event_amount as _fmt_event_amount,
@@ -143,7 +143,7 @@ from app.stock_events import (
     preview_delete_stock_event as preview_delete_stock_event,
 )
 
-from app.stock_transfers import (
+from app.core.stock_transfers import (
     _insert_transfer_event as _insert_transfer_event,
     _pair_after_states as _pair_after_states,
     _record_transfer_pair as _record_transfer_pair,
@@ -151,14 +151,14 @@ from app.stock_transfers import (
     create_transfer_stock_event as create_transfer_stock_event,
 )
 
-from app.baseline_corrections import (
+from app.core.baseline_corrections import (
     _baseline_event_or_none as _baseline_event_or_none,
     _effective_baseline_dates as _effective_baseline_dates,
     apply_baseline_correction as apply_baseline_correction,
     preview_baseline_correction as preview_baseline_correction,
 )
 
-from app.corrections import (
+from app.core.corrections import (
     _CORRECTION_MERGE_FIELDS as _CORRECTION_MERGE_FIELDS,
     _apply_correction as _apply_correction,
     _derived_avg_before_event as _derived_avg_before_event,
@@ -176,13 +176,13 @@ from app.corrections import (
     preview_sale_correction as preview_sale_correction,
 )
 
-from app.delete_previews import (
+from app.core.delete_previews import (
     _preview_delete_trade as _preview_delete_trade,
     preview_delete_buy as preview_delete_buy,
     preview_delete_sale as preview_delete_sale,
 )
 
-from app.trades import (
+from app.core.trades import (
     _apply_buy_delta as _apply_buy_delta,
     _apply_sale_delta as _apply_sale_delta,
     _execution_totals as _execution_totals,
