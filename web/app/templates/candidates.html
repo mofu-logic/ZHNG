@@ -118,7 +118,7 @@
       if (r.status === 201) {
         await showDialog({
           title: '登録しました',
-          message: d.code + ' ' + d.name + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
+          message: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
         });
         location.reload();
         return;
@@ -249,7 +249,7 @@
       if (r.status === 204) {
         await showDialog({
           title: '削除しました',
-          message: code + ' ' + btn.dataset.name + ' を削除しました。',
+          message: code + ' ' + (btn.dataset.name || '') + ' を削除しました。',
         });
         location.reload();
         return;
