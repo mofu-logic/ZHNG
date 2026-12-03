@@ -46,6 +46,32 @@ from app.trading_calendar import (
 
 logger = logging.getLogger("stock-app")
 
+
+# ---------------------------------------------------------------------------
+# 取得状態（Issue #236）
+#
+# 「データ取得中」は、取得の実行中に加えて再試行の待機中（再試行が
+# 予定されている間）も含む。状態はこのモジュールに置き、fetch_all と
+# scheduler が更新し、設定画面と設定 API は fetch_in_progress() で読む。
+_fetch_running = False
+_retry_scheduled_at = None
+
+
+def fetch_in_progress():
+    """取得の実行中、または再試行の待機中なら True。"""
+    return _fetch_running or _retry_scheduled_at is not None
+
+
+def _set_fetch_running(value):
+    global _fetch_running
+    _fetch_running = bool(value)
+
+
+def _set_retry_scheduled(at):
+    global _retry_scheduled_at
+    _retry_scheduled_at = at
+
+
 ESTIMATED_SECONDS_PER_CODE = 45
 ESTIMATE_BUFFER = timedelta(hours=1)
 REASON_MARKET_OPEN = (
@@ -463,61 +489,64 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
     if lock.locked():
         return
     async with lock:
-        now = datetime.now(JST)
-        if note == "batch":
-            await _refresh_holidays_if_needed(db, now)
-        with db() as conn:
-            targets = _load_fetch_targets(conn)
-            holding_codes = _load_holding_codes(conn)
-            industry_due = _load_industry_due_codes(conn)
-            holidays = _load_holidays(conn)
-            refusal = _fetch_refusal(now, len(targets), holidays)
-            snap_date = _snapshot_date(now, holidays)
-            if refusal is not None:
-                run_id = _record_refused_run(conn, note, refusal)
-                emit_event(
-                    "fetch.refused", severity="WARNING", run_id=run_id,
-                    kind=note, reason=refusal,
-                )
-                return
-            run_id = _start_fetch_run(conn, note, len(targets))
-        emit_event("fetch.started", run_id=run_id, kind=note, total=len(targets))
-        ok = ng = 0
-        first_error = None
+        _set_fetch_running(True)
         try:
-            async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=25) as client:
-                for t in targets:
-                    code = t["code"]
-                    try:
-                        await _fetch_and_store_one(
-                            client, t, db=db, snap_date=snap_date,
-                            run_id=run_id, holding_codes=holding_codes,
-                            industry_due=industry_due,
-                        )
-                        ok += 1
-                    except Exception as e:
-                        ng += 1
-                        emit_event(
-                            "fetch.code_failed",
-                            severity="WARNING",
-                            run_id=run_id,
-                            code=code,
-                            error=f"{type(e).__name__}: {e}"[:200],
-                        )
-                        if first_error is None:
-                            first_error = f"{type(e).__name__}: {e}"[:120]
-                    _record_fetch_progress(db, run_id, code)
-                    # Gentle pacing: Yahoo rate-limits bursts from this network.
-                    # 25-45s with random jitter per request (verified 2026-11-25).
-                    await asyncio.sleep(random.uniform(25, 45))
-            # Nikkei 225 close, from the same source (Yahoo! Finance Japan,
-            # quote/998407.O). Stored as a daily snapshot only (code N225);
-            # a failure here must not affect the stock counts above.
-            await _fetch_nikkei(db, snap_date, run_id)
+            now = datetime.now(JST)
+            if note == "batch":
+                await _refresh_holidays_if_needed(db, now)
+            with db() as conn:
+                targets = _load_fetch_targets(conn)
+                holding_codes = _load_holding_codes(conn)
+                industry_due = _load_industry_due_codes(conn)
+                holidays = _load_holidays(conn)
+                refusal = _fetch_refusal(now, len(targets), holidays)
+                snap_date = _snapshot_date(now, holidays)
+                if refusal is not None:
+                    run_id = _record_refused_run(conn, note, refusal)
+                    emit_event(
+                        "fetch.refused", severity="WARNING", run_id=run_id,
+                        kind=note, reason=refusal,
+                    )
+                    return
+                run_id = _start_fetch_run(conn, note, len(targets))
+            emit_event("fetch.started", run_id=run_id, kind=note, total=len(targets))
+            ok = ng = 0
+            first_error = None
+            try:
+                async with httpx.AsyncClient(headers={"User-Agent": UA}, timeout=25) as client:
+                    for t in targets:
+                        code = t["code"]
+                        try:
+                            await _fetch_and_store_one(
+                                client, t, db=db, snap_date=snap_date,
+                                run_id=run_id, holding_codes=holding_codes,
+                                industry_due=industry_due,
+                            )
+                            ok += 1
+                        except Exception as e:
+                            ng += 1
+                            emit_event(
+                                "fetch.code_failed",
+                                severity="WARNING",
+                                run_id=run_id,
+                                code=code,
+                                error=f"{type(e).__name__}: {e}"[:200],
+                            )
+                            if first_error is None:
+                                first_error = f"{type(e).__name__}: {e}"[:120]
+                        _record_fetch_progress(db, run_id, code)
+                        # Gentle pacing: Yahoo rate-limits bursts from this network.
+                        # 25-45s with random jitter per request (verified 2026-11-25).
+                        await asyncio.sleep(random.uniform(25, 45))
+                # Nikkei 225 close, from the same source (Yahoo! Finance Japan,
+                # quote/998407.O). Stored as a daily snapshot only (code N225);
+                # a failure here must not affect the stock counts above.
+                await _fetch_nikkei(db, snap_date, run_id)
+            finally:
+                await _finish_run(run_id, ok, ng, first_error, db=db)
+            emit_event("fetch.finished", run_id=run_id, kind=note, ok=ok, ng=ng)
         finally:
-            await _finish_run(run_id, ok, ng, first_error, db=db)
-        emit_event("fetch.finished", run_id=run_id, kind=note, ok=ok, ng=ng)
-
+            _set_fetch_running(False)
 
 async def _finish_run(run_id, ok, ng, first_error, *, db=_default_db):
     """Record a fetch run's completion. This used to be a single unguarded
@@ -592,12 +621,14 @@ async def scheduler(*, db=_default_db, lock):
             )
             if is_retry:
                 retry_at = None
+                _set_retry_scheduled(None)
             try:
                 await fetch_all(note, db=db, lock=lock)
             except Exception:
                 logger.exception(failure_message)
                 if not is_retry:
                     retry_at = datetime.now(JST) + timedelta(minutes=30)
+                    _set_retry_scheduled(retry_at)
         except Exception:
             # 設定の読み直しは最大60秒ごとに行うため、一時的なDB障害で
             # 例外がループを抜けるとスケジューラが恒常停止してしまう。
