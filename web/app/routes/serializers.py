@@ -120,6 +120,7 @@ def _candidate_out(r):
         dividend_forecast=fnum(r["dividend_forecast"]),
         dividend_yield=fnum(r["dividend_yield"]),
         per=fnum(r["per"]), pbr=fnum(r["pbr"]),
+        equity_ratio=fnum(r["equity_ratio"]),
         policy=r["policy"], memo=r["memo"], target_price=target,
         reached=(target is not None and close is not None
                  and close <= target),

@@ -128,8 +128,9 @@ def _store_snapshot(conn, code, price, fields, snap_date):
     conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, open_price, day_high, day_low, volume,"
-        " market_cap_m, dividend_forecast, dividend_yield, per, pbr)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " market_cap_m, dividend_forecast, dividend_yield, per, pbr,"
+        " equity_ratio)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " ON CONFLICT (code, snap_date) DO UPDATE SET"
         " close_price=EXCLUDED.close_price,"
         " prev_close=EXCLUDED.prev_close,"
@@ -138,7 +139,7 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         " market_cap_m=EXCLUDED.market_cap_m,"
         " dividend_forecast=EXCLUDED.dividend_forecast,"
         " dividend_yield=EXCLUDED.dividend_yield, per=EXCLUDED.per,"
-        " pbr=EXCLUDED.pbr",
+        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio",
         (
             code,
             snap_date,
@@ -153,6 +154,7 @@ def _store_snapshot(conn, code, price, fields, snap_date):
             fields.get("配当利回り（会社予想）"),
             fields.get("PER（会社予想）"),
             fields.get("PBR（実績）"),
+            fields.get("自己資本比率（実績）"),
         ),
     )
 
