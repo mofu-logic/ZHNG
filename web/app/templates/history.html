@@ -404,6 +404,22 @@
   document.getElementById('baseline-choice-not-included').addEventListener('click', () => closeBaselineChoice(false));
   document.getElementById('baseline-choice-cancel').addEventListener('click', () => closeBaselineChoice(null));
   baselineOverlay.addEventListener('click', (e) => { if (e.target === baselineOverlay) closeBaselineChoice(null); });
+  // 成功ダイアログを出す呼び出し専用のラッパー。成功応答（2xx）の
+  // ボディが JSON として読めない場合だけ {} に落としてダイアログ側の
+  // フォールバック文言で表示できるようにする。apiJson 本体は厳密な
+  // ままにし、プレビュー系（削除プレビュー／訂正プレビュー／
+  // 株式イベント削除プレビュー）はパース失敗時に従来どおり例外で
+  // 中断する（影響が不明なプレビューを表示して進めないため）。
+  // HTTPエラーは apiJson がダイアログ表示済みで Error を投げるので、
+  // SyntaxError（r.json() のパース失敗）以外はそのまま投げ直す。
+  async function callApiJsonOrEmpty(method, url, obj, failMsg) {
+    try {
+      return await apiJson(method, url, obj, failMsg);
+    } catch (e) {
+      if (e instanceof SyntaxError) return {};
+      throw e;
+    }
+  }
   async function postWithBaselineChoice(url, payload, failMsg = '保存できませんでした') {
     const r = await fetch(url, {
       method: 'POST',
@@ -416,7 +432,7 @@
       if (choice.baseline_date !== undefined) {
         const included = await showBaselineChoice(choice);
         if (included === null) throw new Error('baseline choice cancelled');
-        return apiJson('POST', url, Object.assign({}, payload, {baseline_included: included}), failMsg);
+        return callApiJsonOrEmpty('POST', url, Object.assign({}, payload, {baseline_included: included}), failMsg);
       }
     }
     if (!r.ok) {
@@ -478,7 +494,7 @@
         });
         if (!ok) return;
       }
-      const d = await apiJson('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした');
+      const d = await callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした');
       await showDialog({
         title: '取り消しました',
         message: (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
@@ -730,7 +746,7 @@
         fraction_price: numOrNull(f.get('fraction_price')),
       };
     }
-    const d = await apiJson('POST', '/api/v1/stock-events', payload, '株式イベントを追加できませんでした');
+    const d = await callApiJsonOrEmpty('POST', '/api/v1/stock-events', payload, '株式イベントを追加できませんでした');
     let message = (d.code || payload.code || '') + ' の株式イベントを追加しました。';
     if (kind === 'reprice' && d.used_price !== null && d.used_price !== undefined && (d.used_price_date || '')) {
       const usedDate = new Date((d.used_price_date || '') + 'T00:00:00');

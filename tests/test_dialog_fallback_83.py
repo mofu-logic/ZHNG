@@ -61,8 +61,15 @@
 - 応答 JSON に依存する成功ダイアログでは、パース失敗が捕捉されて
   いること（``.json().catch(...)``、またはハンドラ／ヘルパー内の
   catch 節）。dashboard インポートと、history が使うヘルパー
-  （postWithBaselineChoice / base.html の apiJson）は現行では
-  捕捉が無く、ここが失敗する想定。
+  （postWithBaselineChoice）は現行では捕捉が無く、ここが失敗する想定。
+- ただし共通ヘルパー base.html の apiJson 自体はパース失敗を
+  握りつぶさないこと（レビュー要対応 #83）。プレビュー系の呼び出し元
+  （履歴削除プレビュー／訂正プレビュー／株式イベント削除プレビュー）が
+  apiJson に依存しており、成功応答のパース失敗時は従来どおり例外で
+  中断し、プレビューなしに削除・訂正へ進めないことが安全性を決める
+  事実である。成功ダイアログ側のフォールバックは、ダイアログを出す
+  呼び出し側（history.html 内の callApiJsonOrEmpty ラッパー経由）で
+  完結させること。
 - 既にガード済みの箇所（候補登録・保有追加の .catch、
   インポート結果の failures / discrepancies の真偽チェック）は
   回帰ピンとして現行でも合格する想定。
@@ -211,6 +218,38 @@ def _exec_form():
     )
 
 
+def _api_json_or_empty():
+    return _region(
+        _read("history.html"),
+        "async function callApiJsonOrEmpty",
+        "async function postWithBaselineChoice",
+    )
+
+
+def _delete_preview_handler():
+    return _region(
+        _read("history.html"),
+        "querySelectorAll('[data-del]')",
+        "querySelectorAll('[data-exec]')",
+    )
+
+
+def _correction_preview_handler():
+    return _region(
+        _read("history.html"),
+        "correctForm.addEventListener('submit'",
+        "correctApply.addEventListener",
+    )
+
+
+def _stock_event_delete_preview_handler():
+    return _region(
+        _read("history.html"),
+        "querySelectorAll('[data-stock-event-del]')",
+        "getElementById('stock-event-delete-cancel')",
+    )
+
+
 def _stock_event_form():
     return _region(
         _read("history.html"),
@@ -321,15 +360,73 @@ def test_post_helper_parse_failure_is_caught():
     )
 
 
-def test_api_json_parse_failure_is_caught():
-    # Cancels / stock-events reach the success dialog through
-    # apiJson (base.html), whose success path is a bare r.json().
-    assert _parse_is_caught(_api_json_helper(), _cancel_handler(),
-                            _stock_event_form()), (
-        "apiJson in base.html returns r.json() with no parse "
-        "capture, and its success-dialog callers have no catch "
-        "either; a parse failure must be caught (helper or caller) "
-        "so the success dialog can use its fallback wording."
+def test_api_json_parse_failure_propagates():
+    # Review must-fix (#83): the shared apiJson helper must NOT
+    # swallow a success-response parse failure. Preview callers
+    # (history delete-preview, correction-preview, stock-event
+    # delete-preview) depend on apiJson: when the body cannot be
+    # parsed the handler must abort as before, so no preview is
+    # shown and deletion / correction cannot proceed on unknown
+    # impact (previously {} made both shares undefined-equal and
+    # the preview claimed "no impact on current holdings").
+    helper = _api_json_helper()
+    assert ".json().catch(" not in helper, (
+        "apiJson in base.html catches the JSON parse failure and "
+        "returns {}; that leaks into the preview callers, which "
+        "then display an 'unknown' preview as 'no impact'. Keep "
+        "apiJson strict (bare r.json()) and confine the fallback "
+        "to the success-dialog callers."
+    )
+    assert not re.search(r"\bcatch\s*(\(|{)", helper), (
+        "apiJson in base.html must not catch at all on the success "
+        "path; a parse failure must propagate to its callers."
+    )
+    assert "r.json()" in helper
+    for label, region in [
+        ("history delete-preview", _delete_preview_handler()),
+        ("correction-preview", _correction_preview_handler()),
+        (
+            "stock-event delete-preview",
+            _stock_event_delete_preview_handler(),
+        ),
+    ]:
+        assert "delete-preview" in region or "correction-preview" in region
+        assert "apiJson(" in region, label
+        assert "callApiJsonOrEmpty" not in region, (
+            f"{label} must call apiJson directly so a parse failure "
+            "aborts before any preview / confirmation is shown."
+        )
+        assert not re.search(r"\bcatch\s*(\(|{)", region), (
+            f"{label} must not catch a parse failure from apiJson."
+        )
+
+
+def test_success_dialog_api_json_callers_use_local_fallback():
+    # The success-dialog fallback for apiJson callers (cancel,
+    # stock-event add, and the baseline-choice retry inside
+    # postWithBaselineChoice) is confined to the caller side in
+    # history.html via the callApiJsonOrEmpty wrapper: it converts
+    # only the parse failure (SyntaxError from r.json()) to {}
+    # and rethrows everything else (HTTP errors already shown
+    # by apiJson).
+    wrapper = _api_json_or_empty()
+    assert "await apiJson(" in wrapper
+    assert re.search(r"\bcatch\s*(\(|{)", wrapper)
+    assert "SyntaxError" in wrapper
+    assert "return {}" in wrapper
+    assert "throw e" in wrapper
+    assert "callApiJsonOrEmpty(" in _cancel_handler(), (
+        "cancel success dialog must go through the caller-side "
+        "fallback wrapper, not apiJson directly."
+    )
+    assert "callApiJsonOrEmpty(" in _stock_event_form(), (
+        "stock-event add success dialog must go through the "
+        "caller-side fallback wrapper, not apiJson directly."
+    )
+    assert "callApiJsonOrEmpty(" in _post_helper(), (
+        "the baseline-choice retry in postWithBaselineChoice "
+        "feeds success dialogs and must go through the caller-side "
+        "fallback wrapper, not apiJson directly."
     )
 
 

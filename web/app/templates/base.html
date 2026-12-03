@@ -66,7 +66,7 @@
       await showDialog({title: 'エラー', message: failMsg + '（' + r.status + '）'});
       throw new Error('api ' + r.status);
     }
-    return r.status === 204 ? null : r.json().catch(() => ({}));
+    return r.status === 204 ? null : r.json();
   }
   // Modern modal dialog (replaces alert/confirm). Resolves true when
   // the OK button is chosen, false on cancel / overlay click / Esc.
