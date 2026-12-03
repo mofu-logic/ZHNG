@@ -1,8 +1,9 @@
-"""売買の訂正・削除プレビューのサービス層。
+"""売買の訂正のサービス層。
 
-services.py から切り出した trade delete previews 節・corrections 節・
-baseline correction 節（Issue #181 単位7）。
-振る舞いは変えない（純粋な移動）。
+services.py から切り出した corrections 節（Issue #181 単位7）を
+残したモジュール。削除プレビューは app.delete_previews へ、
+保有状態の訂正は app.baseline_corrections へ切り出した
+（Issue #199）。振る舞いは変えない（純粋な移動）。
 
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 """
@@ -13,126 +14,19 @@ from decimal import Decimal
 from app.derivation import (
     _delete_preview_dict,
     _derived_prefix_before_event,
-    _simulated_voided,
     derive_state,
 )
 from app.linkage import (
     _KEY_WHERE,
     LinkageError,
-    _baseline_adjusted_state,
     _convert_legacy_key,
     _converted_event_plan,
-    _has_new_model_events,
-    _holding_row_key,
-    _holding_state,
     _key_events,
     _legacy_linkage_event,
     _rebuild_key,
-    _starting_baseline,
     _trade_delta_events,
     _validate_execution,
 )
-
-
-# ------------------------------------------------ trade delete previews (136)
-# Issue #136: the delete confirmation dialog shows what deleting a
-# trade would do to the holding, computed exactly as the deletion
-# itself would leave it (void the trade's new-model delta events;
-# for a legacy-only trade follow _delete_legacy_trade's routes --
-# no linkage event: no effect; starting baseline: its correction;
-# reversed: no effect; otherwise conversion, then void) but with
-# every change simulated in memory, so nothing is written.
-
-
-def _preview_delete_trade(conn, *, source_type, source_id, kind, row):
-    """The derived before/after state of deleting one trade, for
-    the trade's single key. Mirrors delete_buy / delete_sale."""
-    delta_events = _trade_delta_events(conn, source_type, source_id)
-    if delta_events:
-        first = delta_events[0]
-        key = (first["code"], first["account_type"], first["broker"])
-        events = _key_events(conn, *key)
-        before = derive_state(events)
-        void_ids = {e["id"] for e in delta_events}
-        simulated = _simulated_voided(
-            events, lambda e: e.get("id") in void_ids)
-        return _delete_preview_dict(before, derive_state(simulated))
-    event = _legacy_linkage_event(conn, source_type, source_id, kind)
-    if event is None:
-        # No linkage event (including unlinked trades): the trade
-        # never touched holdings, so nothing changes.
-        if row["account_type"] is None:
-            return _delete_preview_dict((0, None), (0, None))
-        key = (row["code"], row["account_type"], row["broker"])
-        if _has_new_model_events(conn, *key):
-            before = derive_state(_key_events(conn, *key))
-        else:
-            before = _holding_state(_holding_row_key(conn, *key))
-        return _delete_preview_dict(before, before)
-    key = (event["code"], event["account_type"], event["broker"])
-    events = _key_events(conn, *key)
-    baseline = _starting_baseline(events)
-    if baseline is not None:
-        before = derive_state(events)
-        reversed_row = conn.execute(
-            "SELECT 1 AS x FROM holding_events"
-            " WHERE reverses_event_id = %s LIMIT 1",
-            (event["id"],),
-        ).fetchone()
-        if reversed_row is not None:
-            return _delete_preview_dict(before, before)
-        new_shares, new_avg = _baseline_adjusted_state(
-            events, baseline, event, kind, row)
-        synthetic = {
-            "id": max((e.get("id") or 0 for e in events), default=0) + 1,
-            "kind": "baseline_correction",
-            "corrects_event_id": baseline["id"],
-            "event_date": baseline["event_date"],
-            "delta_shares": None,
-            "price": None,
-            "abs_shares": new_shares,
-            "abs_avg_price": new_avg,
-            "ratio": None,
-            "voided_at": None,
-            "not_in_baseline": False,
-        }
-        return _delete_preview_dict(
-            before, derive_state(events + [synthetic]))
-    simulated = _simulated_converted_key_events(conn, key)
-    before = derive_state(simulated)
-    voided = _simulated_voided(
-        simulated,
-        lambda e: e.get("source_type") == source_type
-        and e.get("source_id") == source_id
-        and e.get("delta_shares") is not None
-        and e.get("event_date") is not None)
-    return _delete_preview_dict(before, derive_state(voided))
-
-
-def preview_delete_buy(conn, lot_id):
-    """Preview deleting a buy lot. Returns ('not_found', None) or
-    ('ok', preview dict); nothing changes."""
-    row = conn.execute(
-        "SELECT * FROM buy_lots WHERE id = %s", (lot_id,)
-    ).fetchone()
-    if row is None:
-        return "not_found", None
-    return "ok", _preview_delete_trade(
-        conn, source_type="buy_lot", source_id=lot_id, kind="buy",
-        row=row)
-
-
-def preview_delete_sale(conn, sale_id):
-    """Preview deleting a sale. Same outcomes as
-    preview_delete_buy."""
-    row = conn.execute(
-        "SELECT * FROM sales WHERE id = %s", (sale_id,)
-    ).fetchone()
-    if row is None:
-        return "not_found", None
-    return "ok", _preview_delete_trade(
-        conn, source_type="sale", source_id=sale_id, kind="sell",
-        row=row)
 
 
 # ------------------------------------------------ corrections (130b)
@@ -604,107 +498,3 @@ def apply_sale_correction(conn, sale_id, *, executed_date,
         conn, source_type="sale", source_id=sale_id, kind="sell",
         row=row, executed_date=executed_date,
         executed_shares=executed_shares, price=price)
-
-
-# ------------------------------------------------ baseline correction (170)
-# Issue #170: a baseline (利用者向け呼称は「保有状態」) is corrected
-# by posting a baseline_correction against the original baseline
-# event, never by rewriting it. The derivation merges only the
-# latest correction per target, so repeated corrections through
-# the same original baseline id work and the latest wins. An
-# inconsistent derived result does not block the correction.
-
-def _baseline_event_or_none(conn, event_id):
-    row = conn.execute(
-        "SELECT * FROM holding_events WHERE id = %s", (event_id,)
-    ).fetchone()
-    if row is None or row["kind"] != "baseline" \
-            or row["voided_at"] is not None:
-        return None
-    return row
-
-
-def _effective_baseline_dates(events):
-    latest = {}
-    for e in events:
-        if e.get("kind") in ("correction", "baseline_correction") \
-                and e.get("voided_at") is None \
-                and e.get("corrects_event_id") is not None:
-            prev = latest.get(e["corrects_event_id"])
-            if prev is None or (e.get("id") or 0) > (prev.get("id") or 0):
-                latest[e["corrects_event_id"]] = e
-    dates = []
-    departure_by_id = {}
-    for e in events:
-        if e.get("kind") != "baseline" or e.get("voided_at") is not None:
-            continue
-        corr = latest.get(e.get("id"))
-        d = e.get("event_date")
-        if corr is not None and corr.get("event_date") is not None:
-            d = corr["event_date"]
-        departure_by_id[e.get("id")] = d
-        if d is not None:
-            dates.append(d)
-    return sorted(set(dates)), departure_by_id
-
-
-def preview_baseline_correction(conn, event_id, *, event_date,
-                                abs_shares, abs_avg_price):
-    """Preview a baseline correction. Returns ('not_found', None)
-    or ('ok', preview dict); nothing changes."""
-    row = _baseline_event_or_none(conn, event_id)
-    if row is None:
-        return "not_found", None
-    key = (row["code"], row["account_type"], row["broker"])
-    events = _key_events(conn, *key)
-    shares_before, avg_before = derive_state(events)
-    synthetic = {
-        "id": max((e.get("id") or 0 for e in events), default=0) + 1,
-        "kind": "baseline_correction",
-        "corrects_event_id": event_id,
-        "event_date": event_date,
-        "delta_shares": None,
-        "price": None,
-        "abs_shares": abs_shares,
-        "abs_avg_price": Decimal(str(abs_avg_price)),
-        "ratio": None,
-        "voided_at": None,
-        "not_in_baseline": False,
-    }
-    shares_after, avg_after = derive_state(events + [synthetic])
-    baseline_dates, departure_by_id = _effective_baseline_dates(events)
-    departure = departure_by_id.get(event_id, row["event_date"])
-    crosses = None
-    if departure is not None and departure != event_date:
-        # Crossed baselines lie between the departure and arrival
-        # dates, including the arrival date but not the departure.
-        lo = min(departure, event_date)
-        hi = max(departure, event_date)
-        crossed = [d for d in baseline_dates
-                   if lo <= d <= hi and d != departure]
-        if crossed:
-            crosses = min(crossed)
-    return "ok", {
-        **_delete_preview_dict(
-            (shares_before, avg_before), (shares_after, avg_after)),
-        "crosses_baseline_on": crosses,
-    }
-
-
-def apply_baseline_correction(conn, event_id, *, event_date,
-                              abs_shares, abs_avg_price):
-    """Apply a baseline correction. Returns 'not_found' or 'ok'."""
-    row = _baseline_event_or_none(conn, event_id)
-    if row is None:
-        return "not_found"
-    key = (row["code"], row["account_type"], row["broker"])
-    conn.execute(
-        "INSERT INTO holding_events(code, account_type, broker, kind,"
-        " source_type, source_id, event_date, abs_shares,"
-        " abs_avg_price, corrects_event_id)"
-        " VALUES (%s,%s,%s,'baseline_correction','manual',NULL,%s,%s,%s,%s)",
-        (key[0], key[1], key[2], event_date, abs_shares,
-         Decimal(str(abs_avg_price)), event_id),
-    )
-    _rebuild_key(conn, *key)
-    return "ok"
