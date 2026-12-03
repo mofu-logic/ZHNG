@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import fetch_service
+from app import fetch_service, trading_calendar
 from app.db import db
 from app.formatting import fnum
 from app.routes.pages.common import _prev_trading_date
@@ -225,7 +225,7 @@ def summary(request: Request):
             remedy = "設定で取得開始時刻を変更してください。"
         if reason is not None and remedy is not None:
             fetch_notice = dict(reason=reason, remedy=remedy)
-    holiday_failed = fetch_service.holiday_refresh_failed(db=db)
+    holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
     batch = None
     if run:
         mins = None
