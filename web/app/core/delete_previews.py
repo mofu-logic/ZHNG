@@ -7,11 +7,11 @@ corrections.py から trade delete previews 節（Issue #136）を
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 削除プレビューは legacy 変換のシミュレーション
 （_simulated_converted_key_events）を訂正側と共有するため、
-app.corrections から import する（依存はこの一方向のみで、
-app.corrections はこのモジュールを import しない）。
+app.core.corrections から import する（依存はこの一方向のみで、
+app.core.corrections はこのモジュールを import しない）。
 """
 
-from app.corrections import (
+from app.core.corrections import (
     _simulated_converted_key_events,
 )
 from app.core.derivation import (
