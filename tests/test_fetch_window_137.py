@@ -41,8 +41,9 @@ from datetime import date, datetime
 
 import pytest
 
-from app import fetch_service, main
+from app import main
 from app.config import JST
+from conftest import freeze_fetch_time
 from test_fetch import FakeResponse, _seed_two_stocks, make_fake_client
 
 # 2026-11-25 is a Wednesday and an ordinary trading day; 2026-11-23
@@ -76,20 +77,6 @@ def _contains_any(text, words):
 
 def _at(d, hour, minute=0):
     return datetime(d.year, d.month, d.day, hour, minute, tzinfo=JST)
-
-
-def _freeze_time(monkeypatch, moment):
-    """Pin datetime.now() in fetch_service and main to ``moment``."""
-
-    class FrozenDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            if tz is None:
-                return moment.replace(tzinfo=None)
-            return moment.astimezone(tz)
-
-    monkeypatch.setattr(fetch_service, "datetime", FrozenDateTime)
-    monkeypatch.setattr(main, "datetime", FrozenDateTime)
 
 
 class CsvResponse(FakeResponse):
@@ -190,7 +177,7 @@ def test_fetch_all_refused_during_market_hours(
 ):
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, hour, minute))
+    freeze_fetch_time(monkeypatch, _at(WED, hour, minute))
     asyncio.run(main.fetch_all("batch"))
     _assert_refused(db, MARKET_OPEN_WORDS)
 
@@ -201,7 +188,7 @@ def test_fetch_all_refused_for_manual_during_market_hours(
     # The window applies to the manual fetch exactly as to the batch.
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     asyncio.run(main.fetch_all("manual"))
     _assert_refused(db, MARKET_OPEN_WORDS)
 
@@ -219,7 +206,7 @@ def test_fetch_all_starts_outside_market_hours(
 ):
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, moment)
+    freeze_fetch_time(monkeypatch, moment)
     asyncio.run(main.fetch_all("batch"))
     run = _only_run(db)
     assert run["total_count"] == 2
@@ -239,7 +226,7 @@ def test_fetch_all_refused_when_estimate_overruns_next_open(
 ):
     _seed_many_stocks(db, 481)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
+    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
     asyncio.run(main.fetch_all("batch"))
     _assert_refused(db, OVERRUN_WORDS)
 
@@ -253,7 +240,7 @@ def test_fetch_all_refused_when_estimate_overruns_same_day_open(
     # finish after 09:00, so the fetch is refused as an overrun.
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 8, 59))
+    freeze_fetch_time(monkeypatch, _at(WED, 8, 59))
     asyncio.run(main.fetch_all("batch"))
     _assert_refused(db, OVERRUN_WORDS)
 
@@ -264,7 +251,7 @@ def test_fetch_all_starts_when_estimate_exactly_fits(
     # "Exceeds" refuses; finishing exactly at the deadline starts.
     _seed_many_stocks(db, 480)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
+    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
     asyncio.run(main.fetch_all("batch"))
     run = _only_run(db)
     assert run["total_count"] == 480
@@ -301,7 +288,7 @@ def test_overrun_reason_names_the_actual_deadline(
     # recorded in fetch_runs must name the actual deadline date.
     _seed_many_stocks(db, count)
     fake_fetch()
-    _freeze_time(monkeypatch, moment)
+    freeze_fetch_time(monkeypatch, moment)
     asyncio.run(main.fetch_all("batch"))
     note = _refused_note(db)
     assert "完了見込み" in note
@@ -318,7 +305,7 @@ def test_summary_shows_overrun_deadline_and_remedy_for_same_day(
     # with the remedy keyed to the overrun reason.
     _seed_many_stocks(db, 600)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 1, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 1, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/summary").text
     assert "2026年11月25日" in page
@@ -332,7 +319,7 @@ def test_data_page_shows_overrun_reason_with_actual_deadline(
 ):
     _seed_many_stocks(db, 600)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 1, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 1, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/data").text
     assert "2026年11月25日" in page
@@ -347,7 +334,7 @@ def test_summary_shows_market_open_refusal_with_remedy(
 ):
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/summary").text
     # Reason and remedy: after the market closes, a manual fetch works.
@@ -361,7 +348,7 @@ def test_summary_shows_overrun_refusal_with_remedy(
 ):
     _seed_many_stocks(db, 481)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
+    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/summary").text
     # Reason and remedy: change the fetch start time in the settings.
@@ -375,7 +362,7 @@ def test_data_page_explains_refused_manual_fetch(
 ):
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, _at(WED, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     r = client.post("/fetch", follow_redirects=False)
     assert r.status_code == 303
     # The refusal was recorded as a total-0 run...
@@ -395,7 +382,7 @@ def test_holiday_fetch_failure_announced_on_summary_until_success(
     _seed_two_stocks(db)
     failing_client, requests = make_holiday_client(mode="fail")
     fake_fetch(client_class=failing_client)
-    _freeze_time(monkeypatch, _at(WED, 1, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 1, 0))
     asyncio.run(main.fetch_all("batch"))
     # The batch itself still ran (weekend-only fallback judgement).
     run = _only_run(db)
@@ -412,7 +399,7 @@ def test_holiday_fetch_failure_announced_on_summary_until_success(
     # ...and disappears once a later batch fetches the CSV fine.
     ok_client, _ = make_holiday_client(mode="ok")
     fake_fetch(client_class=ok_client)
-    _freeze_time(monkeypatch, _at(date(2026, 11, 26), 1, 0))
+    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 1, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/summary").text
     assert "祝日" not in page
@@ -428,7 +415,7 @@ def test_batch_uses_weekends_only_when_holiday_csv_unavailable(
     _seed_two_stocks(db)
     failing_client, _ = make_holiday_client(mode="fail")
     fake_fetch(client_class=failing_client)
-    _freeze_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
     asyncio.run(main.fetch_all("batch"))
     _assert_refused(db, MARKET_OPEN_WORDS)
 
@@ -442,13 +429,13 @@ def test_holiday_csv_fetched_at_batch_and_not_refetched_while_fresh(
     _seed_two_stocks(db)
     ok_client, requests = make_holiday_client(mode="ok")
     fake_fetch(client_class=ok_client)
-    _freeze_time(monkeypatch, _at(PREV_FRIDAY, 1, 0))
+    freeze_fetch_time(monkeypatch, _at(PREV_FRIDAY, 1, 0))
     asyncio.run(main.fetch_all("batch"))
     assert len(requests) >= 1, "the batch never fetched the holiday CSV"
     fetched = len(requests)
     # The next night's batch reuses the stored holidays (the refresh
     # is yearly, not nightly).
-    _freeze_time(monkeypatch, _at(date(2026, 11, 21), 1, 0))
+    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 21), 1, 0))
     asyncio.run(main.fetch_all("batch"))
     assert len(requests) == fetched
 
@@ -460,7 +447,7 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
     ok_client, _ = make_holiday_client(mode="ok")
     fake_fetch(client_class=ok_client)
     # Load the holidays via Friday night's batch.
-    _freeze_time(monkeypatch, _at(PREV_FRIDAY, 1, 0))
+    freeze_fetch_time(monkeypatch, _at(PREV_FRIDAY, 1, 0))
     asyncio.run(main.fetch_all("batch"))
     db.execute("DELETE FROM fetch_runs")
     db.execute("DELETE FROM daily_snapshots")
@@ -469,7 +456,7 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
     # Monday 2026-11-23 10:00 would be inside market hours if it were
     # a trading day; as a stored holiday the fetch starts, and its
     # snapshots belong to the previous trading day (Friday).
-    _freeze_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
     asyncio.run(main.fetch_all("batch"))
     run = _only_run(db)
     assert run["ok_count"] == 2
@@ -512,7 +499,7 @@ def test_snapshot_date_is_the_trading_day_the_price_belongs_to(
 ):
     _seed_two_stocks(db)
     fake_fetch()
-    _freeze_time(monkeypatch, moment)
+    freeze_fetch_time(monkeypatch, moment)
     asyncio.run(main.fetch_all("batch"))
     rows = db.execute(
         "SELECT code, snap_date FROM daily_snapshots ORDER BY code"
@@ -529,7 +516,7 @@ def test_candidate_registration_writes_no_snapshot(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
-    _freeze_time(monkeypatch, _at(WED, 16, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     assert r.json()["close_price"] == 1000.0
@@ -549,7 +536,7 @@ def test_candidate_registration_not_blocked_by_market_hours(
     # The fetch window governs fetch_all only; registering a single
     # candidate during market hours still fetches its quote at once.
     monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
-    _freeze_time(monkeypatch, _at(WED, 10, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     assert db.execute(
@@ -562,7 +549,7 @@ def test_candidate_registration_not_blocked_by_market_hours(
 
 def test_candidate_preview_still_saves_nothing(client, db, monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
-    _freeze_time(monkeypatch, _at(WED, 16, 0))
+    freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
     assert r.json()["close_price"] == 1000.0
