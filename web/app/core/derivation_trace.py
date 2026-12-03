@@ -1,19 +1,19 @@
 """Issue #134: 導出の過程（derive_trace）とプレビュー用ヘルパー。
 
-derive_trace は app.derivation.derive_state と同じ導出を1行ずつ
+derive_trace は app.core.derivation.derive_state と同じ導出を1行ずつ
 追える形にしたもので、参照画面（Issue #134）が各イベントの
 適用後の状態とステータスを表示するために使う。導出の土台
 （_prepare／_DerivationState／基点日と保留先の判定）は
-app.derivation に置き、ここから一方向に import する
-（app.derivation はこのモジュールを import しない）。
+app.core.derivation に置き、ここから一方向に import する
+（app.core.derivation はこのモジュールを import しない）。
 削除プレビューの土台となる純粋関数（対象イベントより前の導出、
 void のシミュレーション、プレビュー辞書の組み立て）もここに置く。
-Issue #199 で app.derivation から切り出した。
+Issue #199 で app.core.derivation から切り出した。
 """
 from datetime import datetime
 
 from app.config import JST
-from app.derivation import (
+from app.core.derivation import (
     _CORRECTION_KINDS,
     _DerivationState,
     _baseline_dates,

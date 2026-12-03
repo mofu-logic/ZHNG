@@ -13,10 +13,10 @@ from app.config import (
     JST,
     TRADE_STATUSES,
 )
-from app.legacy_linkage import (
+from app.core.legacy_linkage import (
     _delete_legacy_trade,
 )
-from app.linkage import (
+from app.core.linkage import (
     ExecutionConflictError,
     LinkageError,
     _derive_key_upto,

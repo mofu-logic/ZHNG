@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES
 from app.db import db
-from app.derivation_trace import derive_trace
+from app.core.derivation_trace import derive_trace
 from app.formatting import fmt_price
 from app.services import list_holding_events
 from app.templating import templates

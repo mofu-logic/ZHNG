@@ -4,7 +4,7 @@ derive_state は1キー分のイベント dict 列から現在の
 (株数, 平均取得単価) を導出する純粋関数。その土台（void の除外と
 訂正のマージ、状態遷移、基点日と保留先の判定）をここに置く。
 過程の導出（derive_trace）とプレビュー用ヘルパーは
-app.derivation_trace へ切り出した（Issue #199）。そちらは
+app.core.derivation_trace へ切り出した（Issue #199）。そちらは
 このモジュールの土台に一方向に依存し、ここからは import しない。
 rebuild_holdings は新モデルイベントを持つキーだけ holdings を
 導出結果に合わせて再構築する DB 反映であり、derive_state の
