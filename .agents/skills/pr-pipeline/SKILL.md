@@ -168,7 +168,7 @@ description: このリポジトリの変更を小さな PR で進める手順。
 | ルール | 強制するもの |
 | --- | --- |
 | 構文エラーがないこと | CI `python-check`（`python3 -m compileall`、`.github/workflows/ci.yml`） |
-| ruff の選択（E4／E7／E9／F）に反するコードがないこと（対象は `web/app` と `tests`） | CI `python-check` の ruff（選択は `ruff.toml` で固定） |
+| ruff の選択（E4／E7／E9／F）に反するコードがないこと（対象は `web/app` と `tests` と `tests_e2e`） | CI `python-check` の ruff（選択は `ruff.toml` で固定） |
 | テストが通り、分岐カバレッジが95%未満にならないこと | CI `tests`（`pytest --cov-fail-under=95`、分岐計測は `.coveragerc` の `branch = True`） |
 | web イメージがビルドできること | CI `docker-build`（`.github/workflows/ci.yml`） |
 | 秘密情報をコミットしないこと | CI `gitleaks`（`.github/workflows/ci.yml`） |
