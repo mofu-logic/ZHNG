@@ -3,7 +3,7 @@
 画面と JSON API (/api/v1) が共有する書き込み／読み出しロジックは、
 関心事ごとに分割したモジュール（derivation／derivation_trace／brokers／benefits／
 candidates／import_parsing／linkage／legacy_linkage／
-baseline_placement／stock_events／corrections／
+baseline_placement／stock_events／stock_transfers／corrections／
 delete_previews／baseline_corrections／trades）に置く.このモジュールはそれらを再エクスポートし、
 従来の app.services 経由の import を1か所に集約する。
 
@@ -127,25 +127,28 @@ from app.stock_events import (
     _fmt_event_amount as _fmt_event_amount,
     _fold_transfer_pair as _fold_transfer_pair,
     _fraction_to_decimal as _fraction_to_decimal,
-    _insert_transfer_event as _insert_transfer_event,
     _key_label as _key_label,
-    _pair_after_states as _pair_after_states,
     _ratio_fraction as _ratio_fraction,
     _ratio_fraction_exact as _ratio_fraction_exact,
-    _record_transfer_pair as _record_transfer_pair,
     _state_after_incoming as _state_after_incoming,
     _stock_event_fraction_and_profit as _stock_event_fraction_and_profit,
     _stock_event_group as _stock_event_group,
     _stock_event_keys as _stock_event_keys,
     _stock_event_state_before as _stock_event_state_before,
     _validate_account_type_value as _validate_account_type_value,
-    create_code_change_stock_event as create_code_change_stock_event,
     create_other_acquisition_stock_event as create_other_acquisition_stock_event,
     create_stock_event as create_stock_event,
-    create_transfer_stock_event as create_transfer_stock_event,
     delete_stock_event as delete_stock_event,
     list_stock_events as list_stock_events,
     preview_delete_stock_event as preview_delete_stock_event,
+)
+
+from app.stock_transfers import (
+    _insert_transfer_event as _insert_transfer_event,
+    _pair_after_states as _pair_after_states,
+    _record_transfer_pair as _record_transfer_pair,
+    create_code_change_stock_event as create_code_change_stock_event,
+    create_transfer_stock_event as create_transfer_stock_event,
 )
 
 from app.baseline_corrections import (
