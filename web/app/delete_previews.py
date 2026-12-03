@@ -19,14 +19,16 @@ from app.derivation import (
     _simulated_voided,
     derive_state,
 )
-from app.linkage import (
+from app.legacy_linkage import (
     _baseline_adjusted_state,
+    _legacy_linkage_event,
+    _starting_baseline,
+)
+from app.linkage import (
     _has_new_model_events,
     _holding_row_key,
     _holding_state,
     _key_events,
-    _legacy_linkage_event,
-    _starting_baseline,
     _trade_delta_events,
 )
 

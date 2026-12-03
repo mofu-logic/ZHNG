@@ -2,7 +2,8 @@
 
 画面と JSON API (/api/v1) が共有する書き込み／読み出しロジックは、
 関心事ごとに分割したモジュール（derivation／brokers／benefits／
-candidates／import_parsing／linkage／stock_events／corrections／
+candidates／import_parsing／linkage／legacy_linkage／
+stock_events／corrections／
 delete_previews／baseline_corrections／trades）に置く.このモジュールはそれらを再エクスポートし、
 従来の app.services 経由の import を1か所に集約する。
 
@@ -69,12 +70,7 @@ from app.linkage import (
     BaselineChoiceRequired as BaselineChoiceRequired,
     ExecutionConflictError as ExecutionConflictError,
     LinkageError as LinkageError,
-    _adjust_starting_baseline as _adjust_starting_baseline,
-    _baseline_adjusted_state as _baseline_adjusted_state,
     _baseline_choice as _baseline_choice,
-    _convert_legacy_key as _convert_legacy_key,
-    _converted_event_plan as _converted_event_plan,
-    _delete_legacy_trade as _delete_legacy_trade,
     _derive_key_upto as _derive_key_upto,
     _effective_baseline_shares as _effective_baseline_shares,
     _effective_baseline_state as _effective_baseline_state,
@@ -85,17 +81,13 @@ from app.linkage import (
     _holding_row_key as _holding_row_key,
     _holding_state as _holding_state,
     _is_fully_executed as _is_fully_executed,
-    _jst_date as _jst_date,
     _key_events as _key_events,
-    _legacy_linkage_event as _legacy_linkage_event,
     _place_baseline_on_key as _place_baseline_on_key,
     _rebuild_key as _rebuild_key,
     _record_baseline_event as _record_baseline_event,
     _record_delta_event as _record_delta_event,
     _require_baseline_choice as _require_baseline_choice,
-    _starting_baseline as _starting_baseline,
     _trade_delta_events as _trade_delta_events,
-    _trade_row_for_event as _trade_row_for_event,
     _upsert_stock as _upsert_stock,
     _validate_broker as _validate_broker,
     _validate_execution as _validate_execution,
@@ -109,6 +101,18 @@ from app.linkage import (
     get_holding as get_holding,
     list_holding_events as list_holding_events,
     upsert_stock_info as upsert_stock_info,
+)
+
+from app.legacy_linkage import (
+    _adjust_starting_baseline as _adjust_starting_baseline,
+    _baseline_adjusted_state as _baseline_adjusted_state,
+    _convert_legacy_key as _convert_legacy_key,
+    _converted_event_plan as _converted_event_plan,
+    _delete_legacy_trade as _delete_legacy_trade,
+    _jst_date as _jst_date,
+    _legacy_linkage_event as _legacy_linkage_event,
+    _starting_baseline as _starting_baseline,
+    _trade_row_for_event as _trade_row_for_event,
 )
 
 from app.stock_events import (
