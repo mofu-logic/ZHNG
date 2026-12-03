@@ -29,7 +29,7 @@ jobs:
       - name: Lint (ruff, scope pinned in ruff.toml)
         run: |
           pip install --quiet "ruff==0.17.6"
-          cd src && ruff check web/app tests
+          cd src && ruff check web/app tests tests_e2e
 
   tests:
     runs-on: ubuntu-latest
