@@ -6,9 +6,14 @@ derive_trace は同じ導出を1行ずつ追える形にしたもので、参照
 （Issue #134）が各イベントの適用後の状態とステータスを表示する
 ために使う。両者は訂正のマージと状態遷移を共有する。
 rebuild_holdings は新モデルイベントを持つキーだけ holdings を再構築する。
+削除プレビューの土台となる純粋関数（対象イベントより前の導出、
+void のシミュレーション、プレビュー辞書の組み立て）もここに置く。
 """
 import math
+from datetime import datetime
 from decimal import Decimal
+
+from app.config import JST
 
 _CORRECTION_KINDS = {"correction", "baseline_correction"}
 _MERGE_FIELDS = (
@@ -485,3 +490,78 @@ def rebuild_holdings(conn):
                     " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
                     (code, account_type, broker, avg, shares),
                 )
+
+
+def _derived_prefix_before_event(events, target):
+    """The events the derivation processes before `target`, in
+    list form for derive_state: earlier dates in full, and on the
+    target's own date the events processed before it in the
+    derivation's order (a day's baseline first, its ratios next in
+    id order, then its deltas in id order). A ratio target is
+    therefore preceded on its own date only by the baseline and
+    the ratios recorded before it, never by that date's deltas; a
+    delta target is preceded by the baseline, every ratio and the
+    deltas recorded before it. An unrecorded target (id None) sits
+    where a newly recorded event of its kind would sit: a ratio
+    after that date's existing ratios, a delta after all of that
+    date's existing deltas (as if it held the largest id). The
+    target itself is excluded; corrections are included when
+    their target event is included (the derivation merges them
+    into that event, wherever the correction itself is dated)."""
+    target_date = target["event_date"]
+    target_id = target["id"]
+    target_kind = target.get("kind")
+
+    def processed_before(event):
+        if target_id is not None and event.get("id") == target_id:
+            return False
+        on = event.get("event_date")
+        if on is None:
+            return False
+        if on != target_date:
+            return on < target_date
+        kind = event.get("kind")
+        if kind == "baseline":
+            return True
+        if kind == "ratio":
+            if target_kind == "ratio":
+                return target_id is None or \
+                    (event.get("id") or 0) < target_id
+            return True
+        if target_kind == "ratio":
+            return False
+        return target_id is None or (event.get("id") or 0) < target_id
+
+    prefix = []
+    included_ids = set()
+    for event in events:
+        if event.get("kind") in ("correction", "baseline_correction"):
+            continue
+        if processed_before(event):
+            prefix.append(event)
+            included_ids.add(event.get("id"))
+    for event in events:
+        if event.get("kind") in ("correction", "baseline_correction") \
+                and event.get("voided_at") is None \
+                and event.get("corrects_event_id") in included_ids:
+            prefix.append(event)
+    return prefix
+
+
+def _simulated_voided(events, should_void):
+    """A copy of `events` with the ones `should_void` selects
+    marked voided (in memory only; nothing is written)."""
+    return [
+        dict(e, voided_at=e.get("voided_at") or datetime.now(JST))
+        if should_void(e) else e
+        for e in events
+    ]
+
+
+def _delete_preview_dict(before, after):
+    return {
+        "shares_before": before[0],
+        "shares_after": after[0],
+        "avg_before": float(before[1]) if before[1] is not None else None,
+        "avg_after": float(after[1]) if after[1] is not None else None,
+    }
