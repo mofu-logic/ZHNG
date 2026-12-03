@@ -10,6 +10,7 @@ Local run (against the dev stack on ubuntu):
 """
 import os
 import sys
+from datetime import datetime
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "web"))
 
@@ -26,7 +27,8 @@ import pytest  # noqa: E402
 from hypothesis import settings as _hypothesis_settings  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 
-from app import main  # noqa: E402
+from app import fetch_service, main  # noqa: E402
+from app.config import JST  # noqa: E402
 
 # Hypothesis profiles (two-tier operation for the property tests in
 # tests/test_properties.py):
@@ -41,6 +43,27 @@ _hypothesis_settings.register_profile("heavy", max_examples=300)
 _hypothesis_settings.load_profile(
     os.environ.get("HYPOTHESIS_PROFILE", "light")
 )
+
+# fetch_all (#137) refuses to start while the market is open, so
+# tests that run it must not depend on the wall clock. Pin them to
+# a trading day after the close: Wednesday 2026-11-25 20:00 JST
+# (the same date the #137 window tests use). At that time the
+# snapshots belong to that same trading day.
+FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
+
+
+def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
+    """Pin datetime.now() in fetch_service and main to the given moment."""
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return moment.replace(tzinfo=None)
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr(fetch_service, "datetime", FrozenDateTime)
+    monkeypatch.setattr(main, "datetime", FrozenDateTime)
 
 TABLES = [
     "app_logs",

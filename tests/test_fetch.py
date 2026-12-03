@@ -7,12 +7,12 @@ the dividend-change recording, the Nikkei snapshot, and the lock that
 prevents overlapping runs.
 """
 import asyncio
-from datetime import datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app import main
+from conftest import FROZEN_FETCH_TIME, freeze_fetch_time
 from test_parse import INDEX_PAGE, JP_PAGE, JP_PAGE_DECIMAL
 
 
@@ -54,6 +54,8 @@ def make_fake_client(fail_codes=(), empty_codes=(), index_mode="ok"):
 
 @pytest.fixture()
 def fake_fetch(monkeypatch):
+    freeze_fetch_time(monkeypatch)
+
     async def no_sleep(*a, **k):
         return None
 
@@ -87,7 +89,9 @@ def _seed_two_stocks(db):
 
 
 def _snap_date_today():
-    return (datetime.now(main.JST) - timedelta(hours=9)).date()
+    # The fetch time is frozen (see the fake_fetch fixture), and a
+    # fetch after the close belongs to that trading day itself.
+    return FROZEN_FETCH_TIME.date()
 
 
 def test_fetch_all_success(db, fake_fetch):

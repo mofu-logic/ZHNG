@@ -13,6 +13,7 @@ from opentelemetry._logs import SeverityNumber
 
 from app import main
 from app.observability import emit_event, format_record
+from conftest import freeze_fetch_time
 from test_fetch import _seed_two_stocks, make_fake_client
 
 
@@ -238,6 +239,7 @@ def test_configure_otlp_never_raises(db):
 
 
 def test_fetch_events(db, monkeypatch):
+    freeze_fetch_time(monkeypatch)
     _seed_two_stocks(db)
 
     async def no_sleep(*a, **k):
