@@ -6,10 +6,10 @@ linkage.py から legacy deletion 節（Issue #130a）を切り出した
 新モデルの連動・保有状態は app.linkage が持ち、このモジュールは
 app.linkage の共有ヘルパー（_KEY_WHERE／_key_events／_rebuild_key／
 _void_trade_delta_events／_effective_baseline_state）にのみ依存する
-一方向の依存とする。逆向きは _place_baseline_on_key
-（app.linkage）が _convert_legacy_key を呼ぶ1か所だけで、循環
-import を避けるため、その呼び出しは関数内の遅延 import で
-解決する。
+一方向の依存とする。_convert_legacy_key の呼び出し側である
+基点配置（_place_baseline_on_key）は上位の
+app.baseline_placement に置き、そちらがこのモジュールと
+app.linkage の双方に依存する形としたため、逆向きの依存はない。
 
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 """

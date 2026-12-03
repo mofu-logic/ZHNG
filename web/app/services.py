@@ -3,7 +3,7 @@
 画面と JSON API (/api/v1) が共有する書き込み／読み出しロジックは、
 関心事ごとに分割したモジュール（derivation／brokers／benefits／
 candidates／import_parsing／linkage／legacy_linkage／
-stock_events／corrections／
+baseline_placement／stock_events／corrections／
 delete_previews／baseline_corrections／trades）に置く.このモジュールはそれらを再エクスポートし、
 従来の app.services 経由の import を1か所に集約する。
 
@@ -82,7 +82,6 @@ from app.linkage import (
     _holding_state as _holding_state,
     _is_fully_executed as _is_fully_executed,
     _key_events as _key_events,
-    _place_baseline_on_key as _place_baseline_on_key,
     _rebuild_key as _rebuild_key,
     _record_baseline_event as _record_baseline_event,
     _record_delta_event as _record_delta_event,
@@ -92,10 +91,7 @@ from app.linkage import (
     _validate_broker as _validate_broker,
     _validate_execution as _validate_execution,
     _void_trade_delta_events as _void_trade_delta_events,
-    align_holding as align_holding,
-    apply_import_baseline as apply_import_baseline,
     buy_linkage_applies as buy_linkage_applies,
-    create_holding as create_holding,
     derive_trade_status as derive_trade_status,
     final_buy_status as final_buy_status,
     get_holding as get_holding,
@@ -113,6 +109,13 @@ from app.legacy_linkage import (
     _legacy_linkage_event as _legacy_linkage_event,
     _starting_baseline as _starting_baseline,
     _trade_row_for_event as _trade_row_for_event,
+)
+
+from app.baseline_placement import (
+    _place_baseline_on_key as _place_baseline_on_key,
+    align_holding as align_holding,
+    apply_import_baseline as apply_import_baseline,
+    create_holding as create_holding,
 )
 
 from app.stock_events import (

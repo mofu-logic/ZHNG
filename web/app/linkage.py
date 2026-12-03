@@ -3,6 +3,9 @@
 services.py から切り出した中核節（Issue #181 単位5）。
 旧モデルの変換・削除（legacy 節、Issue #130a）は
 app.legacy_linkage へ切り出した（Issue #199）。
+保有状態（基点）の配置とその入口（保有の登録・整合・
+インポート基点）は app.baseline_placement へ切り出した
+（Issue #199、PR #205 の区切り見直し）。
 振る舞いは変えない（純粋な移動）。
 
 db.py と config.py にのみ依存する services.py の方針を引き継ぎ、
@@ -354,72 +357,6 @@ def _record_baseline_event(conn, *, code, account_type, broker,
     )
 
 
-def _place_baseline_on_key(conn, *, key, shares, avg_price,
-                           event_date=None, source_type="manual"):
-    """Place a baseline carrying the absolute state
-    (shares, avg_price) on one key and re-derive its holding row:
-    a legacy event list on the key is converted to the new model
-    first, so the baseline sits on the converted deltas. Shared by
-    direct registration (create_holding) and alignment
-    (align_holding), the two 130c entry points that set a key's
-    absolute state, and by the CSV import (131a), which passes its
-    own baseline date and source_type "import".
-
-    A baseline is the state at the end of its day (spec section
-    2), so deltas dated on or before the baseline's date are
-    included in it. A delta still marked not_in_baseline would
-    otherwise be deferred by the derivation to this new baseline
-    and applied right after it, double-counting a delta the
-    stated absolute state already reflects. Clear the mark on the
-    key's live (not voided) marked events dated on or before the
-    baseline's date before placing the baseline; the events
-    themselves (delta, date, price) stay as recorded history.
-    Deltas dated after the baseline's date and voided events keep
-    their mark."""
-    # _convert_legacy_key lives in app.legacy_linkage, which
-    # imports this module's helpers; the import is deferred
-    # to call time so the module-level dependency stays
-    # one-way (legacy_linkage -> linkage) with no cycle.
-    from app.legacy_linkage import _convert_legacy_key
-
-    on = event_date or datetime.now(JST).date()
-    if _has_legacy_events(conn, *key):
-        _convert_legacy_key(conn, key=key)
-    conn.execute(
-        "UPDATE holding_events SET not_in_baseline = FALSE"
-        f" WHERE {_KEY_WHERE}"
-        " AND voided_at IS NULL AND not_in_baseline"
-        " AND event_date IS NOT NULL AND event_date <= %s",
-        (*key, on),
-    )
-    _record_baseline_event(
-        conn, code=key[0], account_type=key[1], broker=key[2],
-        shares=shares, avg_price=avg_price, source_type=source_type,
-        event_date=on)
-    _rebuild_key(conn, *key)
-
-
-def apply_import_baseline(conn, *, code, account_type, broker,
-                          shares, avg_price, event_date):
-    """Place one import row as a baseline on its key (spec 3.5):
-    the row's absolute state (shares, avg_price) dated
-    `event_date`, recorded with source_type "import". Returns the
-    key's share count just before the baseline is placed (the
-    holding row's count, or the count derived from the key's
-    events when the key has no row), for the import summary's
-    discrepancy report."""
-    key = (code, account_type, broker)
-    holding = _holding_row_key(conn, *key)
-    if holding is not None:
-        before_shares = holding["shares"]
-    else:
-        before_shares = derive_state(_key_events(conn, *key))[0]
-    _place_baseline_on_key(
-        conn, key=key, shares=shares, avg_price=avg_price,
-        event_date=event_date, source_type="import")
-    return before_shares
-
-
 def _trade_delta_events(conn, source_type, source_id):
     """A trade's new-model delta events: the events it posted under
     the 129a model (event_date set, signed delta_shares). Legacy
@@ -521,45 +458,6 @@ def get_holding(conn, holding_id):
         " JOIN stocks s ON s.code = h.code WHERE h.id = %s",
         (holding_id,),
     ).fetchone()
-
-
-def create_holding(conn, *, code, account_type, avg_price, shares):
-    """Register a holding directly (the cover for initial
-    registration and for trades that left no history). Since 130c
-    the registration is recorded as a baseline event dated today
-    carrying the registered absolute values (source_type
-    "manual"), after any legacy event list of the key is converted
-    to the new model; the holding row itself is re-derived, so
-    registering over an existing key replaces it with the
-    registered values instead of summing. Returns the re-derived
-    holding row, or None when the registered state is 0 shares
-    (no holding row remains). The caller has already made sure
-    the stock master knows the code."""
-    key = (code, account_type, None)
-    _place_baseline_on_key(
-        conn, key=key, shares=shares, avg_price=avg_price)
-    return _holding_row_key(conn, *key)
-
-
-def align_holding(conn, holding_id, *, shares, avg_price):
-    """Align a holding to the actual state (spec 3.4): place a
-    baseline event dated today (JST) carrying the given absolute
-    values on the holding's key (code, account_type, broker) and
-    re-derive the holding. A legacy event list on the key is
-    converted to the new model first, so the baseline sits on the
-    converted deltas and later deletions of those trades cannot
-    correct the baseline away. Aligning to 0 shares removes the
-    holding row (the baseline's average price is stored as NULL).
-    Returns 'not_found' or 'ok'."""
-    row = conn.execute(
-        "SELECT * FROM holdings WHERE id = %s", (holding_id,)
-    ).fetchone()
-    if row is None:
-        return "not_found"
-    key = (row["code"], row["account_type"], row["broker"])
-    _place_baseline_on_key(
-        conn, key=key, shares=shares, avg_price=avg_price)
-    return "ok"
 
 
 def list_holding_events(conn, code, account_type, broker=None):
