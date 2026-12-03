@@ -1,0 +1,45 @@
+"""画面系ルート（HTML ページ）。
+
+main.py から分割した画面ハンドラと、画面だけが使うヘルパーを
+APIRouter としてここに置く（#78 単位2a）。main.py 側の基盤系
+（fetch_all 等）には依存しない。
+
+行シリアライザ（_date_out / _benefit_memo_out / _candidate_out
+など）は routes/serializers.py に集約した（#78 単位2b-1）。
+画面はそこから import して使う（このモジュールから main.py を
+import する方向は作らない）。
+
+#199 第2次分割：画面ごとにサブパッケージ内のモジュールへ分けた
+（dashboard／summary／history／holding_events／master／
+benefit_memos／settings／candidates）。複数画面・画面外から使う
+ヘルパーは common.py に置く。router は各画面モジュールの router を
+集約したもので、main.py／routes/holdings.py が使う
+_prev_trading_date は common から再公開する（従来の
+app.routes.pages 経由の import を保つため）。
+"""
+from fastapi import APIRouter
+
+from app.routes.pages import (
+    benefit_memos,
+    candidates,
+    dashboard,
+    history,
+    holding_events,
+    master,
+    settings,
+    summary,
+)
+from app.routes.pages.common import _prev_trading_date  # noqa: F401
+
+router = APIRouter()
+for _mod in (
+    dashboard,
+    summary,
+    history,
+    holding_events,
+    master,
+    benefit_memos,
+    settings,
+    candidates,
+):
+    router.include_router(_mod.router)
