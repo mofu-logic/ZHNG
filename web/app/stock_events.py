@@ -13,10 +13,12 @@ from fractions import Fraction
 
 from app.config import ACCOUNT_TYPES
 from app.derivation import (
+    derive_state,
+)
+from app.derivation_trace import (
     _delete_preview_dict,
     _derived_prefix_before_event,
     _simulated_voided,
-    derive_state,
 )
 from app.linkage import (
     LinkageError,

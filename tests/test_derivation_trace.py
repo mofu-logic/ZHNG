@@ -139,7 +139,7 @@ def _row_status(row):
 
 
 def trace(events):
-    from app.derivation import derive_trace
+    from app.derivation_trace import derive_trace
 
     rows = list(derive_trace(events))
     return rows

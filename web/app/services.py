@@ -1,7 +1,7 @@
 """売買・マスタ・購入候補のサービス層へのファサード。
 
 画面と JSON API (/api/v1) が共有する書き込み／読み出しロジックは、
-関心事ごとに分割したモジュール（derivation／brokers／benefits／
+関心事ごとに分割したモジュール（derivation／derivation_trace／brokers／benefits／
 candidates／import_parsing／linkage／legacy_linkage／
 baseline_placement／stock_events／corrections／
 delete_previews／baseline_corrections／trades）に置く.このモジュールはそれらを再エクスポートし、
@@ -14,10 +14,13 @@ conn を受け取り、呼び出し側がコミットする、という約束は
 """
 
 from app.derivation import (
+    derive_state as derive_state,
+)
+
+from app.derivation_trace import (
     _delete_preview_dict as _delete_preview_dict,
     _derived_prefix_before_event as _derived_prefix_before_event,
     _simulated_voided as _simulated_voided,
-    derive_state as derive_state,
 )
 
 from app.brokers import (
