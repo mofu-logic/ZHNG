@@ -191,6 +191,17 @@ def _price_or_prev_close(price, fields):
     return prev_close, True
 
 
+def _guard_candidate_price(price, fields):
+    """候補経路の保存前ガード（#79）：解決後の実効価格（前日終値
+    代替を含む）に対して価格妥当性の条件だけを適用する。始値・
+    高値・安値・出来高は候補経路では保存・使用しないため、その
+    全欠落の条件は適用しない（J1）。ガードは候補経路側に置き、
+    fetch_one_quote には入れない（J2）。"""
+    rejection = fetch_service._price_plausibility_rejection(price, fields)
+    if rejection is not None:
+        raise RuntimeError(f"implausible quote rejected: {rejection}")
+
+
 @router.get("/api/v1/candidates/preview/{code}", response_model=CandidatePreviewOut, tags=["candidates"])
 def api_candidates_preview(code: str):
     """Fetch a quote without registering it (the UI shows the stock
@@ -203,9 +214,10 @@ def api_candidates_preview(code: str):
         )
     try:
         market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
+        price, price_is_prev_close = _price_or_prev_close(price, fields)
+        _guard_candidate_price(price, fields)
     except RuntimeError:
         raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
-    price, price_is_prev_close = _price_or_prev_close(price, fields)
     return dict(code=code, name=name, close_price=price,
                 price_is_prev_close=price_is_prev_close)
 
@@ -223,11 +235,12 @@ def api_candidates_create(payload: CandidateIn):
     # fetched at all is not registered.
     try:
         market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
+        price, price_is_prev_close = _price_or_prev_close(price, fields)
+        _guard_candidate_price(price, fields)
     except RuntimeError as e:
         raise HTTPException(
             status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
         )
-    price, price_is_prev_close = _price_or_prev_close(price, fields)
     if not name:
         name = code  # title parse missed; stocks.name is NOT NULL
     with db() as conn:
