@@ -196,28 +196,87 @@
   // clicking a header sorts its own table by that column (numeric
   // columns compare the raw data-v, text columns the cell text) and
   // toggles the direction on the next click; the table is then
-  // re-striped with stripeVisibleRows.
+  // re-striped with stripeVisibleRows. The chosen sort is saved per
+  // table in localStorage, restored when the wiring runs, and can
+  // be cleared back to the initial (server-rendered) order.
+  function sortStorageKey(table) { return 'sort:' + table.id; }
+
+  function applySort(table, idx, type, dir) {
+    const tbody = table.querySelector('tbody');
+    if (!tbody) return;
+    const headers = table.querySelectorAll('th');
+    headers.forEach(h => {
+      delete h.dataset.dir;
+      h.textContent = h.textContent.replace(/ [▲▼]$/, '');
+    });
+    const th = headers[idx];
+    if (th) {
+      th.dataset.dir = dir;
+      th.textContent = th.textContent + (dir === 'asc' ? ' ▲' : ' ▼');
+    }
+    const sorted = Array.from(tbody.querySelectorAll('tr')).sort((a, b) => {
+      const ca = a.children[idx], cb = b.children[idx];
+      let va, vb;
+      if (type === 'num') { va = parseFloat(ca.dataset.v || 0); vb = parseFloat(cb.dataset.v || 0); }
+      else { va = ca.textContent.trim(); vb = cb.textContent.trim(); }
+      const cmp = va < vb ? -1 : va > vb ? 1 : 0;
+      return dir === 'asc' ? cmp : -cmp;
+    });
+    sorted.forEach(r => tbody.appendChild(r));
+    stripeVisibleRows(tbody);
+  }
+
+  function restoreInitialRows(tbody, initialRows) {
+    initialRows.forEach(r => tbody.appendChild(r));
+  }
+
   document.querySelectorAll('th.sortable').forEach(th => {
     th.addEventListener('click', () => {
       const table = th.closest('table');
-      const tbody = table.querySelector('tbody');
       const idx = Array.from(th.parentNode.children).indexOf(th);
       const type = th.dataset.type;
       const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
-      table.querySelectorAll('th').forEach(h => delete h.dataset.dir);
-      th.dataset.dir = dir;
-      const sorted = Array.from(tbody.querySelectorAll('tr')).sort((a, b) => {
-        const ca = a.children[idx], cb = b.children[idx];
-        let va, vb;
-        if (type === 'num') { va = parseFloat(ca.dataset.v || 0); vb = parseFloat(cb.dataset.v || 0); }
-        else { va = ca.textContent.trim(); vb = cb.textContent.trim(); }
-        const cmp = va < vb ? -1 : va > vb ? 1 : 0;
-        return dir === 'asc' ? cmp : -cmp;
+      applySort(table, idx, type, dir);
+      try {
+        localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
+      } catch (e) {}
+    });
+  });
+
+  // Per sortable table: capture the initial row order, build the
+  // shared clear button, and restore any saved sort.
+  document.querySelectorAll('table').forEach(table => {
+    if (!table.id || !table.querySelector('th.sortable')) return;
+    const tbody = table.querySelector('tbody');
+    if (!tbody) return;
+    const initialRows = Array.from(tbody.querySelectorAll('tr'));
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'sub';
+    clearBtn.style.margin = '0 0 8px';
+    clearBtn.textContent = 'ソートをクリア';
+    clearBtn.addEventListener('click', () => {
+      try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
+      restoreInitialRows(tbody, initialRows);
+      table.querySelectorAll('th').forEach(h => {
+        delete h.dataset.dir;
+        h.textContent = h.textContent.replace(/ [▲▼]$/, '');
       });
-      sorted.forEach(r => tbody.appendChild(r));
-      th.textContent = th.textContent.replace(/ [▲▼]$/, '') + (dir === 'asc' ? ' ▲' : ' ▼');
       stripeVisibleRows(tbody);
     });
+    const anchor = table.closest('.tblwrap') || table;
+    anchor.parentNode.insertBefore(clearBtn, anchor);
+    try {
+      const saved = localStorage.getItem(sortStorageKey(table));
+      if (saved) {
+        const state = JSON.parse(saved);
+        const th = table.querySelectorAll('th')[state.idx];
+        if (th && th.classList.contains('sortable')
+            && (state.dir === 'asc' || state.dir === 'desc')) {
+          applySort(table, state.idx, th.dataset.type, state.dir);
+        }
+      }
+    } catch (e) {}
   });
 
   // Visible-row striping for static tables (dashboard does its own after filter/sort)
