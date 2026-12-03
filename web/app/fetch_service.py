@@ -562,21 +562,40 @@ async def scheduler(*, db=_default_db, lock):
     fetch_all("batch") を実行する。lock は必須 (fetch_all の docstring
     を参照)。待機中は最大60秒ごとに設定を読み直して次回を再計算する
     ので、開始時刻の変更は再起動なしで反映される。設定時刻を過ぎた
-    時刻への変更では即時実行せず、次回発生時刻に実行する。"""
+    時刻への変更では即時実行せず、次回発生時刻に実行する。
+    fetch_all("batch") が例外で落ちた場合は30分後に1回だけ
+    fetch_all("batch-retry") で再試行する。再試行予定時刻も通常の
+    次回開始時刻と並ぶ「次の予定」として同じループで扱い、待機中の
+    60秒ごとの設定読み直しは止めない。再試行が例外で落ちても
+    それ以上は再試行せず、例外はログに残す。"""
+    retry_at = None
     while True:
         try:
             with db() as conn:
                 start_time = app_config(conn)["fetch_start_time"]
             now = datetime.now(JST)
             target = next_run_at(now, start_time)
-            wait_seconds = min((target - now).total_seconds(), 60)
+            is_retry = retry_at is not None and retry_at <= target
+            if is_retry:
+                target = retry_at
+            wait_seconds = min(
+                max((target - now).total_seconds(), 0), 60
+            )
             await asyncio.sleep(wait_seconds)
             if datetime.now(JST) < target:
                 continue
-            try:
-                await fetch_all("batch", db=db, lock=lock)
-            except Exception:
-                logger.exception("scheduled fetch failed")
+            if is_retry:
+                retry_at = None
+                try:
+                    await fetch_all("batch-retry", db=db, lock=lock)
+                except Exception:
+                    logger.exception("scheduled fetch retry failed")
+            else:
+                try:
+                    await fetch_all("batch", db=db, lock=lock)
+                except Exception:
+                    logger.exception("scheduled fetch failed")
+                    retry_at = datetime.now(JST) + timedelta(minutes=30)
         except Exception:
             # 設定の読み直しは最大60秒ごとに行うため、一時的なDB障害で
             # 例外がループを抜けるとスケジューラが恒常停止してしまう。
