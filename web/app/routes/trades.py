@@ -1,0 +1,347 @@
+"""売買系ルート（/api/v1 の buys / sales）。
+
+main.py から分割した売買ハンドラと、売買だけが使うヘルパーを
+APIRouter としてここに置く（#78 単位2b-1）。main.py 側の基盤系
+には依存しない。訂正系の共通ヘルパー（_preview_correction /
+_apply_correction_endpoint）と銘柄名解決（_resolve_trade_name）は
+holdings 側の訂正系・銘柄イベントからも使うため、ここから
+import される。
+"""
+import asyncio
+
+from fastapi import APIRouter, HTTPException
+
+from app.db import db
+from app.observability import emit_event
+from app.routes.serializers import _buy_out, _date_out, _sale_out
+from app.schemas import (
+    BuyIn,
+    BuyOut,
+    CorrectionIn,
+    CorrectionPreviewOut,
+    ExecutionIn,
+    SaleIn,
+    SaleOut,
+    TradeDeletePreviewOut,
+)
+from app.services import (
+    BaselineChoiceRequired,
+    ExecutionConflictError,
+    LinkageError,
+    add_buy_execution,
+    add_sale_execution,
+    apply_buy_correction,
+    apply_sale_correction,
+    buy_linkage_applies,
+    cancel_buy,
+    cancel_sale,
+    create_buy,
+    create_sale,
+    delete_buy,
+    delete_sale,
+    preview_buy_correction,
+    preview_delete_buy,
+    preview_delete_sale,
+    preview_sale_correction,
+    upsert_stock_info,
+)
+from app.yahoo import fetch_one_quote
+
+router = APIRouter()
+
+
+def _raise_baseline_choice(e):
+    """Turn a service-layer baseline choice into the 409 response:
+    the choice figures ride in detail (spec 3.5)."""
+    choice = dict(e.choice)
+    choice["baseline_date"] = _date_out(choice["baseline_date"])
+    raise HTTPException(status_code=409, detail=choice)
+
+@router.get("/api/v1/buys", response_model=list[BuyOut], tags=["buys"])
+def api_buys_list():
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
+        ).fetchall()
+    return [_buy_out(r) for r in rows]
+
+def _fetch_stock_info(code):
+    """Fetch (name, market) for one code from Yahoo, the same way
+    purchase-candidate registration does. A code that cannot be
+    fetched at all is a 502; the caller registers nothing then."""
+    try:
+        market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"銘柄情報を取得できませんでした: {e}",
+        )
+    return (name or code), market
+
+def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
+    """Resolve the name a buy or sale is recorded with.
+
+    Returns (name, fetched): fetched is the (name, market) pair the
+    caller must register in the stock master, or None when nothing
+    was fetched. An explicitly supplied name wins as-is. Without
+    one, the stock master's name fills in; a code the master does
+    not know (or knows without a name) is fetched from Yahoo, and a
+    fetch failure aborts the registration with a 502 so nothing is
+    stored. fetch_unknown additionally fetches an unknown code when
+    a name was supplied: a linked buy needs the master row (market
+    included) either way, because a row created from the supplied
+    name alone would have no market and fail every nightly fetch.
+    """
+    with db() as conn:
+        master = conn.execute(
+            "SELECT name FROM stocks WHERE code = %s", (code,)
+        ).fetchone()
+    if supplied_name is not None:
+        if fetch_unknown and master is None:
+            return supplied_name, _fetch_stock_info(code)
+        return supplied_name, None
+    if master is not None and master["name"]:
+        return master["name"], None
+    fetched = _fetch_stock_info(code)
+    return fetched[0], fetched
+
+@router.post("/api/v1/buys", status_code=201, response_model=BuyOut, tags=["buys"])
+def api_buys_create(payload: BuyIn):
+    # The server fills the name in when none was supplied (stock
+    # master, or Yahoo for an unknown code); a linked buy fetches an
+    # unknown code even when a name was supplied, so the master row
+    # exists with its market. See _resolve_trade_name.
+    name, fetched = _resolve_trade_name(
+        payload.code, payload.name,
+        fetch_unknown=buy_linkage_applies(
+            account_type=payload.account_type, status=payload.status,
+            shares=payload.shares, avg_price=payload.avg_price,
+            executed_shares=payload.executed_shares,
+        ),
+    )
+    try:
+        with db() as conn:
+            if fetched is not None:
+                upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
+            kwargs = payload.model_dump()
+            kwargs["name"] = name
+            row = create_buy(conn, **kwargs)
+            conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
+    except LinkageError as e:
+        # Over-execution, a future executed date or an unregistered
+        # broker: the buy itself is not registered either.
+        raise HTTPException(status_code=422, detail=str(e))
+    emit_event("history.buy_created", id=row["id"], code=row["code"],
+               status=row["status"])
+    return _buy_out(row)
+
+def _raise_for_cancel_outcome(outcome, *, not_found_detail):
+    """Map a cancel_buy/cancel_sale outcome to its HTTP error.
+
+    Shared by the buy and sale cancel endpoints: every non-'ok'
+    outcome raises, 'ok' returns without raising. Only the
+    not-found detail differs between buys and sales."""
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    if outcome == "already":
+        raise HTTPException(status_code=409, detail="すでに取り消されています")
+    if outcome == "fully_executed":
+        raise HTTPException(
+            status_code=409,
+            detail="完全約定した注文は取り消せません",
+        )
+
+@router.post("/api/v1/buys/{lot_id}/cancel", response_model=BuyOut, tags=["buys"])
+def api_buys_cancel(lot_id: int):
+    with db() as conn:
+        outcome, row = cancel_buy(conn, lot_id)
+        if outcome == "ok":
+            conn.commit()
+    _raise_for_cancel_outcome(outcome, not_found_detail="buy lot not found")
+    emit_event("history.buy_cancelled", id=lot_id, code=row["code"])
+    return _buy_out(row)
+
+def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
+                   event_name, out_fn):
+    """Shared flow for buy/sale execution additions: post the
+    execution, commit on success, and map the service errors to
+    409 (conflict) / 422 (validation) / 404 (unknown trade)."""
+    try:
+        with db() as conn:
+            outcome, row = add_fn(
+                conn, trade_id, **payload.model_dump())
+            if outcome == "ok":
+                conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
+    except ExecutionConflictError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    emit_event(event_name, id=trade_id, code=row["code"])
+    return out_fn(row)
+
+def _preview_correction(preview_fn, trade_id, payload, *,
+                        not_found_detail):
+    """Shared flow for buy/sale correction previews: map the
+    service outcome to 200 / 404 and validation to 422."""
+    try:
+        with db() as conn:
+            outcome, result = preview_fn(
+                conn, trade_id, **payload.model_dump())
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    return result
+
+def _apply_correction_endpoint(apply_fn, trade_id, payload, *,
+                               not_found_detail, event_name):
+    """Shared flow for buy/sale correction applications: commit
+    on success (204), map validation to 422 and an unknown trade
+    to 404."""
+    try:
+        with db() as conn:
+            outcome = apply_fn(conn, trade_id, **payload.model_dump())
+            if outcome == "ok":
+                conn.commit()
+    except LinkageError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail=not_found_detail)
+    emit_event(event_name, id=trade_id)
+    return None
+
+@router.post("/api/v1/buys/{lot_id}/correction-preview",
+          response_model=CorrectionPreviewOut, tags=["buys"])
+def api_buys_correction_preview(lot_id: int, payload: CorrectionIn):
+    return _preview_correction(
+        preview_buy_correction, lot_id, payload,
+        not_found_detail="buy lot not found")
+
+@router.post("/api/v1/buys/{lot_id}/corrections", status_code=204,
+          tags=["buys"])
+def api_buys_correction_apply(lot_id: int, payload: CorrectionIn):
+    return _apply_correction_endpoint(
+        apply_buy_correction, lot_id, payload,
+        not_found_detail="buy lot not found",
+        event_name="history.buy_corrected")
+
+@router.post("/api/v1/buys/{lot_id}/executions", response_model=BuyOut,
+          tags=["buys"])
+def api_buys_add_execution(lot_id: int, payload: ExecutionIn):
+    return _add_execution(
+        add_buy_execution, lot_id, payload,
+        not_found_detail="buy lot not found",
+        event_name="history.buy_execution_added", out_fn=_buy_out)
+
+@router.post("/api/v1/buys/{lot_id}/delete-preview",
+          response_model=TradeDeletePreviewOut, tags=["buys"])
+def api_buys_delete_preview(lot_id: int):
+    with db() as conn:
+        outcome, preview = preview_delete_buy(conn, lot_id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="buy lot not found")
+    return preview
+
+@router.delete("/api/v1/buys/{lot_id}", status_code=204, tags=["buys"])
+def api_buys_delete(lot_id: int):
+    with db() as conn:
+        outcome = delete_buy(conn, lot_id)
+        if outcome == "deleted":
+            conn.commit()
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="buy lot not found")
+    emit_event("history.buy_deleted", id=lot_id)
+    return None
+
+@router.get("/api/v1/sales", response_model=list[SaleOut], tags=["sales"])
+def api_sales_list():
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
+        ).fetchall()
+    return [_sale_out(r) for r in rows]
+
+@router.post("/api/v1/sales", status_code=201, response_model=SaleOut, tags=["sales"])
+def api_sales_create(payload: SaleIn):
+    # The name is filled in exactly as for buys (see
+    # _resolve_trade_name); the buy price and the profit are derived
+    # in create_sale when they were not supplied.
+    name, fetched = _resolve_trade_name(payload.code, payload.name)
+    try:
+        with db() as conn:
+            if fetched is not None:
+                upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
+            kwargs = payload.model_dump()
+            kwargs["name"] = name
+            row = create_sale(conn, **kwargs)
+            conn.commit()
+    except BaselineChoiceRequired as e:
+        _raise_baseline_choice(e)
+    except LinkageError as e:
+        # The executed shares exceed the holding for the named
+        # account: the sale itself is not registered either.
+        raise HTTPException(status_code=422, detail=str(e))
+    attrs = dict(id=row["id"], code=row["code"], status=row["status"])
+    if row["profit"] is not None:
+        attrs["profit"] = float(row["profit"])
+    emit_event("history.sell_created", **attrs)
+    return _sale_out(row)
+
+@router.post("/api/v1/sales/{sale_id}/cancel", response_model=SaleOut, tags=["sales"])
+def api_sales_cancel(sale_id: int):
+    with db() as conn:
+        outcome, row = cancel_sale(conn, sale_id)
+        if outcome == "ok":
+            conn.commit()
+    _raise_for_cancel_outcome(outcome, not_found_detail="sale not found")
+    emit_event("history.sell_cancelled", id=sale_id, code=row["code"])
+    return _sale_out(row)
+
+@router.post("/api/v1/sales/{sale_id}/correction-preview",
+          response_model=CorrectionPreviewOut, tags=["sales"])
+def api_sales_correction_preview(sale_id: int, payload: CorrectionIn):
+    return _preview_correction(
+        preview_sale_correction, sale_id, payload,
+        not_found_detail="sale not found")
+
+@router.post("/api/v1/sales/{sale_id}/corrections", status_code=204,
+          tags=["sales"])
+def api_sales_correction_apply(sale_id: int, payload: CorrectionIn):
+    return _apply_correction_endpoint(
+        apply_sale_correction, sale_id, payload,
+        not_found_detail="sale not found",
+        event_name="history.sell_corrected")
+
+@router.post("/api/v1/sales/{sale_id}/executions",
+          response_model=SaleOut, tags=["sales"])
+def api_sales_add_execution(sale_id: int, payload: ExecutionIn):
+    return _add_execution(
+        add_sale_execution, sale_id, payload,
+        not_found_detail="sale not found",
+        event_name="history.sell_execution_added", out_fn=_sale_out)
+
+@router.post("/api/v1/sales/{sale_id}/delete-preview",
+          response_model=TradeDeletePreviewOut, tags=["sales"])
+def api_sales_delete_preview(sale_id: int):
+    with db() as conn:
+        outcome, preview = preview_delete_sale(conn, sale_id)
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="sale not found")
+    return preview
+
+@router.delete("/api/v1/sales/{sale_id}", status_code=204, tags=["sales"])
+def api_sales_delete(sale_id: int):
+    with db() as conn:
+        outcome = delete_sale(conn, sale_id)
+        if outcome == "deleted":
+            conn.commit()
+    if outcome == "not_found":
+        raise HTTPException(status_code=404, detail="sale not found")
+    emit_event("history.sell_deleted", id=sale_id)
+    return None
