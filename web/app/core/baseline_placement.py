@@ -4,9 +4,9 @@ linkage.py から基点配置とその入口を切り出したモジュール
 （Issue #199、PR #205 のレビュー要対応-1 による区切り見直し）。
 振る舞いは変えない（純粋な移動）。
 
-基点の配置は、旧モデルの変換（app.legacy_linkage の
+基点の配置は、旧モデルの変換（app.core.legacy_linkage の
 _convert_legacy_key）と新モデルの共有ヘルパー
-（app.linkage）の双方を使うため、両モジュールの上位に置く。
+（app.core.linkage）の双方を使うため、両モジュールの上位に置く。
 依存は baseline_placement → legacy_linkage → linkage と
 baseline_placement → linkage の一方向のみで、linkage と
 legacy_linkage はこのモジュールを import しない
@@ -18,9 +18,9 @@ legacy_linkage はこのモジュールを import しない
 from datetime import datetime
 
 from app.config import JST
-from app.derivation import derive_state
-from app.legacy_linkage import _convert_legacy_key
-from app.linkage import (
+from app.core.derivation import derive_state
+from app.core.legacy_linkage import _convert_legacy_key
+from app.core.linkage import (
     _KEY_WHERE,
     _has_legacy_events,
     _holding_row_key,

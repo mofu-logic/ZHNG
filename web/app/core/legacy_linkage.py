@@ -3,13 +3,13 @@
 linkage.py から legacy deletion 節（Issue #130a）を切り出した
 モジュール（Issue #199）。振る舞いは変えない（純粋な移動）。
 
-新モデルの連動・保有状態は app.linkage が持ち、このモジュールは
-app.linkage の共有ヘルパー（_KEY_WHERE／_key_events／_rebuild_key／
+新モデルの連動・保有状態は app.core.linkage が持ち、このモジュールは
+app.core.linkage の共有ヘルパー（_KEY_WHERE／_key_events／_rebuild_key／
 _void_trade_delta_events／_effective_baseline_state）にのみ依存する
 一方向の依存とする。_convert_legacy_key の呼び出し側である
 基点配置（_place_baseline_on_key）は上位の
-app.baseline_placement に置き、そちらがこのモジュールと
-app.linkage の双方に依存する形としたため、逆向きの依存はない。
+app.core.baseline_placement に置き、そちらがこのモジュールと
+app.core.linkage の双方に依存する形としたため、逆向きの依存はない。
 
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 """
@@ -18,7 +18,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from app.config import JST
-from app.linkage import (
+from app.core.linkage import (
     _KEY_WHERE,
     _effective_baseline_state,
     _key_events,

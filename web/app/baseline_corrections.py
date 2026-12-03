@@ -9,13 +9,13 @@ corrections.py から baseline correction 節（Issue #170）を
 
 from decimal import Decimal
 
-from app.derivation import (
+from app.core.derivation import (
     derive_state,
 )
-from app.derivation_trace import (
+from app.core.derivation_trace import (
     _delete_preview_dict,
 )
-from app.linkage import (
+from app.core.linkage import (
     _key_events,
     _rebuild_key,
 )

@@ -2,9 +2,9 @@
 
 services.py から切り出した中核節（Issue #181 単位5）。
 旧モデルの変換・削除（legacy 節、Issue #130a）は
-app.legacy_linkage へ切り出した（Issue #199）。
+app.core.legacy_linkage へ切り出した（Issue #199）。
 保有状態（基点）の配置とその入口（保有の登録・整合・
-インポート基点）は app.baseline_placement へ切り出した
+インポート基点）は app.core.baseline_placement へ切り出した
 （Issue #199、PR #205 の区切り見直し）。
 振る舞いは変えない（純粋な移動）。
 
@@ -20,7 +20,7 @@ from app.config import (
     JST,
     TRADE_STATUSES,
 )
-from app.derivation import derive_state
+from app.core.derivation import derive_state
 
 
 class LinkageError(Exception):

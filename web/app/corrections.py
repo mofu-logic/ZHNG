@@ -11,19 +11,19 @@ services.py から切り出した corrections 節（Issue #181 単位7）を
 from datetime import timedelta
 from decimal import Decimal
 
-from app.derivation import (
+from app.core.derivation import (
     derive_state,
 )
-from app.derivation_trace import (
+from app.core.derivation_trace import (
     _delete_preview_dict,
     _derived_prefix_before_event,
 )
-from app.legacy_linkage import (
+from app.core.legacy_linkage import (
     _convert_legacy_key,
     _converted_event_plan,
     _legacy_linkage_event,
 )
-from app.linkage import (
+from app.core.linkage import (
     _KEY_WHERE,
     LinkageError,
     _key_events,

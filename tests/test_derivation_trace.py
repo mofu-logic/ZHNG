@@ -139,7 +139,7 @@ def _row_status(row):
 
 
 def trace(events):
-    from app.derivation_trace import derive_trace
+    from app.core.derivation_trace import derive_trace
 
     rows = list(derive_trace(events))
     return rows
@@ -314,7 +314,7 @@ def test_trace_ratio_reports_applied_state():
 
 
 def test_trace_final_state_matches_derive_state():
-    from app.derivation import derive_state
+    from app.core.derivation import derive_state
 
     scenarios = [
         [buy(1, jan(5), 100, 1000), buy(2, jan(6), 100, 2000),

@@ -13,11 +13,11 @@ conn を受け取り、呼び出し側がコミットする、という約束は
 分割先モジュールの関数についても変わらない。
 """
 
-from app.derivation import (
+from app.core.derivation import (
     derive_state as derive_state,
 )
 
-from app.derivation_trace import (
+from app.core.derivation_trace import (
     _delete_preview_dict as _delete_preview_dict,
     _derived_prefix_before_event as _derived_prefix_before_event,
     _simulated_voided as _simulated_voided,
@@ -68,7 +68,7 @@ from app.core.import_parsing import (
     resolve_import_rows as resolve_import_rows,
 )
 
-from app.linkage import (
+from app.core.linkage import (
     _KEY_WHERE as _KEY_WHERE,
     BaselineChoiceRequired as BaselineChoiceRequired,
     ExecutionConflictError as ExecutionConflictError,
@@ -102,7 +102,7 @@ from app.linkage import (
     upsert_stock_info as upsert_stock_info,
 )
 
-from app.legacy_linkage import (
+from app.core.legacy_linkage import (
     _adjust_starting_baseline as _adjust_starting_baseline,
     _baseline_adjusted_state as _baseline_adjusted_state,
     _convert_legacy_key as _convert_legacy_key,
@@ -114,7 +114,7 @@ from app.legacy_linkage import (
     _trade_row_for_event as _trade_row_for_event,
 )
 
-from app.baseline_placement import (
+from app.core.baseline_placement import (
     _place_baseline_on_key as _place_baseline_on_key,
     align_holding as align_holding,
     apply_import_baseline as apply_import_baseline,

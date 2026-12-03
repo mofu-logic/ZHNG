@@ -14,19 +14,19 @@ app.corrections はこのモジュールを import しない）。
 from app.corrections import (
     _simulated_converted_key_events,
 )
-from app.derivation import (
+from app.core.derivation import (
     derive_state,
 )
-from app.derivation_trace import (
+from app.core.derivation_trace import (
     _delete_preview_dict,
     _simulated_voided,
 )
-from app.legacy_linkage import (
+from app.core.legacy_linkage import (
     _baseline_adjusted_state,
     _legacy_linkage_event,
     _starting_baseline,
 )
-from app.linkage import (
+from app.core.linkage import (
     _has_new_model_events,
     _holding_row_key,
     _holding_state,
