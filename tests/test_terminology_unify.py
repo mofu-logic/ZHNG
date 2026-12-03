@@ -161,7 +161,8 @@ def test_logs_page_follows_log_retention_days(client, db):
 def test_settings_save_button_label(client, db):
     seed_settings(db)
     page = client.get("/settings").text
-    assert '<button type="submit">保存</button>' in page
+    assert '<button type="submit">設定を保存</button>' in page
+    assert '<button type="submit">保存</button>' not in page
     assert '<button type="submit">保存する</button>' not in page
 
 

@@ -578,7 +578,7 @@ def test_history_script_does_not_call_build_policy_checks_at_top_level():
     # killed every handler in the script. The call must be deferred
     # until the buy dialog opens (inside a function / callback).
     src = HISTORY_TEMPLATE.read_text(encoding="utf-8")
-    m = re.search(r"<script>(.*?)</script>", src, re.S)
+    m = re.search(r"<script>(.*?)</script>", src, re.S | re.I)
     assert m, "history.html inline script not found"
     script = m.group(1)
     depths = []

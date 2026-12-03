@@ -273,7 +273,7 @@
             <option value="code_change">銘柄変更</option>
             <option value="other_acquisition">その他の取得</option>
           </select>
-          <span class="hint">株式分割・併合の記録です</span></label>
+          <span class="hint" id="stock-event-kind-hint">株式分割・併合の記録です</span></label>
         <label>銘柄コード<input type="text" name="code" required>
           <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
         <div id="se-single-key-fields" style="display:grid; gap:10px">
@@ -600,7 +600,7 @@
     let text = '保有株数：' + p.shares_before + ' → ' + p.shares_after
       + '／平均取得単価：' + fmtAvg(p.avg_before) + ' → ' + fmtAvg(p.avg_after);
     if (p.crosses_baseline_on) {
-      text += '（' + p.crosses_baseline_on + ' の保有株一覧の基点を跨ぎます）';
+      text += '（' + p.crosses_baseline_on + ' の保有状態を跨ぎます）';
     }
     correctPreview.textContent = text;
     correctPreview.style.display = '';
@@ -656,8 +656,17 @@
   wireDialog('sell-add-open', 'sell-add-overlay', 'sell-add-cancel');
   wireDialog('stock-event-add-open', 'stock-event-add-overlay', 'stock-event-add-cancel');
   const seKindSelect = document.getElementById('stock-event-kind');
+  const STOCK_EVENT_KIND_HINTS = {
+    'ratio': '株式分割・併合の記録です',
+    'transfer': '口座や証券会社を変えて保有を移す記録です。移管元の平均取得単価で入り、移管先に既存の保有があれば平均取得単価に混ざります',
+    'reprice': '保有を移す記録です。発生日以前の最新の終値で評価して入り、移管先に既存の保有があれば平均取得単価に混ざります',
+    'code_change': '銘柄コードが変わる記録です。取得金額を引き継ぎ、新しい銘柄に割り当てられた株数で保有を移します。移管先に既存の保有があれば平均取得単価に混ざります',
+    'other_acquisition': '相続・贈与など、購入以外の方法で株式を取得した記録です。引き継いだ単価で平均取得単価に混ぜます',
+  };
   function toggleStockEventFields() {
     const kind = seKindSelect.value;
+    const kindHint = document.getElementById('stock-event-kind-hint');
+    if (kindHint) kindHint.textContent = STOCK_EVENT_KIND_HINTS[kind] || '';
     const sections = {
       'se-ratio-fields': kind === 'ratio',
       'se-single-key-fields': kind === 'ratio' || kind === 'code_change' || kind === 'other_acquisition',

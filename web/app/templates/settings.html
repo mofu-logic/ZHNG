@@ -103,10 +103,10 @@
   </table>
   <div class="note">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
   {% if swagger_enabled %}
-  <div style="margin-top:6px"><a href="/docs" target="_blank" rel="noopener">/docs を開く（Swagger UI）</a></div>
+  <div style="margin-top:6px"><button type="button" onclick="window.open('/docs', '_blank', 'noopener')">/docs を開く（Swagger UI）</button></div>
   {% endif %}
 
-  <div style="margin-top:14px"><button type="submit">保存</button></div>
+  <div style="margin-top:14px"><button type="submit">設定を保存</button></div>
 </form>
 
 <h3 style="margin-top:22px">証券会社</h3>

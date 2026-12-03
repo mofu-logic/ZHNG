@@ -35,7 +35,7 @@ class BaselineChoiceRequired(Exception):
     nothing is registered."""
 
     def __init__(self, choice):
-        super().__init__("基点に含まれているか選択してください")
+        super().__init__("保有状態に含まれているか選択してください")
         self.choice = choice
 
 

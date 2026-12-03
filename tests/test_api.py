@@ -125,8 +125,11 @@ def test_swagger_ui_gate(client, db):
     assert client.get("/docs").status_code == 200
     assert "swagger" in client.get("/docs").text.lower()
     assert client.get("/redoc").status_code == 200
-    # The settings page shows the /docs link while the switch is on.
-    assert 'href="/docs"' in client.get("/settings").text
+    # The settings page shows the /docs button while the switch is on.
+    settings_page = client.get("/settings").text
+    assert 'href="/docs"' not in settings_page
+    assert "/docs を開く（Swagger UI）" in settings_page
+    assert "window.open" in settings_page
 
     client.put(
         "/api/v1/settings", json={**KPI_PAYLOAD, "swagger_enabled": False}
