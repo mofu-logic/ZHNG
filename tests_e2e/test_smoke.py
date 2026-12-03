@@ -4,6 +4,8 @@
 固定する。対象は少数に絞る（追加・ソート・確認ダイアログ・連動）。
 """
 
+import time
+
 from playwright.sync_api import expect
 
 from helpers import (
@@ -24,6 +26,27 @@ def _row_by_code(page, code):
 
 def _codes_in_order(page):
     return page.locator("#holdings tbody td.code").all_text_contents()
+
+
+def _expect_codes_in_order(page, expected, timeout=5.0):
+    """全行順が期待どおりになるまでポーリングして待つ。
+
+    ソートの描画反映は非同期のため、素の assert では読み取りが
+    反映前に走ってフレークになり得る。期限まで再読み込みし、
+    最後まで一致しなければ実際の順序を示して失敗する。
+    """
+    deadline = time.monotonic() + timeout
+    actual = []
+    while True:
+        actual = [c.strip() for c in _codes_in_order(page)]
+        if actual == expected:
+            return
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.1)
+    assert actual == expected, (
+        f"行順が期待と一致しません: 期待={expected} 実際={actual}"
+    )
 
 
 def test_holding_add_shows_result_dialog(page, app_server):
@@ -50,26 +73,20 @@ def test_holdings_sort_reorders_rows(page, app_server):
     """ソート見出しのクリックで保有株一覧の行順が実際に変わる。"""
     page.goto(app_server + "/")
     # 既定順は銘柄コード順（シード: 1111=100株, 2222=200株, 3333=50株）
-    assert [c.strip() for c in _codes_in_order(page)] == [
-        "1111", "2222", "3333",
-    ]
+    _expect_codes_in_order(page, ["1111", "2222", "3333"])
 
     header = page.locator("#holdings thead th", has_text="株数")
     header.click()  # 昇順: 50, 100, 200
     expect(page.locator("#holdings tbody tr td.code").first).to_have_text(
         "3333"
     )
-    assert [c.strip() for c in _codes_in_order(page)] == [
-        "3333", "1111", "2222",
-    ]
+    _expect_codes_in_order(page, ["3333", "1111", "2222"])
 
     header.click()  # 降順: 200, 100, 50
     expect(page.locator("#holdings tbody tr td.code").first).to_have_text(
         "2222"
     )
-    assert [c.strip() for c in _codes_in_order(page)] == [
-        "2222", "1111", "3333",
-    ]
+    _expect_codes_in_order(page, ["2222", "1111", "3333"])
 
 
 def test_holding_delete_with_confirm_dialog(page, app_server):
