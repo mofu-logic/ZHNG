@@ -3,7 +3,7 @@
 画面と JSON API (/api/v1) が共有する書き込み／読み出しロジックは、
 関心事ごとに分割したモジュール（derivation／brokers／benefits／
 candidates／import_parsing／linkage／stock_events／corrections／
-trades）に置く。このモジュールはそれらを再エクスポートし、
+delete_previews／baseline_corrections／trades）に置く.このモジュールはそれらを再エクスポートし、
 従来の app.services 経由の import を1か所に集約する。
 
 実体のロジックと依存関係は各分割先モジュールが持ち、この
@@ -138,29 +138,35 @@ from app.stock_events import (
     preview_delete_stock_event as preview_delete_stock_event,
 )
 
+from app.baseline_corrections import (
+    _baseline_event_or_none as _baseline_event_or_none,
+    _effective_baseline_dates as _effective_baseline_dates,
+    apply_baseline_correction as apply_baseline_correction,
+    preview_baseline_correction as preview_baseline_correction,
+)
+
 from app.corrections import (
     _CORRECTION_MERGE_FIELDS as _CORRECTION_MERGE_FIELDS,
     _apply_correction as _apply_correction,
-    _baseline_event_or_none as _baseline_event_or_none,
     _derived_avg_before_event as _derived_avg_before_event,
-    _effective_baseline_dates as _effective_baseline_dates,
     _effective_events_from_list as _effective_events_from_list,
     _effective_trade_events as _effective_trade_events,
     _merge_corrections as _merge_corrections,
     _prepare_correction as _prepare_correction,
     _preview_correction as _preview_correction,
-    _preview_delete_trade as _preview_delete_trade,
     _recalculate_sale_profit as _recalculate_sale_profit,
     _simulated_converted_key_events as _simulated_converted_key_events,
-    apply_baseline_correction as apply_baseline_correction,
     apply_buy_correction as apply_buy_correction,
     apply_sale_correction as apply_sale_correction,
     correction_dialog_defaults as correction_dialog_defaults,
-    preview_baseline_correction as preview_baseline_correction,
     preview_buy_correction as preview_buy_correction,
+    preview_sale_correction as preview_sale_correction,
+)
+
+from app.delete_previews import (
+    _preview_delete_trade as _preview_delete_trade,
     preview_delete_buy as preview_delete_buy,
     preview_delete_sale as preview_delete_sale,
-    preview_sale_correction as preview_sale_correction,
 )
 
 from app.trades import (
