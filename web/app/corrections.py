@@ -12,9 +12,11 @@ from datetime import timedelta
 from decimal import Decimal
 
 from app.derivation import (
+    derive_state,
+)
+from app.derivation_trace import (
     _delete_preview_dict,
     _derived_prefix_before_event,
-    derive_state,
 )
 from app.legacy_linkage import (
     _convert_legacy_key,
