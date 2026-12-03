@@ -584,17 +584,19 @@ async def scheduler(*, db=_default_db, lock):
             await asyncio.sleep(wait_seconds)
             if datetime.now(JST) < target:
                 continue
+            note = "batch-retry" if is_retry else "batch"
+            failure_message = (
+                "scheduled fetch retry failed"
+                if is_retry
+                else "scheduled fetch failed"
+            )
             if is_retry:
                 retry_at = None
-                try:
-                    await fetch_all("batch-retry", db=db, lock=lock)
-                except Exception:
-                    logger.exception("scheduled fetch retry failed")
-            else:
-                try:
-                    await fetch_all("batch", db=db, lock=lock)
-                except Exception:
-                    logger.exception("scheduled fetch failed")
+            try:
+                await fetch_all(note, db=db, lock=lock)
+            except Exception:
+                logger.exception(failure_message)
+                if not is_retry:
                     retry_at = datetime.now(JST) + timedelta(minutes=30)
         except Exception:
             # 設定の読み直しは最大60秒ごとに行うため、一時的なDB障害で
