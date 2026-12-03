@@ -105,6 +105,7 @@ CANDIDATES_HEADERS = [
     ("配当利回り", "num"),
     ("PER", "num"),
     ("PBR", "num"),
+    ("自己資本比率", "num"),
     ("方針", "str"),
     ("メモ", "str"),
     ("希望購入価格", "num"),

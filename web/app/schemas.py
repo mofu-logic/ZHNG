@@ -361,6 +361,7 @@ class CandidateOut(BaseModel):
     dividend_yield: float | None
     per: float | None
     pbr: float | None
+    equity_ratio: float | None
     policy: str | None
     memo: str | None
     target_price: float | None
