@@ -383,6 +383,76 @@ def test_fetch_one_quote_not_found_when_all_404(monkeypatch):
     assert client.requested == ["T", "N", "S", "F"]
 
 
+def test_fetch_one_quote_429_first_then_404_raises_429(monkeypatch):
+    # Issue #82 representative mixed case: the first suffix answers
+    # 429 (transient) and every remaining suffix answers 404. The
+    # current behaviour is NOT "not found": the stored transient
+    # error survives the later 404s (404 never overwrites or clears
+    # last_error) and is raised after every suffix was tried.
+    client = _install_status_client(monkeypatch, {"T": 429})
+    with pytest.raises(RuntimeError) as excinfo:
+        asyncio.run(main.fetch_one_quote("2928"))
+    assert str(excinfo.value) == "HTTP 429"
+    assert client.requested == ["T", "N", "S", "F"]
+
+
+@pytest.mark.parametrize(
+    "statuses,expected",
+    [
+        # A 404 before the transient does not change the outcome:
+        # the transient still surfaces instead of "not found".
+        ({"N": 429}, "HTTP 429"),
+        # A transient late in the walk likewise survives the
+        # trailing 404 on the last suffix.
+        ({"S": 429}, "HTTP 429"),
+        # Two transients: the later transient overwrites the
+        # earlier one, and the trailing 404s overwrite neither.
+        ({"T": 429, "N": 500}, "HTTP 500"),
+        # The overwrite direction is order-based, not severity:
+        # a later 429 replaces an earlier 500.
+        ({"T": 500, "N": 429}, "HTTP 429"),
+    ],
+)
+def test_fetch_one_quote_mixed_transient_and_404_raises_last_transient(
+    monkeypatch, statuses, expected
+):
+    client = _install_status_client(monkeypatch, statuses)
+    with pytest.raises(RuntimeError) as excinfo:
+        asyncio.run(main.fetch_one_quote("2928"))
+    assert str(excinfo.value) == expected
+    assert client.requested == ["T", "N", "S", "F"]
+
+
+@pytest.mark.parametrize(
+    "statuses,market,requested",
+    [
+        # 404 then 200: the walk succeeds on the second suffix.
+        ({"T": 404, "N": 200}, "名証", ["T", "N"]),
+        # 429, then 404, then 200: the stored transient error is
+        # discarded once a suffix succeeds.
+        ({"T": 429, "N": 404, "S": 200}, "札証", ["T", "N", "S"]),
+        # Mixed failures all the way to the last suffix, which
+        # succeeds: no error is raised despite three failures.
+        (
+            {"T": 429, "N": 404, "S": 404, "F": 200},
+            "福証",
+            ["T", "N", "S", "F"],
+        ),
+    ],
+)
+def test_fetch_one_quote_mixed_statuses_then_success(
+    monkeypatch, statuses, market, requested
+):
+    client = _install_status_client(monkeypatch, statuses)
+    got_market, name, price, fields = asyncio.run(
+        main.fetch_one_quote("2928")
+    )
+    assert got_market == market
+    assert price == 1000.0
+    # The walk stops at the first success.
+    assert client.requested == requested
+
+
 def test_fetch_stores_industry_once(fake_fetch, db, monkeypatch):
     from test_parse import PROFILE_PAGE
 
