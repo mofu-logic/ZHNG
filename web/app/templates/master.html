@@ -91,16 +91,11 @@
       policyBox.style.gap = '18px';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyLabel.appendChild(policyBox);
-      const fundLabel = document.createElement('label');
-      fundLabel.style.fontWeight = '400';
-      fundLabel.style.display = 'inline-flex';
-      fundLabel.style.flexDirection = 'row';
-      fundLabel.style.alignItems = 'center';
-      fundLabel.style.gap = '5px';
+      const fundLabel = mkLabel('売却候補');
       const fundCheck = document.createElement('input');
       fundCheck.type = 'checkbox';
       fundCheck.checked = !!cur.funding_target;
-      fundLabel.append(fundCheck, document.createTextNode('売却候補'));
+      fundLabel.appendChild(fundCheck);
       form.append(valueLabel, descLabel, onLabel, noteLabel, policyLabel, fundLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
