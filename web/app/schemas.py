@@ -1,0 +1,393 @@
+"""API のリクエスト／レスポンススキーマ（Pydantic モデル）。
+
+main.py から切り出した定義のみを置く。config.py（ACCOUNT_TYPES）と
+settings.py（設定の既定値・パターン）にのみ依存し、main.py は
+import しない（循環 import を作らない）。
+"""
+
+from datetime import date, datetime
+from typing import Annotated
+
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+from app.config import ACCOUNT_TYPES
+from app.settings import (
+    DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
+    DEFAULT_FETCH_START_TIME,
+    FETCH_START_TIME_PATTERN,
+)
+
+
+def _validate_account_type(v):
+    """口座区分は許可リスト（ACCOUNT_TYPES）の値だけを受け付ける。
+
+    None（口座区分なし＝保有に連動しない）はそのまま通す。
+    """
+    if v is not None and v not in ACCOUNT_TYPES:
+        raise ValueError(
+            "口座は" + "・".join(ACCOUNT_TYPES)
+            + "のいずれかを指定してください"
+        )
+    return v
+
+
+class BuyIn(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1)]
+    name: str | None = None
+    avg_price: float | None = Field(default=None, ge=0)
+    shares: int | None = Field(default=None, ge=0)
+    purchase_date: date | None = None
+    policy: str | None = None
+    trigger_note: str | None = None
+    note: str | None = None
+    status: str | None = None
+    account_type: str | None = None
+    order_start_date: date | None = None
+    executed_date: date | None = None
+    executed_shares: int | None = Field(default=None, ge=0)
+    broker: str | None = None
+    baseline_included: bool | None = None
+
+    @field_validator("account_type")
+    @classmethod
+    def _account_type_allowed(cls, v):
+        return _validate_account_type(v)
+
+
+class SaleIn(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1)]
+    name: str | None = None
+    buy_price: float | None = Field(default=None, ge=0)
+    sell_price: float | None = Field(default=None, ge=0)
+    sell_shares: int | None = Field(default=None, ge=0)
+    executed_shares: int | None = Field(default=None, ge=0)
+    order_start_date: date | None = None
+    executed_date: date | None = None
+    profit: float | None = None
+    status: str | None = None
+    memo: str | None = None
+    account_type: str | None = None
+    broker: str | None = None
+    baseline_included: bool | None = None
+
+    @field_validator("account_type")
+    @classmethod
+    def _account_type_allowed(cls, v):
+        return _validate_account_type(v)
+
+
+class StockEventIn(BaseModel):
+    kind: str
+    code: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1)]
+    account_type: str | None = None
+    broker: str | None = None
+    event_date: date
+    ratio_from: int | None = Field(default=None, gt=0)
+    ratio_to: int | None = Field(default=None, gt=0)
+    fraction_price: float | None = Field(default=None, ge=0)
+    # 133b: transfer / reprice pair fields.
+    from_account_type: str | None = None
+    from_broker: str | None = None
+    to_account_type: str | None = None
+    to_broker: str | None = None
+    shares: int | None = Field(default=None, gt=0)
+    # 133c: other acquisition field (the inherited per-share price).
+    price: float | None = Field(default=None, ge=0)
+    # 133b: code change fields.
+    new_code: str | None = None
+    allocated_shares: int | None = Field(default=None, gt=0)
+
+    @field_validator("account_type", "from_account_type",
+                     "to_account_type")
+    @classmethod
+    def _account_type_allowed(cls, v):
+        return _validate_account_type(v)
+
+
+class ExecutionIn(BaseModel):
+    executed_date: date
+    executed_shares: int = Field(gt=0)
+    price: float = Field(ge=0)
+    baseline_included: bool | None = None
+
+
+class CorrectionIn(BaseModel):
+    executed_date: date
+    executed_shares: int = Field(ge=0)
+    price: float = Field(ge=0)
+
+
+class BaselineCorrectionIn(BaseModel):
+    event_date: date
+    abs_shares: int = Field(ge=0)
+    abs_avg_price: float = Field(ge=0)
+
+
+class TradeDeletePreviewOut(BaseModel):
+    shares_before: int
+    shares_after: int
+    avg_before: float | None
+    avg_after: float | None
+
+
+class CorrectionPreviewOut(TradeDeletePreviewOut):
+    crosses_baseline_on: date | None
+
+
+class BenefitIn(BaseModel):
+    benefit_value: float | None = Field(default=None, ge=0)
+    benefit_desc: str | None = None
+    judgment_on: date | None = None
+    judgment_note: str | None = None
+    funding_target: bool | None = None
+    policy: str | None = None
+
+
+class SettingsIn(BaseModel):
+    tax_rate_pct: float = Field(ge=0, le=100)
+    target_dividend_total: float = Field(ge=0)
+    target_yield_buy_pct: float = Field(ge=0)
+    target_yield_now_pct: float = Field(ge=0)
+    target_yield_portfolio_pct: float = Field(ge=0)
+    log_retention_days: int = Field(default=90, ge=1, le=3650)
+    otel_enabled: bool = False
+    otel_endpoint: str | None = None
+    swagger_enabled: bool = False
+    confirm_dialogs_enabled: bool = True
+    fetch_start_time: str = Field(
+        default=DEFAULT_FETCH_START_TIME, pattern=FETCH_START_TIME_PATTERN
+    )
+    benefit_deadline_alert_days: int = Field(
+        default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0, le=3650
+    )
+
+
+class BuyOut(BaseModel):
+    id: int
+    code: str | None
+    name: str | None
+    avg_price: float | None
+    shares: int | None
+    purchase_date: date | None
+    policy: str | None
+    trigger_note: str | None
+    note: str | None
+    status: str
+    account_type: str | None
+    cancelled_at: datetime | None
+    order_start_date: date | None
+    executed_date: date | None
+    executed_shares: int | None
+    broker: str | None
+
+
+class SaleOut(BaseModel):
+    id: int
+    code: str | None
+    name: str | None
+    buy_price: float | None
+    sell_price: float | None
+    sell_shares: int | None
+    executed_shares: int | None
+    order_start_date: date | None
+    executed_date: date | None
+    profit: float | None
+    status: str
+    memo: str | None
+    account_type: str | None
+    cancelled_at: datetime | None
+    broker: str | None
+
+
+class BenefitOut(BaseModel):
+    code: str
+    name: str | None
+    dividend_forecast: float | None
+    dividend_auto: float | None
+    benefit_value: float | None
+    benefit_desc: str | None
+    funding_target: bool | None
+    judgment_on: date | None
+    judgment_note: str | None
+    policy: str | None
+    created_on: date | None
+
+
+class SettingsOut(BaseModel):
+    tax_rate_pct: float
+    target_dividend_total: float
+    target_monthly_income: int
+    target_yield_buy_pct: float
+    target_yield_now_pct: float
+    target_yield_portfolio_pct: float
+    log_retention_days: int
+    otel_enabled: bool
+    otel_endpoint: str
+    swagger_enabled: bool
+    confirm_dialogs_enabled: bool
+    fetch_start_time: str
+    benefit_deadline_alert_days: int
+
+
+class HoldingIn(BaseModel):
+    code: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1)]
+    account_type: Annotated[str, StringConstraints(strip_whitespace=True,
+                                                   min_length=1)]
+    avg_price: float = Field(ge=0)
+    shares: int = Field(ge=0)
+
+    @field_validator("account_type")
+    @classmethod
+    def _account_type_allowed(cls, v):
+        return _validate_account_type(v)
+
+
+class HoldingOut(BaseModel):
+    id: int
+    code: str
+    name: str | None
+    account_type: str
+    avg_price: float | None
+    shares: int
+    broker: str | None
+
+
+class HoldingEventOut(BaseModel):
+    id: int
+    code: str
+    account_type: str
+    kind: str
+    source_type: str
+    source_id: int | None
+    # New-model events (baselines and other non-delta kinds) carry
+    # no delta or before/after state, so these three are nullable.
+    delta_shares: int | None
+    shares_before: int | None
+    shares_after: int | None
+    avg_price_before: float | None
+    avg_price_after: float | None
+    reverses_event_id: int | None
+    created_at: datetime
+    broker: str | None
+    event_date: date | None
+    abs_shares: int | None
+    abs_avg_price: float | None
+    price: float | None
+    corrects_event_id: int | None
+    voided_at: datetime | None
+    not_in_baseline: bool
+    ratio: float | None
+    event_group_id: str | None
+
+
+class HoldingImportFailureOut(BaseModel):
+    row: int
+    reason: str
+
+
+class HoldingImportDiscrepancyOut(BaseModel):
+    code: str
+    account_type: str
+    before_shares: int
+    csv_shares: int
+
+
+class HoldingImportOut(BaseModel):
+    baselines: int
+    failed: int
+    failures: list[HoldingImportFailureOut]
+    discrepancies: list[HoldingImportDiscrepancyOut]
+
+
+class HoldingAlignIn(BaseModel):
+    shares: int = Field(ge=0)
+    avg_price: float | None = Field(default=None, ge=0)
+
+    @field_validator("avg_price")
+    @classmethod
+    def _avg_price_required_for_positive_shares(cls, v, info):
+        if v is None and (info.data.get("shares") or 0) > 0:
+            raise ValueError(
+                "株数が0より大きい場合は平均取得単価を指定してください"
+            )
+        return v
+
+
+class BenefitMemoIn(BaseModel):
+    shareholder_no: str | None = None
+    deadline_1: date | None = None
+    deadline_2: date | None = None
+    delivery_waiting: bool | None = None
+    status: str | None = None
+    form_arrival_1: date | None = None
+    form_arrival_2: date | None = None
+    item_arrival_1: date | None = None
+    item_arrival_2: date | None = None
+
+
+class BenefitMemoOut(BaseModel):
+    code: str
+    name: str | None
+    shareholder_no: str | None
+    deadline_1: date | None
+    deadline_2: date | None
+    delivery_waiting: bool
+    status: str | None
+    form_arrival_1: date | None
+    form_arrival_2: date | None
+    item_arrival_1: date | None
+    item_arrival_2: date | None
+
+
+class CandidateIn(BaseModel):
+    code: str = Field(min_length=4, max_length=5, pattern=r"^[0-9A-Za-z]+$")
+
+
+class CandidateOut(BaseModel):
+    code: str
+    name: str | None
+    price_is_prev_close: bool = False
+    added_at: str | None
+    snap_date: date | None
+    close_price: float | None
+    prev_close: float | None
+    change: float | None
+    change_pct: float | None
+    dividend_forecast: float | None
+    dividend_yield: float | None
+    per: float | None
+    pbr: float | None
+    policy: str | None
+    memo: str | None
+    target_price: float | None
+    reached: bool
+
+
+class CandidateUpdateIn(BaseModel):
+    policy: str | None = None
+    memo: str | None = None
+    target_price: float | None = Field(default=None, ge=0)
+
+
+class CandidatePreviewOut(BaseModel):
+    code: str
+    name: str | None
+    close_price: float | None
+    price_is_prev_close: bool = False
+
+
+class BrokerIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                             min_length=1, max_length=100)]
+
+
+class BrokerOut(BaseModel):
+    name: str
+    holdings: int
+    buy_lots: int
+    sales: int
+    holding_events: int
