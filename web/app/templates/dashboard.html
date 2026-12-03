@@ -267,7 +267,7 @@
       const d = await r.json().catch(() => ({}));
       await showDialog({
         title: '追加しました',
-        message: d.code + ' ' + d.name + ' を追加しました。',
+        message: (d.code || values.code) + ' ' + (d.name || '') + ' を追加しました。',
       });
       location.reload();
       return;
@@ -362,8 +362,8 @@
         });
         return;
       }
-      const s = await r.json();
-      let message = '取り込み ' + s.baselines + ' 件／失敗 ' + s.failed + ' 件';
+      const s = await r.json().catch(() => ({}));
+      let message = '取り込み ' + (s.baselines ?? 0) + ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
       if (s.failures && s.failures.length) {
         message += '\n' + s.failures.map(f => f.row + '行目：' + f.reason).join('\n');
       }

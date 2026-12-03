@@ -404,6 +404,22 @@
   document.getElementById('baseline-choice-not-included').addEventListener('click', () => closeBaselineChoice(false));
   document.getElementById('baseline-choice-cancel').addEventListener('click', () => closeBaselineChoice(null));
   baselineOverlay.addEventListener('click', (e) => { if (e.target === baselineOverlay) closeBaselineChoice(null); });
+  // 成功ダイアログを出す呼び出し専用のラッパー。成功応答（2xx）の
+  // ボディが JSON として読めない場合だけ {} に落としてダイアログ側の
+  // フォールバック文言で表示できるようにする。apiJson 本体は厳密な
+  // ままにし、プレビュー系（削除プレビュー／訂正プレビュー／
+  // 株式イベント削除プレビュー）はパース失敗時に従来どおり例外で
+  // 中断する（影響が不明なプレビューを表示して進めないため）。
+  // HTTPエラーは apiJson がダイアログ表示済みで Error を投げるので、
+  // SyntaxError（r.json() のパース失敗）以外はそのまま投げ直す。
+  async function callApiJsonOrEmpty(method, url, obj, failMsg) {
+    try {
+      return await apiJson(method, url, obj, failMsg);
+    } catch (e) {
+      if (e instanceof SyntaxError) return {};
+      throw e;
+    }
+  }
   async function postWithBaselineChoice(url, payload, failMsg = '保存できませんでした') {
     const r = await fetch(url, {
       method: 'POST',
@@ -416,14 +432,14 @@
       if (choice.baseline_date !== undefined) {
         const included = await showBaselineChoice(choice);
         if (included === null) throw new Error('baseline choice cancelled');
-        return apiJson('POST', url, Object.assign({}, payload, {baseline_included: included}), failMsg);
+        return callApiJsonOrEmpty('POST', url, Object.assign({}, payload, {baseline_included: included}), failMsg);
       }
     }
     if (!r.ok) {
       await showDialog({title: 'エラー', message: failMsg + '（' + r.status + '）'});
       throw new Error('api ' + r.status);
     }
-    return r.json();
+    return r.json().catch(() => ({}));
   }
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -442,7 +458,7 @@
     });
     await showDialog({
       title: '追加しました',
-      message: d.code + ' ' + d.name + ' の購入を追加しました。',
+      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の購入を追加しました。',
     });
     location.reload();
   });
@@ -462,7 +478,7 @@
     });
     await showDialog({
       title: '追加しました',
-      message: d.code + ' ' + d.name + ' の売却を追加しました。',
+      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売却を追加しました。',
     });
     location.hash = 'sell';
     location.reload();
@@ -478,10 +494,10 @@
         });
         if (!ok) return;
       }
-      const d = await apiJson('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした');
+      const d = await callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした');
       await showDialog({
         title: '取り消しました',
-        message: d.code + ' ' + d.name + ' の' + label + 'を取り消しました。',
+        message: (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
       });
       if (btn.dataset.cancel === 'sales') location.hash = 'sell';
       location.reload();
@@ -510,7 +526,7 @@
       await apiJson('DELETE', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id, undefined, '削除できませんでした');
       await showDialog({
         title: '削除しました',
-        message: btn.dataset.code + ' ' + btn.dataset.name + ' の' + label + 'を削除しました。',
+        message: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
       });
       if (btn.dataset.del === 'sales') location.hash = 'sell';
       location.reload();
@@ -547,7 +563,7 @@
     }, '約定を追加できませんでした');
     await showDialog({
       title: '追加しました',
-      message: d.code + ' ' + d.name + ' に約定を追加しました。',
+      message: (d.code || '') + ' ' + (d.name || '') + ' に約定を追加しました。',
     });
     if (execTarget.kind === 'sales') location.hash = 'sell';
     location.reload();
@@ -730,10 +746,10 @@
         fraction_price: numOrNull(f.get('fraction_price')),
       };
     }
-    const d = await apiJson('POST', '/api/v1/stock-events', payload, '株式イベントを追加できませんでした');
-    let message = d.code + ' の株式イベントを追加しました。';
-    if (kind === 'reprice' && d.used_price !== null && d.used_price !== undefined) {
-      const usedDate = new Date(d.used_price_date + 'T00:00:00');
+    const d = await callApiJsonOrEmpty('POST', '/api/v1/stock-events', payload, '株式イベントを追加できませんでした');
+    let message = (d.code || payload.code || '') + ' の株式イベントを追加しました。';
+    if (kind === 'reprice' && d.used_price !== null && d.used_price !== undefined && (d.used_price_date || '')) {
+      const usedDate = new Date((d.used_price_date || '') + 'T00:00:00');
       message = (usedDate.getMonth() + 1) + '月' + usedDate.getDate() + '日の終値 ' + d.used_price + '円を使いました';
     }
     await showDialog({
@@ -781,7 +797,7 @@
     await apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした');
     await showDialog({
       title: '削除しました',
-      message: stockEventDeleteBtn.dataset.kindLabel + '（' + stockEventDeleteBtn.dataset.code + ' ' + stockEventDeleteBtn.dataset.name + '）を削除しました。',
+      message: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + ' ' + (stockEventDeleteBtn.dataset.name || '') + '）を削除しました。',
     });
     location.reload();
   });
