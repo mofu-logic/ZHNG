@@ -102,11 +102,14 @@ from app.routes.holdings import (
     api_holdings_create,
     api_holdings_events,
     api_holdings_import,
+)
+from app.routes.holdings import router as _holdings_router
+from app.routes.stock_events import (
     api_stock_events_create,
     api_stock_events_delete,
     api_stock_events_delete_preview,
 )
-from app.routes.holdings import router as _holdings_router
+from app.routes.stock_events import router as _stock_events_router
 from app.routes.master import (
     _broker_out,
     _price_or_prev_close,
@@ -141,7 +144,8 @@ from app.templating import templates
 # suffix_for_market はテストが市場→サフィックスを直接検証する
 # ための接点で、parse_* は Yahoo ページのパースをテストが直接
 # 検証するための接点である。routes/serializers.py /
-# routes/trades.py / routes/holdings.py / routes/master.py へ
+# routes/trades.py / routes/holdings.py / routes/stock_events.py /
+# routes/master.py へ
 # 移したシリアライザ・ハンドラ・ヘルパーも同じ理由でここで
 # 再エクスポートする（#78 単位2b-1／2b-2）。datetime は tests/conftest.py の
 # freeze_fetch_time が差し替えるための接点として残す（datetime の
@@ -311,6 +315,7 @@ app.mount(
 app.include_router(_pages_router)
 app.include_router(_trades_router)
 app.include_router(_holdings_router)
+app.include_router(_stock_events_router)
 app.include_router(_master_router)
 
 
