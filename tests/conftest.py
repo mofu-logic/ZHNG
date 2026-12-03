@@ -53,10 +53,7 @@ FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
 
 
 def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
-    """Pin datetime.now() in fetch_service and main to the given moment.
-
-    Same pattern as _freeze_time in tests/test_fetch_window_137.py.
-    """
+    """Pin datetime.now() in fetch_service and main to the given moment."""
 
     class FrozenDateTime(datetime):
         @classmethod
