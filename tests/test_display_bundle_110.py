@@ -409,3 +409,47 @@ def test_rendered_page_has_no_baseline_internal_term(client, db, path):
         f"{path} renders the internal term 基点; user-facing "
         "wording must use 保有状態 instead"
     )
+
+
+# ------------- 6. 種別補足は移管先で平均取得単価に混ざる旨を含む（R-1/S-1）
+
+
+def test_stock_event_reprice_hint_describes_mixing_at_closing_price(client, db):
+    seed_settings(db)
+    page = client.get("/history").text
+    mapping = _kind_hint_mapping(page)
+    hint = mapping.get("reprice", "")
+    assert "終値" in hint, (
+        "reprice hint must say the incoming shares are priced at "
+        f"the latest closing price; got {hint!r}"
+    )
+    assert "混" in hint, (
+        "reprice hint must say the price is mixed into the "
+        "destination's average acquisition price (it does not "
+        f"simply replace it); got {hint!r}"
+    )
+    assert "付け替" not in hint, (
+        "reprice hint must not claim the average acquisition price "
+        "is replaced by the closing price, because when the "
+        "destination already holds the stock the closing price is "
+        f"weighted-averaged in; got {hint!r}"
+    )
+
+
+@pytest.mark.parametrize("kind", ["transfer", "reprice", "code_change"])
+def test_stock_event_transfer_hints_describe_mixing_into_destination(
+    client, db, kind
+):
+    seed_settings(db)
+    page = client.get("/history").text
+    mapping = _kind_hint_mapping(page)
+    hint = mapping.get(kind, "")
+    assert "混" in hint, (
+        f"{kind} hint must mention that the incoming shares are "
+        "mixed into the destination's average acquisition price "
+        f"when the destination already holds the stock; got {hint!r}"
+    )
+    assert "移管先" in hint and "既存" in hint, (
+        f"{kind} hint must mention the case where the destination "
+        f"already has an existing holding; got {hint!r}"
+    )
