@@ -28,6 +28,7 @@ from hypothesis import settings as _hypothesis_settings  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 
 from app import fetch_service, main  # noqa: E402
+from app.routes import holdings as holdings_routes  # noqa: E402
 from app.config import JST  # noqa: E402
 
 # Hypothesis profiles (two-tier operation for the property tests in
@@ -53,7 +54,8 @@ FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
 
 
 def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
-    """Pin datetime.now() in fetch_service and main to the given moment."""
+    """Pin datetime.now() in fetch_service, main and routes/holdings
+    to the given moment."""
 
     class FrozenDateTime(datetime):
         @classmethod
@@ -64,6 +66,7 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
 
     monkeypatch.setattr(fetch_service, "datetime", FrozenDateTime)
     monkeypatch.setattr(main, "datetime", FrozenDateTime)
+    monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
 
 TABLES = [
     "app_logs",

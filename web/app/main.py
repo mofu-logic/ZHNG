@@ -156,7 +156,9 @@ from app.templating import templates
 # routes/trades.py / routes/holdings.py へ移したシリアライザ・
 # ハンドラ・ヘルパーも同じ理由でここで再エクスポートする
 # （#78 単位2b-1）。datetime は tests/conftest.py の
-# freeze_fetch_time が main.datetime を差し替えるための接点として残す。
+# freeze_fetch_time が差し替えるための接点として残す（datetime の
+# 実利用箇所は routes/holdings.py の _import_baseline_date で、
+# freeze_fetch_time はそちらの datetime もあわせて差し替える）。
 __all__ = [
     "SCHEMA",
     "_add_execution",
