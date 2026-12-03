@@ -65,6 +65,8 @@
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
   .kpi .t { font-size: 13.5px; color: var(--color-ink-sub); margin-top: 2px; }
   .tblwrap { overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+  .tbltoolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .tbltoolbar button { margin-left: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 14.5px; background: var(--color-surface); }
   th { text-align: left; background: var(--color-navy-mid); color: var(--color-surface); font-size: 13px; padding: 7px 6px; border-bottom: 1px solid var(--color-navy-mid-hover); white-space: nowrap; }
   .date, .nowrap { white-space: nowrap; }
