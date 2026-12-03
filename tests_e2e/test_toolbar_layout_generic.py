@@ -12,10 +12,11 @@ tests_e2e/test_sort_toolbar_229.py は、購入候補・保有株一覧・
   決め打ちしないので、新しいソート可能な表が増えれば自動で
   対象になる。
 - 各表について、そのツールバー領域（.tbltoolbar。表の
-  .tblwrap の直前の兄弟要素）の中にある操作要素（button /
-  a[href] / input / select / textarea / [role=button] のうち
-  可視のもの）同士が、boundingBox で互いに交差しないこと。
-- 各操作要素がツールバー領域からはみ出さないこと（要素の箱が
+  .tblwrap の直前の兄弟要素）の中に表示されている要素
+  （ツールバーの子要素のうち可視のもの。操作ボタンだけで
+  なく、件数表示 .fcount のような状態表示も含む）同士が、
+  boundingBox で互いに交差しないこと。
+- 各要素がツールバー領域からはみ出さないこと（要素の箱が
   ツールバーの箱に収まること。許容誤差は既存テストに合わせて
   2px）。
 - ツールバー自体が存在しない表は失敗とする（黙って素通り
@@ -87,8 +88,6 @@ _MEASURE_JS = """() => {
     return b.width > 0 && b.height > 0
       && s.display !== 'none' && s.visibility !== 'hidden';
   };
-  const interSel =
-    'button, a[href], input, select, textarea, [role="button"]';
   return [...document.querySelectorAll('table')]
     .filter(t => t.querySelector('th.sortable'))
     .map(table => {
@@ -98,10 +97,13 @@ _MEASURE_JS = """() => {
         (prev && prev.classList.contains('tbltoolbar')) ? prev : null;
       let elements = [];
       if (toolbar) {
-        elements = [...toolbar.querySelectorAll(interSel)]
+        elements = [...toolbar.children]
           .filter(visible)
           .map(el => ({
-            label: el.tagName + ' ' +
+            label: el.tagName +
+              (typeof el.className === 'string' && el.className
+                ? '.' + el.className.trim().replace(/\\s+/g, '.') : '') +
+              ' ' +
               (el.textContent || el.value || '').trim().slice(0, 40),
             box: rect(el),
           }));
@@ -231,7 +233,7 @@ def _check_table(screen_id, table):
     elements = [e for e in table["elements"] if e["box"]]
     if not elements:
         problems.append(
-            f"{prefix} ツールバーの中に操作要素が1つも無い"
+            f"{prefix} ツールバーの中に表示要素が1つも無い"
         )
         return problems
     bar = table["toolbar"]
@@ -244,7 +246,7 @@ def _check_table(screen_id, table):
             or b["bottom"] > bar["bottom"] + TOLERANCE_PX
         ):
             problems.append(
-                f"{prefix} 操作要素 {e['label']} {b} が"
+                f"{prefix} ツールバー内要素 {e['label']} {b} が"
                 f" ツールバー {bar} からはみ出している"
                 f"（許容誤差 {TOLERANCE_PX}px）"
             )
@@ -252,7 +254,7 @@ def _check_table(screen_id, table):
         for b in elements[i + 1:]:
             if _intersects(a["box"], b["box"]):
                 problems.append(
-                    f"{prefix} 操作要素同士が交差している:"
+                    f"{prefix} ツールバー内要素同士が交差している:"
                     f" {a['label']} {a['box']} と"
                     f" {b['label']} {b['box']}"
                 )
@@ -388,3 +390,46 @@ def test_toolbar_generic_enumeration_covers_expected_tables(
                 f"（列挙された表: {sorted(found)}）"
             )
     assert not problems, "\n".join(problems)
+
+
+def test_toolbar_layout_detects_displaced_fcount_overlap(
+    page, app_server
+):
+    """回帰 (R-1): .fcount をボタンへ重ねると汎用チェックが検出する。
+
+    #229 の当の重なりは、件数表示 (.fcount、span) と
+    ソートをクリアボタンの重なりだった。ツールバーが存在する
+    状態でも、状態表示を含むツールバー内の表示要素同士の
+    交差を検出できることを固定する。
+    """
+    _visit(page, app_server, "/candidates")
+    before = _measure(page)
+    assert not _check_tables(
+        "candidates", before["tables"], {"candidates"}
+    )
+    moved = page.evaluate(
+        """() => {
+          const table = document.querySelector('#candidates');
+          const anchor = table.closest('.tblwrap') || table;
+          const toolbar = anchor.previousElementSibling;
+          if (!toolbar || !toolbar.classList.contains('tbltoolbar')) {
+            return false;
+          }
+          const fcount = toolbar.querySelector('.fcount');
+          const btn = toolbar.querySelector('button');
+          if (!fcount || !btn) return false;
+          const b = btn.getBoundingClientRect();
+          const f = fcount.getBoundingClientRect();
+          fcount.style.transform =
+            'translate(' + (b.x - f.x) + 'px,' + (b.y - f.y) + 'px)';
+          return true;
+        }"""
+    )
+    assert moved, ".fcount とボタンのあるツールバーを前提とする"
+    problems = _check_tables(
+        "candidates", _measure(page)["tables"], {"candidates"}
+    )
+    assert problems, (
+        ".fcount をボタンに重ねても汎用チェックが検出しなかった"
+    )
+    assert any("交差" in problem for problem in problems), problems
