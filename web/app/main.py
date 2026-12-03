@@ -10,7 +10,6 @@ Indicators are computed on read, reproducing the View sheet formulas.
 import asyncio
 import logging
 import os
-import re
 import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
@@ -51,43 +50,9 @@ from app.yahoo import (
     parse_profile_page,
     suffix_for_market,
 )
-from app.services import (
-    broker_exists,
-    broker_reference_counts,
-    broker_reference_summary,
-    candidate_exists,
-    create_broker,
-    delete_broker,
-    delete_candidate,
-    get_benefit_memo_row,
-    list_benefit_memo_rows,
-    list_brokers,
-    list_candidate_rows,
-    register_candidate,
-    rename_broker,
-    update_benefit,
-    update_candidate,
-    upsert_benefit_memo,
-)
-from app.schemas import (
-    BenefitIn,
-    BenefitMemoIn,
-    BenefitMemoOut,
-    BenefitOut,
-    BrokerIn,
-    BrokerOut,
-    CandidateIn,
-    CandidateOut,
-    CandidatePreviewOut,
-    CandidateUpdateIn,
-    SettingsIn,
-    SettingsOut,
-)
 from app.settings import (
     app_config,
     prune_app_logs,
-    settings_full_view,
-    update_settings,
 )
 
 from app.routes.pages import _prev_trading_date
@@ -142,6 +107,29 @@ from app.routes.holdings import (
     api_stock_events_delete_preview,
 )
 from app.routes.holdings import router as _holdings_router
+from app.routes.master import (
+    _broker_out,
+    _price_or_prev_close,
+    _raise_broker_duplicate,
+    _raise_broker_not_found,
+    api_benefit_memos_list,
+    api_benefit_memos_update,
+    api_benefits_get,
+    api_benefits_list,
+    api_benefits_update,
+    api_brokers_create,
+    api_brokers_delete,
+    api_brokers_list,
+    api_brokers_rename,
+    api_candidates_create,
+    api_candidates_delete,
+    api_candidates_list,
+    api_candidates_preview,
+    api_candidates_update,
+    api_settings_get,
+    api_settings_update,
+)
+from app.routes.master import router as _master_router
 from app.templating import templates
 
 # formatting.py / yahoo.py / config.py / db.py / settings.py /
@@ -153,9 +141,9 @@ from app.templating import templates
 # suffix_for_market はテストが市場→サフィックスを直接検証する
 # ための接点で、parse_* は Yahoo ページのパースをテストが直接
 # 検証するための接点である。routes/serializers.py /
-# routes/trades.py / routes/holdings.py へ移したシリアライザ・
-# ハンドラ・ヘルパーも同じ理由でここで再エクスポートする
-# （#78 単位2b-1）。datetime は tests/conftest.py の
+# routes/trades.py / routes/holdings.py / routes/master.py へ
+# 移したシリアライザ・ハンドラ・ヘルパーも同じ理由でここで
+# 再エクスポートする（#78 単位2b-1／2b-2）。datetime は tests/conftest.py の
 # freeze_fetch_time が差し替えるための接点として残す（datetime の
 # 実利用箇所は routes/holdings.py の _import_baseline_date で、
 # freeze_fetch_time はそちらの datetime もあわせて差し替える）。
@@ -165,6 +153,7 @@ __all__ = [
     "_apply_correction_endpoint",
     "_benefit_memo_out",
     "_benefit_out",
+    "_broker_out",
     "_buy_out",
     "_candidate_out",
     "_date_out",
@@ -173,12 +162,24 @@ __all__ = [
     "_holding_out",
     "_import_baseline_date",
     "_prev_trading_date",
+    "_price_or_prev_close",
     "_preview_correction",
     "_raise_baseline_choice",
+    "_raise_broker_duplicate",
+    "_raise_broker_not_found",
     "_raise_for_cancel_outcome",
     "_require_registered_broker",
     "_resolve_trade_name",
     "_sale_out",
+    "api_benefit_memos_list",
+    "api_benefit_memos_update",
+    "api_benefits_get",
+    "api_benefits_list",
+    "api_benefits_update",
+    "api_brokers_create",
+    "api_brokers_delete",
+    "api_brokers_list",
+    "api_brokers_rename",
     "api_buys_add_execution",
     "api_buys_cancel",
     "api_buys_correction_apply",
@@ -189,6 +190,11 @@ __all__ = [
     "api_buys_list",
     "api_holding_event_correction_apply",
     "api_holding_event_correction_preview",
+    "api_candidates_create",
+    "api_candidates_delete",
+    "api_candidates_list",
+    "api_candidates_preview",
+    "api_candidates_update",
     "api_holdings_align",
     "api_holdings_create",
     "api_holdings_events",
@@ -201,9 +207,12 @@ __all__ = [
     "api_sales_delete",
     "api_sales_delete_preview",
     "api_sales_list",
+    "api_settings_get",
+    "api_settings_update",
     "api_stock_events_create",
     "api_stock_events_delete",
     "api_stock_events_delete_preview",
+    "fetch_one_quote",
     "fnum",
     "fmt_pct",
     "fmt_pct_signed",
@@ -302,6 +311,7 @@ app.mount(
 app.include_router(_pages_router)
 app.include_router(_trades_router)
 app.include_router(_holdings_router)
+app.include_router(_master_router)
 
 
 def _swagger_enabled():
@@ -361,283 +371,6 @@ async def request_logging(request: Request, call_next):
 # no matter which client calls.
 
 
-
-
-@app.get("/api/v1/dividend-benefits", response_model=list[BenefitOut], tags=["dividend-benefits"])
-def api_benefits_list():
-    with db() as conn:
-        rows = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code ORDER BY d.code"
-        ).fetchall()
-    return [_benefit_out(r) for r in rows]
-
-
-@app.get("/api/v1/dividend-benefits/{code}", response_model=BenefitOut, tags=["dividend-benefits"])
-def api_benefits_get(code: str):
-    with db() as conn:
-        row = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code WHERE d.code = %s",
-            (code,),
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="dividend benefit not found")
-    return _benefit_out(row)
-
-
-@app.put("/api/v1/dividend-benefits/{code}", response_model=BenefitOut, tags=["dividend-benefits"])
-def api_benefits_update(code: str, payload: BenefitIn):
-    with db() as conn:
-        updated = update_benefit(conn, code, **payload.model_dump(exclude_unset=True))
-        if not updated:
-            raise HTTPException(
-                status_code=404, detail="dividend benefit not found"
-            )
-        conn.commit()
-        row = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code WHERE d.code = %s",
-            (code,),
-        ).fetchone()
-    emit_event("master.updated", code=code)
-    return _benefit_out(row)
-
-
-@app.get("/api/v1/benefit-memos", response_model=list[BenefitMemoOut], tags=["benefit-memos"])
-def api_benefit_memos_list():
-    with db() as conn:
-        rows = list_benefit_memo_rows(conn)
-    return [_benefit_memo_out(r) for r in rows]
-
-
-@app.put("/api/v1/benefit-memos/{code}", response_model=BenefitMemoOut, tags=["benefit-memos"])
-def api_benefit_memos_update(code: str, payload: BenefitMemoIn):
-    code = code.strip().upper()
-    with db() as conn:
-        updated = upsert_benefit_memo(
-            conn, code, **payload.model_dump(exclude_unset=True)
-        )
-        if not updated:
-            raise HTTPException(
-                status_code=404, detail="銘柄が見つかりませんでした"
-            )
-        conn.commit()
-        row = get_benefit_memo_row(conn, code)
-    emit_event("benefit_memo.updated", code=code)
-    return _benefit_memo_out(row)
-
-
-@app.get("/api/v1/settings", response_model=SettingsOut, tags=["settings"])
-def api_settings_get():
-    with db() as conn:
-        view = settings_full_view(conn)
-    return view
-
-
-@app.put("/api/v1/settings", response_model=SettingsOut, tags=["settings"])
-def api_settings_update(payload: SettingsIn):
-    with db() as conn:
-        values = update_settings(conn, **payload.model_dump())
-        # A shorter retention applies immediately, not at next startup.
-        prune_app_logs(conn, payload.log_retention_days)
-        conn.commit()
-        view = settings_full_view(conn)
-    emit_event("settings.updated", **values)
-    # Toggling the OTel integration takes effect without a restart.
-    configure_otlp(payload.otel_enabled, payload.otel_endpoint)
-    return view
-
-
-@app.put("/api/v1/candidates/{code}", response_model=CandidateOut, tags=["candidates"])
-def api_candidates_update(code: str, payload: CandidateUpdateIn):
-    code = code.strip().upper()
-    with db() as conn:
-        updated = update_candidate(
-            conn, code, **payload.model_dump(exclude_unset=True)
-        )
-        conn.commit()
-        if not updated:
-            raise HTTPException(
-                status_code=404, detail="購入候補に登録されていません"
-            )
-        row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
-    emit_event("candidate.updated", code=code)
-    return _candidate_out(row)
-
-
-@app.get("/api/v1/candidates", response_model=list[CandidateOut], tags=["candidates"])
-def api_candidates_list():
-    with db() as conn:
-        rows = list_candidate_rows(conn)
-    return [_candidate_out(r) for r in rows]
-
-
-def _price_or_prev_close(price, fields):
-    """The price a candidate is shown / registered with.
-
-    A live price wins as-is. When Yahoo shows no current price,
-    the previous close stands in for it and the caller flags the
-    substitution so the UI can say so. With neither, there is no
-    price to show at all: a 422, shared by preview and create so
-    the wording cannot drift between them."""
-    if price is not None:
-        return price, False
-    prev_close = fields.get("前日終値")
-    if prev_close is None or prev_close <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail="株価が表示されていません。時間をおいて再度お試しください。",
-        )
-    return prev_close, True
-
-
-@app.get("/api/v1/candidates/preview/{code}", response_model=CandidatePreviewOut, tags=["candidates"])
-def api_candidates_preview(code: str):
-    """Fetch a quote without registering it (the UI shows the stock
-    name next to the register button so a mistyped code is caught
-    before registration)."""
-    code = code.strip().upper()
-    if not re.fullmatch(r"[0-9A-Za-z]{4,5}", code):
-        raise HTTPException(
-            status_code=422, detail="銘柄コードの形式が正しくありません"
-        )
-    try:
-        market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
-    except RuntimeError:
-        raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
-    price, price_is_prev_close = _price_or_prev_close(price, fields)
-    return dict(code=code, name=name, close_price=price,
-                price_is_prev_close=price_is_prev_close)
-
-
-@app.post("/api/v1/candidates", status_code=201, response_model=CandidateOut, tags=["candidates"])
-def api_candidates_create(payload: CandidateIn):
-    code = payload.code.strip().upper()
-    with db() as conn:
-        if candidate_exists(conn, code):
-            raise HTTPException(
-                status_code=409,
-                detail="この銘柄はすでに購入候補に登録されています",
-            )
-    # Registration fetches the quote right away; a code that cannot be
-    # fetched at all is not registered.
-    try:
-        market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
-    except RuntimeError as e:
-        raise HTTPException(
-            status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
-        )
-    price, price_is_prev_close = _price_or_prev_close(price, fields)
-    if not name:
-        name = code  # title parse missed; stocks.name is NOT NULL
-    with db() as conn:
-        register_candidate(conn, code, market, name)
-        # Candidate registration keeps only the price point: no daily
-        # snapshot is written for a research stock (Issue #137).
-        fetch_service._store_quote(
-            conn, code, price, fields, None,
-            update_dividend=False, store_snapshot=False,
-        )
-        conn.commit()
-        row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
-    emit_event("candidate.added", code=code, name=name)
-    out = _candidate_out(row)
-    out["close_price"] = float(price)
-    out["price_is_prev_close"] = price_is_prev_close
-    return out
-
-
-@app.delete("/api/v1/candidates/{code}", status_code=204, tags=["candidates"])
-def api_candidates_delete(code: str):
-    code = code.strip().upper()
-    with db() as conn:
-        deleted = delete_candidate(conn, code)
-        conn.commit()
-    if not deleted:
-        raise HTTPException(
-            status_code=404, detail="購入候補に登録されていません"
-        )
-    emit_event("candidate.deleted", code=code)
-    return None
-
-
-def _broker_out(name, counts):
-    return dict(
-        name=name,
-        holdings=counts["holdings"],
-        buy_lots=counts["buy_lots"],
-        sales=counts["sales"],
-        holding_events=counts["holding_events"],
-    )
-
-
-def _raise_broker_not_found():
-    raise HTTPException(
-        status_code=404, detail="証券会社が登録されていません"
-    )
-
-
-def _raise_broker_duplicate():
-    raise HTTPException(
-        status_code=409,
-        detail="この証券会社はすでに登録されています",
-    )
-
-
-@app.get("/api/v1/brokers", response_model=list[BrokerOut], tags=["brokers"])
-def api_brokers_list():
-    with db() as conn:
-        rows = list_brokers(conn)
-    return [_broker_out(r["name"], r["references"]) for r in rows]
-
-
-@app.post("/api/v1/brokers", status_code=201, response_model=BrokerOut, tags=["brokers"])
-def api_brokers_create(payload: BrokerIn):
-    name = payload.name
-    with db() as conn:
-        if broker_exists(conn, name):
-            _raise_broker_duplicate()
-        create_broker(conn, name)
-        conn.commit()
-        counts = broker_reference_counts(conn, name)
-    emit_event("broker.added", name=name)
-    return _broker_out(name, counts)
-
-
-@app.put("/api/v1/brokers/{name}", response_model=BrokerOut, tags=["brokers"])
-def api_brokers_rename(name: str, payload: BrokerIn):
-    new_name = payload.name
-    with db() as conn:
-        if not broker_exists(conn, name):
-            _raise_broker_not_found()
-        if new_name != name and broker_exists(conn, new_name):
-            _raise_broker_duplicate()
-        rename_broker(conn, name, new_name)
-        conn.commit()
-        counts = broker_reference_counts(conn, new_name)
-    emit_event("broker.renamed", name=name, new_name=new_name)
-    return _broker_out(new_name, counts)
-
-
-@app.delete("/api/v1/brokers/{name}", status_code=204, tags=["brokers"])
-def api_brokers_delete(name: str):
-    with db() as conn:
-        if not broker_exists(conn, name):
-            _raise_broker_not_found()
-        counts = broker_reference_counts(conn, name)
-        if any(counts.values()):
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    f"証券会社「{name}」は使用中のため削除できませんでした"
-                    f"（{broker_reference_summary(counts)}）"
-                ),
-            )
-        delete_broker(conn, name)
-        conn.commit()
-    emit_event("broker.deleted", name=name)
-    return None
 
 
 @app.get("/data", response_class=HTMLResponse)
