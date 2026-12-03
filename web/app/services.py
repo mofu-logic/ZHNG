@@ -23,7 +23,7 @@ from app.derivation_trace import (
     _simulated_voided as _simulated_voided,
 )
 
-from app.brokers import (
+from app.core.brokers import (
     BROKER_REFERENCE_LABELS as BROKER_REFERENCE_LABELS,
     BROKER_REFERENCE_TABLES as BROKER_REFERENCE_TABLES,
     _nonzero_broker_references as _nonzero_broker_references,
@@ -36,7 +36,7 @@ from app.brokers import (
     rename_broker as rename_broker,
 )
 
-from app.benefits import (
+from app.core.benefits import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
     get_benefit_memo_row as get_benefit_memo_row,
@@ -49,7 +49,7 @@ from app.benefits import (
     upsert_benefit_memo as upsert_benefit_memo,
 )
 
-from app.candidates import (
+from app.core.candidates import (
     candidate_exists as candidate_exists,
     candidates_at_target as candidates_at_target,
     delete_candidate as delete_candidate,
@@ -58,7 +58,7 @@ from app.candidates import (
     update_candidate as update_candidate,
 )
 
-from app.import_parsing import (
+from app.core.import_parsing import (
     IMPORT_FIELDS as IMPORT_FIELDS,
     _IMPORT_INT_FIELDS as _IMPORT_INT_FIELDS,
     ImportFormatError as ImportFormatError,
