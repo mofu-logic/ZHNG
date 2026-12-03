@@ -19,6 +19,7 @@ import logging
 import random
 import re
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 import httpx
 
@@ -208,6 +209,52 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
         )
 
 
+def _reject_price_equals_volume(price, fields):
+    volume = fields.get("出来高")
+    if volume is not None and price == volume:
+        return "price equals volume"
+    return None
+
+
+def _reject_price_outside_day_range(price, fields):
+    day_high = fields.get("高値")
+    day_low = fields.get("安値")
+    if (
+        day_high is not None
+        and day_low is not None
+        and not day_low <= price <= day_high
+    ):
+        return "price outside the day range"
+    return None
+
+
+def _reject_move_vs_prev_close_exact(price, fields):
+    """前日終値比の条件を Decimal で判定する候補経路用。
+    float の price / prev_close - 1 は +30.0% ちょうどでも
+    0.30000000000000004 になり誤って拒否するため、文字列経由の
+    Decimal で厳密に > 0.30 を判定する。バッチ側の
+    _quote_rejection の float 判定は従来どおり変えない。"""
+    prev_close = fields.get("前日終値")
+    if prev_close is not None and prev_close > 0:
+        move = abs(Decimal(str(price)) / Decimal(str(prev_close)) - 1)
+        if move > Decimal("0.30"):
+            return "move vs previous close exceeds 30%"
+    return None
+
+
+def _price_plausibility_rejection(price, fields):
+    """価格そのものの妥当性に関するガード条件（価格＝出来高・
+    当日の高値安値の範囲外・前日終値比 ±30% 超）だけを判定し、
+    理由を返す（妥当なら None）。始値・高値・安値・出来高の
+    全欠落は、価格を使う経路でもそれらの値を保存・使用しない
+    経路では対象外になるため、ここには含めない（#79 J1）。"""
+    return (
+        _reject_price_equals_volume(price, fields)
+        or _reject_price_outside_day_range(price, fields)
+        or _reject_move_vs_prev_close_exact(price, fields)
+    )
+
+
 def _quote_rejection(price, fields):
     """保存前ガード：パース結果が終値としてあり得ない場合に、その
     理由を返す（妥当なら None）。2026-11-27 の誤取得では、小数部の
@@ -219,8 +266,9 @@ def _quote_rejection(price, fields):
     day_high = fields.get("高値")
     day_low = fields.get("安値")
     prev_close = fields.get("前日終値")
-    if volume is not None and price == volume:
-        return "price equals volume"
+    rejection = _reject_price_equals_volume(price, fields)
+    if rejection is not None:
+        return rejection
     if (
         open_price is None
         and day_high is None
@@ -228,12 +276,9 @@ def _quote_rejection(price, fields):
         and volume is None
     ):
         return "open/high/low/volume all missing"
-    if (
-        day_high is not None
-        and day_low is not None
-        and not day_low <= price <= day_high
-    ):
-        return "price outside the day range"
+    rejection = _reject_price_outside_day_range(price, fields)
+    if rejection is not None:
+        return rejection
     if (
         prev_close is not None
         and prev_close > 0
