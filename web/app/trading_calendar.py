@@ -70,6 +70,10 @@ def _load_holidays(conn):
     }
 
 
+def is_trading_day(conn, d):
+    return _is_trading_day(d, _load_holidays(conn))
+
+
 def _calendar_state(conn):
     conn.execute(
         "INSERT INTO trading_calendar_state(id) VALUES (1)"
