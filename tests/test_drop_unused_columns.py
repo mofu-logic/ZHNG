@@ -30,11 +30,11 @@ HTTPでの通しテスト）が新しいスキーマに対して通ることで�
 Red / Green の区別（実装前の現行コードに対する結果）:
 
 - Red（このPRの実装で初めて満たされる）:
-  - 新規DB（initialize_database で作った素のスキーマ）に対象14列が
+  - 新規DB（Alembic の baseline を適用した素のスキーマ）に対象14列が
     存在しないこと
-  - 旧スキーマ相当（対象列あり＋データあり）のDBを初期化すると、
-    対象列だけが落ち、行数と残りのカラムの値が変わらないこと。
-    再初期化してもエラーにならないこと（冪等）
+  - 旧スキーマ相当（対象列あり＋データあり）のDBへ baseline を
+    適用すると、対象列だけが落ち、行数と残りのカラムの値が
+    変わらないこと。再適用してもエラーにならないこと（冪等）
   - 保有・売り・配当マスタのAPI応答に対象フィールドが含まれない
     こと
   - CSVインポートの対応付け候補（services.IMPORT_FIELDS）と
@@ -55,11 +55,18 @@ import re
 from pathlib import Path
 
 import psycopg
+import pytest
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
-from conftest import TEST_DB_URL, seed_settings
+from conftest import (
+    DB_AVAILABLE,
+    TEST_DB_URL,
+    run_alembic_upgrade,
+    scratch_db_url,
+    seed_settings,
+)
 
-from app.db import initialize_database
 from app.services import IMPORT_FIELDS
 
 APP_DIR = Path(__file__).resolve().parent.parent / "web" / "app"
@@ -121,6 +128,46 @@ KEPT = {
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def _conninfo(dbname):
+    parts = conninfo_to_dict(TEST_DB_URL)
+    parts["dbname"] = dbname
+    return make_conninfo(**parts)
+
+
+@pytest.fixture()
+def scratch_db():
+    """まっさらな使い捨てデータベース（テストごとに作り直す）。"""
+    if not DB_AVAILABLE:
+        pytest.skip("test database not available (set TEST_DATABASE_URL)")
+    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
+    scratch = f"{base}_drop_scratch"
+    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+        admin.execute(f'CREATE DATABASE "{scratch}"')
+    conn = psycopg.connect(_conninfo(scratch), row_factory=dict_row)
+    yield conn
+    conn.close()
+    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+
+
+def _apply_baseline(conn):
+    run_alembic_upgrade(scratch_db_url(conn.info.dbname))
+
+
+def _reapply_baseline(conn):
+    """旧形状のDBへ baseline を適用し直す。
+
+    Alembic では適用済みリビジョンは再実行されないため、旧形状の
+    DB は「baseline 未適用」（alembic_version が無い）として
+    提示してから upgrade する。baseline の SQL が冪等で旧形状を
+    到達状態へ寄せること自体は従来どおり固定する。
+    """
+    conn.execute("DROP TABLE IF EXISTS alembic_version")
+    conn.commit()
+    _apply_baseline(conn)
 
 
 def _columns(conn, table, schema="public"):
@@ -212,48 +259,38 @@ def _seed_stock(conn, code="9999"):
 # ------------------------------------------------------- schema: fresh DB
 
 
-def test_fresh_schema_has_no_unused_columns():
+def test_fresh_schema_has_no_unused_columns(scratch_db):
     """新規DB（素のスキーマ）に対象14列がなく、保持列はあること。"""
-    scratch = "fresh_schema_check"
-    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
-        conn.execute(f"DROP SCHEMA IF EXISTS {scratch} CASCADE")
-        conn.execute(f"CREATE SCHEMA {scratch}")
-    try:
-        with psycopg.connect(
-            TEST_DB_URL, row_factory=dict_row
-        ) as conn:
-            conn.execute(f"SET search_path TO {scratch}")
-            initialize_database(conn)
-            for table, names in DROPPED.items():
-                cols = _columns(conn, table, schema=scratch)
-                for name in names:
-                    assert name not in cols, (
-                        f"新規スキーマに削除対象カラムが残っています:"
-                        f" {table}.{name}"
-                    )
-            for table, names in KEPT.items():
-                cols = _columns(conn, table, schema=scratch)
-                for name in names:
-                    assert name in cols, (
-                        f"保持対象カラムが新規スキーマにありません:"
-                        f" {table}.{name}"
-                    )
-    finally:
-        with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
-            conn.execute(f"DROP SCHEMA IF EXISTS {scratch} CASCADE")
+    _apply_baseline(scratch_db)
+    for table, names in DROPPED.items():
+        cols = _columns(scratch_db, table)
+        for name in names:
+            assert name not in cols, (
+                f"新規スキーマに削除対象カラムが残っています:"
+                f" {table}.{name}"
+            )
+    for table, names in KEPT.items():
+        cols = _columns(scratch_db, table)
+        for name in names:
+            assert name in cols, (
+                f"保持対象カラムが新規スキーマにありません:"
+                f" {table}.{name}"
+            )
 
 
 # ------------------------------------------------- schema: migration of old DB
 
 
-def test_initialize_drops_unused_columns_and_preserves_data(db):
-    """旧スキーマ相当のDBを初期化すると対象列だけが落ちること。"""
+def test_initialize_drops_unused_columns_and_preserves_data(scratch_db):
+    """旧スキーマ相当のDBへ baseline を適用すると対象列だけが落ちること。"""
+    db = scratch_db
+    _apply_baseline(db)
     _recreate_old_columns(db)
     _seed_old_rows(db)
     tables = list(DROPPED) + ["buy_lots"]
     counts_before = {t: _count(db, t) for t in tables}
 
-    initialize_database(db)
+    _reapply_baseline(db)
 
     for table, names in DROPPED.items():
         cols = _columns(db, table)
@@ -302,12 +339,14 @@ def test_initialize_drops_unused_columns_and_preserves_data(db):
     assert float(benefit["dividend_forecast"]) == 40
 
 
-def test_drop_migration_is_idempotent(db):
-    """対象列を落とす移行は、繰り返し初期化しても安全なこと。"""
+def test_drop_migration_is_idempotent(scratch_db):
+    """対象列を落とす移行は、繰り返し適用しても安全なこと。"""
+    db = scratch_db
+    _apply_baseline(db)
     _recreate_old_columns(db)
     _seed_old_rows(db)
-    initialize_database(db)
-    initialize_database(db)
+    _reapply_baseline(db)
+    _apply_baseline(db)
     for table, names in DROPPED.items():
         cols = _columns(db, table)
         for name in names:
@@ -461,11 +500,12 @@ _SCAN_NAMES = (
     "ordered_shares_before", "info_updated_on",
 )
 
-# 移行コード（DROP COLUMN）の置き場所は db.py（initialize_database）
-# と schema.sql（SCHEMA）の2ファイルに限るという構成上の境界。
-# この2ファイルに対象名が残るのは移行の仕事として正当で、残りの
-# 全ファイルに通常経路の残りがないことをここで固定する。
-_SCAN_EXCLUDED_FILES = {"db.py", "schema.sql"}
+# 移行コード（DROP COLUMN）の置き場所は Alembic の baseline
+# マイグレーション（web/migrations/）に移り、web/app の外にある
+# ため、このスキャン（web/app 配下）の対象外になった。web/app 内に
+# 除外すべきファイルは無く、全ファイルに通常経路の残りがないことを
+# ここで固定する。
+_SCAN_EXCLUDED_FILES = set()
 
 
 def test_app_source_has_no_dropped_column_names():

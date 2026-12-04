@@ -35,6 +35,14 @@
 - ポートはホストに1つだけ公開。リバースプロキシの背後に置く前提。
 - 技術選定の理由：集計・計算中心のアプリでは Python の方が実装と保守が軽い。画面はサーバ描画で統一し、JSはフィルタ・ソート程度に留める。
 
+### デプロイ手順
+
+- スキーマは Alembic のマイグレーション（web/migrations/）で管理し、アプリの起動時には適用しない。デプロイは次の順で行う。
+  1. イメージをビルドする（`docker compose build`）。
+  2. マイグレーションを適用する（`docker compose run --rm web alembic upgrade head`）。
+  3. アプリを起動する（`docker compose up -d`）。
+- 既存DBへの初回適用時のみ、実スキーマが現行スキーマの到達状態（baseline）と一致していることを確認したうえで、先に `docker compose run --rm web alembic stamp head` を実行して baseline を適用済みとして記録する。以後のデプロイでは stamp は不要で、upgrade だけでよい。
+
 ## 4. データモデル
 
 - `stocks`（銘柄マスタ）：code（PK、英数字コード）、name、market（東証・名証など）、industry（業種。Yahoo!ファイナンスの企業情報ページの「業種分類」から取得。変わりにくい情報なので、未取得または約6か月経過した銘柄だけ夜間バッチで取り直す）、industry_fetched_on（業種の最終取得日）
