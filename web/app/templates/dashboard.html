@@ -100,7 +100,7 @@
       <td class="date">{{ i.judgment_on or '' }}</td>
       <td class="memo">{{ i.judgment_note or '' }}</td>
       <td>{{ '候補' if i.funding_target else '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-broker="{{ i.broker or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -315,7 +315,7 @@
   document.querySelectorAll('[data-holding-align]').forEach(btn => {
     btn.addEventListener('click', () => {
       alignId = btn.dataset.holdingAlign;
-      alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
+      alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + (btn.dataset.broker ? '／' + btn.dataset.broker : '') + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
       alignForm.elements.shares.value = btn.dataset.shares;
       alignForm.elements.avg_price.value = btn.dataset.avgPrice;
       setBenefitOptions(alignForm.elements.benefit_status, btn.dataset.benefitStatus);
