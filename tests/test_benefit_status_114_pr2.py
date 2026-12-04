@@ -19,12 +19,12 @@
 3. マスタ画面に、行が無い銘柄を銘柄コードで追加できる入口が
    ある（銘柄名は既存の名称解決の流儀で引く。存在しないコードは
    既存フローと同じ扱い）。追加時にステータスも指定できる。
-4. 購入追加（POST /api/v1/buys）: ステータスを変えた場合だけ
-   benefits へ反映され、行が無ければ作られる。変えていない
-   （現在の状態と同じ値を送る、または送らない）場合は
-   benefits を変更しない（行も作らない）。
+4. 購入追加（POST /api/v1/buys）: #252 で整理され、送信された
+   benefit_status は遷移制約の検証なしに常時 benefits へ
+   反映される（行が無ければ作られる。同じ値を送っても反映
+   される）。送られない場合は従来どおり何もしない。
 5. 実績に合わせる（POST /api/v1/holdings/{id}/align）: 同様に、
-   変えた場合だけその銘柄の benefits へ反映される。
+   送信された値は遷移制約の検証なしに常時反映される。
 6. 優待メモ: 一覧の応答・画面に benefit_status が含まれ、
    「廃止」の行はタグとグレー寄りの表示で判別できる。
    期限アラートの対象に「廃止」が含まれることは PR1 で実装
@@ -371,8 +371,10 @@ def test_buy_with_same_status_leaves_benefits_untouched(client, db):
     assert _benefit_value(db, "9999") == 5000
 
 
-def test_buy_with_unset_status_creates_no_benefits_row(client, db):
-    # 現在（未設定）と同じ値を送る = 変えていないので、行は作らない。
+def test_buy_with_unset_status_is_reflected_and_creates_row(client, db):
+    # #252: 「変えた場合だけ」という条件は外れた。現在（未設定）と
+    # 同じ値を送っても、送信された値は常時 benefits へ反映され、
+    # 行が無ければ作られる。
     db.execute(
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('9999', 'テスト銘柄', '東証')"
@@ -380,7 +382,7 @@ def test_buy_with_unset_status_creates_no_benefits_row(client, db):
     db.commit()
     r = _buy(client, benefit_status="未設定")
     assert r.status_code == 201, r.text
-    assert _status(db, "9999") is None
+    assert _status(db, "9999") == "未設定"
 
 
 def test_buy_without_status_creates_no_benefits_row(client, db):
@@ -426,11 +428,12 @@ def test_align_with_changed_status_creates_benefits_row(client, db):
     assert _status(db, "9999") == "あり"
 
 
-def test_align_with_unset_status_creates_no_benefits_row(client, db):
+def test_align_with_unset_status_is_reflected_and_creates_row(client, db):
+    # #252: 買いの追加と同じく、送信された値は常時反映される。
     seed_stock_holding(db, code="9999", dividend=None, benefit=None)
     r = _align(client, _holding_id(db), benefit_status="未設定")
     assert r.status_code == 204, r.text
-    assert _status(db, "9999") is None
+    assert _status(db, "9999") == "未設定"
 
 
 def test_align_without_status_leaves_benefits_untouched(client, db):
@@ -570,38 +573,40 @@ def test_dashboard_align_dialog_has_status_field(client, db):
     assert "benefit_status" in align_dialog
 
 
-# ------------------------------------------------------------ 9. 遷移検証の入口網羅（レビュー要対応1の回帰防止）
-# 遷移制約はマスタ編集だけでなく、購入追加・実績に合わせる・
-# マスタ追加の全入口で、現在の状態を起点に検証される。違反は
-# 422 で、対象データ（買い・保有・ステータス）は一切保存されない。
+# ------------------------------------------------------------ 9. 遷移検証の入口網羅（#252 で整理）
+# 遷移制約はマスタ編集・マスタ追加では従来どおり検証されるが、
+# 購入追加・実績に合わせるでは #252 で適用しないことになった。
+# 従来は違反として 422 で拒否していた遷移も、この2入口では
+# 通り、対象データ（買い・保有）とステータスの両方が保存される。
 
 
-def test_buy_unset_to_haishi_rejected_and_nothing_saved(client, db):
+def test_buy_unset_to_haishi_allowed_and_saved(client, db):
     db.execute(
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('9999', 'テスト銘柄', '東証')"
     )
     db.commit()
     r = _buy(client, benefit_status="廃止")
-    assert r.status_code == 422, r.text
-    assert _status(db, "9999") is None
+    assert r.status_code == 201, r.text
+    assert _status(db, "9999") == "廃止"
     assert db.execute(
         "SELECT count(*) c FROM buy_lots WHERE code='9999'"
-    ).fetchone()["c"] == 0
+    ).fetchone()["c"] == 1
 
 
-def test_buy_ari_to_nashi_rejected_and_nothing_saved(client, db):
+def test_buy_ari_to_nashi_allowed_and_saved(client, db):
     _seed_master(db, code="9999", status="あり")
     r = _buy(client, benefit_status="なし")
-    assert r.status_code == 422, r.text
-    assert _status(db, "9999") == "あり"
+    assert r.status_code == 201, r.text
+    assert _status(db, "9999") == "なし"
+    # ステータスだけが変わり、他の優待項目は変わらない。
     assert _benefit_value(db, "9999") == 5000
     assert db.execute(
         "SELECT count(*) c FROM buy_lots WHERE code='9999'"
-    ).fetchone()["c"] == 0
+    ).fetchone()["c"] == 1
 
 
-def test_align_nashi_to_haishi_rejected_and_nothing_saved(client, db):
+def test_align_nashi_to_haishi_allowed_and_saved(client, db):
     seed_stock_holding(db, code="9999", benefit=5000)
     db.execute(
         "UPDATE benefits SET benefit_status='なし' WHERE code='9999'"
@@ -611,14 +616,14 @@ def test_align_nashi_to_haishi_rejected_and_nothing_saved(client, db):
         client, _holding_id(db), shares=50, avg_price=900,
         benefit_status="廃止",
     )
-    assert r.status_code == 422, r.text
-    assert _status(db, "9999") == "なし"
+    assert r.status_code == 204, r.text
+    assert _status(db, "9999") == "廃止"
     assert _benefit_value(db, "9999") == 5000
     row = db.execute(
         "SELECT shares, avg_price FROM holdings WHERE code='9999'"
     ).fetchone()
-    assert row["shares"] == 100
-    assert float(row["avg_price"]) == 800
+    assert row["shares"] == 50
+    assert float(row["avg_price"]) == 900
 
 
 def test_master_add_existing_ari_to_nashi_rejected(

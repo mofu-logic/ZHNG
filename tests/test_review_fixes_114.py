@@ -75,8 +75,10 @@ def test_judgment_editor_initial_values_are_stock_judgments_only(client, db):
 
 
 def test_master_filtered_empty_message(client, db):
-    # B-2: マスタにデータがあるのにフィルタで0件のときは
-    # 絞り込み結果用の文言を出し、「まだありません」は出さない。
+    # B-2 の前提だったサーバ側フィルタは #252 で廃止された:
+    # benefit_only=1 を付けてもサーバは絞り込まず、全行とともに
+    # 返すため、絞り込み結果用の空文言も「まだありません」も
+    # 出ない（クライアント側で絞った結果の表示は JS 側の責務）。
     _seed_stock(db, "8888", "銘柄8888")
     db.execute(
         "INSERT INTO dividend_benefits(code, dividend_forecast,"
@@ -85,7 +87,8 @@ def test_master_filtered_empty_message(client, db):
     )
     db.commit()
     page = client.get("/master?benefit_only=1").text
-    assert "条件に合う銘柄がありません。" in page
+    assert "銘柄8888" in page
+    assert "条件に合う銘柄がありません。" not in page
     assert "配当・優待マスタはまだありません。" not in page
 
 
