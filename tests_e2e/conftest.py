@@ -275,13 +275,14 @@ def _seed(conn):
     )
     conn.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, status, account_type) VALUES"
+        " purchase_date, status, account_type,"
+        " order_start_date, executed_date, executed_shares) VALUES"
         " ('1111', 'テスト電気', 800, 100, DATE '2026-01-15',"
-        "  '約定済', '特定'),"
+        "  '約定済', '特定', DATE '2026-01-13', DATE '2026-01-15', 100),"
         " ('2222', 'サンプル食品', 1500, 200, DATE '2026-02-20',"
-        "  '約定済', '特定'),"
+        "  '約定済', '特定', DATE '2026-02-18', DATE '2026-02-20', 200),"
         " ('3333', 'モデル銀行', 2000, 50, DATE '2026-03-10',"
-        "  '約定済', 'NISA')"
+        "  '約定済', 'NISA', DATE '2026-03-08', DATE '2026-03-10', 50)"
     )
     conn.execute(
         "INSERT INTO price_points(code, captured_at, price) VALUES"
