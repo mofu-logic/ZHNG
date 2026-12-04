@@ -342,8 +342,6 @@ def upsert_benefit_memo(conn, code, **fields):
               if k in BENEFIT_MEMO_FIELDS or k == "handling_status"}
     if "status" in fields:
         fields.setdefault("handling_status", fields.pop("status"))
-    else:
-        fields.pop("status", None)
     # delivery_waiting is NOT NULL: an explicit null means "clear",
     # which for a flag is false.
     if fields.get("delivery_waiting", True) is None:
