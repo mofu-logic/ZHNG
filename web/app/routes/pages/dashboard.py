@@ -11,6 +11,14 @@ from app.templating import templates
 router = APIRouter()
 
 
+def _average_and_excluded(values):
+    """None（計算できない値）を除いた平均と、除外件数を返す。"""
+    values = list(values)
+    vals = [v for v in values if v is not None]
+    avg = sum(vals) / len(vals) if vals else None
+    return avg, len(values) - len(vals)
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     with db() as conn:
@@ -80,12 +88,10 @@ def dashboard(request: Request):
     total_div = sum(i["div_amt"] for i in items)
     tax = st.get("tax_rate", 0.20315)
     monthly = total_div * (1 - tax) / 12
-    y_buy_vals = [i["y_buy"] for i in items if i["y_buy"] is not None]
-    y_now_vals = [i["y_now"] for i in items if i["y_now"] is not None]
-    avg_y_buy = sum(y_buy_vals) / len(y_buy_vals) if y_buy_vals else None
-    avg_y_now = sum(y_now_vals) / len(y_now_vals) if y_now_vals else None
-    avg_y_buy_excluded = n - len(y_buy_vals)
-    avg_y_now_excluded = n - len(y_now_vals)
+    avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
+        i["y_buy"] for i in items)
+    avg_y_now, avg_y_now_excluded = _average_and_excluded(
+        i["y_now"] for i in items)
     kpi = dict(
         count=n,
         total_value=total_value,
