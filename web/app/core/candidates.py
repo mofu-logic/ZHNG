@@ -9,6 +9,12 @@ import を作らない）。関数は接続済みの conn を受け取り、
 呼び出し側がコミットする。
 """
 
+from datetime import datetime
+from decimal import Decimal
+
+from app.config import JST
+
+
 # ------------------------------------------------------------- candidates
 
 def list_candidate_rows(conn):
@@ -20,7 +26,8 @@ def list_candidate_rows(conn):
     """
     return conn.execute(
         """
-        SELECT c.code, c.added_at, c.policy, c.memo, c.target_price, s.name,
+        SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
+               c.judgment_updated_on, s.name,
                COALESCE(snap.snap_date, pp.captured_date) AS snap_date,
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
@@ -85,14 +92,38 @@ def update_candidate(conn, code, **fields):
             "SELECT 1 FROM candidates WHERE code = %s", (code,)
         ).fetchone()
         return row is not None
+    row = conn.execute(
+        "SELECT policy, memo, target_price FROM candidates"
+        " WHERE code = %s",
+        (code,),
+    ).fetchone()
+    if row is None:
+        return False
     sets = [f"{key} = %s" for key in fields]
     params = list(fields.values())
+    if any(_field_changed(key, row[key], value)
+           for key, value in fields.items()):
+        sets.append("judgment_updated_on = %s")
+        params.append(datetime.now(JST).date())
     params.append(code)
     cur = conn.execute(
         f"UPDATE candidates SET {', '.join(sets)} WHERE code = %s",
         tuple(params),
     )
     return cur.rowcount > 0
+
+
+def _field_changed(key, current, new):
+    """保存値と新しい値が実際に異なるか（判断更新日の更新判定）。
+
+    希望購入価格は数値の型違いだけの同値（1200.0 と 1200）を
+    「変わらない」扱いにするため、Decimal 経由で比べる。
+    """
+    if key == "target_price":
+        if current is None or new is None:
+            return (current is None) != (new is None)
+        return Decimal(str(current)) != Decimal(str(new))
+    return current != new
 
 
 def candidates_at_target(conn):
