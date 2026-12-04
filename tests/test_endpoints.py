@@ -38,6 +38,87 @@ def test_dashboard_empty(client, db):
     assert r.status_code == 200
 
 
+# --- Issue #87: 平均配当利回りの除外仕様 ---
+# KPI カードの値だけを取り出す（表の行表示など他の % 表示と混同しないため、
+# ラベルの直後にある <div class="v"> に限定して読む）。
+
+def _kpi_value(body, label):
+    idx = body.find(label)
+    assert idx != -1, f'KPI ラベルが見つかりません: {label}'
+    v_start = body.find('<div class="v">', idx)
+    assert v_start != -1, f'KPI の値が見つかりません: {label}'
+    v_end = body.find('</div>', v_start)
+    return body[v_start + len('<div class="v">'):v_end].strip()
+
+
+def _kpi_section(body):
+    start = body.find('<div class="kpis">')
+    assert start != -1
+    end = body.find('<div class="filters">', start)
+    assert end != -1
+    return body[start:end]
+
+
+def test_dashboard_avg_yield_now_excludes_missing_price(client, db):
+    seed_settings(db)
+    # A: avg 800 / price 1000 / div 40 -> now 4.00%, buy 5.00%
+    seed_stock_holding(db)
+    # B: avg 500 / priceなし / div 25 -> buy 5.00%, now は計算できない
+    seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=500, price=None, dividend=25)
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.text
+    assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "4.00%"
+    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
+    section = _kpi_section(body)
+    assert "価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
+    assert "平均取得単価がないため" not in body
+
+
+def test_dashboard_avg_yield_buy_excludes_missing_avg_price(client, db):
+    # holdings.avg_price は NOT NULL のため、平均取得単価なしは 0 で再現する。
+    seed_settings(db)
+    seed_stock_holding(db)
+    # B: avg 0 / price 500 / div 25 -> now 5.00%, buy は計算できない
+    seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=0, price=500, dividend=25)
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.text
+    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
+    assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "4.50%"
+    section = _kpi_section(body)
+    assert "平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が1件あります。" in section
+    assert "価格未取得のため" not in body
+
+
+def test_dashboard_avg_yield_includes_zero_dividend(client, db):
+    seed_settings(db)
+    seed_stock_holding(db)
+    # B: 配当0（無配）は利回り0として含める（除かない）
+    seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=500, price=1000, dividend=0)
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.text
+    assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "2.00%"
+    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "2.50%"
+    assert "価格未取得のため" not in body
+    assert "平均取得単価がないため" not in body
+
+
+def test_dashboard_avg_yield_now_all_missing_shows_dash(client, db):
+    seed_settings(db)
+    seed_stock_holding(db, price=None)
+    r = client.get("/")
+    assert r.status_code == 200
+    body = r.text
+    value_now = _kpi_value(body, "平均配当利回り（現在値ベース）")
+    assert value_now == "―"
+    assert value_now != "0.00%"
+    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
+    section = _kpi_section(body)
+    assert "価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
+
+
 def test_history_buy_create_and_delete(client, db):
     r = client.post(
         "/api/v1/buys",
