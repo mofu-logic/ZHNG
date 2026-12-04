@@ -109,7 +109,7 @@ CANDIDATES_HEADERS = [
     ("方針", "str"),
     ("メモ", "str"),
     ("希望購入価格", "num"),
-    ("取得日", "str"),
+    ("判断更新日", "str"),
     (None, None),
 ]
 

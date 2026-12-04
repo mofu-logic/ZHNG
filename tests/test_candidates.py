@@ -335,8 +335,13 @@ def test_candidate_page_editor_and_sorting(client, db):
 
 def test_candidate_page_date_cell_uses_nowrap_class(client, db, monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
-    body = client.post("/api/v1/candidates", json={"code": "7777"}).json()
+    client.post("/api/v1/candidates", json={"code": "7777"})
+    db.execute(
+        "UPDATE candidates SET judgment_updated_on = DATE '2026-12-01'"
+        " WHERE code = '7777'"
+    )
+    db.commit()
     page = client.get("/candidates").text
-    # The snapshot date cell carries the .date (white-space: nowrap)
+    # The judgment date cell carries the .date (white-space: nowrap)
     # class so the date never wraps onto two lines.
-    assert '<td class="date">%s</td>' % body["snap_date"] in page
+    assert '<td class="date">2026-12-01</td>' in page

@@ -9,7 +9,16 @@ import を作らない）。関数は接続済みの conn を受け取り、
 呼び出し側がコミットする。
 """
 
+from datetime import datetime
+from decimal import Decimal
+
+from app.config import JST
+
+
 # ------------------------------------------------------------- candidates
+
+_UPDATE_FIELDS = ("policy", "memo", "target_price")
+
 
 def list_candidate_rows(conn):
     """Purchase candidates with their latest daily snapshot.
@@ -20,7 +29,8 @@ def list_candidate_rows(conn):
     """
     return conn.execute(
         """
-        SELECT c.code, c.added_at, c.policy, c.memo, c.target_price, s.name,
+        SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
+               c.judgment_updated_on, s.name,
                COALESCE(snap.snap_date, pp.captured_date) AS snap_date,
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
@@ -78,21 +88,41 @@ def update_candidate(conn, code, **fields):
     explicitly set to None is cleared. An empty update only checks
     that the row exists (so PUT {} keeps the row unchanged).
     """
-    fields = {k: v for k, v in fields.items()
-              if k in ("policy", "memo", "target_price")}
+    fields = {k: v for k, v in fields.items() if k in _UPDATE_FIELDS}
+    row = conn.execute(
+        f"SELECT {', '.join(_UPDATE_FIELDS)} FROM candidates"
+        " WHERE code = %s",
+        (code,),
+    ).fetchone()
+    if row is None:
+        return False
     if not fields:
-        row = conn.execute(
-            "SELECT 1 FROM candidates WHERE code = %s", (code,)
-        ).fetchone()
-        return row is not None
+        return True
     sets = [f"{key} = %s" for key in fields]
     params = list(fields.values())
+    if any(_field_changed(key, row[key], value)
+           for key, value in fields.items()):
+        sets.append("judgment_updated_on = %s")
+        params.append(datetime.now(JST).date())
     params.append(code)
     cur = conn.execute(
         f"UPDATE candidates SET {', '.join(sets)} WHERE code = %s",
         tuple(params),
     )
     return cur.rowcount > 0
+
+
+def _field_changed(key, current, new):
+    """保存値と新しい値が実際に異なるか（判断更新日の更新判定）。
+
+    希望購入価格は数値の型違いだけの同値（1200.0 と 1200）を
+    「変わらない」扱いにするため、Decimal 経由で比べる。
+    """
+    if key == "target_price":
+        if current is None or new is None:
+            return (current is None) != (new is None)
+        return Decimal(str(current)) != Decimal(str(new))
+    return current != new
 
 
 def candidates_at_target(conn):
