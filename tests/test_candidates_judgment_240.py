@@ -226,7 +226,7 @@ def test_exactly_one_new_revision_chained_from_baseline():
         r"down_revision\s*=\s*['\"]0001_baseline['\"]", text
     ), "新規リビジョンの down_revision は 0001_baseline でなければなりません"
     assert not re.search(
-        r"revision\s*=\s*['\"]0001_baseline['\"]", text
+        r"(?m)^revision\s*=\s*['\"]0001_baseline['\"]", text
     ), "新規リビジョンの revision が baseline と重複しています"
 
 
