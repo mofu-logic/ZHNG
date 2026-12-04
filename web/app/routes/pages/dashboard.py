@@ -36,6 +36,7 @@ def dashboard(request: Request):
                    s.name, s.market,
                    d.dividend_forecast, bn.benefit_value,
                    j.judgment_on, j.judgment_note, j.funding_target,
+                   j.policy AS judgment_policy,
                    l.price AS cur_price, l.captured_at AS price_at,
                    COALESCE(j.policy,
                      (SELECT policy FROM buy_lots b WHERE b.code = h.code
@@ -119,7 +120,10 @@ def dashboard(request: Request):
                 i["judgment_on"].isoformat() if i.get("judgment_on") else None
             ),
             judgment_note=i.get("judgment_note"),
-            policy=i.get("policy"),
+            # 編集の初期値は stock_judgments 自身の値だけにする。
+            # 表示用の buy_lots フォールバック合成値 (i["policy"]) を
+            # 持ち込むと、保存でフォールバックが実データ化する。
+            policy=i.get("judgment_policy"),
             funding_target=bool(i.get("funding_target")),
         )
     return templates.TemplateResponse(
