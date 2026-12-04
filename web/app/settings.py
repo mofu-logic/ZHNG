@@ -61,12 +61,11 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
                     benefit_deadline_alert_days=(
                         DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)):
     # Monthly after-tax income target is derived, not entered directly:
-    # annual dividend target x (1 - tax rate) / 12.
-    monthly = round_half_up(target_dividend_total * (1 - tax_rate_pct / 100) / 12)
+    # annual dividend target x (1 - tax rate) / 12. It is not stored;
+    # display paths recalculate it via settings_view (Issue #88).
     values = {
         "tax_rate": tax_rate_pct / 100,
         "target_dividend_total": target_dividend_total,
-        "target_monthly_income": float(monthly),
         "target_yield_buy": target_yield_buy_pct / 100,
         "target_yield_now": target_yield_now_pct / 100,
         "target_yield_portfolio": target_yield_portfolio_pct / 100,

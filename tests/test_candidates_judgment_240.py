@@ -215,11 +215,14 @@ def _scratch_columns(conn):
 
 
 def test_exactly_one_new_revision_chained_from_baseline():
+    # Issue #88 で 0003 が追加され「baseline の次は1つだけ」の前提は
+    # 終わったため、ここでは本 Issue の 0002 が baseline から
+    # 繋がることだけを確認する（後続リビジョンの存在は妨げない）。
     files = sorted(p.name for p in VERSIONS_DIR.glob("*.py"))
     assert "0001_baseline.py" in files
-    new_files = [f for f in files if f != "0001_baseline.py"]
+    new_files = [f for f in files if f.startswith("0002")]
     assert len(new_files) == 1, (
-        f"新規リビジョンは1つだけのはずです: {files}"
+        f"0002 リビジョンは1つだけのはずです: {files}"
     )
     text = (VERSIONS_DIR / new_files[0]).read_text(encoding="utf-8")
     assert re.search(
