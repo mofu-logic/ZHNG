@@ -194,13 +194,15 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
     update_dividend=False so research stocks never enter the
     dividend/benefit master. The caller commits."""
     div = fields.get("1株配当（会社予想）")
-    # 候補の配当変化の参照元は前回の日次スナップショット (#114)。
-    # スナップショットを上書きする前に前回値を控える。
+    # 候補の配当変化の参照元は直前の日次スナップショット (#114)。
+    # スナップショットを上書きする前に前回値を控える。当日分が
+    # 既にある場合はそれが直前値になる（同日2回目の取得でも
+    # 保有銘柄の現在値比較と同じ意味になるよう、当日行も含める）。
     prev_snap_div = None
     if store_snapshot and snap_date is not None:
         prev_row = conn.execute(
             "SELECT dividend_forecast FROM daily_snapshots"
-            " WHERE code = %s AND snap_date < %s"
+            " WHERE code = %s AND snap_date <= %s"
             " ORDER BY snap_date DESC LIMIT 1",
             (code, snap_date),
         ).fetchone()
