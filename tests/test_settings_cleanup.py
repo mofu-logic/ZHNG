@@ -70,10 +70,18 @@ def _settings(conn):
 
 
 def _master_row(conn, code):
-    return conn.execute(
-        "SELECT created_on, policy FROM dividend_benefits WHERE code = %s",
+    master = conn.execute(
+        "SELECT created_on FROM dividend_benefits WHERE code = %s",
         (code,),
     ).fetchone()
+    judgment = conn.execute(
+        "SELECT policy FROM stock_judgments WHERE code = %s",
+        (code,),
+    ).fetchone()
+    return {
+        "created_on": master["created_on"] if master else None,
+        "policy": judgment["policy"] if judgment else None,
+    }
 
 
 # ------------------------------------------------------- rename: DB migration
@@ -200,7 +208,7 @@ def test_created_on_backfill_no_longer_runs(db):
 def test_policy_copy_no_longer_runs(db):
     # フラグが無い状態でも、買い履歴の方針がマスタへコピーされない。
     db.execute(
-        "INSERT INTO dividend_benefits(code, policy) VALUES ('9999', NULL)"
+        "INSERT INTO dividend_benefits(code) VALUES ('9999')"
     )
     db.execute(
         "INSERT INTO buy_lots(code, policy, purchase_date)"
@@ -227,12 +235,20 @@ def test_already_migrated_data_is_unchanged_by_initialize(db):
     for flag in FLAG_KEYS:
         _put_setting(db, flag, "1")
     db.execute(
-        "INSERT INTO dividend_benefits(code, created_on, policy)"
-        " VALUES ('9998', DATE '2026-11-25', '配当')"
+        "INSERT INTO dividend_benefits(code, created_on)"
+        " VALUES ('9998', DATE '2026-11-25')"
     )
     db.execute(
-        "INSERT INTO dividend_benefits(code, created_on, policy)"
-        " VALUES ('9999', DATE '2026-12-01', '優待')"
+        "INSERT INTO stock_judgments(code, policy)"
+        " VALUES ('9998', '配当')"
+    )
+    db.execute(
+        "INSERT INTO dividend_benefits(code, created_on)"
+        " VALUES ('9999', DATE '2026-12-01')"
+    )
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy)"
+        " VALUES ('9999', '優待')"
     )
     # マスタ側の方針が買い履歴より新しくても上書きされないこと。
     db.execute(

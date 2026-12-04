@@ -3,13 +3,19 @@
 {% block content %}
 <div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
   <h2 style="margin:0">配当・優待マスタ</h2>
-  <span class="help tip-right" style="margin-left:0" tabindex="0" data-tip="優待と判断メモは自身で更新が必要です。更新すると、保有株一覧の優待体感額にも反映されます。">?</span>
+  <span class="help tip-right" style="margin-left:0" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有株一覧の優待体感額にも反映されます。判断は保有株一覧で更新します。">?</span>
 </div>
+<form method="get" action="/master" class="filters" style="margin-top:10px">
+  <label><input type="checkbox" name="dividend_only" value="1"{% if dividend_only %} checked{% endif %}> 配当あり</label>
+  <label><input type="checkbox" name="benefit_only" value="1"{% if benefit_only %} checked{% endif %}> 優待あり</label>
+  <label><input type="checkbox" name="held_only" value="1"{% if held_only %} checked{% endif %}> 保有中のみ</label>
+  <button type="submit">絞り込む</button>
+</form>
 <div class="tblwrap" style="margin-top:10px">
 <table id="master">
   <thead><tr>
     <th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable num" data-type="num">1株配当</th><th class="sortable num" data-type="num">優待体感額</th><th class="sortable" data-type="str">優待内容</th>
-    <th class="sortable" data-type="str">判断日</th><th class="sortable" data-type="str">判断メモ</th><th class="sortable" data-type="str">方針</th><th class="sortable" data-type="str">売却候補</th><th></th>
+    <th></th>
   </tr></thead>
   <tbody>
   {% for r in rows %}
@@ -19,10 +25,6 @@
       <td class="num" data-v="{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast or 0) }}">{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast if r.dividend_forecast is not none else '―') }}</td>
       <td class="num" data-v="{{ r.benefit_value or 0 }}">{% if r.benefit_value is not none %}{{ r.benefit_value|yen }}{% else %}―{% endif %}</td>
       <td>{{ memo_tip(r.benefit_desc) }}</td>
-      <td class="date">{{ r.judgment_on or '' }}</td>
-      <td>{{ memo_tip(r.judgment_note) }}</td>
-      <td>{{ r.policy or '' }}</td>
-      <td>{{ '候補' if r.funding_target else '―' }}</td>
       <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
     </tr>
   {% endfor %}
@@ -70,33 +72,7 @@
       descInput.style.width = '100%';
       descInput.value = cur.benefit_desc || '';
       descLabel.appendChild(descInput);
-      const onLabel = mkLabel('判断日');
-      const onInput = document.createElement('input');
-      onInput.type = 'date';
-      onInput.value = cur.judgment_on || '';
-      onLabel.appendChild(onInput);
-      const noteLabel = mkLabel('判断メモ');
-      const noteArea = document.createElement('textarea');
-      noteArea.rows = 3;
-      noteArea.style.width = '100%';
-      noteArea.value = cur.judgment_note || '';
-      noteLabel.appendChild(noteArea);
-      const policyLabel = mkLabel('方針');
-      policyLabel.style.flexDirection = 'row';
-      policyLabel.style.alignItems = 'center';
-      policyLabel.style.gap = '18px';
-      const policyBox = document.createElement('div');
-      policyBox.style.display = 'flex';
-      policyBox.style.alignItems = 'center';
-      policyBox.style.gap = '18px';
-      const policyChecks = buildPolicyChecks(cur.policy, policyBox);
-      policyLabel.appendChild(policyBox);
-      const fundLabel = mkLabel('売却候補');
-      const fundCheck = document.createElement('input');
-      fundCheck.type = 'checkbox';
-      fundCheck.checked = !!cur.funding_target;
-      fundLabel.appendChild(fundCheck);
-      form.append(valueLabel, descLabel, onLabel, noteLabel, policyLabel, fundLabel);
+      form.append(valueLabel, descLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -114,14 +90,9 @@
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         const vv = valueInput.value.trim();
-        const policy = policyFromChecks(policyChecks);
         close({
           benefit_value: vv === '' ? null : Number(vv),
           benefit_desc: descInput.value.trim() || null,
-          judgment_on: onInput.value || null,
-          judgment_note: noteArea.value.trim() || null,
-          funding_target: fundCheck.checked,
-          policy: policy || null,
         });
       });
       overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });

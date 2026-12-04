@@ -24,35 +24,91 @@ from app.config import (
 
 # ------------------------------------------------------------- benefits
 
-def update_benefit(conn, code, **fields):
-    """Partial update: only the fields present in `fields` are updated.
+def ensure_master_row(conn, code):
+    """メンバー規則（#114）: 保有銘柄は配当・優待マスタに乗る。
 
-    Fields omitted by the caller keep their stored value; a field
-    explicitly set to None is cleared. An empty update only checks
-    that the row exists (so PUT {} keeps the row unchanged).
+    dividend_benefits に行が無ければ作る。既存行は消さない・
+    上書きしない。購入候補だけの銘柄には呼ばないこと。
     """
-    fields = {k: v for k, v in fields.items() if k in (
-        "benefit_value", "benefit_desc", "judgment_on",
-        "judgment_note", "funding_target", "policy",
-    )}
-    if not fields:
-        row = conn.execute(
-            "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
-        ).fetchone()
-        return row is not None
-    sets = []
-    params = []
-    for key, value in fields.items():
-        if key == "funding_target":
-            value = True if value else None
-        sets.append(f"{key} = %s")
-        params.append(value)
-    params.append(code)
-    cur = conn.execute(
-        f"UPDATE dividend_benefits SET {', '.join(sets)} WHERE code = %s",
-        tuple(params),
+    conn.execute(
+        "INSERT INTO dividend_benefits(code) VALUES (%s)"
+        " ON CONFLICT(code) DO NOTHING",
+        (code,),
     )
-    return cur.rowcount > 0
+
+
+def update_benefit(conn, code, **fields):
+    """Partial update of the benefit fields (benefit_value /
+    benefit_desc), whose source of truth is now the benefits table
+    (#114). Fields omitted by the caller keep their stored value; a
+    field explicitly set to None is cleared. Judgment fields are not
+    handled here anymore (they live in stock_judgments). An empty
+    update only checks that the master row exists.
+    """
+    fields = {k: v for k, v in fields.items()
+              if k in ("benefit_value", "benefit_desc")}
+    row = conn.execute(
+        "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
+    ).fetchone()
+    if row is None:
+        return False
+    if not fields:
+        return True
+    cols = list(fields)
+    conn.execute(
+        f"INSERT INTO benefits(code, {', '.join(cols)})"
+        f" VALUES ({', '.join(['%s'] * (len(cols) + 1))})"
+        " ON CONFLICT(code) DO UPDATE SET "
+        + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),
+        (code, *fields.values()),
+    )
+    return True
+
+
+JUDGMENT_FIELDS = (
+    "judgment_on", "judgment_note", "policy", "funding_target",
+)
+
+
+def get_stock_judgment(conn, code):
+    """One stock judgment row (or None when there is no row yet)."""
+    return conn.execute(
+        "SELECT code, judgment_on, judgment_note, policy, funding_target"
+        " FROM stock_judgments WHERE code = %s",
+        (code,),
+    ).fetchone()
+
+
+def upsert_stock_judgment(conn, code, **fields):
+    """Create or partially update the judgment for a stock (#114).
+
+    Only the fields present in `fields` are written: omitted fields
+    keep their stored value, a field explicitly set to None is
+    cleared. Returns False when the code is not in the stock master
+    (the caller turns that into a 404).
+    """
+    stock = conn.execute(
+        "SELECT 1 FROM stocks WHERE code = %s", (code,)
+    ).fetchone()
+    if stock is None:
+        return False
+    fields = {k: v for k, v in fields.items() if k in JUDGMENT_FIELDS}
+    if not fields:
+        conn.execute(
+            "INSERT INTO stock_judgments(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING",
+            (code,),
+        )
+        return True
+    cols = list(fields)
+    conn.execute(
+        f"INSERT INTO stock_judgments(code, {', '.join(cols)})"
+        f" VALUES ({', '.join(['%s'] * (len(cols) + 1))})"
+        " ON CONFLICT(code) DO UPDATE SET "
+        + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),
+        (code, *fields.values()),
+    )
+    return True
 
 
 BENEFIT_MEMO_FIELDS = (
@@ -62,32 +118,32 @@ BENEFIT_MEMO_FIELDS = (
 )
 
 _BENEFIT_MEMO_SELECT = (
-    "m.shareholder_no, m.deadline_1, m.deadline_2,"
-    " COALESCE(m.delivery_waiting, FALSE) AS delivery_waiting,"
-    " m.status, m.form_arrival_1, m.form_arrival_2,"
-    " m.item_arrival_1, m.item_arrival_2"
+    "b.shareholder_no, b.deadline_1, b.deadline_2,"
+    " COALESCE(b.delivery_waiting, FALSE) AS delivery_waiting,"
+    " b.handling_status AS status,"
+    " b.handling_status AS handling_status,"
+    " b.form_arrival_1, b.form_arrival_2,"
+    " b.item_arrival_1, b.item_arrival_2"
 )
 
 
 def list_benefit_memo_rows(conn):
     """Benefit memos for the display targets.
 
-    A stock is a target only when its dividend master row carries a
-    benefit (benefit_value > 0 or a non-empty benefit_desc) and the
-    stock is currently held. Targets without a memo yet come back
-    with null memo fields (delivery_waiting falls back to false).
+    A stock is a target only when its benefits row has
+    benefit_status 「あり」 or 「廃止」 (#114) and the stock is
+    currently held. The memo fields live on the benefits row itself.
     """
     return conn.execute(
         f"""
-        SELECT d.code, s.name, {_BENEFIT_MEMO_SELECT}
-        FROM dividend_benefits d
-        JOIN stocks s ON s.code = d.code
-        LEFT JOIN benefit_memos m ON m.code = d.code
-        WHERE (d.benefit_value > 0 OR COALESCE(d.benefit_desc, '') <> '')
+        SELECT b.code, s.name, {_BENEFIT_MEMO_SELECT}
+        FROM benefits b
+        JOIN stocks s ON s.code = b.code
+        WHERE b.benefit_status IN ('あり', '廃止')
           AND EXISTS (
-              SELECT 1 FROM holdings h WHERE h.code = d.code
+              SELECT 1 FROM holdings h WHERE h.code = b.code
           )
-        ORDER BY d.code
+        ORDER BY b.code
         """
     ).fetchall()
 
@@ -271,7 +327,7 @@ def get_benefit_memo_row(conn, code):
         f"""
         SELECT s.code, s.name, {_BENEFIT_MEMO_SELECT}
         FROM stocks s
-        LEFT JOIN benefit_memos m ON m.code = s.code
+        LEFT JOIN benefits b ON b.code = s.code
         WHERE s.code = %s
         """,
         (code,),
@@ -293,22 +349,28 @@ def upsert_benefit_memo(conn, code, **fields):
     ).fetchone()
     if stock is None:
         return False
+    # The memo's status column was renamed to handling_status in the
+    # benefits table (#114); the API still accepts "status" too.
     fields = {k: v for k, v in fields.items()
-              if k in BENEFIT_MEMO_FIELDS}
+              if k in BENEFIT_MEMO_FIELDS or k == "handling_status"}
+    if "status" in fields:
+        fields.setdefault("handling_status", fields.pop("status"))
+    else:
+        fields.pop("status", None)
     # delivery_waiting is NOT NULL: an explicit null means "clear",
     # which for a flag is false.
     if fields.get("delivery_waiting", True) is None:
         fields["delivery_waiting"] = False
     if not fields:
         conn.execute(
-            "INSERT INTO benefit_memos(code) VALUES (%s)"
+            "INSERT INTO benefits(code) VALUES (%s)"
             " ON CONFLICT(code) DO NOTHING",
             (code,),
         )
         return True
     cols = list(fields)
     conn.execute(
-        f"INSERT INTO benefit_memos(code, {', '.join(cols)})"
+        f"INSERT INTO benefits(code, {', '.join(cols)})"
         f" VALUES ({', '.join(['%s'] * (len(cols) + 1))})"
         " ON CONFLICT(code) DO UPDATE SET "
         + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),

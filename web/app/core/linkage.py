@@ -297,6 +297,12 @@ def _rebuild_key(conn, code, account_type, broker):
             " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
             (code, account_type, broker, avg, shares),
         )
+    # メンバー規則 (#114): 保有になった銘柄はマスタに乗る。
+    conn.execute(
+        "INSERT INTO dividend_benefits(code) VALUES (%s)"
+        " ON CONFLICT(code) DO NOTHING",
+        (code,),
+    )
 
 
 def _ensure_starting_baseline(conn, *, code, account_type, broker,

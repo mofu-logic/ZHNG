@@ -71,7 +71,9 @@
       <th class="sortable num" data-type="num">優待込み（現在値）</th>
       <th class="sortable" data-type="str">方針</th>
       <th class="sortable" data-type="str">買付日</th>
+      <th class="sortable" data-type="str">判断日</th>
       <th>判断メモ</th>
+      <th class="sortable" data-type="str">売却候補</th>
       <th></th>
     </tr>
   </thead>
@@ -95,8 +97,10 @@
       <td class="num" data-v="{{ i.yb_now or 0 }}">{{ i.yb_now|pct }}</td>
       <td class="nowrap">{{ i.policy or '' }}</td>
       <td class="date">{{ i.purchase_date or '' }}</td>
+      <td class="date">{{ i.judgment_on or '' }}</td>
       <td class="memo">{{ i.judgment_note or '' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
+      <td>{{ '候補' if i.funding_target else '―' }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -594,6 +598,105 @@
   }
   document.querySelectorAll('[data-holding-history]').forEach(btn => {
     btn.addEventListener('click', () => openHoldingHistory(btn.dataset.holdingHistory, btn.dataset.name));
+  });
+</script>
+<script>
+  // Judgment (判断日・判断メモ・方針・売却候補) editor (#114): the
+  // judgment lives in stock_judgments and is edited per stock code
+  // from this page, through PUT /api/v1/stock-judgments/{code}.
+  const JUDGMENTS = {{ judgments|tojson }};
+  function openJudgmentEditor(code, name) {
+    const cur = JUDGMENTS[code] || {};
+    return new Promise(resolve => {
+      const overlay = document.createElement('div');
+      overlay.className = 'dlg-overlay';
+      const dlg = document.createElement('div');
+      dlg.className = 'dlg';
+      dlg.setAttribute('role', 'dialog');
+      dlg.setAttribute('aria-modal', 'true');
+      const t = document.createElement('div');
+      t.className = 'dlg-title';
+      t.textContent = code + ' ' + (name || '') + ' の判断の編集';
+      const form = document.createElement('div');
+      form.className = 'addform';
+      form.style.display = 'grid';
+      form.style.gap = '10px';
+      const mkLabel = (text) => {
+        const lab = document.createElement('label');
+        lab.textContent = text;
+        return lab;
+      };
+      const onLabel = mkLabel('判断日');
+      const onInput = document.createElement('input');
+      onInput.type = 'date';
+      onInput.value = cur.judgment_on || '';
+      onLabel.appendChild(onInput);
+      const noteLabel = mkLabel('判断メモ');
+      const noteArea = document.createElement('textarea');
+      noteArea.rows = 3;
+      noteArea.style.width = '100%';
+      noteArea.value = cur.judgment_note || '';
+      noteLabel.appendChild(noteArea);
+      const policyLabel = mkLabel('方針');
+      const policyBox = document.createElement('div');
+      policyBox.style.display = 'flex';
+      policyBox.style.alignItems = 'center';
+      policyBox.style.gap = '18px';
+      const policyChecks = buildPolicyChecks(cur.policy, policyBox);
+      policyLabel.appendChild(policyBox);
+      const fundLabel = mkLabel('売却候補');
+      const fundCheck = document.createElement('input');
+      fundCheck.type = 'checkbox';
+      fundCheck.checked = !!cur.funding_target;
+      fundLabel.appendChild(fundCheck);
+      form.append(onLabel, noteLabel, policyLabel, fundLabel);
+      const btns = document.createElement('div');
+      btns.className = 'dlg-btns';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'dlg-cancel';
+      cancel.textContent = 'キャンセル';
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = '保存';
+      const close = (val) => {
+        overlay.classList.remove('show');
+        setTimeout(() => overlay.remove(), 150);
+        resolve(val);
+      };
+      cancel.addEventListener('click', () => close(null));
+      save.addEventListener('click', () => {
+        close({
+          judgment_on: onInput.value || null,
+          judgment_note: noteArea.value.trim() || null,
+          funding_target: fundCheck.checked,
+          policy: policyFromChecks(policyChecks) || null,
+        });
+      });
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
+      btns.append(cancel, save);
+      dlg.append(t, form, btns);
+      overlay.appendChild(dlg);
+      document.body.appendChild(overlay);
+      requestAnimationFrame(() => overlay.classList.add('show'));
+    });
+  }
+  document.querySelectorAll('[data-edit-judgment]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const code = btn.dataset.editJudgment;
+      const values = await openJudgmentEditor(code, btn.dataset.name);
+      if (!values) return;
+      const r = await fetch('/api/v1/stock-judgments/' + encodeURIComponent(code), {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(values),
+      });
+      if (r.ok) { location.reload(); return; }
+      await showDialog({
+        title: '保存できませんでした',
+        message: 'エラーが発生しました（' + r.status + '）',
+      });
+    });
   });
 </script>
 {% endblock %}

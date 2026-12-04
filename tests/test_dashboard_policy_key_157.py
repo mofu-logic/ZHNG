@@ -24,9 +24,10 @@ Red の確認（想定）: 現行のダッシュボードは buy_lots を銘柄�
 理由で失敗する想定。3・4 のテストは現行でも通る回帰ピン。
 セットアップ由来のエラー（DB 接続・スキーマ）では失敗しないこと。
 
-注意: 方針は dividend_benefits.policy があればそちらが優先される
-（COALESCE）ため、このテストでは dividend_benefits に方針を
-入れず、buy_lots 由来の引き当てだけを検証する。買付日は
+注意: 方針は stock_judgments.policy があればそちらが優先される
+（COALESCE、#114 で dividend_benefits から移行）ため、このテスト
+では stock_judgments に方針を入れず、buy_lots 由来の引き当てだけ
+を検証する。買付日は
 buy_lots.executed_date（約定日）が表示される現行仕様に合わせ、
 ロットの executed_date に日付を入れる。
 """

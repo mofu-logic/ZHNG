@@ -39,7 +39,9 @@ from app.core.brokers import (
 from app.core.benefits import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
+    ensure_master_row as ensure_master_row,
     get_benefit_memo_row as get_benefit_memo_row,
+    get_stock_judgment as get_stock_judgment,
     industry_breakdown as industry_breakdown,
     industry_colors as industry_colors,
     industry_shades as industry_shades,
@@ -47,6 +49,7 @@ from app.core.benefits import (
     normalize_industry as normalize_industry,
     update_benefit as update_benefit,
     upsert_benefit_memo as upsert_benefit_memo,
+    upsert_stock_judgment as upsert_stock_judgment,
 )
 
 from app.core.candidates import (

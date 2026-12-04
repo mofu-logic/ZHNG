@@ -34,9 +34,10 @@ def dashboard(request: Request):
             )
             SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
                    s.name, s.market,
-                   d.dividend_forecast, d.benefit_value, d.judgment_note,
+                   d.dividend_forecast, bn.benefit_value,
+                   j.judgment_on, j.judgment_note, j.funding_target,
                    l.price AS cur_price, l.captured_at AS price_at,
-                   COALESCE(d.policy,
+                   COALESCE(j.policy,
                      (SELECT policy FROM buy_lots b WHERE b.code = h.code
                       AND (b.account_type IS NULL OR b.account_type = h.account_type)
                       AND b.broker IS NOT DISTINCT FROM h.broker
@@ -50,6 +51,8 @@ def dashboard(request: Request):
             FROM holdings h
             JOIN stocks s ON s.code = h.code
             LEFT JOIN dividend_benefits d ON d.code = h.code
+            LEFT JOIN benefits bn ON bn.code = h.code
+            LEFT JOIN stock_judgments j ON j.code = h.code
             LEFT JOIN latest l ON l.code = h.code
             ORDER BY h.code, h.account_type
             """
@@ -109,10 +112,21 @@ def dashboard(request: Request):
         target_y_value=st.get("target_yield_portfolio", 0.04),
     )
     accounts = list(ACCOUNT_TYPES)
+    judgments = {}
+    for i in items:
+        judgments[i["code"]] = dict(
+            judgment_on=(
+                i["judgment_on"].isoformat() if i.get("judgment_on") else None
+            ),
+            judgment_note=i.get("judgment_note"),
+            policy=i.get("policy"),
+            funding_target=bool(i.get("funding_target")),
+        )
     return templates.TemplateResponse(
         request,
         "dashboard.html",
         dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
+             judgments=judgments,
              brokers=brokers,
              fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
              confirm_dialogs_enabled=confirm_dialogs_enabled),

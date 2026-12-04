@@ -4,32 +4,53 @@ from fastapi.responses import HTMLResponse
 
 from app.db import db
 from app.formatting import fnum
-from app.routes.serializers import _date_out
 from app.templating import templates
 
 router = APIRouter()
 
+_TRUTHY = ("1", "true", "on", "yes")
+
+
+def _filter_flag(request, name):
+    return (request.query_params.get(name) or "").lower() in _TRUTHY
+
 
 @router.get("/master", response_class=HTMLResponse)
 def master(request: Request):
+    dividend_only = _filter_flag(request, "dividend_only")
+    benefit_only = _filter_flag(request, "benefit_only")
+    held_only = _filter_flag(request, "held_only")
+    where = []
+    if dividend_only:
+        where.append("COALESCE(d.dividend_forecast, 0) > 0")
+    if benefit_only:
+        where.append("b.benefit_status = 'あり'")
+    if held_only:
+        where.append(
+            "EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)"
+        )
+    sql = (
+        "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
+        " d.created_on, s.name, b.benefit_value, b.benefit_desc,"
+        " b.benefit_status FROM dividend_benefits d"
+        " LEFT JOIN stocks s ON s.code = d.code"
+        " LEFT JOIN benefits b ON b.code = d.code"
+    )
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY d.code"
     with db() as conn:
-        rows = conn.execute(
-            """
-            SELECT d.*, s.name FROM dividend_benefits d
-            LEFT JOIN stocks s ON s.code = d.code ORDER BY d.code
-            """
-        ).fetchall()
+        rows = conn.execute(sql).fetchall()
     editor = {
         r["code"]: dict(
             benefit_value=fnum(r["benefit_value"]),
             benefit_desc=r["benefit_desc"],
-            judgment_on=_date_out(r["judgment_on"]),
-            judgment_note=r["judgment_note"],
-            funding_target=bool(r["funding_target"]),
-            policy=r["policy"],
         )
         for r in rows
     }
     return templates.TemplateResponse(
-        request, "master.html", dict(rows=rows, editor=editor)
+        request, "master.html",
+        dict(rows=rows, editor=editor,
+             dividend_only=dividend_only, benefit_only=benefit_only,
+             held_only=held_only),
     )

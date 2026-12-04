@@ -52,11 +52,18 @@ def _benefit_out(r):
         dividend_auto=fnum(r["dividend_auto"]),
         benefit_value=fnum(r["benefit_value"]),
         benefit_desc=r["benefit_desc"],
-        funding_target=r["funding_target"],
+        created_on=_date_out(r["created_on"]),
+    )
+
+def _stock_judgment_out(r):
+    if r is None:
+        return None
+    return dict(
+        code=r["code"],
         judgment_on=_date_out(r["judgment_on"]),
         judgment_note=r["judgment_note"],
         policy=r["policy"],
-        created_on=_date_out(r["created_on"]),
+        funding_target=r["funding_target"],
     )
 
 def _holding_out(r):
@@ -97,6 +104,7 @@ def _benefit_memo_out(r):
         deadline_2=_date_out(r["deadline_2"]),
         delivery_waiting=bool(r["delivery_waiting"]),
         status=r["status"],
+        handling_status=r.get("handling_status", r["status"]),
         form_arrival_1=_date_out(r["form_arrival_1"]),
         form_arrival_2=_date_out(r["form_arrival_2"]),
         item_arrival_1=_date_out(r["item_arrival_1"]),
