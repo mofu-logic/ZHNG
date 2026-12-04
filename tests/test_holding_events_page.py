@@ -7,10 +7,13 @@
 - キー（銘柄×口座区分×証券会社）を選ぶと、そのキーのイベント列を
   導出の処理順に表示する。イベントのある銘柄がキー選択の選択肢に
   出る。クエリパラメータ（code／account_type／broker）でキーを
-  指定する。broker が未指定（NULL）のキーは broker パラメータ
-  無しで選べる。
-- 表の列は「発生日／記録日時／種別／発生源／内容／適用後の保有／
-  状態」。種別・発生源の表示名は既存の KIND_LABEL／SOURCE_LABEL
+  指定する。Issue #254 以降は、証券会社・口座区分を指定しなければ
+  「条件に含めない」扱いで、銘柄のみの指定でその銘柄の全キー
+  （証券会社が NULL のキーを含む）のイベントが表示される。
+  証券会社が NULL のキーは、表の証券会社列に「―」と表示される。
+- 表の列は「発生日／記録日時／証券会社／口座区分／種別／発生源／
+  内容／適用後の保有／状態」（#254 で証券会社・口座区分を追加）。
+  種別・発生源の表示名は既存の KIND_LABEL／SOURCE_LABEL
   （dashboard.html 内）と一致する（例: baseline＝保有状態、ratio＝
   分割・併合、transfer＝移管・移動、other_acquisition＝その他の
   取得、buy_lot＝買い履歴、manual＝手動）。
@@ -177,17 +180,52 @@ def test_broker_param_selects_matching_broker_key(client, db):
     assert "234" not in r_a.text[table_at:]
 
 
-def test_null_broker_key_selectable_without_broker_param(client, db):
+def test_code_only_shows_null_broker_key_with_dash_broker(client, db):
+    # Issue #254 の新仕様: 証券会社・口座区分を指定しないことは
+    # 「条件に含めない」意味であり、証券会社が NULL のキーだけに
+    # 絞る意味ではない（旧仕様 #155 の前提は廃止）。
+    # 銘柄のみ指定で、その銘柄の全キー（証券会社が NULL のキーと
+    # 証券会社ありのキー）が表示され、NULL のキーの証券会社列は
+    # 「―」と表示されることを担保する。
+    # 旧実装（broker 無し＝NULL キーだけ／銘柄のみでは表を出さない）
+    # では、他社のキーのイベント（234株）が出ず表自体も出ないため
+    # このテストは失敗する。
     seed_settings(db)
     _seed_baseline(db, code="9999", broker=None, abs_shares=100)
     _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=234)
-    r = _get(client, code="9999", account_type="特定")
+    r = _get(client, code="9999")
     assert r.status_code == 200, r.status_code
     assert "保有状態" in r.text
     table_at = r.text.index("適用後の保有")
-    assert "234" not in r.text[table_at:], (
-        "broker 未指定のキーに他社のイベントが混ざっています"
+    table = r.text[table_at:]
+    # 証券会社を指定していないのに NULL キーだけに絞られず、
+    # 証券会社ありのキーのイベントも表示される。
+    assert "100" in table, "証券会社が NULL のキーのイベントがありません"
+    assert "234" in table, (
+        "銘柄のみ指定では全キーのイベントが表示されるはずです"
+        "（証券会社無し＝NULL キーのみ、ではない）"
     )
+    assert BROKER_A in table
+    # 行ごとにセルへ分解し、証券会社列（3列目）を確認する:
+    # NULL のキーの行は「―」、証券会社ありの行は証券会社名。
+    rows = []
+    for row_html in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S)
+        ]
+        if cells:
+            rows.append(cells)
+    assert rows, "イベントの行がありません"
+    null_rows = [c for c in rows if "100株" in c[6]]
+    broker_rows = [c for c in rows if "234株" in c[6]]
+    assert null_rows, rows
+    assert broker_rows, rows
+    assert null_rows[0][2] == "―", (
+        f"証券会社が NULL のキーは証券会社列に「―」と表示する: "
+        f"{null_rows[0]}"
+    )
+    assert broker_rows[0][2] == BROKER_A, broker_rows[0]
 
 
 # ------------------------------------------------------------ 表示名と状態
