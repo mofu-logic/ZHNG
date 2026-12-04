@@ -335,3 +335,38 @@ def test_page_has_no_edit_controls(client, db):
         r"<form[^>]*method=\"?post", r.text, re.IGNORECASE), (
         "参照画面に送信フォームは置かない"
     )
+
+
+# ------------------------------------------------------------ 複数キーの表示順
+
+
+def test_code_only_rows_sorted_by_event_date_across_keys(client, db):
+    # Issue #254 レビュー要対応-2: 銘柄のみ指定で複数キーのイベントを
+    # 表示したとき、行はキー単位の塊順ではなく発生日昇順に並ぶ
+    # （画面の説明文「発生順に表示」のとおり）。
+    # キー順（ORDER BY account_type, broker）では NISA×他証券の方が
+    # 特定×テスト証券より先に来るため、発生日が遅い 2026-01-20 の行が
+    # 先に出てしまうのが修正前の挙動。
+    seed_settings(db)
+    _seed_baseline(db, code="9999", account_type="特定", broker=BROKER_A,
+                   on=datetime.date(2026, 1, 10), abs_shares=100)
+    _seed_baseline(db, code="9999", account_type="NISA", broker=BROKER_B,
+                   on=datetime.date(2026, 1, 20), abs_shares=234)
+    r = _get(client, code="9999")
+    assert r.status_code == 200, r.status_code
+    table_at = r.text.index("適用後の保有")
+    table = r.text[table_at:]
+    rows = []
+    for row_html in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S)
+        ]
+        if cells:
+            rows.append(cells)
+    assert rows, "イベントの行がありません"
+    dates = [c[0] for c in rows]
+    assert dates == ["2026-01-10", "2026-01-20"], (
+        f"銘柄のみ指定では発生日昇順に表示する: {dates}")
+    brokers = [c[2] for c in rows]
+    assert brokers == [BROKER_A, BROKER_B], brokers

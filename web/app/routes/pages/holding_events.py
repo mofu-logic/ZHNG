@@ -116,6 +116,17 @@ def holding_events_page(request: Request):
         if selected:
             for key in _matching_keys(conn, code, account_type, broker):
                 rows.extend(_rows_for_key(conn, code, key))
+            # 表示はキー間でも発生日順にする（Issue #254 レビュー
+            # 要対応-2）。導出（キーごとの derive_trace）は変えず、
+            # ここで発生日だけをキーに安定ソートする: 同じ発生日の
+            # 中ではキー内の導出順（trace の順序）がそのまま保たれる。
+            # 記録日時（created_at）はキーに加えない。同日の導出順は
+            # 記録順ではなく導出の処理順（基点→比率→差分など）で
+            # 決まるため、記録日時で並べるとその順序が崩れる。
+            # 発生日なし（旧モデル）の行は先頭に置く。
+            rows.sort(key=lambda row: (
+                row["event"].get("event_date") is not None,
+                row["event"].get("event_date")))
     codes = []
     seen_codes = set()
     brokers = []
