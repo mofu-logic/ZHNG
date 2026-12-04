@@ -24,19 +24,6 @@ from app.config import (
 
 # ------------------------------------------------------------- benefits
 
-def ensure_master_row(conn, code):
-    """メンバー規則（#114）: 保有銘柄は配当・優待マスタに乗る。
-
-    dividend_benefits に行が無ければ作る。既存行は消さない・
-    上書きしない。購入候補だけの銘柄には呼ばないこと。
-    """
-    conn.execute(
-        "INSERT INTO dividend_benefits(code) VALUES (%s)"
-        " ON CONFLICT(code) DO NOTHING",
-        (code,),
-    )
-
-
 def update_benefit(conn, code, **fields):
     """Partial update of the benefit fields (benefit_value /
     benefit_desc), whose source of truth is now the benefits table

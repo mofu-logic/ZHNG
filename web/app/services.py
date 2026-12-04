@@ -39,7 +39,6 @@ from app.core.brokers import (
 from app.core.benefits import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
-    ensure_master_row as ensure_master_row,
     get_benefit_memo_row as get_benefit_memo_row,
     get_stock_judgment as get_stock_judgment,
     industry_breakdown as industry_breakdown,
