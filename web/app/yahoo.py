@@ -25,6 +25,13 @@ def _first_with_class_prefix(root, prefix):
     return None
 
 
+def _to_float(text):
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return None
+
+
 def _styled_number_value(element):
     if element is None:
         return None
@@ -33,12 +40,7 @@ def _styled_number_value(element):
     # leading numeric run, as the old regex captured it. A text with
     # no leading number ("---") has no value.
     m = re.match(r"[\d,\.]+", element.get_text().strip())
-    if not m:
-        return None
-    try:
-        return float(m.group(0).replace(",", ""))
-    except ValueError:
-        return None
+    return _to_float(m.group(0)) if m else None
 
 
 def _first_styled_value(root):
@@ -77,16 +79,10 @@ def _fields_from_soup(soup):
         elif name.startswith("PER"):
             # PER is rendered like （連）11.17 倍 without a styled number span.
             pm = re.search(r"([\d,\.]+)\s*倍", dd.get_text())
-            if pm:
-                try:
-                    fields[name] = float(pm.group(1).replace(",", ""))
-                except ValueError:
-                    pass
+            value = _to_float(pm.group(1)) if pm else None
+            if value is not None:
+                fields[name] = value
     return fields
-
-
-def _page_fields(html):
-    return _fields_from_soup(BeautifulSoup(html, "html.parser"))
 
 
 # Yahoo! Finance Japan quote pages are suffixed per exchange:

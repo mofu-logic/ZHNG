@@ -1,6 +1,6 @@
 """Yahoo! Finance Japan page parsing.
 
-The nightly fetch depends on these CSS-class regexes; if Yahoo changes
+The nightly fetch depends on this CSS-class based parsing; if Yahoo changes
 its markup, these tests are the canary. Fixtures mimic the real page
 structure (styled-number spans inside dt/dd data-list items).
 """
@@ -247,14 +247,14 @@ def test_parse_jp_page_no_trade_day_has_no_price():
 
 # --- Parser migration (#238) -------------------------------------------
 # The cases below define the behaviour the BeautifulSoup4 + html.parser
-# implementation must have. The regex implementation is sensitive to
-# markup details a parser absorbs: attributes added after the class
+# implementation must have. The old regex implementation was sensitive
+# to markup details a parser absorbs: attributes added after the class
 # attribute (or the class attribute not coming first), whitespace and
 # newlines inside elements, and wrapper elements around the styled
-# number. Cases that already pass on the regex implementation pin the
-# current behaviour; the rest are the red tests the migration turns
-# green. Values split in the middle of an element are out of scope and
-# are deliberately not defined here.
+# number. Cases that already passed on the regex implementation pin the
+# behaviour that had to be preserved; the rest were the red tests the
+# migration turned green. Values split in the middle of an element are
+# out of scope and are deliberately not defined here.
 
 JP_PAGE_PRICE_EXTRA_ATTR = """
 <html><body>
