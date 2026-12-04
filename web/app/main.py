@@ -302,12 +302,32 @@ app = FastAPI(
     ),
 )
 
+
+class NoCacheStaticFiles(StaticFiles):
+    """Static files that browsers must revalidate on every load.
+
+    Without Cache-Control, a browser may keep serving a stale copy of
+    app.css after a deploy (Issue #100). no-cache forces
+    revalidation, and the etag StaticFiles already sends makes that
+    cheap: an unchanged file answers 304 instead of the full body.
+    """
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        response = super().file_response(
+            full_path, stat_result, scope, status_code=status_code
+        )
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 # Shared stylesheet (web/app/static/app.css, DESIGN.md section 9):
 # the common CSS lives in one static file instead of an inline
 # <style> block in base.html, and pages link it at /static/app.css.
 app.mount(
     "/static",
-    StaticFiles(directory=os.path.join(os.path.dirname(__file__), "static")),
+    NoCacheStaticFiles(
+        directory=os.path.join(os.path.dirname(__file__), "static")
+    ),
     name="static",
 )
 
