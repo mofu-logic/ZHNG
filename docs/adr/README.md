@@ -19,3 +19,4 @@
 | 004 | [Playwright の e2e テストは CI に入れずイベント実行とする](004-playwright-e2e-event-only.md) | Accepted | 2026-11-28 |
 | 005 | [口座区分が空の売買履歴は「保有に連動しない履歴」とする](005-empty-account-type-means-unlinked.md) | Accepted | 2026-11-28 |
 | 006 | [保有の正をイベント列とし、保有を導出結果とする](006-holdings-derived-from-events.md) | Accepted | 2026-11-30 |
+| 007 | [スキーマ管理を Alembic へ移行し、適用はデプロイ時に明示実行する](007-alembic-schema-migrations.md) | Accepted | 2026-12-04 |

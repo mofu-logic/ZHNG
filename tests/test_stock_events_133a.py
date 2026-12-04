@@ -56,9 +56,14 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from conftest import DB_AVAILABLE, TEST_DB_URL, seed_settings
+from conftest import (
+    DB_AVAILABLE,
+    TEST_DB_URL,
+    run_alembic_upgrade,
+    scratch_db_url,
+    seed_settings,
+)
 
-from app import db as app_db
 from app import services
 from app.config import JST
 
@@ -145,11 +150,9 @@ def _assert_holding(db, shares, avg_price, **key):
 # ------------------------------------------------------------- スキーマ
 
 
-def _schema_text():
-    schema = getattr(app_db, "SCHEMA", None)
-    if isinstance(schema, str):
-        return schema
-    raise AssertionError("db.py からスキーマ文字列を取得できませんでした")
+def _apply_schema(conn):
+    """スクラッチDBへ Alembic の baseline（upgrade head）を適用する。"""
+    run_alembic_upgrade(scratch_db_url(conn.info.dbname))
 
 
 def _conninfo(dbname):
@@ -175,11 +178,9 @@ def scratch_db():
 
 
 def test_schema_adds_event_group_id_column_to_holding_events(scratch_db):
-    scratch_db.execute(_schema_text())
-    scratch_db.commit()
+    _apply_schema(scratch_db)
     # 冪等: 再適用しても壊れず、列は存在し続ける。
-    scratch_db.execute(_schema_text())
-    scratch_db.commit()
+    _apply_schema(scratch_db)
     cols = {
         row[0]: row[1]
         for row in scratch_db.execute(
@@ -579,11 +580,9 @@ def test_holding_events_api_includes_ratio_and_event_group_id(client, db):
 
 
 def test_schema_adds_ratio_from_and_ratio_to_columns(scratch_db):
-    scratch_db.execute(_schema_text())
-    scratch_db.commit()
+    _apply_schema(scratch_db)
     # 冪等: 再適用しても壊れず、列は存在し続ける。
-    scratch_db.execute(_schema_text())
-    scratch_db.commit()
+    _apply_schema(scratch_db)
     cols = {
         row[0]: row[1]
         for row in scratch_db.execute(

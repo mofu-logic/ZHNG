@@ -51,8 +51,18 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 
+import psycopg
+import pytest
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+from conftest import (
+    DB_AVAILABLE,
+    TEST_DB_URL,
+    run_alembic_upgrade,
+    scratch_db_url,
+)
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SCHEMA_SQL = REPO_ROOT / "web" / "app" / "schema.sql"
 HISTORY_TEMPLATE = (
     REPO_ROOT / "web" / "app" / "templates" / "history.html"
 )
@@ -180,33 +190,79 @@ def _post_sale(client, **kw):
 # ------------------------------------------------- schema and migration
 
 
-def test_buy_lots_schema_has_order_executed_columns():
-    text = SCHEMA_SQL.read_text(encoding="utf-8")
-    m = re.search(
-        r"CREATE TABLE IF NOT EXISTS buy_lots\((.*?)\);", text, re.S
+def _conninfo(dbname):
+    parts = conninfo_to_dict(TEST_DB_URL)
+    parts["dbname"] = dbname
+    return make_conninfo(**parts)
+
+
+@pytest.fixture()
+def scratch_db():
+    """まっさらな使い捨てデータベース（レガシー形状の検証用）。"""
+    if not DB_AVAILABLE:
+        pytest.skip("test database not available (set TEST_DATABASE_URL)")
+    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
+    scratch = f"{base}_hist_scratch"
+    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+        admin.execute(f'CREATE DATABASE "{scratch}"')
+    conn = psycopg.connect(_conninfo(scratch))
+    yield conn
+    conn.close()
+    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+
+
+def _apply_baseline(conn):
+    """対象DBへ Alembic の baseline（upgrade head）を適用する。"""
+    run_alembic_upgrade(scratch_db_url(conn.info.dbname))
+
+
+def _create_legacy_buy_lots(conn):
+    """移行前の buy_lots（purchase_date のみ、executed_* 列なし）。"""
+    conn.execute(
+        "CREATE TABLE buy_lots("
+        " id serial PRIMARY KEY, code text, name text,"
+        " avg_price numeric, shares integer, purchase_date date,"
+        " policy text, trigger_note text, note text,"
+        " status text DEFAULT '約定済')"
     )
-    assert m, "buy_lots CREATE TABLE not found"
-    defined = set(re.findall(r"^\s*(\w+)\s+", m.group(1), re.M))
-    defined |= set(re.findall(
-        r"ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS (\w+)", text
-    ))
+    conn.commit()
+
+
+def test_buy_lots_schema_has_order_executed_columns(db):
+    columns = {
+        r["column_name"]
+        for r in db.execute(
+            "SELECT column_name FROM information_schema.columns"
+            " WHERE table_schema = 'public' AND table_name = 'buy_lots'"
+        ).fetchall()
+    }
     for column in ("order_start_date", "executed_date", "executed_shares"):
-        assert column in defined, (
-            f"buy_lots must gain a {column} column (in the CREATE "
-            "TABLE or an idempotent ADD COLUMN migration)"
+        assert column in columns, (
+            f"buy_lots must gain a {column} column via the baseline"
+            " migration"
         )
 
 
-def test_schema_migrates_purchase_date_into_executed_date():
-    text = SCHEMA_SQL.read_text(encoding="utf-8")
-    # Existing rows keep their date: the old purchase_date value
-    # becomes the executed date (order_start_date stays empty).
-    assert re.search(
-        r"executed_date\s*=\s*(?:COALESCE\(\s*)?purchase_date", text
-    ), (
-        "schema.sql must migrate buy_lots.purchase_date into "
-        "executed_date for existing rows"
+def test_schema_migrates_purchase_date_into_executed_date(scratch_db):
+    # Existing rows keep their date: applying the baseline to a
+    # legacy-shaped database moves the old purchase_date value into
+    # executed_date (order_start_date stays empty).
+    _create_legacy_buy_lots(scratch_db)
+    scratch_db.execute(
+        "INSERT INTO buy_lots(code, name, avg_price, shares,"
+        " purchase_date, status) VALUES"
+        " ('1111', '銘柄甲', 1000, 100, '2026-01-05', '約定済')"
     )
+    scratch_db.commit()
+    _apply_baseline(scratch_db)
+    row = scratch_db.execute(
+        "SELECT executed_date, order_start_date FROM buy_lots"
+        " WHERE code = '1111'"
+    ).fetchone()
+    assert row[0].isoformat() == "2026-01-05"
+    assert row[1] is None
 
 
 # ------------------------------------------------------- API: new fields
@@ -507,12 +563,6 @@ def test_dashboard_buy_date_comes_from_executed_date(client, db):
 
 # --------------------------------- review fixes (R1 / R4, Issue #108)
 
-def _apply_schema(db):
-    from app import main
-    db.execute(main.SCHEMA)
-    db.commit()
-
-
 def _insert_legacy_buy(db, code, status, shares, executed_shares):
     db.execute(
         'INSERT INTO buy_lots(code, name, avg_price, shares, status,'
@@ -522,35 +572,50 @@ def _insert_legacy_buy(db, code, status, shares, executed_shares):
     db.commit()
 
 
-def test_schema_migration_fills_executed_shares_for_existing_rows(db):
-    # R1: rows created before executed_shares existed carry NULL.
-    # Applying the schema (which runs at every startup) must fill
-    # 約定済 rows with shares, non-約定済 rows with 0, and must not
-    # overwrite values that are already set. Idempotent on re-apply.
-    _insert_legacy_buy(db, '1111', '約定済', 100, None)
-    _insert_legacy_buy(db, '2222', '注文中', 50, None)
-    _insert_legacy_buy(db, '3333', '一部約定', 40, None)
-    _insert_legacy_buy(db, '4444', '約定済', 100, 30)
-    _apply_schema(db)
-    _apply_schema(db)
+def test_schema_migration_fills_executed_shares_for_existing_rows(
+    scratch_db,
+):
+    # R1: rows created before executed_shares existed (the legacy
+    # table has no executed_shares column at all). Applying the
+    # baseline migration must fill 約定済 rows with shares and
+    # non-約定済 rows with 0. Idempotent on re-apply. (Since the
+    # Alembic move, the backfill runs once in the baseline instead
+    # of at every startup; the shared test DB is already migrated,
+    # so this uses a legacy-shaped scratch database.)
+    _create_legacy_buy_lots(scratch_db)
+    for code, status, shares in (
+        ('1111', '約定済', 100),
+        ('2222', '注文中', 50),
+        ('3333', '一部約定', 40),
+    ):
+        scratch_db.execute(
+            'INSERT INTO buy_lots(code, name, avg_price, shares,'
+            ' purchase_date, status) VALUES'
+            " (%s, '銘柄甲', 1000, %s, '2026-01-05', %s)",
+            (code, shares, status),
+        )
+    scratch_db.commit()
+    _apply_baseline(scratch_db)
+    _apply_baseline(scratch_db)
     rows = {
-        r['code']: r['executed_shares']
-        for r in db.execute(
+        row[0]: row[1]
+        for row in scratch_db.execute(
             'SELECT code, executed_shares FROM buy_lots'
         ).fetchall()
     }
     assert rows['1111'] == 100
     assert rows['2222'] == 0
     assert rows['3333'] == 0
-    assert rows['4444'] == 30
 
 
 def test_migrated_executed_buy_displays_full_executed_shares(client, db):
     # R1 display side: a migrated 約定済 buy must not render as
     # '0 / 注文株数' (which reads as unexecuted).
     _seed_stock(db, '1111', '銘柄甲')
-    _insert_legacy_buy(db, '1111', '約定済', 100, None)
-    _apply_schema(db)
+    # The row as the baseline backfill leaves it (executed_shares
+    # filled with the full order size); the backfill itself is
+    # covered by the migration tests above and in test_migrations.
+    _insert_legacy_buy(db, '1111', '約定済', 100, 100)
     page = client.get('/history').text
     rows = _table_by_id(page, 'buys')['rows']
     assert len(rows) == 1

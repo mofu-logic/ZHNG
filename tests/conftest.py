@@ -9,8 +9,11 @@ Local run (against the dev stack on ubuntu):
     PYTHONPATH=web pytest tests --cov=app --cov-report=term-missing
 """
 import os
+import subprocess
 import sys
 from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "web"))
 
@@ -25,6 +28,7 @@ os.environ["DATABASE_URL"] = TEST_DB_URL
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from hypothesis import settings as _hypothesis_settings  # noqa: E402
+from psycopg.conninfo import conninfo_to_dict  # noqa: E402
 from psycopg.rows import dict_row  # noqa: E402
 
 from app import fetch_service, main  # noqa: E402
@@ -101,13 +105,58 @@ def _db_available():
 DB_AVAILABLE = _db_available()
 
 
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+ALEMBIC_INI = WEB_DIR / "alembic.ini"
+
+
+def scratch_db_url(dbname):
+    """TEST_DB_URL と同じ接続先で DB 名だけ差し替えた URL を返す。"""
+    parts = conninfo_to_dict(TEST_DB_URL)
+    user = parts.get("user") or "stock"
+    password = parts.get("password") or ""
+    host = parts.get("host") or "localhost"
+    port = parts.get("port") or 5432
+    auth = quote(str(user))
+    if password:
+        auth += ":" + quote(str(password))
+    return f"postgresql://{auth}@{host}:{port}/{dbname}"
+
+
+def test_db_url():
+    """TEST_DB_URL を URL 形式で返す（conninfo 形式の場合は組み立てる）。"""
+    if "://" in TEST_DB_URL:
+        return TEST_DB_URL
+    dbname = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
+    return scratch_db_url(dbname)
+
+
+def run_alembic_upgrade(db_url):
+    """指定した DB へ alembic upgrade head を適用する（Issue #239）。
+
+    Alembic 設定は web/alembic.ini、env.py は DB URL を
+    app.config.DATABASE_URL（環境変数 DATABASE_URL）から取る前提で、
+    対象 DB の URL を環境変数で渡してサブプロセスで実行する。
+    """
+    env = dict(os.environ, DATABASE_URL=db_url)
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
+         "upgrade", "head"],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, (
+        "alembic upgrade head が失敗しました:\n"
+        f"{result.stdout}\n{result.stderr}"
+    )
+    return result
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _schema():
     if not DB_AVAILABLE:
         yield
         return
-    with psycopg.connect(TEST_DB_URL, autocommit=True) as conn:
-        conn.execute(main.SCHEMA)
+    run_alembic_upgrade(test_db_url())
     yield
 
 

@@ -1,0 +1,1 @@
+Alembic マイグレーション置き場。env.py が DB URL を app.config.DATABASE_URL から取る。

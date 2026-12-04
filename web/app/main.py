@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import fetch_service
 from app.config import DATABASE_URL
-from app.db import SCHEMA, db, initialize_database
+from app.db import db, initialize_database
 from app.formatting import (
     fnum,
     fmt_pct,
@@ -152,7 +152,6 @@ from app.templating import templates
 # 実利用箇所は routes/holdings.py の _import_baseline_date で、
 # freeze_fetch_time はそちらの datetime もあわせて差し替える）。
 __all__ = [
-    "SCHEMA",
     "_add_execution",
     "_apply_correction_endpoint",
     "_benefit_memo_out",
