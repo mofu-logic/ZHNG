@@ -11,6 +11,14 @@ from app.templating import templates
 router = APIRouter()
 
 
+def _average_and_excluded(values):
+    """None（計算できない値）を除いた平均と、除外件数を返す。"""
+    values = list(values)
+    vals = [v for v in values if v is not None]
+    avg = sum(vals) / len(vals) if vals else None
+    return avg, len(values) - len(vals)
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
     with db() as conn:
@@ -80,8 +88,10 @@ def dashboard(request: Request):
     total_div = sum(i["div_amt"] for i in items)
     tax = st.get("tax_rate", 0.20315)
     monthly = total_div * (1 - tax) / 12
-    avg_y_buy = sum(i["y_buy"] or 0 for i in items) / n if n else 0
-    avg_y_now = sum(i["y_now"] or 0 for i in items) / n if n else 0
+    avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
+        i["y_buy"] for i in items)
+    avg_y_now, avg_y_now_excluded = _average_and_excluded(
+        i["y_now"] for i in items)
     kpi = dict(
         count=n,
         total_value=total_value,
@@ -89,6 +99,8 @@ def dashboard(request: Request):
         monthly=monthly,
         avg_y_buy=avg_y_buy,
         avg_y_now=avg_y_now,
+        avg_y_buy_excluded=avg_y_buy_excluded,
+        avg_y_now_excluded=avg_y_now_excluded,
         div_ratio=total_div / total_value if total_value else None,
         target_div=st.get("target_dividend_total"),
         target_monthly=st.get("target_monthly_income"),
