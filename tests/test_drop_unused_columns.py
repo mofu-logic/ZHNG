@@ -170,7 +170,6 @@ def _reapply_baseline(conn):
     _apply_baseline(conn)
 
 
-
 def _columns(conn, table, schema="public"):
     rows = conn.execute(
         "SELECT column_name FROM information_schema.columns"
