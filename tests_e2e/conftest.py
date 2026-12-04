@@ -36,7 +36,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 TEST_DB_NAME = "stock_test_e2e"
 
-sys.path.insert(0, str(REPO_ROOT / "web"))
 
 TABLES = [
     "app_logs",
