@@ -122,12 +122,34 @@ def _resolve_database_url():
     )
 
 
-# config.py は import 時に DATABASE_URL を読むため、app.db の
-# import より前にテスト用 DB を指しておく（SCHEMA の取得専用で、
-# アプリ本体をこのプロセスで起動するわけではない）。
+# config.py は import 時に DATABASE_URL を読むため、テスト用 DB を
+# 指しておく（アプリ本体をこのプロセスで起動するわけではない）。
 os.environ["DATABASE_URL"] = _resolve_database_url()
 
-from app.db import SCHEMA  # noqa: E402
+WEB_DIR = REPO_ROOT / "web"
+ALEMBIC_INI = WEB_DIR / "alembic.ini"
+
+
+def run_alembic_upgrade(db_url):
+    """指定した DB へ alembic upgrade head を適用する（Issue #239）。
+
+    単体テスト側（tests/conftest.py の run_alembic_upgrade）と同じ方式。
+    Alembic 設定は web/alembic.ini、env.py は DB URL を
+    app.config.DATABASE_URL（環境変数 DATABASE_URL）から取る前提で、
+    対象 DB の URL を環境変数で渡してサブプロセスで実行する。
+    """
+    env = dict(os.environ, DATABASE_URL=db_url)
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
+         "upgrade", "head"],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, (
+        "alembic upgrade head が失敗しました:\n"
+        f"{result.stdout}\n{result.stderr}"
+    )
+    return result
 
 
 # ------------------------------------------------------------ サーバ
@@ -157,8 +179,8 @@ def _guard_fetch_start_time():
 @pytest.fixture(scope="session")
 def app_server(db_url):
     """アプリを uvicorn の実サーバとして起動する（セッション共有）。"""
+    run_alembic_upgrade(db_url)
     with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute(SCHEMA)
         # 初回シードより前にサーバが起動する。settings が空のままだと
         # スケジューラは既定値（01:00）で次回発火を計算し、起動が
         # 01:00 直前に重なると初回シードの投入前に発火し得るため、
