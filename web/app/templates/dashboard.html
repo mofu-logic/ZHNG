@@ -11,6 +11,8 @@
   <div class="kpi"><div class="k">平均配当利回り（買値ベース）<span class="help" tabindex="0" data-tip="銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。">?</span></div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
   <div class="kpi"><div class="k">配当利回り（評価額ベース）<span class="help" tabindex="0" data-tip="「年間配当予想 ÷ 評価額合計」で求めた、ポートフォリオ全体としての利回りです。保有額の大きい銘柄ほど大きく効く（加重平均）点が、他の配当利回りとの違いです。">?</span></div><div class="v">{{ kpi.div_ratio|pct }}</div><div class="t">目標 {{ kpi.target_y_value|pct }} ／ 年間配当予想 ÷ 評価額合計</div></div>
 </div>
+{% if kpi.avg_y_now_excluded %}<div class="note">価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
+{% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
 <div class="filters">
   <span class="fcount" id="f-count"></span>
