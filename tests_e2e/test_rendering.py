@@ -34,10 +34,13 @@ def test_settings_switches_aligned_right(page, app_server):
 
 
 def test_history_dates_single_line(page, app_server):
-    """売買履歴の日付セルは折り返さず1行に収まる。"""
+    """売買履歴の日付セルは折り返さず1行に収まる。
+
+    現行の購入履歴表は注文日・約定日の2列を持つため、3行×2列＝6件。
+    """
     page.goto(app_server + "/history")
     cells = single_line_info(page, "#buys tbody td.date")
-    assert len(cells) == 3, cells
+    assert len(cells) == 6, cells
     for cell in cells:
         assert cell["text"], "日付セルが空（シードの日付が出ていない）"
         assert cell["lines"] == 1, f"日付セルが折り返している: {cell}"
