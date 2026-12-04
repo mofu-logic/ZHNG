@@ -10,12 +10,21 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from app.config import ACCOUNT_TYPES
+from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
     DEFAULT_FETCH_START_TIME,
     FETCH_START_TIME_PATTERN,
 )
+
+
+def _validate_benefit_status(v):
+    if v is not None and v not in BENEFIT_STATUSES:
+        raise ValueError(
+            "優待ステータスは" + "・".join(BENEFIT_STATUSES)
+            + "のいずれかを指定してください"
+        )
+    return v
 
 
 def _validate_account_type(v):
@@ -48,11 +57,17 @@ class BuyIn(BaseModel):
     executed_shares: int | None = Field(default=None, ge=0)
     broker: str | None = None
     baseline_included: bool | None = None
+    benefit_status: str | None = None
 
     @field_validator("account_type")
     @classmethod
     def _account_type_allowed(cls, v):
         return _validate_account_type(v)
+
+    @field_validator("benefit_status")
+    @classmethod
+    def _benefit_status_allowed(cls, v):
+        return _validate_benefit_status(v)
 
 
 class SaleIn(BaseModel):
@@ -142,6 +157,22 @@ class BenefitIn(BaseModel):
     # ため、ここでは扱わない（送られても Pydantic が無視する）。
     benefit_value: float | None = Field(default=None, ge=0)
     benefit_desc: str | None = None
+    benefit_status: str | None = None
+
+    @field_validator("benefit_status")
+    @classmethod
+    def _benefit_status_allowed(cls, v):
+        return _validate_benefit_status(v)
+
+
+class BenefitCreateIn(BaseModel):
+    code: str = Field(min_length=4, max_length=5, pattern=r"^[0-9A-Za-z]+$")
+    benefit_status: str | None = None
+
+    @field_validator("benefit_status")
+    @classmethod
+    def _benefit_status_allowed(cls, v):
+        return _validate_benefit_status(v)
 
 
 class StockJudgmentIn(BaseModel):
@@ -222,6 +253,7 @@ class BenefitOut(BaseModel):
     dividend_auto: float | None
     benefit_value: float | None
     benefit_desc: str | None
+    benefit_status: str | None
     created_on: date | None
 
 
@@ -315,6 +347,12 @@ class HoldingImportOut(BaseModel):
 class HoldingAlignIn(BaseModel):
     shares: int = Field(ge=0)
     avg_price: float | None = Field(default=None, ge=0)
+    benefit_status: str | None = None
+
+    @field_validator("benefit_status")
+    @classmethod
+    def _benefit_status_allowed(cls, v):
+        return _validate_benefit_status(v)
 
     @field_validator("avg_price")
     @classmethod
@@ -342,6 +380,7 @@ class BenefitMemoIn(BaseModel):
 class BenefitMemoOut(BaseModel):
     code: str
     name: str | None
+    benefit_status: str | None
     shareholder_no: str | None
     deadline_1: date | None
     deadline_2: date | None
@@ -361,6 +400,7 @@ class CandidateIn(BaseModel):
 class CandidateOut(BaseModel):
     code: str
     name: str | None
+    benefit_status: str | None = None
     price_is_prev_close: bool = False
     added_at: str | None
     snap_date: date | None

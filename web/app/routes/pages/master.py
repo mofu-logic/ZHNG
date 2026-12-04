@@ -45,6 +45,7 @@ def master(request: Request):
         r["code"]: dict(
             benefit_value=fnum(r["benefit_value"]),
             benefit_desc=r["benefit_desc"],
+            benefit_status=r["benefit_status"] or "未設定",
         )
         for r in rows
     }

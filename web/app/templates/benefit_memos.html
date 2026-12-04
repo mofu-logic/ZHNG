@@ -42,7 +42,7 @@
       <td class="date">{{ r.deadline_1 or '' }}</td>
       <td class="date">{{ r.deadline_2 or '' }}</td>
       <td>{{ '〇' if r.delivery_waiting else '―' }}</td>
-      <td>{{ memo_tip(r.status) }}</td>
+      <td>{{ memo_tip(r.status) }}{% if r.benefit_status %} <span{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>優待ステータス：{{ r.benefit_status }}</span>{% if r.benefit_status == '廃止' %} <span class="tag">廃止</span>{% endif %}{% endif %}</td>
       <td class="date">{{ r.form_arrival_1 or '' }}</td>
       <td class="date">{{ r.form_arrival_2 or '' }}</td>
       <td class="date">{{ r.item_arrival_1 or '' }}</td>
@@ -118,6 +118,17 @@
       const statusLabel = mkLabel('ステータス');
       const statusInput = mkText(cur.status);
       statusLabel.appendChild(statusInput);
+      const benefitStatusLabel = mkLabel('優待ステータス');
+      const benefitStatusSelect = document.createElement('select');
+      benefitStatusSelect.name = 'benefit_status';
+      ['あり', '廃止'].forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        if (s === cur.benefit_status) opt.selected = true;
+        benefitStatusSelect.appendChild(opt);
+      });
+      benefitStatusLabel.appendChild(benefitStatusSelect);
       const f1Label = mkLabel('申込書到着日');
       const f1Input = mkDate(cur.form_arrival_1);
       f1Label.appendChild(f1Input);
@@ -131,7 +142,7 @@
       const i2Input = mkDate(cur.item_arrival_2);
       i2Label.appendChild(i2Input);
       form.append(noLabel, d1Label, d2Label, waitLabel, statusLabel,
-                  f1Label, f2Label, i1Label, i2Label);
+                  benefitStatusLabel, f1Label, f2Label, i1Label, i2Label);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -149,6 +160,7 @@
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         close({
+          benefit_status: benefitStatusSelect.value,
           shareholder_no: strOrNull(noInput.value),
           deadline_1: d1Input.value || null,
           deadline_2: d2Input.value || null,
@@ -174,11 +186,29 @@
       const code = btn.dataset.editMemo;
       const values = await openMemoEditor(code, btn.dataset.name);
       if (!values) return;
+      const benefitStatus = values.benefit_status;
+      delete values.benefit_status;
       const r = await fetch('/api/v1/benefit-memos/' + encodeURIComponent(code), {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(values),
       });
+      if (r.ok && benefitStatus && benefitStatus !== (EDITOR[code] || {}).benefit_status) {
+        // 優待ステータスの変更はマスタ編集 API と同じ更新経路を使う。
+        const sr = await fetch('/api/v1/dividend-benefits/' + encodeURIComponent(code), {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({benefit_status: benefitStatus}),
+        });
+        if (!sr.ok) {
+          const sd = await sr.json().catch(() => ({}));
+          await showDialog({
+            title: '保存できませんでした',
+            message: sd.detail || ('エラーが発生しました（' + sr.status + '）'),
+          });
+          return;
+        }
+      }
       if (r.ok) { location.reload(); return; }
       const d = await r.json().catch(() => ({}));
       await showDialog({
