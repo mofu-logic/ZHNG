@@ -1,8 +1,8 @@
 """設定まわりのサービス層。
 
 数値設定（KPI）とアプリ設定（ログ保持期間・OTel・Swagger・
-夜間バッチ開始時刻・優待期限アラート日数・確認ダイアログ）の読み書き。月あたり所得の目標はここで
-自動算出する（直接入力した値を保存しない）。
+夜間バッチ開始時刻・優待期限アラート日数・確認ダイアログ）の読み書き。月あたり所得の目標は
+保存せず、表示時に settings_view で再計算する（再計算が正）。
 
 formatting.py（round_half_up）と config.py にのみ依存する
 （循環 import を作らない）。
@@ -61,12 +61,11 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
                     benefit_deadline_alert_days=(
                         DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)):
     # Monthly after-tax income target is derived, not entered directly:
-    # annual dividend target x (1 - tax rate) / 12.
-    monthly = round_half_up(target_dividend_total * (1 - tax_rate_pct / 100) / 12)
+    # annual dividend target x (1 - tax rate) / 12. It is not stored;
+    # display paths recalculate it via settings_view (Issue #88).
     values = {
         "tax_rate": tax_rate_pct / 100,
         "target_dividend_total": target_dividend_total,
-        "target_monthly_income": float(monthly),
         "target_yield_buy": target_yield_buy_pct / 100,
         "target_yield_now": target_yield_now_pct / 100,
         "target_yield_portfolio": target_yield_portfolio_pct / 100,

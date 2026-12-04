@@ -5,7 +5,7 @@ from fastapi.responses import HTMLResponse
 from app.config import ACCOUNT_TYPES
 from app.db import db
 from app.formatting import fnum
-from app.settings import app_config, get_settings
+from app.settings import app_config, get_settings, settings_view
 from app.templating import templates
 
 router = APIRouter()
@@ -103,7 +103,7 @@ def dashboard(request: Request):
         avg_y_now_excluded=avg_y_now_excluded,
         div_ratio=total_div / total_value if total_value else None,
         target_div=st.get("target_dividend_total"),
-        target_monthly=st.get("target_monthly_income"),
+        target_monthly=settings_view(st)["target_monthly_income"],
         target_y_buy=st.get("target_yield_buy"),
         target_y_now=st.get("target_yield_now"),
         target_y_value=st.get("target_yield_portfolio", 0.04),
