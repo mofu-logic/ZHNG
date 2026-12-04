@@ -59,12 +59,52 @@ def _event_content(event):
     return "、".join(parts) if parts else "―"
 
 
+def _matching_keys(conn, code, account_type, broker):
+    """フィルタに合うキー（口座区分×証券会社）を返す（Issue #254）。
+
+    証券会社・口座区分が空のときは条件に含めない（その銘柄の
+    全キーが対象になる）。
+    """
+    sql = ("SELECT DISTINCT account_type, broker FROM holding_events"
+           " WHERE code = %s")
+    params = [code]
+    if account_type:
+        sql += " AND account_type = %s"
+        params.append(account_type)
+    if broker:
+        sql += " AND broker = %s"
+        params.append(broker)
+    sql += " ORDER BY account_type, broker"
+    return conn.execute(sql, params).fetchall()
+
+
+def _rows_for_key(conn, code, key):
+    """1キー分のイベント列を導出トレースの表示行にする。"""
+    events = [
+        dict(r)
+        for r in list_holding_events(
+            conn, code, key["account_type"], key["broker"])
+    ]
+    return [
+        dict(
+            trace_row,
+            kind_label=_kind_label(trace_row["event"]),
+            source_label=_SOURCE_LABEL.get(
+                trace_row["event"].get("source_type"),
+                trace_row["event"].get("source_type") or "",
+            ),
+            content=_event_content(trace_row["event"]),
+        )
+        for trace_row in derive_trace(events)
+    ]
+
+
 @router.get("/holding-events", response_class=HTMLResponse)
 def holding_events_page(request: Request):
-    code = request.query_params.get("code")
-    account_type = request.query_params.get("account_type")
-    broker = request.query_params.get("broker") or None
-    selected = bool(code) and account_type in ACCOUNT_TYPES
+    code = request.query_params.get("code") or ""
+    account_type = request.query_params.get("account_type") or ""
+    broker = request.query_params.get("broker") or ""
+    selected = bool(code)
     with db() as conn:
         key_rows = conn.execute(
             "SELECT DISTINCT e.code, e.account_type, e.broker, s.name"
@@ -74,22 +114,8 @@ def holding_events_page(request: Request):
         ).fetchall()
         rows = []
         if selected:
-            events = [
-                dict(r)
-                for r in list_holding_events(conn, code, account_type, broker)
-            ]
-            rows = [
-                dict(
-                    trace_row,
-                    kind_label=_kind_label(trace_row["event"]),
-                    source_label=_SOURCE_LABEL.get(
-                        trace_row["event"].get("source_type"),
-                        trace_row["event"].get("source_type") or "",
-                    ),
-                    content=_event_content(trace_row["event"]),
-                )
-                for trace_row in derive_trace(events)
-            ]
+            for key in _matching_keys(conn, code, account_type, broker):
+                rows.extend(_rows_for_key(conn, code, key))
     codes = []
     seen_codes = set()
     brokers = []
@@ -105,6 +131,6 @@ def holding_events_page(request: Request):
         request, "holding_events.html",
         dict(rows=rows, codes=codes, brokers=brokers,
              account_types=ACCOUNT_TYPES, selected=selected,
-             selected_code=code or "", selected_account_type=account_type,
+             selected_code=code, selected_account_type=account_type,
              selected_broker=broker),
     )
