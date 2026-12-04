@@ -43,6 +43,7 @@ from app.services import (
     ImportFormatError,
     ImportRowError,
     align_holding,
+    apply_benefit_status_change,
     apply_baseline_correction,
     apply_import_baseline,
     create_holding,
@@ -289,10 +290,14 @@ def api_holdings_import(
 @router.post("/api/v1/holdings/{id}/align", status_code=204, tags=["holdings"])
 def api_holdings_align(id: int, payload: HoldingAlignIn):
     with db() as conn:
+        holding = get_holding(conn, id)
         outcome = align_holding(
             conn, id, shares=payload.shares, avg_price=payload.avg_price
         )
         if outcome == "ok":
+            # 優待ステータスは変えた場合だけ benefits へ反映する。
+            apply_benefit_status_change(
+                conn, holding["code"], payload.benefit_status)
             conn.commit()
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail="holding not found")

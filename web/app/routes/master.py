@@ -22,6 +22,7 @@ from app.routes.serializers import (
     _stock_judgment_out,
 )
 from app.schemas import (
+    BenefitCreateIn,
     BenefitIn,
     BenefitMemoIn,
     BenefitMemoOut,
@@ -38,6 +39,7 @@ from app.schemas import (
     StockJudgmentOut,
 )
 from app.services import (
+    apply_benefit_status_change,
     broker_exists,
     broker_reference_counts,
     broker_reference_summary,
@@ -56,6 +58,8 @@ from app.services import (
     update_candidate,
     upsert_benefit_memo,
     upsert_stock_judgment,
+    upsert_stock_info,
+    validate_benefit_status_transition,
 )
 from app.settings import (
     prune_app_logs,
@@ -69,7 +73,8 @@ router = APIRouter()
 # 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
 _MASTER_ROW_SELECT = (
     "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
-    " d.created_on, s.name, b.benefit_value, b.benefit_desc"
+    " d.created_on, s.name, b.benefit_value, b.benefit_desc,"
+    " b.benefit_status"
     " FROM dividend_benefits d"
     " LEFT JOIN stocks s ON s.code = d.code"
     " LEFT JOIN benefits b ON b.code = d.code"
@@ -97,10 +102,50 @@ def api_benefits_get(code: str):
     return _benefit_out(row)
 
 
+@router.post("/api/v1/dividend-benefits", status_code=201, response_model=BenefitOut, tags=["dividend-benefits"])
+def api_benefits_create(payload: BenefitCreateIn):
+    code = payload.code.strip().upper()
+    if payload.benefit_status is not None:
+        try:
+            validate_benefit_status_transition(
+                "未設定", payload.benefit_status)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+    # 銘柄名は既存の名称解決と同じく Yahoo 取得で引く。取得できない
+    # コードではマスタ行も benefits 行も作らない（候補登録と同じ）。
+    try:
+        market, name, price, fields = asyncio.run(
+            fetch_one_quote(code, allow_no_price=True))
+    except RuntimeError as e:
+        raise HTTPException(
+            status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
+        )
+    if not name:
+        name = code
+    with db() as conn:
+        upsert_stock_info(conn, code, name, market)
+        conn.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING",
+            (code,),
+        )
+        apply_benefit_status_change(conn, code, payload.benefit_status)
+        conn.commit()
+        row = conn.execute(
+            _MASTER_ROW_SELECT + " WHERE d.code = %s",
+            (code,),
+        ).fetchone()
+    emit_event("master.added", code=code, name=name)
+    return _benefit_out(row)
+
+
 @router.put("/api/v1/dividend-benefits/{code}", response_model=BenefitOut, tags=["dividend-benefits"])
 def api_benefits_update(code: str, payload: BenefitIn):
     with db() as conn:
-        updated = update_benefit(conn, code, **payload.model_dump(exclude_unset=True))
+        try:
+            updated = update_benefit(conn, code, **payload.model_dump(exclude_unset=True))
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
         if not updated:
             raise HTTPException(
                 status_code=404, detail="dividend benefit not found"

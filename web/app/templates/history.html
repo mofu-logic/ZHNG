@@ -126,6 +126,9 @@
       <label>約定状態
         <select name="status"><option>約定済</option><option>注文中</option><option>一部約定</option></select>
         <span class="hint">注文の状態です。約定済みの買いだけが保有に反映されます</span></label>
+      <label>優待ステータス
+        <select name="benefit_status"><option value="">変更しない</option><option>未設定</option><option>なし</option><option>あり</option><option>廃止</option></select>
+        <span class="hint">その銘柄の現在の優待ステータスから変えた場合だけ、配当・優待マスタに反映されます</span></label>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="buy-add-cancel">キャンセル</button>
         <button type="submit">購入を追加</button>
@@ -455,6 +458,7 @@
       policy: policyFromChecks(buyPolicyChecks) || null,
       trigger_note: strOrNull(f.get('trigger_note')), note: strOrNull(f.get('note')),
       status: f.get('status'),
+      benefit_status: strOrNull(f.get('benefit_status')),
     });
     await showDialog({
       title: '追加しました',

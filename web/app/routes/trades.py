@@ -26,6 +26,7 @@ from app.schemas import (
 )
 from app.services import (
     BaselineChoiceRequired,
+    apply_benefit_status_change,
     ExecutionConflictError,
     LinkageError,
     add_buy_execution,
@@ -125,7 +126,10 @@ def api_buys_create(payload: BuyIn):
                 upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
             kwargs = payload.model_dump()
             kwargs["name"] = name
+            benefit_status = kwargs.pop("benefit_status", None)
             row = create_buy(conn, **kwargs)
+            # 優待ステータスは変えた場合だけ benefits へ反映する。
+            apply_benefit_status_change(conn, payload.code, benefit_status)
             conn.commit()
     except BaselineChoiceRequired as e:
         _raise_baseline_choice(e)

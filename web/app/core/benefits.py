@@ -24,6 +24,52 @@ from app.config import (
 
 # ------------------------------------------------------------- benefits
 
+BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
+
+# 優待ステータスの遷移制約（#114 仕様3）: 現在の状態ごとに
+# 受け付ける値の集合。「廃止」は「あり」からだけ入れる。
+BENEFIT_STATUS_TRANSITIONS = {
+    "あり": {"あり", "廃止"},
+    "なし": {"あり", "なし", "未設定"},
+    "未設定": {"あり", "なし", "未設定"},
+    "廃止": {"あり", "廃止"},
+}
+
+
+def current_benefit_status(conn, code):
+    """現在の優待ステータス。benefits 行が無い銘柄は「未設定」。"""
+    row = conn.execute(
+        "SELECT benefit_status FROM benefits WHERE code = %s", (code,)
+    ).fetchone()
+    if row is None or not row["benefit_status"]:
+        return "未設定"
+    return row["benefit_status"]
+
+
+def validate_benefit_status_transition(current, new):
+    """遷移制約の検証。違反は ValueError（呼び出し側が 422 にする）。"""
+    if new not in BENEFIT_STATUS_TRANSITIONS.get(current, set()):
+        raise ValueError(
+            f"優待ステータスは「{current}」から「{new}」へ変更できません"
+        )
+
+
+def apply_benefit_status_change(conn, code, new_status):
+    """ステータスを変えた場合だけ benefits へ反映する（遷移制約なし）。
+
+    現在と同じ値・未指定（None）では何もしない。行が無ければ作る。
+    戻り値は実際に変更したかどうか。
+    """
+    if new_status is None or new_status == current_benefit_status(conn, code):
+        return False
+    conn.execute(
+        "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
+        " ON CONFLICT(code) DO UPDATE SET benefit_status = EXCLUDED.benefit_status",
+        (code, new_status),
+    )
+    return True
+
+
 def update_benefit(conn, code, **fields):
     """Partial update of the benefit fields (benefit_value /
     benefit_desc), whose source of truth is now the benefits table
@@ -33,12 +79,20 @@ def update_benefit(conn, code, **fields):
     update only checks that the master row exists.
     """
     fields = {k: v for k, v in fields.items()
-              if k in ("benefit_value", "benefit_desc")}
+              if k in ("benefit_value", "benefit_desc", "benefit_status")}
     row = conn.execute(
         "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
     ).fetchone()
     if row is None:
         return False
+    if "benefit_status" in fields:
+        # 遷移制約は他の項目の保存より先に検証し、違反時は
+        # 何も保存しない。現在と同じ値なら行は作らない。
+        new_status = fields.pop("benefit_status")
+        current = current_benefit_status(conn, code)
+        validate_benefit_status_transition(current, new_status)
+        if new_status != current:
+            fields["benefit_status"] = new_status
     if not fields:
         return True
     cols = list(fields)
@@ -59,7 +113,8 @@ BENEFIT_MEMO_FIELDS = (
 )
 
 _BENEFIT_MEMO_SELECT = (
-    "b.shareholder_no, b.deadline_1, b.deadline_2,"
+    "b.benefit_status AS benefit_status,"
+    " b.shareholder_no, b.deadline_1, b.deadline_2,"
     " COALESCE(b.delivery_waiting, FALSE) AS delivery_waiting,"
     " b.handling_status AS status,"
     " b.handling_status AS handling_status,"
