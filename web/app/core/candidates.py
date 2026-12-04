@@ -17,6 +17,9 @@ from app.config import JST
 
 # ------------------------------------------------------------- candidates
 
+_UPDATE_FIELDS = ("policy", "memo", "target_price")
+
+
 def list_candidate_rows(conn):
     """Purchase candidates with their latest daily snapshot.
 
@@ -85,20 +88,16 @@ def update_candidate(conn, code, **fields):
     explicitly set to None is cleared. An empty update only checks
     that the row exists (so PUT {} keeps the row unchanged).
     """
-    fields = {k: v for k, v in fields.items()
-              if k in ("policy", "memo", "target_price")}
-    if not fields:
-        row = conn.execute(
-            "SELECT 1 FROM candidates WHERE code = %s", (code,)
-        ).fetchone()
-        return row is not None
+    fields = {k: v for k, v in fields.items() if k in _UPDATE_FIELDS}
     row = conn.execute(
-        "SELECT policy, memo, target_price FROM candidates"
+        f"SELECT {', '.join(_UPDATE_FIELDS)} FROM candidates"
         " WHERE code = %s",
         (code,),
     ).fetchone()
     if row is None:
         return False
+    if not fields:
+        return True
     sets = [f"{key} = %s" for key in fields]
     params = list(fields.values())
     if any(_field_changed(key, row[key], value)
