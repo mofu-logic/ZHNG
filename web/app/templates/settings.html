@@ -38,11 +38,14 @@
     <tbody>
       <tr>
         <td>夜間バッチの開始時刻</td>
-        <td><input type="time" name="fetch_start_time" value="{{ fetch_start_time }}" style="width:140px"></td>
+        <td><input type="time" name="fetch_start_time" value="{{ fetch_start_time }}" style="width:140px"{% if fetch_in_progress %} disabled{% endif %}></td>
       </tr>
     </tbody>
   </table>
   <div class="note">株価と配当の夜間バッチを開始する時刻（JST）です。変更は再起動なしで反映されます。</div>
+  {% if fetch_in_progress %}
+  <div class="note">データ取得中のため、開始時刻は変更できません。取得が終わってから変更してください。</div>
+  {% endif %}
 
   <h3 style="margin-top:22px">優待</h3>
   <table>
@@ -160,7 +163,7 @@
       otel_endpoint: strOrNull(f.get('otel_endpoint')),
       swagger_enabled: form.querySelector('[name="swagger_enabled"]').checked,
       confirm_dialogs_enabled: form.querySelector('[name="confirm_dialogs_enabled"]').checked,
-      fetch_start_time: f.get('fetch_start_time'),
+      fetch_start_time: f.get('fetch_start_time') ?? form.querySelector('[name="fetch_start_time"]').value,
       benefit_deadline_alert_days: Number(f.get('benefit_deadline_alert_days')),
     });
     location.reload();
