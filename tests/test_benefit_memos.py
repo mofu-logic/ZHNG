@@ -1,10 +1,10 @@
 """Shareholder-benefit memos （優待メモ）: the display rule, the
 /api/v1/benefit-memos endpoints, and the /benefit-memos page.
 
-Domain rule under test: a stock appears on the 優待メモ list only when
-it has a dividend_benefits row with a benefit (benefit_value > 0 or a
-non-empty benefit_desc) AND it is currently held. The memo itself is
-keyed by stock code and is upserted with partial updates.
+Domain rule under test (#114): a stock appears on the 優待メモ list
+only when its benefits row has benefit_status 「あり」 or 「廃止」 AND
+it is currently held. The memo fields live on the benefits row itself
+and are upserted with partial updates.
 """
 from conftest import seed_stock_holding
 
@@ -34,8 +34,8 @@ def _seed_targets(db):
     # Benefit by description only (value 0), held -> target.
     seed_stock_holding(db, code="1002", name="説明のみ銘柄", benefit=0)
     db.execute(
-        "UPDATE dividend_benefits SET benefit_desc='自社製品詰め合わせ'"
-        " WHERE code='1002'"
+        "UPDATE benefits SET benefit_desc='自社製品詰め合わせ',"
+        " benefit_status='あり' WHERE code='1002'"
     )
     # Master row without any benefit, held -> not a target.
     seed_stock_holding(db, code="1003", name="優待なし銘柄", benefit=0)
@@ -46,14 +46,18 @@ def _seed_targets(db):
     )
     db.execute(
         "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, benefit_value) VALUES ('1004', 30, 30, 3000)"
+        " dividend_auto) VALUES ('1004', 30, 30)"
+    )
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value)"
+        " VALUES ('1004', 'あり', 3000)"
     )
     # Held but no master row at all -> not a target.
     seed_stock_holding(db, code="1005", name="マスタなし銘柄", dividend=None)
     # Empty-string description does not count as a benefit.
     seed_stock_holding(db, code="1006", name="空説明銘柄", benefit=0)
     db.execute(
-        "UPDATE dividend_benefits SET benefit_desc='' WHERE code='1006'"
+        "UPDATE benefits SET benefit_desc='' WHERE code='1006'"
     )
     db.commit()
     return {"1001", "1002"}
@@ -126,13 +130,13 @@ def test_benefit_memo_put_creates_and_list_reflects(client, db):
     assert listed["1002"]["delivery_waiting"] is False
     # And the row is really in the new table.
     row = db.execute(
-        "SELECT * FROM benefit_memos WHERE code='1001'"
+        "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row["shareholder_no"] == "000123456"
     assert row["deadline_1"].isoformat() == "2027-04-30"
     assert row["deadline_2"].isoformat() == "2027-10-31"
     assert row["delivery_waiting"] is True
-    assert row["status"] == "カタログ選び"
+    assert row["handling_status"] == "カタログ選び"
     assert row["form_arrival_1"].isoformat() == "2026-05-11"
     assert row["item_arrival_2"].isoformat() == "2026-11-20"
 
@@ -151,7 +155,7 @@ def test_benefit_memo_partial_update_keeps_unspecified_fields(client, db):
         if field != "status":
             assert body[field] == value, field
     row = db.execute(
-        "SELECT * FROM benefit_memos WHERE code='1001'"
+        "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row["shareholder_no"] == "000123456"
     assert row["deadline_1"].isoformat() == "2027-04-30"
@@ -171,7 +175,7 @@ def test_benefit_memo_explicit_null_clears_only_that_field(client, db):
     assert body["deadline_2"] == "2027-10-31"
     assert body["shareholder_no"] == "000123456"
     row = db.execute(
-        "SELECT deadline_1, deadline_2 FROM benefit_memos"
+        "SELECT deadline_1, deadline_2 FROM benefits"
         " WHERE code='1001'"
     ).fetchone()
     assert row["deadline_1"] is None
@@ -185,7 +189,7 @@ def test_benefit_memo_put_unknown_code_is_404(client, db):
     )
     assert r.status_code == 404
     assert db.execute(
-        "SELECT count(*) c FROM benefit_memos WHERE code='0000'"
+        "SELECT count(*) c FROM benefits WHERE code='0000'"
     ).fetchone()["c"] == 0
 
 
@@ -197,9 +201,10 @@ def test_benefit_memo_put_invalid_date_is_422(client, db):
         )
         assert r.status_code == 422, bad
     # Nothing was stored by the rejected requests.
-    assert db.execute(
-        "SELECT count(*) c FROM benefit_memos WHERE code='1001'"
-    ).fetchone()["c"] == 0
+    row = db.execute(
+        "SELECT shareholder_no FROM benefits WHERE code='1001'"
+    ).fetchone()
+    assert row["shareholder_no"] is None
 
 
 def test_benefit_memo_put_for_non_target_stock_stays_unlisted(client, db):
@@ -216,7 +221,7 @@ def test_benefit_memo_put_for_non_target_stock_stays_unlisted(client, db):
     }
     assert "1003" not in codes
     assert db.execute(
-        "SELECT count(*) c FROM benefit_memos WHERE code='1003'"
+        "SELECT count(*) c FROM benefits WHERE code='1003'"
     ).fetchone()["c"] == 1
 
 
@@ -260,13 +265,14 @@ def test_benefit_memo_empty_put_creates_default_row(client, db):
         else:
             assert body[field] is None, field
     row = db.execute(
-        "SELECT * FROM benefit_memos WHERE code='1001'"
+        "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row is not None
     assert row["delivery_waiting"] is False
     for field in MEMO_FIELDS:
         if field != "delivery_waiting":
-            assert row[field] is None, field
+            db_field = "handling_status" if field == "status" else field
+            assert row[db_field] is None, field
 
 
 def test_benefit_memo_null_delivery_waiting_clears_to_false(client, db):
@@ -283,7 +289,7 @@ def test_benefit_memo_null_delivery_waiting_clears_to_false(client, db):
     assert body["status"] == FULL_MEMO["status"]
     assert body["shareholder_no"] == FULL_MEMO["shareholder_no"]
     row = db.execute(
-        "SELECT delivery_waiting FROM benefit_memos WHERE code='1001'"
+        "SELECT delivery_waiting FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row["delivery_waiting"] is False
 

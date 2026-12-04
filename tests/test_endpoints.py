@@ -321,34 +321,55 @@ def test_master_update(client, db):
     body = r.json()
     assert body["benefit_value"] == 6000.0
     assert body["benefit_desc"] == "食事券"
-    assert body["judgment_on"] == "2026-11-26"
-    assert body["funding_target"] is True
+    # Judgment fields are not the master's anymore (#114): they are
+    # neither returned nor stored through this endpoint.
+    assert "judgment_on" not in body
+    assert "funding_target" not in body
     row = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM benefits WHERE code = '9999'"
     ).fetchone()
     assert float(row["benefit_value"]) == 6000.0
-    assert row["judgment_note"] == "継続保有"
+    assert row["benefit_desc"] == "食事券"
+    assert db.execute(
+        "SELECT count(*) c FROM stock_judgments WHERE code = '9999'"
+    ).fetchone()["c"] == 0
+    master = db.execute(
+        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+    ).fetchone()
     # dividend itself is auto-fetched only; the API must not touch it
-    assert float(row["dividend_forecast"]) == 40.0
+    assert float(master["dividend_forecast"]) == 40.0
+    # The judgment round-trips through its own endpoint instead.
+    r = client.put(
+        "/api/v1/stock-judgments/9999",
+        json={
+            "judgment_on": "2026-11-26",
+            "judgment_note": "継続保有",
+            "funding_target": True,
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["judgment_on"] == "2026-11-26"
+    assert r.json()["funding_target"] is True
     r = client.put("/api/v1/dividend-benefits/0000", json={"benefit_value": 1})
     assert r.status_code == 404
 
 
 def test_master_partial_update_keeps_unspecified_fields(client, db):
     seed_stock_holding(db)
-    # Full send first, as the UI does today.
     r = client.put(
         "/api/v1/dividend-benefits/9999",
+        json={"benefit_value": 5000, "benefit_desc": "食事券"},
+    )
+    assert r.status_code == 200
+    client.put(
+        "/api/v1/stock-judgments/9999",
         json={
-            "benefit_value": 5000,
-            "benefit_desc": "食事券",
             "judgment_on": "2026-11-26",
             "judgment_note": "継続保有",
             "funding_target": True,
             "policy": "配当・優待",
         },
     )
-    assert r.status_code == 200
     # Sending only one field must keep the rest (partial update).
     r = client.put(
         "/api/v1/dividend-benefits/9999", json={"benefit_value": 6000}
@@ -357,26 +378,26 @@ def test_master_partial_update_keeps_unspecified_fields(client, db):
     body = r.json()
     assert body["benefit_value"] == 6000.0
     assert body["benefit_desc"] == "食事券"
-    assert body["judgment_on"] == "2026-11-26"
-    assert body["judgment_note"] == "継続保有"
-    assert body["funding_target"] is True
-    assert body["policy"] == "配当・優待"
     row = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM benefits WHERE code = '9999'"
     ).fetchone()
     assert float(row["benefit_value"]) == 6000.0
-    assert row["policy"] == "配当・優待"
-    assert row["judgment_note"] == "継続保有"
+    judgment = db.execute(
+        "SELECT * FROM stock_judgments WHERE code = '9999'"
+    ).fetchone()
+    assert judgment["policy"] == "配当・優待"
+    assert judgment["judgment_note"] == "継続保有"
 
 
 def test_master_explicit_null_clears_only_that_field(client, db):
     seed_stock_holding(db)
     client.put(
         "/api/v1/dividend-benefits/9999",
+        json={"benefit_value": 5000, "benefit_desc": "食事券"},
+    )
+    client.put(
+        "/api/v1/stock-judgments/9999",
         json={
-            "benefit_value": 5000,
-            "benefit_desc": "食事券",
-            "judgment_on": "2026-11-26",
             "judgment_note": "継続保有",
             "funding_target": True,
             "policy": "配当・優待",
@@ -384,30 +405,36 @@ def test_master_explicit_null_clears_only_that_field(client, db):
     )
     # An explicit null clears that field, and only that field.
     r = client.put(
-        "/api/v1/dividend-benefits/9999", json={"policy": None}
+        "/api/v1/dividend-benefits/9999", json={"benefit_desc": None}
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["policy"] is None
+    assert body["benefit_desc"] is None
     assert body["benefit_value"] == 5000.0
-    assert body["benefit_desc"] == "食事券"
-    assert body["judgment_note"] == "継続保有"
-    assert body["funding_target"] is True
-    row = db.execute(
-        "SELECT policy, judgment_note FROM dividend_benefits"
+    r = client.put(
+        "/api/v1/stock-judgments/9999", json={"policy": None}
+    )
+    assert r.status_code == 200
+    assert r.json()["policy"] is None
+    assert r.json()["judgment_note"] == "継続保有"
+    assert r.json()["funding_target"] is True
+    judgment = db.execute(
+        "SELECT policy, judgment_note FROM stock_judgments"
         " WHERE code = '9999'"
     ).fetchone()
-    assert row["policy"] is None
-    assert row["judgment_note"] == "継続保有"
+    assert judgment["policy"] is None
+    assert judgment["judgment_note"] == "継続保有"
 
 
 def test_master_empty_update_keeps_all_fields(client, db):
     seed_stock_holding(db)
     client.put(
         "/api/v1/dividend-benefits/9999",
+        json={"benefit_value": 5000, "benefit_desc": "食事券"},
+    )
+    client.put(
+        "/api/v1/stock-judgments/9999",
         json={
-            "benefit_value": 5000,
-            "benefit_desc": "食事券",
             "judgment_on": "2026-11-26",
             "judgment_note": "継続保有",
             "funding_target": True,
@@ -421,19 +448,21 @@ def test_master_empty_update_keeps_all_fields(client, db):
     body = r.json()
     assert body["benefit_value"] == 5000.0
     assert body["benefit_desc"] == "食事券"
-    assert body["judgment_on"] == "2026-11-26"
-    assert body["judgment_note"] == "継続保有"
-    assert body["funding_target"] is True
-    assert body["policy"] == "配当・優待"
     row = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM benefits WHERE code = '9999'"
     ).fetchone()
     assert float(row["benefit_value"]) == 5000.0
     assert row["benefit_desc"] == "食事券"
-    assert row["judgment_note"] == "継続保有"
-    assert row["policy"] == "配当・優待"
+    judgment = db.execute(
+        "SELECT * FROM stock_judgments WHERE code = '9999'"
+    ).fetchone()
+    assert judgment["judgment_note"] == "継続保有"
+    assert judgment["policy"] == "配当・優待"
+    master = db.execute(
+        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+    ).fetchone()
     # dividend itself is auto-fetched only; still untouched
-    assert float(row["dividend_forecast"]) == 40.0
+    assert float(master["dividend_forecast"]) == 40.0
     # The existence check still applies: unknown code is a 404.
     assert client.put(
         "/api/v1/dividend-benefits/0000", json={}

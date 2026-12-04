@@ -19,6 +19,7 @@ from app.routes.serializers import (
     _benefit_memo_out,
     _benefit_out,
     _candidate_out,
+    _stock_judgment_out,
 )
 from app.schemas import (
     BenefitIn,
@@ -33,6 +34,8 @@ from app.schemas import (
     CandidateUpdateIn,
     SettingsIn,
     SettingsOut,
+    StockJudgmentIn,
+    StockJudgmentOut,
 )
 from app.services import (
     broker_exists,
@@ -43,6 +46,7 @@ from app.services import (
     delete_broker,
     delete_candidate,
     get_benefit_memo_row,
+    get_stock_judgment,
     list_benefit_memo_rows,
     list_brokers,
     list_candidate_rows,
@@ -51,6 +55,7 @@ from app.services import (
     update_benefit,
     update_candidate,
     upsert_benefit_memo,
+    upsert_stock_judgment,
 )
 from app.settings import (
     prune_app_logs,
@@ -61,13 +66,21 @@ from app.yahoo import fetch_one_quote
 
 router = APIRouter()
 
+# 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
+_MASTER_ROW_SELECT = (
+    "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
+    " d.created_on, s.name, b.benefit_value, b.benefit_desc"
+    " FROM dividend_benefits d"
+    " LEFT JOIN stocks s ON s.code = d.code"
+    " LEFT JOIN benefits b ON b.code = d.code"
+)
+
 
 @router.get("/api/v1/dividend-benefits", response_model=list[BenefitOut], tags=["dividend-benefits"])
 def api_benefits_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code ORDER BY d.code"
+            _MASTER_ROW_SELECT + " ORDER BY d.code"
         ).fetchall()
     return [_benefit_out(r) for r in rows]
 
@@ -76,8 +89,7 @@ def api_benefits_list():
 def api_benefits_get(code: str):
     with db() as conn:
         row = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code WHERE d.code = %s",
+            _MASTER_ROW_SELECT + " WHERE d.code = %s",
             (code,),
         ).fetchone()
     if row is None:
@@ -95,12 +107,28 @@ def api_benefits_update(code: str, payload: BenefitIn):
             )
         conn.commit()
         row = conn.execute(
-            "SELECT d.*, s.name FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code WHERE d.code = %s",
+            _MASTER_ROW_SELECT + " WHERE d.code = %s",
             (code,),
         ).fetchone()
     emit_event("master.updated", code=code)
     return _benefit_out(row)
+
+
+@router.put("/api/v1/stock-judgments/{code}", response_model=StockJudgmentOut, tags=["stock-judgments"])
+def api_stock_judgments_update(code: str, payload: StockJudgmentIn):
+    code = code.strip().upper()
+    with db() as conn:
+        updated = upsert_stock_judgment(
+            conn, code, **payload.model_dump(exclude_unset=True)
+        )
+        if not updated:
+            raise HTTPException(
+                status_code=404, detail="銘柄が見つかりませんでした"
+            )
+        conn.commit()
+        row = get_stock_judgment(conn, code)
+    emit_event("stock_judgment.updated", code=code)
+    return _stock_judgment_out(row)
 
 
 @router.get("/api/v1/benefit-memos", response_model=list[BenefitMemoOut], tags=["benefit-memos"])

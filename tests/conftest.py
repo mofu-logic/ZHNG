@@ -74,7 +74,8 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
 
 TABLES = [
     "app_logs",
-    "benefit_memos",
+    "benefits",
+    "stock_judgments",
     "candidates",
     "dividend_changes",
     "daily_snapshots",
@@ -227,7 +228,14 @@ def seed_stock_holding(
     if dividend is not None:
         conn.execute(
             "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto, benefit_value) VALUES (%s, %s, %s, %s)",
-            (code, dividend, dividend, benefit),
+            " dividend_auto) VALUES (%s, %s, %s)",
+            (code, dividend, dividend),
         )
+        if benefit is not None:
+            conn.execute(
+                "INSERT INTO benefits(code, benefit_status, benefit_value)"
+                " VALUES (%s, %s, %s)",
+                (code, "あり" if benefit and benefit > 0 else "未設定",
+                 benefit),
+            )
     conn.commit()

@@ -20,7 +20,7 @@ from conftest import seed_settings, seed_stock_holding
 
 def _stored_benefit_value(db):
     row = db.execute(
-        "SELECT benefit_value FROM dividend_benefits WHERE code = '9999'"
+        "SELECT benefit_value FROM benefits WHERE code = '9999'"
     ).fetchone()
     return None if row["benefit_value"] is None else float(row["benefit_value"])
 

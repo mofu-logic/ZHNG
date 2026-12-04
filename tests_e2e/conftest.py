@@ -39,7 +39,8 @@ TEST_DB_NAME = "stock_test_e2e"
 
 TABLES = [
     "app_logs",
-    "benefit_memos",
+    "benefits",
+    "stock_judgments",
     "candidates",
     "dividend_changes",
     "daily_snapshots",
@@ -291,9 +292,14 @@ def _seed(conn):
     )
     conn.execute(
         "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, benefit_value) VALUES"
-        " ('1111', 40, 40, 5000),"
-        " ('2222', 30, 30, 0)"
+        " dividend_auto) VALUES"
+        " ('1111', 40, 40),"
+        " ('2222', 30, 30)"
+    )
+    conn.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value) VALUES"
+        " ('1111', 'あり', 5000),"
+        " ('2222', '未設定', 0)"
     )
     settings = dict(_SEED_SETTINGS)
     # 夜間バッチの開始時刻を「少し過去」に固定し、テスト実行中は

@@ -219,7 +219,11 @@ def test_non_targets_do_not_alert(client, db):
     )
     db.execute(
         "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, benefit_value) VALUES ('2001', 30, 30, 3000)"
+        " dividend_auto) VALUES ('2001', 30, 30)"
+    )
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value)"
+        " VALUES ('2001', 'あり', 3000)"
     )
     db.commit()
     _set_memo(client, "2001", deadline_1=_in(5))

@@ -49,6 +49,11 @@ from app.core.benefits import (
     upsert_benefit_memo as upsert_benefit_memo,
 )
 
+from app.core.judgments import (
+    get_stock_judgment as get_stock_judgment,
+    upsert_stock_judgment as upsert_stock_judgment,
+)
+
 from app.core.candidates import (
     candidate_exists as candidate_exists,
     candidates_at_target as candidates_at_target,
