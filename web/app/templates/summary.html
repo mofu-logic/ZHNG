@@ -25,6 +25,9 @@
   {{ nikkei.prev_date.strftime('%m/%d') }} 終値 {{ nikkei.prev_close|price }} → {{ nikkei.date.strftime('%m/%d') }} 終値 {{ nikkei.close|price }}
   （<span class="{{ 'pos' if nikkei.diff >= 0 else 'neg' }}">{{ nikkei.diff|signed2 }} ／ {{ nikkei.pct|pcts }}</span>）
 </div>
+{% if nikkei_holiday %}
+<div class="note">本日（{{ nikkei_holiday.today.strftime('%m/%d') }}）は休場日のため、直近の取引日（{{ nikkei_holiday.snapshot_date.strftime('%m/%d') }}）の終値を表示しています。</div>
+{% endif %}
 {% else %}
 <div class="note">日経平均のデータはまだありません（次回の夜間バッチから取得します）。</div>
 {% endif %}

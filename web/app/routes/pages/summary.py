@@ -1,10 +1,12 @@
 """サマリー画面（/summary）。"""
 import json
+from datetime import datetime
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import fetch_service, trading_calendar
+from app.config import JST
 from app.db import db
 from app.formatting import fnum
 from app.routes.pages.common import _prev_trading_date
@@ -284,6 +286,13 @@ def summary(request: Request):
         names = _stock_names(conn)
         changes = _dividend_changes(conn, run, snaps, prev_snaps, names)
     nikkei = _nikkei_summary(snaps, latest_date, prev_date)
+    nikkei_holiday = None
+    if nikkei:
+        today = datetime.now(JST).date()
+        with db() as conn:
+            is_trading = trading_calendar.is_trading_day(conn, today)
+        if not is_trading:
+            nikkei_holiday = dict(today=today, snapshot_date=nikkei["date"])
     # Top movers are held stocks only: purchase candidates share
     # the snapshot table but are not part of the portfolio summary.
     with db() as conn:
@@ -308,6 +317,7 @@ def summary(request: Request):
             batch=batch,
             changes=changes,
             nikkei=nikkei,
+            nikkei_holiday=nikkei_holiday,
             movers=movers[:10],
             counts=counts,
             target_hits=target_hits,
