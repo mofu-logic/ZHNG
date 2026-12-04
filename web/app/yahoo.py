@@ -5,6 +5,7 @@ DB には依存しない（fetch_all 側が保存を担う）。
 """
 import re
 
+from bs4 import BeautifulSoup
 import httpx
 
 UA = (
@@ -13,25 +14,74 @@ UA = (
 )
 
 
-def _page_fields(html):
+def _has_class_prefix(tag, prefix):
+    return any(c.startswith(prefix) for c in (tag.get("class") or []))
+
+
+def _first_with_class_prefix(root, prefix):
+    for el in root.find_all(True):
+        if _has_class_prefix(el, prefix):
+            return el
+    return None
+
+
+def _to_float(text):
+    try:
+        return float(text.replace(",", ""))
+    except ValueError:
+        return None
+
+
+def _styled_number_value(element):
+    if element is None:
+        return None
+    # The element text may carry a range or a suffix after the number
+    # (e.g. the 値幅制限 value "3,800〜5,200"); the value is the
+    # leading numeric run, as the old regex captured it. A text with
+    # no leading number ("---") has no value.
+    m = re.match(r"[\d,\.]+", element.get_text().strip())
+    return _to_float(m.group(0)) if m else None
+
+
+def _first_styled_value(root):
+    for el in root.find_all(True):
+        if _has_class_prefix(el, "_StyledNumber__value_"):
+            value = _styled_number_value(el)
+            if value is not None:
+                return value
+    return None
+
+
+def _field_name(term):
+    parts = []
+    for el in term.find_all(True):
+        if _has_class_prefix(el, "_DataListItem__name_") or _has_class_prefix(
+            el, "_DataListItem__sub_"
+        ):
+            parts.append(el.get_text().strip())
+    return "".join(parts)
+
+
+def _fields_from_soup(soup):
     fields = {}
-    for term, dd in re.findall(
-        r"_DataListItem__term_[^\" >]*\">(.*?)</dt>\s*<dd[^>]*>(.*?)</dd>", html, re.S
-    ):
-        name = "".join(
-            re.findall(r"_DataListItem__(?:name|sub)_[^\" >]*\">([^<]*)<", term)
-        )
+    for term in soup.find_all("dt"):
+        if not _has_class_prefix(term, "_DataListItem__term_"):
+            continue
+        dd = term.find_next_sibling("dd")
+        if dd is None:
+            continue
+        name = _field_name(term)
         if not name or name in fields:
             continue
-        vm = re.search(r"_StyledNumber__value_[^\"]*\">([\d,\.]+)", dd)
-        if vm:
-            fields[name] = float(vm.group(1).replace(",", ""))
+        value = _first_styled_value(dd)
+        if value is not None:
+            fields[name] = value
         elif name.startswith("PER"):
             # PER is rendered like （連）11.17 倍 without a styled number span.
-            plain = re.sub(r"<[^>]+>", "", dd)
-            pm = re.search(r"([\d,\.]+)\s*倍", plain)
-            if pm:
-                fields[name] = float(pm.group(1).replace(",", ""))
+            pm = re.search(r"([\d,\.]+)\s*倍", dd.get_text())
+            value = _to_float(pm.group(1)) if pm else None
+            if value is not None:
+                fields[name] = value
     return fields
 
 
@@ -48,42 +98,39 @@ def suffix_for_market(market):
     return "T"
 
 
+def _fallback_price(soup):
+    seen_board = False
+    for el in soup.find_all(True):
+        if not seen_board:
+            if any("_PriceBoard" in c for c in (el.get("class") or [])):
+                seen_board = True
+            else:
+                continue
+        if _has_class_prefix(el, "_StyledNumber__value_"):
+            return _styled_number_value(el)
+    return None
+
+
 def parse_jp_page(html):
     """Extract the current price and the labeled data-list values from a
     Yahoo! Finance Japan quote page (finance.yahoo.co.jp/quote/{code}.T|.N|.S|.F).
 
-    The price is read from the _CommonPriceBoard__price_ board only.
-    The old regex scanned from the first "_PriceBoard" substring for
-    the first integer styled number: a close with a fractional part
-    (e.g. 830.4) never matched at the price element, so the scan
-    walked on and returned the volume, the previous close or an
-    integer-part-only element as the price (2026-11-27 incident).
-    When the common board exists it is authoritative: a board
-    showing "---" (no trades today) means there is no price, and the
-    numbers behind the board (the data list) must not be picked up
+    The price is read from the _CommonPriceBoard__price_ board only,
+    scoped to that element. When the common board exists it is
+    authoritative: a board showing "---" (no trades today) means
+    there is no price, and the numbers behind the board (the price
+    change label, the PTS price, the data list) must not be picked up
     instead. Pages without the common board (the old layout) fall
-    back to the first styled number after _PriceBoard, decimals
-    included.
+    back to the first styled number after a _PriceBoard element,
+    decimals included.
     """
-    price = None
-    board_at = html.find("_CommonPriceBoard__price_")
-    if board_at >= 0:
-        board = html[board_at:]
-        list_at = board.find("_DataListItem__term_")
-        if list_at >= 0:
-            board = board[:list_at]
-        vm = re.search(r"_StyledNumber__value_[^\"]*\">([\d,\.]+)<", board)
-        if vm:
-            price = float(vm.group(1).replace(",", ""))
+    soup = BeautifulSoup(html, "html.parser")
+    board = _first_with_class_prefix(soup, "_CommonPriceBoard__price_")
+    if board is not None:
+        price = _first_styled_value(board)
     else:
-        m = re.search(
-            r"_PriceBoard.*?_StyledNumber__value_[^\"]*\">([\d,\.]+)<",
-            html,
-            re.S,
-        )
-        if m:
-            price = float(m.group(1).replace(",", ""))
-    return price, _page_fields(html)
+        price = _fallback_price(soup)
+    return price, _fields_from_soup(soup)
 
 
 def parse_stock_name(html, code):
@@ -95,26 +142,29 @@ def parse_stock_name(html, code):
 
 def parse_index_page(html):
     """Nikkei 225 page (quote/998407.O): the main value sits in a
-    _CommonPriceBoard__price_ element; the generic _PriceBoard regex
-    picks up a different index (e.g. TOPIX) that appears earlier."""
-    m = re.search(
-        r"_CommonPriceBoard__price_[^\"]*\">.*?_StyledNumber__value_[^\"]*\">([\d,\.]+)<",
-        html,
-        re.S,
-    )
-    price = float(m.group(1).replace(",", "")) if m else None
-    return price, _page_fields(html)
+    _CommonPriceBoard__price_ element; the generic _PriceBoard board
+    is a different index (e.g. TOPIX) that appears earlier, so it
+    must not be used. A board without a value means no price."""
+    soup = BeautifulSoup(html, "html.parser")
+    board = _first_with_class_prefix(soup, "_CommonPriceBoard__price_")
+    price = _first_styled_value(board) if board is not None else None
+    return price, _fields_from_soup(soup)
 
 
 def parse_profile_page(html):
     """Industry classification from the Yahoo! Finance Japan profile
     page (quote/{code}.{suffix}/profile): a table row labelled
-    業種分類 whose value is the industry name (linked to a search)."""
-    m = re.search(r"業種分類</th><td[^>]*>(?:<a[^>]*>)?([^<]{1,30})", html)
-    if m:
-        name = m.group(1).strip()
-        if name:
-            return name
+    業種分類 whose value is the industry name (linked to a search
+    or plain text)."""
+    soup = BeautifulSoup(html, "html.parser")
+    for th in soup.find_all("th"):
+        if th.get_text().strip() != "業種分類":
+            continue
+        td = th.find_next_sibling("td")
+        if td is None:
+            return None
+        name = td.get_text().strip()
+        return name if name else None
     return None
 
 
