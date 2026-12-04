@@ -23,7 +23,7 @@
   {% for r in rows %}
     <tr>
       <td class="code">{{ code_link(r.code) }}</td>
-      <td><span class="name">{{ r.name or '' }}</span></td>
+      <td><span class="name">{{ r.name or '' }}</span><br><span>優待ステータス：{{ r.benefit_status or '未設定' }}</span></td>
       <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
       <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
       <td class="num" data-v="{{ r.dividend_forecast or 0 }}">{{ r.dividend_forecast|price }}</td>

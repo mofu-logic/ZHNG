@@ -30,7 +30,7 @@ def list_candidate_rows(conn):
     return conn.execute(
         """
         SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
-               c.judgment_updated_on, s.name,
+               c.judgment_updated_on, s.name, ben.benefit_status,
                COALESCE(snap.snap_date, pp.captured_date) AS snap_date,
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
@@ -38,6 +38,7 @@ def list_candidate_rows(conn):
                snap.equity_ratio
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
+        LEFT JOIN benefits ben ON ben.code = c.code
         LEFT JOIN LATERAL (
             SELECT * FROM daily_snapshots d
             WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1

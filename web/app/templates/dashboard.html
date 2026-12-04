@@ -136,6 +136,9 @@
     <form class="addform" id="holding-align-form" style="display:grid; gap:10px">
       <label>株数 <input type="number" name="shares" min="0" required></label>
       <label>平均取得単価 <input type="number" name="avg_price" step="any" min="0"></label>
+      <label>優待ステータス
+        <select name="benefit_status"><option value="">変更しない</option><option>未設定</option><option>なし</option><option>あり</option><option>廃止</option></select>
+        <span class="hint">その銘柄の現在の優待ステータスから変えた場合だけ、配当・優待マスタに反映されます</span></label>
     </form>
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-align-cancel">キャンセル</button>
@@ -311,6 +314,7 @@
     const values = {
       shares: shares,
       avg_price: shares === 0 ? null : numOrNull(fd.get('avg_price')),
+      benefit_status: (fd.get('benefit_status') || '') || null,
     };
     const r = await fetch('/api/v1/holdings/' + alignId + '/align', {
       method: 'POST',

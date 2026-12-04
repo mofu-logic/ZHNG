@@ -52,6 +52,7 @@ def _benefit_out(r):
         dividend_auto=fnum(r["dividend_auto"]),
         benefit_value=fnum(r["benefit_value"]),
         benefit_desc=r["benefit_desc"],
+        benefit_status=r.get("benefit_status") or "未設定",
         created_on=_date_out(r["created_on"]),
     )
 
@@ -99,6 +100,7 @@ def _holding_event_out(r):
 def _benefit_memo_out(r):
     return dict(
         code=r["code"], name=r.get("name"),
+        benefit_status=r.get("benefit_status"),
         shareholder_no=r["shareholder_no"],
         deadline_1=_date_out(r["deadline_1"]),
         deadline_2=_date_out(r["deadline_2"]),
@@ -121,6 +123,7 @@ def _candidate_out(r):
     target = fnum(r["target_price"])
     return dict(
         code=r["code"], name=r["name"],
+        benefit_status=r.get("benefit_status") or "未設定",
         added_at=r["added_at"].isoformat() if r["added_at"] else None,
         snap_date=_date_out(r["snap_date"]),
         close_price=close, prev_close=prev,
