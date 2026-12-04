@@ -270,7 +270,7 @@ def test_history_page_numeric_inputs_have_min_zero(client, db):
 
 def test_settings_monthly_target_is_derived(client, db):
     # annual 1,200,000 x (1 - 0.20315) / 12 = 79,685 exactly at seed values;
-    # put new numbers and check the stored derivation.
+    # put new numbers and check the derived value.
     r = client.put(
         "/api/v1/settings",
         json={
@@ -290,7 +290,9 @@ def test_settings_monthly_target_is_derived(client, db):
             rows[row["key"]] = float(row["value"])
         except ValueError:
             pass  # non-numeric settings (otel_enabled / otel_endpoint)
-    assert rows["target_monthly_income"] == 90997.0
+    # 月あたり目標は保存されない導出値（Issue #88）。保存行が
+    # 無いこと自体が、表示が再計算であることの裏付けになる。
+    assert "target_monthly_income" not in rows
     assert rows["tax_rate"] == pytest.approx(0.20315)
     assert rows["target_yield_portfolio"] == pytest.approx(0.04)
     assert client.get("/api/v1/settings").json()["target_monthly_income"] == 90997
