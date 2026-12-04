@@ -197,10 +197,10 @@ def test_master_filter_is_client_side_structure(client, db):
 
 
 def test_master_page_has_benefit_column(client, db):
-    _seed_master(db, code="1001", name="優待あり銘柄", status="あり")
-    _seed_master(db, code="1002", name="優待なし銘柄", status="なし")
-    _seed_master(db, code="1003", name="未設定銘柄", status=None)
-    _seed_master(db, code="1004", name="優待廃止銘柄", status="廃止")
+    _seed_master(db, code="1001", name="銘柄1001", status="あり")
+    _seed_master(db, code="1002", name="銘柄1002", status="なし")
+    _seed_master(db, code="1003", name="銘柄1003", status=None)
+    _seed_master(db, code="1004", name="銘柄1004", status="廃止")
     page = client.get("/master").text
     headers = _headers(page, "master")
     assert "優待" in headers, f"「優待」カラムがありません: {headers}"
@@ -220,8 +220,8 @@ def test_master_page_has_benefit_column(client, db):
 
 
 def test_master_page_haishi_row_gray_and_tag_in_benefit_column(client, db):
-    _seed_master(db, code="1001", name="優待あり銘柄", status="あり")
-    _seed_master(db, code="1002", name="優待廃止銘柄", status="廃止")
+    _seed_master(db, code="1001", name="銘柄1001", status="あり")
+    _seed_master(db, code="1002", name="銘柄1002", status="廃止")
     page = client.get("/master").text
     headers = _headers(page, "master")
     col = headers.index("優待")
@@ -267,7 +267,7 @@ def test_candidates_page_haishi_row_gray_and_tag(client, db):
 def test_no_benefit_status_word_on_pages(client, db, path):
     # 「優待ステータス」は内部名: 入力ラベル・ヒント・ヘルプ文を
     # 含め、画面のどこにも出さない。
-    seed_stock_holding(db, code="1001", name="優待あり銘柄", benefit=5000)
+    seed_stock_holding(db, code="1001", name="銘柄1001", benefit=5000)
     _seed_candidate(db, code="7777", status="あり")
     _seed_master(db, code="1002", name="マスタ銘柄", status="あり")
     page = client.get(path).text
@@ -276,7 +276,7 @@ def test_no_benefit_status_word_on_pages(client, db, path):
 
 def test_no_changed_only_wording_on_pages(client, db):
     # 「変えた場合だけ反映」という旧仕様の説明文が残っていない。
-    seed_stock_holding(db, code="1001", name="優待あり銘柄", benefit=5000)
+    seed_stock_holding(db, code="1001", name="銘柄1001", benefit=5000)
     for path in ("/history", "/"):
         page = client.get(path).text
         assert "変えた場合だけ" not in page, path
@@ -385,7 +385,7 @@ def test_entry_dialogs_options_have_no_unchanged(
     # 「変更しない」を廃止する。選択肢は「あり」「なし」を基本とし、
     # 「廃止」は現在のステータスが「廃止」の銘柄で初期表示を再現
     # するために残してよいが、「未設定」「変更しない」は置かない。
-    seed_stock_holding(db, code="1001", name="優待あり銘柄", benefit=5000)
+    seed_stock_holding(db, code="1001", name="銘柄1001", benefit=5000)
     page = client.get(page_path).text
     seg = _dialog_segment(page, start, end)
     assert "変更しない" not in seg

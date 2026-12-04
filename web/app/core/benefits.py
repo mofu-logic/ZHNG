@@ -53,6 +53,15 @@ def validate_benefit_status_transition(current, new):
         )
 
 
+def _upsert_benefit_status(conn, code, new_status):
+    """benefits へステータスを書き込む（行が無ければ作る）。"""
+    conn.execute(
+        "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
+        " ON CONFLICT(code) DO UPDATE SET benefit_status = EXCLUDED.benefit_status",
+        (code, new_status),
+    )
+
+
 def apply_benefit_status_change(conn, code, new_status):
     """ステータスを変えた場合だけ benefits へ反映する。
 
@@ -66,11 +75,20 @@ def apply_benefit_status_change(conn, code, new_status):
     if new_status == current:
         return False
     validate_benefit_status_transition(current, new_status)
-    conn.execute(
-        "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
-        " ON CONFLICT(code) DO UPDATE SET benefit_status = EXCLUDED.benefit_status",
-        (code, new_status),
-    )
+    _upsert_benefit_status(conn, code, new_status)
+    return True
+
+
+def apply_benefit_status_always(conn, code, new_status):
+    """ステータスを常時 benefits へ反映する（#252）。
+
+    買いの追加と実績に合わせるの入口専用: 遷移制約の検証はせず、
+    現在と同じ値でも反映し、行が無ければ作る。他の優待項目は
+    変えない。未指定（None）では何もしない。戻り値は反映したか。
+    """
+    if new_status is None:
+        return False
+    _upsert_benefit_status(conn, code, new_status)
     return True
 
 
