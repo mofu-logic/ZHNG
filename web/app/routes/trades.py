@@ -26,8 +26,7 @@ from app.schemas import (
 )
 from app.services import (
     BaselineChoiceRequired,
-    apply_benefit_status_change,
-    current_benefit_status,
+    apply_benefit_status_always,
     ExecutionConflictError,
     LinkageError,
     add_buy_execution,
@@ -46,7 +45,6 @@ from app.services import (
     preview_delete_sale,
     preview_sale_correction,
     upsert_stock_info,
-    validate_benefit_status_transition,
 )
 from app.yahoo import fetch_one_quote
 
@@ -127,20 +125,12 @@ def api_buys_create(payload: BuyIn):
             kwargs = payload.model_dump()
             kwargs["name"] = name
             benefit_status = kwargs.pop("benefit_status", None)
-            # 遷移制約は買い本体の保存より先に、現在の状態を起点に
-            # 検証する（違反時は買いもステータスも保存しない）。
-            if benefit_status is not None:
-                try:
-                    validate_benefit_status_transition(
-                        current_benefit_status(conn, payload.code),
-                        benefit_status)
-                except ValueError as e:
-                    raise HTTPException(status_code=422, detail=str(e))
             if fetched is not None:
                 upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
             row = create_buy(conn, **kwargs)
-            # 優待ステータスは変えた場合だけ benefits へ反映する。
-            apply_benefit_status_change(conn, payload.code, benefit_status)
+            # 優待は、送られた値を遷移制約なしに常時 benefits へ
+            # 反映する（#252）。送られなければ何もしない。
+            apply_benefit_status_always(conn, payload.code, benefit_status)
             conn.commit()
     except BaselineChoiceRequired as e:
         _raise_baseline_choice(e)

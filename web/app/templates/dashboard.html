@@ -100,7 +100,7 @@
       <td class="date">{{ i.judgment_on or '' }}</td>
       <td class="memo">{{ i.judgment_note or '' }}</td>
       <td>{{ '候補' if i.funding_target else '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -136,9 +136,9 @@
     <form class="addform" id="holding-align-form" style="display:grid; gap:10px">
       <label>株数 <input type="number" name="shares" min="0" required></label>
       <label>平均取得単価 <input type="number" name="avg_price" step="any" min="0"></label>
-      <label>優待ステータス
-        <select name="benefit_status"><option value="">変更しない</option><option>未設定</option><option>なし</option><option>あり</option><option>廃止</option></select>
-        <span class="hint">その銘柄の現在の優待ステータスから変えた場合だけ、配当・優待マスタに反映されます</span></label>
+      <label>優待
+        <select name="benefit_status"><option>なし</option><option>あり</option></select>
+        <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
     </form>
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-align-cancel">キャンセル</button>
@@ -298,12 +298,27 @@
   };
   document.getElementById('holding-align-cancel').addEventListener('click', closeAlign);
   alignOverlay.addEventListener('click', (e) => { if (e.target === alignOverlay) closeAlign(); });
+  // 優待の初期表示はその銘柄の現在の値。選択肢は「あり」「なし」
+  // を基本とし、現在の値が「廃止」の銘柄では「廃止」も残す（#252）。
+  function setBenefitOptions(select, current) {
+    const values = ['なし', 'あり'];
+    if (current === '廃止') values.push('廃止');
+    select.innerHTML = '';
+    values.forEach(v => {
+      const opt = document.createElement('option');
+      opt.value = v;
+      opt.textContent = v;
+      select.appendChild(opt);
+    });
+    select.value = values.includes(current) ? current : 'なし';
+  }
   document.querySelectorAll('[data-holding-align]').forEach(btn => {
     btn.addEventListener('click', () => {
       alignId = btn.dataset.holdingAlign;
       alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
       alignForm.elements.shares.value = btn.dataset.shares;
       alignForm.elements.avg_price.value = btn.dataset.avgPrice;
+      setBenefitOptions(alignForm.elements.benefit_status, btn.dataset.benefitStatus);
       alignOverlay.style.display = 'flex';
       requestAnimationFrame(() => alignOverlay.classList.add('show'));
     });
@@ -314,7 +329,7 @@
     const values = {
       shares: shares,
       avg_price: shares === 0 ? null : numOrNull(fd.get('avg_price')),
-      benefit_status: (fd.get('benefit_status') || '') || null,
+      benefit_status: fd.get('benefit_status'),
     };
     const r = await fetch('/api/v1/holdings/' + alignId + '/align', {
       method: 'POST',

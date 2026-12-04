@@ -34,7 +34,7 @@ def dashboard(request: Request):
             )
             SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
                    s.name, s.market,
-                   d.dividend_forecast, bn.benefit_value,
+                   d.dividend_forecast, bn.benefit_value, bn.benefit_status,
                    j.judgment_on, j.judgment_note, j.funding_target,
                    j.policy AS judgment_policy,
                    l.price AS cur_price, l.captured_at AS price_at,

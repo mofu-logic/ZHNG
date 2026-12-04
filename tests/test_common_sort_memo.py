@@ -101,6 +101,7 @@ HOLDINGS_HEADERS = [
 CANDIDATES_HEADERS = [
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
+    ("優待", "str"),
     ("現在値", "num"),
     ("前日比", "num"),
     ("1株配当", "num"),
@@ -123,6 +124,7 @@ BENEFIT_MEMO_HEADERS = [
     ("期限2", "str"),
     ("配達待ち", "str"),
     ("ステータス", "str"),
+    ("優待", "str"),
     ("申込書到着日", "str"),
     ("申込書到着日2", "str"),
     ("優待品到着日", "str"),
@@ -133,6 +135,7 @@ BENEFIT_MEMO_HEADERS = [
 MASTER_HEADERS = [
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
+    ("優待", "str"),
     ("1株配当", "num"),
     ("優待体感額", "num"),
     ("優待内容", "str"),
@@ -205,7 +208,7 @@ def test_candidates_table_markup_unchanged(client, db, monkeypatch):
     _assert_headers(table, CANDIDATES_HEADERS)
     row = table["rows"][0]
     # The close price from the fetched page, as a raw value.
-    assert float(row[2]["attrs"]["data-v"]) == 1000
+    assert float(row[3]["attrs"]["data-v"]) == 1000
 
 
 def test_benefit_memos_table_markup_unchanged(client, db):
@@ -221,8 +224,8 @@ def test_master_table_markup_unchanged(client, db):
     table = _table_by_id(page, "master")
     _assert_headers(table, MASTER_HEADERS)
     row = table["rows"][0]
-    assert float(row[2]["attrs"]["data-v"]) == 40  # dividend per share
-    assert float(row[3]["attrs"]["data-v"]) == 5000  # benefit value
+    assert float(row[3]["attrs"]["data-v"]) == 40  # dividend per share
+    assert float(row[4]["attrs"]["data-v"]) == 5000  # benefit value
 
 
 def test_memo_snippet_lives_in_one_shared_macro():

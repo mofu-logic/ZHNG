@@ -40,6 +40,7 @@ from app.core.benefits import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     BENEFIT_STATUSES as BENEFIT_STATUSES,
     BENEFIT_STATUS_TRANSITIONS as BENEFIT_STATUS_TRANSITIONS,
+    apply_benefit_status_always as apply_benefit_status_always,
     apply_benefit_status_change as apply_benefit_status_change,
     current_benefit_status as current_benefit_status,
     validate_benefit_status_transition as validate_benefit_status_transition,

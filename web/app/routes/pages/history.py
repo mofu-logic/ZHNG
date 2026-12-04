@@ -63,11 +63,18 @@ def history(request: Request):
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
+        benefit_statuses = {
+            r["code"]: r["benefit_status"]
+            for r in conn.execute(
+                "SELECT code, benefit_status FROM benefits"
+            ).fetchall()
+        }
         stock_events = list_stock_events(conn)
         confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "history.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
              brokers=brokers, stock_events=stock_events,
+             benefit_statuses=benefit_statuses,
              confirm_dialogs_enabled=confirm_dialogs_enabled),
     )
