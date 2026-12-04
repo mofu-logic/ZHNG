@@ -66,16 +66,21 @@ from app.yahoo import fetch_one_quote
 
 router = APIRouter()
 
+# 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
+_MASTER_ROW_SELECT = (
+    "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
+    " d.created_on, s.name, b.benefit_value, b.benefit_desc"
+    " FROM dividend_benefits d"
+    " LEFT JOIN stocks s ON s.code = d.code"
+    " LEFT JOIN benefits b ON b.code = d.code"
+)
+
 
 @router.get("/api/v1/dividend-benefits", response_model=list[BenefitOut], tags=["dividend-benefits"])
 def api_benefits_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
-            " d.created_on, s.name, b.benefit_value, b.benefit_desc"
-            " FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code"
-            " LEFT JOIN benefits b ON b.code = d.code ORDER BY d.code"
+            _MASTER_ROW_SELECT + " ORDER BY d.code"
         ).fetchall()
     return [_benefit_out(r) for r in rows]
 
@@ -84,11 +89,7 @@ def api_benefits_list():
 def api_benefits_get(code: str):
     with db() as conn:
         row = conn.execute(
-            "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
-            " d.created_on, s.name, b.benefit_value, b.benefit_desc"
-            " FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code"
-            " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
+            _MASTER_ROW_SELECT + " WHERE d.code = %s",
             (code,),
         ).fetchone()
     if row is None:
@@ -106,11 +107,7 @@ def api_benefits_update(code: str, payload: BenefitIn):
             )
         conn.commit()
         row = conn.execute(
-            "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
-            " d.created_on, s.name, b.benefit_value, b.benefit_desc"
-            " FROM dividend_benefits d"
-            " LEFT JOIN stocks s ON s.code = d.code"
-            " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
+            _MASTER_ROW_SELECT + " WHERE d.code = %s",
             (code,),
         ).fetchone()
     emit_event("master.updated", code=code)
