@@ -138,12 +138,25 @@ class CorrectionPreviewOut(TradeDeletePreviewOut):
 
 
 class BenefitIn(BaseModel):
+    # 判断項目（judgment_on 等）は #114 で stock_judgments 側へ移った
+    # ため、ここでは扱わない（送られても Pydantic が無視する）。
     benefit_value: float | None = Field(default=None, ge=0)
     benefit_desc: str | None = None
+
+
+class StockJudgmentIn(BaseModel):
     judgment_on: date | None = None
     judgment_note: str | None = None
-    funding_target: bool | None = None
     policy: str | None = None
+    funding_target: bool | None = None
+
+
+class StockJudgmentOut(BaseModel):
+    code: str
+    judgment_on: date | None
+    judgment_note: str | None
+    policy: str | None
+    funding_target: bool | None
 
 
 class SettingsIn(BaseModel):
@@ -209,10 +222,6 @@ class BenefitOut(BaseModel):
     dividend_auto: float | None
     benefit_value: float | None
     benefit_desc: str | None
-    funding_target: bool | None
-    judgment_on: date | None
-    judgment_note: str | None
-    policy: str | None
     created_on: date | None
 
 
@@ -323,6 +332,7 @@ class BenefitMemoIn(BaseModel):
     deadline_2: date | None = None
     delivery_waiting: bool | None = None
     status: str | None = None
+    handling_status: str | None = None
     form_arrival_1: date | None = None
     form_arrival_2: date | None = None
     item_arrival_1: date | None = None
@@ -337,6 +347,7 @@ class BenefitMemoOut(BaseModel):
     deadline_2: date | None
     delivery_waiting: bool
     status: str | None
+    handling_status: str | None
     form_arrival_1: date | None
     form_arrival_2: date | None
     item_arrival_1: date | None

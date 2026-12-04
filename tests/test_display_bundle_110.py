@@ -133,9 +133,11 @@ def _enable_swagger(client):
 
 
 def _benefit_editor_source():
-    src = MASTER_HTML.read_text(encoding="utf-8")
-    start = src.index("function openBenefitEditor")
-    end = src.index("document.querySelectorAll('[data-edit-benefit]')")
+    # #114 以降、判断の編集ダイアログは保有株一覧（dashboard.html）の
+    # openJudgmentEditor が担う（マスタの編集は優待のみ）。
+    src = (TEMPLATES_DIR / "dashboard.html").read_text(encoding="utf-8")
+    start = src.index("function openJudgmentEditor")
+    end = src.index("document.querySelectorAll('[data-edit-judgment]')")
     return src[start:end]
 
 
@@ -228,9 +230,9 @@ def test_settings_save_button_label_names_settings(client, db):
 def test_master_editor_sell_candidate_uses_field_label():
     editor = _benefit_editor_source()
     assert "mkLabel('売却候補')" in editor, (
-        "the sell-candidate field in openBenefitEditor must be "
+        "the sell-candidate field in the judgment editor must be "
         "built as its own field with mkLabel('売却候補'), like the "
-        "other fields (優待体感額 / 優待内容 / 判断日 / 判断メモ), "
+        "other fields (判断日 / 判断メモ), "
         "so it reads as an item of its own instead of a fourth "
         "policy checkbox"
     )
@@ -257,7 +259,7 @@ def test_master_editor_sell_candidate_checkbox_behaviour_kept():
     assert "fundCheck.checked = !!cur.funding_target" in editor
     assert "funding_target: fundCheck.checked" in editor
     append = re.search(r"form\.append\(([^)]*)\)", editor)
-    assert append, "openBenefitEditor must append its fields to the form"
+    assert append, "the judgment editor must append its fields to the form"
     order = append.group(1)
     assert "policyLabel" in order and "fundLabel" in order
     assert order.index("policyLabel") < order.index("fundLabel")
@@ -266,7 +268,8 @@ def test_master_editor_sell_candidate_checkbox_behaviour_kept():
 def test_master_page_renders_sell_candidate_field_label(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/master").text
+    # #114 以降、売却候補の編集は保有株一覧の判断エディタにある。
+    page = client.get("/").text
     assert "mkLabel('売却候補')" in page
     assert "createTextNode('売却候補')" not in page
 

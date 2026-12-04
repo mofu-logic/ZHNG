@@ -255,8 +255,9 @@ def _seed_policy_holding(db, code, name, policy):
     seed_stock_holding(db, code=code, name=name)
     if policy is not None:
         db.execute(
-            "UPDATE dividend_benefits SET policy=%s WHERE code=%s",
-            (policy, code),
+            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)"
+            " ON CONFLICT(code) DO UPDATE SET policy = EXCLUDED.policy",
+            (code, policy),
         )
         db.commit()
 

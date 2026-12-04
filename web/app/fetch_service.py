@@ -194,6 +194,20 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
     update_dividend=False so research stocks never enter the
     dividend/benefit master. The caller commits."""
     div = fields.get("1株配当（会社予想）")
+    # 候補の配当変化の参照元は直前の日次スナップショット (#114)。
+    # スナップショットを上書きする前に前回値を控える。当日分が
+    # 既にある場合はそれが直前値になる（同日2回目の取得でも
+    # 保有銘柄の現在値比較と同じ意味になるよう、当日行も含める）。
+    prev_snap_div = None
+    if store_snapshot and snap_date is not None:
+        prev_row = conn.execute(
+            "SELECT dividend_forecast FROM daily_snapshots"
+            " WHERE code = %s AND snap_date <= %s"
+            " ORDER BY snap_date DESC LIMIT 1",
+            (code, snap_date),
+        ).fetchone()
+        if prev_row is not None:
+            prev_snap_div = prev_row["dividend_forecast"]
     volume = fields.get("出来高")
     conn.execute(
         "INSERT INTO price_points(code, captured_at, price,"
@@ -233,6 +247,19 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
             " dividend_forecast=EXCLUDED.dividend_forecast",
             (code, div, div),
         )
+    elif div is not None and store_snapshot:
+        # 購入候補はマスタに乗せない代わりに、前回スナップショットと
+        # 比較して配当変化を記録する (#114)。前回値が無い初回取得
+        # では記録しない。
+        if (
+            prev_snap_div is not None
+            and float(prev_snap_div) != float(div)
+        ):
+            conn.execute(
+                "INSERT INTO dividend_changes(run_id, code,"
+                " old_div, new_div) VALUES (%s, %s, %s, %s)",
+                (run_id, code, prev_snap_div, div),
+            )
 
 
 def _reject_price_equals_volume(price, fields):
