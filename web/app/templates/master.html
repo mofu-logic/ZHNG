@@ -31,7 +31,7 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}<div class="note" style="margin-top:10px">配当・優待マスタはまだありません。</div>{% endif %}
+{% if not rows %}<div class="note" style="margin-top:10px">{% if filtered %}条件に合う銘柄がありません。{% else %}配当・優待マスタはまだありません。{% endif %}</div>{% endif %}
 <script>
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};

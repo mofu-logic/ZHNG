@@ -52,5 +52,6 @@ def master(request: Request):
         request, "master.html",
         dict(rows=rows, editor=editor,
              dividend_only=dividend_only, benefit_only=benefit_only,
-             held_only=held_only),
+             held_only=held_only,
+             filtered=dividend_only or benefit_only or held_only),
     )
