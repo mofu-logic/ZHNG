@@ -21,7 +21,7 @@ from app.settings import (
 def _validate_benefit_status(v):
     if v is not None and v not in BENEFIT_STATUSES:
         raise ValueError(
-            "優待ステータスは" + "・".join(BENEFIT_STATUSES)
+            "優待は" + "・".join(BENEFIT_STATUSES)
             + "のいずれかを指定してください"
         )
     return v

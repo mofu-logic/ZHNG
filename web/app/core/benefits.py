@@ -49,7 +49,7 @@ def validate_benefit_status_transition(current, new):
     """遷移制約の検証。違反は ValueError（呼び出し側が 422 にする）。"""
     if new not in BENEFIT_STATUS_TRANSITIONS.get(current, set()):
         raise ValueError(
-            f"優待ステータスは「{current}」から「{new}」へ変更できません"
+            f"優待は「{current}」から「{new}」へ変更できません"
         )
 
 
