@@ -568,3 +568,83 @@ def test_dashboard_align_dialog_has_status_field(client, db):
         "</form>"
     )[0]
     assert "benefit_status" in align_dialog
+
+
+# ------------------------------------------------------------ 9. 遷移検証の入口網羅（レビュー要対応1の回帰防止）
+# 遷移制約はマスタ編集だけでなく、購入追加・実績に合わせる・
+# マスタ追加の全入口で、現在の状態を起点に検証される。違反は
+# 422 で、対象データ（買い・保有・ステータス）は一切保存されない。
+
+
+def test_buy_unset_to_haishi_rejected_and_nothing_saved(client, db):
+    db.execute(
+        "INSERT INTO stocks(code, name, market)"
+        " VALUES ('9999', 'テスト銘柄', '東証')"
+    )
+    db.commit()
+    r = _buy(client, benefit_status="廃止")
+    assert r.status_code == 422, r.text
+    assert _status(db, "9999") is None
+    assert db.execute(
+        "SELECT count(*) c FROM buy_lots WHERE code='9999'"
+    ).fetchone()["c"] == 0
+
+
+def test_buy_ari_to_nashi_rejected_and_nothing_saved(client, db):
+    _seed_master(db, code="9999", status="あり")
+    r = _buy(client, benefit_status="なし")
+    assert r.status_code == 422, r.text
+    assert _status(db, "9999") == "あり"
+    assert _benefit_value(db, "9999") == 5000
+    assert db.execute(
+        "SELECT count(*) c FROM buy_lots WHERE code='9999'"
+    ).fetchone()["c"] == 0
+
+
+def test_align_nashi_to_haishi_rejected_and_nothing_saved(client, db):
+    seed_stock_holding(db, code="9999", benefit=5000)
+    db.execute(
+        "UPDATE benefits SET benefit_status='なし' WHERE code='9999'"
+    )
+    db.commit()
+    r = _align(
+        client, _holding_id(db), shares=50, avg_price=900,
+        benefit_status="廃止",
+    )
+    assert r.status_code == 422, r.text
+    assert _status(db, "9999") == "なし"
+    assert _benefit_value(db, "9999") == 5000
+    row = db.execute(
+        "SELECT shares, avg_price FROM holdings WHERE code='9999'"
+    ).fetchone()
+    assert row["shares"] == 100
+    assert float(row["avg_price"]) == 800
+
+
+def test_master_add_existing_ari_to_nashi_rejected(
+    client, db, monkeypatch, no_sleep
+):
+    _seed_master(db, code="7777", status="あり")
+    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    r = client.post(
+        "/api/v1/dividend-benefits",
+        json={"code": "7777", "benefit_status": "なし"},
+    )
+    assert r.status_code == 422, r.text
+    assert _status(db, "7777") == "あり"
+    assert _benefit_value(db, "7777") == 5000
+
+
+def test_master_add_existing_ari_to_haishi_allowed(
+    client, db, monkeypatch, no_sleep
+):
+    # 既存銘柄への追加でも、現在の状態から許可される遷移は通る
+    # （固定値「未設定」起点の検証では「廃止」が誤って拒否される）。
+    _seed_master(db, code="7777", status="あり")
+    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    r = client.post(
+        "/api/v1/dividend-benefits",
+        json={"code": "7777", "benefit_status": "廃止"},
+    )
+    assert r.status_code == 201, r.text
+    assert _status(db, "7777") == "廃止"

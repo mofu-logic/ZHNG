@@ -44,6 +44,7 @@ from app.services import (
     ImportRowError,
     align_holding,
     apply_benefit_status_change,
+    current_benefit_status,
     apply_baseline_correction,
     apply_import_baseline,
     create_holding,
@@ -54,6 +55,7 @@ from app.services import (
     preview_baseline_correction,
     resolve_import_rows,
     upsert_stock_info,
+    validate_benefit_status_transition,
 )
 from app.yahoo import fetch_one_quote
 
@@ -291,6 +293,15 @@ def api_holdings_import(
 def api_holdings_align(id: int, payload: HoldingAlignIn):
     with db() as conn:
         holding = get_holding(conn, id)
+        # 遷移制約は実績合わせの保存より先に、現在の状態を起点に
+        # 検証する（違反時は保有もステータスも保存しない）。
+        if holding is not None and payload.benefit_status is not None:
+            try:
+                validate_benefit_status_transition(
+                    current_benefit_status(conn, holding["code"]),
+                    payload.benefit_status)
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e))
         outcome = align_holding(
             conn, id, shares=payload.shares, avg_price=payload.avg_price
         )

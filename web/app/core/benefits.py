@@ -54,13 +54,18 @@ def validate_benefit_status_transition(current, new):
 
 
 def apply_benefit_status_change(conn, code, new_status):
-    """ステータスを変えた場合だけ benefits へ反映する（遷移制約なし）。
+    """ステータスを変えた場合だけ benefits へ反映する。
 
     現在と同じ値・未指定（None）では何もしない。行が無ければ作る。
-    戻り値は実際に変更したかどうか。
+    変更する場合は遷移制約を検証し、違反は ValueError（呼び出し側が
+    422 にする）。戻り値は実際に変更したかどうか。
     """
-    if new_status is None or new_status == current_benefit_status(conn, code):
+    if new_status is None:
         return False
+    current = current_benefit_status(conn, code)
+    if new_status == current:
+        return False
+    validate_benefit_status_transition(current, new_status)
     conn.execute(
         "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
         " ON CONFLICT(code) DO UPDATE SET benefit_status = EXCLUDED.benefit_status",

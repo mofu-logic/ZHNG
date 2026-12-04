@@ -41,6 +41,7 @@ from app.schemas import (
 from app.services import (
     apply_benefit_status_change,
     broker_exists,
+    current_benefit_status,
     broker_reference_counts,
     broker_reference_summary,
     candidate_exists,
@@ -106,9 +107,13 @@ def api_benefits_get(code: str):
 def api_benefits_create(payload: BenefitCreateIn):
     code = payload.code.strip().upper()
     if payload.benefit_status is not None:
+        # 起点は固定値ではなく、その銘柄の現在の状態（既存銘柄への
+        # 追加でも禁止遷移を通さず、許可遷移を誤って拒否しない）。
+        with db() as conn:
+            current = current_benefit_status(conn, code)
         try:
             validate_benefit_status_transition(
-                "未設定", payload.benefit_status)
+                current, payload.benefit_status)
         except ValueError as e:
             raise HTTPException(status_code=422, detail=str(e))
     # 銘柄名は既存の名称解決と同じく Yahoo 取得で引く。取得できない
