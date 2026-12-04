@@ -25,9 +25,12 @@ import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from conftest import DB_AVAILABLE, TEST_DB_URL
-
-from app import db as app_db
+from conftest import (
+    DB_AVAILABLE,
+    TEST_DB_URL,
+    run_alembic_upgrade,
+    scratch_db_url,
+)
 
 NEW_EVENT_COLUMNS = {
     "broker": "text",
@@ -47,25 +50,6 @@ EVENT_KINDS = [
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def _schema_text():
-    schema = getattr(app_db, "SCHEMA", None)
-    if isinstance(schema, str):
-        return schema
-    for name in dir(app_db):
-        if "schema" not in name.lower():
-            continue
-        fn = getattr(app_db, name)
-        if not callable(fn):
-            continue
-        try:
-            value = fn()
-        except TypeError:
-            continue
-        if isinstance(value, str):
-            return value
-    raise AssertionError("db.py からスキーマ文字列を取得できませんでした")
 
 
 def _conninfo(dbname):
@@ -91,8 +75,8 @@ def scratch_db():
 
 
 def _apply_schema(conn):
-    conn.execute(_schema_text())
-    conn.commit()
+    """スクラッチDBへ Alembic の baseline（upgrade head）を適用する。"""
+    run_alembic_upgrade(scratch_db_url(conn.info.dbname))
 
 
 def _columns(conn, table):
@@ -316,6 +300,10 @@ def test_migration_replaces_two_column_unique_index(scratch_db):
         "CREATE UNIQUE INDEX holdings_code_account_uidx"
         " ON holdings (code, account_type)"
     )
+    # Alembic では適用済みリビジョンは再実行されないため、旧形状の
+    # DB は「baseline 未適用」として提示し直してから適用する
+    # （baseline の SQL が旧定義を張り替えること自体は従来どおり固定する）。
+    scratch_db.execute("DROP TABLE alembic_version")
     scratch_db.commit()
 
     _apply_schema(scratch_db)
