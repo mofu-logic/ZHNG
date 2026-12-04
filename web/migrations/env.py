@@ -24,11 +24,16 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# psycopg 用の URL を SQLAlchemy 用（psycopg ドライバ明示）へ直す。
-_url = DATABASE_URL
-if _url.startswith("postgresql://"):
-    _url = "postgresql+psycopg://" + _url[len("postgresql://"):]
-config.set_main_option("sqlalchemy.url", _url)
+
+def _sqlalchemy_url(database_url: str) -> str:
+    """psycopg 用の URL を SQLAlchemy 用（psycopg ドライバ明示）へ直す。"""
+    prefix = "postgresql://"
+    if database_url.startswith(prefix):
+        return "postgresql+psycopg://" + database_url[len(prefix):]
+    return database_url
+
+
+config.set_main_option("sqlalchemy.url", _sqlalchemy_url(DATABASE_URL))
 
 target_metadata = None
 
