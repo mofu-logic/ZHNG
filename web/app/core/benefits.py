@@ -13,6 +13,7 @@ import colorsys
 from datetime import datetime
 
 from app.config import (
+    BENEFIT_STATUSES as BENEFIT_STATUSES,
     INDUSTRY_ALIASES,
     INDUSTRY_PALETTE,
     JST,
@@ -23,8 +24,6 @@ from app.config import (
 
 
 # ------------------------------------------------------------- benefits
-
-BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 
 # 優待ステータスの遷移制約（#114 仕様3）: 現在の状態ごとに
 # 受け付ける値の集合。「廃止」は「あり」からだけ入れる。

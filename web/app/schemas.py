@@ -10,15 +10,12 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 
-from app.config import ACCOUNT_TYPES
+from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
     DEFAULT_FETCH_START_TIME,
     FETCH_START_TIME_PATTERN,
 )
-
-
-BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 
 
 def _validate_benefit_status(v):
