@@ -36,7 +36,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 ARTIFACTS_DIR = Path(__file__).resolve().parent / "artifacts"
 TEST_DB_NAME = "stock_test_e2e"
 
-sys.path.insert(0, str(REPO_ROOT / "web"))
 
 TABLES = [
     "app_logs",
@@ -122,12 +121,34 @@ def _resolve_database_url():
     )
 
 
-# config.py は import 時に DATABASE_URL を読むため、app.db の
-# import より前にテスト用 DB を指しておく（SCHEMA の取得専用で、
-# アプリ本体をこのプロセスで起動するわけではない）。
+# config.py は import 時に DATABASE_URL を読むため、テスト用 DB を
+# 指しておく（アプリ本体をこのプロセスで起動するわけではない）。
 os.environ["DATABASE_URL"] = _resolve_database_url()
 
-from app.db import SCHEMA  # noqa: E402
+WEB_DIR = REPO_ROOT / "web"
+ALEMBIC_INI = WEB_DIR / "alembic.ini"
+
+
+def run_alembic_upgrade(db_url):
+    """指定した DB へ alembic upgrade head を適用する（Issue #239）。
+
+    単体テスト側（tests/conftest.py の run_alembic_upgrade）と同じ方式。
+    Alembic 設定は web/alembic.ini、env.py は DB URL を
+    app.config.DATABASE_URL（環境変数 DATABASE_URL）から取る前提で、
+    対象 DB の URL を環境変数で渡してサブプロセスで実行する。
+    """
+    env = dict(os.environ, DATABASE_URL=db_url)
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
+         "upgrade", "head"],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, (
+        "alembic upgrade head が失敗しました:\n"
+        f"{result.stdout}\n{result.stderr}"
+    )
+    return result
 
 
 # ------------------------------------------------------------ サーバ
@@ -157,8 +178,8 @@ def _guard_fetch_start_time():
 @pytest.fixture(scope="session")
 def app_server(db_url):
     """アプリを uvicorn の実サーバとして起動する（セッション共有）。"""
+    run_alembic_upgrade(db_url)
     with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute(SCHEMA)
         # 初回シードより前にサーバが起動する。settings が空のままだと
         # スケジューラは既定値（01:00）で次回発火を計算し、起動が
         # 01:00 直前に重なると初回シードの投入前に発火し得るため、
@@ -253,13 +274,14 @@ def _seed(conn):
     )
     conn.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, status, account_type) VALUES"
+        " purchase_date, status, account_type,"
+        " order_start_date, executed_date, executed_shares) VALUES"
         " ('1111', 'テスト電気', 800, 100, DATE '2026-01-15',"
-        "  '約定済', '特定'),"
+        "  '約定済', '特定', DATE '2026-01-13', DATE '2026-01-15', 100),"
         " ('2222', 'サンプル食品', 1500, 200, DATE '2026-02-20',"
-        "  '約定済', '特定'),"
+        "  '約定済', '特定', DATE '2026-02-18', DATE '2026-02-20', 200),"
         " ('3333', 'モデル銀行', 2000, 50, DATE '2026-03-10',"
-        "  '約定済', 'NISA')"
+        "  '約定済', 'NISA', DATE '2026-03-08', DATE '2026-03-10', 50)"
     )
     conn.execute(
         "INSERT INTO price_points(code, captured_at, price) VALUES"
