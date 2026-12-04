@@ -80,8 +80,12 @@ def dashboard(request: Request):
     total_div = sum(i["div_amt"] for i in items)
     tax = st.get("tax_rate", 0.20315)
     monthly = total_div * (1 - tax) / 12
-    avg_y_buy = sum(i["y_buy"] or 0 for i in items) / n if n else 0
-    avg_y_now = sum(i["y_now"] or 0 for i in items) / n if n else 0
+    y_buy_vals = [i["y_buy"] for i in items if i["y_buy"] is not None]
+    y_now_vals = [i["y_now"] for i in items if i["y_now"] is not None]
+    avg_y_buy = sum(y_buy_vals) / len(y_buy_vals) if y_buy_vals else None
+    avg_y_now = sum(y_now_vals) / len(y_now_vals) if y_now_vals else None
+    avg_y_buy_excluded = n - len(y_buy_vals)
+    avg_y_now_excluded = n - len(y_now_vals)
     kpi = dict(
         count=n,
         total_value=total_value,
@@ -89,6 +93,8 @@ def dashboard(request: Request):
         monthly=monthly,
         avg_y_buy=avg_y_buy,
         avg_y_now=avg_y_now,
+        avg_y_buy_excluded=avg_y_buy_excluded,
+        avg_y_now_excluded=avg_y_now_excluded,
         div_ratio=total_div / total_value if total_value else None,
         target_div=st.get("target_dividend_total"),
         target_monthly=st.get("target_monthly_income"),
