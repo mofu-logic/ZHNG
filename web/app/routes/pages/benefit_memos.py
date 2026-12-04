@@ -23,10 +23,7 @@ def benefit_memos_page(request: Request):
             conn, app_config(conn)["benefit_deadline_alert_days"]
         )
     editor = {
-        r["code"]: {
-            **{field: r[field] for field in BENEFIT_MEMO_FIELDS},
-            "benefit_status": r["benefit_status"],
-        }
+        r["code"]: {field: r[field] for field in BENEFIT_MEMO_FIELDS}
         for r in rows
     }
     return templates.TemplateResponse(

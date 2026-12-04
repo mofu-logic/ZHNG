@@ -47,8 +47,11 @@ PR1 の範囲（判断データの移行と保有株一覧での表示・編集�
   項目だけ更新）と、行が無い場合の作成（upsert）を許す。
   応答は judgment_on／judgment_note／policy／funding_target を
   含む。stocks に無い銘柄は 404。
-- マスタ画面フィルタはクエリパラメータ dividend_only=1／
-  benefit_only=1／held_only=1 で指定する（値は真とみなせる場合
+- マスタ画面フィルタは #252 でクライアント側の即時絞り込みに
+  統一され、サーバ側のクエリパラメータ dividend_only=1／
+  benefit_only=1／held_only=1 の絞り込みは廃止された（/master は
+  常に全行を返す。条件の定義自体は従来どおりで、値は真と
+  みなせる場合
   のみ有効）。画面上部に同名のフィルタ操作部と「配当あり／
   優待あり／保有中のみ」のラベルを置く。「優待あり」は
   benefit_status = 'あり' を指す。
@@ -795,34 +798,45 @@ def test_master_page_has_top_filters(client, db):
     page = client.get("/master").text
     for label in ("配当あり", "優待あり", "保有中のみ"):
         assert label in page, f"フィルタ「{label}」がありません"
+    # #252: 絞り込みはクライアント側で行うため、サーバ側の
+    # クエリパラメタ用の name は操作部に置かない。
     for param in ("dividend_only", "benefit_only", "held_only"):
-        assert param in page, f"フィルタ操作部に {param} がありません"
+        assert f'name="{param}"' not in page, (
+            f"サーバ側フィルタの操作部 {param} が残っています")
+
+
+# #252: サーバ側のクエリパラメタ絞り込みは廃止され、/master は
+# 常に全行を返す（条件の定義は従来どおりで、絞り込み自体は
+# クライアント側の即時絞り込みで行う。そちらは
+# tests_e2e/test_master_filter_252.py と
+# tests/test_benefit_display_252.py で担保する）。
+_ALL_FILTER_CODES = {"3001", "3002", "3003", "3004"}
 
 
 def test_master_filter_dividend_only(client, db):
     _seed_filter_matrix(db)
     page = client.get("/master?dividend_only=1").text
-    assert _master_page_codes(page) == {"3001", "3003", "3004"}
+    assert _master_page_codes(page) == _ALL_FILTER_CODES
 
 
 def test_master_filter_benefit_only(client, db):
     _seed_filter_matrix(db)
     page = client.get("/master?benefit_only=1").text
-    assert _master_page_codes(page) == {"3001", "3003"}
+    assert _master_page_codes(page) == _ALL_FILTER_CODES
 
 
 def test_master_filter_held_only(client, db):
     _seed_filter_matrix(db)
     page = client.get("/master?held_only=1").text
-    assert _master_page_codes(page) == {"3001", "3002", "3004"}
+    assert _master_page_codes(page) == _ALL_FILTER_CODES
 
 
 def test_master_filter_combined_and_unfiltered(client, db):
     _seed_filter_matrix(db)
     page = client.get("/master?dividend_only=1&held_only=1").text
-    assert _master_page_codes(page) == {"3001", "3004"}
+    assert _master_page_codes(page) == _ALL_FILTER_CODES
     page = client.get("/master").text
-    assert _master_page_codes(page) == {"3001", "3002", "3003", "3004"}
+    assert _master_page_codes(page) == _ALL_FILTER_CODES
 
 
 # ============================================ 5. 優待メモ・期限アラート
