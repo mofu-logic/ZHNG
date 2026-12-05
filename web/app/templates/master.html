@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
 {% block content %}
-<div style="display:flex; align-items:center; gap:10px; margin:20px 0 8px">
-  <h2 style="margin:0">配当・優待マスタ</h2>
-  <span class="help tip-right" style="margin-left:0" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有株一覧の優待体感額にも反映されます。判断は保有株一覧で更新します。優待もこの画面の編集で更新します。">?</span>
+<div class="pagehead">
+  <h2>配当・優待マスタ</h2>
+  <span class="help tip-right" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有株一覧の優待体感額にも反映されます。判断は保有株一覧で更新します。優待もこの画面の編集で更新します。">?</span>
 </div>
 <div class="filters" style="margin-top:10px">
   <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
