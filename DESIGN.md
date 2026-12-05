@@ -206,7 +206,7 @@ motion:
     数え直す。ホバーで surface-row-hover とする。状態で行全体を
     弱める場合は ink-faint とする（例：「廃止」の行）。
   - **数値と日付のセル**：数値列は右寄せ＋等幅数字
-    （``font-variant-numeric: tabular-nums``）＋折り返しなしとする。
+    （`font-variant-numeric: tabular-nums`）＋折り返しなしとする。
     日付・日時のセルは折り返さず、必ず1行で表示する（実装では
     `.date`／`.nowrap` クラスを使う）。列幅が足りない場合は表全体の
     横スクロールで対応し、日付を折り返して2行にしない。
