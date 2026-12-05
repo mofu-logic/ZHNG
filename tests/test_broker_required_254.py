@@ -21,13 +21,13 @@
      意味にする。証券会社を指定しなければ全証券会社のイベントが
      出る（未指定キーのみ、ではない）。口座区分も同様。
    - 「保有イベントを表示」ボタンは廃止する。
-   - ※ Issue #258 で上書き: 絞り込みはフォーム送信によるサーバ側
-     からクライアント側の即時絞り込みに変わった。そのため本
-     ファイルの保有イベントのテストのうち旧方式（フォーム送信・
-     クエリパラメタでのサーバ側絞り込み）を固定していた3件は、
-     サーバ描画の前提（フィルタがフォームでないこと、全件描画と
-     行の data 属性でキーを区別できること）を固定する形に
-     書き換えた。絞り込みの実動作は
+   - ※ Issue #258 で上書き後、2026-12-05 の仕様変更で再変更:
+     絞り込みはサーバ側（DB）で行い、結果は画面ルート側の
+     フラグメント GET /holding-events/rows で取得して表部分だけを
+     差し替える（フォーム送信・ページ再読み込みはしない）。
+     そのため保有イベント関連のテストは、フィルタの形はページで、
+     絞り込み結果はフラグメントの返却で固定する形に書き換えた。
+     差し替えの実動作は
      tests_e2e/test_holding_events_filter_258.py が固定する。
    - 表の列順は 発生日／記録日時／証券会社／口座区分／種別／
      発生源／内容／適用後の保有／状態。
@@ -203,16 +203,20 @@ def _assert_broker_select_required(segment, name):
     assert "未指定" not in values, options
 
 
-def _data_rows(page):
-    """data 属性を持つ表の行を (data 属性 dict, 行テキスト) で返す。"""
+ROWS_URL = "/holding-events/rows"
+
+
+def _fragment_rows(html):
+    """フラグメント中のデータ行をセルの文字列リストで返す。"""
     rows = []
-    for attrs, row_html in re.findall(
-            r"<tr([^>]*)>(.*?)</tr>", page, re.S):
-        data = dict(re.findall(r'data-([\w-]+)="([^"]*)"', attrs))
-        if not data:
-            continue
-        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", row_html))
-        rows.append((data, text.strip()))
+    for _attrs, row_html in re.findall(
+            r"<tr([^>]*)>(.*?)</tr>", html, re.S):
+        cells = [
+            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S)
+        ]
+        if cells:
+            rows.append(cells)
     return rows
 
 
@@ -305,12 +309,12 @@ def test_stock_event_kind_options_keep_reprice_name(client, db):
 
 
 def test_holding_events_filter_order_and_no_submit_button(client, db):
-    # Issue #258 追随: #254 の意図（並びは 銘柄／証券会社／口座区分、
-    # 「保有イベントを表示」ボタンが無いこと）は残し、方式は新仕様
-    # （フォーム送信ではなく div.filters 内の select でクライアント
-    # 側が絞る）に合わせる。select が <form> に包まれていないことの
-    # 汎用形は tests/test_holding_events_page.py が固定するため、
-    # ここではフィルタ領域そのものの形に絞る。
+    # #254 の意図（並びは 銘柄／証券会社／口座区分、「保有イベントを
+    # 表示」ボタンが無いこと）は残し、方式は 2026-12-05 の仕様変更
+    # （サーバ側で絞り込み、フラグメントで表部分だけ差し替える）に
+    # 合わせる。select が <form> に包まれていないことの汎用形は
+    # tests/test_holding_events_page.py が固定するため、ここでは
+    # フィルタ領域そのものの形に絞る。
     seed_settings(db)
     _seed_two_key_baselines(db)
     page = client.get("/holding-events").text
@@ -336,14 +340,16 @@ def test_holding_events_filter_order_and_no_submit_button(client, db):
 def test_holding_events_code_only_shows_all_keys(client, db):
     seed_settings(db)
     _seed_two_key_baselines(db)
-    r = client.get("/holding-events", params={"code": "9999"})
+    r = client.get(ROWS_URL, params={"code": "9999"})
     assert r.status_code == 200, r.status_code
-    table = _table_segment(r.text)
     # 銘柄だけを選んだ場合は、その銘柄の全キー（口座区分×証券会社）
-    # のイベントが表示される。
-    assert "100" in table and "234" in table, table
-    assert BROKER_A in table and BROKER_B in table, table
-    assert "特定" in table and "NISA" in table, table
+    # のイベントがフラグメントで返る。
+    rows = _fragment_rows(r.text)
+    assert len(rows) == 2, rows
+    text = r.text
+    assert "100" in text and "234" in text, text
+    assert BROKER_A in text and BROKER_B in text, text
+    assert "特定" in text and "NISA" in text, text
 
 
 def test_holding_events_empty_filters_mean_no_condition(client, db):
@@ -352,60 +358,43 @@ def test_holding_events_empty_filters_mean_no_condition(client, db):
     # 証券会社・口座区分の空の選択肢は「条件に含めない」意味:
     # 空で送っても未指定キーのみには絞られない。
     r = client.get(
-        "/holding-events",
+        ROWS_URL,
         params={"code": "9999", "broker": "", "account_type": ""})
     assert r.status_code == 200, r.status_code
-    table = _table_segment(r.text)
-    assert "100" in table and "234" in table, table
+    rows = _fragment_rows(r.text)
+    assert len(rows) == 2, rows
+    assert "100" in r.text and "234" in r.text, r.text
 
 
-def test_holding_events_broker_key_carried_in_row_data(client, db):
-    # Issue #258 追随（旧 test_holding_events_broker_filter_narrows_
-    # to_that_key）: #254 の意図「証券会社で対象キーが絞れること」は、
-    # 新仕様ではクライアント側が各行の data-broker で判定して絞る。
-    # 単体テスト側ではその前提として、(1) クエリパラメタで証券会社を
-    # 指定してもサーバは絞らず両キーの行が描画されること、(2) 各行の
-    # data-broker がその行のキーと一致し、証券会社ごとにそのキーの
-    # 行だけを取り分けられることを固定する。実際の絞り込み表示は
-    # tests_e2e/test_holding_events_filter_258.py が固定する。
+def test_holding_events_broker_filter_narrows_to_that_key(client, db):
+    # 2026-12-05 の仕様変更でサーバ側絞り込みに戻った形:
+    # 証券会社を指定すると、フラグメントにはそのキーの行だけが返る。
     seed_settings(db)
     _seed_two_key_baselines(db)
     r = client.get(
-        "/holding-events",
+        ROWS_URL,
         params={"code": "9999", "broker": BROKER_B})
     assert r.status_code == 200, r.status_code
-    rows = _data_rows(r.text)
-    assert len(rows) == 2, rows
-    assert all(data.get("code") == "9999" for data, _text in rows), rows
-    by_broker = {data.get("broker"): text for data, text in rows}
-    assert set(by_broker) == {BROKER_A, BROKER_B}, by_broker
-    assert "234" in by_broker[BROKER_B], by_broker[BROKER_B]
-    assert "100" not in by_broker[BROKER_B], by_broker[BROKER_B]
-    assert "100" in by_broker[BROKER_A], by_broker[BROKER_A]
+    rows = _fragment_rows(r.text)
+    assert len(rows) == 1, rows
+    assert rows[0][2] == BROKER_B, rows[0]
+    assert "234" in rows[0][6], rows[0]
+    assert "100" not in rows[0][6], rows[0]
 
 
-def test_holding_events_account_key_carried_in_row_data(client, db):
-    # Issue #258 追随（旧 test_holding_events_account_filter_narrows_
-    # to_that_key）: 証券会社と同様、口座区分で対象キーが絞れることの
-    # 前提として、(1) クエリパラメタで口座区分を指定してもサーバは
-    # 絞らず両キーの行が描画されること、(2) 各行の
-    # data-account-type がその行のキーと一致し、口座区分ごとにその
-    # キーの行だけを取り分けられることを固定する。
+def test_holding_events_account_filter_narrows_to_that_key(client, db):
+    # 口座区分も同様: 指定するとそのキーの行だけが返る。
     seed_settings(db)
     _seed_two_key_baselines(db)
     r = client.get(
-        "/holding-events",
+        ROWS_URL,
         params={"code": "9999", "account_type": "特定"})
     assert r.status_code == 200, r.status_code
-    rows = _data_rows(r.text)
-    assert len(rows) == 2, rows
-    assert all(data.get("code") == "9999" for data, _text in rows), rows
-    by_account = {
-        data.get("account-type"): text for data, text in rows}
-    assert set(by_account) == {"特定", "NISA"}, by_account
-    assert "100" in by_account["特定"], by_account["特定"]
-    assert "234" not in by_account["特定"], by_account["特定"]
-    assert "234" in by_account["NISA"], by_account["NISA"]
+    rows = _fragment_rows(r.text)
+    assert len(rows) == 1, rows
+    assert rows[0][3] == "特定", rows[0]
+    assert "100" in rows[0][6], rows[0]
+    assert "234" not in rows[0][6], rows[0]
 
 
 def test_holding_events_table_header_order(client, db):

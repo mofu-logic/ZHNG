@@ -1,38 +1,51 @@
-"""保有イベント参照画面（GET /holding-events）。
+"""保有イベント参照画面（GET /holding-events）と、その行フラグメント
+エンドポイント（GET /holding-events/rows）。
 
-Issue #134 で作った参照画面を、Issue #258 で保有株一覧・配当・
-優待マスタと同じクライアント側の即時絞り込みに変える。
+Issue #258 の仕様変更（2026-12-05、設計原則の定義に伴う変更）:
 
-新仕様（Issue #258）:
+- 変更前: サーバが保有イベントを全件描画し、クライアント側で
+  表示・非表示を出し分ける。
+- 変更後: フィルタ条件でサーバ側（DB）を検索し、結果を API で
+  取得して表部分だけを差し替える（ページ全体の再読み込みなし）。
+  データの絞り込み・検索・並べ替えはサーバ側（DB）で行い、
+  クライアントには表示する結果だけを渡す。
 
-- サーバは保有イベントを全件描画する（全銘柄・全キーの行が
-  HTML に含まれる）。クエリパラメタ（code／account_type／broker）
-  によるサーバ側の絞り込みはしない。
-- 各行は、クライアント側で銘柄・証券会社・口座区分を判定できる
-  情報（data 属性等）を <tr> に持つ。証券会社が NULL のキーの行は
-  証券会社の値が空で、表の証券会社列には「―」と表示される。
-- フィルタの並びは銘柄・証券会社・口座区分。選択肢の文言は
-  銘柄の先頭が「選択してください」、証券会社・口座区分の先頭が
-  「（指定しない）」。
-- フィルタはフォーム送信を使わない（フィルタの select を
-  <form> で包まない、変更でフォーム送信を起こさない）。
-- 表の列と列順は「発生日／記録日時／証券会社／口座区分／種別／
-  発生源／内容／適用後の保有／状態」（#254 の現行仕様のまま）。
-  行の並びは発生日順（#254 の現行仕様のまま）。
-- 銘柄未選択の初期状態では「銘柄を選択してください。」の案内が
-  出て行は表示されない（見える振る舞いは現行のまま。行が HTML
-  に含まれるかどうかは変わるため、表示の確認は e2e 側で行う）。
-- 証券会社・口座区分の未指定は条件に含めない。
-- 件数表示は他の画面の流儀（.fcount の「N 件表示」）に揃え、
-  フィルタに連動する。
-- 種別・発生源の表示名、void／absorbed の状態表示、適用後の保有が
-  導出の値であること、参照のみ（編集・訂正・削除の操作を置か
-  ない）ことは #134／#254 の現行仕様のまま。
+エンドポイントの形: .agents/skills/api-resources/SKILL.md は
+/api/v1 のデータリソースの形を定めるが、画面内部用の
+エンドポイントはその規約の対象外と明記されている
+（/api/fetch-status の扱い）。本件は画面専用の部分更新なので、
+画面のルート側に置く HTML フラグメント返却とする:
+GET /holding-events/rows が条件（code／broker／account_type）を
+クエリパラメタで受け取り、表の行部分（<tr> 群）の HTML だけを返す。
 
-Red の確認（想定）: 現行実装はフォーム送信によるサーバ側の
-絞り込みのため、全件描画・data 属性・件数表示・フォーム送信が
-無いことを固定するテストは、画面が無い等のセットアップ由来
-ではなく新仕様との差分という期待した理由で失敗する想定。
+新しい振る舞い:
+
+- 初期表示（GET /holding-events）: フィルタ（銘柄・証券会社・
+  口座区分。並びと選択肢の文言は現行どおり）と
+  「銘柄を選択してください。」の案内だけを描画し、イベントの行は
+  描画しない。件数表示は「0 件表示」（.fcount の流儀）。
+- フィルタ変更時: ブラウザが /holding-events/rows へ条件を送り、
+  サーバが DB を検索して該当するイベントだけを返し、表部分だけを
+  差し替える。ページ全体の再読み込みはしない（実ブラウザでの
+  確認は tests_e2e/test_holding_events_filter_258.py）。
+  ページ側のスクリプトがこのエンドポイントを参照することも
+  ここで固定する。
+- サーバ側の絞り込みの意味は #254 の現行仕様どおり: 銘柄で
+  絞り、証券会社・口座区分が未指定（空）なら条件に含めない
+  （未指定キーのみ、ではない）。
+- 表の列と列順（発生日／記録日時／証券会社／口座区分／種別／
+  発生源／内容／適用後の保有／状態）、表示名・状態表示、
+  発生日順の並び（キー間は発生日順の安定ソート、キー内は
+  導出順）は変えない。これらはフラグメントの返却でも保たれる。
+- 件数表示は返ってきた行数に連動する（「N 件表示」）。
+  連動自体は e2e で確認する。
+- フィルタはフォーム送信を使わない。
+- 参照のみ（編集・訂正・削除の操作を置かない）ことは従来どおり。
+
+Red の確認（想定）: 現行実装は全件描画＋クライアント側の
+出し分けのため、初期表示に行が無いこと、フラグメントが
+絞り込んだ行だけを返すことは、セットアップ由来ではなく
+新仕様との差分という期待した理由で失敗する想定。
 """
 import datetime
 import re
@@ -41,6 +54,8 @@ from conftest import seed_settings
 
 BROKER_A = "テスト証券"
 BROKER_B = "他証券"
+
+ROWS_URL = "/holding-events/rows"
 
 HEADERS = ["発生日", "記録日時", "証券会社", "口座区分", "種別",
            "発生源", "内容", "適用後の保有", "状態"]
@@ -99,24 +114,24 @@ def _seed_baseline(db, **kw):
     return _seed_event(db, kind="baseline", **kw)
 
 
-def _data_rows(html):
-    """本文中のデータ行を (tr の属性 dict, セルの文字列リスト) で返す。"""
+def _rows(html):
+    """HTML 中のデータ行をセルの文字列リストのリストで返す。"""
     rows = []
-    for attrs, row_html in re.findall(
+    for _attrs, row_html in re.findall(
             r"<tr([^>]*)>(.*?)</tr>", html, re.S):
         cells = [
             re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
             for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S)
         ]
         if cells:
-            data = dict(re.findall(r'data-([\w-]+)="([^"]*)"', attrs))
-            rows.append((data, cells))
+            rows.append(cells)
     return rows
 
 
-def _table_html(html):
-    at = html.index("適用後の保有")
-    return html[at:]
+def _get_rows(client, **params):
+    r = client.get(ROWS_URL, params=params)
+    assert r.status_code == 200, r.status_code
+    return r
 
 
 # ------------------------------------------------------------ 画面とサイドバー
@@ -203,89 +218,28 @@ def test_filter_does_not_submit_a_form(client, db):
             "フィルタの select をフォーム送信の <form> で包まない")
 
 
-def test_count_display_element_present(client, db):
-    # 件数表示は他の画面の流儀（.fcount）に揃える。表示する件数は
-    # JavaScript がフィルタに連動して埋めるため、ここでは要素の
-    # 存在だけを固定し、連動自体は e2e で確認する。
+def test_count_display_starts_at_zero(client, db):
+    # 件数表示は他の画面の流儀（.fcount）に揃え、初期表示は
+    # 行が無いため「0 件表示」。返ってきた行数への連動は e2e で確認する。
     seed_settings(db)
     _seed_baseline(db)
     r = client.get("/holding-events")
     assert r.status_code == 200, r.status_code
-    assert re.search(r'class="[^"]*\bfcount\b', r.text), (
-        "フィルタに連動する件数表示（.fcount）がありません")
+    m = re.search(
+        r'<[^>]*class="[^"]*\bfcount\b[^"]*"[^>]*>([^<]*)<', r.text)
+    assert m, "件数表示（.fcount）がありません"
+    assert m.group(1).strip() == "0 件表示", m.group(1)
 
 
-# ------------------------------------------------------------ 全件描画
-
-
-def test_no_selection_prompts_and_still_renders_all_rows(client, db):
-    # 銘柄未選択の初期状態でも、サーバは全件を描画する（行の
-    # 非表示はクライアント側の仕事）。案内文は現行どおり出す。
+def test_page_references_rows_endpoint_for_partial_update(client, db):
+    # フィルタ変更時に表部分だけを差し替えるため、ページ側の
+    # スクリプトがフラグメントのエンドポイントを参照すること。
     seed_settings(db)
     _seed_baseline(db)
     r = client.get("/holding-events")
     assert r.status_code == 200, r.status_code
-    assert "銘柄を選択してください。" in r.text, (
-        "銘柄未選択では選択を促す案内を出す")
-    rows = _data_rows(r.text)
-    assert rows, "銘柄未選択でもイベントの行は HTML に含まれる"
-    assert "適用後の保有" in r.text
-
-
-def test_all_codes_and_keys_rendered_without_params(client, db):
-    seed_settings(db)
-    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
-    _seed_baseline(db, code="9999", broker=BROKER_B, abs_shares=234)
-    _seed_baseline(db, code="8888", broker=BROKER_B, abs_shares=345)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    table = _table_html(r.text)
-    for shares in ("100", "234", "345"):
-        assert shares in table, f"全件描画に {shares}株の行がありません"
-    rows = _data_rows(r.text)
-    assert len(rows) == 3, rows
-
-
-def test_query_params_do_not_filter_on_server(client, db):
-    # クエリパラメタでキーを指定しても、サーバ側では絞り込まず
-    # 全件が描画される（絞り込みはクライアント側だけの仕事）。
-    seed_settings(db)
-    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
-    _seed_baseline(db, code="8888", broker=BROKER_B, abs_shares=234)
-    r = client.get("/holding-events", params={
-        "code": "9999", "account_type": "特定", "broker": BROKER_A})
-    assert r.status_code == 200, r.status_code
-    table = _table_html(r.text)
-    assert "100" in table
-    assert "234" in table, (
-        "クエリパラメタでサーバ側の絞り込みをしてはいけない")
-
-
-def test_rows_carry_data_attributes_for_filtering(client, db):
-    # 各行は銘柄・証券会社・口座区分を data 属性等で判定できる。
-    # 属性名は固定せず、行の <tr> の data-* の値として3つの値が
-    # そろうことを確認する。証券会社が NULL の行は証券会社の値が
-    # 空（data-* のいずれかが空文字列）になる。
-    seed_settings(db)
-    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
-    _seed_baseline(db, code="9999", broker=None, abs_shares=234)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    rows = _data_rows(r.text)
-    assert len(rows) == 2, rows
-    by_content = {}
-    for data, cells in rows:
-        by_content[cells[6]] = data
-    with_broker = next(d for c, d in by_content.items() if "100株" in c)
-    assert "9999" in with_broker.values(), with_broker
-    assert BROKER_A in with_broker.values(), with_broker
-    assert "特定" in with_broker.values(), with_broker
-    null_broker = next(d for c, d in by_content.items() if "234株" in c)
-    assert "9999" in null_broker.values(), null_broker
-    assert "特定" in null_broker.values(), null_broker
-    assert "" in null_broker.values(), (
-        f"証券会社が NULL の行は証券会社の data 値が空のはず: {null_broker}")
-    assert BROKER_A not in null_broker.values(), null_broker
+    assert ROWS_URL in r.text, (
+        f"ページが {ROWS_URL} を参照して部分更新していません")
 
 
 def test_table_columns_in_order(client, db):
@@ -302,27 +256,132 @@ def test_table_columns_in_order(client, db):
     assert headers == HEADERS, headers
 
 
-def test_null_broker_key_row_shows_dash_broker(client, db):
+# ------------------------------------------------------------ 初期表示（行なし）
+
+
+def test_initial_display_has_prompt_and_no_rows(client, db):
+    # 初期表示はフィルタと案内だけを描画し、イベントの行は
+    # 描画しない（行はフィルタ変更時にフラグメントで取得する）。
+    seed_settings(db)
+    _seed_baseline(db)
+    r = client.get("/holding-events")
+    assert r.status_code == 200, r.status_code
+    assert "銘柄を選択してください。" in r.text, (
+        "銘柄未選択では選択を促す案内を出す")
+    assert _rows(r.text) == [], (
+        f"初期表示でイベントの行を描画してはいけない: {_rows(r.text)}")
+    assert "適用後の保有" in r.text
+
+
+def test_initial_display_has_no_rows_even_with_query_params(client, db):
+    # ページ本体はクエリパラメタでサーバ描画の行を出さない。
+    # 絞り込んだ行はフラグメントのエンドポイントだけが返す。
+    seed_settings(db)
+    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
+    r = client.get("/holding-events", params={"code": "9999"})
+    assert r.status_code == 200, r.status_code
+    assert _rows(r.text) == [], _rows(r.text)
+
+
+# ------------------------------------------------------------ フラグメント: 絞り込み
+
+
+def test_rows_endpoint_returns_only_the_selected_code(client, db):
+    seed_settings(db)
+    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
+    _seed_baseline(db, code="9999", broker=BROKER_B, abs_shares=234)
+    _seed_baseline(db, code="8888", broker=BROKER_B, abs_shares=345)
+    r = _get_rows(client, code="9999")
+    rows = _rows(r.text)
+    assert len(rows) == 2, rows
+    contents = [c[6] for c in rows]
+    assert any("100株" in c for c in contents), contents
+    assert any("234株" in c for c in contents), contents
+    assert not any("345株" in c for c in contents), contents
+
+
+def test_rows_endpoint_is_a_fragment_not_a_page(client, db):
+    # 返却は表の行部分の HTML だけ（ページ全体・表の外枠・
+    # フィルタは含めない）。差し替え先はページ側の tbody。
+    seed_settings(db)
+    _seed_baseline(db)
+    r = _get_rows(client, code="9999")
+    assert "text/html" in r.headers.get("content-type", ""), r.headers
+    assert "<table" not in r.text
+    assert "<select" not in r.text
+    assert "<html" not in r.text
+    assert _rows(r.text), r.text
+
+
+def test_rows_endpoint_broker_filter_narrows(client, db):
+    seed_settings(db)
+    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
+    _seed_baseline(db, code="9999", broker=BROKER_B, abs_shares=234)
+    r = _get_rows(client, code="9999", broker=BROKER_B)
+    rows = _rows(r.text)
+    assert len(rows) == 1, rows
+    assert rows[0][2] == BROKER_B, rows[0]
+    assert "234株" in rows[0][6], rows[0]
+
+
+def test_rows_endpoint_account_type_filter_narrows(client, db):
+    seed_settings(db)
+    _seed_baseline(db, code="9999", account_type="特定",
+                   broker=BROKER_A, abs_shares=100)
+    _seed_baseline(db, code="9999", account_type="NISA",
+                   broker=BROKER_A, abs_shares=234)
+    r = _get_rows(client, code="9999", account_type="NISA")
+    rows = _rows(r.text)
+    assert len(rows) == 1, rows
+    assert rows[0][3] == "NISA", rows[0]
+    assert "234株" in rows[0][6], rows[0]
+
+
+def test_rows_endpoint_unspecified_broker_and_account_mean_no_condition(
+        client, db):
+    # 証券会社・口座区分が未指定（空）なら条件に含めない:
+    # その銘柄の全キーの行が返る（未指定キーのみ、ではない）。
+    seed_settings(db)
+    _seed_baseline(db, code="9999", account_type="特定",
+                   broker=BROKER_A, abs_shares=100)
+    _seed_baseline(db, code="9999", account_type="NISA",
+                   broker=BROKER_B, abs_shares=234)
+    _seed_baseline(db, code="9999", account_type="普通",
+                   broker=None, abs_shares=345)
+    for params in ({"code": "9999"},
+                   {"code": "9999", "broker": "", "account_type": ""}):
+        r = _get_rows(client, **params)
+        rows = _rows(r.text)
+        assert len(rows) == 3, (params, rows)
+
+
+def test_rows_endpoint_no_match_returns_no_rows(client, db):
+    seed_settings(db)
+    _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=100)
+    r = _get_rows(client, code="9999", broker=BROKER_B)
+    assert _rows(r.text) == [], _rows(r.text)
+
+
+def test_rows_endpoint_null_broker_row_shows_dash_broker(client, db):
     # 証券会社が NULL のキーの行は、証券会社列に「―」と表示される
-    # （#254 の現行仕様）。全件描画でも同じ。
+    # （#254 の現行仕様）。フラグメントの返却でも同じ。
     seed_settings(db)
     _seed_baseline(db, code="9999", broker=None, abs_shares=100)
     _seed_baseline(db, code="9999", broker=BROKER_A, abs_shares=234)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    rows = _data_rows(r.text)
+    r = _get_rows(client, code="9999")
+    rows = _rows(r.text)
     assert len(rows) == 2, rows
-    null_rows = [c for _, c in rows if "100株" in c[6]]
-    broker_rows = [c for _, c in rows if "234株" in c[6]]
+    null_rows = [c for c in rows if "100株" in c[6]]
+    broker_rows = [c for c in rows if "234株" in c[6]]
     assert null_rows and broker_rows, rows
     assert null_rows[0][2] == "―", null_rows[0]
     assert broker_rows[0][2] == BROKER_A, broker_rows[0]
 
 
-# ------------------------------------------------------------ 表示名と状態
+# ------------------------------------------------------------ フラグメント: 表示仕様
 
 
-def test_kind_and_source_labels_match_existing_labels(client, db):
+def test_rows_endpoint_kind_and_source_labels(client, db):
     seed_settings(db)
     _seed_baseline(db, on=datetime.date(2026, 1, 10))
     _seed_event(db, kind="buy", source_type="buy_lot",
@@ -335,14 +394,13 @@ def test_kind_and_source_labels_match_existing_labels(client, db):
     _seed_event(db, kind="other_acquisition", source_type="manual",
                 on=datetime.date(2026, 1, 14),
                 delta_shares=10, price=1000)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
+    r = _get_rows(client, code="9999")
     for label in ("保有状態", "分割・併合", "移管・移動", "その他の取得",
                   "買い履歴", "手動"):
         assert label in r.text, f"表示名「{label}」がありません"
 
 
-def test_voided_event_row_shows_user_deleted(client, db):
+def test_rows_endpoint_voided_event_shows_user_deleted(client, db):
     seed_settings(db)
     _seed_baseline(db, on=datetime.date(2026, 1, 10))
     _seed_event(db, kind="buy", source_type="buy_lot",
@@ -350,58 +408,66 @@ def test_voided_event_row_shows_user_deleted(client, db):
                 delta_shares=50, price=1000,
                 voided_at=datetime.datetime(
                     2026, 1, 12, tzinfo=datetime.timezone.utc))
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
+    r = _get_rows(client, code="9999")
     assert "ユーザー削除済み" in r.text
 
 
-def test_absorbed_delta_row_shows_reflected(client, db):
+def test_rows_endpoint_absorbed_delta_shows_reflected(client, db):
     seed_settings(db)
     # 基点より前の差分は基点に吸収される（導出では効かない）。
     _seed_event(db, kind="buy", source_type="buy_lot",
                 on=datetime.date(2026, 1, 5),
                 delta_shares=50, price=1000)
     _seed_baseline(db, on=datetime.date(2026, 1, 10))
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
+    r = _get_rows(client, code="9999")
     assert "一覧に反映済み" in r.text
 
 
-# ------------------------------------------------------------ 適用後の保有
-
-
-def test_applied_state_comes_from_derivation_not_recorded_columns(
-        client, db):
+def test_rows_endpoint_applied_state_from_derivation(client, db):
     seed_settings(db)
     # 記録時の shares_after／avg_price_after には導出結果と食い違う
-    # 値を入れておく。画面の「適用後の保有」は導出の値（100株）を
-    # 出し、記録列の値（777／333）は出さない。
+    # 値を入れておく。「適用後の保有」は導出の値（100株）を出し、
+    # 記録列の値（777／333）は出さない。
     _seed_event(db, code="1111", kind="buy", source_type="buy_lot",
                 on=datetime.date(2026, 1, 5),
                 delta_shares=100, price=1000,
                 shares_before=0, shares_after=777,
                 avg_price_before=None, avg_price_after=333)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    table = _table_html(r.text)
-    assert "777" not in table
-    assert "333" not in table
-    assert "100" in table
+    r = _get_rows(client, code="1111")
+    assert "777" not in r.text
+    assert "333" not in r.text
+    assert "100" in r.text
 
 
-def test_applied_state_accumulates_across_rows(client, db):
+def test_rows_endpoint_applied_state_accumulates(client, db):
     seed_settings(db)
     _seed_baseline(db, on=datetime.date(2026, 1, 10),
                    abs_shares=100, abs_avg_price=500)
     _seed_event(db, kind="buy", source_type="buy_lot",
                 on=datetime.date(2026, 1, 11),
                 delta_shares=100, price=1500)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    table = _table_html(r.text)
+    r = _get_rows(client, code="9999")
     # 基点 100株@500 の後に +100株@1500 → 200株（加重平均 1000）。
-    assert "200" in table
-    assert ("1,000" in table) or ("1000" in table)
+    assert "200" in r.text
+    assert ("1,000" in r.text) or ("1000" in r.text)
+
+
+def test_rows_endpoint_sorted_by_event_date_across_keys(client, db):
+    # #254 の現行仕様: 複数キーのイベントはキー単位の塊順ではなく
+    # 発生日昇順（キー間は安定ソート、キー内は導出順）。
+    seed_settings(db)
+    _seed_baseline(db, code="9999", account_type="特定", broker=BROKER_A,
+                   on=datetime.date(2026, 1, 20), abs_shares=100)
+    _seed_baseline(db, code="9999", account_type="NISA", broker=BROKER_B,
+                   on=datetime.date(2026, 1, 10), abs_shares=234)
+    r = _get_rows(client, code="9999")
+    rows = _rows(r.text)
+    assert len(rows) == 2, rows
+    dates = [c[0] for c in rows]
+    assert dates == ["2026-01-10", "2026-01-20"], (
+        f"発生日昇順に表示する: {dates}")
+    brokers = [c[2] for c in rows]
+    assert brokers == [BROKER_B, BROKER_A], brokers
 
 
 # ------------------------------------------------------------ 参照のみ
@@ -424,25 +490,3 @@ def test_page_has_no_edit_controls(client, db):
         r"<form[^>]*method=\"?post", r.text, re.IGNORECASE), (
         "参照画面に送信フォームは置かない"
     )
-
-
-# ------------------------------------------------------------ 表示順
-
-
-def test_rows_sorted_by_event_date_across_keys(client, db):
-    # #254 の現行仕様: 複数キーのイベントを表示したとき、行は
-    # キー単位の塊順ではなく発生日昇順に並ぶ。全件描画でも同じ。
-    seed_settings(db)
-    _seed_baseline(db, code="9999", account_type="特定", broker=BROKER_A,
-                   on=datetime.date(2026, 1, 10), abs_shares=100)
-    _seed_baseline(db, code="9999", account_type="NISA", broker=BROKER_B,
-                   on=datetime.date(2026, 1, 20), abs_shares=234)
-    r = client.get("/holding-events")
-    assert r.status_code == 200, r.status_code
-    rows = _data_rows(r.text)
-    assert len(rows) == 2, rows
-    dates = [c[0] for _, c in rows]
-    assert dates == ["2026-01-10", "2026-01-20"], (
-        f"発生日昇順に表示する: {dates}")
-    brokers = [c[2] for _, c in rows]
-    assert brokers == [BROKER_A, BROKER_B], brokers
