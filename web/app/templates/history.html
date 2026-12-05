@@ -442,7 +442,8 @@
       }
     }
     if (!r.ok) {
-      await showDialog({title: 'エラー', message: failMsg + '（' + r.status + '）'});
+      const body = await r.json().catch(() => ({}));
+      await showDialog({title: 'エラー', message: apiFailureMessage(body, r.status, failMsg)});
       throw new Error('api ' + r.status);
     }
     return r.json().catch(() => ({}));
