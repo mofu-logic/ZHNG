@@ -251,17 +251,10 @@
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
   const addOverlay = document.getElementById('holding-add-overlay');
   const addForm = document.getElementById('holding-add-form');
-  const openAdd = () => {
-    addOverlay.style.display = 'flex';
-    requestAnimationFrame(() => addOverlay.classList.add('show'));
-  };
-  const closeAdd = () => {
-    addOverlay.classList.remove('show');
-    setTimeout(() => { addOverlay.style.display = 'none'; }, 150);
-  };
+  const openAdd = () => { openFormDialog(addOverlay); };
+  const closeAdd = () => { closeFormDialog(addOverlay); };
   document.getElementById('holding-add-open').addEventListener('click', openAdd);
   document.getElementById('holding-add-cancel').addEventListener('click', closeAdd);
-  addOverlay.addEventListener('click', (e) => { if (e.target === addOverlay) closeAdd(); });
   document.getElementById('holding-add-save').addEventListener('click', async () => {
     const fd = new FormData(addForm);
     const values = {
@@ -295,12 +288,8 @@
   const alignForm = document.getElementById('holding-align-form');
   const alignTarget = document.getElementById('holding-align-target');
   let alignId = null;
-  const closeAlign = () => {
-    alignOverlay.classList.remove('show');
-    setTimeout(() => { alignOverlay.style.display = 'none'; }, 150);
-  };
+  const closeAlign = () => { closeFormDialog(alignOverlay); };
   document.getElementById('holding-align-cancel').addEventListener('click', closeAlign);
-  alignOverlay.addEventListener('click', (e) => { if (e.target === alignOverlay) closeAlign(); });
   // 優待の初期表示はその銘柄の現在の値。選択肢は「あり」「なし」
   // を基本とし、現在の値が「廃止」の銘柄では「廃止」も残す（#252）。
   function setBenefitOptions(select, current) {
@@ -322,8 +311,7 @@
       alignForm.elements.shares.value = btn.dataset.shares;
       alignForm.elements.avg_price.value = btn.dataset.avgPrice;
       setBenefitOptions(alignForm.elements.benefit_status, btn.dataset.benefitStatus);
-      alignOverlay.style.display = 'flex';
-      requestAnimationFrame(() => alignOverlay.classList.add('show'));
+      openFormDialog(alignOverlay);
     });
   });
   document.getElementById('holding-align-save').addEventListener('click', async () => {
@@ -357,17 +345,10 @@
 
   const importOverlay = document.getElementById('holding-import-overlay');
   const importForm = document.getElementById('holding-import-form');
-  const openImport = () => {
-    importOverlay.style.display = 'flex';
-    requestAnimationFrame(() => importOverlay.classList.add('show'));
-  };
-  const closeImport = () => {
-    importOverlay.classList.remove('show');
-    setTimeout(() => { importOverlay.style.display = 'none'; }, 150);
-  };
+  const openImport = () => { openFormDialog(importOverlay); };
+  const closeImport = () => { closeFormDialog(importOverlay); };
   document.getElementById('holding-import-open').addEventListener('click', openImport);
   document.getElementById('holding-import-cancel').addEventListener('click', closeImport);
-  importOverlay.addEventListener('click', (e) => { if (e.target === importOverlay) closeImport(); });
   const importRunBtn = document.getElementById('holding-import-run');
   importRunBtn.addEventListener('click', async () => {
     // Disable the button while the import runs: a second submit
@@ -483,12 +464,8 @@
         cPreviewBtn.textContent = '影響を確認';
         cBtns.append(cCancel, cApply, cPreviewBtn);
         cForm.append(previewDiv, cBtns);
-        const closeCorrection = () => {
-          cOverlay.classList.remove('show');
-          setTimeout(() => cOverlay.remove(), 150);
-        };
+        const closeCorrection = () => { closeFormDialog(cOverlay); };
         cCancel.addEventListener('click', closeCorrection);
-        cOverlay.addEventListener('click', (e) => { if (e.target === cOverlay) closeCorrection(); });
         let correctionPayload = null;
         const showFetchError = (res) => {
           previewDiv.textContent = '訂正できませんでした（' + res.status + '）';
@@ -532,7 +509,7 @@
         cDlg.append(cTitle, cForm);
         cOverlay.appendChild(cDlg);
         document.body.appendChild(cOverlay);
-        requestAnimationFrame(() => cOverlay.classList.add('show'));
+        openFormDialog(cOverlay);
       }
       const overlay = document.createElement('div');
       overlay.className = 'dlg-overlay';
@@ -682,10 +659,10 @@
       save.type = 'button';
       save.textContent = '保存';
       const close = (val) => {
-        overlay.classList.remove('show');
-        setTimeout(() => overlay.remove(), 150);
+        closeFormDialog(overlay);
         resolve(val);
       };
+      overlay._formDialogCancel = () => close(null);
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         close({
@@ -695,12 +672,11 @@
           policy: policyFromChecks(policyChecks) || null,
         });
       });
-      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
       btns.append(cancel, save);
       dlg.append(t, form, btns);
       overlay.appendChild(dlg);
       document.body.appendChild(overlay);
-      requestAnimationFrame(() => overlay.classList.add('show'));
+      openFormDialog(overlay);
     });
   }
   document.querySelectorAll('[data-edit-judgment]').forEach(btn => {

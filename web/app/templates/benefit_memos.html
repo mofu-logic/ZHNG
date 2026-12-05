@@ -143,10 +143,10 @@
       save.type = 'button';
       save.textContent = '保存';
       const close = (val) => {
-        overlay.classList.remove('show');
-        setTimeout(() => overlay.remove(), 150);
+        closeFormDialog(overlay);
         resolve(val);
       };
+      overlay._formDialogCancel = () => close(null);
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         close({
@@ -161,12 +161,11 @@
           item_arrival_2: i2Input.value || null,
         });
       });
-      overlay.addEventListener('click', (e) => { if (e.target === overlay) close(null); });
       btns.append(cancel, save);
       dlg.append(t, form, btns);
       overlay.appendChild(dlg);
       document.body.appendChild(overlay);
-      requestAnimationFrame(() => overlay.classList.add('show'));
+      openFormDialog(overlay);
     });
   }
 
