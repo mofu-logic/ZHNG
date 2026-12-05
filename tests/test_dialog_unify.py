@@ -92,7 +92,7 @@ def test_history_delete_confirmation_shape(client, db):
     # stops the operation, and a delete asks as a danger action.
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "await showDialog({" in js
-    assert "if (!ok) return" in js
+    assert "runDeleteFlow({" in js
     assert "履歴の削除" in js
     assert "履歴を削除しますか？" in js
     assert "okText: '削除する'" in js

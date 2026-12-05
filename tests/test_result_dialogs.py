@@ -144,9 +144,11 @@ def test_history_cancel_success_dialog(client, db):
     # The wording is built from the cancel response values.
     assert ".code" in js
     assert ".name" in js
-    # Confirmation dialog (before) and success dialog (after).
+    # Confirmation dialog (before) and success dialog (after, via the
+    # shared delete flow in base.html).
     assert "を取り消しますか？" in js
-    assert js.count("showDialog({") >= 2
+    assert js.count("showDialog({") >= 1
+    assert "runDeleteFlow({" in js
     assert js.index("を取り消しました。") < js.index("location.reload()")
 
 

@@ -67,7 +67,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="note">取引履歴での注文の取消し、取引履歴での履歴の削除、購入候補の削除、証券会社の削除を実行する前に、確認ダイアログを表示します。オフにすると確認なしでそのまま実行されます（結果のダイアログは表示されます）。</div>
+  <div class="note">取引履歴での注文の取消し、取引履歴での履歴の削除、株式イベントの削除、購入候補の削除、証券会社の削除を実行する前に、確認ダイアログを表示します。オフにすると確認なしでそのまま実行されます（結果のダイアログは表示されます）。</div>
 
   <h3 style="margin-top:22px">ログ</h3>
   <table>
@@ -293,26 +293,26 @@
   document.querySelectorAll('[data-del-broker]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const name = btn.dataset.delBroker;
-      if (BROKER_CONFIRM_DIALOGS_ENABLED) {
-        const ok = await showDialog({
+      const done = await runDeleteFlow({
+        enabled: BROKER_CONFIRM_DIALOGS_ENABLED,
+        confirm: () => showDialog({
           title: '証券会社を削除しますか？',
           message: name + ' を証券会社から削除します。',
           okText: '削除する',
           cancelText: 'キャンセル',
           danger: true,
-        });
-        if (!ok) return;
-      }
-      const r = await fetch('/api/v1/brokers/' + encodeURIComponent(name), {method: 'DELETE'});
-      if (r.status === 204) {
-        await showDialog({
-          title: '削除しました',
-          message: name + ' を削除しました。',
-        });
-        location.reload();
-        return;
-      }
-      await showBrokerError(r, '削除できませんでした');
+        }),
+        action: async () => {
+          const r = await fetch('/api/v1/brokers/' + encodeURIComponent(name), {method: 'DELETE'});
+          if (r.status === 204) return true;
+          await showBrokerError(r, '削除できませんでした');
+          return false;
+        },
+        resultTitle: '削除しました',
+        resultMessage: name + ' を削除しました。',
+      });
+      if (!done) return;
+      location.reload();
     });
   });
 </script>
