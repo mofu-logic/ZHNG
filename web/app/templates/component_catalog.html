@@ -17,17 +17,30 @@
     <span class="tag" style="background:var(--color-positive); color:var(--color-surface)">positive</span>
     <span class="tag" style="background:var(--color-negative); color:var(--color-surface)">negative</span>
     <span class="tag" style="background:var(--color-attention)">attention</span>
+    <span class="tag" style="background:var(--color-ink-sub); color:var(--color-surface)">ink-sub</span>
+    <span class="tag" style="background:var(--color-ink-faint); color:var(--color-surface)">ink-faint</span>
+    <span class="tag" style="background:var(--color-bg)">bg</span>
+    <span class="tag" style="background:var(--color-surface-active)">surface-active</span>
+    <span class="tag" style="background:var(--color-surface-row-hover)">surface-row-hover</span>
+    <span class="tag" style="background:var(--color-navy-mid-hover); color:var(--color-surface)">navy-mid-hover</span>
+    <span class="tag" style="background:var(--color-border)">border</span>
+    <span class="tag" style="background:var(--color-border-light)">border-light</span>
+    <span class="tag" style="background:var(--color-border-input)">border-input</span>
+    <span class="tag" style="background:var(--color-danger); color:var(--color-surface)">danger</span>
+    <span class="tag" style="background:var(--color-overlay); color:var(--color-surface)">overlay</span>
   </p>
 </div>
 
 <h3>タイポグラフィ</h3>
 <div class="section-body">
-  {{ spec("サイズは意味（文書の役割）に紐づけた段階だけを使う", "23px=KPIの値／20px=KPIのラベル／18px=見出し／16px=本文／14.5px=表・ボタン／14px=入力欄・注記／13px=補助情報、太さは400／700（DESIGN.md 第3節）") }}
+  {{ spec("サイズは意味（文書の役割）に紐づけた段階だけを使う", "23px=KPIの値／20px=KPIのラベル／18px=見出し／17px=ダイアログのタイトル・件数表示／16px=本文／14.5px=表・ボタン／14px=入力欄・注記・ラベル／13px=補助情報、太さは400／700（DESIGN.md 第3節）") }}
   <div style="font-size:23px; font-weight:700">23px 特別な数値表示</div>
   <div style="font-size:20px; font-weight:700">20px KPIのラベル</div>
   <div style="font-size:18px; font-weight:700">18px 見出し</div>
+  <div style="font-size:17px; font-weight:700">17px ダイアログのタイトル、件数表示</div>
   <div>16px 本文の基準</div>
   <div style="font-size:14.5px">14.5px 表・ボタン・タブ</div>
+  <div style="font-size:14px">14px 入力欄、注記、ラベル</div>
   <div style="font-size:13px">13px 補助情報</div>
 </div>
 
@@ -138,6 +151,42 @@
   <p><button type="button" class="sub" disabled>実行中…</button></p>
 </div>
 
+<h3>アラート</h3>
+<div class="section-body">
+  {{ spec("注意が必要な事項を一覧で知らせる（基準はサマリー画面の優待期限アラート）", "見出し＋.section-body＋表（.tblwrap）で一覧し、要点の強調は .attention（残り日数など要点に限る）") }}
+  <div class="tblwrap">
+  <table>
+    <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="code">9999</td>
+        <td><span class="name">見本フーズ</span></td>
+        <td>優待券</td>
+        <td class="date">2026-12-31</td>
+        <td class="num attention">あと10日</td>
+      </tr>
+      <tr>
+        <td class="code">8888</td>
+        <td><span class="name">見本リテール</span></td>
+        <td>カタログ</td>
+        <td class="date">2027-01-15</td>
+        <td class="num attention">あと25日</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h3>結果・エラーの伝え方</h3>
+<div class="section-body">
+  {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す", "成功=showDialog で結果ダイアログ／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
+  <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログと、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
+  <p>
+    <button type="button" class="sub" id="catalog-result-success">成功の結果ダイアログの見本</button>
+    <button type="button" class="sub" id="catalog-result-failure">失敗（エラー）の見本</button>
+  </p>
+</div>
+
 <div class="dlg-overlay" id="catalog-form-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-form-title">
     <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
@@ -192,6 +241,14 @@
       resultTitle: '削除しました',
       resultMessage: '見本のため、実際には何も削除していません。',
     }));
+  });
+
+  document.getElementById('catalog-result-success').addEventListener('click', async () => {
+    await showDialog({title: '完了しました', message: '見本の処理が成功しました。実データには触れていません。', okText: '閉じる'});
+  });
+  document.getElementById('catalog-result-failure').addEventListener('click', async () => {
+    const body = {detail: '見本のサーバの理由：指定された条件では保存できませんでした。'};
+    await showDialog({title: 'エラー', message: apiFailureMessage(body, 400, '保存できませんでした')});
   });
 
   // 表の見本: 絞り込み・並べ替えはサーバ側（/component-catalog/rows）
