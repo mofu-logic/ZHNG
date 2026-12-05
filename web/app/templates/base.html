@@ -56,6 +56,12 @@
 
   // Shared helpers for the JSON API (/api/v1): the UI and external
   // integrations use the same interface.
+  function apiFailureMessage(body, status, failMsg) {
+    if (body && typeof body.detail === 'string' && body.detail) {
+      return body.detail;
+    }
+    return failMsg + '（' + status + '）';
+  }
   async function apiJson(method, url, obj, failMsg = '保存できませんでした') {
     const r = await fetch(url, {
       method,
@@ -63,7 +69,8 @@
       body: obj === undefined ? undefined : JSON.stringify(obj),
     });
     if (!r.ok) {
-      await showDialog({title: 'エラー', message: failMsg + '（' + r.status + '）'});
+      const body = await r.json().then(b => b, () => null);
+      await showDialog({title: 'エラー', message: apiFailureMessage(body, r.status, failMsg)});
       throw new Error('api ' + r.status);
     }
     return r.status === 204 ? null : r.json();

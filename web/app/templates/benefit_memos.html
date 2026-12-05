@@ -185,7 +185,7 @@
       const d = await r.json().catch(() => ({}));
       await showDialog({
         title: '保存できませんでした',
-        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+        message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
       });
     });
   });
