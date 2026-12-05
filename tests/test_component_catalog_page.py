@@ -445,3 +445,257 @@ def test_memo_tip_truncates_long_memo_with_full_text_in_tip(client):
     full, shown = m.groups()
     assert len(full) > 20, full
     assert shown == full[:20] + "…", (full, shown)
+
+
+# ------------------------------------------------------------- Issue #285
+# 部品見本ページの不足3件（カラー全トークン／タイポグラフィの段階／
+# アラートと結果・エラーの伝え方）の期待する振る舞い。
+#
+# 仕様の正は Issue #285 本文と DESIGN.md:
+# - カラー: 第2節の19トークンすべてが見本に載る。
+# - タイポグラフィ: 第3節の8段階すべてに見本の行がある。パラメータの
+#   ラベルにも17px（ダイアログのタイトル、件数表示）が載る。見本の行は
+#   17pxと14px（入力欄、注記、ラベル）も含む。
+# - アラートと結果・エラーの伝え方: 第6節の部品「アラート」「結果表示」
+#   に対応する専用の節がある。アラートは実物の形（見出し＋節の中身＋
+#   表で一覧し、要点の強調に attention を使う）で見本データにより
+#   描画される。結果・エラーは共通スクリプト（showDialog 等）の実物で、
+#   成功の結果ダイアログと、失敗時にサーバの理由を示す形が確認できる。
+# - 追加する節にも既存の節と同じく用途・パラメータのラベル
+#   （spec マクロ）が付く。
+# 見本データの具体的な値や新しい節の正確な見出し文は仕様で固定されて
+# いないため、節の見出しに含まれる部品名と、節の中の構造・配線から
+# 期待値を組み立てる（既存テストの流儀）。
+
+ALL_COLOR_TOKENS = [
+    "ink", "ink-sub", "ink-faint",
+    "bg",
+    "surface", "surface-hover", "surface-active", "surface-row-hover",
+    "navy", "navy-mid", "navy-mid-hover",
+    "border", "border-light", "border-input",
+    "positive", "negative", "danger", "attention",
+    "overlay",
+]
+
+TYPO_SIZES = ["23", "20", "18", "17", "16", "14.5", "14", "13"]
+
+
+def _section_by_heading(page, *keywords):
+    """見出し（h2／h3）に keywords をすべて含む節の本文を返す。
+
+    節は見出しから次の見出し（h2／h3）までとする。見つからなければ
+    空文字を返す（呼び出し側のアサートで節の不在として失敗させる）。
+    """
+    headings = list(re.finditer(r"<h[23][^>]*>(.*?)</h[23]>", page, re.S))
+    for i, m in enumerate(headings):
+        heading_text = re.sub(r"<[^>]+>", "", m.group(1))
+        if all(kw in heading_text for kw in keywords):
+            end = headings[i + 1].start() if i + 1 < len(headings) else len(page)
+            return page[m.start():end]
+    return ""
+
+
+def _spec_label(section):
+    """spec マクロの描画（用途：…／パラメータ：…の .note）を取り出す。"""
+    m = re.search(r'<p class="note">用途：(.*?)</p>', section, re.S)
+    return m.group(1) if m else ""
+
+
+def _without_spec_label(section):
+    return re.sub(r'<p class="note">用途：.*?</p>', "", section, flags=re.S)
+
+
+def _plain_text(html):
+    return " ".join(re.sub(r"<[^>]+>", " ", html).split())
+
+
+def test_catalog_color_section_lists_all_19_design_tokens(client):
+    # DESIGN.md 第2節の19トークンすべてがカラーの節に載ること。
+    # トークン名の表示だけでなく、そのトークンの CSS 変数
+    # （var(--color-<トークン>)）で描画していることまで確認する
+    # （既存8件の見本の形: <span class="tag" style="background:
+    # var(--color-ink)">ink</span>）。
+    page = _page(client)
+    section = _section_by_heading(page, "カラー")
+    assert section, "カラーの節がありません"
+    missing = []
+    for token in ALL_COLOR_TOKENS:
+        named = re.search(
+            rf"(?<![\w-]){re.escape(token)}(?![\w-])", section
+        )
+        painted = f"var(--color-{token})" in section
+        if not (named and painted):
+            missing.append(token)
+    assert not missing, (
+        f"カラーの節に載っていないトークンがあります: {missing}"
+    )
+
+
+def test_catalog_typography_spec_label_includes_17px(client):
+    # パラメータのラベル（spec マクロ）に17pxとその役割
+    # （ダイアログのタイトル、件数表示）が載ること。
+    page = _page(client)
+    section = _section_by_heading(page, "タイポグラフィ")
+    assert section, "タイポグラフィの節がありません"
+    label = _spec_label(section)
+    assert label, "タイポグラフィの節に用途・パラメータのラベルがありません"
+    assert "17px" in label, label
+    assert "ダイアログのタイトル" in label, label
+    assert "件数表示" in label, label
+
+
+def test_catalog_typography_sample_rows_cover_all_8_sizes(client):
+    # 見本の行（パラメータのラベルを除いた節の中身）に、DESIGN.md
+    # 第3節の8段階すべての行があること。
+    page = _page(client)
+    section = _section_by_heading(page, "タイポグラフィ")
+    assert section, "タイポグラフィの節がありません"
+    rows_area = _without_spec_label(section)
+    missing = [
+        size for size in TYPO_SIZES
+        if not re.search(rf"(?<![\d.]){re.escape(size)}px", rows_area)
+    ]
+    assert not missing, (
+        f"タイポグラフィの見本の行に無い段階があります: {missing}px"
+    )
+
+
+def test_catalog_typography_17_and_14_rows_name_their_roles(client):
+    # 17pxの行はダイアログのタイトル・件数表示、14pxの行は入力欄・
+    # 注記・ラベルの役割を示すこと（ラベルではなく見本の行側で）。
+    page = _page(client)
+    section = _section_by_heading(page, "タイポグラフィ")
+    assert section, "タイポグラフィの節がありません"
+    rows_text = _plain_text(_without_spec_label(section))
+    for role in ("ダイアログのタイトル", "件数表示",
+                 "入力欄", "注記", "ラベル"):
+        assert role in rows_text, (
+            f"タイポグラフィの見本の行に役割「{role}」がありません"
+        )
+
+
+def test_catalog_alert_section_exists_with_spec_label(client):
+    # DESIGN.md 第6節の部品「アラート」に対応する専用の節があり、
+    # 既存の節と同じく用途・パラメータのラベルが付くこと。
+    page = _page(client)
+    section = _section_by_heading(page, "アラート")
+    assert section, "アラートの専用の節がありません"
+    label = _spec_label(section)
+    assert label, "アラートの節に用途・パラメータのラベルがありません"
+    assert "パラメータ" in _plain_text(section), section
+
+
+def test_catalog_alert_sample_is_table_with_attention_highlight(client):
+    # アラートは実物の形で描画されること: 節の中身（.section-body）の
+    # 中に表があり、見本データの行が入り、要点の強調に attention
+    # （.attention クラス＝var(--color-attention)）を使う。
+    # 実物は summary.html の優待期限アラート（見出し＋.section-body＋
+    # .tblwrap の表、残り日数のセルが .attention）。
+    page = _page(client)
+    section = _section_by_heading(page, "アラート")
+    assert section, "アラートの専用の節がありません"
+    assert 'class="section-body"' in section, (
+        "アラートの節に節の中身（.section-body）がありません"
+    )
+    assert "<table" in section, "アラートの見本に表がありません"
+    rows = _data_rows(section)
+    assert rows, "アラートの表に見本データの行がありません"
+    assert any(_row_text(row) for row in rows), rows
+    assert re.search(r'class="[^"]*\battention\b', section), (
+        "アラートの要点の強調に attention が使われていません"
+    )
+
+
+def test_catalog_result_section_exists_with_spec_label(client):
+    # DESIGN.md 第6節の部品「結果表示」に対応する、結果・エラー
+    # の伝え方の専用の節があり、用途・パラメータのラベルが付くこと。
+    # 節の中では、失敗時にサーバの理由を示すことが分かること。
+    page = _page(client)
+    section = _section_by_heading(page, "結果")
+    assert section, "結果・エラーの伝え方の専用の節がありません"
+    label = _spec_label(section)
+    assert label, "結果表示の節に用途・パラメータのラベルがありません"
+    text = _plain_text(section)
+    assert "サーバ" in text and "理由" in text, (
+        "結果表示の節に、失敗時にサーバの理由を示す旨がありません"
+    )
+    assert "エラー" in text or "失敗" in text, text
+
+
+def _section_buttons(section):
+    """節の中のボタン（id・ラベル）を取り出す。"""
+    buttons = []
+    for m in re.finditer(r"<button\b([^>]*)>(.*?)</button>", section, re.S):
+        attrs, label_html = m.groups()
+        id_m = re.search(r'id="([^"]+)"', attrs)
+        buttons.append(
+            (id_m.group(1) if id_m else "",
+             _plain_text(label_html), attrs)
+        )
+    return buttons
+
+
+def _wiring_chunk(page, element_id):
+    """ページ側スクリプトでその要素 id を引く箇所の前後を取り出す。"""
+    needle = f"getElementById('{element_id}')"
+    idx = page.find(needle)
+    if idx == -1:
+        idx = page.find(f'getElementById("{element_id}")')
+    if idx == -1:
+        return ""
+    return page[idx:idx + 1200]
+
+
+def test_catalog_result_samples_use_show_dialog_for_success_and_failure(client):
+    # 結果・エラーは共通スクリプトの実物で確認できる見本であること:
+    # - 成功の見本ボタンがあり、その配線が showDialog で結果
+    #   ダイアログを出す。
+    # - 失敗の見本ボタンがあり、その配線がサーバの理由を示す形
+    #   （apiFailureMessage／detail／apiJson のいずれか、共通
+    #   スクリプトが detail を理由として出す経路）を含む。
+    # 配線の確認は既存テストの流儀（要素 id を getElementById で
+    # 引く箇所を見る）に従う。base.html 側の定義だけでは通らない
+    # よう、見本ページ自身の配線を見る。
+    page = _page(client)
+    section = _section_by_heading(page, "結果")
+    assert section, "結果・エラーの伝え方の専用の節がありません"
+    buttons = _section_buttons(section)
+    assert buttons, "結果表示の節に見本のボタンがありません"
+
+    def _find(*words):
+        for element_id, label, _attrs in buttons:
+            haystack = element_id + " " + label
+            if any(w in haystack for w in words):
+                return element_id, label
+        return None
+
+    success = _find("成功", "success", "結果")
+    assert success, (
+        f"成功の結果ダイアログの見本ボタンがありません: {buttons}"
+    )
+    success_chunk = _wiring_chunk(page, success[0]) if success[0] else ""
+    assert "showDialog" in success_chunk, (
+        f"成功の見本（{success}）の配線に showDialog がありません"
+    )
+
+    failure = _find("失敗", "エラー", "error", "fail")
+    assert failure, (
+        f"失敗（エラー）の見本ボタンがありません: {buttons}"
+    )
+    assert failure != success, buttons
+    failure_chunk = _wiring_chunk(page, failure[0]) if failure[0] else ""
+    assert failure_chunk, (
+        f"失敗の見本（{failure}）の配線（getElementById）がありません"
+    )
+    assert any(
+        marker in failure_chunk
+        for marker in ("apiFailureMessage", "detail", "apiJson")
+    ), (
+        "失敗の見本の配線に、サーバの理由を示す経路"
+        "（apiFailureMessage／detail／apiJson）がありません: "
+        f"{failure_chunk[:400]}"
+    )
+    assert "showDialog" in failure_chunk or "apiJson" in failure_chunk, (
+        "失敗の見本は共通スクリプト（showDialog／apiJson）で"
+        f"エラーを示す形になっていません: {failure_chunk[:400]}"
+    )
