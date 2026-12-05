@@ -31,7 +31,7 @@ _SORTABLE_KEYS = {"code", "name", "price", "policy", "memo"}
 
 def _sample_rows(q="", sort_key="", sort_dir=""):
     """見本データを絞り込み・並べ替える（サーバ側処理、#262 の方式）。"""
-    rows = [dict(r) for r in SAMPLE_ROWS]
+    rows = list(SAMPLE_ROWS)
     if q:
         needle = q.lower()
         rows = [r for r in rows

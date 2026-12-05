@@ -229,21 +229,17 @@
     e.preventDefault();
     refreshCatalogRows();
   });
-  catalogTable.addEventListener('server-sort-change', (e) => {
+  function onCatalogServerSort(e) {
     const th = catalogHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
     refreshCatalogRows();
-  });
+  }
+  catalogTable.addEventListener('server-sort-change', onCatalogServerSort);
   catalogTable.addEventListener('server-sort-clear', () => {
     catalogSort = null;
     refreshCatalogRows();
   });
-  catalogTable.addEventListener('server-sort-restore', (e) => {
-    const th = catalogHeaders[e.detail.idx];
-    if (!th || !th.dataset.sort) return;
-    catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
-    refreshCatalogRows();
-  });
+  catalogTable.addEventListener('server-sort-restore', onCatalogServerSort);
 </script>
 {% endblock %}
