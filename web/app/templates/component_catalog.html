@@ -155,7 +155,12 @@
 <script>
   // 方針チェックボックスは共通スクリプト buildPolicyChecks で生成
   // する（選択肢の定義は base.html 側にだけ置く）。
-  buildPolicyChecks('配当・優待', document.getElementById('catalog-policy-checks'));
+  // buildPolicyChecks is defined in base.html's trailing script,
+  // which runs after this content-block script, so it must not be
+  // called at top level here (#120). Defer to DOMContentLoaded.
+  document.addEventListener('DOMContentLoaded', () => {
+    buildPolicyChecks('配当・優待', document.getElementById('catalog-policy-checks'));
+  });
 
   // ダイアログ系の見本: 共通スクリプトの実物をダミーの処理で動かす
   // （実データには触れない）。
