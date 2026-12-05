@@ -1,0 +1,249 @@
+{% extends "base.html" %}
+{% block title %}部品見本{% endblock %}
+{% block content %}
+{% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
+<h2>部品見本</h2>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。</p>
+
+<h3>カラー</h3>
+<div class="section-body">
+  {{ spec("色は意味で名前を付け、画面側は意味名（トークン）だけを使う", "トークン名と値（DESIGN.md 第2節）") }}
+  <p>
+    <span class="tag" style="background:var(--color-ink); color:var(--color-surface)">ink</span>
+    <span class="tag" style="background:var(--color-navy); color:var(--color-surface)">navy</span>
+    <span class="tag" style="background:var(--color-navy-mid); color:var(--color-surface)">navy-mid</span>
+    <span class="tag" style="background:var(--color-surface)">surface</span>
+    <span class="tag" style="background:var(--color-surface-hover)">surface-hover</span>
+    <span class="tag" style="background:var(--color-positive); color:var(--color-surface)">positive</span>
+    <span class="tag" style="background:var(--color-negative); color:var(--color-surface)">negative</span>
+    <span class="tag" style="background:var(--color-attention)">attention</span>
+  </p>
+</div>
+
+<h3>タイポグラフィ</h3>
+<div class="section-body">
+  {{ spec("サイズは意味（文書の役割）に紐づけた段階だけを使う", "23px=KPIの値／20px=KPIのラベル／18px=見出し／16px=本文／14.5px=表・ボタン／14px=入力欄・注記／13px=補助情報、太さは400／700（DESIGN.md 第3節）") }}
+  <div style="font-size:23px; font-weight:700">23px 特別な数値表示</div>
+  <div style="font-size:20px; font-weight:700">20px KPIのラベル</div>
+  <div style="font-size:18px; font-weight:700">18px 見出し</div>
+  <div>16px 本文の基準</div>
+  <div style="font-size:14.5px">14.5px 表・ボタン・タブ</div>
+  <div style="font-size:13px">13px 補助情報</div>
+</div>
+
+<h3>ボタン</h3>
+<div class="section-body">
+  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.sub／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
+  <p>
+    <button type="button" id="catalog-show-dialog">主アクション（ダイアログを開く）</button>
+    <button type="button" class="sub" id="catalog-busy">副アクション（処理中表示）</button>
+    <button type="button" class="rowbtn">行内ボタン</button>
+    <button type="button" class="delbtn">行内ボタン（危険）</button>
+    <button type="button" class="cancelbtn">取消ボタン（危険）</button>
+  </p>
+</div>
+
+<h3>入力欄・スイッチ・チェックボックス・方針チェックボックス</h3>
+<div class="section-body">
+  {{ spec("入力欄はフォームとフィルタで使う。スイッチは設定画面のオン/オフ専用、チェックボックスは複数選択用、方針チェックボックスは方針の選択用", "入力欄=border-input の枠・角丸6px（フィルタ内は8px）／スイッチ=input.switch／方針=buildPolicyChecks（共通スクリプト）が生成し、保存形式は「・」つなぎ") }}
+  <form class="addform">
+    <label>入力欄の見本<input type="text" placeholder="例：見本の文字"></label>
+    <label>オン/オフ（スイッチ）<span class="switch-cell"><input type="checkbox" class="switch" checked></span></label>
+    <label><input type="checkbox"> 通常のチェックボックス</label>
+  </form>
+  <p>方針チェックボックス（共通スクリプト buildPolicyChecks で生成）：</p>
+  <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:18px"></div>
+</div>
+
+<h3>タグ</h3>
+<div class="section-body">
+  {{ spec("状態などの短いラベルを示す", "通常=.tag／注意喚起=.tag.attention（attention 色の文字・枠と太字）") }}
+  <p><span class="tag">通常のタグ</span> <span class="tag attention">到達</span></p>
+</div>
+
+<h3>タブ</h3>
+<div class="section-body">
+  {{ spec("同じ画面内の表示の切り替え", "選択中=.tab.active（navy 背景に白文字）") }}
+  <div class="tabs">
+    <button type="button" class="tab active">見本タブ1</button>
+    <button type="button" class="tab">見本タブ2</button>
+  </div>
+</div>
+
+<h3>KPIカード</h3>
+<div class="section-body">
+  {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段") }}
+  <div class="kpis">
+    <div class="kpi"><div class="k">見本の指標</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
+  </div>
+</div>
+
+<h3>フィルタと表</h3>
+<div class="section-body">
+  {{ spec("表の絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。件数表示はツールバー行の左端に標準文言で出す", "絞り込み=クエリ q／ソート=クエリ sort・dir、列は data-sort のキー／件数表示=「データ数：〇〇件」（.fcount）") }}
+  <form class="filters" id="catalog-filter-form">
+    <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
+    <button type="submit" class="sub">絞り込む</button>
+  </form>
+  <div class="tbltoolbar"><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
+  <div class="tblwrap">
+  <table id="catalog-table" data-sort-mode="server">
+    <thead><tr>
+      <th class="sortable" data-type="str" data-sort="code">銘柄コード</th>
+      <th class="sortable" data-type="str" data-sort="name">銘柄名</th>
+      <th class="sortable num" data-type="num" data-sort="price">現在値</th>
+      <th class="sortable" data-type="str" data-sort="policy">方針</th>
+      <th class="sortable" data-type="str" data-sort="memo">メモ</th>
+      <th></th>
+    </tr></thead>
+    <tbody id="catalog-tbody">
+{% include "component_catalog_rows.html" %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h3>ダイアログ</h3>
+<div class="section-body">
+  {{ spec("確認・結果の伝達と、追加・編集フォームの表示", "showDialog（確認・結果）／openFormDialog・closeFormDialog（フォーム用ダイアログの殻）／runDeleteFlow（削除・取消の流れ）／withBusy（処理中表示）。いずれも base.html の共通スクリプトの実物で、見本はダミーの処理で動く") }}
+  <p>
+    <button type="button" class="sub" id="catalog-open-form">フォーム用ダイアログを開く</button>
+    <button type="button" class="sub" id="catalog-delete-flow">削除フローの見本</button>
+  </p>
+</div>
+
+<h3>ツールチップ</h3>
+<div class="section-body">
+  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す。表内の省略テキストは memo_tip マクロと表内用ツールチップで全文を出す（表の節のメモ列）", "data-tip に説明文（吹き出し270px幅、表内用は300px幅）") }}
+  <p>ツールチップの見本 <span class="help" tabindex="0" data-tip="これはツールチップの見本です。説明文は data-tip に入れます。">?</span></p>
+</div>
+
+<h3>注記</h3>
+<div class="section-body">
+  {{ spec("補足テキストと脚注", ".note に統一（14px・ink-sub）") }}
+  <p class="note">これは注記の見本です。補足や脚注はこの形で出します。</p>
+</div>
+
+<h3>空状態</h3>
+<div class="section-body">
+  {{ spec("データが無いときの表示。置き場所は部品の場所に合わせ、見た目は .note に統一する", "文言は「〜はまだありません。」「〜がありません。」、絞り込み結果が0件のときは「選択した条件に合う〜はありません。」（表の絞り込みでも同じ文言の行が出る）") }}
+  <div class="note">選択した条件に合う見本の銘柄はありません。</div>
+  <div class="note">見本の銘柄はまだありません。</div>
+</div>
+
+<h3>進捗表示</h3>
+<div class="section-body">
+  {{ spec("件数のかかる処理の進み具合を示す", "状態行に件数（n／総数 件 完了）を出し、実行中は開始ボタンを無効化する") }}
+  <p>見本の処理：2／4 件 完了</p>
+  <p><button type="button" class="sub" disabled>実行中…</button></p>
+</div>
+
+<div class="dlg-overlay" id="catalog-form-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-form-title">
+    <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
+    <form class="addform" style="display:grid; gap:10px">
+      <label>見本の入力欄 <input type="text" placeholder="例：見本の文字"></label>
+      <label><input type="checkbox"> 見本のチェックボックス</label>
+    </form>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="catalog-form-cancel">キャンセル</button>
+      <button type="button" id="catalog-form-save">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 方針チェックボックスは共通スクリプト buildPolicyChecks で生成
+  // する（選択肢の定義は base.html 側にだけ置く）。
+  buildPolicyChecks('配当・優待', document.getElementById('catalog-policy-checks'));
+
+  // ダイアログ系の見本: 共通スクリプトの実物をダミーの処理で動かす
+  // （実データには触れない）。
+  document.getElementById('catalog-show-dialog').addEventListener('click', async (e) => {
+    await withBusy(e.currentTarget, async () => {
+      await showDialog({title: 'ダイアログの見本', message: 'showDialog の見本です。実データには触れていません。', okText: '閉じる', cancelText: 'キャンセル'});
+    });
+  });
+  document.getElementById('catalog-busy').addEventListener('click', async (e) => {
+    await withBusy(e.currentTarget, async () => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+    }, '処理中…');
+  });
+  const catalogFormOverlay = document.getElementById('catalog-form-overlay');
+  document.getElementById('catalog-open-form').addEventListener('click', () => {
+    openFormDialog(catalogFormOverlay);
+  });
+  document.getElementById('catalog-form-cancel').addEventListener('click', () => {
+    closeFormDialog(catalogFormOverlay);
+  });
+  document.getElementById('catalog-form-save').addEventListener('click', () => {
+    closeFormDialog(catalogFormOverlay);
+  });
+  document.getElementById('catalog-delete-flow').addEventListener('click', async (e) => {
+    await withBusy(e.currentTarget, () => runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({title: '見本を削除しますか？', message: 'runDeleteFlow の見本です。実際には何も削除しません。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
+      action: async () => true,
+      resultTitle: '削除しました',
+      resultMessage: '見本のため、実際には何も削除していません。',
+    }));
+  });
+
+  // 表の見本: 絞り込み・並べ替えはサーバ側（/component-catalog/rows）
+  // で行い、行だけを差し替える（#262 の方式）。
+  const catalogTable = document.getElementById('catalog-table');
+  const catalogTbody = document.getElementById('catalog-tbody');
+  const catalogCount = document.getElementById('catalog-count');
+  const catalogQ = document.getElementById('catalog-q');
+  const catalogHeaders = Array.from(catalogTable.querySelectorAll('thead th'));
+  let catalogSort = null;
+  let catalogSeq = 0;
+  let catalogAbort = null;
+  async function refreshCatalogRows() {
+    const seq = ++catalogSeq;
+    if (catalogAbort) catalogAbort.abort();
+    const params = new URLSearchParams();
+    if (catalogQ.value) params.set('q', catalogQ.value);
+    if (catalogSort) {
+      params.set('sort', catalogSort.key);
+      params.set('dir', catalogSort.dir);
+    }
+    const controller = new AbortController();
+    catalogAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/component-catalog/rows?' + params.toString(), {signal: controller.signal});
+      html = await r.text();
+    } catch (err) {
+      if (seq !== catalogSeq || err.name === 'AbortError') return;
+      throw err;
+    }
+    if (seq !== catalogSeq) return;
+    catalogTbody.innerHTML = html;
+    const trs = catalogTbody.querySelectorAll('tr');
+    const isEmpty = trs.length === 1 && trs[0].textContent.includes('はありません。');
+    catalogCount.textContent = 'データ数：' + (isEmpty ? 0 : trs.length) + '件';
+    Array.from(trs).forEach((row, i) => row.classList.toggle('alt', i % 2 === 1));
+  }
+  document.getElementById('catalog-filter-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    refreshCatalogRows();
+  });
+  catalogTable.addEventListener('server-sort-change', (e) => {
+    const th = catalogHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshCatalogRows();
+  });
+  catalogTable.addEventListener('server-sort-clear', () => {
+    catalogSort = null;
+    refreshCatalogRows();
+  });
+  catalogTable.addEventListener('server-sort-restore', (e) => {
+    const th = catalogHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshCatalogRows();
+  });
+</script>
+{% endblock %}
