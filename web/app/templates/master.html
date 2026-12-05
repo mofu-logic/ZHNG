@@ -195,6 +195,7 @@
 
   document.getElementById('master-add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const r = await fetch('/api/v1/dividend-benefits', {
       method: 'POST',
@@ -207,6 +208,7 @@
       title: '追加できませんでした',
       message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
+    });
   });
 
   document.addEventListener('click', async (e) => {
@@ -217,6 +219,7 @@
       const code = btn.dataset.editBenefit;
       const values = await openBenefitEditor(code, btn.dataset.name);
       if (!values) return;
+      await withBusy(btn, async () => {
       const r = await fetch('/api/v1/dividend-benefits/' + encodeURIComponent(code), {
         method: 'PUT',
         headers: {'Content-Type': 'application/json'},
@@ -235,6 +238,7 @@
       await showDialog({
         title: '保存できませんでした',
         message,
+      });
       });
     }
   });
