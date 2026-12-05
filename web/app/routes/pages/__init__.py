@@ -22,6 +22,7 @@ from fastapi import APIRouter
 from app.routes.pages import (
     benefit_memos,
     candidates,
+    component_catalog,
     dashboard,
     history,
     holding_events,
@@ -41,5 +42,6 @@ for _mod in (
     benefit_memos,
     settings,
     candidates,
+    component_catalog,
 ):
     router.include_router(_mod.router)
