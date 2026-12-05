@@ -108,7 +108,8 @@ def test_holdings_filter_empty_note_exists_hidden(client, db):
         f'getElementById("{note_id}")' in page, (
         f"絞り込みスクリプトが注記 #{note_id} を参照していません"
     )
-    assert re.search(r"shown\s*===\s*0|shown\s*==\s*0", page), (
+    assert re.search(r"shown\s*===\s*0|shown\s*==\s*0"
+                     r"|count\s*===\s*0", page), (
         "絞り込み結果が0件のときに注記を表示する条件"
         "(shown === 0 相当)がスクリプトにありません"
     )

@@ -1,0 +1,26 @@
+{% from "_macros.html" import code_link %}
+  {% for i in items %}
+    <tr>
+      <td class="code">{{ code_link(i.code) }}</td>
+      <td><span class="name">{{ i.name }}</span></td>
+      <td>{{ i.account_type or '' }}</td>
+      <td>{{ i.broker or '' }}</td>
+      <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
+      <td class="num" data-v="{{ i.avg_price }}">{{ i.avg_price|price }}</td>
+      <td class="num" data-v="{{ i.shares }}">{{ i.shares }}</td>
+      <td class="num" data-v="{{ i.value or 0 }}">{{ i.value|yen }}</td>
+      <td class="num {{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-v="{{ i.pnl or 0 }}">{{ i.pnl|signed }}</td>
+      <td class="num {{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-v="{{ i.pnl_ratio or 0 }}">{{ i.pnl_ratio|pct }}</td>
+      <td class="num" data-v="{{ i.y_buy or 0 }}">{{ i.y_buy|pct }}</td>
+      <td class="num" data-v="{{ i.y_now or 0 }}">{{ i.y_now|pct }}</td>
+      <td class="num" data-v="{{ i.div_amt }}">{{ i.div_amt|yen }}</td>
+      <td class="num" data-v="{{ i.benefit_value or 0 }}">{{ (i.benefit_value or 0)|yen }}</td>
+      <td class="num" data-v="{{ i.yb_now or 0 }}">{{ i.yb_now|pct }}</td>
+      <td class="nowrap">{{ i.policy or '' }}</td>
+      <td class="date">{{ i.purchase_date or '' }}</td>
+      <td class="date">{{ i.judgment_on or '' }}</td>
+      <td class="memo">{{ i.judgment_note or '' }}</td>
+      <td>{{ '候補' if i.funding_target else '―' }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-broker="{{ i.broker or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
+    </tr>
+  {% endfor %}

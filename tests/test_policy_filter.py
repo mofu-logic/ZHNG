@@ -72,6 +72,15 @@ DASHBOARD_TEMPLATE = (
 )
 
 POLICY_PARTS = ["値上がり", "配当", "優待"]
+
+ROUTE_PY = (
+    REPO_ROOT / "web" / "app" / "routes" / "pages" / "dashboard.py"
+)
+
+
+def _route_src():
+    return ROUTE_PY.read_text(encoding="utf-8")
+
 DEF_RE = re.compile(r"POLICY_PARTS\s*=\s*\[")
 
 
@@ -183,28 +192,35 @@ def test_build_policy_checks_call_is_deferred_to_domcontentloaded():
 
 
 def test_filter_splits_row_policy_into_parts():
-    body = _apply_filter_body(_src())
-    assert "dataset.policy" in body
-    assert ".split('・')" in body, (
-        "applyFilter must split the row's saved policy on '・' "
-        "and match per part, not compare the whole string"
+    # #262 単位Dで方針の照合はサーバ側（DB）へ移った: 行の方針を
+    # '・' で部分に分けて照合する処理はルート側の SQL にある。
+    route = _route_src()
+    assert "string_to_array" in route and "'・'" in route, (
+        "the server-side filter must split the row's saved policy "
+        "on '・' and match per part, not compare the whole string"
     )
+
 
 
 def test_filter_matches_any_and_all_over_parts():
     body = _apply_filter_body(_src())
-    assert ".some(" in body, (
-        "いずれか (any) matching: the row is shown when its parts "
-        "include at least one checked part (.some over the parts)"
+    # 選択した部分は policy パラメータとして繰り返し送り、
+    # 照合方式は policy_match で送る。
+    assert "params.append('policy'" in body, (
+        "checked policy parts must be sent as repeated policy "
+        "parameters to the server-side filter"
     )
-    assert ".every(" in body, (
-        "すべて (all) matching: the row is shown only when its "
-        "parts include every checked part (.every over the parts)"
+    assert "policy_match" in body and "f-policy-match" in body, (
+        "the filter must send the 一致 radio group "
+        "(name=\"f-policy-match\") value as policy_match"
     )
-    assert "f-policy-match" in body or "policyMatch" in body, (
-        "applyFilter must read the 一致 radio group "
-        "(name=\"f-policy-match\") to choose any vs all"
+    route = _route_src()
+    # any は配列の重なり (&&)、all は包含 (@>) で部分照合する。
+    assert "&&" in route and "@>" in route, (
+        "server-side matching: any = overlap, all = containment "
+        "over the split policy parts"
     )
+
 
 
 def test_filter_does_not_compare_whole_policy_string():
@@ -219,14 +235,17 @@ def test_filter_does_not_compare_whole_policy_string():
 
 def test_filter_with_no_box_checked_disables_policy_filtering():
     body = _apply_filter_body(_src())
-    assert re.search(r"(checked|selected|parts)\w*\.length", body) or (
-        ".length ===" in body or ".length >" in body
-        or ".length)" in body
-    ), (
-        "applyFilter must guard on how many boxes are checked: "
-        "with none checked, the policy filter must not hide rows "
-        "(an empty-policy row must also stay visible then)"
+    assert "policyChecks.filter(c => c.checked)" in body, (
+        "only checked boxes are sent as policy parameters: with "
+        "none checked no policy parameter is sent at all"
     )
+    route = _route_src()
+    assert re.search(r"if policies:", route), (
+        "the server must apply the policy condition only when at "
+        "least one part was sent (no check = no policy filtering, "
+        "an empty-policy row also stays visible then)"
+    )
+
 
 
 def test_filter_reruns_when_policy_controls_change():
@@ -319,9 +338,11 @@ def test_dashboard_match_row_comes_before_checks_row(client, db):
 
 
 def test_dashboard_rows_carry_policy_verbatim(client, db):
-    # Regression pin (already true): the client-side part matching
-    # reads data-policy, so rows must keep carrying the saved
-    # string verbatim, empty when unset.
+    # Regression pin: the saved policy string is rendered verbatim
+    # in the row's policy cell, empty when unset. (Before #262 the
+    # string travelled in data-policy for the client-side match;
+    # the match itself is now server-side and pinned by
+    # test_dashboard_server_filter_sort_262.py.)
     from conftest import seed_settings
 
     seed_settings(db)
@@ -329,14 +350,16 @@ def test_dashboard_rows_carry_policy_verbatim(client, db):
     _seed_policy_holding(db, "2222", "銘柄乙", "値上がり")
     _seed_policy_holding(db, "3333", "銘柄丙", None)
     page = client.get("/").text
-    policies = re.findall(r'data-policy="([^"]*)"', page)
-    assert sorted(policies) == sorted(["配当・優待", "値上がり", ""])
+    cells = re.findall(r'<td class="nowrap">([^<]*)</td>', page)
+    assert "配当・優待" in cells and "値上がり" in cells, cells
+
 
 
 def test_other_filters_and_count_still_wired(client, db):
     # Regression pin: search / account / pnl / yield filters and
-    # the f-count display keep working alongside the new policy
-    # filter.
+    # the f-count display keep working alongside the policy filter.
+    # Since #262 they are sent to /holdings/rows and the count
+    # follows the returned rows with the standard wording.
     from conftest import seed_settings
 
     seed_settings(db)
@@ -347,11 +370,12 @@ def test_other_filters_and_count_still_wired(client, db):
     ):
         assert f'id="{element_id}"' in page, element_id
     body = _apply_filter_body(page)
-    for fragment in ("dataset.search", "dataset.account",
-                     "dataset.pnl"):
+    for fragment in ("params.set('q'", "params.set('account'",
+                     "params.set('pnl'", "params.set('yield_type'",
+                     "'/holdings/rows"):
         assert fragment in body, fragment
-    assert "件表示" in body and "shown" in body, (
-        "applyFilter must keep updating f-count with the number "
-        "of shown rows (「N 件表示」)"
+    assert "'データ数：' + count + '件'" in body, (
+        "the count must follow the returned row count with the "
+        "standard wording 「データ数：〇〇件」"
     )
     assert "stripe()" in page

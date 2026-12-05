@@ -15,7 +15,6 @@
 {% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
 <div class="filters">
-  <span class="fcount" id="f-count"></span>
   <label>検索 <input type="text" id="f-q" placeholder="銘柄名・コード"></label>
   <div class="filter-item">
     <div class="filter-row">
@@ -49,60 +48,37 @@
   <button type="button" id="holding-add-open">保有株の追加</button>
   <button type="button" id="holding-import-open">保有株のインポート</button>
 </div>
+<div><span class="fcount" id="f-count">データ数：{{ items|length }}件</span></div>
 
 <div class="tblwrap">
-<table id="holdings">
+<table id="holdings" data-sort-mode="server">
   <thead>
     <tr>
-      <th class="sortable" data-type="str">銘柄コード</th>
-      <th class="sortable" data-type="str">銘柄名</th>
-      <th class="sortable" data-type="str">口座</th>
-      <th class="sortable" data-type="str">証券会社</th>
-      <th class="sortable num" data-type="num">現在値</th>
-      <th class="sortable num" data-type="num">平均取得単価</th>
-      <th class="sortable num" data-type="num">株数</th>
-      <th class="sortable num" data-type="num">評価額</th>
-      <th class="sortable num" data-type="num">損益</th>
-      <th class="sortable num" data-type="num">損益率</th>
-      <th class="sortable num" data-type="num">利回り（買値）</th>
-      <th class="sortable num" data-type="num">利回り（現在値）</th>
-      <th class="sortable num" data-type="num">配当額予想</th>
-      <th class="sortable num" data-type="num">優待体感額</th>
-      <th class="sortable num" data-type="num">優待込み（現在値）</th>
-      <th class="sortable" data-type="str">方針</th>
-      <th class="sortable" data-type="str">買付日</th>
-      <th class="sortable" data-type="str">判断日</th>
+      <th class="sortable" data-type="str" data-sort="code">銘柄コード</th>
+      <th class="sortable" data-type="str" data-sort="name">銘柄名</th>
+      <th class="sortable" data-type="str" data-sort="account">口座</th>
+      <th class="sortable" data-type="str" data-sort="broker">証券会社</th>
+      <th class="sortable num" data-type="num" data-sort="cur_price">現在値</th>
+      <th class="sortable num" data-type="num" data-sort="avg_price">平均取得単価</th>
+      <th class="sortable num" data-type="num" data-sort="shares">株数</th>
+      <th class="sortable num" data-type="num" data-sort="value">評価額</th>
+      <th class="sortable num" data-type="num" data-sort="pnl">損益</th>
+      <th class="sortable num" data-type="num" data-sort="pnl_ratio">損益率</th>
+      <th class="sortable num" data-type="num" data-sort="y_buy">利回り（買値）</th>
+      <th class="sortable num" data-type="num" data-sort="y_now">利回り（現在値）</th>
+      <th class="sortable num" data-type="num" data-sort="div_amt">配当額予想</th>
+      <th class="sortable num" data-type="num" data-sort="benefit">優待体感額</th>
+      <th class="sortable num" data-type="num" data-sort="yb_now">優待込み（現在値）</th>
+      <th class="sortable" data-type="str" data-sort="policy">方針</th>
+      <th class="sortable" data-type="str" data-sort="purchase_date">買付日</th>
+      <th class="sortable" data-type="str" data-sort="judgment_on">判断日</th>
       <th>判断メモ</th>
-      <th class="sortable" data-type="str">売却候補</th>
+      <th class="sortable" data-type="str" data-sort="funding">売却候補</th>
       <th></th>
     </tr>
   </thead>
-  <tbody>
-  {% for i in items %}
-    <tr data-search="{{ (i.name ~ ' ' ~ i.code)|lower }}" data-policy="{{ i.policy or '' }}" data-account="{{ i.account_type or '' }}" data-pnl="{{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-ynow="{{ i.y_now or 0 }}" data-ybuy="{{ i.y_buy or 0 }}" data-ybnow="{{ i.yb_now or 0 }}">
-      <td class="code">{{ code_link(i.code) }}</td>
-      <td><span class="name">{{ i.name }}</span></td>
-      <td>{{ i.account_type or '' }}</td>
-      <td>{{ i.broker or '' }}</td>
-      <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
-      <td class="num" data-v="{{ i.avg_price }}">{{ i.avg_price|price }}</td>
-      <td class="num" data-v="{{ i.shares }}">{{ i.shares }}</td>
-      <td class="num" data-v="{{ i.value or 0 }}">{{ i.value|yen }}</td>
-      <td class="num {{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-v="{{ i.pnl or 0 }}">{{ i.pnl|signed }}</td>
-      <td class="num {{ 'pos' if (i.pnl or 0) >= 0 else 'neg' }}" data-v="{{ i.pnl_ratio or 0 }}">{{ i.pnl_ratio|pct }}</td>
-      <td class="num" data-v="{{ i.y_buy or 0 }}">{{ i.y_buy|pct }}</td>
-      <td class="num" data-v="{{ i.y_now or 0 }}">{{ i.y_now|pct }}</td>
-      <td class="num" data-v="{{ i.div_amt }}">{{ i.div_amt|yen }}</td>
-      <td class="num" data-v="{{ i.benefit_value or 0 }}">{{ (i.benefit_value or 0)|yen }}</td>
-      <td class="num" data-v="{{ i.yb_now or 0 }}">{{ i.yb_now|pct }}</td>
-      <td class="nowrap">{{ i.policy or '' }}</td>
-      <td class="date">{{ i.purchase_date or '' }}</td>
-      <td class="date">{{ i.judgment_on or '' }}</td>
-      <td class="memo">{{ i.judgment_note or '' }}</td>
-      <td>{{ '候補' if i.funding_target else '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <button type="button" class="rowbtn" data-holding-history="{{ i.id }}" data-name="{{ i.name }}">履歴</button> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-broker="{{ i.broker or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
-    </tr>
-  {% endfor %}
+  <tbody id="holdings-tbody">
+  {% include "dashboard_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -181,21 +157,20 @@
   </div>
 </div>
 <script>
-  const tbody = document.querySelector('#holdings tbody');
-  const rows = Array.from(tbody.querySelectorAll('tr'));
-  // Column sorting itself is wired by the shared script in base.html;
-  // this page only keeps the filter-aware striping below, which the
-  // filter and the shared sort both leave consistent (the shared
-  // striping skips hidden rows, same as stripe()).
+  // Server-side filtering and sorting (Issue #262 unit D): changing
+  // a filter or clicking a sortable header fetches only the matching
+  // rows from /holdings/rows and replaces the tbody contents (no page
+  // reload); the count follows the number of returned rows.
+  const holdingsTable = document.getElementById('holdings');
+  const tbody = document.getElementById('holdings-tbody');
+  const TOTAL_HOLDINGS = {{ items|length }};
+  const holdingsHeaders = Array.from(
+    holdingsTable.querySelectorAll('thead th'));
   function stripe() {
-    let i = 0;
-    Array.from(tbody.querySelectorAll('tr')).forEach(r => {
-      if (r.style.display === 'none') { r.classList.remove('alt'); return; }
+    Array.from(tbody.querySelectorAll('tr')).forEach((r, i) => {
       r.classList.toggle('alt', i % 2 === 1);
-      i++;
     });
   }
-  // filtering
   const fq = document.getElementById('f-q'),
         fa = document.getElementById('f-account'), fn = document.getElementById('f-pnl'),
         fy = document.getElementById('f-yield'), fc = document.getElementById('f-count'),
@@ -203,47 +178,81 @@
         fpc = document.getElementById('f-policy-checks'),
         hfEmpty = document.getElementById('hf-empty');
   let policyChecks = [];
-  function applyFilter() {
-    const q = fq.value.trim().toLowerCase();
-    const ymin = parseFloat(fy.value);
-    const ymax = parseFloat(fymax.value);
-    const checkedParts = policyChecks.filter(c => c.checked).map(c => c.value);
+  let currentSort = null;
+  let sortRestored = false;
+  // Only the response for the latest request may update the display:
+  // each call bumps the sequence number and aborts the previous
+  // request (same approach as the holding-events filter, #258).
+  let refreshSeq = 0;
+  let refreshAbort = null;
+  function applyFilter() { refreshRows(); }
+  async function refreshRows() {
+    const seq = ++refreshSeq;
+    if (refreshAbort) refreshAbort.abort();
+    const params = new URLSearchParams();
+    const q = fq.value.trim();
+    if (q) params.set('q', q);
+    policyChecks.filter(c => c.checked)
+      .forEach(c => params.append('policy', c.value));
     const policyMatchEl = document.querySelector('input[name="f-policy-match"]:checked');
-    const policyMatch = policyMatchEl ? policyMatchEl.value : 'any';
-    let shown = 0;
-    rows.forEach(r => {
-      let ok = true;
-      if (q && !r.dataset.search.includes(q)) ok = false;
-      if (checkedParts.length) {
-        const parts = r.dataset.policy ? r.dataset.policy.split('・') : [];
-        const policyOk = policyMatch === 'all'
-          ? checkedParts.every(p => parts.includes(p))
-          : checkedParts.some(p => parts.includes(p));
-        if (!policyOk) ok = false;
-      }
-      if (fa.value && r.dataset.account !== fa.value) ok = false;
-      if (fn.value && r.dataset.pnl !== fn.value) ok = false;
-      const yv = parseFloat(r.dataset[fyt.value]) * 100;
-      if (!isNaN(ymin) && yv < ymin) ok = false;
-      if (!isNaN(ymax) && yv > ymax) ok = false;
-      r.style.display = ok ? '' : 'none';
-      if (ok) shown++;
-    });
-    fc.textContent = shown + ' 件表示';
-    hfEmpty.style.display = (rows.length && shown === 0) ? '' : 'none';
+    params.set('policy_match', policyMatchEl ? policyMatchEl.value : 'any');
+    if (fa.value) params.set('account', fa.value);
+    if (fn.value) params.set('pnl', fn.value);
+    params.set('yield_type', fyt.value);
+    if (fy.value !== '') params.set('yield_min', fy.value);
+    if (fymax.value !== '') params.set('yield_max', fymax.value);
+    if (currentSort) {
+      params.set('sort', currentSort.key);
+      params.set('dir', currentSort.dir);
+    }
+    const controller = new AbortController();
+    refreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/holdings/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== refreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== refreshSeq) return;
+    tbody.innerHTML = html;
+    const count = tbody.querySelectorAll('tr').length;
+    fc.textContent = 'データ数：' + count + '件';
+    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? '' : 'none';
     stripe();
   }
   [fq, fa, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
   document.querySelectorAll('input[name="f-policy-match"]').forEach(el => el.addEventListener('change', applyFilter));
   fpc.addEventListener('change', applyFilter);
+  // Header clicks, the clear button and the saved-sort restore are
+  // wired by the shared script in base.html; for this server-sorted
+  // table it only records the state and notifies this page through
+  // these events, and the rows are re-fetched here.
+  holdingsTable.addEventListener('server-sort-change', (e) => {
+    const th = holdingsHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    currentSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshRows();
+  });
+  holdingsTable.addEventListener('server-sort-clear', () => {
+    currentSort = null;
+    refreshRows();
+  });
+  holdingsTable.addEventListener('server-sort-restore', (e) => {
+    const th = holdingsHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    currentSort = {key: th.dataset.sort, dir: e.detail.dir};
+    sortRestored = true;
+  });
   // buildPolicyChecks is defined in base.html's trailing script,
   // which runs after this content-block script, so it must not be
   // called at top level here (#120). Defer to DOMContentLoaded.
   document.addEventListener('DOMContentLoaded', () => {
     policyChecks = buildPolicyChecks('', fpc);
-    applyFilter();
+    if (sortRestored) refreshRows(); else stripe();
   });
-  applyFilter();
 </script>
 <script>
   // Manual holding registration / alignment / event history.
@@ -304,15 +313,17 @@
     });
     select.value = values.includes(current) ? current : 'なし';
   }
-  document.querySelectorAll('[data-holding-align]').forEach(btn => {
-    btn.addEventListener('click', () => {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-holding-align]');
+    if (!btn) return;
+    {
       alignId = btn.dataset.holdingAlign;
       alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + (btn.dataset.broker ? '／' + btn.dataset.broker : '') + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
       alignForm.elements.shares.value = btn.dataset.shares;
       alignForm.elements.avg_price.value = btn.dataset.avgPrice;
       setBenefitOptions(alignForm.elements.benefit_status, btn.dataset.benefitStatus);
       openFormDialog(alignOverlay);
-    });
+    }
   });
   document.getElementById('holding-align-save').addEventListener('click', async () => {
     const fd = new FormData(alignForm);
@@ -596,8 +607,9 @@
       requestAnimationFrame(() => overlay.classList.add('show'));
     });
   }
-  document.querySelectorAll('[data-holding-history]').forEach(btn => {
-    btn.addEventListener('click', () => openHoldingHistory(btn.dataset.holdingHistory, btn.dataset.name));
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-holding-history]');
+    if (btn) openHoldingHistory(btn.dataset.holdingHistory, btn.dataset.name);
   });
 </script>
 <script>
@@ -680,8 +692,10 @@
       openFormDialog(overlay);
     });
   }
-  document.querySelectorAll('[data-edit-judgment]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-edit-judgment]');
+    if (!btn) return;
+    {
       const code = btn.dataset.editJudgment;
       const values = await openJudgmentEditor(code, btn.dataset.name);
       if (!values) return;
@@ -696,7 +710,7 @@
         title: '保存できませんでした',
         message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
       });
-    });
+    }
   });
 </script>
 {% endblock %}

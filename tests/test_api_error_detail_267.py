@@ -207,7 +207,7 @@ MIGRATED_REGIONS = [
     ("dashboard.html", "function openHoldingHistory",
      "function openBaselineCorrection", "dashboard の保有イベント履歴"),
     # dashboard: 判断の保存 (ファイル末尾まで).
-    ("dashboard.html", "querySelectorAll('[data-edit-judgment]')", None,
+    ("dashboard.html", "closest('[data-edit-judgment]')", None,
      "dashboard の判断の保存"),
     # candidates: 候補の編集 (次の削除配線まで).
     ("candidates.html", "querySelectorAll('[data-edit-candidate]')", "querySelectorAll('[data-del-candidate]')",
@@ -303,7 +303,7 @@ def test_master_add_has_no_inline_typeof_detail():
 def test_dashboard_judgment_save_and_history_show_detail():
     # detail を出していなかった2箇所は, 個別に明示して固定する.
     text = _template("dashboard.html")
-    judgment = _region(text, "querySelectorAll('[data-edit-judgment]')", None)
+    judgment = _region(text, "closest('[data-edit-judgment]')", None)
     assert "apiFailureMessage(" in judgment, (
         "dashboard の判断の保存が apiFailureMessage 経由になって"
         "いません (現行は detail を出さず汎用文のみです)"
