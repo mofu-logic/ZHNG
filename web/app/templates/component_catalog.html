@@ -96,7 +96,6 @@
   {{ spec("表の絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。件数表示はツールバー行の左端に標準文言で出す", "絞り込み=クエリ q／ソート=クエリ sort・dir、列は data-sort のキー／件数表示=「データ数：〇〇件」（.fcount）") }}
   <form class="filters" id="catalog-filter-form">
     <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
-    <button type="submit" class="sub">絞り込む</button>
   </form>
   <div><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
   <div class="tblwrap">
@@ -289,6 +288,9 @@
   }
   document.getElementById('catalog-filter-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    refreshCatalogRows();
+  });
+  catalogQ.addEventListener('change', () => {
     refreshCatalogRows();
   });
   function onCatalogServerSort(e) {
