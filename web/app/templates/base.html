@@ -223,28 +223,42 @@
   // Hover tooltip for truncated texts (.memo-tip). Rendered as a
   // fixed-position box on <body>: an in-table tooltip would overflow
   // the scrollable table wrapper and give it a vertical scrollbar.
+  // The wiring is delegated to the document: tables whose rows are
+  // replaced by partial updates (server-side filter / sort) keep
+  // working without re-wiring each new span.
   let tipBox = null;
-  function hideTip() { if (tipBox) { tipBox.remove(); tipBox = null; } }
-  document.querySelectorAll('.memo-tip').forEach(el => {
-    el.addEventListener('mouseenter', () => {
+  let tipTarget = null;
+  function hideTip() {
+    if (tipBox) { tipBox.remove(); tipBox = null; }
+    tipTarget = null;
+  }
+  function showTip(el) {
+    hideTip();
+    tipTarget = el;
+    tipBox = document.createElement('div');
+    tipBox.className = 'memo-tip-box';
+    tipBox.textContent = el.dataset.tip || '';
+    document.body.appendChild(tipBox);
+    const r = el.getBoundingClientRect();
+    let top = r.bottom + 6;
+    if (top + tipBox.offsetHeight > window.innerHeight - 8) {
+      top = Math.max(8, r.top - tipBox.offsetHeight - 6);
+    }
+    let left = r.left;
+    if (left + tipBox.offsetWidth > window.innerWidth - 8) {
+      left = window.innerWidth - tipBox.offsetWidth - 8;
+    }
+    tipBox.style.top = top + 'px';
+    tipBox.style.left = left + 'px';
+  }
+  document.addEventListener('mouseover', (e) => {
+    const el = e.target instanceof Element
+      ? e.target.closest('.memo-tip') : null;
+    if (el) {
+      if (el !== tipTarget) showTip(el);
+    } else {
       hideTip();
-      tipBox = document.createElement('div');
-      tipBox.className = 'memo-tip-box';
-      tipBox.textContent = el.dataset.tip || '';
-      document.body.appendChild(tipBox);
-      const r = el.getBoundingClientRect();
-      let top = r.bottom + 6;
-      if (top + tipBox.offsetHeight > window.innerHeight - 8) {
-        top = Math.max(8, r.top - tipBox.offsetHeight - 6);
-      }
-      let left = r.left;
-      if (left + tipBox.offsetWidth > window.innerWidth - 8) {
-        left = window.innerWidth - tipBox.offsetWidth - 8;
-      }
-      tipBox.style.top = top + 'px';
-      tipBox.style.left = left + 'px';
-    });
-    el.addEventListener('mouseleave', hideTip);
+    }
   });
   window.addEventListener('scroll', hideTip, true);
 
