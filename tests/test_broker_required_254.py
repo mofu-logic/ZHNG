@@ -52,6 +52,7 @@ import re
 
 import pytest
 from conftest import seed_settings, seed_stock_holding
+from test_holding_events_page import _rows as _fragment_rows
 
 BROKER_A = "テスト証券"
 BROKER_B = "他証券"
@@ -204,20 +205,6 @@ def _assert_broker_select_required(segment, name):
 
 
 ROWS_URL = "/holding-events/rows"
-
-
-def _fragment_rows(html):
-    """フラグメント中のデータ行をセルの文字列リストで返す。"""
-    rows = []
-    for _attrs, row_html in re.findall(
-            r"<tr([^>]*)>(.*?)</tr>", html, re.S):
-        cells = [
-            re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", c)).strip()
-            for c in re.findall(r"<td[^>]*>(.*?)</td>", row_html, re.S)
-        ]
-        if cells:
-            rows.append(cells)
-    return rows
 
 
 def _table_segment(page):

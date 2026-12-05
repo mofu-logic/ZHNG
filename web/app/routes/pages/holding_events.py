@@ -88,9 +88,6 @@ def _rows_for_key(conn, code, key):
     return [
         dict(
             trace_row,
-            code=code,
-            account_type=key["account_type"],
-            broker=key["broker"],
             kind_label=_kind_label(trace_row["event"]),
             source_label=_SOURCE_LABEL.get(
                 trace_row["event"].get("source_type"),
