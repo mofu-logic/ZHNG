@@ -80,3 +80,21 @@ def test_rendered_judgment_note_is_truncated_with_tip(client, db):
     assert f"<td class=\"memo\">{LONG_NOTE}</td>" not in html, (
         "判断メモが全文のまま表示されています"
     )
+
+
+def test_tooltip_wiring_is_delegated_for_replaced_rows():
+    # 保有株一覧はフィルタ／ソートで tbody を差し替えるため,
+    # ツールチップの結線は読み込み時点の要素への直接付与では
+    # なく, document への委譲でなければならない（差し替え後の
+    # 行でもホバーで全文が出ること）.
+    base = (TEMPLATES_DIR / "base.html").read_text(encoding="utf-8")
+    assert "document.addEventListener('mouseover'" in base, (
+        "ツールチップが document への委譲になっていません"
+        "（部分更新後の行で全文ポップアップが出ません）"
+    )
+    assert "closest('.memo-tip')" in base, (
+        "委譲先で .memo-tip を引く形になっていません"
+    )
+    assert "querySelectorAll('.memo-tip').forEach" not in base, (
+        "読み込み時点の要素への直接結線が残っています"
+    )
