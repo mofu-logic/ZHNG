@@ -33,9 +33,12 @@ def _sample_rows(q="", sort_key="", sort_dir=""):
     """見本データを絞り込み・並べ替える（サーバ側処理、#262 の方式）。"""
     rows = list(SAMPLE_ROWS)
     if q:
+        # 検索欄の表示（銘柄名・コード）どおり、一致対象は
+        # 銘柄名とコードだけとする。
         needle = q.lower()
         rows = [r for r in rows
-                if needle in " ".join(str(v) for v in r.values()).lower()]
+                if needle in r["name"].lower()
+                or needle in r["code"].lower()]
     if sort_key in _SORTABLE_KEYS:
         rows.sort(key=lambda r: r[sort_key],
                   reverse=(sort_dir == "desc"))

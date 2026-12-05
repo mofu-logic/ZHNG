@@ -143,17 +143,19 @@ def test_template_does_not_use_sub_or_foot_class(template_name):
     # .sub / .foot (merged into .note). button.sub -- the sub-action
     # button type, pinned separately by
     # test_button_sub_border_uses_border_input -- is a different,
-    # legitimate hook, so button elements are exempt here; any
-    # other element carrying a sub / foot class token still fails
-    # (e.g. a note written as <p class="sub"> or <div class="foot">).
+    # legitimate hook, so only the sub token on a button element is
+    # exempt here. foot has no legitimate button type, so it is
+    # forbidden on every element (including <button class="foot">),
+    # and sub is still forbidden on any other element (e.g. a note
+    # written as <p class="sub"> or <div class="foot">).
     for tag, tokens in _class_tokens_with_tag(_template(template_name)):
+        assert "foot" not in tokens, (
+            f"{template_name} still uses class 'foot' on <{tag}>"
+        )
         if tag == "button":
             continue
         assert "sub" not in tokens, (
             f"{template_name} still uses class 'sub' on <{tag}>"
-        )
-        assert "foot" not in tokens, (
-            f"{template_name} still uses class 'foot' on <{tag}>"
         )
 
 

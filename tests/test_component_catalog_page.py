@@ -365,6 +365,51 @@ def test_rows_filter_by_search_word(client):
     assert len(filtered) <= len(_data_rows(fragment))
 
 
+def test_rows_filter_searches_only_name_and_code(client):
+    # 検索欄の表示は「銘柄名・コード」であり、絞り込みの対象も
+    # 銘柄名とコードだけであること（要対応-2）。現在値・方針・
+    # メモの語では絞り込まれない。対象の語は見本データの値を
+    # 固定せず、行フラグメントから組み立てる。
+    rows = _data_rows(_rows(client))
+    assert rows, "絞り込みの前提となる見本の行がありません"
+    names_and_codes = ""
+    candidates = []
+    for row in rows:
+        m = YAHOO_LINK_RE.search(row)
+        assert m, row
+        code = m.group(2)
+        name_m = re.search(r'<span class="name">([^<]+)</span>', row)
+        assert name_m, row
+        names_and_codes += (code + name_m.group(1)).lower()
+        price_m = re.search(r'data-v="([^"]+)"', row)
+        if price_m:
+            candidates.append(("現在値", price_m.group(1)))
+        tip_m = re.search(r'data-tip="([^"]+)"', row)
+        if tip_m:
+            candidates.append(("メモ", tip_m.group(1)))
+    # 方針の語（最初の行の4番目のセル）も対象外であること。
+    policy_m = re.search(r"</td>\s*<td>([^<]+)</td>", rows[0])
+    if policy_m:
+        candidates.append(("方針", policy_m.group(1)))
+    checked = 0
+    for label, word in candidates:
+        if word.lower() in names_and_codes:
+            continue
+        filtered = _data_rows(_rows(client, q=word))
+        assert filtered == [], (
+            f"{label}の語 {word!r} は銘柄名・コードではないため"
+            f"絞り込みの対象外のはずですが、{len(filtered)}件返りました"
+        )
+        checked += 1
+    assert checked >= 2, candidates
+    # 対照: 銘柄名で絞り込むと、その銘柄の行が返る。
+    first = rows[0]
+    name = re.search(r'<span class="name">([^<]+)</span>', first).group(1)
+    by_name = _data_rows(_rows(client, q=name))
+    assert by_name, "銘柄名で絞り込んだ結果が0件です"
+    assert all(name in row for row in by_name), by_name
+
+
 def test_rows_filter_no_match_returns_empty_state_row(client):
     fragment = _rows(client, q="見本に存在しない語ZZZ9999")
     assert _data_rows(fragment) == [], fragment
