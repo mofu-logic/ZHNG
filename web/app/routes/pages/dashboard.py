@@ -117,8 +117,13 @@ def _filter_sql(filters):
     params = []
     q = (filters.get("q") or "").strip().lower()
     if q:
-        clauses.append("LOWER(s.name || ' ' || h.code) LIKE %s")
-        params.append(f"%{q}%")
+        # LIKE のメタ文字はエスケープし、従来の部分一致（リテラル）
+        # と同じ意味にする。
+        escaped = (q.replace("\\", "\\\\").replace("%", "\\%")
+                   .replace("_", "\\_"))
+        clauses.append(
+            "LOWER(s.name || ' ' || h.code) LIKE %s ESCAPE '\\'")
+        params.append(f"%{escaped}%")
     policies = [p for p in filters.get("policy") or [] if p]
     if policies:
         parts = f"string_to_array(COALESCE({_POLICY_SQL}, ''), '・')"

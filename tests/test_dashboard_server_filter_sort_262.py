@@ -93,6 +93,9 @@ def test_rows_search_matches_name_and_code(client, db):
     assert _rows(client, q="ベータ") == ["2222"]
     assert _rows(client, q="222") == ["2222"]
     assert _rows(client, q="工業") == ["1111"]
+    # LIKE のメタ文字はリテラルとして扱う（従来の部分一致と同じ）。
+    assert _rows(client, q="%") == []
+    assert _rows(client, q="_") == []
 
 
 def test_rows_account_filter(client, db):
