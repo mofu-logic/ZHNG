@@ -20,12 +20,56 @@ from app.config import JST
 _UPDATE_FIELDS = ("policy", "memo", "target_price")
 
 
-def list_candidate_rows(conn):
+_CLOSE_SQL = "COALESCE(snap.close_price, pp.price)"
+
+# ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補画面の
+# サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
+# 値が無い行は現行のクライアント側ソートの data-v と同じく 0 扱い
+# （現在値はスナップショット優先・無ければ価格ポイント、前日比は
+# change_pct）。文字列列はクライアント側ソートのコードポイント順に
+# 合わせ C 照合とし、優待は benefits 行が無い銘柄を表示どおり
+# 「未設定」、判断更新日が無い行は表示どおり「―」として並べる。
+_SORT_SQL = {
+    "code": 'c.code COLLATE "C"',
+    "name": 'COALESCE(s.name, \'\') COLLATE "C"',
+    "benefit": 'COALESCE(ben.benefit_status, \'未設定\') COLLATE "C"',
+    "close_price": f"COALESCE({_CLOSE_SQL}, 0)",
+    "change": (
+        f"COALESCE(CASE WHEN {_CLOSE_SQL} IS NOT NULL"
+        " AND snap.prev_close IS NOT NULL AND snap.prev_close <> 0"
+        f" THEN ({_CLOSE_SQL} - snap.prev_close)"
+        " / snap.prev_close * 100 END, 0)"
+    ),
+    "dividend": "COALESCE(snap.dividend_forecast, 0)",
+    "dividend_yield": "COALESCE(snap.dividend_yield, 0)",
+    "per": "COALESCE(snap.per, 0)",
+    "pbr": "COALESCE(snap.pbr, 0)",
+    "equity_ratio": "COALESCE(snap.equity_ratio, 0)",
+    "policy": 'COALESCE(c.policy, \'\') COLLATE "C"',
+    "memo": 'COALESCE(c.memo, \'\') COLLATE "C"',
+    "target_price": "COALESCE(c.target_price, 0)",
+    "judgment": 'COALESCE(c.judgment_updated_on::text, \'―\') COLLATE "C"',
+}
+
+
+def _order_sql(sort_key, sort_dir):
+    expr = _SORT_SQL.get(sort_key or "")
+    if expr is None:
+        return " ORDER BY c.added_at, c.code"
+    direction = "DESC" if sort_dir == "desc" else "ASC"
+    return f" ORDER BY {expr} {direction}, c.code"
+
+
+def list_candidate_rows(conn, sort_key=None, sort_dir=None):
     """Purchase candidates with their latest daily snapshot.
 
     A candidate registered before any batch fetch has no snapshot
     yet (registration itself writes none, Issue #137); its latest
     price point stands in for the close price and the fetch date.
+
+    sort_key / sort_dir are only used by the candidates page for
+    server-side sorting (Issue #262); the default keeps the
+    registration order (added_at, code).
     """
     return conn.execute(
         """
@@ -48,8 +92,8 @@ def list_candidate_rows(conn):
             FROM price_points p
             WHERE p.code = c.code ORDER BY p.captured_at DESC LIMIT 1
         ) pp ON true
-        ORDER BY c.added_at, c.code
         """
+        + _order_sql(sort_key, sort_dir)
     ).fetchall()
 
 
