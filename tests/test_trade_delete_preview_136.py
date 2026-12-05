@@ -675,7 +675,7 @@ def test_delete_preview_matches_actual_delete_covered_buy(client, db):
 
 
 def _delete_handler(page):
-    start = page.index("querySelectorAll('[data-del]')")
+    start = page.index("closest('[data-del]')")
     return page[start:start + 6000]
 
 

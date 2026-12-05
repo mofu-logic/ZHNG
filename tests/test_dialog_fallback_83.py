@@ -198,15 +198,15 @@ def _sell_form():
     return _region(
         _read("history.html"),
         "getElementById('sell-form')",
-        "querySelectorAll('[data-cancel]')",
+        "closest('[data-cancel]')",
     )
 
 
 def _cancel_handler():
     return _region(
         _read("history.html"),
-        "querySelectorAll('[data-cancel]')",
-        "querySelectorAll('[data-del]')",
+        "closest('[data-cancel]')",
+        "closest('[data-del]')",
     )
 
 
@@ -229,8 +229,8 @@ def _api_json_or_empty():
 def _delete_preview_handler():
     return _region(
         _read("history.html"),
-        "querySelectorAll('[data-del]')",
-        "querySelectorAll('[data-exec]')",
+        "closest('[data-del]')",
+        "closest('[data-exec]')",
     )
 
 
@@ -245,7 +245,7 @@ def _correction_preview_handler():
 def _stock_event_delete_preview_handler():
     return _region(
         _read("history.html"),
-        "querySelectorAll('[data-stock-event-del]')",
+        "closest('[data-stock-event-del]')",
         "getElementById('stock-event-delete-cancel')",
     )
 
@@ -445,8 +445,8 @@ def test_candidate_delete_message_name_has_fallback():
 def test_history_delete_message_fields_have_fallback():
     region = _region(
         _read("history.html"),
-        "querySelectorAll('[data-del]')",
-        "querySelectorAll('[data-exec]')",
+        "closest('[data-del]')",
+        "closest('[data-exec]')",
     )
     line = _line_with(region, "を削除しました。")
     _assert_no_bare(
@@ -457,7 +457,7 @@ def test_history_delete_message_fields_have_fallback():
 def test_stock_event_delete_message_fields_have_fallback():
     region = _region(
         _read("history.html"),
-        "querySelectorAll('[data-stock-event-del]')",
+        "closest('[data-stock-event-del]')",
         "</script>",
     )
     line = _line_with(region, "を削除しました。")

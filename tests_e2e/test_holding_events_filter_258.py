@@ -14,7 +14,7 @@
 
 初期状態（銘柄未選択）では行は1件も描画されず、
 「銘柄を選択してください。」の案内が出て、件数表示は
-「0 件表示」になる。証券会社・口座区分の未指定
+「データ数：0件」になる。証券会社・口座区分の未指定
 （「（指定しない）」）は条件に含めない。
 
 行は非同期に差し替わるため、行数・件数の確認は Playwright の
@@ -65,7 +65,7 @@ def _select(page, name, value):
 def _expect_rows(page, count):
     # 行は非同期に差し替わるため、行数が期待値になるまで待つ。
     expect(page.locator(EVENT_ROWS)).to_have_count(count)
-    expect(page.locator(".fcount")).to_contain_text(f"{count} 件表示")
+    expect(page.locator(".fcount")).to_contain_text(f"データ数：{count}件")
     return _row_texts(page)
 
 
@@ -73,10 +73,10 @@ def test_holding_events_filter_without_reload(page, app_server, db_url):
     _add_holding_events(db_url)
     page.goto(app_server + "/holding-events")
 
-    # 初期状態: 行は描画されず、案内と「0 件表示」だけが出る。
+    # 初期状態: 行は描画されず、案内と「データ数：0件」だけが出る。
     expect(page.locator(EVENT_ROWS)).to_have_count(0)
     expect(page.get_by_text("銘柄を選択してください。")).to_be_visible()
-    expect(page.locator(".fcount")).to_contain_text("0 件表示")
+    expect(page.locator(".fcount")).to_contain_text("データ数：0件")
 
     # 再読み込みが起きていないことの目印（JS の状態が保たれる）。
     page.evaluate("window.__no_reload_marker = 42")
@@ -196,7 +196,7 @@ def test_holding_events_stale_response_after_clearing_code(
         f"RESULT rows={rows} count={count_text!r} "
         f"prompt_visible={prompt_visible}")
     assert rows == 0, f"銘柄未選択なのに行が残った: rows={rows}"
-    assert count_text == "0 件表示", count_text
+    assert count_text == "データ数：0件", count_text
     assert prompt_visible
 
 
@@ -217,4 +217,4 @@ def test_holding_events_stale_response_after_switching_code(
     visible = _row_texts(page)
     assert len(visible) == 2, visible
     assert all("他証券" in t for t in visible), visible
-    expect(page.locator(".fcount")).to_contain_text("2 件表示")
+    expect(page.locator(".fcount")).to_contain_text("データ数：2件")

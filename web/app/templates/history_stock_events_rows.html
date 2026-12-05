@@ -1,0 +1,12 @@
+{% from "_macros.html" import code_link %}
+    {% for e in stock_events %}
+      <tr>
+        <td class="date">{{ e.event_date or '―' }}</td>
+        <td>{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}</td>
+        <td class="code">{{ code_link(e.code) }} <span class="name">{{ e.name or '' }}</span></td>
+        <td>{{ e.account_type or '' }}{% if e.broker %}／{{ e.broker }}{% endif %}</td>
+        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% elif e.kind == 'other_acquisition' %}{{ e.delta_shares }}株、単価 {{ e.price }}円{% endif %}</td>
+        <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}" data-code="{{ e.code or '' }}" data-name="{{ e.name or '' }}" data-kind-label="{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}">削除</button></td>
+      </tr>
+    {% endfor %}
+    

@@ -317,14 +317,16 @@ def test_history_tables_show_account_type(client, db):
     assert r.status_code == 201
     page = client.get("/history").text
     heads = re.findall(r"<thead>(.*?)</thead>", page, re.S)
-    assert len(heads) == 2
-    for head in heads:
+    # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
+    assert len(heads) == 3
+    for head in heads[:2]:
         # The table header uses the unified label 口座 (the add
         # dialogs use the same word); the cell values are unchanged.
         assert re.search(r">口座</th>", head)
         assert "口座区分" not in head
-    bodies = re.findall(r"<tbody>(.*?)</tbody>", page, re.S)
-    assert len(bodies) == 2
+    bodies = re.findall(r"<tbody[^>]*>(.*?)</tbody>", page, re.S)
+    # #262 単位G: 株式イベント表の本体も加わる（3つ）。
+    assert len(bodies) == 3
     assert "NISA" in bodies[0]
     assert "特定" in bodies[1]
 
