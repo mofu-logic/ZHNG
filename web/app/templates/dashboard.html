@@ -108,6 +108,7 @@
 </div>
 
 {% if not items %}<div class="note" style="margin-top:10px">保有株はまだありません。</div>{% endif %}
+<div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有株はありません。</div>
 
 <div class="dlg-overlay" id="holding-add-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-add-title">
@@ -199,7 +200,8 @@
         fa = document.getElementById('f-account'), fn = document.getElementById('f-pnl'),
         fy = document.getElementById('f-yield'), fc = document.getElementById('f-count'),
         fymax = document.getElementById('f-yield-max'), fyt = document.getElementById('f-yield-type'),
-        fpc = document.getElementById('f-policy-checks');
+        fpc = document.getElementById('f-policy-checks'),
+        hfEmpty = document.getElementById('hf-empty');
   let policyChecks = [];
   function applyFilter() {
     const q = fq.value.trim().toLowerCase();
@@ -228,6 +230,7 @@
       if (ok) shown++;
     });
     fc.textContent = shown + ' 件表示';
+    hfEmpty.style.display = (rows.length && shown === 0) ? '' : 'none';
     stripe();
   }
   [fq, fa, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));

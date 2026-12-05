@@ -34,6 +34,7 @@
   </tbody>
 </table>
 </div>
+{% if not runs %}<div class="note" style="margin-top:10px">取得履歴はまだありません。</div>{% endif %}
 
 <h2>日次データ（直近3回）</h2>
 <div class="note">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・時価総額・1株配当（会社予想）・配当利回り・PER・PBR）。</div>
@@ -47,6 +48,7 @@
   </tbody>
 </table>
 </div>
+{% if not daily %}<div class="note" style="margin-top:10px">日次データはまだありません。</div>{% endif %}
 
 <h2>最新の取得値</h2>
 <div class="tblwrap">
@@ -64,6 +66,7 @@
   </tbody>
 </table>
 </div>
+{% if not prices %}<div class="note" style="margin-top:10px">最新の取得値はまだありません。</div>{% endif %}
 
 <script>
   const statusEl = document.getElementById('run-status');
