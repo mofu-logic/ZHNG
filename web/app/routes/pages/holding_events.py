@@ -99,12 +99,30 @@ def _rows_for_key(conn, code, key):
     ]
 
 
+def _sorted_rows(conn, code, account_type, broker):
+    """フィルタに合う行を発生日順（キー間は安定ソート）で返す。"""
+    rows = []
+    for key in _matching_keys(conn, code, account_type, broker):
+        rows.extend(_rows_for_key(conn, code, key))
+    # 表示はキー間でも発生日順にする（Issue #254 レビュー
+    # 要対応-2）。導出（キーごとの derive_trace）は変えず、
+    # ここで発生日だけをキーに安定ソートする: 同じ発生日の
+    # 中ではキー内の導出順（trace の順序）がそのまま保たれる。
+    # 記録日時（created_at）はキーに加えない。同日の導出順は
+    # 記録順ではなく導出の処理順（基点→比率→差分など）で
+    # 決まるため、記録日時で並べるとその順序が崩れる。
+    # 発生日なし（旧モデル）の行は先頭に置く。
+    rows.sort(key=lambda row: (
+        row["event"].get("event_date") is not None,
+        row["event"].get("event_date")))
+    return rows
+
+
 @router.get("/holding-events", response_class=HTMLResponse)
 def holding_events_page(request: Request):
-    code = request.query_params.get("code") or ""
-    account_type = request.query_params.get("account_type") or ""
-    broker = request.query_params.get("broker") or ""
-    selected = bool(code)
+    # Issue #258（仕様変更）: ページ本体はイベントの行を描画しない。
+    # フィルタ変更時に JS が /holding-events/rows からサーバ側で
+    # 絞り込んだ行だけを取得し、表部分だけを差し替える。
     with db() as conn:
         key_rows = conn.execute(
             "SELECT DISTINCT e.code, e.account_type, e.broker, s.name"
@@ -112,21 +130,6 @@ def holding_events_page(request: Request):
             " LEFT JOIN stocks s ON s.code = e.code"
             " ORDER BY e.code, e.account_type, e.broker"
         ).fetchall()
-        rows = []
-        if selected:
-            for key in _matching_keys(conn, code, account_type, broker):
-                rows.extend(_rows_for_key(conn, code, key))
-            # 表示はキー間でも発生日順にする（Issue #254 レビュー
-            # 要対応-2）。導出（キーごとの derive_trace）は変えず、
-            # ここで発生日だけをキーに安定ソートする: 同じ発生日の
-            # 中ではキー内の導出順（trace の順序）がそのまま保たれる。
-            # 記録日時（created_at）はキーに加えない。同日の導出順は
-            # 記録順ではなく導出の処理順（基点→比率→差分など）で
-            # 決まるため、記録日時で並べるとその順序が崩れる。
-            # 発生日なし（旧モデル）の行は先頭に置く。
-            rows.sort(key=lambda row: (
-                row["event"].get("event_date") is not None,
-                row["event"].get("event_date")))
     codes = []
     seen_codes = set()
     brokers = []
@@ -140,8 +143,27 @@ def holding_events_page(request: Request):
             brokers.append(r["broker"])
     return templates.TemplateResponse(
         request, "holding_events.html",
-        dict(rows=rows, codes=codes, brokers=brokers,
-             account_types=ACCOUNT_TYPES, selected=selected,
-             selected_code=code, selected_account_type=account_type,
-             selected_broker=broker),
+        dict(rows=[], codes=codes, brokers=brokers,
+             account_types=ACCOUNT_TYPES),
+    )
+
+
+@router.get("/holding-events/rows", response_class=HTMLResponse)
+def holding_events_rows(request: Request):
+    """フィルタ条件でサーバ側（DB）を絞り込んだ行フラグメント。
+
+    条件（code／broker／account_type）をクエリで受け取り、表の行
+    部分（<tr> 群）の HTML だけを返す。証券会社・口座区分が
+    未指定（空・省略）なら条件に含めない（Issue #254）。
+    銘柄が未指定のときは全件は返さず、0行を返す。
+    """
+    code = request.query_params.get("code") or ""
+    account_type = request.query_params.get("account_type") or ""
+    broker = request.query_params.get("broker") or ""
+    rows = []
+    if code:
+        with db() as conn:
+            rows = _sorted_rows(conn, code, account_type, broker)
+    return templates.TemplateResponse(
+        request, "holding_events_rows.html", dict(rows=rows),
     )
