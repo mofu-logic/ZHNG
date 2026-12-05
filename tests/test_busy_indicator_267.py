@@ -105,7 +105,7 @@ def _sell_region(text):
     return _region(
         text,
         "getElementById('sell-form')",
-        "querySelectorAll('[data-cancel]')",
+        "closest('[data-cancel]')",
     )
 
 
@@ -136,21 +136,21 @@ def _correction_apply_region(text):
 def _cancel_region(text):
     return _region(
         text,
-        "querySelectorAll('[data-cancel]')",
-        "querySelectorAll('[data-del]')",
+        "closest('[data-cancel]')",
+        "closest('[data-del]')",
     )
 
 
 def _history_delete_region(text):
     return _region(
         text,
-        "querySelectorAll('[data-del]')",
+        "closest('[data-del]')",
         "// Execution additions",
     )
 
 
 def _stock_event_delete_region(text):
-    return _region(text, "querySelectorAll('[data-stock-event-del]')")
+    return _region(text, "closest('[data-stock-event-del]')")
 
 
 def _holding_add_region(text):
@@ -222,7 +222,7 @@ def _master_edit_region(text):
 
 
 def _memo_edit_region(text):
-    return _region(text, "querySelectorAll('[data-edit-memo]')")
+    return _region(text, "closest('[data-edit-memo]')")
 
 
 def _settings_save_region(text):

@@ -11,6 +11,10 @@ by string); the trailing operation column (cancel / delete buttons)
 is not sortable. The server-side default order (newest first) is
 unchanged -- sorting is something the reader applies on top of it.
 
+Issue #262 unit G: the sort itself now runs on the server (see
+tests/test_history_server_sort_262.py); the header markup and the
+default order pinned here are unchanged.
+
 These tests fix that spec for the buy and sell tables on /history:
 the header structure and data-v cells below, plus the shared wiring
 form (a generic querySelectorAll('th.sortable') served from
@@ -240,7 +244,8 @@ def test_default_order_is_newest_first(client, db):
     _post_sale(client, code="2222", name="銘柄乙", order_start_date="2026-04-01")
     page = client.get("/history").text
     tables = _tables(page)
-    assert len(tables) == 2
+    # #262 単位G: 株式イベント表も常時描画される（3表）。
+    assert len(tables) == 3
     buy_codes = [r[2]["text"].strip() for r in tables[0]["rows"]]
     assert buy_codes == ["3333", "2222", "1111"]
     sale_codes = [r[2]["text"].strip() for r in tables[1]["rows"]]

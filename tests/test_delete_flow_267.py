@@ -81,8 +81,8 @@ def _cancel_region(text):
     # 取引履歴の注文の取消: [data-cancel] から履歴の削除まで.
     return _region(
         text,
-        "querySelectorAll('[data-cancel]')",
-        "querySelectorAll('[data-del]')",
+        "closest('[data-cancel]')",
+        "closest('[data-del]')",
     )
 
 
@@ -90,16 +90,18 @@ def _history_delete_region(text):
     # 取引履歴の履歴の削除: [data-del] から約定追加の節まで.
     return _region(
         text,
-        "querySelectorAll('[data-del]')",
+        "closest('[data-del]')",
         "// Execution additions",
     )
 
 
 def _stock_event_delete_region(text):
-    # 株式イベントの削除: ボタンの配線から, プレビュー表示と
-    # 削除実行（stock-event-delete-apply）までを1つの範囲とする.
-    # この範囲が削除フロー全体である.
-    return _region(text, "querySelectorAll('[data-stock-event-del]')")
+    # 株式イベントの削除: 節の冒頭（無効化ヘルパーを含む）から,
+    # プレビュー表示と削除実行（stock-event-delete-apply）までを
+    # 1つの範囲とする. この範囲が削除フロー全体である.
+    # #262 単位Gでボタンの配線は委譲形（closest）になったため,
+    # 範囲の起点は節の見出しコメントに置く.
+    return _region(text, "// Stock event deletion follows")
 
 
 def _candidate_delete_region(text):
@@ -368,7 +370,7 @@ def test_stock_event_delete_blocks_reentry_while_busy():
     assert guard.start() < set_busy, (
         "再入ガードが処理中フラグを立てる処理より前にありません"
     )
-    preview_at = region.find("delete-preview")
+    preview_at = region.find("/delete-preview")
     assert set_busy < preview_at, (
         "処理中フラグがプレビュー取得より後に立っています"
         "（取得中の二重クリックで対象が差し替わります）"

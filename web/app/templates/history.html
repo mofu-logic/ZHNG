@@ -16,34 +16,15 @@
 <div style="margin:4px 0 12px">
   <button type="button" id="buy-add-open">購入を追加</button>
 </div>
-<div class="tblwrap">
-<table id="buys">
+<div><span class="fcount" id="buys-count">データ数：{{ buys|length }}件</span></div>
+<div class="tblwrap" style="margin-top:10px">
+<table id="buys" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str">注文日</th><th class="sortable" data-type="str">約定日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">約定状態</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">買い単価</th><th class="sortable num" data-type="num">約定株数／注文株数</th>
-    <th class="sortable" data-type="str">方針</th><th class="sortable" data-type="str">購入契機</th><th class="sortable" data-type="str">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="avg_price">買い単価</th><th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th>
+    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="trigger_note">購入契機</th><th class="sortable" data-type="str" data-sort="note">メモ</th><th></th>
   </tr></thead>
-  <tbody>
-  {% for b in buys %}
-    <tr>
-      <td class="date">{{ b.order_start_date or '―' }}</td>
-      <td class="date">{{ b.executed_date or '―' }}</td>
-      <td class="code">{{ code_link(b.code) }}</td>
-      <td><span class="name">{{ b.name or '' }}</span></td>
-      <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
-      <td>{{ b.account_type or '' }}</td>
-      <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
-      <td class="num" data-v="{{ b.executed_shares or 0 }}">{{ b.executed_shares or 0 }} / {{ b.shares or '' }}</td>
-      <td>{{ b.policy or '' }}</td>
-      <td>{{ b.trigger_note or '' }}</td>
-      <td>{{ memo_tip(b.note) }}</td>
-      <td>
-        {% if not b.cancelled_at and b.status != '約定済' %}<button type="button" class="rowbtn" data-exec="buys" data-id="{{ b.id }}">約定を追加</button>{% endif %}
-        {% if b.can_correct %}<button type="button" class="rowbtn" data-correct="buys" data-id="{{ b.id }}" data-date="{{ b.corr_date }}" data-shares="{{ b.corr_shares }}" data-price="{{ b.corr_price }}">訂正</button>{% endif %}
-        {% if not b.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="buys" data-id="{{ b.id }}">取消</button>{% endif %}
-        <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}" data-account-type="{{ b.account_type or '' }}" data-broker="{{ b.broker or '' }}">削除</button>
-      </td>
-    </tr>
-  {% endfor %}
+  <tbody id="buys-tbody">
+{% include "history_buys_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -54,33 +35,15 @@
 <div style="margin:4px 0 12px">
   <button type="button" id="sell-add-open">売却を追加</button>
 </div>
-<div class="tblwrap">
-<table id="sales">
+<div><span class="fcount" id="sales-count">データ数：{{ sales|length }}件</span></div>
+<div class="tblwrap" style="margin-top:10px">
+<table id="sales" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str">注文日</th><th class="sortable" data-type="str">約定日</th><th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">約定状態</th><th class="sortable" data-type="str">口座</th><th class="sortable num" data-type="num">売り単価</th>
-    <th class="sortable num" data-type="num">約定株数／注文株数</th><th class="sortable num" data-type="num">損益</th><th class="sortable" data-type="str">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
+    <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
-  <tbody>
-  {% for s in sales %}
-    <tr>
-      <td class="date">{{ s.order_start_date or '―' }}</td>
-      <td class="date">{{ s.executed_date or '―' }}</td>
-      <td class="code">{{ code_link(s.code) }}</td>
-      <td><span class="name">{{ s.name or '' }}</span></td>
-      <td class="nowrap"><span class="tag">{{ s.status }}</span>{% if s.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
-      <td>{{ s.account_type or '' }}</td>
-      <td class="num" data-v="{{ s.sell_price or 0 }}">{{ s.sell_price|price }}</td>
-      <td class="num" data-v="{{ s.executed_shares or 0 }}">{{ s.executed_shares or 0 }} / {{ s.sell_shares or '' }}</td>
-      <td class="num {{ 'pos' if (s.profit or 0) >= 0 else 'neg' }}" data-v="{{ s.profit or 0 }}">{{ s.profit|signed }}</td>
-      <td>{{ memo_tip(s.memo) }}</td>
-      <td>
-        {% if not s.cancelled_at and s.status != '約定済' %}<button type="button" class="rowbtn" data-exec="sales" data-id="{{ s.id }}">約定を追加</button>{% endif %}
-        {% if s.can_correct %}<button type="button" class="rowbtn" data-correct="sales" data-id="{{ s.id }}" data-date="{{ s.corr_date }}" data-shares="{{ s.corr_shares }}" data-price="{{ s.corr_price }}">訂正</button>{% endif %}
-        {% if not s.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}">取消</button>{% endif %}
-        <button type="button" class="delbtn" data-del="sales" data-id="{{ s.id }}" data-code="{{ s.code or '' }}" data-name="{{ s.name or '' }}" data-account-type="{{ s.account_type or '' }}" data-broker="{{ s.broker or '' }}">削除</button>
-      </td>
-    </tr>
-  {% endfor %}
+  <tbody id="sales-tbody">
+{% include "history_sales_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -239,29 +202,18 @@
     <button type="button" id="stock-event-add-open">株式イベントの追加</button>
   </div>
   <div class="note" style="margin-bottom:10px">効力発生日当日の売買は、換算後の単位で入力してください。</div>
-  {% if stock_events %}
-  <div class="tblwrap">
-  <table id="stock-events">
+  <div><span class="fcount" id="stock-events-count">データ数：{{ stock_events|length }}件</span></div>
+  <div class="tblwrap" style="margin-top:10px">
+  <table id="stock-events" data-sort-mode="server">
     <thead><tr>
-      <th class="sortable" data-type="str">発生日</th><th class="sortable" data-type="str">種別</th><th class="sortable" data-type="str">銘柄</th><th class="sortable" data-type="str">口座・証券会社</th><th class="sortable" data-type="str">内容</th><th>操作</th>
+      <th class="sortable" data-type="str" data-sort="event_date">発生日</th><th class="sortable" data-type="str" data-sort="kind">種別</th><th class="sortable" data-type="str" data-sort="stock">銘柄</th><th class="sortable" data-type="str" data-sort="account">口座・証券会社</th><th class="sortable" data-type="str" data-sort="content">内容</th><th>操作</th>
     </tr></thead>
-    <tbody>
-    {% for e in stock_events %}
-      <tr>
-        <td class="date">{{ e.event_date or '―' }}</td>
-        <td>{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}</td>
-        <td class="code">{{ code_link(e.code) }} <span class="name">{{ e.name or '' }}</span></td>
-        <td>{{ e.account_type or '' }}{% if e.broker %}／{{ e.broker }}{% endif %}</td>
-        <td>{% if e.kind == 'ratio' %}×{{ e.ratio }}{% if e.fraction_shares %}（端数 {{ e.fraction_shares }}株{% if e.fraction_profit is not none %}、損益 {{ e.fraction_profit }}円{% endif %}）{% endif %}{% elif e.kind == 'transfer' %}{{ e.detail or '' }}{% elif e.kind == 'other_acquisition' %}{{ e.delta_shares }}株、単価 {{ e.price }}円{% endif %}</td>
-        <td><button type="button" class="delbtn" data-stock-event-del="{{ e.id }}" data-code="{{ e.code or '' }}" data-name="{{ e.name or '' }}" data-kind-label="{% if e.kind == 'ratio' %}分割・併合{% elif e.kind == 'transfer' %}{% if e.source_type == 'reprice' %}単価付け替え{% elif e.source_type == 'code_change' %}銘柄変更{% else %}移管{% endif %}{% elif e.kind == 'other_acquisition' %}その他の取得{% else %}{{ e.kind }}{% endif %}">削除</button></td>
-      </tr>
-    {% endfor %}
+    <tbody id="stock-events-tbody">
+{% include "history_stock_events_rows.html" %}
     </tbody>
   </table>
   </div>
-  {% else %}
-  <div class="note">株式イベントはまだありません。株式分割・併合、移管などの記録がここに入ります。</div>
-  {% endif %}
+  {% if not stock_events %}<div class="note" style="margin-top:10px">株式イベントはまだありません。株式分割・併合、移管などの記録がここに入ります。</div>{% endif %}
 
   <div class="dlg-overlay" id="stock-event-add-overlay" style="display:none">
     <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="stock-event-add-title">
@@ -370,6 +322,81 @@
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
+
+  // Server-side sorting (Issue #262 unit G): clicking a sortable
+  // header fetches only the re-ordered rows from the table's rows
+  // endpoint and replaces the tbody contents (no page reload);
+  // each count follows the number of returned rows. The three
+  // tables on this page share one helper; only the response for
+  // the latest request per table may update it (sequence number
+  // + AbortController, same approach as unit F).
+  function wireServerSort(tableId, tbodyId, countId, endpoint) {
+    const table = document.getElementById(tableId);
+    if (!table) return;
+    const tbody = document.getElementById(tbodyId);
+    const count = document.getElementById(countId);
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    let sort = null;
+    let seq = 0;
+    let abort = null;
+    function stripe() {
+      Array.from(tbody.querySelectorAll('tr')).forEach((r, i) => {
+        r.classList.toggle('alt', i % 2 === 1);
+      });
+    }
+    async function refresh() {
+      const mySeq = ++seq;
+      if (abort) abort.abort();
+      const params = new URLSearchParams();
+      if (sort) {
+        params.set('sort', sort.key);
+        params.set('dir', sort.dir);
+      }
+      const controller = new AbortController();
+      abort = controller;
+      let html;
+      try {
+        const r = await fetch(endpoint + '?' + params.toString(),
+          { signal: controller.signal });
+        html = await r.text();
+      } catch (e) {
+        if (mySeq !== seq || e.name === 'AbortError') return;
+        throw e;
+      }
+      if (mySeq !== seq) return;
+      tbody.innerHTML = html;
+      count.textContent =
+        'データ数：' + tbody.querySelectorAll('tr').length + '件';
+      stripe();
+    }
+    // Header clicks, the clear button and the saved-sort restore
+    // are wired by the shared script in base.html; for these
+    // server-sorted tables it only records the state and notifies
+    // this page through these events, and the rows are re-fetched
+    // here.
+    table.addEventListener('server-sort-change', (e) => {
+      const th = headers[e.detail.idx];
+      if (!th || !th.dataset.sort) return;
+      sort = {key: th.dataset.sort, dir: e.detail.dir};
+      refresh();
+    });
+    table.addEventListener('server-sort-clear', () => {
+      sort = null;
+      refresh();
+    });
+    table.addEventListener('server-sort-restore', (e) => {
+      const th = headers[e.detail.idx];
+      if (!th || !th.dataset.sort) return;
+      sort = {key: th.dataset.sort, dir: e.detail.dir};
+      refresh();
+    });
+  }
+  wireServerSort('buys', 'buys-tbody', 'buys-count',
+    '/history/buys/rows');
+  wireServerSort('sales', 'sales-tbody', 'sales-count',
+    '/history/sales/rows');
+  wireServerSort('stock-events', 'stock-events-tbody',
+    'stock-events-count', '/history/stock-events/rows');
   // buildPolicyChecks is defined in base.html's trailing script,
   // which runs after this content-block script, so it must not be
   // called at top level here. Build the buy policy checkboxes
@@ -517,8 +544,9 @@
     location.reload();
     });
   });
-  document.querySelectorAll('[data-cancel]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-cancel]');
+    if (!btn) return;
       const label = btn.dataset.cancel === 'buys' ? '購入' : '売却';
       const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
@@ -534,10 +562,10 @@
       if (!done) return;
       if (btn.dataset.cancel === 'sales') location.hash = 'sell';
       location.reload();
-    });
   });
-  document.querySelectorAll('[data-del]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-del]');
+    if (!btn) return;
       const label = btn.dataset.del === 'buys' ? '購入' : '売却';
       const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
@@ -564,7 +592,6 @@
       if (!done) return;
       if (btn.dataset.del === 'sales') location.hash = 'sell';
       location.reload();
-    });
   });
 
   // Execution additions share one dialog: the row button picks the
@@ -573,11 +600,11 @@
   const execOverlay = document.getElementById('exec-add-overlay');
   function openExecDialog() { openFormDialog(execOverlay); }
   function closeExecDialog() { closeFormDialog(execOverlay); }
-  document.querySelectorAll('[data-exec]').forEach(btn => {
-    btn.addEventListener('click', () => {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-exec]');
+    if (!btn) return;
       execTarget = { kind: btn.dataset.exec, id: btn.dataset.id };
       openExecDialog();
-    });
   });
   document.getElementById('exec-add-cancel').addEventListener('click', closeExecDialog);
   document.getElementById('exec-form').addEventListener('submit', async (e) => {
@@ -611,8 +638,9 @@
   const correctApply = document.getElementById('correct-apply');
   function openCorrectDialog() { openFormDialog(correctOverlay); }
   function closeCorrectDialog() { closeFormDialog(correctOverlay); }
-  document.querySelectorAll('[data-correct]').forEach(btn => {
-    btn.addEventListener('click', () => {
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-correct]');
+    if (!btn) return;
       correctTarget = { kind: btn.dataset.correct, id: btn.dataset.id };
       correctPayload = null;
       correctForm.elements['executed_date'].value = btn.dataset.date || '';
@@ -622,7 +650,6 @@
       correctPreview.textContent = '';
       correctApply.style.display = 'none';
       openCorrectDialog();
-    });
   });
   document.getElementById('correct-cancel').addEventListener('click', closeCorrectDialog);
   correctForm.addEventListener('submit', async (e) => {
@@ -803,8 +830,9 @@
       if (disabled) { b.disabled = true; } else { b.disabled = false; }
     });
   }
-  document.querySelectorAll('[data-stock-event-del]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-stock-event-del]');
+    if (!btn) return;
       if (stockEventDeleteBusy) return;
       stockEventDeleteBusy = true;
       setStockEventDeleteDisabled(true);
@@ -837,7 +865,6 @@
           setStockEventDeleteDisabled(false);
         }
       }
-    });
   });
   document.getElementById('stock-event-delete-cancel').addEventListener('click', closeStockEventDelete);
   seDeleteOverlay.addEventListener('click', (e) => { if (e.target === seDeleteOverlay) closeStockEventDelete(); });

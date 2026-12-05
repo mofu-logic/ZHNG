@@ -62,8 +62,9 @@ def test_history_page_shows_account_type(client, db):
     # Both tables carry the account column under the 口座 label,
     # alongside the status column; the link-state column is gone.
     heads = re.findall(r"<thead>(.*?)</thead>", page, re.S)
-    assert len(heads) == 2
-    for head in heads:
+    # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
+    assert len(heads) == 3
+    for head in heads[:2]:
         assert re.search(r">口座</th>", head)
         assert "口座区分" not in head
         assert "約定状態" in head
