@@ -220,7 +220,7 @@ MIGRATED_REGIONS = [
      "benefit_memos のメモ編集"),
     # master: マスタ追加 (次の編集配線まで. 編集は 422 専用文言の
     # 分岐と一体で対象外).
-    ("master.html", "master-add-form", "querySelectorAll('[data-edit-benefit]')",
+    ("master.html", "master-add-form", "closest('[data-edit-benefit]')",
      "master のマスタ追加"),
 ]
 
@@ -289,7 +289,7 @@ def test_history_non409_path_no_longer_plain_fail_msg():
 
 def test_master_add_has_no_inline_typeof_detail():
     text = _template("master.html")
-    region = _region(text, "master-add-form", "querySelectorAll('[data-edit-benefit]')")
+    region = _region(text, "master-add-form", "closest('[data-edit-benefit]')")
     assert "typeof d.detail" not in region, (
         "master のマスタ追加に typeof d.detail の直書きチェックが"
         "残っています (共通ヘルパーへ寄せること)"
