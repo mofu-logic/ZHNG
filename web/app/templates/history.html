@@ -432,8 +432,9 @@
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
+    let body = null;
     if (r.status === 409) {
-      const body = await r.json();
+      body = await r.json();
       const choice = Object.assign({}, body, body.detail || {});
       if (choice.baseline_date !== undefined) {
         const included = await showBaselineChoice(choice);
@@ -442,7 +443,7 @@
       }
     }
     if (!r.ok) {
-      const body = await r.json().catch(() => ({}));
+      if (body === null) body = await r.json().catch(() => ({}));
       await showDialog({title: 'エラー', message: apiFailureMessage(body, r.status, failMsg)});
       throw new Error('api ' + r.status);
     }
