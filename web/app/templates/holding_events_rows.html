@@ -1,5 +1,5 @@
 {% for row in rows %}
-    <tr{% if row.status == 'voided' %} style="opacity:.55"{% endif %}>
+    <tr>
       <td class="date">{{ row.event.event_date or '―' }}</td>
       <td class="date">{{ row.event.created_at.strftime('%Y/%m/%d %H:%M') if row.event.created_at else '―' }}</td>
       <td>{{ row.event.broker or '―' }}</td>
@@ -8,6 +8,6 @@
       <td>{{ row.source_label }}</td>
       <td>{{ row.content }}</td>
       <td>{% if row.state %}{{ row.state[0] }}株{% if row.state[1] is not none %}、平均取得単価 {{ row.state[1]|price }}円{% endif %}{% else %}―{% endif %}</td>
-      <td>{% if row.status == 'voided' %}ユーザー削除済み{% elif row.status == 'absorbed' %}一覧に反映済み{% else %}―{% endif %}</td>
+      <td>{% if row.status == 'voided' %}<span class="muted-gray">ユーザー削除済み</span>{% elif row.status == 'absorbed' %}一覧に反映済み{% else %}―{% endif %}</td>
     </tr>
   {% endfor %}
