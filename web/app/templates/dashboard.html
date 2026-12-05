@@ -465,7 +465,6 @@
         cBtns.append(cCancel, cApply, cPreviewBtn);
         cForm.append(previewDiv, cBtns);
         const closeCorrection = () => { closeFormDialog(cOverlay); };
-        cOverlay._formDialogCancel = closeCorrection;
         cCancel.addEventListener('click', closeCorrection);
         let correctionPayload = null;
         const showFetchError = (res) => {
