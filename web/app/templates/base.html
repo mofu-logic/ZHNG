@@ -124,6 +124,33 @@
     });
   }
 
+  // Delete / cancel flow skeleton, shared by every delete and
+  // cancel operation: the confirmation runs only when enabled
+  // (the confirm callback may fetch and show an impact preview
+  // first), the action runs next, and a result dialog reports the
+  // outcome. An action returning false has already reported its
+  // own failure, and an action throwing (apiJson already showed a
+  // dialog) likewise suppresses the result dialog. Pages pass only
+  // their confirmation, action and result wording.
+  async function runDeleteFlow({enabled, confirm: confirmStep, action, resultTitle, resultMessage}) {
+    if (enabled) {
+      const ok = await confirmStep();
+      if (!ok) return false;
+    }
+    let result;
+    try {
+      result = await action();
+    } catch (e) {
+      return false;
+    }
+    if (result === false) return false;
+    await showDialog({
+      title: typeof resultTitle === 'function' ? resultTitle(result) : resultTitle,
+      message: typeof resultMessage === 'function' ? resultMessage(result) : resultMessage,
+    });
+    return true;
+  }
+
   // Form dialog shell, shared by every form dialog (add / edit
   // forms): opening, closing, Esc and backdrop click live only
   // here, and pages must not duplicate them. Static overlays are

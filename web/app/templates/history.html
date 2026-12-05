@@ -516,19 +516,18 @@
   document.querySelectorAll('[data-cancel]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const label = btn.dataset.cancel === 'buys' ? '購入' : '売却';
-      if (CONFIRM_DIALOGS_ENABLED) {
-        const ok = await showDialog({
+      const done = await runDeleteFlow({
+        enabled: CONFIRM_DIALOGS_ENABLED,
+        confirm: () => showDialog({
           title: label + '注文の取消し',
           message: 'この' + label + '注文を取り消しますか？未約定分を打ち切り、約定済みの分はそのまま残ります。',
           okText: '取り消す', cancelText: 'キャンセル', danger: true,
-        });
-        if (!ok) return;
-      }
-      const d = await callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした');
-      await showDialog({
-        title: '取り消しました',
-        message: (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
+        }),
+        action: () => callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした'),
+        resultTitle: '取り消しました',
+        resultMessage: (d) => (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
       });
+      if (!done) return;
       if (btn.dataset.cancel === 'sales') location.hash = 'sell';
       location.reload();
     });
@@ -536,28 +535,29 @@
   document.querySelectorAll('[data-del]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const label = btn.dataset.del === 'buys' ? '購入' : '売却';
-      if (CONFIRM_DIALOGS_ENABLED) {
-        const p = await apiJson('POST', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id + '/delete-preview', undefined, '削除できませんでした');
-        const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
-        const target = [btn.dataset.name, btn.dataset.code, btn.dataset.accountType, btn.dataset.broker].filter(Boolean).join(' ');
-        let impact;
-        if (p.shares_before === p.shares_after && p.avg_before === p.avg_after) {
-          impact = '現在の保有への影響はありません。';
-        } else {
-          impact = '保有は ' + p.shares_before + '株（平均取得単価 ' + fmtAvg(p.avg_before) + '円）→ ' + p.shares_after + '株（' + fmtAvg(p.avg_after) + '円）に変わります';
-        }
-        const ok = await showDialog({
-          title: label + '履歴の削除',
-          message: target + ' の' + label + '履歴を削除しますか？' + impact,
-          okText: '削除する', cancelText: 'キャンセル', danger: true,
-        });
-        if (!ok) return;
-      }
-      await apiJson('DELETE', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id, undefined, '削除できませんでした');
-      await showDialog({
-        title: '削除しました',
-        message: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
+      const done = await runDeleteFlow({
+        enabled: CONFIRM_DIALOGS_ENABLED,
+        confirm: async () => {
+          const p = await apiJson('POST', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id + '/delete-preview', undefined, '削除できませんでした');
+          const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
+          const target = [btn.dataset.name, btn.dataset.code, btn.dataset.accountType, btn.dataset.broker].filter(Boolean).join(' ');
+          let impact;
+          if (p.shares_before === p.shares_after && p.avg_before === p.avg_after) {
+            impact = '現在の保有への影響はありません。';
+          } else {
+            impact = '保有は ' + p.shares_before + '株（平均取得単価 ' + fmtAvg(p.avg_before) + '円）→ ' + p.shares_after + '株（' + fmtAvg(p.avg_after) + '円）に変わります';
+          }
+          return showDialog({
+            title: label + '履歴の削除',
+            message: target + ' の' + label + '履歴を削除しますか？' + impact,
+            okText: '削除する', cancelText: 'キャンセル', danger: true,
+          });
+        },
+        action: () => apiJson('DELETE', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id, undefined, '削除できませんでした'),
+        resultTitle: '削除しました',
+        resultMessage: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
       });
+      if (!done) return;
       if (btn.dataset.del === 'sales') location.hash = 'sell';
       location.reload();
     });
@@ -780,37 +780,83 @@
   function closeStockEventDelete() {
     seDeleteOverlay.classList.remove('show');
     setTimeout(() => { seDeleteOverlay.style.display = 'none'; }, 150);
+    stockEventDeleteBusy = false;
+    setStockEventDeleteDisabled(false);
+  }
+  // While a delete preview is being fetched or shown, or the
+  // deletion itself is running, the target must not change: block
+  // re-entry and disable the delete buttons so a second click
+  // cannot swap the target of the open confirmation.
+  let stockEventDeleteBusy = false;
+  function setStockEventDeleteDisabled(disabled) {
+    document.querySelectorAll('[data-stock-event-del]').forEach(b => {
+      if (disabled) { b.disabled = true; } else { b.disabled = false; }
+    });
   }
   document.querySelectorAll('[data-stock-event-del]').forEach(btn => {
     btn.addEventListener('click', async () => {
+      if (stockEventDeleteBusy) return;
+      stockEventDeleteBusy = true;
+      setStockEventDeleteDisabled(true);
       stockEventDeleteId = btn.dataset.stockEventDel;
       stockEventDeleteBtn = btn;
-      const p = await apiJson('POST', '/api/v1/stock-events/' + stockEventDeleteId + '/delete-preview', undefined, '削除できませんでした');
-      const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
-      const changed = (p.keys || []).filter(k => k.shares_before !== k.shares_after || k.avg_before !== k.avg_after);
-      if (changed.length) {
-        seDeletePreview.textContent = changed.map(k =>
-          k.code + '（' + k.account_type + (k.broker ? '／' + k.broker : '') + '）'
-          + '：株数 ' + k.shares_before + ' → ' + k.shares_after
-          + '／平均取得単価 ' + fmtAvg(k.avg_before) + ' → ' + fmtAvg(k.avg_after)
-        ).join('\n');
-      } else {
-        seDeletePreview.textContent = '現在の保有への影響はありません。';
+      try {
+        if (!CONFIRM_DIALOGS_ENABLED) {
+          await executeStockEventDelete();
+          return;
+        }
+        const p = await apiJson('POST', '/api/v1/stock-events/' + stockEventDeleteId + '/delete-preview', undefined, '削除できませんでした');
+        const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
+        const changed = (p.keys || []).filter(k => k.shares_before !== k.shares_after || k.avg_before !== k.avg_after);
+        if (changed.length) {
+          seDeletePreview.textContent = changed.map(k =>
+            k.code + '（' + k.account_type + (k.broker ? '／' + k.broker : '') + '）'
+            + '：株数 ' + k.shares_before + ' → ' + k.shares_after
+            + '／平均取得単価 ' + fmtAvg(k.avg_before) + ' → ' + fmtAvg(k.avg_after)
+          ).join('\n');
+        } else {
+          seDeletePreview.textContent = '現在の保有への影響はありません。';
+        }
+        seDeleteOverlay.style.display = 'flex';
+        requestAnimationFrame(() => seDeleteOverlay.classList.add('show'));
+      } finally {
+        // Keep the guard while the confirmation overlay is open;
+        // it is released by closeStockEventDelete / the apply path.
+        if (seDeleteOverlay.style.display !== 'flex') {
+          stockEventDeleteBusy = false;
+          setStockEventDeleteDisabled(false);
+        }
       }
-      seDeleteOverlay.style.display = 'flex';
-      requestAnimationFrame(() => seDeleteOverlay.classList.add('show'));
     });
   });
   document.getElementById('stock-event-delete-cancel').addEventListener('click', closeStockEventDelete);
   seDeleteOverlay.addEventListener('click', (e) => { if (e.target === seDeleteOverlay) closeStockEventDelete(); });
   document.getElementById('stock-event-delete-apply').addEventListener('click', async () => {
     if (!stockEventDeleteId) return;
-    await apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした');
-    await showDialog({
-      title: '削除しました',
-      message: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + ' ' + (stockEventDeleteBtn.dataset.name || '') + '）を削除しました。',
-    });
-    location.reload();
+    closeStockEventDelete();
+    await executeStockEventDelete();
   });
+  // The deletion itself goes through the shared delete flow
+  // (runDeleteFlow in base.html): by the time this runs, the
+  // confirmation is already settled -- either the preview overlay
+  // above was confirmed, or confirm dialogs are disabled in the
+  // settings -- so the flow only executes and reports the result.
+  async function executeStockEventDelete() {
+    stockEventDeleteBusy = true;
+    setStockEventDeleteDisabled(true);
+    const done = await runDeleteFlow({
+      enabled: false,
+      confirm: () => true,
+      action: () => apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした'),
+      resultTitle: '削除しました',
+      resultMessage: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + '）を削除しました。',
+    });
+    if (!done) {
+      stockEventDeleteBusy = false;
+      setStockEventDeleteDisabled(false);
+      return;
+    }
+    location.reload();
+  }
 </script>
 {% endblock %}
