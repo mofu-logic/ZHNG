@@ -4,9 +4,9 @@
 <h2>動作ログ</h2>
 <p class="note">構造化ログ（OpenTelemetry 形式）の直近200件。保持期間は{{ log_retention_days }}日です。</p>
 
-<form class="filters" method="get" action="/logs">
+<form class="filters" id="logs-filter-form">
   <label>レベル
-    <select name="severity">
+    <select name="severity" id="logs-severity">
       <option value="" {% if not severity %}selected{% endif %}>すべて</option>
       <option value="DEBUG" {% if severity == "DEBUG" %}selected{% endif %}>DEBUG以上</option>
       <option value="INFO" {% if severity == "INFO" %}selected{% endif %}>INFO以上</option>
@@ -15,7 +15,7 @@
     </select>
   </label>
   <label>検索
-    <input type="text" name="q" value="{{ q }}" placeholder="イベント名・属性">
+    <input type="text" name="q" id="logs-q" value="{{ q }}" placeholder="イベント名・属性">
   </label>
   <button type="submit">絞り込む</button>
 </form>
@@ -25,18 +25,55 @@
   <thead>
     <tr><th>日時</th><th>レベル</th><th>イベント</th><th>詳細</th></tr>
   </thead>
-  <tbody>
-    {% for r in rows %}
-    <tr>
-      <td class="nowrap">{{ r.ts_text }}</td>
-      <td class="nowrap {% if r.severity in ('ERROR', 'WARN') %}neg{% endif %}">{{ r.severity }}</td>
-      <td class="nowrap">{{ r.body }}</td>
-      <td>{{ r.attrs_text }}</td>
-    </tr>
-    {% else %}
-    <tr><td colspan="4" class="note">ログがありません。</td></tr>
-    {% endfor %}
+  <tbody id="logs-tbody">
+{% include "logs_rows.html" %}
   </tbody>
 </table>
 </div>
+<script>
+  // Server-side filtering with partial update (Issue #262 unit H):
+  // submitting the filter form fetches only the matching rows
+  // (the most recent 200, in occurrence order; this table has no
+  // sorting) from /logs/rows and replaces the tbody contents,
+  // without reloading the page. The button-press interaction is
+  // kept from the previous GET form; only the transport changes.
+  const logsForm = document.getElementById('logs-filter-form');
+  const logsTbody = document.getElementById('logs-tbody');
+  const logsSeverity = document.getElementById('logs-severity');
+  const logsQ = document.getElementById('logs-q');
+  function logsStripe() {
+    Array.from(logsTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  // Only the response for the latest request may update the
+  // display: each call bumps the sequence number and aborts the
+  // previous request (same approach as the other migrated pages).
+  let logsRequestSeq = 0;
+  let logsAbortController = null;
+  async function applyLogsFilter(event) {
+    if (event) event.preventDefault();
+    const seq = ++logsRequestSeq;
+    if (logsAbortController) logsAbortController.abort();
+    const params = new URLSearchParams({
+      severity: logsSeverity.value,
+      q: logsQ.value,
+    });
+    const controller = new AbortController();
+    logsAbortController = controller;
+    let html;
+    try {
+      const r = await fetch('/logs/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== logsRequestSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== logsRequestSeq) return;
+    logsTbody.innerHTML = html;
+    logsStripe();
+  }
+  logsForm.addEventListener('submit', applyLogsFilter);
+</script>
 {% endblock %}

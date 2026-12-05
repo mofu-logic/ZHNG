@@ -1,0 +1,10 @@
+{% for r in rows %}
+    <tr>
+      <td class="nowrap">{{ r.ts_text }}</td>
+      <td class="nowrap {% if r.severity in ('ERROR', 'WARN') %}neg{% endif %}">{{ r.severity }}</td>
+      <td class="nowrap">{{ r.body }}</td>
+      <td>{{ r.attrs_text }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="note">ログがありません。</td></tr>
+    {% endfor %}
