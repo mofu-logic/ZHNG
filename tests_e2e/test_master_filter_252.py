@@ -1,7 +1,9 @@
-"""Issue #252: 配当・優待マスタのフィルタのクライアント側化（E2E）。
+"""Issue #252: 配当・優待マスタのフィルタ（E2E）。
 
-保有株一覧のフィルタと同じく、チェック変更で再読み込みなしに
-行が絞られ、件数表示が連動することを実ブラウザで確認する。
+当初はクライアント側の出し分けだったが、#262 単位Eでサーバ側
+（DB）絞り込み＋部分更新へ移行した。チェック変更で再読み込み
+なしに行が差し替わり、件数表示が連動することを確認する。
+（移行後の詳細な確認は test_master_filter_sort_262.py。）
 条件の定義: 配当あり＝1株配当>0、優待あり＝優待が「あり」、
 保有中のみ＝holdings に行がある。
 
@@ -33,12 +35,12 @@ def _add_master_rows(db_url):
 
 
 def _visible_codes(page):
+    # サーバ側化後は合わない行は DOM から除かれる（非表示ではない）。
     rows = page.locator(MASTER_ROWS)
     codes = []
     for i in range(rows.count()):
         row = rows.nth(i)
-        if row.is_visible():
-            codes.append(row.locator("td.code").first.inner_text().split()[0])
+        codes.append(row.locator("td.code").first.inner_text().split()[0])
     return codes
 
 
@@ -54,7 +56,7 @@ def test_master_filter_filters_rows_without_reload(page, app_server, db_url):
     page.goto(app_server + "/master")
     expect(page.locator(MASTER_ROWS)).to_have_count(4)
     assert sorted(_visible_codes(page)) == ["1111", "2222", "3333", "4444"]
-    expect(page.locator(".fcount")).to_contain_text("4 件")
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：4件")
 
     # 再読み込みが起きていないことの目印（JS の状態が保たれる）。
     page.evaluate("window.__no_reload_marker = 42")
@@ -62,17 +64,17 @@ def test_master_filter_filters_rows_without_reload(page, app_server, db_url):
 
     _check(page, "配当あり")
     assert sorted(_visible_codes(page)) == ["1111", "2222", "4444"]
-    expect(page.locator(".fcount")).to_contain_text("3 件")
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：3件")
     assert page.url == url_before
     assert page.evaluate("window.__no_reload_marker") == 42
 
     _check(page, "優待あり")
     assert sorted(_visible_codes(page)) == ["1111", "4444"]
-    expect(page.locator(".fcount")).to_contain_text("2 件")
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：2件")
 
     _check(page, "保有中のみ")
     assert sorted(_visible_codes(page)) == ["1111"]
-    expect(page.locator(".fcount")).to_contain_text("1 件")
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：1件")
     assert page.evaluate("window.__no_reload_marker") == 42
 
 

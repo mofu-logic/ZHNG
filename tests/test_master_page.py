@@ -35,7 +35,7 @@ def test_master_page_display(client, db):
     assert "<form data-code" not in page
     assert 'data-edit-benefit="9999"' in page
     # Sortable columns.
-    assert 'class="sortable num" data-type="num">優待体感額' in page
+    assert 'class="sortable num" data-type="num" data-sort="benefit_value">優待体感額' in page
     assert 'id="master"' in page
     # Long benefit texts are truncated with the full text in the tip.
     assert LONG_DESC[:20] + "…" in page
