@@ -202,7 +202,15 @@
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({code: (f.get('code') || '').trim(), benefit_status: f.get('benefit_status')}),
     });
-    if (r.status === 201) { location.reload(); return; }
+    if (r.status === 201) {
+      const d = await r.json().catch(() => ({}));
+      await showDialog({
+        title: '追加しました',
+        message: (d.code || (f.get('code') || '').trim()) + ' ' + (d.name || '') + ' を追加しました。',
+      });
+      location.reload();
+      return;
+    }
     const d = await r.json().catch(() => ({}));
     await showDialog({
       title: '追加できませんでした',
