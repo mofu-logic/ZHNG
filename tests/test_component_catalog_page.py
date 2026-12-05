@@ -283,21 +283,32 @@ def test_catalog_progress_sample_shows_count(client):
 
 def test_catalog_table_toolbar_count_at_left(client):
     page = _page(client)
-    m = re.search(r'<div class="tbltoolbar">.*?</div>', page, re.S)
-    assert m, "ツールバー行（.tbltoolbar）がありません"
-    toolbar = m.group(0)
-    count = re.search(r"データ数：(\d+)件", toolbar)
-    assert count, (
-        "ツールバー行に標準文言「データ数：〇〇件」の "
-        f"件数表示がありません: {toolbar}"
+    # 実画面（dashboard.html 等）と同じ構造で確認する:
+    # .fcount は単独の div に入り、その div が表の .tblwrap の
+    # 直前に置かれる。.tbltoolbar 自体はテンプレートに書かず、
+    # base.html の共通スクリプトが生成して .fcount を左端に
+    # 取り込む（tests/test_sort_toolbar_229.py のピンと同趣旨で、
+    # サーバ描画 HTML のテンプレート由来部分に .tbltoolbar は無い）。
+    m = re.search(
+        r'<div><span class="fcount"[^>]*>データ数：(\d+)件</span></div>\s*'
+        r'<div class="tblwrap">',
+        page,
     )
-    assert 'class="fcount"' in toolbar, toolbar
-    # 左端: 件数表示はツールバー行内のボタンより前に出る。
-    first_button = toolbar.find("<button")
-    assert first_button == -1 or count.start() < first_button, toolbar
-    # 件数は見本データの行数と一致する。
+    assert m, (
+        ".fcount（データ数：〇〇件）が単独の div で表の .tblwrap の "
+        "直前にありません"
+    )
+    # 件数は初期描画の見本データの行数と一致する。
     rows = _data_rows(_rows(client))
-    assert int(count.group(1)) == len(rows), (count.group(1), len(rows))
+    assert int(m.group(1)) == len(rows), (m.group(1), len(rows))
+    # 件数の連動（/rows の結果に応じた更新）はページ側スクリプトが
+    # 担う: 差し替えた行数に合わせ、同じ #catalog-count 要素の
+    # textContent を「データ数：N件」に更新する配線を確認する。
+    # ブラウザ実行を伴う実描画はこの層では確認できないため、
+    # ここでの確認範囲はサーバ描画の初期値と更新配線までとする。
+    assert 'id="catalog-count"' in page
+    assert "document.getElementById('catalog-count')" in page
+    assert "catalogCount.textContent = 'データ数：'" in page
 
 
 def test_catalog_table_marks_server_side_sort(client):

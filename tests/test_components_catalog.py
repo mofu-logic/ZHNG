@@ -129,11 +129,32 @@ def test_sub_and_foot_classes_are_gone_from_css(rules):
     assert "foot" not in standalone, ".foot must be merged into .note"
 
 
+def _class_tokens_with_tag(text):
+    """Yield (tag name, class tokens) for every element with a class."""
+    for m in re.finditer(
+        r'<([a-zA-Z][\w-]*)\b[^>]*\bclass="([^"]*)"', text
+    ):
+        yield m.group(1).lower(), m.group(2).split()
+
+
 @pytest.mark.parametrize("template_name", TEMPLATE_NAMES)
 def test_template_does_not_use_sub_or_foot_class(template_name):
-    tokens = _class_tokens(_template(template_name))
-    assert "sub" not in tokens, f"{template_name} still uses class 'sub'"
-    assert "foot" not in tokens, f"{template_name} still uses class 'foot'"
+    # The abolished classes are the standalone note/foot classes
+    # .sub / .foot (merged into .note). button.sub -- the sub-action
+    # button type, pinned separately by
+    # test_button_sub_border_uses_border_input -- is a different,
+    # legitimate hook, so button elements are exempt here; any
+    # other element carrying a sub / foot class token still fails
+    # (e.g. a note written as <p class="sub"> or <div class="foot">).
+    for tag, tokens in _class_tokens_with_tag(_template(template_name)):
+        if tag == "button":
+            continue
+        assert "sub" not in tokens, (
+            f"{template_name} still uses class 'sub' on <{tag}>"
+        )
+        assert "foot" not in tokens, (
+            f"{template_name} still uses class 'foot' on <{tag}>"
+        )
 
 
 def test_summary_updated_at_uses_note_without_size_override():
