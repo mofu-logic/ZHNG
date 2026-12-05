@@ -36,61 +36,49 @@
   <thead><tr>
     <th>発生日</th><th>記録日時</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th><th>状態</th>
   </tr></thead>
-  <tbody>
-  {% for row in rows %}
-    <tr data-code="{{ row.code }}" data-broker="{{ row.broker or '' }}" data-account-type="{{ row.account_type or '' }}"{% if row.status == 'voided' %} style="opacity:.55"{% endif %}>
-      <td class="date">{{ row.event.event_date or '―' }}</td>
-      <td class="date">{{ row.event.created_at.strftime('%Y/%m/%d %H:%M') if row.event.created_at else '―' }}</td>
-      <td>{{ row.event.broker or '―' }}</td>
-      <td>{{ row.event.account_type or '―' }}</td>
-      <td>{{ row.kind_label }}</td>
-      <td>{{ row.source_label }}</td>
-      <td>{{ row.content }}</td>
-      <td>{% if row.state %}{{ row.state[0] }}株{% if row.state[1] is not none %}、平均取得単価 {{ row.state[1]|price }}円{% endif %}{% else %}―{% endif %}</td>
-      <td>{% if row.status == 'voided' %}ユーザー削除済み{% elif row.status == 'absorbed' %}一覧に反映済み{% else %}―{% endif %}</td>
-    </tr>
-  {% endfor %}
+  <tbody id="he-tbody">
+  {% include "holding_events_rows.html" %}
   </tbody>
 </table>
 </div>
 <script>
-  // Client-side filtering, same as the master (mf) filter: changing a
-  // select hides rows in place (no reload) and the count follows.
-  const heRows = Array.from(
-    document.querySelectorAll('#holding-events tbody tr'));
+  // Server-side filtering (Issue #258): changing a select fetches
+  // only the matching rows from /holding-events/rows and replaces
+  // the tbody contents (no page reload); the count follows the
+  // number of returned rows. When no code is selected the endpoint
+  // is not called: rows are cleared and the prompt is shown again.
+  const heTbody = document.getElementById('he-tbody');
   const heCount = document.getElementById('he-count');
   const hePrompt = document.getElementById('he-prompt');
   const heCode = document.getElementById('he-code');
   const heBroker = document.getElementById('he-broker');
   const heAccountType = document.getElementById('he-account-type');
   function heStripe() {
-    let i = 0;
-    heRows.forEach(r => {
-      if (r.style.display === 'none') { r.classList.remove('alt'); return; }
+    Array.from(heTbody.querySelectorAll('tr')).forEach((r, i) => {
       r.classList.toggle('alt', i % 2 === 1);
-      i++;
     });
   }
-  function applyHoldingEventsFilter() {
+  async function applyHoldingEventsFilter() {
     const code = heCode.value;
-    const broker = heBroker.value;
-    const accountType = heAccountType.value;
-    let shown = 0;
-    heRows.forEach(r => {
-      let ok = !!code && r.dataset.code === code;
-      if (ok && broker && r.dataset.broker !== broker) ok = false;
-      if (ok && accountType && r.dataset.accountType !== accountType) {
-        ok = false;
-      }
-      r.style.display = ok ? '' : 'none';
-      if (ok) shown++;
+    if (!code) {
+      heTbody.innerHTML = '';
+      heCount.textContent = '0 件表示';
+      hePrompt.style.display = '';
+      return;
+    }
+    hePrompt.style.display = 'none';
+    const params = new URLSearchParams({
+      code: code,
+      broker: heBroker.value,
+      account_type: heAccountType.value,
     });
-    heCount.textContent = shown + ' 件表示';
-    hePrompt.style.display = code ? 'none' : '';
+    const r = await fetch('/holding-events/rows?' + params.toString());
+    heTbody.innerHTML = await r.text();
+    heCount.textContent =
+      heTbody.querySelectorAll('tr').length + ' 件表示';
     heStripe();
   }
   [heCode, heBroker, heAccountType].forEach(el =>
     el.addEventListener('change', applyHoldingEventsFilter));
-  applyHoldingEventsFilter();
 </script>
 {% endblock %}
