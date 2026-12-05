@@ -269,8 +269,12 @@ def test_clear_button_keeps_its_217_contract(client, db):
 def test_no_page_template_keeps_its_own_toolbar():
     # Regression pin (already true today): the toolbar lives in
     # the shared base template only.
+    # Exception (Issue #288 PR-4): holding_events.html has no
+    # sortable headers, so the shared script never builds a
+    # toolbar for it; its count display therefore sits in a
+    # static .tbltoolbar row written in the page template.
     for p in sorted(TEMPLATES_DIR.glob("*.html")):
-        if p.name == "base.html":
+        if p.name in ("base.html", "holding_events.html"):
             continue
         src = p.read_text(encoding="utf-8")
         assert "tbltoolbar" not in src, p.name
