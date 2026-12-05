@@ -6,7 +6,6 @@
   <span class="help tip-right" style="margin-left:0" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有株一覧の優待体感額にも反映されます。判断は保有株一覧で更新します。優待もこの画面の編集で更新します。">?</span>
 </div>
 <div class="filters" style="margin-top:10px">
-  <span class="fcount" id="mf-count"></span>
   <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
   <label><input type="checkbox" id="mf-benefit"> 優待あり</label>
   <label><input type="checkbox" id="mf-held"> 保有中のみ</label>
@@ -20,64 +19,94 @@
   </label>
   <button type="submit">配当・優待マスタに追加</button>
 </form>
+<div><span class="fcount" id="mf-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
-<table id="master">
+<table id="master" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">優待</th><th class="sortable num" data-type="num">1株配当</th><th class="sortable num" data-type="num">優待体感額</th><th class="sortable" data-type="str">優待内容</th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th>
     <th></th>
   </tr></thead>
-  <tbody>
-  {% for r in rows %}
-    <tr data-dividend="{{ 1 if (r.dividend_forecast or 0) > 0 else 0 }}" data-benefit="{{ 1 if r.benefit_status == 'あり' else 0 }}" data-held="{{ 1 if r.held else 0 }}">
-      <td class="code date">{{ code_link(r.code) }}<br><span class="code">登録 {{ r.created_on or '―' }}</span></td>
-      <td><span class="name">{{ r.name or '' }}</span></td>
-      <td>{{ benefit_cell(r.benefit_status) }}</td>
-      <td class="num" data-v="{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast or 0) }}">{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast if r.dividend_forecast is not none else '―') }}</td>
-      <td class="num" data-v="{{ r.benefit_value or 0 }}">{% if r.benefit_value is not none %}{{ r.benefit_value|yen }}{% else %}―{% endif %}</td>
-      <td>{{ memo_tip(r.benefit_desc) }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
-    </tr>
-  {% endfor %}
+  <tbody id="master-tbody">
+{% include "master_rows.html" %}
   </tbody>
 </table>
 </div>
 {% if not rows %}<div class="note" style="margin-top:10px">配当・優待マスタはまだありません。</div>{% endif %}
 <div class="note" id="mf-empty" style="margin-top:10px; display:none">選択した条件に合う銘柄はありません。</div>
 <script>
-  // Client-side filtering, same as the holdings list: toggling a
-  // checkbox hides rows in place (no reload) and the count follows.
-  const mfTbody = document.querySelector('#master tbody');
-  const mfRows = Array.from(mfTbody.querySelectorAll('tr'));
+  // Server-side filtering and sorting (Issue #262 unit E): changing
+  // a filter or clicking a sortable header fetches only the matching
+  // rows from /master/rows and replaces the tbody contents (no page
+  // reload); the count follows the number of returned rows.
+  const masterTable = document.getElementById('master');
+  const mfTbody = document.getElementById('master-tbody');
   const mfCount = document.getElementById('mf-count');
   const mfEmpty = document.getElementById('mf-empty');
+  const TOTAL_MASTER = {{ rows|length }};
+  const masterHeaders = Array.from(
+    masterTable.querySelectorAll('thead th'));
+  let currentSort = null;
   function mfStripe() {
-    let i = 0;
-    mfRows.forEach(r => {
-      if (r.style.display === 'none') { r.classList.remove('alt'); return; }
+    Array.from(mfTbody.querySelectorAll('tr')).forEach((r, i) => {
       r.classList.toggle('alt', i % 2 === 1);
-      i++;
     });
   }
-  function applyMasterFilter() {
-    const divOnly = document.getElementById('mf-dividend').checked;
-    const benOnly = document.getElementById('mf-benefit').checked;
-    const heldOnly = document.getElementById('mf-held').checked;
-    let shown = 0;
-    mfRows.forEach(r => {
-      let ok = true;
-      if (divOnly && r.dataset.dividend !== '1') ok = false;
-      if (benOnly && r.dataset.benefit !== '1') ok = false;
-      if (heldOnly && r.dataset.held !== '1') ok = false;
-      r.style.display = ok ? '' : 'none';
-      if (ok) shown++;
-    });
-    mfCount.textContent = shown + ' 件表示';
-    mfEmpty.style.display = (mfRows.length && shown === 0) ? '' : 'none';
+  // Only the response for the latest request may update the display:
+  // each call bumps the sequence number and aborts the previous
+  // request (same approach as the holdings list, unit D).
+  let refreshSeq = 0;
+  let refreshAbort = null;
+  async function refreshRows() {
+    const seq = ++refreshSeq;
+    if (refreshAbort) refreshAbort.abort();
+    const params = new URLSearchParams();
+    if (document.getElementById('mf-dividend').checked) params.set('dividend', '1');
+    if (document.getElementById('mf-benefit').checked) params.set('benefit', '1');
+    if (document.getElementById('mf-held').checked) params.set('held', '1');
+    if (currentSort) {
+      params.set('sort', currentSort.key);
+      params.set('dir', currentSort.dir);
+    }
+    const controller = new AbortController();
+    refreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/master/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== refreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== refreshSeq) return;
+    mfTbody.innerHTML = html;
+    const count = mfTbody.querySelectorAll('tr').length;
+    mfCount.textContent = 'データ数：' + count + '件';
+    mfEmpty.style.display = (TOTAL_MASTER && count === 0) ? '' : 'none';
     mfStripe();
   }
   ['mf-dividend', 'mf-benefit', 'mf-held'].forEach(id =>
-    document.getElementById(id).addEventListener('change', applyMasterFilter));
-  applyMasterFilter();
+    document.getElementById(id).addEventListener('change', refreshRows));
+  // Header clicks, the clear button and the saved-sort restore are
+  // wired by the shared script in base.html; for this server-sorted
+  // table it only records the state and notifies this page through
+  // these events, and the rows are re-fetched here.
+  masterTable.addEventListener('server-sort-change', (e) => {
+    const th = masterHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    currentSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshRows();
+  });
+  masterTable.addEventListener('server-sort-clear', () => {
+    currentSort = null;
+    refreshRows();
+  });
+  masterTable.addEventListener('server-sort-restore', (e) => {
+    const th = masterHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    currentSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshRows();
+  });
 
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
@@ -180,8 +209,11 @@
     });
   });
 
-  document.querySelectorAll('[data-edit-benefit]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-edit-benefit]');
+    if (!btn) return;
+    {
+
       const code = btn.dataset.editBenefit;
       const values = await openBenefitEditor(code, btn.dataset.name);
       if (!values) return;
@@ -204,7 +236,7 @@
         title: '保存できませんでした',
         message,
       });
-    });
+    }
   });
 </script>
 {% endblock %}

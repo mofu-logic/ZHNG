@@ -3,13 +3,14 @@
 仕様の正典は Issue #252（2026-12-04 ろじさん決定）。要点:
 
 1. 配当・優待マスタ（/master）のフィルタは保有株一覧と同じ
-   クライアント側の即時絞り込みにする。条件の定義は現行の
-   サーバ側と同一（配当あり＝dividend_forecast>0、優待あり＝
-   benefit_status が「あり」、保有中のみ＝holdings に行がある）。
-   サーバ側のクエリパラメタ絞り込み（dividend_only 等）は廃止し、
-   /master はパラメタが付いていても常に全行を返す。画面には
-   件数表示があり、行にはクライアント側絞り込みに必要な情報が
-   埋め込まれる。
+   即時絞り込みにする。条件の定義は（配当あり＝
+   dividend_forecast>0、優待あり＝benefit_status が「あり」、
+   保有中のみ＝holdings に行がある）。当初（#252）はクライアント
+   側の出し分けだったが、#262 単位Eでサーバ側（DB）絞り込み＋
+   部分更新（GET /master/rows）へ移行した。ページ本体（/master）
+   はパラメタが付いていても常に全行を返し、画面には件数表示が
+   ある。サーバ側の移行は
+   tests/test_master_server_filter_sort_262.py で担保する。
 2. マスタ／購入候補（/candidates）の表に「優待」カラムを新設し、
    設定値（未設定／なし／あり／廃止）を表示する。銘柄名セルに
    ステータス文字列も値も入れない。画面のどこにも（入力ラベル・
@@ -111,7 +112,7 @@ def _page_codes(page):
 def _rows(page, table_id):
     """指定テーブルの各行を (trタグ, セル文字列リスト) で返す。"""
     m = re.search(
-        rf'<table id="{table_id}">(.*?)</table>', page, re.S)
+        rf'<table id="{table_id}"[^>]*>(.*?)</table>', page, re.S)
     assert m, f"表 #{table_id} が画面にありません"
     out = []
     for tr_tag, body in re.findall(r"(<tr[^>]*>)(.*?)</tr>", m.group(1), re.S):
@@ -125,7 +126,7 @@ def _rows(page, table_id):
 
 def _headers(page, table_id):
     m = re.search(
-        rf'<table id="{table_id}">(.*?)</table>', page, re.S)
+        rf'<table id="{table_id}"[^>]*>(.*?)</table>', page, re.S)
     assert m, f"表 #{table_id} が画面にありません"
     head = re.search(r"<thead>(.*?)</thead>", m.group(1), re.S)
     assert head, f"表 #{table_id} に thead がありません"
@@ -159,8 +160,8 @@ def _has_gray_marker(text):
     "dividend_only=1&benefit_only=1&held_only=1",
 ])
 def test_master_ignores_server_filter_params(client, db, query):
-    # サーバ側のクエリパラメタ絞り込みは廃止: パラメタが付いて
-    # いても全行が返る（絞り込みはクライアント側で行う）。
+    # ページ本体は旧クエリパラメタでは絞り込まない: パラメタが
+    # 付いていても全行が返る（絞り込みは /master/rows で行う）。
     codes = _seed_filter_matrix(db)
     page = client.get(f"/master?{query}").text
     assert _page_codes(page) == codes
@@ -172,7 +173,7 @@ def test_master_unfiltered_returns_all_rows(client, db):
     assert _page_codes(page) == codes
 
 
-def test_master_filter_is_client_side_structure(client, db):
+def test_master_filter_is_server_side_structure(client, db):
     _seed_filter_matrix(db)
     page = client.get("/master").text
     # フィルタのチェックボックス自体は残る。
@@ -182,15 +183,17 @@ def test_master_filter_is_client_side_structure(client, db):
     # 絞る形ではない）。
     assert '<form method="get" action="/master"' not in page
     assert "絞り込む" not in page
-    # 件数表示がある（保有株一覧の fcount と同じ考え方）。
-    assert "f-count" in page or "fcount" in page
-    # 各行にはクライアント側で判定するための情報（data 属性）が
-    # 埋め込まれる。特に「保有中のみ」は表示セルからは判定
-    # できないため、行への埋め込みが必須になる。
+    # 件数表示は標準文言で、表のツールバー行の左端に置く前提の場所
+    # （フィルタ行の外）にある。
+    assert "fcount" in page
+    assert "データ数：5件" in page
+    # 絞り込みはサーバ側（/master/rows）で行い、行にクライアント側
+    # 判定用の data 属性は埋め込まない。
+    assert "/master/rows" in page
     for code in ("3001", "3002", "3003", "3004", "3005"):
         tr_tag, _body, _cells = _row_for(page, "master", code)
-        assert "data-" in tr_tag, (
-            f"{code} の行にフィルタ用 data 属性がありません: {tr_tag}")
+        assert "data-dividend" not in tr_tag, tr_tag
+        assert "data-held" not in tr_tag, tr_tag
 
 
 # ------------------------------------------ 2. 「優待」カラムと文言
