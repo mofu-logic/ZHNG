@@ -50,6 +50,9 @@
   html.sb-collapsed .side-item .side-label { display: none; }
   main { flex: 1; min-width: 0; margin: 0; padding: 12px 14px 32px; }
   h2, h3 { font-size: 18px; margin: 20px 0 8px; }
+  .pagehead { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
+  .pagehead h2 { margin: 0; }
+  .pagehead .help { margin-left: 0; }
   .note { color: var(--color-ink-sub); font-size: 14px; }
   a { color: var(--color-navy-mid); }
   .section-body { padding-left: 16px; }
@@ -96,6 +99,7 @@
   .muted-gray { color: var(--color-ink-faint); }
   tbody tr:has(.muted-gray) { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: #43506a; background: var(--color-surface-hover); }
+  .tag.attention { color: var(--color-attention); border-color: var(--color-attention); font-weight: 700; }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
   .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
