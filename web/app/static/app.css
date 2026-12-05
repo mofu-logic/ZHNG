@@ -87,7 +87,7 @@
   .code a:hover { text-decoration: underline; }
   .name { font-weight: 700; }
   .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; align-items: flex-start; }
-  .filters input, .filters select { font-size: 14.5px; font-weight: 400; padding: 6px 8px; border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-surface); }
+  .filters input, .filters select { font-size: 14px; font-weight: 400; padding: 6px 8px; border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-surface); }
   .filters > label, .filters > .filter-item { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid #aebdd2; border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 5px 8px 5px 10px; display: flex; align-items: center; gap: 7px; }
   .filters > .filter-item { flex-direction: column; align-items: stretch; gap: 6px; }
   .filters .filter-row { display: flex; align-items: center; gap: 10px; }
@@ -95,7 +95,7 @@
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 5px 14px; margin-right: 10px; white-space: nowrap; }
   button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.sub { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
-  input[type="text"], input[type="number"], input[type="date"] { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"] { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
   .muted-gray { color: var(--color-ink-faint); }
   tbody tr:has(.muted-gray) { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: #43506a; background: var(--color-surface-hover); }
@@ -123,7 +123,7 @@
   .preview-name { font-weight: 700; color: var(--color-navy); }
   .preview-err { color: var(--color-negative); }
   .switch { --switch-w: 44px; --switch-h: 24px; --switch-knob: 18px; --switch-pad: 3px; appearance: none; -webkit-appearance: none; width: var(--switch-w); height: var(--switch-h); margin: 0; border: none; border-radius: var(--radius-pill); background: var(--color-border-input); position: relative; display: inline-block; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast); }
-  .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: var(--color-surface); box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform var(--motion-fast); }
+  .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: var(--color-surface); transition: transform var(--motion-fast); }
   .switch:checked { background: var(--color-navy); }
   .switch:checked::after { transform: translateX(calc(var(--switch-w) - var(--switch-knob) - 2 * var(--switch-pad))); }
   .switch:focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
