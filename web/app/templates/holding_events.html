@@ -58,7 +58,16 @@
       r.classList.toggle('alt', i % 2 === 1);
     });
   }
+  // Only the response for the latest request may update the
+  // display: each call bumps the sequence number and aborts the
+  // previous request, and a response whose sequence is no longer
+  // current is discarded (Issue #258 review, required-1).
+  let heRequestSeq = 0;
+  let heAbortController = null;
   async function applyHoldingEventsFilter() {
+    const seq = ++heRequestSeq;
+    if (heAbortController) heAbortController.abort();
+    heAbortController = null;
     const code = heCode.value;
     if (!code) {
       heTbody.innerHTML = '';
@@ -72,8 +81,19 @@
       broker: heBroker.value,
       account_type: heAccountType.value,
     });
-    const r = await fetch('/holding-events/rows?' + params.toString());
-    heTbody.innerHTML = await r.text();
+    const controller = new AbortController();
+    heAbortController = controller;
+    let html;
+    try {
+      const r = await fetch('/holding-events/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== heRequestSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== heRequestSeq) return;
+    heTbody.innerHTML = html;
     heCount.textContent =
       heTbody.querySelectorAll('tr').length + ' 件表示';
     heStripe();

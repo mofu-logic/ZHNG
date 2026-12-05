@@ -127,3 +127,94 @@ def test_holding_events_clearing_code_returns_to_prompt(
     _expect_rows(page, 0)
     expect(page.get_by_text("銘柄を選択してください。")).to_be_visible()
     assert page.evaluate("window.__no_reload_marker") == 7
+
+
+# ------------------------------------------------------------ 競合の回帰
+# 要対応-1（レビュー所見）: 送信中の fetch の応答が、選択が変わった
+# 後に届いて現在の表示を上書きする競合を固定する。
+# 実リクエストは即時に開始し、応答の返却だけをテストが解放する
+# まで保留するラッパに差し替える（遅い応答の到着を再現する）。
+# ラッパは AbortSignal を尊重し、中断されたら実 fetch と同様に
+# AbortError で拒否する。
+
+_HOLD_FETCH_JS = """
+window.__heReleaseHeld = null;
+window.__heReleasedHeld = false;
+window.__heHoldNextFetch = true;
+(() => {
+  const origFetch = window.fetch;
+  window.fetch = (...args) => {
+    const real = origFetch(...args);
+    if (!window.__heHoldNextFetch) return real;
+    window.__heHoldNextFetch = false;
+    const signal = args[1] && args[1].signal;
+    return real.then(res => new Promise((resolve, reject) => {
+      if (window.__heReleasedHeld) { resolve(res); return; }
+      window.__heReleaseHeld = () => resolve(res);
+      if (signal) {
+        signal.addEventListener('abort', () => {
+          const e = new Error('aborted');
+          e.name = 'AbortError';
+          reject(e);
+        });
+      }
+    }));
+  };
+})();
+"""
+
+
+def _install_held_fetch(page):
+    page.evaluate(_HOLD_FETCH_JS)
+
+
+def _release_held_fetch(page):
+    page.evaluate(
+        "window.__heReleasedHeld = true;"
+        " window.__heReleaseHeld && window.__heReleaseHeld()")
+
+
+def test_holding_events_stale_response_after_clearing_code(
+        page, app_server, db_url):
+    _add_holding_events(db_url)
+    page.goto(app_server + "/holding-events")
+    _install_held_fetch(page)
+    # 銘柄を選ぶ（リクエスト送信中、応答は保留される）。
+    _select(page, "code", "1111")
+    # 応答が届く前に銘柄を未選択に戻す: 行0件・案内表示になる。
+    _select(page, "code", "")
+    _expect_rows(page, 0)
+    expect(page.get_by_text("銘柄を選択してください。")).to_be_visible()
+    # 保留した（古い）応答を解放し、遅れて届いても書き戻されない。
+    _release_held_fetch(page)
+    page.wait_for_timeout(800)
+    rows = page.locator(EVENT_ROWS).count()
+    count_text = page.locator(".fcount").inner_text()
+    prompt_visible = page.get_by_text(
+        "銘柄を選択してください。").is_visible()
+    print(
+        f"RESULT rows={rows} count={count_text!r} "
+        f"prompt_visible={prompt_visible}")
+    assert rows == 0, f"銘柄未選択なのに行が残った: rows={rows}"
+    assert count_text == "0 件表示", count_text
+    assert prompt_visible
+
+
+def test_holding_events_stale_response_after_switching_code(
+        page, app_server, db_url):
+    _add_holding_events(db_url)
+    page.goto(app_server + "/holding-events")
+    _install_held_fetch(page)
+    # 銘柄A（1111）を選ぶ（応答は保留される）。
+    _select(page, "code", "1111")
+    # 応答が届く前に銘柄B（2222）へ切り替える: Bの応答が先に届く。
+    _select(page, "code", "2222")
+    visible = _expect_rows(page, 2)
+    assert all("他証券" in t for t in visible), visible
+    # 保留したAの応答を解放し、遅れて届いてもBの表示を上書きしない。
+    _release_held_fetch(page)
+    page.wait_for_timeout(800)
+    visible = _row_texts(page)
+    assert len(visible) == 2, visible
+    assert all("他証券" in t for t in visible), visible
+    expect(page.locator(".fcount")).to_contain_text("2 件表示")
