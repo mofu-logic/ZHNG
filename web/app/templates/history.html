@@ -20,8 +20,8 @@
 <div class="tblwrap" style="margin-top:10px">
 <table id="buys" data-sort-mode="server">
   <thead><tr>
-    <th class="sortableNone" data-type="str" data-sort="order_start_date">注文日</th><th class="sortableNone" data-type="str" data-sort="executed_date">約定日</th><th class="sortableNone" data-type="str" data-sort="code">銘柄コード</th><th class="sortableNone" data-type="str" data-sort="name">銘柄名</th><th class="sortableNone" data-type="str" data-sort="status">約定状態</th><th class="sortableNone" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="avg_price">買い単価</th><th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th>
-    <th class="sortableNone" data-type="str" data-sort="policy">方針</th><th class="sortableNone" data-type="str" data-sort="trigger_note">購入契機</th><th class="sortableNone" data-type="str" data-sort="note">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="avg_price">買い単価</th><th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th>
+    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="trigger_note">購入契機</th><th class="sortable" data-type="str" data-sort="note">メモ</th><th></th>
   </tr></thead>
   <tbody id="buys-tbody">
 {% include "history_buys_rows.html" %}
@@ -39,8 +39,8 @@
 <div class="tblwrap" style="margin-top:10px">
 <table id="sales" data-sort-mode="server">
   <thead><tr>
-    <th class="sortableNone" data-type="str" data-sort="order_start_date">注文日</th><th class="sortableNone" data-type="str" data-sort="executed_date">約定日</th><th class="sortableNone" data-type="str" data-sort="code">銘柄コード</th><th class="sortableNone" data-type="str" data-sort="name">銘柄名</th><th class="sortableNone" data-type="str" data-sort="status">約定状態</th><th class="sortableNone" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
-    <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益</th><th class="sortableNone" data-type="str" data-sort="memo">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
+    <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="sales-tbody">
 {% include "history_sales_rows.html" %}

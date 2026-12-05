@@ -67,7 +67,7 @@ def test_no_native_dialog_calls_in_templates(path):
 # ------------------------------------------------------ history (/history)
 
 def _history_delete_handler(page):
-    start = page.index("querySelectorAll('[data-del]')")
+    start = page.index("closest('[data-del]')")
     end = page.index("const tabs", start)
     return page[start:end]
 

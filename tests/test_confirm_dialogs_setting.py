@@ -123,13 +123,13 @@ def test_pages_render_confirm_flag_off(client, db, path):
 # -------------------------------------------- confirmation sites consult it
 
 def _cancel_handler(page):
-    start = page.index("querySelectorAll('[data-cancel]')")
-    end = page.index("querySelectorAll('[data-del]')", start)
+    start = page.index("closest('[data-cancel]')")
+    end = page.index("closest('[data-del]')", start)
     return page[start:end]
 
 
 def _history_delete_handler(page):
-    start = page.index("querySelectorAll('[data-del]')")
+    start = page.index("closest('[data-del]')")
     end = page.index("const tabs", start)
     return page[start:end]
 

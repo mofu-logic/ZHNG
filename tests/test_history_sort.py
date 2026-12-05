@@ -240,7 +240,8 @@ def test_default_order_is_newest_first(client, db):
     _post_sale(client, code="2222", name="銘柄乙", order_start_date="2026-04-01")
     page = client.get("/history").text
     tables = _tables(page)
-    assert len(tables) == 2
+    # #262 単位G: 株式イベント表も常時描画される（3表）。
+    assert len(tables) == 3
     buy_codes = [r[2]["text"].strip() for r in tables[0]["rows"]]
     assert buy_codes == ["3333", "2222", "1111"]
     sale_codes = [r[2]["text"].strip() for r in tables[1]["rows"]]

@@ -84,8 +84,9 @@ def test_history_tables_have_no_link_state_column(client, db):
 
     page = client.get("/history").text
     heads = _heads(page)
-    assert len(heads) == 2
-    for head in heads:
+    # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
+    assert len(heads) == 3
+    for head in heads[:2]:
         assert "保有への反映" not in head
         # The neighbouring columns stay.
         assert "約定状態" in head
@@ -129,8 +130,9 @@ def test_history_account_column_follows_status(client, db):
 
     page = client.get("/history").text
     heads = _heads(page)
-    assert len(heads) == 2
-    for head in heads:
+    # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
+    assert len(heads) == 3
+    for head in heads[:2]:
         labels = _labels(head)
         # The header is the short 口座 (never 口座区分 in a table),
         # sitting right after 約定状態, which follows the stock name

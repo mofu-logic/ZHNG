@@ -216,7 +216,7 @@ MIGRATED_REGIONS = [
     ("candidates.html", "closest('[data-del-candidate]')", None,
      "candidates の候補の削除"),
     # benefit_memos: メモ編集 (ファイル末尾まで).
-    ("benefit_memos.html", "querySelectorAll('[data-edit-memo]')", None,
+    ("benefit_memos.html", "closest('[data-edit-memo]')", None,
      "benefit_memos のメモ編集"),
     # master: マスタ追加 (次の編集配線まで. 編集は 422 専用文言の
     # 分岐と一体で対象外).

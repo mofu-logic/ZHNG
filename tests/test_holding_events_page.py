@@ -23,7 +23,7 @@ GET /holding-events/rows が条件（code／broker／account_type）を
 - 初期表示（GET /holding-events）: フィルタ（銘柄・証券会社・
   口座区分。並びと選択肢の文言は現行どおり）と
   「銘柄を選択してください。」の案内だけを描画し、イベントの行は
-  描画しない。件数表示は「0 件表示」（.fcount の流儀）。
+  描画しない。件数表示は「データ数：0件」（.fcount の流儀）。
 - フィルタ変更時: ブラウザが /holding-events/rows へ条件を送り、
   サーバが DB を検索して該当するイベントだけを返し、表部分だけを
   差し替える。ページ全体の再読み込みはしない（実ブラウザでの
@@ -37,7 +37,7 @@ GET /holding-events/rows が条件（code／broker／account_type）を
   発生源／内容／適用後の保有／状態）、表示名・状態表示、
   発生日順の並び（キー間は発生日順の安定ソート、キー内は
   導出順）は変えない。これらはフラグメントの返却でも保たれる。
-- 件数表示は返ってきた行数に連動する（「N 件表示」）。
+- 件数表示は返ってきた行数に連動する（「データ数：N件」）。
   連動自体は e2e で確認する。
 - フィルタはフォーム送信を使わない。
 - 参照のみ（編集・訂正・削除の操作を置かない）ことは従来どおり。
@@ -220,7 +220,7 @@ def test_filter_does_not_submit_a_form(client, db):
 
 def test_count_display_starts_at_zero(client, db):
     # 件数表示は他の画面の流儀（.fcount）に揃え、初期表示は
-    # 行が無いため「0 件表示」。返ってきた行数への連動は e2e で確認する。
+    # 行が無いため「データ数：0件」。返ってきた行数への連動は e2e で確認する。
     seed_settings(db)
     _seed_baseline(db)
     r = client.get("/holding-events")
@@ -228,7 +228,7 @@ def test_count_display_starts_at_zero(client, db):
     m = re.search(
         r'<[^>]*class="[^"]*\bfcount\b[^"]*"[^>]*>([^<]*)<', r.text)
     assert m, "件数表示（.fcount）がありません"
-    assert m.group(1).strip() == "0 件表示", m.group(1)
+    assert m.group(1).strip() == "データ数：0件", m.group(1)
 
 
 def test_page_references_rows_endpoint_for_partial_update(client, db):
