@@ -37,8 +37,9 @@ def _add_master_rows(db_url):
 
 
 def _codes(page):
-    return [c.strip().split()[0] for c in
-            page.locator("#master tbody td.code").all_text_contents()]
+    cells = page.locator("#master tbody td.code")
+    return [cells.nth(i).inner_text().split()[0]
+            for i in range(cells.count())]
 
 
 def _expect_codes(page, expected, timeout=5.0):

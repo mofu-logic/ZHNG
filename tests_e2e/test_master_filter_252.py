@@ -63,16 +63,19 @@ def test_master_filter_filters_rows_without_reload(page, app_server, db_url):
     url_before = page.url
 
     _check(page, "配当あり")
+    expect(page.locator(MASTER_ROWS)).to_have_count(3)
     assert sorted(_visible_codes(page)) == ["1111", "2222", "4444"]
     expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：3件")
     assert page.url == url_before
     assert page.evaluate("window.__no_reload_marker") == 42
 
     _check(page, "優待あり")
+    expect(page.locator(MASTER_ROWS)).to_have_count(2)
     assert sorted(_visible_codes(page)) == ["1111", "4444"]
     expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：2件")
 
     _check(page, "保有中のみ")
+    expect(page.locator(MASTER_ROWS)).to_have_count(1)
     assert sorted(_visible_codes(page)) == ["1111"]
     expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：1件")
     assert page.evaluate("window.__no_reload_marker") == 42
