@@ -40,7 +40,7 @@
   #sidebar-toggle svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
   .layout { display: flex; align-items: stretch; }
   #sidebar { width: 216px; flex: none; background: var(--color-surface); border-right: 1px solid var(--color-border); padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; position: sticky; top: var(--header-h); height: calc(100vh - var(--header-h)); height: calc(100dvh - var(--header-h)); overflow-y: auto; overflow-x: hidden; transition: width var(--motion-sidebar); }
-  .side-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-md); color: var(--color-ink); text-decoration: none; font-size: 15px; white-space: nowrap; }
+  .side-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-md); color: var(--color-ink); text-decoration: none; font-size: 14.5px; white-space: nowrap; }
   .side-item:hover { background: var(--color-surface-hover); }
   .side-item.active { background: var(--color-surface-active); color: var(--color-navy); font-weight: 700; }
   .side-item svg { flex: none; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -63,7 +63,7 @@
   .help.tip-right::after { right: auto; left: 0; }
   .help:hover::after, .help:focus::after { opacity: 1; }
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
-  .kpi .t { font-size: 13.5px; color: var(--color-ink-sub); margin-top: 2px; }
+  .kpi .t { font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; }
   .tblwrap { overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
   .tbltoolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .tbltoolbar button { margin-left: auto; }
@@ -79,10 +79,10 @@
   tbody tr:hover { background: var(--color-surface-row-hover); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pos { color: var(--color-positive); } .neg { color: var(--color-negative); }
-  .code { color: var(--color-ink-faint); font-size: 12.5px; }
+  .code { color: var(--color-ink-faint); font-size: 13px; }
   .code a { color: var(--color-navy-mid); font-weight: 700; text-decoration: none; }
   .code a:hover { text-decoration: underline; }
-  .name { font-weight: 600; }
+  .name { font-weight: 700; }
   .memo { min-width: 170px; max-width: 280px; white-space: normal; }
   .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; align-items: flex-start; }
   .filters input, .filters select { font-size: 14.5px; font-weight: 400; padding: 6px 8px; border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-surface); }
@@ -96,13 +96,13 @@
   input[type="text"], input[type="number"], input[type="date"] { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
   .muted-gray { color: var(--color-ink-faint); }
   tbody tr:has(.muted-gray) { color: var(--color-ink-faint); }
-  .tag { display: inline-block; font-size: 12.5px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: #43506a; background: var(--color-surface-hover); }
+  .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: #43506a; background: var(--color-surface-hover); }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
   .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
   .addform { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 4px 0 12px; }
   .addform label { font-size: 13px; color: var(--color-ink-sub); display: flex; flex-direction: column; gap: 2px; }
-  .addform .hint { font-size: 12.5px; color: var(--color-ink-sub); font-weight: 400; }
+  .addform .hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; }
   .addform input, .addform select { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
   .delbtn, .cancelbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
   .rowbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
