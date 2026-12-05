@@ -165,7 +165,7 @@ def test_flow_confirm_runs_only_when_enabled():
         "runDeleteFlow に enabled のときだけ confirm を実行する"
         "設定ゲート（if (enabled)）がありません"
     )
-    confirm_call = re.search(r"await\s+confirm\s*\(|confirm\s*\(\s*\)", region)
+    confirm_call = re.search(r"await\s+confirm\w*\s*\(", region)
     assert confirm_call, "runDeleteFlow が confirm() を呼んでいません"
     assert gate.start() < confirm_call.start(), (
         "confirm() が enabled のゲートより前に実行されています"
