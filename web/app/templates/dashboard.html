@@ -280,7 +280,7 @@
     const d = await r.json().catch(() => ({}));
     await showDialog({
       title: '追加できませんでした',
-      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+      message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
   });
 
@@ -339,7 +339,7 @@
     const d = await r.json().catch(() => ({}));
     await showDialog({
       title: '実績に合わせられませんでした',
-      message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+      message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
   });
 
@@ -367,7 +367,7 @@
         const d = await r.json().catch(() => ({}));
         await showDialog({
           title: 'インポートできませんでした',
-          message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
         });
         return;
       }
@@ -394,9 +394,10 @@
     return new Promise(async resolve => {
       const r = await fetch('/api/v1/holdings/' + id + '/events');
       if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
         await showDialog({
           title: '履歴を表示できませんでした',
-          message: 'エラーが発生しました（' + r.status + '）',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
         });
         resolve();
         return;
@@ -690,9 +691,10 @@
         body: JSON.stringify(values),
       });
       if (r.ok) { location.reload(); return; }
+      const d = await r.json().catch(() => ({}));
       await showDialog({
         title: '保存できませんでした',
-        message: 'エラーが発生しました（' + r.status + '）',
+        message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
       });
     });
   });

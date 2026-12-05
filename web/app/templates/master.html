@@ -176,7 +176,7 @@
     const d = await r.json().catch(() => ({}));
     await showDialog({
       title: '追加できませんでした',
-      message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）'),
+      message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
   });
 
