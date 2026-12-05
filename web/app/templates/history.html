@@ -565,14 +565,8 @@
   // target order, the form posts to that order's executions endpoint.
   let execTarget = null;
   const execOverlay = document.getElementById('exec-add-overlay');
-  function openExecDialog() {
-    execOverlay.style.display = 'flex';
-    requestAnimationFrame(() => execOverlay.classList.add('show'));
-  }
-  function closeExecDialog() {
-    execOverlay.classList.remove('show');
-    setTimeout(() => { execOverlay.style.display = 'none'; }, 150);
-  }
+  function openExecDialog() { openFormDialog(execOverlay); }
+  function closeExecDialog() { closeFormDialog(execOverlay); }
   document.querySelectorAll('[data-exec]').forEach(btn => {
     btn.addEventListener('click', () => {
       execTarget = { kind: btn.dataset.exec, id: btn.dataset.id };
@@ -580,7 +574,6 @@
     });
   });
   document.getElementById('exec-add-cancel').addEventListener('click', closeExecDialog);
-  execOverlay.addEventListener('click', (e) => { if (e.target === execOverlay) closeExecDialog(); });
   document.getElementById('exec-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -608,14 +601,8 @@
   const correctForm = document.getElementById('correct-form');
   const correctPreview = document.getElementById('correct-preview');
   const correctApply = document.getElementById('correct-apply');
-  function openCorrectDialog() {
-    correctOverlay.style.display = 'flex';
-    requestAnimationFrame(() => correctOverlay.classList.add('show'));
-  }
-  function closeCorrectDialog() {
-    correctOverlay.classList.remove('show');
-    setTimeout(() => { correctOverlay.style.display = 'none'; }, 150);
-  }
+  function openCorrectDialog() { openFormDialog(correctOverlay); }
+  function closeCorrectDialog() { closeFormDialog(correctOverlay); }
   document.querySelectorAll('[data-correct]').forEach(btn => {
     btn.addEventListener('click', () => {
       correctTarget = { kind: btn.dataset.correct, id: btn.dataset.id };
@@ -630,7 +617,6 @@
     });
   });
   document.getElementById('correct-cancel').addEventListener('click', closeCorrectDialog);
-  correctOverlay.addEventListener('click', (e) => { if (e.target === correctOverlay) closeCorrectDialog(); });
   correctForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -685,16 +671,11 @@
     const overlay = document.getElementById(overlayId);
     const open = () => {
       if (onOpen) onOpen();
-      overlay.style.display = 'flex';
-      requestAnimationFrame(() => overlay.classList.add('show'));
+      openFormDialog(overlay);
     };
-    const close = () => {
-      overlay.classList.remove('show');
-      setTimeout(() => { overlay.style.display = 'none'; }, 150);
-    };
+    const close = () => { closeFormDialog(overlay); };
     document.getElementById(openId).addEventListener('click', open);
     document.getElementById(cancelId).addEventListener('click', close);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   }
   wireDialog('buy-add-open', 'buy-add-overlay', 'buy-add-cancel', ensureBuyPolicyChecks);
   wireDialog('sell-add-open', 'sell-add-overlay', 'sell-add-cancel');

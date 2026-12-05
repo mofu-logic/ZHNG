@@ -117,6 +117,59 @@
     });
   }
 
+  // Form dialog shell, shared by every form dialog (add / edit
+  // forms): opening, closing, Esc and backdrop click live only
+  // here, and pages must not duplicate them. Static overlays are
+  // hidden again on close; dynamically created overlays (no id)
+  // are removed. Esc / backdrop click are received by delegation
+  // on document, so dialogs created after page load work too, and
+  // only the topmost open dialog closes. A dialog that must
+  // settle a Promise on cancel (dynamic editors) registers
+  // overlay._formDialogCancel; the shell calls it for Esc /
+  // backdrop closes so the Promise resolves as a cancel (null).
+  const formDialogStack = [];
+  function openFormDialog(overlay) {
+    if (!overlay) return;
+    if (!formDialogStack.includes(overlay)) formDialogStack.push(overlay);
+    overlay.style.display = 'flex';
+    requestAnimationFrame(() => overlay.classList.add('show'));
+  }
+  function closeFormDialog(overlay) {
+    if (!overlay) return;
+    const idx = formDialogStack.indexOf(overlay);
+    if (idx !== -1) formDialogStack.splice(idx, 1);
+    overlay.classList.remove('show');
+    const dynamic = !overlay.id;
+    setTimeout(() => {
+      if (overlay.classList.contains('show')) return;
+      if (dynamic) overlay.remove();
+      else overlay.style.display = 'none';
+    }, 150);
+  }
+  function closeFormDialogAsCancel(overlay) {
+    if (overlay && typeof overlay._formDialogCancel === 'function') {
+      overlay._formDialogCancel();
+    } else {
+      closeFormDialog(overlay);
+    }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const allOpen = Array.from(document.querySelectorAll('.dlg-overlay.show'));
+    const open = allOpen.filter(o => formDialogStack.includes(o));
+    if (!open.length) return;
+    const topmost = open[open.length - 1];
+    if (allOpen[allOpen.length - 1] !== topmost) return;
+    closeFormDialogAsCancel(topmost);
+  });
+  document.addEventListener('click', (e) => {
+    const overlay = e.target;
+    if (!overlay || !overlay.classList) return;
+    if (!overlay.classList.contains('dlg-overlay')) return;
+    if (!formDialogStack.includes(overlay)) return;
+    closeFormDialogAsCancel(overlay);
+  });
+
   // Hover tooltip for truncated texts (.memo-tip). Rendered as a
   // fixed-position box on <body>: an in-table tooltip would overflow
   // the scrollable table wrapper and give it a vertical scrollbar.
