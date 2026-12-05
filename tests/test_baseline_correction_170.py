@@ -438,7 +438,9 @@ def test_holding_events_page_uses_new_kind_labels(client, db):
                 corrects_event_id=baseline_id,
                 abs_shares=150, abs_avg_price=900)
 
-    r = client.get("/holding-events", params={
+    # Issue #258 の仕様変更でページ本体は行を描画しなくなったため、
+    # 種別表示名は行フラグメント（/holding-events/rows）で確認する。
+    r = client.get("/holding-events/rows", params={
         "code": "9999", "account_type": "特定", "broker": BROKER})
     assert r.status_code == 200, r.status_code
     assert "保有状態の訂正" in r.text
