@@ -261,9 +261,7 @@
   // be cleared back to the initial (server-rendered) order.
   function sortStorageKey(table) { return 'sort:' + table.id; }
 
-  function applySort(table, idx, type, dir) {
-    const tbody = table.querySelector('tbody');
-    if (!tbody) return;
+  function markSortHeader(table, idx, dir) {
     const headers = table.querySelectorAll('th');
     headers.forEach(h => {
       delete h.dataset.dir;
@@ -274,6 +272,19 @@
       th.dataset.dir = dir;
       th.textContent = th.textContent + (dir === 'asc' ? ' ▲' : ' ▼');
     }
+  }
+
+  function clearSortHeaders(table) {
+    table.querySelectorAll('th').forEach(h => {
+      delete h.dataset.dir;
+      h.textContent = h.textContent.replace(/ [▲▼]$/, '');
+    });
+  }
+
+  function applySort(table, idx, type, dir) {
+    const tbody = table.querySelector('tbody');
+    if (!tbody) return;
+    markSortHeader(table, idx, dir);
     const sorted = Array.from(tbody.querySelectorAll('tr')).sort((a, b) => {
       const ca = a.children[idx], cb = b.children[idx];
       let va, vb;
@@ -296,6 +307,18 @@
       const idx = Array.from(th.parentNode.children).indexOf(th);
       const type = th.dataset.type;
       const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+      if (table.dataset.sortMode === 'server') {
+        // Server-sorted table (#262): sorting itself happens on the
+        // server; this shared script only keeps the saved state and
+        // the header indicator, and lets the page re-fetch its rows.
+        markSortHeader(table, idx, dir);
+        try {
+          localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
+        } catch (e) {}
+        table.dispatchEvent(new CustomEvent('server-sort-change',
+          {detail: {idx: idx, dir: dir}}));
+        return;
+      }
       applySort(table, idx, type, dir);
       try {
         localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
@@ -316,11 +339,13 @@
     clearBtn.textContent = 'ソートをクリア';
     clearBtn.addEventListener('click', () => {
       try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
+      if (table.dataset.sortMode === 'server') {
+        clearSortHeaders(table);
+        table.dispatchEvent(new CustomEvent('server-sort-clear'));
+        return;
+      }
       restoreInitialRows(tbody, initialRows);
-      table.querySelectorAll('th').forEach(h => {
-        delete h.dataset.dir;
-        h.textContent = h.textContent.replace(/ [▲▼]$/, '');
-      });
+      clearSortHeaders(table);
       stripeVisibleRows(tbody);
     });
     const anchor = table.closest('.tblwrap') || table;
@@ -342,7 +367,13 @@
         const th = table.querySelectorAll('th')[state.idx];
         if (th && th.classList.contains('sortable')
             && (state.dir === 'asc' || state.dir === 'desc')) {
-          applySort(table, state.idx, th.dataset.type, state.dir);
+          if (table.dataset.sortMode === 'server') {
+            markSortHeader(table, state.idx, state.dir);
+            table.dispatchEvent(new CustomEvent('server-sort-restore',
+              {detail: {idx: state.idx, dir: state.dir}}));
+          } else {
+            applySort(table, state.idx, th.dataset.type, state.dir);
+          }
         }
       }
     } catch (e) {}

@@ -413,7 +413,9 @@ def test_align_dialog_target_text_uses_broker(client, db):
     page = client.get("/").text
     # ダイアログの対象文（#holding-align-target）を組み立てる側が
     # ボタンの証券会社 data 属性を使い、対象文に証券会社を含む。
-    marker = "querySelectorAll('[data-holding-align]')"
+    # #262 単位D以降、行は部分更新で差し替わるため配線は
+    # イベント委譲（closest）で受ける。
+    marker = "closest('[data-holding-align]')"
     assert marker in page, "実績に合わせるボタンのクリック処理がありません"
     handler = page[page.index(marker):]
     handler = handler[:handler.index("holding-align-save")]
