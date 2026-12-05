@@ -1,0 +1,13 @@
+{% from "_macros.html" import code_link, memo_tip %}
+  {% for r in rows %}
+    <tr>
+      <td class="code">{{ code_link(r.code) }}</td>
+      <td><span class="name">{{ r.name }}</span></td>
+      <td class="num" data-v="{{ r.price }}">{{ r.price }}</td>
+      <td>{{ r.policy }}</td>
+      <td>{{ memo_tip(r.memo) }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn">編集</button> <button type="button" class="delbtn">削除</button></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="note">選択した条件に合う見本の銘柄はありません。</td></tr>
+  {% endfor %}
