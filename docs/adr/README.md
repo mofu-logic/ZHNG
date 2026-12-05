@@ -20,3 +20,4 @@
 | 005 | [口座区分が空の売買履歴は「保有に連動しない履歴」とする](005-empty-account-type-means-unlinked.md) | Accepted | 2026-11-28 |
 | 006 | [保有の正をイベント列とし、保有を導出結果とする](006-holdings-derived-from-events.md) | Accepted | 2026-11-30 |
 | 007 | [スキーマ管理を Alembic へ移行し、適用はデプロイ時に明示実行する](007-alembic-schema-migrations.md) | Accepted | 2026-12-04 |
+| 008 | [絞り込み・検索・並べ替えはサーバ側で行い、部分更新で差し替える](008-server-side-filter-search-sort.md) | Accepted | 2026-12-05 |
