@@ -145,12 +145,59 @@ _BENEFIT_MEMO_SELECT = (
 )
 
 
-def list_benefit_memo_rows(conn):
+
+# ソート列キー -> ORDER BY 式（Issue #262 単位G、優待メモ画面の
+# サーバ側ソート）。すべて文字列列で表示テキストで並べる: 日付
+# なしは空文字列、配達待ちは「〇／―」、ステータスはホバー表示と
+# 同じ先頭20字＋「…」への切り詰め後の文字列、優待は「廃止」の
+# タグ分を含む表示テキスト（「廃止 廃止」）。照合はクライアント
+# 側ソートのコードポイント順に合わせ C 照合とし、同値は銘柄
+# コード昇順で安定させる。
+_BENEFIT_MEMO_SORT_SQL = {
+    "code": 'b.code COLLATE "C"',
+    "name": 'COALESCE(s.name, \'\') COLLATE "C"',
+    "shareholder_no": 'COALESCE(b.shareholder_no, \'\') COLLATE "C"',
+    "deadline_1": 'COALESCE(b.deadline_1::text, \'\') COLLATE "C"',
+    "deadline_2": 'COALESCE(b.deadline_2::text, \'\') COLLATE "C"',
+    "delivery_waiting": (
+        "(CASE WHEN COALESCE(b.delivery_waiting, FALSE)"
+        " THEN '〇' ELSE '―' END) COLLATE \"C\""
+    ),
+    "status": (
+        "(CASE WHEN b.handling_status IS NULL THEN ''"
+        " WHEN length(b.handling_status) > 20"
+        " THEN left(b.handling_status, 20) || '…'"
+        " ELSE b.handling_status END) COLLATE \"C\""
+    ),
+    "benefit": (
+        "(CASE WHEN b.benefit_status = '廃止' THEN '廃止 廃止'"
+        " ELSE COALESCE(b.benefit_status, '未設定') END)"
+        " COLLATE \"C\""
+    ),
+    "form_arrival_1": 'COALESCE(b.form_arrival_1::text, \'\') COLLATE "C"',
+    "form_arrival_2": 'COALESCE(b.form_arrival_2::text, \'\') COLLATE "C"',
+    "item_arrival_1": 'COALESCE(b.item_arrival_1::text, \'\') COLLATE "C"',
+    "item_arrival_2": 'COALESCE(b.item_arrival_2::text, \'\') COLLATE "C"',
+}
+
+
+def _benefit_memo_order_sql(sort_key, sort_dir):
+    expr = _BENEFIT_MEMO_SORT_SQL.get(sort_key or "")
+    if expr is None:
+        return " ORDER BY b.code"
+    direction = "DESC" if sort_dir == "desc" else "ASC"
+    return f" ORDER BY {expr} {direction}, b.code"
+
+def list_benefit_memo_rows(conn, sort_key=None, sort_dir=None):
     """Benefit memos for the display targets.
 
     A stock is a target only when its benefits row has
     benefit_status 「あり」 or 「廃止」 (#114) and the stock is
     currently held. The memo fields live on the benefits row itself.
+
+    sort_key / sort_dir are only used by the benefit-memos page
+    for server-side sorting (Issue #262); the default keeps the
+    code order.
     """
     return conn.execute(
         f"""
@@ -161,8 +208,8 @@ def list_benefit_memo_rows(conn):
           AND EXISTS (
               SELECT 1 FROM holdings h WHERE h.code = b.code
           )
-        ORDER BY b.code
         """
+        + _benefit_memo_order_sql(sort_key, sort_dir)
     ).fetchall()
 
 

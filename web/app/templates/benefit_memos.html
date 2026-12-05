@@ -27,30 +27,15 @@
 </div>
 {% endif %}
 
+<div><span class="fcount" id="memo-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
-<table id="benefit-memos">
+<table id="benefit-memos" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">株主番号</th><th class="sortable" data-type="str">期限</th><th class="sortable" data-type="str">期限2</th>
-    <th class="sortable" data-type="str">配達待ち</th><th class="sortable" data-type="str">ステータス</th><th class="sortable" data-type="str">優待</th><th class="sortable" data-type="str">申込書到着日</th><th class="sortable" data-type="str">申込書到着日2</th><th class="sortable" data-type="str">優待品到着日</th><th class="sortable" data-type="str">優待品到着日2</th><th></th>
+    <th class="sortableNone" data-type="str" data-sort="code">銘柄コード</th><th class="sortableNone" data-type="str" data-sort="name">銘柄名</th><th class="sortableNone" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortableNone" data-type="str" data-sort="deadline_1">期限</th><th class="sortableNone" data-type="str" data-sort="deadline_2">期限2</th>
+    <th class="sortableNone" data-type="str" data-sort="delivery_waiting">配達待ち</th><th class="sortableNone" data-type="str" data-sort="status">ステータス</th><th class="sortableNone" data-type="str" data-sort="benefit">優待</th><th class="sortableNone" data-type="str" data-sort="form_arrival_1">申込書到着日</th><th class="sortableNone" data-type="str" data-sort="form_arrival_2">申込書到着日2</th><th class="sortableNone" data-type="str" data-sort="item_arrival_1">優待品到着日</th><th class="sortableNone" data-type="str" data-sort="item_arrival_2">優待品到着日2</th><th></th>
   </tr></thead>
-  <tbody>
-  {% for r in rows %}
-    <tr>
-      <td class="code">{{ code_link(r.code) }}</td>
-      <td><span class="name">{{ r.name or '' }}</span></td>
-      <td>{{ r.shareholder_no or '' }}</td>
-      <td class="date">{{ r.deadline_1 or '' }}</td>
-      <td class="date">{{ r.deadline_2 or '' }}</td>
-      <td>{{ '〇' if r.delivery_waiting else '―' }}</td>
-      <td>{{ memo_tip(r.status) }}</td>
-      <td>{{ benefit_cell(r.benefit_status) }}</td>
-      <td class="date">{{ r.form_arrival_1 or '' }}</td>
-      <td class="date">{{ r.form_arrival_2 or '' }}</td>
-      <td class="date">{{ r.item_arrival_1 or '' }}</td>
-      <td class="date">{{ r.item_arrival_2 or '' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-memo="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
-    </tr>
-  {% endfor %}
+  <tbody id="benefit-memos-tbody">
+{% include "benefit_memos_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -60,6 +45,68 @@
 <script>
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
+
+  // Server-side sorting (Issue #262 unit G): clicking a sortable
+  // header fetches only the re-ordered rows from
+  // /benefit-memos/rows and replaces the tbody contents (no page
+  // reload); the count follows the number of returned rows.
+  const memoTable = document.getElementById('benefit-memos');
+  const memoTbody = document.getElementById('benefit-memos-tbody');
+  const memoCount = document.getElementById('memo-count');
+  const memoHeaders = Array.from(
+    memoTable.querySelectorAll('thead th'));
+  let memoSort = null;
+  function memoStripe() {
+    Array.from(memoTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  // Only the response for the latest request may update the
+  // display: each call bumps the sequence number and aborts the
+  // previous request (same approach as unit F).
+  let memoRefreshSeq = 0;
+  let memoRefreshAbort = null;
+  async function refreshMemoRows() {
+    const seq = ++memoRefreshSeq;
+    if (memoRefreshAbort) memoRefreshAbort.abort();
+    const params = new URLSearchParams();
+    if (memoSort) {
+      params.set('sort', memoSort.key);
+      params.set('dir', memoSort.dir);
+    }
+    const controller = new AbortController();
+    memoRefreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/benefit-memos/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== memoRefreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== memoRefreshSeq) return;
+    memoTbody.innerHTML = html;
+    memoCount.textContent =
+      'データ数：' + memoTbody.querySelectorAll('tr').length + '件';
+    memoStripe();
+  }
+  memoTable.addEventListener('server-sort-change', (e) => {
+    const th = memoHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    memoSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshMemoRows();
+  });
+  memoTable.addEventListener('server-sort-clear', () => {
+    memoSort = null;
+    refreshMemoRows();
+  });
+  memoTable.addEventListener('server-sort-restore', (e) => {
+    const th = memoHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    memoSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshMemoRows();
+  });
 
   // Editor dialog for the memo fields (same modal shell as the
   // master page editor, with form fields).
@@ -169,8 +216,9 @@
     });
   }
 
-  document.querySelectorAll('[data-edit-memo]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-edit-memo]');
+    if (!btn) return;
       const code = btn.dataset.editMemo;
       const values = await openMemoEditor(code, btn.dataset.name);
       if (!values) return;
@@ -189,7 +237,6 @@
         message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
       });
       });
-    });
   });
 </script>
 {% endblock %}

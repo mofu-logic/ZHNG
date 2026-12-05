@@ -1,0 +1,23 @@
+{% from "_macros.html" import code_link, memo_tip %}
+  {% for b in buys %}
+    <tr>
+      <td class="date">{{ b.order_start_date or '―' }}</td>
+      <td class="date">{{ b.executed_date or '―' }}</td>
+      <td class="code">{{ code_link(b.code) }}</td>
+      <td><span class="name">{{ b.name or '' }}</span></td>
+      <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
+      <td>{{ b.account_type or '' }}</td>
+      <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
+      <td class="num" data-v="{{ b.executed_shares or 0 }}">{{ b.executed_shares or 0 }} / {{ b.shares or '' }}</td>
+      <td>{{ b.policy or '' }}</td>
+      <td>{{ b.trigger_note or '' }}</td>
+      <td>{{ memo_tip(b.note) }}</td>
+      <td>
+        {% if not b.cancelled_at and b.status != '約定済' %}<button type="button" class="rowbtn" data-exec="buys" data-id="{{ b.id }}">約定を追加</button>{% endif %}
+        {% if b.can_correct %}<button type="button" class="rowbtn" data-correct="buys" data-id="{{ b.id }}" data-date="{{ b.corr_date }}" data-shares="{{ b.corr_shares }}" data-price="{{ b.corr_price }}">訂正</button>{% endif %}
+        {% if not b.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="buys" data-id="{{ b.id }}">取消</button>{% endif %}
+        <button type="button" class="delbtn" data-del="buys" data-id="{{ b.id }}" data-code="{{ b.code or '' }}" data-name="{{ b.name or '' }}" data-account-type="{{ b.account_type or '' }}" data-broker="{{ b.broker or '' }}">削除</button>
+      </td>
+    </tr>
+  {% endfor %}
+  

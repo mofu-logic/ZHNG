@@ -3,7 +3,7 @@
 <h2>保有イベント</h2>
 <div class="note" style="margin-bottom:10px">銘柄ごとに、保有を導出するイベント列を発生順に表示します。証券会社・口座区分は、選んだ場合だけ絞り込みの条件になります。参照専用の画面です。</div>
 <div class="filters" style="margin-bottom:12px">
-  <span class="fcount" id="he-count">0 件表示</span>
+  <span class="fcount" id="he-count">データ数：0件</span>
   <label>銘柄
     <select name="code" id="he-code">
       <option value="">選択してください</option>
@@ -71,7 +71,7 @@
     const code = heCode.value;
     if (!code) {
       heTbody.innerHTML = '';
-      heCount.textContent = '0 件表示';
+      heCount.textContent = 'データ数：0件';
       hePrompt.style.display = '';
       return;
     }
@@ -95,7 +95,7 @@
     if (seq !== heRequestSeq) return;
     heTbody.innerHTML = html;
     heCount.textContent =
-      heTbody.querySelectorAll('tr').length + ' 件表示';
+      'データ数：' + heTbody.querySelectorAll('tr').length + '件';
     heStripe();
   }
   [heCode, heBroker, heAccountType].forEach(el =>
