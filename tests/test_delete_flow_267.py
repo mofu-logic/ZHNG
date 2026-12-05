@@ -348,3 +348,55 @@ def test_handler_keeps_result_wording(template_name, region_fn, label, wording):
         f"{label}の結果ダイアログの文言（{wording}）が"
         "変わっています（文言は現行のままであること）"
     )
+
+
+# ----------------- PR-2 レビュー要対応の回帰防止（修正担当で追加）
+
+def test_stock_event_delete_blocks_reentry_while_busy():
+    # 要対応1: プレビュー取得中・表示中に別の削除ボタンが押せると,
+    # 開いている確認の対象が後から押された行に差し替わり, 古い方の
+    # 行が削除される. 処理中は再入を止めるガードと, 対象ボタンの
+    # 無効化が要る（履歴の削除フローの処理中ガード相当）.
+    region = _stock_event_delete_region(_template("history.html"))
+    guard = re.search(r"if\s*\(\s*stockEventDeleteBusy\s*\)\s*return\s*;", region)
+    assert guard, (
+        "株式イベント削除のクリックハンドラに, 処理中の再入を"
+        "止めるガード（stockEventDeleteBusy のチェック）がありません"
+    )
+    set_busy = region.find("stockEventDeleteBusy = true")
+    assert set_busy != -1, "処理中フラグを立てる処理がありません"
+    assert guard.start() < set_busy, (
+        "再入ガードが処理中フラグを立てる処理より前にありません"
+    )
+    preview_at = region.find("delete-preview")
+    assert set_busy < preview_at, (
+        "処理中フラグがプレビュー取得より後に立っています"
+        "（取得中の二重クリックで対象が差し替わります）"
+    )
+    assert ".disabled = true" in region, (
+        "処理中に株式イベントの削除ボタンを無効化していません"
+    )
+    assert "stockEventDeleteBusy = false" in region[set_busy:], (
+        "中断・失敗時に処理中フラグを戻す処理がありません"
+        "（ボタンが押せなくなったままになります）"
+    )
+    assert ".disabled = false" in region, (
+        "中断・失敗時にボタンの無効化を戻す処理がありません"
+    )
+
+
+def test_stock_event_delete_result_message_omits_stock_name():
+    # 要対応2: 結果ダイアログの文言に銘柄名（stocks.name 由来,
+    # ボタンの data-name）を連結すると, HTML を含む銘柄名で表示が
+    # 崩れる. 文言は銘柄コードと種別だけで組み立てること.
+    region = _stock_event_delete_region(_template("history.html"))
+    assert "dataset.name" not in region, (
+        "株式イベント削除の結果文言に銘柄名（dataset.name）が"
+        "使われています（HTML を含む銘柄名が混ざります）"
+    )
+    assert "stockEventDeleteBtn.dataset.kindLabel" in region, (
+        "結果文言から種別（kindLabel）が無くなっています"
+    )
+    assert "stockEventDeleteBtn.dataset.code" in region, (
+        "結果文言から銘柄コードが無くなっています"
+    )
