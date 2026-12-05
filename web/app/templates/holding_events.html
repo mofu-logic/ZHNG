@@ -2,44 +2,43 @@
 {% block content %}
 <h2>保有イベント</h2>
 <div class="note" style="margin-bottom:10px">銘柄ごとに、保有を導出するイベント列を発生順に表示します。証券会社・口座区分は、選んだ場合だけ絞り込みの条件になります。参照専用の画面です。</div>
-<form method="get" action="/holding-events" class="filters" style="margin-bottom:12px">
+<div class="filters" style="margin-bottom:12px">
+  <span class="fcount" id="he-count">0 件表示</span>
   <label>銘柄
-    <select name="code" onchange="this.form.submit()">
+    <select name="code" id="he-code">
       <option value="">選択してください</option>
       {% for k in codes %}
-      <option value="{{ k.code }}" {% if k.code == selected_code %}selected{% endif %}>{{ k.code }}{% if k.name %} {{ k.name }}{% endif %}</option>
+      <option value="{{ k.code }}">{{ k.code }}{% if k.name %} {{ k.name }}{% endif %}</option>
       {% endfor %}
     </select>
   </label>
   <label>証券会社
-    <select name="broker" onchange="this.form.submit()">
-      <option value="" {% if not selected_broker %}selected{% endif %}>（指定しない）</option>
+    <select name="broker" id="he-broker">
+      <option value="">（指定しない）</option>
       {% for b in brokers %}
-      <option value="{{ b }}" {% if b == selected_broker %}selected{% endif %}>{{ b }}</option>
+      <option value="{{ b }}">{{ b }}</option>
       {% endfor %}
     </select>
   </label>
   <label>口座区分
-    <select name="account_type" onchange="this.form.submit()">
-      <option value="" {% if not selected_account_type %}selected{% endif %}>（指定しない）</option>
+    <select name="account_type" id="he-account-type">
+      <option value="">（指定しない）</option>
       {% for a in account_types %}
-      <option value="{{ a }}" {% if a == selected_account_type %}selected{% endif %}>{{ a }}</option>
+      <option value="{{ a }}">{{ a }}</option>
       {% endfor %}
     </select>
   </label>
-</form>
+</div>
 
-{% if not selected %}
-<div class="note">銘柄を選択してください。</div>
-{% else %}
+<div class="note" id="he-prompt">銘柄を選択してください。</div>
 <div class="tblwrap">
-<table>
+<table id="holding-events">
   <thead><tr>
     <th>発生日</th><th>記録日時</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th><th>状態</th>
   </tr></thead>
   <tbody>
   {% for row in rows %}
-    <tr{% if row.status == 'voided' %} style="opacity:.55"{% endif %}>
+    <tr data-code="{{ row.code }}" data-broker="{{ row.broker or '' }}" data-account-type="{{ row.account_type or '' }}"{% if row.status == 'voided' %} style="opacity:.55"{% endif %}>
       <td class="date">{{ row.event.event_date or '―' }}</td>
       <td class="date">{{ row.event.created_at.strftime('%Y/%m/%d %H:%M') if row.event.created_at else '―' }}</td>
       <td>{{ row.event.broker or '―' }}</td>
@@ -54,5 +53,44 @@
   </tbody>
 </table>
 </div>
-{% endif %}
+<script>
+  // Client-side filtering, same as the master (mf) filter: changing a
+  // select hides rows in place (no reload) and the count follows.
+  const heRows = Array.from(
+    document.querySelectorAll('#holding-events tbody tr'));
+  const heCount = document.getElementById('he-count');
+  const hePrompt = document.getElementById('he-prompt');
+  const heCode = document.getElementById('he-code');
+  const heBroker = document.getElementById('he-broker');
+  const heAccountType = document.getElementById('he-account-type');
+  function heStripe() {
+    let i = 0;
+    heRows.forEach(r => {
+      if (r.style.display === 'none') { r.classList.remove('alt'); return; }
+      r.classList.toggle('alt', i % 2 === 1);
+      i++;
+    });
+  }
+  function applyHoldingEventsFilter() {
+    const code = heCode.value;
+    const broker = heBroker.value;
+    const accountType = heAccountType.value;
+    let shown = 0;
+    heRows.forEach(r => {
+      let ok = !!code && r.dataset.code === code;
+      if (ok && broker && r.dataset.broker !== broker) ok = false;
+      if (ok && accountType && r.dataset.accountType !== accountType) {
+        ok = false;
+      }
+      r.style.display = ok ? '' : 'none';
+      if (ok) shown++;
+    });
+    heCount.textContent = shown + ' 件表示';
+    hePrompt.style.display = code ? 'none' : '';
+    heStripe();
+  }
+  [heCode, heBroker, heAccountType].forEach(el =>
+    el.addEventListener('change', applyHoldingEventsFilter));
+  applyHoldingEventsFilter();
+</script>
 {% endblock %}
