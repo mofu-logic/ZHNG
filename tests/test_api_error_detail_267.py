@@ -345,3 +345,43 @@ def test_rendered_page_includes_helper(client, db, path):
         f"{path} の描画に base.html の共通ヘルパー "
         "apiFailureMessage が含まれていません"
     )
+
+
+# --------------------------- レビュー要対応 #1: 409 文字列 detail の再利用
+
+def test_history_409_body_is_reused_in_error_path():
+    """409 で読み済みの body を !r.ok 経路で再利用すること.
+
+    レビュー要対応 #1: 409 のとき baseline 選択肢の判定で
+    await r.json() を先に読み切るため, !r.ok 経路で r.json() を
+    二度読みすると Fetch の仕様上常に失敗し, 文字列 detail の
+    409 (例: 約定追加の「取り消した注文には約定を追加できません」)
+    で理由が表示されず汎用文になる. ボディは1回だけ読み,
+    読み済みの body を再利用する形を静的照合で固定する.
+    """
+    text = _template("history.html")
+    region = _function_region(text, "postWithBaselineChoice")
+    # 409 経路の body は関数スコープで宣言され (let), 内側の
+    # const での再宣言 (読み切り後に参照できない形) でないこと.
+    assert "let body" in region, (
+        "history の postWithBaselineChoice の 409 経路の body が "
+        "関数スコープで宣言されていません (!r.ok 経路で再利用できません)"
+    )
+    assert "const body = await r.json" not in region, (
+        "history の postWithBaselineChoice に const body = await r.json "
+        "の形が残っています (409 で読み切った body を !r.ok 経路で "
+        "再利用できず, 文字列 detail の 409 で理由が表示されません)"
+    )
+    # !r.ok 経路は, 読み済み body がある場合はそれを使い,
+    # 無い場合だけ r.json() を読む条件付きの形であること.
+    err_start = region.find("if (!r.ok)")
+    assert err_start != -1, "postWithBaselineChoice に !r.ok 経路がありません"
+    err_region = region[err_start:]
+    assert re.search(r"body\s*(===|!==)\s*null|body\s*\?\?", err_region), (
+        "!r.ok 経路が読み済み body の有無で分岐していません "
+        "(r.json() の二度読みで文字列 detail の 409 の理由が失われます)"
+    )
+    assert "apiFailureMessage(body" in err_region, (
+        "!r.ok 経路が読み済み body を apiFailureMessage へ渡していません "
+        "(文字列 detail の 409 で理由が表示されません)"
+    )
