@@ -170,6 +170,10 @@ ROW_NORMAL_BUTTONS = [
 
 def _button_tag(template_name, data_attr):
     text = (TEMPLATES_DIR / template_name).read_text(encoding="utf-8")
+    if template_name == "dashboard.html":
+        # #262 単位D: 保有株一覧の行は dashboard_rows.html に分離した。
+        text += (TEMPLATES_DIR / "dashboard_rows.html").read_text(
+            encoding="utf-8")
     for tag in re.findall(r"<button\b[^>]*>", text):
         if data_attr in tag:
             return tag

@@ -379,11 +379,18 @@ def test_inner_labels_have_no_box_style():
 
 def test_other_filter_items_preserved_in_template():
     block = _filters_block(_src())
-    for element_id in OTHER_FILTER_IDS:
+    # #262 単位D: 件数表示（f-count）は DESIGN.md の表の仕様どおり
+    # フィルタ行には置かず、表のツールバー行の左端へ移した。
+    for element_id in tuple(
+            i for i in OTHER_FILTER_IDS if i != "f-count"):
         assert f'id="{element_id}"' in block, (
             f"the {element_id} filter item must stay in the "
             "filter row (appearance of the other items is kept)"
         )
+    assert 'id="f-count"' in _src(), (
+        "the f-count display must stay on the page (in the "
+        "table toolbar row, per the table class in DESIGN.md)"
+    )
 
 
 def test_other_filter_items_preserved_rendered(client, db):

@@ -73,7 +73,7 @@ def test_judgment_policy_roundtrip_and_dashboard_precedence(client, db):
         " '値上がり', '約定済')"
     )
     db.commit()
-    assert 'data-policy="値上がり"' in client.get("/").text
+    assert '<td class="nowrap">値上がり</td>' in client.get("/").text
     # Setting the policy on the judgment makes it authoritative.
     r = client.put(
         "/api/v1/stock-judgments/9999",
@@ -85,7 +85,7 @@ def test_judgment_policy_roundtrip_and_dashboard_precedence(client, db):
         "SELECT policy FROM stock_judgments WHERE code='9999'"
     ).fetchone()["policy"] == "配当・優待"
     page = client.get("/").text
-    assert 'data-policy="配当・優待"' in page
+    assert '<td class="nowrap">配当・優待</td>' in page
     # The dashboard carries the judgment editor parts.
     assert "POLICY_PARTS" in page
     assert "配当・優待" in page

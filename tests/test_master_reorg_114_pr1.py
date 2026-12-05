@@ -496,7 +496,7 @@ def test_dashboard_shows_judgment_from_stock_judgments(client, db):
     seed_settings(db)
     page = client.get("/").text
     assert "判断テーブルのメモ" in page
-    assert 'data-policy="配当・優待"' in page
+    assert '<td class="nowrap">配当・優待</td>' in page
     assert "2026-03-15" in page
 
 

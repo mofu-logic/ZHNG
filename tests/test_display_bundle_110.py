@@ -137,7 +137,7 @@ def _benefit_editor_source():
     # openJudgmentEditor が担う（マスタの編集は優待のみ）。
     src = (TEMPLATES_DIR / "dashboard.html").read_text(encoding="utf-8")
     start = src.index("function openJudgmentEditor")
-    end = src.index("document.querySelectorAll('[data-edit-judgment]')")
+    end = src.index("closest('[data-edit-judgment]')")
     return src[start:end]
 
 

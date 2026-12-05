@@ -63,7 +63,7 @@ def test_judgment_editor_initial_values_are_stock_judgments_only(client, db):
     seed_settings(db)
     page = client.get("/").text
     # 表示は従来どおり buy_lots フォールバックで「配当」が出る。
-    assert 'data-policy="配当"' in page
+    assert '<td class="nowrap">配当</td>' in page
     m = re.search(r"const JUDGMENTS = (\{.*?\});", page, re.S)
     assert m, "JUDGMENTS がページにありません"
     import json
