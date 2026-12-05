@@ -74,7 +74,7 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     page = client.get("/candidates").text
     assert "7777" in page and "テスト候補" in page
     assert "https://finance.yahoo.co.jp/quote/7777" in page
-    assert "登録件数：1件" in page
+    assert "データ数：1件" in page
 
 
 def test_candidate_duplicate_and_delete(client, db, monkeypatch):
@@ -329,7 +329,7 @@ def test_candidate_page_editor_and_sorting(client, db):
         assert part in page
     assert "POLICY_PARTS" in page
     # Sortable columns and the shortened dividend header.
-    assert 'class="sortable num" data-type="num">配当利回り' in page
+    assert 'class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り' in page
     assert "1株配当" in page
 
 

@@ -135,7 +135,7 @@ def _history_delete_handler(page):
 
 
 def _candidate_delete_handler(page):
-    start = page.index("querySelectorAll('[data-del-candidate]')")
+    start = page.index("closest('[data-del-candidate]')")
     return page[start:]
 
 

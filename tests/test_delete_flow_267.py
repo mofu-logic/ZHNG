@@ -103,7 +103,7 @@ def _stock_event_delete_region(text):
 
 
 def _candidate_delete_region(text):
-    return _region(text, "querySelectorAll('[data-del-candidate]')")
+    return _region(text, "closest('[data-del-candidate]')")
 
 
 def _broker_delete_region(text):

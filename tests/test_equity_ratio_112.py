@@ -186,7 +186,7 @@ def test_candidates_page_shows_equity_ratio_column_after_pbr(
     _fetch_candidate_snapshot(db, monkeypatch, _equity_fake_client())
     page = client.get("/candidates").text
     # 見出し: PBR の次、方針の前。他の数値列と同じ sortable num 列。
-    assert 'class="sortable num" data-type="num">自己資本比率' in page
+    assert 'class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率' in page
     assert page.index(">PBR<") < page.index(">自己資本比率<")
     assert page.index(">自己資本比率<") < page.index(">方針<")
     # セル: パーセント単位の値を pctv 形式（42.50%）で出す。

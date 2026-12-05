@@ -210,10 +210,10 @@ MIGRATED_REGIONS = [
     ("dashboard.html", "closest('[data-edit-judgment]')", None,
      "dashboard の判断の保存"),
     # candidates: 候補の編集 (次の削除配線まで).
-    ("candidates.html", "querySelectorAll('[data-edit-candidate]')", "querySelectorAll('[data-del-candidate]')",
+    ("candidates.html", "closest('[data-edit-candidate]')", "closest('[data-del-candidate]')",
      "candidates の候補の編集"),
     # candidates: 候補の削除 (ファイル末尾まで).
-    ("candidates.html", "querySelectorAll('[data-del-candidate]')", None,
+    ("candidates.html", "closest('[data-del-candidate]')", None,
      "candidates の候補の削除"),
     # benefit_memos: メモ編集 (ファイル末尾まで).
     ("benefit_memos.html", "querySelectorAll('[data-edit-memo]')", None,

@@ -10,35 +10,17 @@
   <button type="submit" id="candidate-submit">候補に登録</button>
   <span id="candidate-preview" style="margin-left:10px"></span>
 </form>
-<div style="margin-top:12px"><span class="fcount">登録件数：{{ rows|length }}件</span></div>
+<div style="margin-top:12px"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
-<table id="candidates">
+<table id="candidates" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str">銘柄コード</th><th class="sortable" data-type="str">銘柄名</th><th class="sortable" data-type="str">優待</th><th class="sortable num" data-type="num">現在値</th><th class="sortable num" data-type="num">前日比</th>
-    <th class="sortable num" data-type="num">1株配当</th><th class="sortable num" data-type="num">配当利回り</th><th class="sortable num" data-type="num">PER</th><th class="sortable num" data-type="num">PBR</th><th class="sortable num" data-type="num">自己資本比率</th>
-    <th class="sortable" data-type="str">方針</th><th class="sortable" data-type="str">メモ</th><th class="sortable num" data-type="num">希望購入価格</th>
-    <th class="sortable" data-type="str">判断更新日</th><th></th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="close_price">現在値</th><th class="sortable num" data-type="num" data-sort="change">前日比</th>
+    <th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable num" data-type="num" data-sort="per">PER</th><th class="sortable num" data-type="num" data-sort="pbr">PBR</th><th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th>
+    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th class="sortable num" data-type="num" data-sort="target_price">希望購入価格</th>
+    <th class="sortable" data-type="str" data-sort="judgment">判断更新日</th><th></th>
   </tr></thead>
-  <tbody>
-  {% for r in rows %}
-    <tr>
-      <td class="code">{{ code_link(r.code) }}</td>
-      <td><span class="name">{{ r.name or '' }}</span></td>
-      <td>{{ benefit_cell(r.benefit_status) }}</td>
-      <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
-      <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
-      <td class="num" data-v="{{ r.dividend_forecast or 0 }}">{{ r.dividend_forecast|price }}</td>
-      <td class="num" data-v="{{ r.dividend_yield or 0 }}">{{ r.dividend_yield|pctv }}</td>
-      <td class="num" data-v="{{ r.per or 0 }}">{{ r.per|price }}</td>
-      <td class="num" data-v="{{ r.pbr or 0 }}">{{ r.pbr|price }}</td>
-      <td class="num" data-v="{{ r.equity_ratio or 0 }}">{{ r.equity_ratio|pctv }}</td>
-      <td>{{ r.policy or '' }}</td>
-      <td>{{ memo_tip(r.memo) }}</td>
-      <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag" style="color:#c62f3b;border-color:#c62f3b;font-weight:700">到達</span>{% endif %}</td>
-      <td class="date">{{ r.judgment_updated_on or '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
-    </tr>
-  {% endfor %}
+  <tbody id="candidates-tbody">
+{% include "candidates_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -49,6 +31,71 @@
   // Writes go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
+
+  // Server-side sorting (Issue #262 unit F): clicking a sortable
+  // header fetches only the re-ordered rows from /candidates/rows
+  // and replaces the tbody contents (no page reload); the count
+  // follows the number of returned rows. This page has no filter.
+  const candTable = document.getElementById('candidates');
+  const candTbody = document.getElementById('candidates-tbody');
+  const candCount = document.getElementById('cand-count');
+  const candHeaders = Array.from(candTable.querySelectorAll('thead th'));
+  let candSort = null;
+  function candStripe() {
+    Array.from(candTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  // Only the response for the latest request may update the display:
+  // each call bumps the sequence number and aborts the previous
+  // request (same approach as the master, unit E).
+  let candRefreshSeq = 0;
+  let candRefreshAbort = null;
+  async function refreshCandidateRows() {
+    const seq = ++candRefreshSeq;
+    if (candRefreshAbort) candRefreshAbort.abort();
+    const params = new URLSearchParams();
+    if (candSort) {
+      params.set('sort', candSort.key);
+      params.set('dir', candSort.dir);
+    }
+    const controller = new AbortController();
+    candRefreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/candidates/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== candRefreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== candRefreshSeq) return;
+    candTbody.innerHTML = html;
+    candCount.textContent =
+      'データ数：' + candTbody.querySelectorAll('tr').length + '件';
+    candStripe();
+  }
+  // Header clicks, the clear button and the saved-sort restore are
+  // wired by the shared script in base.html; for this server-sorted
+  // table it only records the state and notifies this page through
+  // these events, and the rows are re-fetched here.
+  candTable.addEventListener('server-sort-change', (e) => {
+    const th = candHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    candSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshCandidateRows();
+  });
+  candTable.addEventListener('server-sort-clear', () => {
+    candSort = null;
+    refreshCandidateRows();
+  });
+  candTable.addEventListener('server-sort-restore', (e) => {
+    const th = candHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    candSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshCandidateRows();
+  });
   const codeInput = document.getElementById('candidate-code');
   const previewEl = document.getElementById('candidate-preview');
   const submitBtn = document.getElementById('candidate-submit');
@@ -213,10 +260,13 @@
     });
   }
 
-  document.querySelectorAll('[data-edit-candidate]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const code = btn.dataset.editCandidate;
-      const values = await openCandidateEditor(code, btn.dataset.name);
+  // Row buttons are received by delegation so they keep working
+  // after the server-side sort replaces the tbody contents.
+  document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('[data-edit-candidate]');
+    if (editBtn) {
+      const code = editBtn.dataset.editCandidate;
+      const values = await openCandidateEditor(code, editBtn.dataset.name);
       if (!values) return;
       const r = await fetch('/api/v1/candidates/' + encodeURIComponent(code), {
         method: 'PUT',
@@ -229,17 +279,16 @@
         title: '保存できませんでした',
         message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
       });
-    });
-  });
-
-  document.querySelectorAll('[data-del-candidate]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const code = btn.dataset.delCandidate;
+      return;
+    }
+    const delBtn = e.target.closest('[data-del-candidate]');
+    if (delBtn) {
+      const code = delBtn.dataset.delCandidate;
       const done = await runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
           title: '購入候補から削除しますか？',
-          message: code + ' ' + (btn.dataset.name || '') + ' を購入候補から削除します。',
+          message: code + ' ' + (delBtn.dataset.name || '') + ' を購入候補から削除します。',
           okText: '削除する',
           cancelText: 'キャンセル',
           danger: true,
@@ -255,11 +304,11 @@
           return false;
         },
         resultTitle: '削除しました',
-        resultMessage: code + ' ' + (btn.dataset.name || '') + ' を削除しました。',
+        resultMessage: code + ' ' + (delBtn.dataset.name || '') + ' を削除しました。',
       });
       if (!done) return;
       location.reload();
-    });
+    }
   });
 </script>
 {% endblock %}

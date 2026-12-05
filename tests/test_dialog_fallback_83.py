@@ -435,11 +435,11 @@ def test_success_dialog_api_json_callers_use_local_fallback():
 def test_candidate_delete_message_name_has_fallback():
     region = _region(
         _read("candidates.html"),
-        "querySelectorAll('[data-del-candidate]')",
+        "closest('[data-del-candidate]')",
         "</script>",
     )
     line = _line_with(region, "を削除しました。")
-    _assert_no_bare(line, ["btn.dataset.name"], "candidate delete")
+    _assert_no_bare(line, ["delBtn.dataset.name"], "candidate delete")
 
 
 def test_history_delete_message_fields_have_fallback():

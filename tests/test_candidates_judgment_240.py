@@ -64,6 +64,10 @@ VERSIONS_DIR = REPO_ROOT / "web" / "migrations" / "versions"
 TEMPLATE = (
     REPO_ROOT / "web" / "app" / "templates" / "candidates.html"
 )
+# #262 単位F: 購入候補の行は candidates_rows.html に分離した。
+ROWS_TEMPLATE = (
+    REPO_ROOT / "web" / "app" / "templates" / "candidates_rows.html"
+)
 DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
 KNOWN_CANDIDATE_COLUMNS = {"code", "added_at", "policy", "memo",
@@ -403,7 +407,8 @@ def _header_cells(html):
 
 
 def test_template_has_judgment_column_and_no_snap_date_column():
-    html = TEMPLATE.read_text(encoding="utf-8")
+    html = (TEMPLATE.read_text(encoding="utf-8")
+            + ROWS_TEMPLATE.read_text(encoding="utf-8"))
     headers = _header_cells(html)
     assert "判断更新日" in headers, f"判断更新日列がありません: {headers}"
     assert "取得日" not in headers, f"取得日列が残っています: {headers}"

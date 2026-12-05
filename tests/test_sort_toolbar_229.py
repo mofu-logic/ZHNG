@@ -253,7 +253,7 @@ def test_candidates_page_keeps_exactly_one_fcount_pill(client, db):
     seed_settings(db)
     page = client.get("/candidates").text
     assert page.count('class="fcount"') == 1
-    assert "登録件数：" in page
+    assert "データ数：" in page
 
 
 def test_clear_button_keeps_its_217_contract(client, db):

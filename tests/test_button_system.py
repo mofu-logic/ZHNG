@@ -178,6 +178,10 @@ def _button_tag(template_name, data_attr):
         # #262 単位E: マスタの行は master_rows.html に分離した。
         text += (TEMPLATES_DIR / "master_rows.html").read_text(
             encoding="utf-8")
+    if template_name == "candidates.html":
+        # #262 単位F: 購入候補の行は candidates_rows.html に分離した。
+        text += (TEMPLATES_DIR / "candidates_rows.html").read_text(
+            encoding="utf-8")
     for tag in re.findall(r"<button\b[^>]*>", text):
         if data_attr in tag:
             return tag
