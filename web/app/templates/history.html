@@ -472,6 +472,7 @@
   buyCodeInput.addEventListener('change', syncBuyBenefitOptions);
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const d = await postWithBaselineChoice('/api/v1/buys', {
       code: strOrNull(f.get('code')),
@@ -491,9 +492,11 @@
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の購入を追加しました。',
     });
     location.reload();
+    });
   });
   document.getElementById('sell-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const d = await postWithBaselineChoice('/api/v1/sales', {
       code: strOrNull(f.get('code')),
@@ -512,11 +515,12 @@
     });
     location.hash = 'sell';
     location.reload();
+    });
   });
   document.querySelectorAll('[data-cancel]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const label = btn.dataset.cancel === 'buys' ? '購入' : '売却';
-      const done = await runDeleteFlow({
+      const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
           title: label + '注文の取消し',
@@ -526,7 +530,7 @@
         action: () => callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした'),
         resultTitle: '取り消しました',
         resultMessage: (d) => (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
-      });
+      }));
       if (!done) return;
       if (btn.dataset.cancel === 'sales') location.hash = 'sell';
       location.reload();
@@ -535,7 +539,7 @@
   document.querySelectorAll('[data-del]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const label = btn.dataset.del === 'buys' ? '購入' : '売却';
-      const done = await runDeleteFlow({
+      const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: async () => {
           const p = await apiJson('POST', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id + '/delete-preview', undefined, '削除できませんでした');
@@ -556,7 +560,7 @@
         action: () => apiJson('DELETE', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id, undefined, '削除できませんでした'),
         resultTitle: '削除しました',
         resultMessage: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
-      });
+      }));
       if (!done) return;
       if (btn.dataset.del === 'sales') location.hash = 'sell';
       location.reload();
@@ -578,6 +582,7 @@
   document.getElementById('exec-add-cancel').addEventListener('click', closeExecDialog);
   document.getElementById('exec-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const d = await postWithBaselineChoice('/api/v1/' + execTarget.kind + '/' + execTarget.id + '/executions', {
       executed_date: strOrNull(f.get('executed_date')),
@@ -590,6 +595,7 @@
     });
     if (execTarget.kind === 'sales') location.hash = 'sell';
     location.reload();
+    });
   });
 
   // Corrections share one dialog, like execution additions: the
@@ -640,14 +646,16 @@
   });
   correctApply.addEventListener('click', async () => {
     if (!correctTarget || !correctPayload) return;
-    await apiJson('POST', '/api/v1/' + correctTarget.kind + '/' + correctTarget.id + '/corrections', correctPayload, '訂正できませんでした');
-    const label = correctTarget.kind === 'buys' ? '購入' : '売却';
-    await showDialog({
-      title: '訂正しました',
-      message: label + '履歴を訂正しました。',
+    await withBusy(correctApply, async () => {
+      await apiJson('POST', '/api/v1/' + correctTarget.kind + '/' + correctTarget.id + '/corrections', correctPayload, '訂正できませんでした');
+      const label = correctTarget.kind === 'buys' ? '購入' : '売却';
+      await showDialog({
+        title: '訂正しました',
+        message: label + '履歴を訂正しました。',
+      });
+      if (correctTarget.kind === 'sales') location.hash = 'sell';
+      location.reload();
     });
-    if (correctTarget.kind === 'sales') location.hash = 'sell';
-    location.reload();
   });
 
   const mainTabs = document.querySelectorAll('.tab[data-main-tab]');
@@ -711,6 +719,7 @@
   toggleStockEventFields();
   document.getElementById('stock-event-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const kind = f.get('kind');
     let payload;
@@ -768,6 +777,7 @@
       message: message,
     });
     location.reload();
+    });
   });
 
   // Stock event deletion follows the correction pattern: fetch the
@@ -844,13 +854,13 @@
   async function executeStockEventDelete() {
     stockEventDeleteBusy = true;
     setStockEventDeleteDisabled(true);
-    const done = await runDeleteFlow({
+    const done = await withBusy(stockEventDeleteBtn, () => runDeleteFlow({
       enabled: false,
       confirm: () => true,
       action: () => apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした'),
       resultTitle: '削除しました',
       resultMessage: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + '）を削除しました。',
-    });
+    }));
     if (!done) {
       stockEventDeleteBusy = false;
       setStockEventDeleteDisabled(false);

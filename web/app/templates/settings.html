@@ -152,6 +152,7 @@
     e.preventDefault();
     const form = e.target;
     const f = new FormData(form);
+    await withBusy(e.submitter, async () => {
     await apiJson('PUT', '/api/v1/settings', {
       tax_rate_pct: Number(f.get('tax_rate_pct')),
       target_dividend_total: Number(f.get('target_dividend_total')),
@@ -167,6 +168,7 @@
       benefit_deadline_alert_days: Number(f.get('benefit_deadline_alert_days')),
     });
     location.reload();
+    });
   });
 
   const taxEl = document.querySelector('[name="tax_rate_pct"]');
@@ -202,6 +204,7 @@
 
   document.getElementById('broker-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const name = (f.get('broker_name') || '').trim();
     if (!name) {
@@ -225,6 +228,7 @@
       return;
     }
     await showBrokerError(r, '追加できませんでした');
+    });
   });
 
   // Rename dialog with a name field (same modal shell as showDialog,
@@ -280,20 +284,22 @@
       const current = btn.dataset.renameBroker;
       const newName = await openBrokerRenameDialog(current);
       if (!newName || newName === current) return;
-      const r = await fetch('/api/v1/brokers/' + encodeURIComponent(current), {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: newName}),
+      await withBusy(btn, async () => {
+        const r = await fetch('/api/v1/brokers/' + encodeURIComponent(current), {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: newName}),
+        });
+        if (r.ok) { location.reload(); return; }
+        await showBrokerError(r, '名称変更できませんでした');
       });
-      if (r.ok) { location.reload(); return; }
-      await showBrokerError(r, '名称変更できませんでした');
     });
   });
 
   document.querySelectorAll('[data-del-broker]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const name = btn.dataset.delBroker;
-      const done = await runDeleteFlow({
+      const done = await withBusy(btn, () => runDeleteFlow({
         enabled: BROKER_CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
           title: '証券会社を削除しますか？',
@@ -310,7 +316,7 @@
         },
         resultTitle: '削除しました',
         resultMessage: name + ' を削除しました。',
-      });
+      }));
       if (!done) return;
       location.reload();
     });
