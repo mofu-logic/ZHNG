@@ -145,7 +145,6 @@ _BENEFIT_MEMO_SELECT = (
 )
 
 
-
 # ソート列キー -> ORDER BY 式（Issue #262 単位G、優待メモ画面の
 # サーバ側ソート）。すべて文字列列で表示テキストで並べる: 日付
 # なしは空文字列、配達待ちは「〇／―」、ステータスはホバー表示と
@@ -187,6 +186,7 @@ def _benefit_memo_order_sql(sort_key, sort_dir):
         return " ORDER BY b.code"
     direction = "DESC" if sort_dir == "desc" else "ASC"
     return f" ORDER BY {expr} {direction}, b.code"
+
 
 def list_benefit_memo_rows(conn, sort_key=None, sort_dir=None):
     """Benefit memos for the display targets.

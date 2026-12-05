@@ -11,6 +11,10 @@ by string); the trailing operation column (cancel / delete buttons)
 is not sortable. The server-side default order (newest first) is
 unchanged -- sorting is something the reader applies on top of it.
 
+Issue #262 unit G: the sort itself now runs on the server (see
+tests/test_history_server_sort_262.py); the header markup and the
+default order pinned here are unchanged.
+
 These tests fix that spec for the buy and sell tables on /history:
 the header structure and data-v cells below, plus the shared wiring
 form (a generic querySelectorAll('th.sortable') served from
