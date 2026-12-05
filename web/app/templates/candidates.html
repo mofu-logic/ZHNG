@@ -154,8 +154,7 @@
   document.getElementById('candidate-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = codeInput.value.trim().toUpperCase();
-    submitBtn.disabled = true;
-    submitBtn.textContent = '取得中…';
+    await withBusy(submitBtn, async () => {
     try {
       const r = await fetch('/api/v1/candidates', {
         method: 'POST',
@@ -178,8 +177,7 @@
     } catch (err) {
       await showDialog({title: '登録できませんでした', message: '通信エラーが発生しました。'});
     }
-    submitBtn.disabled = false;
-    submitBtn.textContent = '候補に登録';
+    }, '取得中…');
   });
 
   // Editor dialog for policy / memo / target price (same modal shell
@@ -268,23 +266,25 @@
       const code = editBtn.dataset.editCandidate;
       const values = await openCandidateEditor(code, editBtn.dataset.name);
       if (!values) return;
-      const r = await fetch('/api/v1/candidates/' + encodeURIComponent(code), {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(values),
-      });
-      if (r.ok) { location.reload(); return; }
-      const d = await r.json().catch(() => ({}));
-      await showDialog({
-        title: '保存できませんでした',
-        message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+      await withBusy(editBtn, async () => {
+        const r = await fetch('/api/v1/candidates/' + encodeURIComponent(code), {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(values),
+        });
+        if (r.ok) { location.reload(); return; }
+        const d = await r.json().catch(() => ({}));
+        await showDialog({
+          title: '保存できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
       });
       return;
     }
     const delBtn = e.target.closest('[data-del-candidate]');
     if (delBtn) {
       const code = delBtn.dataset.delCandidate;
-      const done = await runDeleteFlow({
+      const done = await withBusy(delBtn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
           title: '購入候補から削除しますか？',
@@ -305,7 +305,7 @@
         },
         resultTitle: '削除しました',
         resultMessage: code + ' ' + (delBtn.dataset.name || '') + ' を削除しました。',
-      });
+      }));
       if (!done) return;
       location.reload();
     }

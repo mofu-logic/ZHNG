@@ -200,13 +200,13 @@ def _candidate_register_region(text):
 def _candidate_edit_region(text):
     return _region(
         text,
-        "querySelectorAll('[data-edit-candidate]')",
-        "querySelectorAll('[data-del-candidate]')",
+        "closest('[data-edit-candidate]')",
+        "closest('[data-del-candidate]')",
     )
 
 
 def _candidate_delete_region(text):
-    return _region(text, "querySelectorAll('[data-del-candidate]')")
+    return _region(text, "closest('[data-del-candidate]')")
 
 
 def _master_add_region(text):

@@ -124,6 +124,22 @@
     });
   }
 
+  // Busy indicator skeleton, shared by every write operation:
+  // the submit button is disabled and its label is swapped for
+  // the busy label while the operation runs, and both are
+  // restored when it settles, whether it succeeded or failed.
+  async function withBusy(btn, fn, busyLabel) {
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = busyLabel || '処理中…';
+    try {
+      return await fn();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+
   // Delete / cancel flow skeleton, shared by every delete and
   // cancel operation: the confirmation runs only when enabled
   // (the confirm callback may fetch and show an impact preview
