@@ -52,6 +52,11 @@ _CORRECTION_MERGE_FIELDS = (
 )
 
 
+def _executed_total(events):
+    """The events' total executed shares (absolute deltas)."""
+    return sum(abs(e["delta_shares"] or 0) for e in events)
+
+
 def _effective_trade_events(conn, source_type, source_id):
     """A trade's delta events with each event's latest correction
     merged in (the derivation's merge, per event). Voided events
@@ -199,7 +204,7 @@ def correction_dialog_defaults(conn, *, source_type, source_id, kind,
             source_type, source_id)
         if not events:
             return None
-    if sum(abs(e["delta_shares"] or 0) for e in events) == 0:
+    if _executed_total(events) == 0:
         return None
     primary = events[0]
     price = primary["price"]
@@ -207,7 +212,7 @@ def correction_dialog_defaults(conn, *, source_type, source_id, kind,
         price = row["avg_price"] if kind == "buy" else row["sell_price"]
     return {
         "executed_date": primary["event_date"],
-        "executed_shares": sum(abs(e["delta_shares"]) for e in events),
+        "executed_shares": _executed_total(events),
         "price": price,
     }
 
@@ -323,14 +328,14 @@ def _prepare_correction(conn, *, source_type, source_id, kind, row,
             events = _effective_trade_events(conn, source_type, source_id)
     if not events:
         raise LinkageError("約定のない取引は訂正できません")
-    if sum(abs(e["delta_shares"] or 0) for e in events) == 0:
+    if _executed_total(events) == 0:
         raise LinkageError("約定のない取引は訂正できません")
     order_shares = row["shares"] if kind == "buy" else row["sell_shares"]
     _validate_execution(order_shares=order_shares,
                         executed_shares=executed_shares,
                         executed_date=executed_date)
     primary = events[0]
-    others_abs = sum(abs(e["delta_shares"]) for e in events[1:])
+    others_abs = _executed_total(events[1:])
     if executed_shares < others_abs:
         raise LinkageError(
             "訂正後の約定株数が他の約定の株数を下回っています")
@@ -419,9 +424,8 @@ def _apply_correction(conn, *, source_type, source_id, kind, row,
     # (the merge then keeps the primary's date; the trade record
     # itself is set to executed_date=NULL by the total==0 realign
     # below).
-    event_date = executed_date
-    if event_date is None:
-        event_date = primary["event_date"]
+    event_date = executed_date if executed_date is not None \
+        else primary["event_date"]
     conn.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, source_id, event_date, delta_shares, price,"
@@ -432,23 +436,17 @@ def _apply_correction(conn, *, source_type, source_id, kind, row,
     )
     _rebuild_key(conn, *key)
     effective = _effective_trade_events(conn, source_type, source_id)
-    total = sum(abs(e["delta_shares"]) for e in effective)
+    total = _executed_total(effective)
+    table = "buy_lots" if kind == "buy" else "sales"
     if total == 0:
         # No executions remain: the executed date goes back to
         # none and the order price is kept (the correction's
         # price must not overwrite it).
-        if kind == "buy":
-            conn.execute(
-                "UPDATE buy_lots SET executed_shares = %s,"
-                " executed_date = NULL WHERE id = %s",
-                (total, source_id),
-            )
-        else:
-            conn.execute(
-                "UPDATE sales SET executed_shares = %s,"
-                " executed_date = NULL WHERE id = %s",
-                (total, source_id),
-            )
+        conn.execute(
+            f"UPDATE {table} SET executed_shares = %s,"
+            " executed_date = NULL WHERE id = %s",
+            (total, source_id),
+        )
     else:
         max_date = max(e["event_date"] for e in effective)
         primary_eff = next(
@@ -456,18 +454,12 @@ def _apply_correction(conn, *, source_type, source_id, kind, row,
         primary_price = primary_eff["price"]
         if primary_price is None:
             primary_price = Decimal(str(price))
-        if kind == "buy":
-            conn.execute(
-                "UPDATE buy_lots SET executed_shares = %s,"
-                " executed_date = %s, avg_price = %s WHERE id = %s",
-                (total, max_date, primary_price, source_id),
-            )
-        else:
-            conn.execute(
-                "UPDATE sales SET executed_shares = %s,"
-                " executed_date = %s, sell_price = %s WHERE id = %s",
-                (total, max_date, primary_price, source_id),
-            )
+        price_column = "avg_price" if kind == "buy" else "sell_price"
+        conn.execute(
+            f"UPDATE {table} SET executed_shares = %s,"
+            f" executed_date = %s, {price_column} = %s WHERE id = %s",
+            (total, max_date, primary_price, source_id),
+        )
     if kind == "buy":
         sales = conn.execute(
             "SELECT * FROM sales WHERE code = %s"
