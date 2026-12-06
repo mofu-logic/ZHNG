@@ -187,6 +187,14 @@
   </p>
 </div>
 
+<h3>トースト</h3>
+<div class="section-body">
+  {{ spec("操作の成功など、読み返しが要らない軽い結果を伝える。理由を読んで対処が要る伝達（失敗など）には使わない", "showToast(message) は base.html の共通スクリプト。短時間表示しフェードアウトして自動で消える") }}
+  <p>
+    <button type="button" class="sub" id="catalog-show-toast">トーストを表示</button>
+  </p>
+</div>
+
 <div class="dlg-overlay" id="catalog-form-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-form-title">
     <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
@@ -267,6 +275,10 @@
       resultTitle: '削除しました',
       resultMessage: '見本のため、実際には何も削除していません。',
     }));
+  });
+
+  document.getElementById('catalog-show-toast').addEventListener('click', () => {
+    showToast('見本の処理が成功しました');
   });
 
   document.getElementById('catalog-result-success').addEventListener('click', async () => {

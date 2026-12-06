@@ -75,6 +75,31 @@
     }
     return r.status === 204 ? null : r.json();
   }
+  // Toast: a lightweight popup for results that do not need
+  // re-reading (e.g. a successful save). It overlays the page
+  // briefly, fades out and removes itself, and never blocks
+  // interaction (pointer-events: none in .toast). Failures and
+  // anything the user must read and act on use showDialog instead.
+  // Toasts share one stack container so repeated calls pile up
+  // instead of overlapping.
+  function showToast(message) {
+    let stack = document.querySelector('.toast-stack');
+    if (!stack) {
+      stack = document.createElement('div');
+      stack.className = 'toast-stack';
+      document.body.appendChild(stack);
+    }
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.setAttribute('role', 'status');
+    el.textContent = message;
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 150);
+    }, 2600);
+  }
+
   // Modern modal dialog (replaces alert/confirm). Resolves true when
   // the OK button is chosen, false on cancel / overlay click / Esc.
   function showDialog({title, message, okText = 'OK', cancelText = null, danger = false}) {
