@@ -72,7 +72,8 @@ def test_buys_sort_clear_and_restore(page, app_server, db_url):
     _wait_codes(page, _buy_codes(page), ["1111", "2222", "3333"])
 
     # ソートをクリアすると初期順（約定日降順）に戻り、保存も消える。
-    page.locator("#panel-buy .tbltoolbar button").click()
+    page.locator("#panel-buy .tbltoolbar").get_by_role(
+        "button", name="ソートをクリア", exact=True).click()
     _wait_codes(page, _buy_codes(page), ["3333", "2222", "1111"])
     page.reload()
     _wait_codes(page, _buy_codes(page), ["3333", "2222", "1111"])

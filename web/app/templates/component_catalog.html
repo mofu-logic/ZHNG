@@ -115,6 +115,25 @@
   </div>
 </div>
 
+<h3>カラム表示切り替え</h3>
+<div class="section-body">
+  {{ spec("カラムごとに一時的な表示／非表示を切り替える。識別列は固定で隠せない。状態は保存しない（再表示で全列表示に戻る）", "有効化=表の data-column-toggle／固定列=列見出しの data-column-fixed／操作=ツールバー行の右端のボタン（文言に「列の表示」を含む）とパネルの列ごとのチェックボックス、「すべて表示に戻す」ボタン。いずれも共通スクリプトの実物") }}
+  <div class="tblwrap">
+  <table id="catalog-column-toggle-table" data-column-toggle>
+    <thead><tr>
+      <th data-column-fixed>銘柄コード</th>
+      <th data-column-fixed>銘柄名</th>
+      <th class="num">現在値</th>
+      <th>方針</th>
+    </tr></thead>
+    <tbody>
+      <tr><td class="code">9999</td><td><span class="name">見本フーズ</span></td><td class="num">1,234</td><td>配当・優待</td></tr>
+      <tr><td class="code">8888</td><td><span class="name">見本リテール</span></td><td class="num">2,345</td><td>配当・優待</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
 <h3>ダイアログ</h3>
 <div class="section-body">
   {{ spec("確認・結果の伝達と、追加・編集フォームの表示", "showDialog（確認・結果）／openFormDialog・closeFormDialog（フォーム用ダイアログの殻）／runDeleteFlow（削除・取消の流れ）／withBusy（処理中表示）。いずれも base.html の共通スクリプトの実物で、見本はダミーの処理で動く") }}
