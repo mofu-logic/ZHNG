@@ -30,7 +30,7 @@
 | 画面 | ファイル |
 | --- | --- |
 | サマリー | [summary.md](summary.md) |
-| 保有株一覧 | [holdings.md](holdings.md) |
+| 保有銘柄一覧 | [holdings.md](holdings.md) |
 | 取引履歴 | [transactions.md](transactions.md) |
 | 配当・優待マスタ | [master.md](master.md) |
 | 優待メモ | [benefit-memos.md](benefit-memos.md) |
