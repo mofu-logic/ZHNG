@@ -13,8 +13,9 @@ Spec (agreed on Issue #217 and its decision comment):
   it is persisted on the client (localStorage), independently for
   each table.
 - Every sortable table gets a shared "ソートをクリア" button that
-  returns the table to its initial order (the server-rendered
-  default order); clearing also deletes the saved state.
+  clears the sort (the page then returns to the server-rendered
+  default order via the server-sort-clear event); clearing also
+  deletes the saved state.
 - The fix lives in the shared parts (base.html) only, so every
   screen behaves the same; no page template grows its own copy.
 
@@ -32,17 +33,17 @@ literal form):
   click, localStorage.getItem(sortStorageKey(table)) when the
   wiring runs, and localStorage.removeItem(sortStorageKey(table))
   from the clear button.
-- The row-reordering itself lives in one reusable routine,
-  applySort(table, ...): it is defined once and called from both
-  the click handler and the restore-on-load path (so the sort
-  logic still arrives exactly once per page, as before).
+- Sorting itself happens on the server (#262, #288 PR-3): the
+  shared script keeps only the saved state and the header
+  indicator, and the restore-on-load path re-applies the saved
+  state by marking the header and dispatching the
+  server-sort-restore event for the page to re-fetch its rows.
 - The saved value encodes both the column and the direction: the
   setItem call serialises them with JSON.stringify, and the
   restore path reads them back with JSON.parse.
-- Before any sorting, the wiring captures each table's initial
-  (server-rendered) row order as initialRows; the clear button
-  puts those rows back, drops the saved state, and clears the
-  header's direction marker.
+- The clear button drops the saved state, clears the header's
+  direction marker, and dispatches server-sort-clear so the page
+  returns to the server-rendered default order.
 - The clear button is built by the shared script (a button element
   whose label is exactly "ソートをクリア"), once per sortable
   table -- the label literal therefore appears exactly once in a
@@ -141,17 +142,16 @@ def test_sort_state_is_saved_and_read_back_on_every_sortable_page(
         ), path
 
 
-def test_saved_sort_is_reapplied_by_one_shared_routine(client, db):
+def test_saved_sort_is_restored_via_the_server_event(client, db):
+    # Updated for #288 PR-3: the client-side reordering routine is
+    # gone; the restore-on-load path marks the saved header and
+    # dispatches server-sort-restore so the page re-fetches its
+    # rows from the server in the saved order.
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        # The reordering routine is defined exactly once ...
-        assert page.count("function applySort(") == 1, path
-        # ... and called from at least two places besides its
-        # definition: the header-click handler and the
-        # restore-on-load path. A click-only wiring would have
-        # just one call site.
-        assert page.count("applySort(") >= 3, path
+        assert "new CustomEvent('server-sort-restore'" in page, path
+        assert "markSortHeader(table, state.idx, state.dir)" in page, path
 
 
 def test_sort_persistence_arrives_from_the_shared_base(client, db):
@@ -180,16 +180,16 @@ def test_clear_button_is_built_by_the_shared_script(client, db):
         assert "localStorage.removeItem(sortStorageKey(table)" in page, path
 
 
-def test_clear_restores_the_captured_initial_order(client, db):
+def test_clear_drops_the_saved_state_and_notifies_the_server(client, db):
+    # Updated for #288 PR-3: clearing no longer puts captured rows
+    # back on the client; it drops the saved state and dispatches
+    # server-sort-clear so the page returns to the default order.
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        # The initial (server-rendered) row order is captured when
-        # the wiring runs, before any sort is applied, and is what
-        # the clear path puts back: the name shows up at the
-        # capture, in the restore/clear use, and in the wiring
-        # that keeps it per table.
-        assert page.count("initialRows") >= 3, path
+        assert "localStorage.removeItem(sortStorageKey(table)" in page, path
+        assert "new CustomEvent('server-sort-clear')" in page, path
+        assert "initialRows" not in page, path
 
 
 def test_every_sortable_table_has_an_id_for_its_own_key(client, db):
