@@ -38,6 +38,8 @@ VIEWPORT_HEIGHT = 500
 
 EVENT_DIALOG = "#stock-event-add-overlay .dlg"
 EVENT_SUBMIT = "#stock-event-form button[type='submit']"
+BUY_DIALOG = "#buy-add-overlay .dlg"
+BUY_SUBMIT = "#buy-form button[type='submit']"
 
 
 def _open_event_dialog(page, app_server):
@@ -49,6 +51,53 @@ def _open_event_dialog(page, app_server):
     page.click('[data-main-tab="stock-events"]')
     page.click("#stock-event-add-open")
     dlg = page.locator(EVENT_DIALOG)
+    expect(dlg).to_be_visible()
+    return dlg
+
+def _assert_submit_inside_and_hittable(dlg, submit):
+    """確定ボタンがダイアログ内側にあり、中心が実際に当たること。
+
+    ビューポート基準だけでは、ボタン行がダイアログの右側へ
+    はみ出した場合（#319 の回帰）を検出できないため、ダイアログ
+    矩形との包含と elementFromPoint の両方を見る。
+    """
+    dbox = dlg.bounding_box()
+    sbox = submit.bounding_box()
+    assert dbox is not None and sbox is not None
+    assert sbox["x"] >= dbox["x"] - 1, (
+        f"確定ボタンがダイアログの左端より左: "
+        f"btn x={sbox['x']:.0f} dlg x={dbox['x']:.0f}"
+    )
+    assert sbox["x"] + sbox["width"] <= dbox["x"] + dbox["width"] + 1, (
+        f"確定ボタンがダイアログの右端より右にはみ出しています: "
+        f"btn right={sbox['x'] + sbox['width']:.0f} "
+        f"dlg right={dbox['x'] + dbox['width']:.0f}"
+    )
+    assert sbox["y"] >= dbox["y"] - 1
+    assert sbox["y"] + sbox["height"] <= dbox["y"] + dbox["height"] + 1, (
+        "確定ボタンがダイアログの下端より下にはみ出しています"
+    )
+    hittable = submit.evaluate(
+        """(el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(
+            r.left + r.width / 2, r.top + r.height / 2);
+          return hit === el || el.contains(hit);
+        }"""
+    )
+    assert hittable, (
+        "確定ボタンの中心への elementFromPoint がボタン自身"
+        "（またはその子孫）ではありません"
+    )
+
+
+def _open_buy_dialog(page, app_server):
+    page.set_viewport_size(
+        {"width": 1280, "height": VIEWPORT_HEIGHT}
+    )
+    page.goto(app_server + "/history")
+    page.click("#buy-add-open")
+    dlg = page.locator(BUY_DIALOG)
     expect(dlg).to_be_visible()
     return dlg
 
@@ -151,6 +200,7 @@ def test_tall_dialog_fits_viewport_and_submit_reachable(
         "確定ボタンがビューポートの下端より下にあります: "
         f"bottom={sbox['y'] + sbox['height']:.0f}px"
     )
+    _assert_submit_inside_and_hittable(dlg, submit)
     submit.click()
     expect(dlg).to_be_visible()
 
@@ -167,6 +217,17 @@ def test_tall_dialog_fits_viewport_and_submit_reachable(
     )
     assert abs(after["title"]["top"] - before["title"]["top"]) <= 1
     assert abs(after["btns"]["top"] - before["btns"]["top"]) <= 1
+
+
+
+def test_buy_dialog_submit_inside_and_hittable(page, app_server):
+    """購入の追加ダイアログでも確定ボタンが内側で当たること。"""
+    dlg = _open_buy_dialog(page, app_server)
+    box = dlg.bounding_box()
+    assert box is not None
+    assert box["height"] <= VIEWPORT_HEIGHT + 1
+    submit = page.locator(BUY_SUBMIT)
+    _assert_submit_inside_and_hittable(dlg, submit)
 
 
 def test_scroll_shadow_follows_scroll_position(page, app_server):
