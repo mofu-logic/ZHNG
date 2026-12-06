@@ -117,7 +117,8 @@ def test_master_sort_clear_and_restore(page, app_server, db_url):
     _expect_codes(page, ["1111", "4444", "2222", "3333"])
 
     # ソートをクリアすると初期順に戻り、保存も消える。
-    page.locator(".tbltoolbar button").click()
+    page.locator(".tbltoolbar").get_by_role(
+        "button", name="ソートをクリア", exact=True).click()
     _expect_codes(page, ["1111", "2222", "3333", "4444"])
     page.reload()
     _expect_codes(page, ["1111", "2222", "3333", "4444"])
