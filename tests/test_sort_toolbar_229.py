@@ -42,8 +42,8 @@ every class used to be defined in app.css):
   inline margin on it (``clearBtn.style.margin`` must not
   appear). The #217 behaviour itself is unchanged: the button
   still clears through ``localStorage.removeItem(
-  sortStorageKey(table))`` and restores the captured initial
-  order.
+  sortStorageKey(table))`` and dispatches server-sort-clear so
+  the page returns to the server-rendered default order.
 - Count adoption: when the element immediately before the
   wrapper holds a ``.fcount`` (on /candidates the wrapper div
   holding the "登録件数：N件" pill), the shared script adopts

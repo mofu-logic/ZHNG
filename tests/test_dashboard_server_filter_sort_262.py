@@ -211,6 +211,11 @@ def test_dashboard_script_has_no_client_side_row_toggling():
 
 
 def test_base_shared_sort_defers_to_server_for_marked_tables():
+    # Updated for #288 PR-3: every sortable table is server-sorted,
+    # so the shared script no longer branches on the sort mode; it
+    # dispatches the server-sort events unconditionally.
     src = BASE.read_text(encoding="utf-8")
-    assert 'sortMode' in src or "sort-mode" in src
     assert "server-sort" in src
+    for event in ("server-sort-change", "server-sort-clear",
+                  "server-sort-restore"):
+        assert event in src, event
