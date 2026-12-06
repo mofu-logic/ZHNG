@@ -488,19 +488,16 @@
   });
 
   // Column visibility toggle, shared by every table that opts in
-  // with the column-toggle attribute: a toolbar button opens a
-  // panel with a checkbox per column. Columns whose header
-  // carries the column-fixed attribute (the identity columns)
-  // cannot be hidden. The attribute names are assembled from
-  // pieces below so that pages without such a table do not carry
-  // the marker strings themselves (the shared script is served
-  // on every page).
+  // with the data-column-toggle attribute: a toolbar button opens
+  // a panel with a checkbox per column. Columns whose header
+  // carries the data-column-fixed attribute (the identity
+  // columns) cannot be hidden.
   // The state is kept only on the table element for the life of
   // the page -- nothing is saved, so a reload shows every column
   // again. A MutationObserver reapplies the hidden state when the
   // page replaces the rows (filter / sort partial updates).
-  const COLUMN_TOGGLE_ATTR = 'data-column-' + 'toggle';
-  const COLUMN_FIXED_ATTR = 'data-column-' + 'fixed';
+  const COLUMN_TOGGLE_ATTR = 'data-column-toggle';
+  const COLUMN_FIXED_ATTR = 'data-column-fixed';
   function setupColumnToggle(table, toolbar) {
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (!headers.length) return;
@@ -518,7 +515,7 @@
     }
     const panel = document.createElement('div');
     panel.className = 'column-toggle-panel';
-    panel.setAttribute('data-column-' + 'toggle-panel', '');
+    panel.setAttribute('data-column-toggle-panel', '');
     panel.style.display = 'none';
     headers.forEach((th, idx) => {
       const name = th.textContent.replace(/ [▲▼]$/, '').trim();
@@ -550,7 +547,7 @@
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
     toggleBtn.className = 'sub';
-    toggleBtn.setAttribute('data-column-' + 'toggle-btn', '');
+    toggleBtn.setAttribute('data-column-toggle-btn', '');
     toggleBtn.textContent = '列の表示';
     toggleBtn.addEventListener('click', () => {
       panel.style.display = panel.style.display === 'none' ? '' : 'none';

@@ -113,13 +113,25 @@ def test_holdings_toggleable_column_is_not_fixed(client, db):
 
 def test_other_page_table_has_no_column_toggle(client, db):
     page = client.get(MASTER_PATH).text
-    assert "data-column-toggle" not in page, (
-        "配当・優待マスタ（/master）に data-column-toggle が"
+    # 検証の範囲は表に限る。共通スクリプト（base.html）は全ページに
+    # 配信されるため、目印の文字列自体はページ全体には現れる。
+    # 仕様の「他画面の表には付けない」は、対象画面の表の範囲に
+    # 目印が無いことと、カラム切り替えボタンがページに描画
+    # されないことで検証する（保有側のテストと同じく表の範囲を
+    # 切り出して見る）。
+    region = _table_region(page, "master")
+    assert "data-column-toggle" not in region, (
+        "配当・優待マスタ（/master）の表に data-column-toggle が"
         "あります（適用画面は保有銘柄一覧のみ）"
     )
-    assert "data-column-fixed" not in page, (
-        "配当・優待マスタ（/master）に data-column-fixed が"
+    assert "data-column-fixed" not in region, (
+        "配当・優待マスタ（/master）の表に data-column-fixed が"
         "あります（適用画面は保有銘柄一覧のみ）"
+    )
+    assert not re.search(r"<button[^>]*\bdata-column-toggle-btn\b", page), (
+        "配当・優待マスタ（/master）にカラム切り替えボタン"
+        "（data-column-toggle-btn）があります"
+        "（適用画面は保有銘柄一覧のみ）"
     )
 
 
