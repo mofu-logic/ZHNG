@@ -1,7 +1,8 @@
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
   {% for r in rows %}
     <tr>
-      <td class="code date">{{ code_link(r.code) }}<br><span class="code">登録 {{ r.created_on or '―' }}</span></td>
+      <td class="code">{{ code_link(r.code) }}</td>
+      <td class="date">{{ r.created_on or '―' }}</td>
       <td><span class="name">{{ r.name or '' }}</span></td>
       <td>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="num" data-v="{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast or 0) }}">{{ r.dividend_auto if r.dividend_auto is not none else (r.dividend_forecast if r.dividend_forecast is not none else '―') }}</td>

@@ -15,7 +15,7 @@
 {% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
 <div class="filters">
-  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・コード"></label>
+  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード"></label>
   <div class="filter-item">
     <div class="filter-row">
       <span class="filter-row-label">選び方</span>
@@ -66,7 +66,7 @@
       <th class="sortable num" data-type="num" data-sort="pnl_ratio">損益率</th>
       <th class="sortable num" data-type="num" data-sort="y_buy">利回り（買値）</th>
       <th class="sortable num" data-type="num" data-sort="y_now">利回り（現在値）</th>
-      <th class="sortable num" data-type="num" data-sort="div_amt">配当額予想</th>
+      <th class="sortable num" data-type="num" data-sort="div_amt">年間配当予想</th>
       <th class="sortable num" data-type="num" data-sort="benefit">優待体感額</th>
       <th class="sortable num" data-type="num" data-sort="yb_now">優待込み（現在値）</th>
       <th class="sortable" data-type="str" data-sort="policy">方針</th>

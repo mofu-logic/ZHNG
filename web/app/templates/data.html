@@ -26,7 +26,7 @@
     <tr>
       <td class="nowrap">{{ r.started_at.strftime('%Y/%m/%d %H:%M') if r.started_at else '' }}</td>
       <td class="nowrap">{{ r.finished_at.strftime('%Y/%m/%d %H:%M') if r.finished_at else '実行中' }}</td>
-      <td class="nowrap">{% if r.total_count %}{{ r.done_count or 0 }}/{{ r.total_count }}件 完了{% else %}―{% endif %}</td>
+      <td class="nowrap">{% if r.total_count %}{{ r.done_count or 0 }}／{{ r.total_count }} 件 完了{% else %}―{% endif %}</td>
       <td class="nowrap">{{ r.result }}</td>
       <td class="nowrap">{{ r.kind }}</td>
     </tr>
@@ -76,7 +76,7 @@
       const r = await fetch('/api/fetch-status');
       const s = await r.json();
       if (s.running) {
-        statusEl.textContent = '取得を実行中です： ' + s.done + '/' + s.total + '件 完了';
+        statusEl.textContent = '取得を実行中です： ' + s.done + '／' + s.total + ' 件 完了';
         btn.disabled = true;
         setTimeout(poll, 10000);
       } else if (statusEl.textContent.includes('実行中')) {
