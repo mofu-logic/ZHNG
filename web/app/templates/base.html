@@ -310,12 +310,12 @@
   }
 
   // Column sorting, shared by every table with sortable headers:
-  // clicking a header sorts its own table by that column (numeric
-  // columns compare the raw data-v, text columns the cell text) and
-  // toggles the direction on the next click; the table is then
-  // re-striped with stripeVisibleRows. The chosen sort is saved per
-  // table in localStorage, restored when the wiring runs, and can
-  // be cleared back to the initial (server-rendered) order.
+  // sorting itself happens on the server (#262); clicking a header
+  // toggles the direction on the next click, and this shared script
+  // only keeps the saved state and the header indicator, and lets
+  // the page re-fetch its rows. The chosen sort is saved per table
+  // in localStorage, restored when the wiring runs, and can be
+  // cleared (the page then returns to the server-rendered order).
   function sortStorageKey(table) { return 'sort:' + table.id; }
 
   function markSortHeader(table, idx, dir) {
@@ -338,72 +338,37 @@
     });
   }
 
-  function applySort(table, idx, type, dir) {
-    const tbody = table.querySelector('tbody');
-    if (!tbody) return;
-    markSortHeader(table, idx, dir);
-    const sorted = Array.from(tbody.querySelectorAll('tr')).sort((a, b) => {
-      const ca = a.children[idx], cb = b.children[idx];
-      let va, vb;
-      if (type === 'num') { va = parseFloat(ca.dataset.v || 0); vb = parseFloat(cb.dataset.v || 0); }
-      else { va = ca.textContent.trim(); vb = cb.textContent.trim(); }
-      const cmp = va < vb ? -1 : va > vb ? 1 : 0;
-      return dir === 'asc' ? cmp : -cmp;
-    });
-    sorted.forEach(r => tbody.appendChild(r));
-    stripeVisibleRows(tbody);
-  }
-
-  function restoreInitialRows(tbody, initialRows) {
-    initialRows.forEach(r => tbody.appendChild(r));
-  }
-
   document.querySelectorAll('th.sortable').forEach(th => {
     th.addEventListener('click', () => {
       const table = th.closest('table');
       const idx = Array.from(th.parentNode.children).indexOf(th);
-      const type = th.dataset.type;
       const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
-      if (table.dataset.sortMode === 'server') {
-        // Server-sorted table (#262): sorting itself happens on the
-        // server; this shared script only keeps the saved state and
-        // the header indicator, and lets the page re-fetch its rows.
-        markSortHeader(table, idx, dir);
-        try {
-          localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
-        } catch (e) {}
-        table.dispatchEvent(new CustomEvent('server-sort-change',
-          {detail: {idx: idx, dir: dir}}));
-        return;
-      }
-      applySort(table, idx, type, dir);
+      // Server-sorted table (#262): sorting itself happens on the
+      // server; this shared script only keeps the saved state and
+      // the header indicator, and lets the page re-fetch its rows.
+      markSortHeader(table, idx, dir);
       try {
         localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
       } catch (e) {}
+      table.dispatchEvent(new CustomEvent('server-sort-change',
+        {detail: {idx: idx, dir: dir}}));
     });
   });
 
-  // Per sortable table: capture the initial row order, build the
-  // shared clear button, and restore any saved sort.
+  // Per sortable table: build the shared clear button and
+  // restore any saved sort.
   document.querySelectorAll('table').forEach(table => {
     if (!table.id || !table.querySelector('th.sortable')) return;
     const tbody = table.querySelector('tbody');
     if (!tbody) return;
-    const initialRows = Array.from(tbody.querySelectorAll('tr'));
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
     clearBtn.className = 'sub';
     clearBtn.textContent = 'ソートをクリア';
     clearBtn.addEventListener('click', () => {
       try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
-      if (table.dataset.sortMode === 'server') {
-        clearSortHeaders(table);
-        table.dispatchEvent(new CustomEvent('server-sort-clear'));
-        return;
-      }
-      restoreInitialRows(tbody, initialRows);
       clearSortHeaders(table);
-      stripeVisibleRows(tbody);
+      table.dispatchEvent(new CustomEvent('server-sort-clear'));
     });
     const anchor = table.closest('.tblwrap') || table;
     const toolbar = document.createElement('div');
@@ -424,13 +389,9 @@
         const th = table.querySelectorAll('th')[state.idx];
         if (th && th.classList.contains('sortable')
             && (state.dir === 'asc' || state.dir === 'desc')) {
-          if (table.dataset.sortMode === 'server') {
-            markSortHeader(table, state.idx, state.dir);
-            table.dispatchEvent(new CustomEvent('server-sort-restore',
-              {detail: {idx: state.idx, dir: state.dir}}));
-          } else {
-            applySort(table, state.idx, th.dataset.type, state.dir);
-          }
+          markSortHeader(table, state.idx, state.dir);
+          table.dispatchEvent(new CustomEvent('server-sort-restore',
+            {detail: {idx: state.idx, dir: state.dir}}));
         }
       }
     } catch (e) {}
