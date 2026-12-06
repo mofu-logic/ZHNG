@@ -487,10 +487,88 @@
     });
   });
 
+  // Column visibility toggle, shared by every table that opts in
+  // with the data-column-toggle attribute: a toolbar button opens
+  // a panel with a checkbox per column. Columns whose header
+  // carries the data-column-fixed attribute (the identity
+  // columns) cannot be hidden.
+  // The state is kept only on the table element for the life of
+  // the page -- nothing is saved, so a reload shows every column
+  // again. A MutationObserver reapplies the hidden state when the
+  // page replaces the rows (filter / sort partial updates).
+  const COLUMN_TOGGLE_ATTR = 'data-column-toggle';
+  const COLUMN_FIXED_ATTR = 'data-column-fixed';
+  function setupColumnToggle(table, toolbar) {
+    const headers = Array.from(table.querySelectorAll('thead th'));
+    if (!headers.length) return;
+    const hidden = new Set();
+    const checkboxes = [];
+    function applyColumnVisibility() {
+      headers.forEach((th, idx) => {
+        const hide = hidden.has(idx);
+        th.style.display = hide ? 'none' : '';
+        table.querySelectorAll('tbody tr').forEach(row => {
+          const cell = row.children[idx];
+          if (cell) cell.style.display = hide ? 'none' : '';
+        });
+      });
+    }
+    const panel = document.createElement('div');
+    panel.className = 'column-toggle-panel';
+    panel.setAttribute('data-column-toggle-panel', '');
+    panel.style.display = 'none';
+    headers.forEach((th, idx) => {
+      const name = th.textContent.replace(/ [▲▼]$/, '').trim();
+      if (!name) return;
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      if (th.hasAttribute(COLUMN_FIXED_ATTR)) box.disabled = true;
+      box.addEventListener('change', () => {
+        if (box.checked) hidden.delete(idx); else hidden.add(idx);
+        applyColumnVisibility();
+      });
+      const label = document.createElement('label');
+      label.appendChild(box);
+      label.appendChild(document.createTextNode(name));
+      panel.appendChild(label);
+      checkboxes.push(box);
+    });
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'sub';
+    resetBtn.textContent = 'すべて表示に戻す';
+    resetBtn.addEventListener('click', () => {
+      hidden.clear();
+      checkboxes.forEach(box => { box.checked = true; });
+      applyColumnVisibility();
+    });
+    panel.appendChild(resetBtn);
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.className = 'sub';
+    toggleBtn.setAttribute('data-column-toggle-btn', '');
+    toggleBtn.textContent = '列の表示';
+    toggleBtn.addEventListener('click', () => {
+      panel.style.display = panel.style.display === 'none' ? '' : 'none';
+    });
+    toolbar.appendChild(toggleBtn);
+    toolbar.appendChild(panel);
+    const tbody = table.querySelector('tbody');
+    if (tbody) {
+      new MutationObserver(() => applyColumnVisibility())
+        .observe(tbody, {childList: true});
+    }
+  }
+
   // Per sortable table: build the shared clear button and
-  // restore any saved sort.
+  // restore any saved sort. Tables that opt into the column
+  // toggle get their toolbar (and toggle button) from the same
+  // loop, even when they are not sortable.
   document.querySelectorAll('table').forEach(table => {
-    if (!table.id || !table.querySelector('th.sortable')) return;
+    const sortable = !!table.querySelector('th.sortable');
+    const columnToggle = table.hasAttribute(COLUMN_TOGGLE_ATTR);
+    if (!table.id || (!sortable && !columnToggle)) return;
     const tbody = table.querySelector('tbody');
     if (!tbody) return;
     const clearBtn = document.createElement('button');
@@ -512,7 +590,8 @@
       toolbar.appendChild(fcount);
       if (!prev.children.length && !prev.textContent.trim()) prev.remove();
     }
-    toolbar.appendChild(clearBtn);
+    if (sortable) toolbar.appendChild(clearBtn);
+    if (columnToggle) setupColumnToggle(table, toolbar);
     anchor.parentNode.insertBefore(toolbar, anchor);
     try {
       const saved = localStorage.getItem(sortStorageKey(table));
