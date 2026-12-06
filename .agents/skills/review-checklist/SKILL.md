@@ -1,6 +1,6 @@
 ---
 name: review-checklist
-description: PR のレビューで確認する観点の一覧。すべての PR で確認する観点（一般：設定値の連動、文言の照合、入力検証の同時実装、デッドコード、DBカラムの棚卸し、ADRの照合）と、画面・CSS・JS に触れる PR で確認する観点（モダンWeb：ネイティブ dialog、popover と anchor positioning、View Transitions、prefers-reduced-motion、カスケードレイヤー、color-mix と Forced Colors、:user-invalid、:focus-visible）。PR のレビューを行うときに使う。
+description: PR のレビューで確認する観点の一覧。すべての PR で確認する観点（一般：設定値の連動、文言の照合、入力検証の同時実装、デッドコード、DBカラムの棚卸し、正典文書の棚卸し、ADRの照合）と、画面・CSS・JS に触れる PR で確認する観点（モダンWeb：ネイティブ dialog、popover と anchor positioning、View Transitions、prefers-reduced-motion、カスケードレイヤー、color-mix と Forced Colors、:user-invalid、:focus-visible）。PR のレビューを行うときに使う。
 ---
 
 # レビュー観点
@@ -69,6 +69,15 @@ PR でも、該当する項目は確認すること。
   記録する。個別の変更で検討したかどうかを見る「大きさの信号」
   とは別に、分布と推移から分割や整理の要否を判断するための
   記録とする。
+- **正典文書の棚卸し：** PR ごとの確認は行わず、デッドコードの
+  全体洗い出しと同じタイミング（リリース・デプロイ前の区切りや
+  大きなリファクタリングの後）でまとめて実施する。ADR の一覧と
+  状態（Accepted／Superseded）が、docs/adr/ の実態と
+  adr-authoring／README の一覧で合っているかを確認する。
+  あわせて、正典文書同士（DESIGN.md、画面仕様 docs/screens/、
+  ADR）で、同じ事実が複数箇所に書かれて食い違っていないか、
+  解消済みの移行注記など古い作業メモが規範文に残っていないかを
+  確認する。
 - **ADRの照合：** ADR（docs/adr/ 配下）を追加・変更する変更
   では、docs/adr/adr-authoring.md の規約に照らして内容を
   確認する。観点の実体はガイドライン側にあり、ここでは
