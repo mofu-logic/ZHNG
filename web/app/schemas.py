@@ -8,7 +8,13 @@ import しない（循環 import を作らない）。
 from datetime import date, datetime
 from typing import Annotated
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
 from app.settings import (
@@ -130,9 +136,18 @@ class ExecutionIn(BaseModel):
 
 
 class CorrectionIn(BaseModel):
-    executed_date: date
+    # None (no date) is allowed only when executed_shares == 0:
+    # a date has meaning only when there are executions.
+    executed_date: date | None = None
     executed_shares: int = Field(ge=0)
     price: float = Field(ge=0)
+
+    @model_validator(mode="after")
+    def _date_required_with_shares(self):
+        if self.executed_shares > 0 and self.executed_date is None:
+            raise ValueError(
+                "約定日は約定株数が0の場合のみ省略できます")
+        return self
 
 
 class BaselineCorrectionIn(BaseModel):
