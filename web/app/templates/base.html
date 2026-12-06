@@ -117,6 +117,7 @@
       overlay.addEventListener('click', (e) => { if (e.target === overlay) close(false); });
       document.addEventListener('keydown', onKey);
       dlg.append(t, m, btns);
+      setupDialogScroll(dlg);
       overlay.appendChild(dlg);
       document.body.appendChild(overlay);
       requestAnimationFrame(() => overlay.classList.add('show'));
@@ -178,11 +179,116 @@
   // overlay._formDialogCancel; the shell calls it for Esc /
   // backdrop closes so the Promise resolves as a cancel (null).
   const formDialogStack = [];
+  // Dialog scroll shell (#248): the dialog never exceeds the
+  // viewport height. Title and button row stay fixed and only the
+  // middle content scrolls (no visible scrollbar; soft inset
+  // shadows at the scrolled edge(s) show there is more). Works for
+  // all three dialog structures: title + form (buttons inside the
+  // form), title + siblings + button row, and dynamically built
+  // dialogs. Pages must not duplicate this restructuring.
+  function updateDlgScrollShadow(region) {
+    const max = region.scrollHeight - region.clientHeight;
+    const top = region.scrollTop > 0 ? 'true' : 'false';
+    const bottom = (max > 1 && region.scrollTop < max - 1)
+      ? 'true' : 'false';
+    if (region.getAttribute('data-shadow-top') !== top) {
+      region.setAttribute('data-shadow-top', top);
+    }
+    if (region.getAttribute('data-shadow-bottom') !== bottom) {
+      region.setAttribute('data-shadow-bottom', bottom);
+    }
+  }
+  function autoGrowTextarea(el) {
+    el.style.height = 'auto';
+    const cap = 240;
+    el.style.height = Math.min(el.scrollHeight, cap) + 'px';
+  }
+  function wireDlgScrollRegion(region) {
+    region.addEventListener('scroll', () => updateDlgScrollShadow(region));
+    if (window.ResizeObserver) {
+      new ResizeObserver(() => updateDlgScrollShadow(region))
+        .observe(region);
+    }
+    if (window.MutationObserver) {
+      new MutationObserver(() => updateDlgScrollShadow(region))
+        .observe(region, {subtree: true, attributes: true,
+          attributeFilter: ['style', 'class'], childList: true});
+    }
+    requestAnimationFrame(() => updateDlgScrollShadow(region));
+  }
+  function makeDlgScrollRegion() {
+    const region = document.createElement('div');
+    region.className = 'dlg-scroll';
+    region.setAttribute('data-shadow-top', 'false');
+    region.setAttribute('data-shadow-bottom', 'false');
+    wireDlgScrollRegion(region);
+    return region;
+  }
+  function setupDialogScroll(dlg) {
+    if (!dlg) return null;
+    const existing = dlg.querySelector('.dlg-scroll');
+    if (existing) {
+      updateDlgScrollShadow(existing);
+      return existing;
+    }
+    const children = Array.from(dlg.children);
+    const title = children.find(c => c.classList.contains('dlg-title'));
+    const btns = children.find(c => c.classList.contains('dlg-btns'));
+    const form = children.find(c => c.tagName === 'FORM');
+    if (form && !btns) {
+      const innerBtns = Array.from(form.children)
+        .find(c => c.classList.contains('dlg-btns'));
+      if (innerBtns) {
+        const region = makeDlgScrollRegion();
+        region.style.display = 'grid';
+        region.style.gap = form.style.gap || '10px';
+        region.style.alignContent = 'start';
+        Array.from(form.children).filter(c => c !== innerBtns)
+          .forEach(c => region.appendChild(c));
+        form.insertBefore(region, innerBtns);
+        form.style.display = 'flex';
+        form.style.flexDirection = 'column';
+        form.style.flex = '1 1 auto';
+        form.style.minHeight = '0';
+        return region;
+      }
+    }
+    const middles = children.filter(c => c !== title && c !== btns);
+    if (!middles.length) return null;
+    const region = makeDlgScrollRegion();
+    dlg.insertBefore(region, btns || null);
+    middles.forEach(c => region.appendChild(c));
+    return region;
+  }
+  function refreshDialogContents(root) {
+    if (!root) return;
+    root.querySelectorAll('textarea').forEach(autoGrowTextarea);
+    root.querySelectorAll('.dlg-scroll')
+      .forEach(updateDlgScrollShadow);
+  }
+  document.addEventListener('input', (e) => {
+    if (e.target && e.target.tagName === 'TEXTAREA') {
+      autoGrowTextarea(e.target);
+      const dlg = e.target.closest('.dlg');
+      if (dlg) requestAnimationFrame(() => refreshDialogContents(dlg));
+    }
+  });
+  document.addEventListener('change', () => {
+    requestAnimationFrame(() => {
+      document.querySelectorAll('.dlg-overlay.show .dlg')
+        .forEach(refreshDialogContents);
+    });
+  });
   function openFormDialog(overlay) {
     if (!overlay) return;
     if (!formDialogStack.includes(overlay)) formDialogStack.push(overlay);
+    const dlg = overlay.querySelector('.dlg');
+    if (dlg) setupDialogScroll(dlg);
     overlay.style.display = 'flex';
-    requestAnimationFrame(() => overlay.classList.add('show'));
+    requestAnimationFrame(() => {
+      overlay.classList.add('show');
+      if (dlg) refreshDialogContents(dlg);
+    });
   }
   function closeFormDialog(overlay) {
     if (!overlay) return;

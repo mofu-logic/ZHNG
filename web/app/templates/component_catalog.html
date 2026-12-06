@@ -120,6 +120,7 @@
   {{ spec("確認・結果の伝達と、追加・編集フォームの表示", "showDialog（確認・結果）／openFormDialog・closeFormDialog（フォーム用ダイアログの殻）／runDeleteFlow（削除・取消の流れ）／withBusy（処理中表示）。いずれも base.html の共通スクリプトの実物で、見本はダミーの処理で動く") }}
   <p>
     <button type="button" class="sub" id="catalog-open-form">フォーム用ダイアログを開く</button>
+    <button type="button" class="sub" id="catalog-open-tall">背の高いダイアログを開く</button>
     <button type="button" class="sub" id="catalog-delete-flow">削除フローの見本</button>
   </p>
 </div>
@@ -200,6 +201,22 @@
   </div>
 </div>
 
+<div class="dlg-overlay" id="catalog-tall-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-tall-title">
+    <div class="dlg-title" id="catalog-tall-title">背の高いダイアログの見本</div>
+    <form class="addform" style="display:grid; gap:10px">
+      {% for i in range(1, 13) %}
+      <label>見本の入力欄{{ i }} <input type="text" placeholder="例：見本の文字{{ i }}"></label>
+      {% endfor %}
+      <label>メモ入力欄の見本 <textarea rows="3" style="width:100%"></textarea></label>
+    </form>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="catalog-tall-cancel">キャンセル</button>
+      <button type="button" id="catalog-tall-save">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
   // 方針チェックボックスは共通スクリプト buildPolicyChecks で生成
   // する（選択肢の定義は base.html 側にだけ置く）。
@@ -231,6 +248,16 @@
   });
   document.getElementById('catalog-form-save').addEventListener('click', () => {
     closeFormDialog(catalogFormOverlay);
+  });
+  const catalogTallOverlay = document.getElementById('catalog-tall-overlay');
+  document.getElementById('catalog-open-tall').addEventListener('click', () => {
+    openFormDialog(catalogTallOverlay);
+  });
+  document.getElementById('catalog-tall-cancel').addEventListener('click', () => {
+    closeFormDialog(catalogTallOverlay);
+  });
+  document.getElementById('catalog-tall-save').addEventListener('click', () => {
+    closeFormDialog(catalogTallOverlay);
   });
   document.getElementById('catalog-delete-flow').addEventListener('click', async (e) => {
     await withBusy(e.currentTarget, () => runDeleteFlow({
