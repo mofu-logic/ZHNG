@@ -120,7 +120,7 @@
         if (seq !== previewSeq) return;
         if (!r.ok) {
           if (r.status === 404) {
-            previewEl.innerHTML = '<span class="preview-err">銘柄が見つかりませんでした</span>';
+            previewEl.innerHTML = '<span class="preview-err">銘柄を取得できませんでした</span>';
             return;
           }
           const err = await r.json().catch(() => ({}));

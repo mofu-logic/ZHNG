@@ -27,6 +27,7 @@ _SELECT_SQL = """
 # として並べる。
 _SORT_SQL = {
     "code": 'd.code COLLATE "C"',
+    "created_on": "d.created_on",
     "name": 'COALESCE(s.name, \'\') COLLATE "C"',
     "benefit": 'COALESCE(b.benefit_status, \'未設定\') COLLATE "C"',
     "dividend": "COALESCE(d.dividend_auto, d.dividend_forecast, 0)",

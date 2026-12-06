@@ -39,7 +39,9 @@ def test_settings_readonly_monthly_income_uses_surface_hover_bg():
 
 def test_data_history_progress_uses_fullwidth_slash_format():
     src = _read("data.html")
-    assert "{{r.done_countor0}}／{{r.total_count}}件完了" not in _compact(src)
+    # 件の前に空白がある書式が正なので、空白なしの形が原文に無い
+    # ことを見る（_compact は空白を消すため、この区別には使えない）。
+    assert "／{{ r.total_count }}件" not in src
     assert "／{{r.total_count}}件" in src or "／" in src
     # 表セル: 「n／総数 件 完了」（全角スラッシュ、件の前に空白）
     assert re.search(
