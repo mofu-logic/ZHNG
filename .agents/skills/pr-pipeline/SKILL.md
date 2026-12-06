@@ -173,7 +173,7 @@ description: このリポジトリの変更を小さな PR で進める手順。
 | web イメージがビルドできること | CI `docker-build`（`.github/workflows/ci.yml`） |
 | 秘密情報をコミットしないこと | CI `gitleaks`（`.github/workflows/ci.yml`） |
 | ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 4件（`tests`／`python-check`／`docker-build`／`gitleaks`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
-| 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般）） |
+| 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
 | DBカラムの棚卸しを行うこと | レビュー（人）（リリース・デプロイ前の区切り等で実施） |
 
 ## 修正、再レビュー、マージまたはエスカレーション
