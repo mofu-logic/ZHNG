@@ -111,11 +111,15 @@
   .rowbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .dlg-overlay { position: fixed; inset: 0; background: var(--color-overlay); display: flex; align-items: center; justify-content: center; z-index: 100; opacity: 0; transition: opacity var(--motion-fast); }
   .dlg-overlay.show { opacity: 1; }
-  .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(6px) scale(.98); transition: transform var(--motion-fast); }
+  .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(6px) scale(.98); transition: transform var(--motion-fast); display: flex; flex-direction: column; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
   .dlg-overlay.show .dlg { transform: none; }
-  .dlg-title { font-size: 17px; font-weight: 700; color: var(--color-navy); margin-bottom: 8px; }
+  .dlg-title { font-size: 17px; font-weight: 700; color: var(--color-navy); margin-bottom: 8px; flex: none; }
   .dlg-msg { font-size: 14.5px; line-height: 1.65; color: var(--color-ink); white-space: pre-wrap; }
-  .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; flex: none; }
+  .dlg-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; scrollbar-width: none; background: linear-gradient(var(--color-surface) 30%, rgba(255,255,255,0)) center top, linear-gradient(rgba(255,255,255,0), var(--color-surface) 70%) center bottom, radial-gradient(farthest-side at 50% 0, rgba(20,28,45,.28), rgba(20,28,45,0)) center top, radial-gradient(farthest-side at 50% 100%, rgba(20,28,45,.28), rgba(20,28,45,0)) center bottom; background-repeat: no-repeat; background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px; background-attachment: local, local, scroll, scroll; }
+  .dlg-scroll::-webkit-scrollbar { width: 0; height: 0; }
+  .dlg > form { min-height: 0; }
+  textarea { resize: none; overflow-y: auto; max-height: 240px; }
   .dlg-btns .dlg-cancel { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   .dlg-btns .dlg-danger { background: var(--color-danger); border-color: var(--color-danger); }
   .memo-tip { border-bottom: 1px dotted #7a879c; cursor: help; }
