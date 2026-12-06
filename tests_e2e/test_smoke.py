@@ -182,9 +182,8 @@ def test_buy_links_to_holding(page, app_server):
     form.locator("input[name='order_start_date']").fill("2026-03-31")
     form.locator("input[name='executed_date']").fill("2026-04-01")
     # 約定状態は既定の「約定済」（保有に連動する条件）
-    # フォームが長く送信ボタンがビューポート外に落ちて通常の
-    # クリックでは届かないため、要素の click() で送信する
-    form.locator("button[type='submit']").evaluate("el => el.click()")
+    # Issue #248 の修正で送信ボタンには通常のクリックで届く
+    form.locator("button[type='submit']").click()
 
     expect(dialog_message(page)).to_have_text(
         "4444 ノート工業 の購入を追加しました。"
