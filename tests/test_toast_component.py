@@ -177,25 +177,45 @@ def test_catalog_page_has_toast_section(client, db):
     )
 
 
-def test_catalog_template_wires_toast_button_to_show_toast():
-    template = _template("component_catalog.html")
-    assert 'id="catalog-show-toast"' in template, (
-        "component_catalog.html に見本ボタン "
-        "id=\"catalog-show-toast\" がありません"
+def test_catalog_template_wires_toast_button_to_show_toast(client, db):
+    # 検証は描画結果側（GET /component-catalog の応答）で行う。
+    # テンプレートソース内のリテラルを要求すると、注記を他節と
+    # 共通の spec マクロで書く形（ラベルはマクロ定義側にある）を
+    # 固定できなくなってしまうため、ソースではなく描画結果で
+    # 節・注記・配線が見えることを固定する。
+    r = client.get(PAGE_PATH)
+    assert r.status_code == 200, (PAGE_PATH, r.status_code)
+    page = r.text
+    assert 'id="catalog-show-toast"' in page, (
+        "部品見本ページに id=\"catalog-show-toast\" の見本ボタンが"
+        "ありません"
     )
     # ボタンのクリックが showToast の呼び出しに繋がっていること。
-    # 見本ページ側の配線（addEventListener 等）でも、ボタンの
-    # onclick 属性でもよいが、showToast(...) の呼び出しが
-    # 見本ページ内にあることを固定する。
-    assert re.search(r"showToast\s*\(", template), (
-        "component_catalog.html に showToast の呼び出しがありません"
+    # base.html の共通スクリプトにある定義（function showToast(message)）
+    # ではなく、見本ページ側の呼び出し（文字列引数付き）が
+    # 描画結果に含まれていることを固定する。
+    assert re.search(r"showToast\s*\(\s*'", page), (
+        "部品見本ページに showToast の呼び出しがありません"
         "（見本ボタンを押すと showToast を呼ぶ形であること）"
     )
-    # 用途とパラメータの注記は既存の spec マクロの形式で置く。
-    toast_at = template.find("トースト")
-    assert toast_at != -1, "component_catalog.html に「トースト」がありません"
-    window = template[max(0, toast_at - 2000):toast_at + 4000]
+    assert "catalog-show-toast" in page and re.search(
+        r"catalog-show-toast[\s\S]{0,200}?showToast\s*\(", page
+    ), (
+        "見本ボタン catalog-show-toast と showToast の呼び出しが"
+        "結び付いていません"
+    )
+    # 用途とパラメータの注記は spec マクロの形式（用途：…／
+    # パラメータ：…）で、トーストの節の中に描かれていること。
+    toast_at = page.find("トースト")
+    assert toast_at != -1, "部品見本ページに「トースト」の節がありません"
+    window = page[max(0, toast_at - 2000):toast_at + 4000]
     assert "用途：" in window and "パラメータ：" in window, (
         "「トースト」の節に spec マクロ形式の用途とパラメータの"
         "注記がありません"
+    )
+    assert "操作の成功など、読み返しが要らない軽い結果を伝える" in window, (
+        "「トースト」の節の注記に用途の内容がありません"
+    )
+    assert "showToast(message)" in window, (
+        "「トースト」の節の注記にパラメータの内容がありません"
     )
