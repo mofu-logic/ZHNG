@@ -340,9 +340,9 @@ def test_preview_price_label_switches_on_prev_close_flag(client, db):
 def test_preview_error_shows_detail_except_for_404(client, db):
     page = client.get("/candidates").text
     handler = _preview_handler(page)
-    # Only a 404 keeps the fixed not-found wording; any other error
+    # Only a 404 keeps the fixed wording; any other error
     # (e.g. the 422 "no price displayed") shows the response detail.
-    assert "銘柄が見つかりませんでした" in handler
+    assert "銘柄を取得できませんでした" in handler
     assert "404" in handler
     assert "detail" in handler
 

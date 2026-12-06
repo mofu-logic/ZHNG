@@ -112,11 +112,12 @@ def test_master_page_date_cells_use_nowrap_class(client, db):
     db.commit()
     page = client.get("/master").text
     # The code itself is the shared Yahoo quote link (code_link
-    # macro, Issue #95); the cell keeps its .code.date classes.
-    assert ('<td class="code date"><a href="https://finance.yahoo.co.jp/'
+    # macro, Issue #95) in its own .code cell; the registration
+    # date is a separate .date cell (Issue #288).
+    assert ('<td class="code"><a href="https://finance.yahoo.co.jp/'
             'quote/9999" target="_blank" rel="noopener noreferrer">'
-            '9999</a><br>') in page
-    assert "登録 2026-01-20" in page
+            '9999</a></td>') in page
+    assert '<td class="date">2026-01-20</td>' in page
     # The judgment date lives on the dashboard now, in a .date cell.
     dash = client.get("/").text
     assert '<td class="date">2026-03-15</td>' in dash
