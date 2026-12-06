@@ -32,6 +32,7 @@ from app.yahoo import (
     parse_index_page,
     parse_jp_page,
     parse_profile_page,
+    parse_stock_name,
     suffix_for_market,
 )
 from app.trading_calendar import (
@@ -433,6 +434,7 @@ async def _fetch_and_store_one(client, target, *, db, snap_date,
     if r.status_code != 200:
         raise RuntimeError(f"HTTP {r.status_code}")
     price, fields = parse_jp_page(r.text)
+    stock_name = parse_stock_name(r.text, code)
     if price is None or price <= 0:
         raise RuntimeError("price not found in page")
     rejection = _quote_rejection(price, fields)
@@ -449,6 +451,12 @@ async def _fetch_and_store_one(client, target, *, db, snap_date,
             run_id=run_id,
             update_dividend=code in holding_codes,
         )
+        if stock_name:
+            conn.execute(
+                "UPDATE stocks SET name = %s"
+                " WHERE code = %s AND name <> %s",
+                (stock_name, code, stock_name),
+            )
         if industry:
             conn.execute(
                 "UPDATE stocks SET industry = %s,"

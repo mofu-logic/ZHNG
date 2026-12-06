@@ -22,7 +22,19 @@ class FakeResponse:
         self.text = text
 
 
-def make_fake_client(fail_codes=(), empty_codes=(), index_mode="ok"):
+def _titled_jp_page(code, name):
+    """JP_PAGE with a Yahoo-style <title> carrying the company name,
+    in the '社名【コード】：株価・株式情報' form of the live pages."""
+    title = (
+        f"<title>{name}【{code}】：株価・株式情報"
+        " - Yahoo!ファイナンス</title>"
+    )
+    return JP_PAGE.replace(
+        "<html><body>", f"<html><head>{title}</head><body>", 1
+    )
+
+
+def make_fake_client(fail_codes=(), empty_codes=(), index_mode="ok", names=None):
     class FakeAsyncClient:
         def __init__(self, headers=None, timeout=None):
             pass
@@ -47,6 +59,10 @@ def make_fake_client(fail_codes=(), empty_codes=(), index_mode="ok"):
                 if f"/{code}." in url:
                     # 200 but no price board: the parse yields no price.
                     return FakeResponse(200, "<html><body></body></html>")
+            if names:
+                for code, name in names.items():
+                    if f"/{code}." in url:
+                        return FakeResponse(200, _titled_jp_page(code, name))
             return FakeResponse(200, JP_PAGE)
 
     return FakeAsyncClient
@@ -987,3 +1003,70 @@ def test_fetch_all_snapshot_nikkei_columns_and_last_write_wins(
     )
     # The stock rows kept their own values.
     _assert_snapshot(_snapshot_of(db, "9999"), _JP_SNAPSHOT)
+
+
+def _stock_names(db):
+    rows = db.execute(
+        "SELECT code, name FROM stocks ORDER BY code"
+    ).fetchall()
+    return {r["code"]: r["name"] for r in rows}
+
+
+def test_fetch_all_updates_stock_name_when_page_name_differs(db, fake_fetch):
+    # Issue #306: the nightly batch follows company name changes.
+    # The quote page's <title> name differs from the stored stocks.name,
+    # so the master must be updated to the page's name.
+    _seed_two_stocks(db)
+    fake_fetch(names={"9999": "新日本製薬(株)", "8888": "別府製菓(株)"})
+    asyncio.run(main.fetch_all("batch"))
+
+    run = db.execute("SELECT * FROM fetch_runs").fetchone()
+    assert run["ok_count"] == 2
+    assert run["ng_count"] == 0
+    assert _stock_names(db) == {
+        "8888": "別府製菓(株)",
+        "9999": "新日本製薬(株)",
+    }
+
+
+def test_fetch_all_keeps_stock_name_when_page_has_no_name(db, fake_fetch):
+    # The plain JP_PAGE carries no readable company name: like a
+    # missing price, an unreadable name must not overwrite the master.
+    _seed_two_stocks(db)
+    fake_fetch()
+    asyncio.run(main.fetch_all("batch"))
+
+    run = db.execute("SELECT * FROM fetch_runs").fetchone()
+    assert run["ok_count"] == 2
+    assert _stock_names(db) == {"8888": "銘柄8888", "9999": "銘柄9999"}
+
+
+def test_fetch_all_keeps_stock_name_when_page_name_is_empty(db, fake_fetch):
+    # A title whose name part is empty reads as no name: the stored
+    # name must survive instead of being blanked.
+    _seed_two_stocks(db)
+    fake_fetch(names={"9999": "", "8888": ""})
+    asyncio.run(main.fetch_all("batch"))
+
+    run = db.execute("SELECT * FROM fetch_runs").fetchone()
+    assert run["ok_count"] == 2
+    assert _stock_names(db) == {"8888": "銘柄8888", "9999": "銘柄9999"}
+
+
+def test_fetch_all_keeps_stock_name_when_page_name_matches(db, fake_fetch):
+    # Same name on the page as in the master: nothing changes.
+    _seed_two_stocks(db)
+    db.execute(
+        "UPDATE stocks SET name = '新日本製薬(株)' WHERE code = '9999'"
+    )
+    db.commit()
+    fake_fetch(names={"9999": "新日本製薬(株)"})
+    asyncio.run(main.fetch_all("batch"))
+
+    run = db.execute("SELECT * FROM fetch_runs").fetchone()
+    assert run["ok_count"] == 2
+    assert run["ng_count"] == 0
+    assert _stock_names(db) == {
+        "8888": "銘柄8888",
+        "9999": "新日本製薬(株)",
+    }
