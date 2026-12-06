@@ -17,7 +17,6 @@
   <label>検索
     <input type="text" name="q" id="logs-q" value="{{ q }}" placeholder="イベント名・属性">
   </label>
-  <button type="submit">絞り込む</button>
 </form>
 
 <div class="tblwrap">
@@ -31,12 +30,12 @@
 </table>
 </div>
 <script>
-  // Server-side filtering with partial update (Issue #262 unit H):
-  // submitting the filter form fetches only the matching rows
-  // (the most recent 200, in occurrence order; this table has no
-  // sorting) from /logs/rows and replaces the tbody contents,
-  // without reloading the page. The button-press interaction is
-  // kept from the previous GET form; only the transport changes.
+  // Server-side filtering with partial update (Issue #262 unit H,
+  // Issue #287 PR-2): changing the severity select or the search
+  // input fetches only the matching rows (the most recent 200, in
+  // occurrence order; this table has no sorting) from /logs/rows
+  // and replaces the tbody contents, without reloading the page.
+  // The form submit is kept only to prevent a page reload on Enter.
   const logsForm = document.getElementById('logs-filter-form');
   const logsTbody = document.getElementById('logs-tbody');
   const logsSeverity = document.getElementById('logs-severity');
@@ -75,5 +74,7 @@
     logsStripe();
   }
   logsForm.addEventListener('submit', applyLogsFilter);
+  logsSeverity.addEventListener('change', applyLogsFilter);
+  logsQ.addEventListener('change', applyLogsFilter);
 </script>
 {% endblock %}
