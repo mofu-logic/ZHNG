@@ -699,3 +699,118 @@ def test_catalog_result_samples_use_show_dialog_for_success_and_failure(client):
         "失敗の見本は共通スクリプト（showDialog／apiJson）で"
         f"エラーを示す形になっていません: {failure_chunk[:400]}"
     )
+
+
+# ------------------------------------------------- フィルタの型（#287）
+
+# Issue #287 PR-1: 部品見本ページのフィルタを DESIGN.md のフィルタの
+# 型（条件を変えたらその場で結果が差し替わり、ページ再読み込みは
+# しない）に統一する。
+# - 「絞り込む」ボタン（#catalog-filter-form 内）は無い。
+# - 検索入力（#catalog-q）の変更で /component-catalog/rows を取得し、
+#   行と件数表示をその場で差し替える。テキスト入力の発火は、キー入力
+#   ごとの過剰なリクエストにならない形（change イベント、または
+#   デバウンス付き input）にする。
+# - Enter キー等でページ全体が再読み込みされる形を残さない。
+# - 並べ替え（サーバ側ソート）や他の見本の振る舞いは変えない
+#   （既存の test_catalog_table_marks_server_side_sort 等が引き続き担う）。
+
+
+def _catalog_filter_form(page):
+    m = re.search(
+        r'<form[^>]*id="catalog-filter-form"[^>]*>(.*?)</form>',
+        page, re.S,
+    )
+    assert m, "#catalog-filter-form がありません"
+    return m.group(0), m.group(1)
+
+
+def test_catalog_filter_has_no_filter_button(client):
+    page = _page(client)
+    form, body = _catalog_filter_form(page)
+    assert "絞り込む" not in body, (
+        "フィルタの型では「絞り込む」ボタンは無く、条件変更で"
+        f"その場で差し替えるはずですが、ボタンが残っています: {form}"
+    )
+    assert "<button" not in body, (
+        f"#catalog-filter-form 内にボタンが残っています: {form}"
+    )
+    assert 'type="submit"' not in form, (
+        f"#catalog-filter-form に submit が残っています: {form}"
+    )
+    # 検索入力そのものはフィルタ内に残る。
+    assert 'id="catalog-q"' in body, body
+
+
+def test_catalog_filter_input_wires_partial_update_on_change(client):
+    page = _page(client)
+    # #catalog-q への change、またはデバウンス付き input の配線を探す。
+    # 配線先は既存の行差し替え関数 refreshCatalogRows であること
+    # （その関数が /component-catalog/rows を fetch して tbody と
+    # 件数表示を差し替えることは既存テストと同関数で担保する）。
+    # ハンドラの書き方は問わない: インライン、関数参照、
+    # refreshCatalogRows の直接登録のいずれでも、登録箇所の周辺
+    # （または参照先の定義）をたどって最終的に refreshCatalogRows
+    # に繋がることを確認する。
+    m = re.search(
+        r"(?:catalogQ|document\.getElementById\('catalog-q'\))"
+        r"\.addEventListener\(\s*'(change|input)'",
+        page,
+    )
+    assert m, (
+        "#catalog-q に change／input イベントで部分更新する配線が"
+        "ありません（現行は「絞り込む」ボタンの submit 経由だけです）"
+    )
+    event = m.group(1)
+    window = page[m.start():m.start() + 1000]
+    resolved = window
+    if "refreshCatalogRows" not in resolved:
+        ident = re.search(r",\s*([A-Za-z_$][\w$]*)\s*\)", window)
+        if ident:
+            name = re.escape(ident.group(1))
+            definition = re.search(
+                rf"(?:function\s+{name}\s*\([^)]*\)|{name}\s*=\s*"
+                rf"(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>)\s*\{{(.+?)\n\s*\}}",
+                page, re.S,
+            )
+            if definition:
+                resolved = definition.group(1)
+    if event == "input":
+        # input の場合はキー入力ごとの過剰なリクエストにならない
+        # 形（デバウンス）であること: タイマの解除と張り直しがあり、
+        # 遅延実行の中（またはその先）で refreshCatalogRows を呼ぶ。
+        assert "clearTimeout" in page and "setTimeout" in page, (
+            "input イベントで発火する場合はデバウンス"
+            "（clearTimeout＋setTimeout）が必要です"
+        )
+        assert "setTimeout" in resolved, (
+            "#catalog-q の input ハンドラにデバウンスの "
+            f"setTimeout がありません: {window[:200]}"
+        )
+    assert "refreshCatalogRows" in resolved or "setTimeout" in resolved, (
+        f"#catalog-q の {event} ハンドラが行の差し替え"
+        f"（refreshCatalogRows）に繋がっていません: {window[:200]}"
+    )
+    # 差し替え先は従来どおりサーバ側の /component-catalog/rows。
+    assert ROWS_PATH in page
+
+
+def test_catalog_filter_enter_does_not_reload_page(client):
+    # 回帰ガード（現行でも submit の preventDefault で満たす）:
+    # フォーム自体を無くす形でも、submit を preventDefault で
+    # 止める形でもよいが、Enter でページ全体が再読み込みされる
+    # 素の submit 経路を残さないこと。ブラウザでの実挙動は
+    # tests_e2e/test_component_catalog_271.py が担う。
+    page = _page(client)
+    if 'id="catalog-filter-form"' not in page:
+        return
+    m = re.search(
+        r"catalog-filter-form'?\)?\.addEventListener\(\s*'submit'"
+        r"\s*,\s*\(?\s*\w*\)?\s*=>\s*\{?\s*e\.preventDefault\(\)",
+        page,
+    )
+    assert m, (
+        "#catalog-filter-form が残る場合は、submit を "
+        "preventDefault で止める配線が必要です"
+        "（Enter キーで再読み込みされます）"
+    )
