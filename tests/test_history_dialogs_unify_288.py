@@ -224,6 +224,51 @@ def test_stock_event_delete_dialog_if_present_uses_shell():
     )
 
 
+def test_stock_event_delete_registers_shell_cancel_hook():
+    # Esc・背面クリックは共通殻が受け, キャンセル扱いは
+    # overlay._formDialogCancel 経由で確認 Promise を false
+    # 解決する決まり（基点選択側の test_baseline_choice_
+    # registers_shell_cancel_hook と同型）.
+    # フックが無いと共通殻が直接 closeFormDialog を呼び,
+    # 確認 Promise が解決せず busy ガードが解放されない.
+    region = _stock_event_delete_region(_template("history.html"))
+    hook = re.search(r"seDeleteOverlay\._formDialogCancel\s*=", region)
+    assert hook, (
+        "株式イベント削除ダイアログが共通殻のキャンセルフック "
+        "seDeleteOverlay._formDialogCancel を登録していません"
+        "（Esc・背面クリックで閉じても確認 Promise が解決せず, "
+        "削除処理が止まったままになります）"
+    )
+    hook_body = region[hook.start():hook.start() + 200]
+    assert "closeStockEventDelete" in hook_body, (
+        "_formDialogCancel が取消（false）として解決する "
+        "closeStockEventDelete を呼ぶ形になっていません"
+    )
+
+
+def test_stock_event_delete_buttons_still_resolve_confirmation():
+    # ガード: ボタンと取消経路の解決値の対応は変えない.
+    # 「削除する」=true（runDeleteFlow が action へ進む）,
+    # 取消・Esc・背面クリック=false（action へ進まない）.
+    region = _stock_event_delete_region(_template("history.html"))
+    assert re.search(
+        r"function settleStockEventDelete\(confirmed\)\s*\{[^}]*"
+        r"stockEventDeleteResolve\(confirmed\)", region
+    ), "settleStockEventDelete が確認 Promise を解決していません"
+    assert re.search(
+        r"stock-event-delete-apply'\)\.addEventListener\('click',"
+        r"\s*\(\)\s*=>\s*settleStockEventDelete\(true\)\)", region
+    ), "「削除する」が true で解決していません"
+    assert re.search(
+        r"function closeStockEventDelete\(\)\s*\{\s*"
+        r"settleStockEventDelete\(false\);\s*\}", region
+    ), "取消（closeStockEventDelete）が false で解決していません"
+    assert re.search(
+        r"stock-event-delete-cancel'\)\.addEventListener\('click',"
+        r"\s*closeStockEventDelete\)", region
+    ), "取消ボタンが closeStockEventDelete に配線されていません"
+
+
 # --------------------------------- 17. 株式イベント削除と runDeleteFlow
 
 def test_stock_event_delete_enabled_comes_from_setting():
