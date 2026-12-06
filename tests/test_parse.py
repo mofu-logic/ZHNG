@@ -5,6 +5,7 @@ its markup, these tests are the canary. Fixtures mimic the real page
 structure (styled-number spans inside dt/dd data-list items).
 """
 from app.main import parse_index_page, parse_jp_page, parse_profile_page
+from app.yahoo import parse_stock_name
 
 JP_PAGE = """
 <html><body>
@@ -575,3 +576,26 @@ def test_parse_profile_page_industry_wrapped_in_element():
 
 def test_parse_profile_page_empty_industry_value():
     assert parse_profile_page(PROFILE_PAGE_EMPTY_VALUE) is None
+
+
+JP_PAGE_WITH_TITLE = """
+<html><head>
+<title>新日本製薬(株)【9999】：株価・株式情報 - Yahoo!ファイナンス</title>
+</head><body></body></html>
+"""
+
+
+def test_parse_stock_name_from_title():
+    # The <title> carries the company name before the 【code】 marker,
+    # in the same form the live Yahoo! Finance Japan pages use.
+    assert parse_stock_name(JP_PAGE_WITH_TITLE, "9999") == "新日本製薬(株)"
+
+
+def test_parse_stock_name_missing_returns_none():
+    # JP_PAGE has no <title> with the 【code】 marker at all.
+    assert parse_stock_name(JP_PAGE, "9999") is None
+
+
+def test_parse_stock_name_other_code_returns_none():
+    # A title for a different code must not be read as this code's name.
+    assert parse_stock_name(JP_PAGE_WITH_TITLE, "8888") is None
