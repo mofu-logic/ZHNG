@@ -507,7 +507,7 @@
     });
     await showDialog({
       title: '追加しました',
-      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の購入を追加しました。',
+      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の買い注文を追加しました。',
     });
     location.reload();
     });
@@ -529,7 +529,7 @@
     });
     await showDialog({
       title: '追加しました',
-      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売却を追加しました。',
+      message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売り注文を追加しました。',
     });
     location.hash = 'sell';
     location.reload();
@@ -538,12 +538,12 @@
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-cancel]');
     if (!btn) return;
-      const label = btn.dataset.cancel === 'buys' ? '購入' : '売却';
+      const label = btn.dataset.cancel === 'buys' ? '買い注文' : '売り注文';
       const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
-          title: label + '注文の取消し',
-          message: 'この' + label + '注文を取り消しますか？未約定分を打ち切り、約定済みの分はそのまま残ります。',
+          title: label + 'の取消し',
+          message: 'この' + label + 'を取り消しますか？未約定分を打ち切り、約定済みの分はそのまま残ります。',
           okText: '取り消す', cancelText: 'キャンセル', danger: true,
         }),
         action: () => callApiJsonOrEmpty('POST', '/api/v1/' + btn.dataset.cancel + '/' + btn.dataset.id + '/cancel', undefined, '取り消しできませんでした'),
@@ -557,7 +557,7 @@
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-del]');
     if (!btn) return;
-      const label = btn.dataset.del === 'buys' ? '購入' : '売却';
+      const label = btn.dataset.del === 'buys' ? '買い注文' : '売り注文';
       const done = await withBusy(btn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: async () => {
@@ -571,8 +571,8 @@
             impact = '保有は ' + p.shares_before + '株（平均取得単価 ' + fmtAvg(p.avg_before) + '円）→ ' + p.shares_after + '株（' + fmtAvg(p.avg_after) + '円）に変わります';
           }
           return showDialog({
-            title: label + '履歴の削除',
-            message: target + ' の' + label + '履歴を削除しますか？' + impact,
+            title: label + 'の削除',
+            message: target + ' の' + label + 'を削除しますか？' + impact,
             okText: '削除する', cancelText: 'キャンセル', danger: true,
           });
         },
@@ -666,10 +666,10 @@
     if (!correctTarget || !correctPayload) return;
     await withBusy(correctApply, async () => {
       await apiJson('POST', '/api/v1/' + correctTarget.kind + '/' + correctTarget.id + '/corrections', correctPayload, '訂正できませんでした');
-      const label = correctTarget.kind === 'buys' ? '購入' : '売却';
+      const label = correctTarget.kind === 'buys' ? '買い注文' : '売り注文';
       await showDialog({
         title: '訂正しました',
-        message: label + '履歴を訂正しました。',
+        message: label + 'を訂正しました。',
       });
       if (correctTarget.kind === 'sales') location.hash = 'sell';
       location.reload();
