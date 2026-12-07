@@ -319,27 +319,25 @@ def test_benefit_memos_status_cell_not_combined(client, db):
     assert r.status_code == 200
     page = client.get("/benefit-memos").text
     headers = _headers(page, "benefit-memos")
-    assert "優待" in headers, f"「優待」カラムがありません: {headers}"
-    benefit_col = headers.index("優待")
+    # 是正（docs/screens/benefit-memos.md）で「優待」列は表から
+    # 削除された。優待の有無はマスタ側の属性として扱う。
+    assert "優待" not in headers, headers
     status_col = headers.index("ステータス")
     _tag, _body, cells = _row_for(page, "benefit-memos", "1001")
     # 対応の状態のセルは handling_status の値だけ（優待の値を
     # 結合表示しない）。
     assert cells[status_col] == "カタログ選び", cells
-    # 優待の値は独立した「優待」カラムに出る。
-    assert cells[benefit_col] == "あり", cells
 
 
 def test_benefit_memos_haishi_row_benefit_column(client, db):
+    # 「優待」列が無くなった後も、「廃止」の銘柄は表示対象として
+    # 行が出て、ステータスセルに優待の値を結合しない。
     _seed_memo(db, code="1002", status="廃止")
     page = client.get("/benefit-memos").text
     headers = _headers(page, "benefit-memos")
-    benefit_col = headers.index("優待")
+    assert "優待" not in headers, headers
     status_col = headers.index("ステータス")
-    _tag, body, cells = _row_for(page, "benefit-memos", "1002")
-    assert "廃止" in cells[benefit_col], cells
-    assert '<span class="tag">廃止</span>' in body
-    assert _has_gray_marker(body)
+    _tag, _body, cells = _row_for(page, "benefit-memos", "1002")
     # ステータス（対応の状態）セル側には優待の値を結合しない。
     assert "廃止" not in cells[status_col], cells
 

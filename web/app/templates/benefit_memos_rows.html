@@ -1,19 +1,14 @@
-{% from "_macros.html" import benefit_cell, code_link, memo_tip %}
+{% from "_macros.html" import code_link, memo_tip %}
   {% for r in rows %}
     <tr>
       <td class="code">{{ code_link(r.code) }}</td>
       <td><span class="name">{{ r.name or '' }}</span></td>
       <td>{{ r.shareholder_no or '' }}</td>
-      <td class="date">{{ r.deadline_1 or '' }}</td>
-      <td class="date">{{ r.deadline_2 or '' }}</td>
+      <td class="date">{% if r.display_deadline %}{% if r.deadline_alert %}<span class="tag attention">{{ r.display_deadline }}</span>{% else %}{{ r.display_deadline }}{% endif %}{% endif %}</td>
       <td>{{ '〇' if r.delivery_waiting else '―' }}</td>
       <td>{{ memo_tip(r.status) }}</td>
-      <td>{{ benefit_cell(r.benefit_status) }}</td>
-      <td class="date">{{ r.form_arrival_1 or '' }}</td>
-      <td class="date">{{ r.form_arrival_2 or '' }}</td>
-      <td class="date">{{ r.item_arrival_1 or '' }}</td>
-      <td class="date">{{ r.item_arrival_2 or '' }}</td>
+      <td class="date">{{ r.display_form_arrival or '' }}</td>
+      <td class="date">{{ r.display_item_arrival or '' }}</td>
       <td class="nowrap"><button type="button" class="rowbtn" data-edit-memo="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button></td>
     </tr>
   {% endfor %}
-  
