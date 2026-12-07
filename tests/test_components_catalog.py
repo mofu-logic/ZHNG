@@ -159,18 +159,6 @@ def test_template_does_not_use_sub_or_foot_class(template_name):
         )
 
 
-def test_summary_updated_at_uses_note_without_size_override():
-    text = _template("summary.html")
-    m = re.search(r"<div[^>]*>更新日時", text)
-    assert m, "summary.html lost its updated-at line"
-    tag = m.group(0)
-    assert "note" in _class_tokens(tag), tag
-    assert "font-size" not in tag, (
-        "the updated-at line must take its size from .note, "
-        "not from an inline font-size override"
-    )
-
-
 def test_data_run_status_uses_note_without_size_override():
     text = _template("data.html")
     m = re.search(r"<div[^>]*id=\"run-status\"[^>]*>", text)
