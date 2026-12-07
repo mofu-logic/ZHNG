@@ -138,19 +138,18 @@ def test_buy_delete_without_confirm_dialog(page, app_server):
     （保有の直接削除 UI は廃止され、確認ダイアログ設定の対象フローが
     売買履歴の削除になったこと）。
     """
-    # 設定画面でスイッチをオフにして保存する
+    # 設定画面でスイッチをオフにする（即時保存: 切り替えた瞬間に
+    # PUT で保存される。保存ボタンは無い）
     page.goto(app_server + "/settings")
     switch = page.locator("input.switch[name='confirm_dialogs_enabled']")
     expect(switch).to_be_checked()
-    switch.uncheck()
-    # 保存（PUT）の完了と再読み込みを待ってから遷移する。待たずに
-    # 遷移すると PUT が中断され、設定が反映されないことがある。
+    # 保存（PUT）の完了を待ってから遷移する。待たずに遷移すると
+    # PUT が中断され、設定が反映されないことがある。
     with page.expect_response(
         lambda r: r.request.method == "PUT" and "/api/v1/settings" in r.url
     ) as response_info:
-        page.locator("#settings-form button[type='submit']").click()
+        switch.uncheck()
     assert response_info.value.ok
-    page.wait_for_load_state("load")
     expect(
         page.locator("input.switch[name='confirm_dialogs_enabled']")
     ).not_to_be_checked()

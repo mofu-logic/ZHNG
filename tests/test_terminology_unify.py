@@ -160,11 +160,16 @@ def test_logs_page_follows_log_retention_days(client, db):
 # --- A-8: save button and save-failure wording -----------------------
 
 def test_settings_save_button_label(client, db):
+    # 新仕様（docs/screens/settings.md「保存の形」）: 保存ボタンは
+    # 置かず、項目ごとに即時保存する。旧ラベル各種が残らないこと。
     seed_settings(db)
     page = client.get("/settings").text
-    assert '<button type="submit">設定を保存</button>' in page
+    assert "設定を保存" not in page
     assert '<button type="submit">保存</button>' not in page
     assert '<button type="submit">保存する</button>' not in page
+    start = page.index('id="settings-form"')
+    form = page[start:page.index("</form>", start)]
+    assert 'type="submit"' not in form
 
 
 def test_no_page_says_save_failed_old_form(client, db):

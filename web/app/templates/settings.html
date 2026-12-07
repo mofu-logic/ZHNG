@@ -1,14 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
 <h2>設定</h2>
-<div class="note">KPIの税率・目標値と、アプリ全体の設定です。保存すると即座に反映されます。</div>
+<div class="note">KPIの税率・目標値と、アプリ全体の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
+<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger); margin-top:10px"></div>
 <form id="settings-form" style="margin-top:14px; max-width:640px">
   <h3>KPI</h3>
   <table>
     <tbody>
       <tr>
         <td>源泉徴収税率（%）</td>
-        <td><input type="number" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ tax_rate_pct }}" style="width:140px"></td>
+        <td><input type="number" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}" style="width:140px"></td>
       </tr>
       <tr>
         <td>目標：年間配当予想（円）</td>
@@ -56,7 +57,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーと優待メモの画面上部にアラートを表示します。</div>
+  <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは期限に注意色のタグを付けます。</div>
 
   <h3 style="margin-top:22px">操作</h3>
   <table>
@@ -105,11 +106,10 @@
     </tbody>
   </table>
   <div class="note">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
-  {% if swagger_enabled %}
+  <div id="swagger-docs-slot">{% if swagger_enabled %}
   <div style="margin-top:6px"><button type="button" onclick="window.open('/docs', '_blank', 'noopener')">/docs を開く（Swagger UI）</button></div>
-  {% endif %}
+  {% endif %}</div>
 
-  <div style="margin-top:14px"><button type="submit">設定を保存</button></div>
 </form>
 
 <h3 style="margin-top:22px">証券会社</h3>
@@ -147,28 +147,184 @@
 <div class="note" style="margin-top:10px">証券会社はまだ登録がありません。</div>
 {% endif %}
 <script>
-  // Saving goes through the JSON API (/api/v1), same as external clients.
-  document.getElementById('settings-form').addEventListener('submit', async (e) => {
+  // Saving goes through the JSON API (/api/v1), same as external
+  // clients. There is no bulk save button: each item is saved on its
+  // own change (text/number/time on blur, switches as toggled).
+  const settingsForm = document.getElementById('settings-form');
+  const settingsError = document.getElementById('settings-save-error');
+  const FIELD_LABELS = {
+    tax_rate_pct: '源泉徴収税率',
+    target_dividend_total: '目標：年間配当予想',
+    target_yield_buy_pct: '目標：平均配当利回り（買値ベース）',
+    target_yield_now_pct: '目標：平均配当利回り（現在値ベース）',
+    target_yield_portfolio_pct: '目標：配当利回り（評価額ベース）',
+    fetch_start_time: '夜間バッチの開始時刻',
+    benefit_deadline_alert_days: '優待期限アラート日数',
+    log_retention_days: '動作ログの保存期間',
+    otel_endpoint: 'エンドポイント（URL）',
+  };
+
+  // Snapshot of the last saved values. dataset.previousValue mirrors
+  // it per field so a failed save can write the pre-save value back.
+  let savedSnapshot = {};
+  function storeSavedValue(el, value) {
+    const saved = el.type === 'checkbox' ? Boolean(value) : String(value);
+    savedSnapshot[el.name] = saved;
+    el.dataset.previousValue = String(saved);
+  }
+  function rememberField(el) {
+    storeSavedValue(el, el.type === 'checkbox' ? el.checked : el.value);
+  }
+  settingsForm.querySelectorAll('input[name]').forEach(rememberField);
+
+  function showSettingsError(message) {
+    settingsError.textContent = message;
+    settingsError.style.display = '';
+  }
+  function clearSettingsError() {
+    settingsError.textContent = '';
+    settingsError.style.display = 'none';
+  }
+
+  // Restore the changed field to its pre-save (last saved) value.
+  function revertField(el) {
+    const prevValue = el.dataset.previousValue;
+    if (prevValue === undefined) return;
+    if (el.type === 'checkbox') {
+      el.checked = prevValue === 'true';
+    } else {
+      el.value = prevValue;
+    }
+    if (el === taxEl || el === totalEl) calcMonthly();
+  }
+
+  // Client-side check before sending: an empty or non-numeric value
+  // is treated as a failed save without a request. Range checks are
+  // left to the API (its 422 is shown as a fixed readable message).
+  function validateChanged(el) {
+    const label = FIELD_LABELS[el.name] || el.name;
+    if (el.type === 'checkbox' || el.name === 'otel_endpoint') return null;
+    if (el.value.trim() === '') return label + 'を入力してください。';
+    if (el.type === 'number' && Number.isNaN(Number(el.value))) {
+      return label + 'は数値で入力してください。';
+    }
+    if (el.type === 'time' && !/^\d{2}:\d{2}$/.test(el.value)) {
+      return label + 'を時刻で入力してください。';
+    }
+    return null;
+  }
+
+  // Read every field straight from its element (.value / .checked),
+  // never via FormData: a field disabled by an in-flight save drops
+  // out of FormData, which used to turn its numeric value into
+  // Number(null) = 0 in a queued payload and overwrite the saved
+  // value with 0.
+  function buildPayload() {
+    return {
+      tax_rate_pct: Number(settingsForm.querySelector('[name="tax_rate_pct"]').value),
+      target_dividend_total: Number(settingsForm.querySelector('[name="target_dividend_total"]').value),
+      target_yield_buy_pct: Number(settingsForm.querySelector('[name="target_yield_buy_pct"]').value),
+      target_yield_now_pct: Number(settingsForm.querySelector('[name="target_yield_now_pct"]').value),
+      target_yield_portfolio_pct: Number(settingsForm.querySelector('[name="target_yield_portfolio_pct"]').value),
+      log_retention_days: Number(settingsForm.querySelector('[name="log_retention_days"]').value),
+      otel_enabled: settingsForm.querySelector('[name="otel_enabled"]').checked,
+      otel_endpoint: strOrNull(settingsForm.querySelector('[name="otel_endpoint"]').value),
+      swagger_enabled: settingsForm.querySelector('[name="swagger_enabled"]').checked,
+      confirm_dialogs_enabled: settingsForm.querySelector('[name="confirm_dialogs_enabled"]').checked,
+      fetch_start_time: settingsForm.querySelector('[name="fetch_start_time"]').value,
+      benefit_deadline_alert_days: Number(settingsForm.querySelector('[name="benefit_deadline_alert_days"]').value),
+    };
+  }
+
+  // Keep the /docs opener in sync with the swagger switch without a
+  // reload: create the same button when enabled, remove it when not.
+  function updateSwaggerDocsButton(enabled) {
+    const slot = document.getElementById('swagger-docs-slot');
+    if (!slot) return;
+    if (!enabled) { slot.innerHTML = ''; return; }
+    if (slot.querySelector('button')) return;
+    const wrap = document.createElement('div');
+    wrap.style.marginTop = '6px';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = '/docs を開く（Swagger UI）';
+    btn.addEventListener('click', () => window.open('/docs', '_blank', 'noopener'));
+    wrap.appendChild(btn);
+    slot.appendChild(wrap);
+  }
+
+  // On success the response view is the saved state: refresh the
+  // snapshot (and each field's previousValue) and the derived
+  // monthly-income display from it.
+  function applySavedView(view) {
+    settingsForm.querySelectorAll('input[name]').forEach(el => {
+      if (!(el.name in view)) { rememberField(el); return; }
+      storeSavedValue(el, view[el.name]);
+    });
+    monthlyEl.value = Number(view.target_monthly_income).toLocaleString('ja-JP');
+    updateSwaggerDocsButton(view.swagger_enabled);
+  }
+
+  // A failed save leaves its reason in the persistent error area
+  // and writes the pre-save value back to the changed field.
+  function failSave(el, message) {
+    showSettingsError(message);
+    revertField(el);
+  }
+
+  // The payload and the client-side validation are captured at
+  // change time. buildPayload reads the elements directly, so a
+  // field disabled by an in-flight save still contributes its
+  // current value to a queued payload.
+  async function saveSettings(changedEl, payload, validationError) {
+    if (validationError) {
+      failSave(changedEl, validationError);
+      return;
+    }
+    let r;
+    try {
+      r = await fetch('/api/v1/settings', {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      failSave(changedEl, '保存できませんでした。通信状態を確認してください。');
+      return;
+    }
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      // Only a string detail is shown as-is: a 422 carries an array
+      // of validation errors, shown as a fixed readable message.
+      const message = (typeof d.detail === 'string' && d.detail)
+        ? d.detail
+        : r.status === 422
+          ? '入力内容が正しくありません。値を確認して再度入力してください。'
+          : ('保存できませんでした（' + r.status + '）');
+      failSave(changedEl, message);
+      return;
+    }
+    const view = await r.json();
+    applySavedView(view);
+    clearSettingsError();
+    showToast('保存しました');
+  }
+
+  // Serialize saves so a slow earlier payload cannot overwrite a
+  // later change.
+  let saveChain = Promise.resolve();
+  settingsForm.addEventListener('change', (e) => {
+    const el = e.target;
+    if (!el.name || el.name === 'target_monthly_income') return;
+    const payload = buildPayload();
+    const validationError = validateChanged(el);
+    const run = () => withBusy(el, () => saveSettings(el, payload, validationError));
+    saveChain = saveChain.then(run, run);
+  });
+
+  // Enter in a field must not submit the form (saving is per item).
+  settingsForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const form = e.target;
-    const f = new FormData(form);
-    await withBusy(e.submitter, async () => {
-    await apiJson('PUT', '/api/v1/settings', {
-      tax_rate_pct: Number(f.get('tax_rate_pct')),
-      target_dividend_total: Number(f.get('target_dividend_total')),
-      target_yield_buy_pct: Number(f.get('target_yield_buy_pct')),
-      target_yield_now_pct: Number(f.get('target_yield_now_pct')),
-      target_yield_portfolio_pct: Number(f.get('target_yield_portfolio_pct')),
-      log_retention_days: Number(f.get('log_retention_days')),
-      otel_enabled: form.querySelector('[name="otel_enabled"]').checked,
-      otel_endpoint: strOrNull(f.get('otel_endpoint')),
-      swagger_enabled: form.querySelector('[name="swagger_enabled"]').checked,
-      confirm_dialogs_enabled: form.querySelector('[name="confirm_dialogs_enabled"]').checked,
-      fetch_start_time: f.get('fetch_start_time') ?? form.querySelector('[name="fetch_start_time"]').value,
-      benefit_deadline_alert_days: Number(f.get('benefit_deadline_alert_days')),
-    });
-    location.reload();
-    });
   });
 
   const taxEl = document.querySelector('[name="tax_rate_pct"]');
