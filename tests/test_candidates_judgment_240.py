@@ -25,9 +25,10 @@
 
 - 判断更新日の DB カラム名は仕様で指定されていない。そのため
   カラム名を固定せず、candidates の既知カラム（code／added_at／
-  policy／memo／target_price）以外の追加カラムがちょうど1つで
-  あることを確認し、その名前を information_schema から発見して
-  使う。型は「日付」であること（date 型）までを仕様として固定する。
+  policy／memo／target_price、および後続リビジョンで追加された
+  優先度 priority）以外の追加カラムがちょうど1つであることを
+  確認し、その名前を information_schema から発見して使う。
+  型は「日付」であること（date 型）までを仕様として固定する。
 - 「その時点の日付」の時計の出所（Python 側の JST 日付か、DB の
   CURRENT_DATE か）は仕様で指定されていない。そのため変化の有無は
   過去のセンチネル日（2020-01-01）との比較で決定的に判定し、
@@ -72,6 +73,13 @@ DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
 KNOWN_CANDIDATE_COLUMNS = {"code", "added_at", "policy", "memo",
                            "target_price"}
+# 判断更新日の発見では、後続リビジョンで追加された既知カラムも
+# 除外する。優先度（priority、Alembic 0005 で追加。発見方式は
+# tests/test_candidates_priority_filter.py の既知カラム集合と
+# 矛盾しない）もその1つで、判断更新日ではない。
+KNOWN_COLUMNS_FOR_JUDGMENT_DISCOVERY = KNOWN_CANDIDATE_COLUMNS | {
+    "priority",
+}
 BACKFILL_DATE = date(2026, 12, 4)
 SENTINEL_DATE = date(2020, 1, 1)
 FROZEN_MOMENT = datetime(2026, 12, 10, 12, 0, tzinfo=JST)
@@ -91,7 +99,7 @@ def _judgment_column(conn):
     else:
         pairs = [(r[0], r[1]) for r in rows]
     extra = [(name, dtype) for name, dtype in pairs
-             if name not in KNOWN_CANDIDATE_COLUMNS]
+             if name not in KNOWN_COLUMNS_FOR_JUDGMENT_DISCOVERY]
     assert len(extra) == 1, (
         "candidates に判断更新日の追加カラムがちょうど1つ必要です"
         f"（既知カラム以外: {extra}）"

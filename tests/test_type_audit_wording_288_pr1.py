@@ -97,16 +97,27 @@ def test_history_add_dialog_titles_use_verb_form():
 def test_candidates_preview_failure_uses_dekimasen_deshita_form():
     src = _read("candidates.html")
     assert "銘柄が見つかりませんでした" not in src, (
-        "プレビュー失敗で「銘柄が見つかりませんでした」を使わない"
+        "名前解決の失敗で「銘柄が見つかりませんでした」を使わない"
     )
-    # 404 分岐（プレビュー失敗）の範囲だけを取り出して形を見る
-    m = re.search(r"r\.status === 404(.{0,400})", src, re.S)
-    assert m, "candidates.html にプレビューの 404 分岐がない"
-    branch = m.group(1)
-    assert "できませんでした" in branch, (
-        "プレビュー失敗文言は「〜できませんでした」形にする"
+    # 名前解決は候補プレビューから銘柄解決
+    # （/api/v1/stocks/resolve/）へ置き換わり、404 の専用分岐は
+    # 無くなった。失敗文言の在り処は、名前解決ハンドラが共通
+    # ヘルパー apiFailureMessage へ渡すフォールバック文言に移った
+    # ため、その呼び出しだけを取り出して形を見る（サーバの
+    # detail がある場合は detail が優先されるのが共通ヘルパーの
+    # 契約で、フォールバック文言は detail が無いときの形を守る）。
+    assert "/api/v1/stocks/resolve/" in src, (
+        "candidates.html に銘柄解決への配線がない"
     )
-    assert "見つかりませんでした" not in branch
+    m = re.search(
+        r"apiFailureMessage\(err, r\.status, '([^']+)'\)", src
+    )
+    assert m, "candidates.html に名前解決失敗時の文言がない"
+    fallback = m.group(1)
+    assert "できませんでした" in fallback, (
+        "名前解決失敗文言は「〜できませんでした」形にする"
+    )
+    assert "見つかりませんでした" not in fallback
 
 
 # ------------------------------------------------- 11. history 買い表 購入契機
