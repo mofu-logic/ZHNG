@@ -12,3 +12,7 @@
    renders as-is (「未設定」 when unset). Shared by the master,
    candidates and benefit-memos tables (#252). #}
 {% macro benefit_cell(status) %}{% if status == '廃止' %}<span class="tag">廃止</span>{% else %}{{ status or '未設定' }}{% endif %}{% endmacro %}
+
+{# Help tooltip ("?"): the tip text goes in data-tip; pass
+   tip_right=true for the right-aligned variant (.tip-right). #}
+{% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}">?</span>{% endmacro %}

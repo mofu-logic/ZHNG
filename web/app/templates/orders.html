@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, memo_tip %}
+{% from "_macros.html" import code_link, memo_tip, help_tip %}
 {% block content %}
 <h1 class="visually-hidden">注文と株式イベント</h1>
 <div class="tabs">
@@ -215,11 +215,7 @@
     <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="stock-event-add-title">
       <div class="dlg-title" id="stock-event-add-title">株式イベントの追加</div>
       <form class="addform" id="stock-event-form" style="display:grid; gap:10px">
-        <label>種別<span class="help" tabindex="0" data-tip="分割・併合：株式の分割や併合があったとき
-移管：別の証券会社や口座へ、取得単価を引き継いで移すとき
-単価付け替え：NISA口座から課税口座へ払い出すときなど、移した先で取得単価を時価に付け替えるとき
-銘柄変更：銘柄コードの変更があったとき
-その他の取得：相続や贈与など、購入以外の方法で手に入れたとき">?</span>
+        <label>種別{{ help_tip("分割・併合：株式の分割や併合があったとき\n移管：別の証券会社や口座へ、取得単価を引き継いで移すとき\n単価付け替え：NISA口座から課税口座へ払い出すときなど、移した先で取得単価を時価に付け替えるとき\n銘柄変更：銘柄コードの変更があったとき\nその他の取得：相続や贈与など、購入以外の方法で手に入れたとき") }}
           <select name="kind" id="stock-event-kind">
             <option value="ratio" selected>分割・併合</option>
             <option value="transfer">移管</option>

@@ -1,10 +1,9 @@
 {% extends "base.html" %}
+{% from "_macros.html" import help_tip %}
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  <span class="help tip-right" tabindex="0" data-tip="株価と配当の更新は夜間バッチで毎日 {{ fetch_start_time }} JST に自動実行されます。
-レート制限を避けるため1件ごとに25〜45秒の間隔を空けるため全件の取得には時間がかかります。
-取得した1株配当は、配当・優待マスタへ自動で反映されます。">?</span>
+  {{ help_tip("株価と配当の更新は夜間バッチで毎日 " ~ fetch_start_time ~ " JST に自動実行されます。\nレート制限を避けるため1件ごとに25〜45秒の間隔を空けるため全件の取得には時間がかかります。\n取得した1株配当は、配当・優待マスタへ自動で反映されます。", tip_right=true) }}
 </div>
 <div class="note" id="run-status">
   {% if fetching %}取得を実行中です…{% endif %}

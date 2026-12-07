@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link %}
+{% from "_macros.html" import code_link, help_tip %}
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
@@ -261,7 +261,7 @@
 <h2>ツールチップ</h2>
 <div class="section-body">
   {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す。表内の省略テキストは memo_tip マクロと表内用ツールチップで全文を出す（表の節のメモ列）", "data-tip に説明文（吹き出し270px幅、表内用は300px幅）") }}
-  <p>ツールチップの見本 <span class="help" tabindex="0" data-tip="これはツールチップの見本です。説明文は data-tip に入れます。">?</span></p>
+  <p>ツールチップの見本 {{ help_tip("これはツールチップの見本です。説明文は data-tip に入れます。") }}</p>
 </div>
 
 <h2>追加フォーム</h2>
