@@ -191,7 +191,6 @@ class BenefitCreateIn(BaseModel):
 
 
 class StockJudgmentIn(BaseModel):
-    judgment_on: date | None = None
     judgment_note: str | None = None
     policy: str | None = None
     funding_target: bool | None = None

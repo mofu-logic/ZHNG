@@ -507,6 +507,9 @@ def test_stock_judgments_api_roundtrip(client, db):
     assert "/api/v1/stock-judgments/{code}" in doc["paths"]
     assert "put" in doc["paths"]["/api/v1/stock-judgments/{code}"]
     # 行が無い銘柄への PUT で作成される（upsert）。
+    # judgment_on は手入力を廃止したためリクエストの値は無視され、
+    # 値のある判断の初回保存で当日（JST）になる。
+    today = datetime.now(JST).date()
     r = client.put(
         "/api/v1/stock-judgments/9999",
         json={"judgment_on": "2026-03-15", "judgment_note": "継続保有",
@@ -514,16 +517,22 @@ def test_stock_judgments_api_roundtrip(client, db):
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["judgment_on"] == "2026-03-15"
+    assert body["judgment_on"] == today.isoformat()
     assert body["judgment_note"] == "継続保有"
     assert body["policy"] == "配当・優待"
     assert body["funding_target"] is True
     row = db.execute(
         "SELECT * FROM stock_judgments WHERE code = '9999'"
     ).fetchone()
-    assert row["judgment_on"].isoformat() == "2026-03-15"
+    assert row["judgment_on"] == today
     assert row["judgment_note"] == "継続保有"
-    # 部分更新: 送った項目だけ変わり、他は保持される。
+    # 部分更新: 送った項目だけ変わり、他は保持される。判断日は
+    # 過去に戻してから送ると、メモの変化で当日へ更新される。
+    db.execute(
+        "UPDATE stock_judgments SET judgment_on = DATE '2026-03-15'"
+        " WHERE code = '9999'"
+    )
+    db.commit()
     r = client.put(
         "/api/v1/stock-judgments/9999", json={"judgment_note": "見直し中"}
     )
@@ -532,7 +541,7 @@ def test_stock_judgments_api_roundtrip(client, db):
         "SELECT * FROM stock_judgments WHERE code = '9999'"
     ).fetchone()
     assert row["judgment_note"] == "見直し中"
-    assert row["judgment_on"].isoformat() == "2026-03-15"
+    assert row["judgment_on"] == today
     assert row["policy"] == "配当・優待"
     assert row["funding_target"] is True
 

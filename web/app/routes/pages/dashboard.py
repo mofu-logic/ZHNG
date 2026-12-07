@@ -135,6 +135,11 @@ def _filter_sql(filters):
     if filters.get("account"):
         clauses.append("h.account_type = %s")
         params.append(filters["account"])
+    if filters.get("broker"):
+        clauses.append("h.broker = %s")
+        params.append(filters["broker"])
+    if filters.get("funding") == "only":
+        clauses.append("j.funding_target IS TRUE")
     if filters.get("pnl") == "pos":
         clauses.append(f"COALESCE({_PNL_SQL}, 0) >= 0")
     elif filters.get("pnl") == "neg":
@@ -274,6 +279,8 @@ def holdings_rows(request: Request):
         policy=[v for k, v in qp.multi_items() if k == "policy"],
         policy_match=qp.get("policy_match") or "any",
         account=qp.get("account") or "",
+        broker=qp.get("broker") or "",
+        funding=qp.get("funding") or "",
         pnl=qp.get("pnl") or "",
         yield_type=qp.get("yield_type") or "ynow",
         yield_min=qp.get("yield_min") or "",
