@@ -149,10 +149,10 @@
       <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
       {% endif %}
       <div>
-        <div>この一覧はいつの時点のものですか</div>
-        <div class="note">いつの時点の実績かで今日の売買の扱いが変わるため確認します。</div>
-        <label><input type="radio" name="as_of_kind" value="prev_business_day" checked> 前営業日時点（今日の売買は一覧に含まれていないものとして別に数える）</label>
-        <label><input type="radio" name="as_of_kind" value="today"> 当日時点（今日の売買は一覧に含まれているものとして扱う）</label>
+        <div>このCSVデータはいつの時点のものですか</div>
+        <div class="note">このCSVがいつ時点のものかで、今日の売買の数え方が変わります。CSVを作った時点に合うものを選んでください</div>
+        <label><input type="radio" name="as_of_kind" value="prev_business_day" checked> 前営業日時点（今日の売買はCSVに含まれていないものとして別に数える）</label>
+        <label><input type="radio" name="as_of_kind" value="today"> 当日時点（今日の売買はCSVに含まれているものとして扱う）</label>
         <label><input type="radio" name="as_of_kind" value="date"> 日付を指定（指定した日の終了時点の実績として扱う） <input type="date" name="as_of_date"></label>
       </div>
     </form>
