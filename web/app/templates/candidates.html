@@ -7,16 +7,39 @@
 </div>
 <form class="addform" id="candidate-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" id="candidate-code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
-  <button type="submit" id="candidate-submit">候補に登録</button>
+  <button type="submit" id="candidate-submit" disabled>候補に登録</button>
   <span id="candidate-preview" style="margin-left:10px"></span>
 </form>
+<div class="filters" style="margin-top:12px">
+  <label><input type="checkbox" id="cf-reached"> 到達のみ</label>
+  <label><input type="checkbox" id="cf-benefit"> 優待ありのみ</label>
+  <label>方針
+    <select id="cf-policy">
+      <option value="">すべて</option><option>配当</option><option>値上がり</option><option>優待</option><option>配当・優待</option><option>値上がり・配当</option><option>値上がり・優待</option><option>値上がり・配当・優待</option>
+    </select>
+  </label>
+  <label>優先度
+    <select id="cf-priority">
+      <option value="">すべて</option><option>A</option><option>B</option><option>C</option>
+    </select>
+  </label>
+  <label>配当利回り 下限（%）<input type="number" id="cf-yield-min" step="any" style="width:80px"></label>
+  <label>配当利回り 上限（%）<input type="number" id="cf-yield-max" step="any" style="width:80px"></label>
+  <label>PER 下限<input type="number" id="cf-per-min" step="any" style="width:80px"></label>
+  <label>PER 上限<input type="number" id="cf-per-max" step="any" style="width:80px"></label>
+  <label>PBR 下限<input type="number" id="cf-pbr-min" step="any" style="width:80px"></label>
+  <label>PBR 上限<input type="number" id="cf-pbr-max" step="any" style="width:80px"></label>
+  <label>自己資本比率 下限（%）<input type="number" id="cf-equity-min" step="any" style="width:80px"></label>
+  <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px"></label>
+  <button type="button" id="cf-clear">フィルタをクリア</button>
+</div>
 <div style="margin-top:12px"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="candidates" data-sort-mode="server">
   <thead><tr>
     <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="close_price">現在値</th><th class="sortable num" data-type="num" data-sort="change">前日比</th>
     <th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable num" data-type="num" data-sort="per">PER</th><th class="sortable num" data-type="num" data-sort="pbr">PBR</th><th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th>
-    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th class="sortable num" data-type="num" data-sort="target_price">希望購入価格</th>
+    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="priority">優先度</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th class="sortable num" data-type="num" data-sort="target_price">希望購入価格</th>
     <th class="sortable" data-type="str" data-sort="judgment">判断更新日</th><th></th>
   </tr></thead>
   <tbody id="candidates-tbody">
@@ -32,10 +55,10 @@
   const EDITOR = {{ editor|tojson }};
   const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
-  // Server-side sorting (Issue #262 unit F): clicking a sortable
-  // header fetches only the re-ordered rows from /candidates/rows
-  // and replaces the tbody contents (no page reload); the count
-  // follows the number of returned rows. This page has no filter.
+  // Server-side filtering and sorting (Issue #262 unit F): changing
+  // a filter or clicking a sortable header fetches only the matching
+  // rows from /candidates/rows and replaces the tbody contents
+  // (no page reload); the count follows the number of returned rows.
   const candTable = document.getElementById('candidates');
   const candTbody = document.getElementById('candidates-tbody');
   const candCount = document.getElementById('cand-count');
@@ -55,6 +78,19 @@
     const seq = ++candRefreshSeq;
     if (candRefreshAbort) candRefreshAbort.abort();
     const params = new URLSearchParams();
+    if (document.getElementById('cf-reached').checked) params.set('reached', '1');
+    if (document.getElementById('cf-benefit').checked) params.set('benefit', '1');
+    const cfPolicy = document.getElementById('cf-policy').value;
+    if (cfPolicy) params.set('policy', cfPolicy);
+    const cfPriority = document.getElementById('cf-priority').value;
+    if (cfPriority) params.set('priority', cfPriority);
+    [['yield', 'cf-yield'], ['per', 'cf-per'], ['pbr', 'cf-pbr'],
+     ['equity', 'cf-equity']].forEach(([key, prefix]) => {
+      const min = document.getElementById(prefix + '-min').value.trim();
+      if (min !== '') params.set(key + '_min', min);
+      const max = document.getElementById(prefix + '-max').value.trim();
+      if (max !== '') params.set(key + '_max', max);
+    });
     if (candSort) {
       params.set('sort', candSort.key);
       params.set('dir', candSort.dir);
@@ -76,6 +112,27 @@
       'データ数：' + candTbody.querySelectorAll('tr').length + '件';
     candStripe();
   }
+  ['cf-reached', 'cf-benefit', 'cf-policy', 'cf-priority',
+   'cf-yield-min', 'cf-yield-max', 'cf-per-min', 'cf-per-max',
+   'cf-pbr-min', 'cf-pbr-max', 'cf-equity-min', 'cf-equity-max',
+  ].forEach(id => {
+    const el = document.getElementById(id);
+    el.addEventListener(el.type === 'checkbox' ? 'change' : 'input',
+      refreshCandidateRows);
+    if (el.tagName === 'SELECT') {
+      el.addEventListener('change', refreshCandidateRows);
+    }
+  });
+  document.getElementById('cf-clear').addEventListener('click', () => {
+    document.getElementById('cf-reached').checked = false;
+    document.getElementById('cf-benefit').checked = false;
+    document.getElementById('cf-policy').value = '';
+    document.getElementById('cf-priority').value = '';
+    ['cf-yield-min', 'cf-yield-max', 'cf-per-min', 'cf-per-max',
+     'cf-pbr-min', 'cf-pbr-max', 'cf-equity-min', 'cf-equity-max',
+    ].forEach(id => { document.getElementById(id).value = ''; });
+    refreshCandidateRows();
+  });
   // Header clicks, the clear button and the saved-sort restore are
   // wired by the shared script in base.html; for this server-sorted
   // table it only records the state and notifies this page through
@@ -102,12 +159,14 @@
   let previewTimer = null;
   let previewSeq = 0;
 
-  // As soon as a full code is typed, fetch the quote (without
-  // registering) and show the stock name next to the button, so a
-  // mistyped code is visible before it can be registered.
+  // Name resolution for the register form (DESIGN.md 銘柄コードの
+  // 入力): a code that cannot be resolved keeps the submit button
+  // disabled so a mistyped code cannot be registered (same wiring
+  // as the master add form).
   codeInput.addEventListener('input', () => {
     const code = codeInput.value.trim().toUpperCase();
     clearTimeout(previewTimer);
+    submitBtn.disabled = true;
     if (!/^[0-9A-Z]{4,5}$/.test(code)) {
       previewEl.textContent = '';
       return;
@@ -116,19 +175,15 @@
     const seq = ++previewSeq;
     previewTimer = setTimeout(async () => {
       try {
-        const r = await fetch('/api/v1/candidates/preview/' + encodeURIComponent(code));
+        const r = await fetch('/api/v1/stocks/resolve/' + encodeURIComponent(code));
         if (seq !== previewSeq) return;
         if (!r.ok) {
-          if (r.status === 404) {
-            previewEl.innerHTML = '<span class="preview-err">銘柄を取得できませんでした</span>';
-            return;
-          }
           const err = await r.json().catch(() => ({}));
           if (seq !== previewSeq) return;
           previewEl.innerHTML = '';
           const errSpan = document.createElement('span');
           errSpan.className = 'preview-err';
-          errSpan.textContent = err.detail || ('エラーが発生しました（' + r.status + '）');
+          errSpan.textContent = apiFailureMessage(err, r.status, '銘柄を取得できませんでした');
           previewEl.appendChild(errSpan);
           return;
         }
@@ -139,12 +194,7 @@
         name.className = 'preview-name';
         name.textContent = d.name || code;
         previewEl.appendChild(name);
-        if (d.close_price != null) {
-          const price = document.createElement('span');
-          price.className = 'note';
-          price.textContent = (d.price_is_prev_close ? '（前日終値 ' : '（現在値 ') + Number(d.close_price).toLocaleString('ja-JP') + '円）';
-          previewEl.appendChild(price);
-        }
+        submitBtn.disabled = false;
       } catch (e) {
         if (seq === previewSeq) previewEl.textContent = '';
       }
@@ -209,6 +259,32 @@
       policyBox.style.gap = '18px';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyLabel.appendChild(policyBox);
+      const priorityLabel = document.createElement('label');
+      priorityLabel.textContent = '優先度';
+      priorityLabel.style.flexDirection = 'row';
+      priorityLabel.style.alignItems = 'center';
+      priorityLabel.style.gap = '18px';
+      const priorityBox = document.createElement('div');
+      priorityBox.style.display = 'flex';
+      priorityBox.style.alignItems = 'center';
+      priorityBox.style.gap = '18px';
+      const priorityRadios = ['', 'A', 'B', 'C'].map(v => {
+        const lab = document.createElement('label');
+        lab.style.fontWeight = '400';
+        lab.style.display = 'inline-flex';
+        lab.style.flexDirection = 'row';
+        lab.style.alignItems = 'center';
+        lab.style.gap = '5px';
+        const rb = document.createElement('input');
+        rb.type = 'radio';
+        rb.name = 'candidate-priority';
+        rb.value = v;
+        rb.checked = (cur.priority || '') === v;
+        lab.append(rb, document.createTextNode(v || '未設定'));
+        priorityBox.appendChild(lab);
+        return rb;
+      });
+      priorityLabel.appendChild(priorityBox);
       const memoLabel = document.createElement('label');
       memoLabel.textContent = 'メモ';
       const memoArea = document.createElement('textarea');
@@ -225,7 +301,7 @@
       targetInput.placeholder = '例：1500';
       if (cur.target_price != null) targetInput.value = cur.target_price;
       targetLabel.appendChild(targetInput);
-      form.append(policyLabel, memoLabel, targetLabel);
+      form.append(policyLabel, priorityLabel, memoLabel, targetLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -244,10 +320,12 @@
       save.addEventListener('click', () => {
         const tv = targetInput.value.trim();
         const policy = policyFromChecks(policyChecks);
+        const priorityRadio = priorityRadios.find(r => r.checked);
         close({
           policy: policy || null,
           memo: memoArea.value.trim() || null,
           target_price: tv === '' ? null : Number(tv),
+          priority: (priorityRadio && priorityRadio.value) || null,
         });
       });
       btns.append(cancel, save);

@@ -133,6 +133,7 @@ def _candidate_out(r):
         per=fnum(r["per"]), pbr=fnum(r["pbr"]),
         equity_ratio=fnum(r["equity_ratio"]),
         policy=r["policy"], memo=r["memo"], target_price=target,
+        priority=r.get("priority"),
         judgment_updated_on=_date_out(r["judgment_updated_on"]),
         reached=(target is not None and close is not None
                  and close <= target),
