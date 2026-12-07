@@ -6,7 +6,7 @@ the screen-level wording that lives outside those header lists:
 
 - A-1  benefit memos: 銘柄コード/銘柄名, not コード/会社名
 - A-2  holdings avg_price: 平均取得単価 (the buy-lot price on
-       /history stays 取得単価 -- a lot price, not an average)
+       /orders-and-stock-events stays 取得単価 -- a lot price, not an average)
 - A-3  dashboard 購入日 -> 買付日 (same buy_lots.purchase_date)
 - A-4  per-share dividend: 1株配当 on master / candidates / summary
 - A-5  yield headers: full-width parentheses, 現在値, 優待込み
@@ -30,7 +30,7 @@ from test_api import KPI_PAYLOAD
 
 ALL_PAGES = [
     "/",
-    "/history",
+    "/orders-and-stock-events",
     "/settings",
     "/master",
     "/candidates",
@@ -186,7 +186,7 @@ def test_api_json_save_failure_wording(client, db):
     # 保存できませんでした form used by the edit dialogs.
     seed_settings(db)
     seed_stock_holding(db)
-    for path in ("/settings", "/history"):
+    for path in ("/settings", "/orders-and-stock-events"):
         page = client.get(path).text
         assert "保存できませんでした" in page, path
 

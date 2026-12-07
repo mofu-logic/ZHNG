@@ -2,7 +2,7 @@
 
 仕様（133b の分割仕様）が定める契約を、実装に先立って失敗するテストで
 固定する。対象は POST /api/v1/stock-events の移動系3種、サービス層
-list_stock_events、取引履歴画面（GET /history）の株式イベントタブ、
+list_stock_events、取引履歴画面（GET /orders-and-stock-events）の株式イベントタブ、
 削除プレビュー／削除（133a の土台）:
 
 1. API の kind は操作ごとに "transfer"（移管）/ "reprice"（単価
@@ -40,7 +40,7 @@ list_stock_events、取引履歴画面（GET /history）の株式イベントタ
    （銘柄マスタ→無ければ Yahoo 取得、失敗は 502 で登録自体を
    中止）。検証: new_code が code と同じなら 422、元キーの
    発生日時点の導出株数が 0（保有なし）なら 422。
-5. 一覧: list_stock_events と GET /history の株式イベントタブで
+5. 一覧: list_stock_events と GET /orders-and-stock-events の株式イベントタブで
    対は1行にまとめて表示され、種別は操作ごとに「移管」
    「単価付け替え」「銘柄変更」と表示される。内容には移管・
    付け替えなら「元キー → 先キー、株数」（付け替えは単価も）、
@@ -549,14 +549,14 @@ def test_service_list_folds_transfer_pair_into_one_row(client, db):
 
 
 def _stock_events_panel(page):
-    idx = page.index('id="panel-main-stock-events"')
+    idx = page.index('id="panel-stock-events"')
     return page[idx:]
 
 
 def test_history_page_renders_transfer_row(client, db):
     seed_settings(db)
     _setup_transfer(client, db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "移管" in panel
     assert "→" in panel, "内容に元キー → 先キーが含まれません"
@@ -572,7 +572,7 @@ def test_history_page_renders_reprice_row(client, db):
     _seed_snapshot(db, snap_date=d(-7), close_price=1500)
     resp = _post_transfer(client, kind="reprice")
     assert resp.status_code == 201, resp.text
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "単価付け替え" in panel
     assert "→" in panel
@@ -585,7 +585,7 @@ def test_history_page_renders_code_change_row(client, db):
     _seed_code_change(db)
     resp = _post_code_change(client)
     assert resp.status_code == 201, resp.text
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "銘柄変更" in panel
     assert "9999" in panel

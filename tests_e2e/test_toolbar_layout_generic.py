@@ -31,7 +31,7 @@ tests_e2e/test_sort_toolbar_229.py は、購入候補・保有株一覧・
   （[data-tab="sell"]）をクリックして表示状態にしてから測る。
   購入表 #buys は初期表示の購入パネルで測る。
 - 売買履歴の株式イベント表 #stock-events は上位タブ
-  （[data-main-tab="stock-events"]）をクリックしてパネルを
+  （[data-tab="stock-events"]）をクリックしてパネルを
   表示してから列挙する。ただし conftest の最小シードには
   株式イベントが無く、テンプレートはイベントが無いとき表
   自体を描画しない（「株式イベントはまだありません。」の
@@ -57,7 +57,7 @@ TOLERANCE_PX = 2
 SCREENS = [
     ("summary", "/summary"),
     ("holdings", "/"),
-    ("history", "/history"),
+    ("history", "/orders-and-stock-events"),
     ("master", "/master"),
     ("benefit_memos", "/benefit-memos"),
     ("candidates", "/candidates"),
@@ -319,7 +319,7 @@ def test_toolbar_layout_generic_history(page, app_server):
     表自体が描画されない（モジュール docstring に明記した
     対象外理由）ため、その場合は note の表示を確認する。
     """
-    _visit(page, app_server, "/history")
+    _visit(page, app_server, "/orders-and-stock-events")
     problems = []
 
     # 購入パネル（初期表示）。非表示の売却表は次の状態で測る。
@@ -333,9 +333,9 @@ def test_toolbar_layout_generic_history(page, app_server):
     problems.extend(_check_tables("history/sell", tables, {"sales"}))
 
     # 株式イベントパネル（上位タブで表示状態にしてから列挙する）
-    page.click('[data-main-tab="stock-events"]')
+    page.click('[data-tab="stock-events"]')
     page.wait_for_selector(
-        "#panel-main-stock-events:not([style*='none'])"
+        "#panel-stock-events:not([style*='none'])"
     )
     tables = _measure(page)["tables"]
     if tables:
@@ -345,7 +345,7 @@ def test_toolbar_layout_generic_history(page, app_server):
         # 黙って素通りせず、対象外の理由（データ無し note）を
         # 画面上で確認する。
         note_visible = page.locator(
-            "#panel-main-stock-events"
+            "#panel-stock-events"
         ).get_by_text("株式イベントはまだありません。").is_visible()
         if not note_visible:
             problems.append(
@@ -373,7 +373,7 @@ def test_toolbar_generic_enumeration_covers_expected_tables(
         found_by_screen[screen_id] = {
             t["table_id"] for t in _measure(page)["tables"]
         }
-    _visit(page, app_server, "/history")
+    _visit(page, app_server, "/orders-and-stock-events")
     history_ids = {t["table_id"] for t in _measure(page)["tables"]}
     page.click('[data-tab="sell"]')
     page.wait_for_selector("#panel-sell:not([style*='none'])")

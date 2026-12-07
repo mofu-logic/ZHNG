@@ -683,7 +683,7 @@ def test_history_page_linkage_ui(client, db):
         json={"code": "9999", "name": "テスト銘柄", "status": "約定済"},
     )
 
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # The history screen asks for the account type again (required
     # select in the add dialogs, column in the tables), so a screen
     # registration names the account it links to.
@@ -700,7 +700,7 @@ def test_history_page_linkage_ui(client, db):
     assert page.count('data-cancel="buys"') == 2
 
     assert client.post(f"/api/v1/buys/{linked['id']}/cancel").status_code == 200
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # 129c: the cancelled row's status carries a 取消済み tag
     # (spec 3.7), and the row also loses its cancel button
     # (delete stays).

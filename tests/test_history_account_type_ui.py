@@ -51,7 +51,7 @@ def _seed_buy_and_sale(client):
 
 
 def test_history_page_shows_account_type(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # A form input, a JS payload field and a visible label are all
     # back on the page.
     assert 'name="account_type"' in page
@@ -72,7 +72,7 @@ def test_history_page_shows_account_type(client, db):
 
 
 def test_history_forms_have_account_type_input(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     for form_id in ("buy-form", "sell-form"):
         m = re.search(
             rf'<form[^>]*id="{form_id}"[^>]*>(.*?)</form>', page, re.S
@@ -84,7 +84,7 @@ def test_history_forms_have_account_type_input(client, db):
 def test_status_cells_do_not_wrap(client, db):
     _seed_stock(db)
     _seed_buy_and_sale(client)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     cells = re.findall(
         r'<td([^>]*)><span class="tag">約定済</span></td>', page
     )

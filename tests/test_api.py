@@ -179,7 +179,7 @@ def test_api_validation(client, db):
 
 # --- R3: BuyIn / SaleIn require code; numeric fields reject negatives ---
 #
-# The history screen (templates/history.html) sends code always for buys
+# The history screen (templates/orders.html) sends code always for buys
 # (the input is `required`) and may send it blank for sells (blank becomes
 # null via strOrNull). A trade without a code is meaningless either way,
 # so code is required for both. Price and share counts stay optional:

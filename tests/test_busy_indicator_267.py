@@ -23,7 +23,7 @@
 対象操作の洗い出し（各テンプレートの fetch／apiJson／フォーム
 送信を grep で洗い出した結果）:
 
-- history.html: 売買の追加（買い buy-form／売り sell-form）,
+- orders.html: 売買の追加（買い buy-form／売り sell-form）,
   約定の追加（exec-form）, 株式イベントの追加
   （stock-event-form）, 訂正の適用（correctApply. 訂正の
   プレビュー取得は書き込みではないため対象外）, 削除・取消
@@ -129,7 +129,7 @@ def _correction_apply_region(text):
     return _region(
         text,
         "correctApply.addEventListener('click'",
-        "const mainTabs",
+        "const tabs",
     )
 
 
@@ -256,11 +256,11 @@ def _broker_delete_region(text):
 # withBusy の使用だけを見るハンドラ（削除・取消と候補登録は
 # 専用テストで包み方まで見る）.
 HANDLERS = [
-    ("history.html", _buy_region, "売買の追加（買い）"),
-    ("history.html", _sell_region, "売買の追加（売り）"),
-    ("history.html", _exec_region, "約定の追加"),
-    ("history.html", _stock_event_add_region, "株式イベントの追加"),
-    ("history.html", _correction_apply_region, "訂正の適用"),
+    ("orders.html", _buy_region, "売買の追加（買い）"),
+    ("orders.html", _sell_region, "売買の追加（売り）"),
+    ("orders.html", _exec_region, "約定の追加"),
+    ("orders.html", _stock_event_add_region, "株式イベントの追加"),
+    ("orders.html", _correction_apply_region, "訂正の適用"),
     ("dashboard.html", _holding_add_region, "保有の追加"),
     ("dashboard.html", _holding_align_region, "実績に合わせる"),
     ("dashboard.html", _judgment_region, "判断の保存"),
@@ -428,9 +428,9 @@ def test_candidate_register_uses_with_busy_with_label():
 # ----------------- 削除・取消は withBusy で包んで runDeleteFlow
 
 DELETE_HANDLERS = [
-    ("history.html", _cancel_region, "取引履歴の注文の取消"),
-    ("history.html", _history_delete_region, "取引履歴の履歴の削除"),
-    ("history.html", _stock_event_delete_region, "株式イベントの削除"),
+    ("orders.html", _cancel_region, "取引履歴の注文の取消"),
+    ("orders.html", _history_delete_region, "取引履歴の履歴の削除"),
+    ("orders.html", _stock_event_delete_region, "株式イベントの削除"),
     ("candidates.html", _candidate_delete_region, "購入候補の削除"),
     ("settings.html", _broker_delete_region, "証券会社の削除"),
 ]

@@ -100,10 +100,10 @@ def test_buy_delete_with_confirm_dialog(page, app_server):
     移し替えの理由: 保有は導出結果となり、保有株一覧の行から直接
     削除する UI（button[data-holding-delete]）は現行仕様で廃止された。
     確認ダイアログ設定（confirm_dialogs_enabled）の対象フローは
-    売買履歴の削除（history.html の [data-del] 処理）に生きているため、
+    売買履歴の削除（orders.html の [data-del] 処理）に生きているため、
     本来の目的（設定オン時の振る舞い確認）をそちらで確認する。
     """
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     expect(page.locator(BUY_ROWS)).to_have_count(3)
     row = _buy_row_by_code(page, "1111")
     row.locator("button[data-del]").click()
@@ -154,7 +154,7 @@ def test_buy_delete_without_confirm_dialog(page, app_server):
         page.locator("input.switch[name='confirm_dialogs_enabled']")
     ).not_to_be_checked()
 
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     expect(page.locator(BUY_ROWS)).to_have_count(3)
     _buy_row_by_code(page, "2222").locator("button[data-del]").click()
 
@@ -170,7 +170,7 @@ def test_buy_delete_without_confirm_dialog(page, app_server):
 
 def test_buy_links_to_holding(page, app_server):
     """売買履歴から口座を選んで購入を登録すると、保有の株数が連動する。"""
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     page.click("#buy-add-open")
     form = page.locator("#buy-form")
     form.locator("input[name='code']").fill("4444")

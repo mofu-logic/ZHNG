@@ -106,12 +106,12 @@ def test_holding_add_success_dialog(client, db):
     assert js.index("を追加しました。") < js.index("location.reload()")
 
 
-# ------------------------------------------------------ history (/history)
+# ------------------------------------------------------ history (/orders-and-stock-events)
 
 def test_buy_add_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _buy_form_handler(client.get("/history").text)
+    js = _buy_form_handler(client.get("/orders-and-stock-events").text)
     assert "の購入を追加しました。" in js
     assert ".code" in js
     assert ".name" in js
@@ -124,7 +124,7 @@ def test_buy_add_success_dialog(client, db):
 def test_sell_add_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _sell_form_handler(client.get("/history").text)
+    js = _sell_form_handler(client.get("/orders-and-stock-events").text)
     assert "の売却を追加しました。" in js
     assert ".code" in js
     assert ".name" in js
@@ -139,7 +139,7 @@ def test_sell_add_success_dialog(client, db):
 def test_history_cancel_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _cancel_handler(client.get("/history").text)
+    js = _cancel_handler(client.get("/orders-and-stock-events").text)
     assert "を取り消しました。" in js
     # The wording is built from the cancel response values.
     assert ".code" in js
@@ -155,7 +155,7 @@ def test_history_cancel_success_dialog(client, db):
 def test_history_delete_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _history_delete_handler(client.get("/history").text)
+    js = _history_delete_handler(client.get("/orders-and-stock-events").text)
     assert "を削除しました。" in js
     # 204 response: the wording comes from the button's dataset.
     assert "dataset.code" in js
@@ -168,7 +168,7 @@ def test_history_delete_buttons_carry_code_and_name(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     _seed_history_rows(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert 'data-code="9999"' in page
     assert 'data-name="テスト銘柄"' in page
 

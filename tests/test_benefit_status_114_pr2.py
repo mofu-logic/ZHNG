@@ -559,7 +559,7 @@ def test_master_page_editor_has_status_field(client, db):
 
 
 def test_history_page_buy_dialog_has_status_field(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     buy_dialog = page.split('id="buy-add-overlay"')[1].split(
         'id="sell-add-overlay"'
     )[0]

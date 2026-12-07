@@ -81,13 +81,13 @@ def test_dashboard_search_placeholder_says_stock_code():
 # ------------------------------------------------- 9. history ダイアログ題
 
 def test_history_add_dialog_titles_use_verb_form():
-    src = _read("history.html")
+    src = _read("orders.html")
     assert re.search(
-        r'id="buy-add-title"[^>]*>\s*購入を追加\s*<', src
-    ), "購入ダイアログのタイトルは「購入を追加」"
+        r'id="buy-add-title"[^>]*>\s*買い注文を追加\s*<', src
+    ), "購入ダイアログのタイトルは「買い注文を追加」"
     assert re.search(
-        r'id="sell-add-title"[^>]*>\s*売却を追加\s*<', src
-    ), "売却ダイアログのタイトルは「売却を追加」"
+        r'id="sell-add-title"[^>]*>\s*売り注文を追加\s*<', src
+    ), "売却ダイアログのタイトルは「売り注文を追加」"
     assert "購入の追加" not in src
     assert "売却の追加" not in src
 
@@ -120,15 +120,15 @@ def test_candidates_preview_failure_uses_dekimasen_deshita_form():
     assert "見つかりませんでした" not in fallback
 
 
-# ------------------------------------------------- 11. history 買い表 購入契機
+# ------------------------------------------------- 11. history 買い表 買い契機
 
 def test_history_buys_trigger_note_uses_memo_tip():
-    src = _read("history_buys_rows.html")
+    src = _read("orders_buys_rows.html")
     assert "memo_tip(b.trigger_note)" in src, (
-        "購入契機列は memo_tip マクロで描画する（メモ列と同じ流儀）"
+        "買い契機列は memo_tip マクロで描画する（メモ列と同じ流儀）"
     )
     assert not re.search(r"<td>\{\{\s*b\.trigger_note", src), (
-        "購入契機が素の {{ b.trigger_note }} で描画されている"
+        "買い契機が素の {{ b.trigger_note }} で描画されている"
     )
 
 

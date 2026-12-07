@@ -2,7 +2,7 @@
 
 取消エンドポイント（POST /api/v1/buys/{id}/cancel と
 POST /api/v1/sales/{id}/cancel。振る舞いはサービス層が担う）の
-契約と、売買履歴画面（/history）の表示を固定する:
+契約と、売買履歴画面（/orders-and-stock-events）の表示を固定する:
 
 1. 完全約定した注文（約定株数の合計が注文株数以上）の取消は
    できない（API は 409、cancelled_at は立たず保有も変わらない）。
@@ -414,7 +414,7 @@ def test_history_marks_cancelled_partial_buy_in_status(client, db):
                   status="一部約定")
     assert client.post(
         f"/api/v1/buys/{buy_id}/cancel").status_code == 200
-    html = client.get("/history").text.split('id="sales"', 1)[0]
+    html = client.get("/orders-and-stock-events").text.split('id="sales"', 1)[0]
     status = _status_text(_row_for(html, "9501"))
     assert "一部約定" in status
     assert "取消" in status
@@ -426,7 +426,7 @@ def test_history_marks_cancelled_partial_sale_in_status(client, db):
     sale_id = _sale(client, code="9502")  # 一部約定30
     assert client.post(
         f"/api/v1/sales/{sale_id}/cancel").status_code == 200
-    html = client.get("/history").text.split('id="sales"', 1)[1]
+    html = client.get("/orders-and-stock-events").text.split('id="sales"', 1)[1]
     status = _status_text(_row_for(html, "9502"))
     assert "一部約定" in status
     assert "取消" in status
@@ -436,7 +436,7 @@ def test_history_does_not_mark_uncancelled_partial_buy_as_cancelled(
         client, db):
     _seed_stock(db, "9503")
     _buy(client, code="9503", executed_shares=30, status="一部約定")
-    html = client.get("/history").text.split('id="sales"', 1)[0]
+    html = client.get("/orders-and-stock-events").text.split('id="sales"', 1)[0]
     status = _status_text(_row_for(html, "9503"))
     assert "一部約定" in status
     assert "取消" not in status
@@ -448,14 +448,14 @@ def test_history_does_not_mark_uncancelled_partial_buy_as_cancelled(
 def test_cancel_dialog_does_not_say_effects_are_rolled_back(client, db):
     _seed_stock(db)
     _buy(client, executed_shares=30, status="一部約定")
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     assert "元に戻ります" not in html
 
 
 def test_cancel_dialog_says_unexecuted_remainder_is_cut_off(client, db):
     _seed_stock(db)
     _buy(client, executed_shares=30, status="一部約定")
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     # 取消の確認ダイアログの文言に、未約定分の打切りであることが
     # 伝わる表現（「未約定」を含む）があること。
     assert "未約定" in html

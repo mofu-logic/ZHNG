@@ -54,7 +54,7 @@
    対象は利用者向けテンプレート群（web/app/templates/*.html。
    描画結果にはダイアログや結果表示を組み立てるスクリプトも
    含まれる）と、その描画ページ。内部のコード・仕様書・ADR は
-   対象外。現行では history.html の訂正プレビューの文言に
+   対象外。現行では orders.html の訂正プレビューの文言に
    「基点」が残っているため、この走査は失敗する想定。
 
 Red の確認（想定）: 項目1・2・3・4・5 の新規の期待はいずれも
@@ -73,7 +73,7 @@ from test_api import KPI_PAYLOAD
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "web" / "app" / "templates"
 MASTER_HTML = TEMPLATES_DIR / "master.html"
-HISTORY_HTML = TEMPLATES_DIR / "history.html"
+HISTORY_HTML = TEMPLATES_DIR / "orders.html"
 
 DOCS_LABEL = "/docs を開く（Swagger UI）"
 STOCK_EVENT_KINDS = [
@@ -283,7 +283,7 @@ def test_stock_event_kind_options_kept(client, db):
     # Regression pin: the kind select keeps its five options and
     # labels, with ratio selected initially.
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     form = _stock_event_form(page)
     select = re.search(
         r'<select name="kind" id="stock-event-kind">(.*?)</select>',
@@ -307,7 +307,7 @@ def test_stock_event_kind_options_kept(client, db):
 
 def test_stock_event_kind_hint_has_dedicated_element(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     form = _stock_event_form(page)
     m = re.search(r'<[^>]*id="([^"]*hint[^"]*)"[^>]*>', form)
     assert m, (
@@ -321,7 +321,7 @@ def test_stock_event_kind_hint_has_dedicated_element(client, db):
 
 def test_stock_event_kind_hint_mapping_covers_all_kinds(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     mapping = _kind_hint_mapping(page)
     assert sorted(mapping) == sorted(STOCK_EVENT_KINDS), (
         "a per-kind hint mapping must define a hint for every "
@@ -340,12 +340,12 @@ def test_stock_event_kind_hint_mapping_covers_all_kinds(client, db):
 
 def test_stock_event_kind_change_updates_hint(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     m = re.search(
         r"function toggleStockEventFields\(\)\s*\{(.*?)\n  \}",
         page, re.DOTALL,
     )
-    assert m, "toggleStockEventFields must exist on /history"
+    assert m, "toggleStockEventFields must exist on /orders-and-stock-events"
     body = m.group(1)
     assert "hint" in body, (
         "toggleStockEventFields (run on the kind select's change) "
@@ -360,7 +360,7 @@ def test_stock_event_kind_change_updates_hint(client, db):
 
 def test_stock_event_initial_hint_matches_selected_kind(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     form = _stock_event_form(page)
     mapping = _kind_hint_mapping(page)
     m = re.search(
@@ -395,7 +395,7 @@ def test_no_template_contains_baseline_internal_term():
     "path",
     [
         "/",
-        "/history",
+        "/orders-and-stock-events",
         "/settings",
         "/master",
         "/candidates",
@@ -421,7 +421,7 @@ def test_rendered_page_has_no_baseline_internal_term(client, db, path):
 
 def test_stock_event_reprice_hint_describes_mixing_at_closing_price(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     mapping = _kind_hint_mapping(page)
     hint = mapping.get("reprice", "")
     assert "終値" in hint, (
@@ -446,7 +446,7 @@ def test_stock_event_transfer_hints_describe_mixing_into_destination(
     client, db, kind
 ):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     mapping = _kind_hint_mapping(page)
     hint = mapping.get(kind, "")
     assert "混" in hint, (

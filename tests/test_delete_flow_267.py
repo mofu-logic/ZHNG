@@ -113,9 +113,9 @@ def _broker_delete_region(text):
 
 
 HANDLERS = [
-    ("history.html", _cancel_region, "取引履歴の注文の取消"),
-    ("history.html", _history_delete_region, "取引履歴の履歴の削除"),
-    ("history.html", _stock_event_delete_region, "株式イベントの削除"),
+    ("orders.html", _cancel_region, "取引履歴の注文の取消"),
+    ("orders.html", _history_delete_region, "取引履歴の履歴の削除"),
+    ("orders.html", _stock_event_delete_region, "株式イベントの削除"),
     ("candidates.html", _candidate_delete_region, "購入候補の削除"),
     ("settings.html", _broker_delete_region, "証券会社の削除"),
 ]
@@ -250,7 +250,7 @@ def test_handler_uses_run_delete_flow(template_name, region_fn, label):
 # --------------------------- 株式イベントの削除と設定の連動
 
 def test_stock_event_delete_consults_confirm_flag():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert "CONFIRM_DIALOGS_ENABLED" in region, (
         "株式イベントの削除が設定 CONFIRM_DIALOGS_ENABLED を"
         "参照していません（現行は設定を見ず常にプレビュー付き"
@@ -263,7 +263,7 @@ def test_rendered_stock_event_delete_consults_confirm_flag(client, db):
 
     seed_settings(db)
     seed_stock_holding(db)
-    region = _stock_event_delete_region(client.get("/history").text)
+    region = _stock_event_delete_region(client.get("/orders-and-stock-events").text)
     assert "CONFIRM_DIALOGS_ENABLED" in region
     assert "runDeleteFlow" in region
 
@@ -328,16 +328,16 @@ def test_design_catalog_says_new_deletes_use_flow():
 def test_stock_event_delete_keeps_preview_fetch():
     # オン時のプレビュー付き確認は現行どおり: 削除前に
     # delete-preview を取得する.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert "delete-preview" in region
 
 
 @pytest.mark.parametrize(
     "template_name,region_fn,label,wording",
     [
-        ("history.html", _cancel_region, "注文の取消", "を取り消しました。"),
-        ("history.html", _history_delete_region, "履歴の削除", "を削除しました。"),
-        ("history.html", _stock_event_delete_region, "株式イベントの削除", "を削除しました。"),
+        ("orders.html", _cancel_region, "注文の取消", "を取り消しました。"),
+        ("orders.html", _history_delete_region, "履歴の削除", "を削除しました。"),
+        ("orders.html", _stock_event_delete_region, "株式イベントの削除", "を削除しました。"),
         ("candidates.html", _candidate_delete_region, "購入候補の削除", "を削除しました。"),
         ("settings.html", _broker_delete_region, "証券会社の削除", "を削除しました。"),
     ],
@@ -359,7 +359,7 @@ def test_stock_event_delete_blocks_reentry_while_busy():
     # 開いている確認の対象が後から押された行に差し替わり, 古い方の
     # 行が削除される. 処理中は再入を止めるガードと, 対象ボタンの
     # 無効化が要る（履歴の削除フローの処理中ガード相当）.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     guard = re.search(r"if\s*\(\s*stockEventDeleteBusy\s*\)\s*return\s*;", region)
     assert guard, (
         "株式イベント削除のクリックハンドラに, 処理中の再入を"
@@ -391,7 +391,7 @@ def test_stock_event_delete_result_message_omits_stock_name():
     # 要対応2: 結果ダイアログの文言に銘柄名（stocks.name 由来,
     # ボタンの data-name）を連結すると, HTML を含む銘柄名で表示が
     # 崩れる. 文言は銘柄コードと種別だけで組み立てること.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert "dataset.name" not in region, (
         "株式イベント削除の結果文言に銘柄名（dataset.name）が"
         "使われています（HTML を含む銘柄名が混ざります）"

@@ -132,7 +132,7 @@ def test_f1_legacy_preview_with_starting_holding(client, db):
 def test_f1_history_shows_button_and_defaults_on_legacy_rows(client, db):
     lot_id, _ = _legacy_buy(db)
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     button = _correct_button(html, "buys")
     assert button is not None
     assert f'data-date="{d(-20).isoformat()}"' in button
@@ -144,7 +144,7 @@ def test_f1_history_shows_button_on_legacy_sale_rows(client, db):
     _legacy_buy(db, avg_price=800)
     _legacy_sale(db)
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     sales_html = html.split('id="sales"', 1)[1]
     button = _correct_button(sales_html, "sales")
     assert button is not None
@@ -245,7 +245,7 @@ def test_f4_buy_dialog_defaults_use_primary_event(client, db):
     # レコードの executed_date は最大日 (-5) に更新されている。
     assert _buy_row(db, lot["id"])["executed_date"] == d(-5)
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     button = _correct_button(html, "buys")
     assert button is not None
     assert f'data-date="{d(-20).isoformat()}"' in button
@@ -267,7 +267,7 @@ def test_f4_sale_dialog_defaults_use_primary_event(client, db):
     assert r.status_code == 200, r.text
     assert _sale_row(db, sale["id"])["executed_date"] == d(-5)
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     sales_html = html.split('id="sales"', 1)[1]
     button = _correct_button(sales_html, "sales")
     assert button is not None
@@ -283,7 +283,7 @@ def test_f4_dialog_defaults_follow_correction(client, db):
     r = _correct_buy(client, lot["id"], d(-15), 90, 600)
     assert r.status_code == 204, r.text
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     button = _correct_button(html, "buys")
     assert button is not None
     assert f'data-date="{d(-15).isoformat()}"' in button
