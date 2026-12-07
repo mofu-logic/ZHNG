@@ -120,8 +120,7 @@ def _editor(rows):
 def master(request: Request):
     with db() as conn:
         rows = _load_rows(conn, {}, None, None)
-        confirm_dialogs_enabled = app_config(conn)[
-            "confirm_dialogs_enabled"]
+        confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "master.html",
         dict(rows=rows, editor=_editor(rows),

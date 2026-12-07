@@ -251,7 +251,7 @@
     }, 400);
   });
 
-  document.getElementById('master-add-form').addEventListener('submit', async (e) => {
+  masterAddForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
@@ -281,11 +281,12 @@
     const delBtn = e.target.closest('[data-delete-benefit]');
     if (delBtn) {
       const code = delBtn.dataset.deleteBenefit;
+      const label = code + ' ' + (delBtn.dataset.name || '');
       const done = await withBusy(delBtn, () => runDeleteFlow({
         enabled: CONFIRM_DIALOGS_ENABLED,
         confirm: () => showDialog({
           title: '配当・優待マスタから削除しますか？',
-          message: code + ' ' + (delBtn.dataset.name || '') + ' を配当・優待マスタから削除します。',
+          message: label + ' を配当・優待マスタから削除します。',
           okText: '削除する',
           cancelText: 'キャンセル',
           danger: true,
@@ -301,7 +302,7 @@
           return false;
         },
         resultTitle: '削除しました',
-        resultMessage: code + ' ' + (delBtn.dataset.name || '') + ' を削除しました。',
+        resultMessage: label + ' を削除しました。',
       }));
       if (done) location.reload();
       return;
