@@ -273,8 +273,24 @@ def test_no_page_template_keeps_its_own_toolbar():
     # sortable headers, so the shared script never builds a
     # toolbar for it; its count display therefore sits in a
     # static .tbltoolbar row written in the page template.
+    # candidates.html (PR #330 review, docs/screens/candidates.md):
+    # spec requires a static .tbltoolbar row with the count at
+    # its left end directly above the table; the shared script
+    # adopts that sole .fcount child into the toolbar it builds
+    # (sort-clear button at the right end) and removes the
+    # emptied static row, so the rendered page has one toolbar.
     for p in sorted(TEMPLATES_DIR.glob("*.html")):
-        if p.name in ("base.html", "holding_events.html"):
+        if p.name in ("base.html", "holding_events.html", "candidates.html"):
             continue
         src = p.read_text(encoding="utf-8")
         assert "tbltoolbar" not in src, p.name
+
+
+def test_candidates_count_at_left_end_of_static_tbltoolbar():
+    src = (TEMPLATES_DIR / 'candidates.html').read_text(encoding='utf-8')
+    m = re.search(r'<div class="tbltoolbar"><span class="fcount" id="cand-count">', src)
+    assert m, 'candidates static tbltoolbar with cand-count at left end missing'
+    tblwrap_at = src.index('<div class="tblwrap">')
+    assert m.start() < tblwrap_at
+    assert src[m.end():tblwrap_at].strip().endswith('</span></div>')
+    assert src.count('id="cand-count"') == 1

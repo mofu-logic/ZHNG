@@ -33,8 +33,8 @@
   <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px"></label>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
-<div style="margin-top:12px"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span></div>
-<div class="tblwrap" style="margin-top:10px">
+<div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span></div>
+<div class="tblwrap">
 <table id="candidates" data-sort-mode="server">
   <thead><tr>
     <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="close_price">現在値</th><th class="sortable num" data-type="num" data-sort="change">前日比</th>
