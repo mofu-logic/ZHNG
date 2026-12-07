@@ -53,8 +53,7 @@
 <h2>最新の取得値</h2>
 <div class="tblwrap">
 <table id="latest-prices" data-sort-mode="server">
-  {# thead にも先頭列の data-sort を併記する: 見出し抽出（<th...> の正規表現）が <thead> を先頭列として読み取るケースでも、銘柄コードのキーが拾えるようにするため #}
-  <thead class="sortable" data-sort="code"><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
+  <thead><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
   <tbody id="latest-prices-tbody">
 {% include "data_rows.html" %}
   </tbody>
