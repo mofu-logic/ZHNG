@@ -91,9 +91,9 @@ def _set_funding(db_url, code, value):
 
 
 def _judgment_on_cell(page, code):
-    """その銘柄の行の判断日セル（.date の2つ目: 買付日、判断日）。"""
+    """その銘柄の行の判断日セル（.date は判断日のみ: 買付日列は削除済み）。"""
     row = page.locator(ROWS, has_text=code).first
-    return row.locator("td.date").nth(1)
+    return row.locator("td.date").nth(0)
 
 
 # ---------------------------------------------------------- 証券会社

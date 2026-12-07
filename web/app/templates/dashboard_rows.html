@@ -17,7 +17,6 @@
       <td class="num" data-v="{{ i.benefit_value or 0 }}">{{ (i.benefit_value or 0)|yen }}</td>
       <td class="num" data-v="{{ i.yb_now or 0 }}">{{ i.yb_now|pct }}</td>
       <td class="nowrap">{{ i.policy or '' }}</td>
-      <td class="date">{{ i.purchase_date or '' }}</td>
       <td class="date">{{ i.judgment_on or '' }}</td>
       <td>{{ memo_tip(i.judgment_note) }}</td>
       <td>{{ '候補' if i.funding_target else '―' }}</td>

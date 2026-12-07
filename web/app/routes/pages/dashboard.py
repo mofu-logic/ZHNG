@@ -1,4 +1,4 @@
-"""ダッシュボード画面（/）と保有株一覧の行フラグメント（/holdings/rows）。"""
+"""ダッシュボード画面（/）と保有銘柄一覧の行フラグメント（/holdings/rows）。"""
 import math
 
 from fastapi import APIRouter, Request
@@ -70,7 +70,6 @@ _SORT_SQL = {
     "benefit": _BENEFIT_SQL,
     "yb_now": f"COALESCE({_YB_NOW_SQL}, 0)",
     "policy": f'COALESCE({_POLICY_SQL}, \'\') COLLATE "C"',
-    "purchase_date": 'COALESCE(purchase_date::text, \'\') COLLATE "C"',
     "judgment_on": 'COALESCE(j.judgment_on::text, \'\') COLLATE "C"',
     "funding": "(CASE WHEN j.funding_target THEN '候補' ELSE '―' END)"
                ' COLLATE "C"',
