@@ -118,8 +118,12 @@ def test_history_cancelled_row_renders_without_link_state_tag(
     assert "対象外" not in page
     assert "テスト銘柄" in page
     # Cancellation still shows the one way it always did besides
-    # the tag: the row loses its cancel button and keeps delete.
-    assert page.count('data-cancel="buys"') == 0
+    # the tag: delete stays available. The cancel button itself is
+    # no longer removed -- since the dialog fix (2nd round) every
+    # row always renders all four actions and unusable ones are
+    # disabled instead of hidden.
+    assert page.count('data-cancel="buys"') == 1
+    assert re.search(r'data-cancel="buys"[^>]*disabled', page)
     assert page.count('data-del="buys"') == 1
 
 
