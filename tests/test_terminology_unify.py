@@ -82,7 +82,8 @@ def test_dashboard_has_no_purchase_date_label(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
     assert "購入日" not in page
-    assert "買付日" in page
+    # 買付日列は保有銘柄一覧の是正で削除された
+    assert "買付日" not in page
 
 
 # --- A-4: per-share dividend is 1株配当 everywhere --------------------
@@ -132,8 +133,8 @@ def test_dashboard_dialog_titles(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     page = client.get("/").text
-    assert 'id="holding-add-title">保有株の追加</div>' in page
-    assert 'id="holding-import-title">保有株のインポート</div>' in page
+    assert 'id="holding-add-title">保有銘柄の追加</div>' in page
+    assert 'id="holding-import-title">保有銘柄のインポート</div>' in page
 
 
 # --- addendum: the /logs retention note follows the setting ---------

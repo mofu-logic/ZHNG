@@ -35,6 +35,7 @@ from app.schemas import (
     CandidateUpdateIn,
     SettingsIn,
     SettingsOut,
+    StockResolveOut,
     StockJudgmentIn,
     StockJudgmentOut,
 )
@@ -294,6 +295,38 @@ def _guard_candidate_price(price, fields):
     rejection = fetch_service._price_plausibility_rejection(price, fields)
     if rejection is not None:
         raise RuntimeError(f"implausible quote rejected: {rejection}")
+
+
+
+@router.get("/api/v1/stocks/resolve/{code}", response_model=StockResolveOut, tags=["stocks"])
+def api_stocks_resolve(code: str):
+    """名前解決専用の軽い解決（追加フォーム用）。
+
+    マスタ（stocks）にあればそれを返し、無ければ取得して名前だけを
+    返す。候補プレビューのような価格の要求はしない。解決だけでは
+    マスタへ登録しない（登録は POST /api/v1/holdings の仕事）。
+    """
+    code = code.strip().upper()
+    if not re.fullmatch(r"[0-9A-Za-z]{4,5}", code):
+        raise HTTPException(
+            status_code=422, detail="銘柄コードの形式が正しくありません"
+        )
+    with db() as conn:
+        row = conn.execute(
+            "SELECT name FROM stocks WHERE code = %s", (code,)
+        ).fetchone()
+    if row is not None and row["name"]:
+        return dict(code=code, name=row["name"])
+    try:
+        _market, name, _price, _fields = asyncio.run(
+            fetch_one_quote(code, allow_no_price=True))
+    except RuntimeError:
+        raise HTTPException(
+            status_code=404, detail="銘柄が見つかりませんでした")
+    if not name:
+        raise HTTPException(
+            status_code=404, detail="銘柄が見つかりませんでした")
+    return dict(code=code, name=name)
 
 
 @router.get("/api/v1/candidates/preview/{code}", response_model=CandidatePreviewOut, tags=["candidates"])

@@ -90,12 +90,12 @@ def test_holdings_filter_empty_note_exists_hidden(client, db):
     page = client.get("/").text
     m = re.search(
         r'<div class="note" id="([^"]+)"[^>]*>'
-        r"選択した条件に合う保有株はありません。</div>",
+        r"選択した条件に合う保有銘柄はありません。</div>",
         page,
     )
     assert m, (
         "保有株一覧に絞り込み結果0件の注記 "
-        "「選択した条件に合う保有株はありません。」(.note) がありません"
+        "「選択した条件に合う保有銘柄はありません。」(.note) がありません"
     )
     tag = m.group(0)
     assert "display:none" in tag or "display: none" in tag, (
@@ -119,7 +119,7 @@ def test_holdings_empty_note_kept(client, db):
     # 保有自体が0件のときの既存の空状態は維持する。
     seed_settings(db)
     page = client.get("/").text
-    assert _has_note_with(page, "保有株はまだありません。")
+    assert _has_note_with(page, "保有銘柄はまだありません。")
 
 
 # ---------------------------------------------------------------- 3. 購入候補

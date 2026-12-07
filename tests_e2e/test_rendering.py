@@ -46,11 +46,25 @@ def test_history_dates_single_line(page, app_server):
         assert cell["lines"] == 1, f"日付セルが折り返している: {cell}"
 
 
-def test_holdings_dates_single_line(page, app_server):
-    """保有株一覧の日付セル（買付日）は折り返さず1行に収まる。"""
+def test_holdings_dates_single_line(page, app_server, db_url):
+    """保有銘柄一覧の日付セル（判断日）は折り返さず1行に収まる。
+
+    買付日列は是正で削除されたため、現存する日付列の判断日で固定する。
+    シードには判断日が無いので、このテストで判断を入れてから開く。
+    """
+    import psycopg
+    with psycopg.connect(db_url, autocommit=True) as conn:
+        for code in ("1111", "2222", "3333"):
+            conn.execute(
+                "INSERT INTO stock_judgments(code, judgment_on)"
+                " VALUES (%s, DATE '2026-04-01')"
+                " ON CONFLICT(code) DO UPDATE"
+                " SET judgment_on = EXCLUDED.judgment_on",
+                (code,),
+            )
     page.goto(app_server + "/")
     cells = single_line_info(page, "#holdings tbody td.date")
     assert len(cells) == 3, cells
     for cell in cells:
-        assert cell["text"], "買付日セルが空（シードの日付が出ていない）"
-        assert cell["lines"] == 1, f"買付日セルが折り返している: {cell}"
+        assert cell["text"], "判断日セルが空（シードの日付が出ていない）"
+        assert cell["lines"] == 1, f"判断日セルが折り返している: {cell}"

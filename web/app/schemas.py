@@ -439,6 +439,11 @@ class CandidateUpdateIn(BaseModel):
     target_price: float | None = Field(default=None, ge=0)
 
 
+class StockResolveOut(BaseModel):
+    code: str
+    name: str
+
+
 class CandidatePreviewOut(BaseModel):
     code: str
     name: str | None
