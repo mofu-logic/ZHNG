@@ -47,6 +47,7 @@ from app.services import (
     broker_reference_summary,
     candidate_exists,
     create_broker,
+    delete_benefit,
     delete_broker,
     delete_candidate,
     get_benefit_memo_row,
@@ -163,6 +164,30 @@ def api_benefits_update(code: str, payload: BenefitIn):
         ).fetchone()
     emit_event("master.updated", code=code)
     return _benefit_out(row)
+
+
+@router.delete("/api/v1/dividend-benefits/{code}", status_code=204, tags=["dividend-benefits"])
+def api_benefits_delete(code: str):
+    code = code.strip().upper()
+    with db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
+        ).fetchone()
+        if exists is None:
+            raise HTTPException(
+                status_code=404, detail="dividend benefit not found")
+        held = conn.execute(
+            "SELECT 1 FROM holdings WHERE code = %s LIMIT 1", (code,)
+        ).fetchone()
+        if held is not None:
+            raise HTTPException(
+                status_code=409,
+                detail="保有している銘柄は配当・優待マスタから削除できません",
+            )
+        delete_benefit(conn, code)
+        conn.commit()
+    emit_event("master.deleted", code=code)
+    return None
 
 
 @router.put("/api/v1/stock-judgments/{code}", response_model=StockJudgmentOut, tags=["stock-judgments"])
