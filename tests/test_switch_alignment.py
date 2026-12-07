@@ -43,12 +43,11 @@ import re
 import pytest
 
 SWITCH_NAMES = [
-    "confirm_dialogs_enabled",
     "otel_enabled",
     "swagger_enabled",
 ]
 
-CONFIRM_LABEL = "削除・取消の前に確認ダイアログを表示する"
+REFERENCE_LABEL = "OTLP/HTTPでログを送信する"
 
 
 @pytest.fixture()
@@ -95,7 +94,7 @@ def test_switch_input_sits_in_a_switch_cell(client, db, name):
     assert m and "switch-cell" in m.group(1).split(), tag
 
 
-def test_only_the_three_switch_rows_use_switch_cells(client, db):
+def test_only_the_switch_rows_use_switch_cells(client, db):
     # The alignment hook belongs to the three switch rows only:
     # no other settings row may pick it up, and none may miss it.
     page = client.get("/settings").text
@@ -118,16 +117,18 @@ def test_switch_cell_rule_right_aligns_with_reference_inset(rules):
 
 # --------------------------------------------------- reference row unchanged
 
-def test_confirm_row_keeps_its_label_and_switch(client, db):
+def test_reference_row_keeps_its_label_and_switch(client, db):
     # The reference row is aligned by the same shared hook as the
-    # other two rows; its label text and its switch input (the
-    # checkbox contract: type, switch class, name) are unchanged.
+    # other row; its label text and its switch input (the checkbox
+    # contract: type, switch class, name) are unchanged.
+    # (Issue #295: the confirm_dialogs_enabled switch was abolished
+    # and confirmation dialogs are now always shown.)
     page = client.get("/settings").text
-    assert CONFIRM_LABEL in page
+    assert REFERENCE_LABEL in page
     m = re.search(
-        r'<input[^>]*name="confirm_dialogs_enabled"[^>]*>', page
+        r'<input[^>]*name="otel_enabled"[^>]*>', page
     )
-    assert m, "confirm_dialogs_enabled input not found"
+    assert m, "otel_enabled input not found"
     tag = m.group(0)
     assert 'type="checkbox"' in tag
     cls = re.search(r'class="([^"]*)"', tag)

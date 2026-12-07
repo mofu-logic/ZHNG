@@ -699,7 +699,8 @@ def _seed_history_rows_with_broker(client, db):
 def test_history_delete_fetches_preview_before_confirm(client, db):
     _seed_history_rows_with_broker(client, db)
     js = _delete_handler(client.get("/orders-and-stock-events").text)
-    assert "CONFIRM_DIALOGS_ENABLED" in js
+    # Issue #295: confirm_dialogs_enabled was abolished (always on).
+    assert "CONFIRM_DIALOGS_ENABLED" not in js
     assert "delete-preview" in js, "削除前に delete-preview を取得していない"
     # プレビュー取得が確認ダイアログ表示より前に来る。
     assert js.index("delete-preview") < js.index("の削除")

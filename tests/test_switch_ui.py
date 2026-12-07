@@ -2,8 +2,8 @@
 
 The user asked for a more modern settings UI:
 
-- The three on/off settings on the settings page
-  (confirm_dialogs_enabled, otel_enabled, swagger_enabled) become
+- The on/off settings on the settings page
+  (otel_enabled, swagger_enabled) become
   toggle switches: a pill-shaped track with a round knob that
   slides with a transition when the state flips. Only the
   appearance changes -- the control stays an
@@ -50,7 +50,6 @@ from conftest import seed_settings
 from test_api import KPI_PAYLOAD
 
 SWITCH_NAMES = [
-    "confirm_dialogs_enabled",
     "otel_enabled",
     "swagger_enabled",
 ]
