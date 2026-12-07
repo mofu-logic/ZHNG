@@ -10,7 +10,8 @@
    DESIGN.md 第5節で影は浮き要素だけ（ダイアログと
    ツールチップのみ）と定められており、スイッチは浮き要素
    ではない。box-shadow はダイアログ／ツールチップの
-   ルールにだけ残る。
+   ルールと、浮き要素であるトースト（控えめな影を認める
+   決定に変更）にだけ残る。
 3. 共通入力欄のセレクタに input[type="time"] を含める。
    設定画面の開始時刻欄（settings.html の
    <input type="time" name="fetch_start_time">）が、text／
@@ -109,7 +110,7 @@ def test_switch_knob_has_no_box_shadow():
 
 
 def test_box_shadow_only_on_dialog_and_tooltips():
-    allowed = {".dlg", ".memo-tip-box", ".help::after"}
+    allowed = {".dlg", ".memo-tip-box", ".help::after", ".toast"}
     offenders = [
         sel
         for sel, body in _rules()
@@ -117,7 +118,8 @@ def test_box_shadow_only_on_dialog_and_tooltips():
     ]
     assert offenders == [], (
         "box-shadow はダイアログ（.dlg）とツールチップ"
-        "（.memo-tip-box／.help::after）だけに付けられます。"
+        "（.memo-tip-box／.help::after）とトースト（.toast）"
+        "だけに付けられます。"
         f"対象外のルール: {offenders}"
     )
 
