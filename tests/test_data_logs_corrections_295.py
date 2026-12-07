@@ -70,7 +70,7 @@ def _code_order(html):
 def _header_keys(html):
     """見出しラベル -> data-sort キー（sortable な見出しだけ）。"""
     keys = {}
-    for attrs, label in re.findall(r"<th([^>]*)>(.*?)</th>", html, re.S):
+    for attrs, label in re.findall(r"<th(?=[\s>])([^>]*)>(.*?)</th>", html, re.S):
         label = _TAG_RE.sub("", label).strip()
         m = re.search(r'data-sort="([^"]+)"', attrs)
         if "sortable" in attrs and m:
@@ -407,7 +407,7 @@ def test_logs_page_has_id_column_and_level_colors(client, db):
     assert r.status_code == 200
     heads = [
         _TAG_RE.sub("", h).strip()
-        for h in re.findall(r"<th[^>]*>(.*?)</th>", r.text, re.S)
+        for h in re.findall(r"<th(?=[\s>])[^>]*>(.*?)</th>", r.text, re.S)
     ]
     assert heads[:5] == ["ID", "日時", "レベル", "イベント", "詳細"], heads
     _assert_log_table(r.text, db)

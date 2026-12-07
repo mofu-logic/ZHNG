@@ -55,7 +55,7 @@ def _seed_logs(db_url):
 
 
 def _codes(page):
-    cells = page.locator(f"{LATEST_TABLE} tbody td.code")
+    cells = page.locator(LATEST_TABLE).locator("tbody td.code")
     return [
         cells.nth(i).inner_text().split()[0] for i in range(cells.count())
     ]
@@ -100,8 +100,8 @@ def test_data_yield_header_click_sorts_rows(page, app_server, db_url):
     page.goto(app_server + "/data")
     _expect_codes(page, ["1111", "2222", "3333"])  # 既定は銘柄コード順
 
-    header = page.locator(
-        f"{LATEST_TABLE} thead th", has_text="配当利回り")
+    header = page.locator(LATEST_TABLE).locator(
+        "thead th", has_text="配当利回り")
     header.click()  # 昇順: 1.88%(2222) < 4.00%(1111) < 5.00%(3333)
     _expect_codes(page, ["2222", "1111", "3333"])
     header.click()  # 降順: 逆順
