@@ -539,19 +539,25 @@
     });
     return { isResolved: () => resolved };
   }
+  // One-code forms (buy / sell): the submit button stays
+  // disabled until that form's code resolves. The stock-event
+  // form gates on two codes, so it wires attachCodeResolver
+  // itself below.
+  function gateSubmitOnCode(input, previewId, submitBtn) {
+    let state;
+    state = attachCodeResolver(
+      input, document.getElementById(previewId),
+      () => { submitBtn.disabled = !state.isResolved(); });
+    return state;
+  }
   const buyFormEl = buyCodeInput.form;
   const buySubmitBtn = buyFormEl.querySelector('button[type="submit"]');
-  let buyCodeState;
-  buyCodeState = attachCodeResolver(
-    buyCodeInput, document.getElementById('buy-code-preview'),
-    () => { buySubmitBtn.disabled = !buyCodeState.isResolved(); });
+  gateSubmitOnCode(buyCodeInput, 'buy-code-preview', buySubmitBtn);
   const sellFormEl = document.querySelector('#sell-form');
   const sellSubmitBtn = sellFormEl.querySelector('button[type="submit"]');
-  let sellCodeState;
-  sellCodeState = attachCodeResolver(
+  gateSubmitOnCode(
     sellFormEl.querySelector('input[name="code"]'),
-    document.getElementById('sell-code-preview'),
-    () => { sellSubmitBtn.disabled = !sellCodeState.isResolved(); });
+    'sell-code-preview', sellSubmitBtn);
   const seFormEl = document.querySelector('#stock-event-form');
   const seSubmitBtn = seFormEl.querySelector('button[type="submit"]');
   const seKindEl = document.querySelector('#stock-event-kind');
