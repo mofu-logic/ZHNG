@@ -279,8 +279,20 @@ def test_no_page_template_keeps_its_own_toolbar():
     # adopts that sole .fcount child into the toolbar it builds
     # (sort-clear button at the right end) and removes the
     # emptied static row, so the rendered page has one toolbar.
+    # dashboard.html / master.html / benefit_memos.html /
+    # orders.html: same static form for the count display at the
+    # left end of the toolbar row (tests/test_toolbar_count_
+    # placement.py pins each count id in this form).
     for p in sorted(TEMPLATES_DIR.glob("*.html")):
-        if p.name in ("base.html", "holding_events.html", "candidates.html"):
+        if p.name in (
+            "base.html",
+            "holding_events.html",
+            "candidates.html",
+            "dashboard.html",
+            "master.html",
+            "benefit_memos.html",
+            "orders.html",
+        ):
             continue
         src = p.read_text(encoding="utf-8")
         assert "tbltoolbar" not in src, p.name

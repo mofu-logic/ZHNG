@@ -216,15 +216,15 @@ def test_master_add_form_is_above_filters(client, db):
 
 
 def test_master_count_is_sole_child_before_table_wrap(client, db):
-    # 件数表示は表直上のツールバー行の左端（共通スクリプトが
-    # .tblwrap 直前の単独の子である .fcount を .tbltoolbar の
-    # 左端へ移す前提の配置）。
+    # 件数表示は表直上のツールバー行（.tbltoolbar）の左端に置く
+    # （候補画面と同じ静的な形。tests/test_toolbar_count_
+    # placement.py がこの配置を固定する）。
     _seed(db, "4001", "銘柄")
     page = client.get("/master").text
     assert re.search(
-        r"<div><span class=\"fcount\" id=\"mf-count\">"
+        r"<div class=\"tbltoolbar\"><span class=\"fcount\" id=\"mf-count\">"
         r"データ数：1件</span></div>\s*<div class=\"tblwrap\"",
-        page), "件数表示が表の塊の直前に単独で置かれていません"
+        page), "件数表示が表の塊の直前のツールバー行の左端に置かれていません"
 
 
 # ------------------------------------------------- 4. 優待の状態フィルタ
