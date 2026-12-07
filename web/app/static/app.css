@@ -58,6 +58,16 @@
   .note { color: var(--color-ink-sub); font-size: 14px; }
   a { color: var(--color-navy-mid); }
   .section-body { padding-left: 16px; }
+  #settings-save-error { margin-top: 10px; }
+  #settings-form { margin-top: 14px; }
+  #swagger-docs-slot > div { margin-top: 6px; }
+  #broker-form { margin-top: 12px; }
+  .brokers-tblwrap { margin-top: 10px; }
+  .brokers-empty-note { margin-top: 10px; }
+  #run-status { margin-top: 8px; }
+  .fetch-form { margin: 12px 0; }
+  .daily-tblwrap { margin-top: 8px; }
+  #runs-empty-note, #daily-empty-note, #latest-empty-note { margin-top: 10px; }
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
