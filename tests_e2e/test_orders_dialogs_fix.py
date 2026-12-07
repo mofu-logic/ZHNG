@@ -196,7 +196,10 @@ def test_sale_row_buttons_disabled_by_state(page, app_server):
 
     ordering_row = (
         page.locator(SALE_ROWS)
-        .filter(has_text="4444").filter(has_text="0 / 100"))
+        .filter(has_text="4444").filter(has_text="0 / 100")
+        # 「100 / 100」は部分文字列として「0 / 100」を含むため、
+        # 約定済みの行を has_not_text で除く（テスト側の都合）。
+        .filter(has_not_text="100 / 100"))
     expect(ordering_row).to_have_count(1)
     _assert_button_states(ordering_row, {
         "約定を追加": False, "訂正": True, "取消": False, "削除": False,
@@ -343,7 +346,7 @@ def test_stock_event_labels_use_effective_date(page, app_server):
 
     page.click("#stock-event-add-open")
     form = page.locator("#stock-event-form")
-    date_label = form.locator("label", has=form.locator(
+    date_label = form.locator("label", has=page.locator(
         "input[name='event_date']"))
     expect(date_label).to_contain_text("効力発生日")
     # 説明文（ヒント）は残る。
