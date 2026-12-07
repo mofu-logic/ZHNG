@@ -5,7 +5,7 @@
 先立って失敗するテストで固定する。対象は API（web/app/main.py の
 POST /api/v1/buys・POST /api/v1/sales・POST /api/v1/buys/{id}/
 executions・POST /api/v1/sales/{id}/executions。振る舞いは
-サービス層が担い、API はその結果を返す）と履歴画面（/history）:
+サービス層が担い、API はその結果を返す）と履歴画面（/orders-and-stock-events）:
 
 1. 口座区分を指定した取引の登録（買い・売り）と約定の追加で、
    その取引の発生日（約定日）以降に、そのキー（銘柄×口座区分×
@@ -650,7 +650,7 @@ def test_history_has_baseline_choice_dialog_with_numbers_and_resend(
         client, db):
     _seed_stock(db)
     _buy_order(client)
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     # 選択ダイアログ（部品目録のダイアログ）が存在し、409 の応答の
     # 数字（基点の日付・一覧時点の株数・反映した場合／しない場合の
     # 現在の株数）を表示する欄を持つ。

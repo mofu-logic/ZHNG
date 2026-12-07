@@ -5,7 +5,7 @@
 として積んで直す操作の契約を、実装に先立って失敗するテストで
 固定する。対象は API（POST /api/v1/buys/{id}/correction-preview、
 POST /api/v1/buys/{id}/corrections、売りも同形の2本）と履歴画面
-（/history）の表示:
+（/orders-and-stock-events）の表示:
 
 1. 訂正は2段階: プレビュー（状態を変更せず、導出状態の前後値と
    crosses_baseline_on を返す）→ 適用（204）。
@@ -982,7 +982,7 @@ def test_history_shows_correction_button_on_linked_rows(client, db):
     _sale(client, code="9102", buy_price=None, executed_shares=40,
           executed_date=d(-10).isoformat())
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     buy_row = _row_for(html, "9101")
     assert re.search(_CORRECTION_BUTTON, buy_row)
     sales_html = html.split('id="sales"', 1)[1]
@@ -1006,7 +1006,7 @@ def test_history_hides_correction_button_on_unlinked_rows(client, db):
     r = client.post("/api/v1/sales", json=sale_payload)
     assert r.status_code == 201, r.text
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     assert "訂正" not in _row_for(html, "9201")
     sales_html = html.split('id="sales"', 1)[1]
     assert "訂正" not in _row_for(sales_html, "9202")
@@ -1016,7 +1016,7 @@ def test_history_hides_correction_button_without_executions(client, db):
     _seed_stock(db, "9301")
     _buy(client, code="9301")  # 口座区分あり・注文中（差分イベントなし）
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     assert "訂正" not in _row_for(html, "9301")
 
 
@@ -1024,7 +1024,7 @@ def test_history_has_correction_dialog_and_preview(client, db):
     _seed_stock(db)
     _filled_buy(client)
 
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     # 訂正ダイアログ: 約定日・約定株数・単価の入力欄を持つ。
     dialog = None
     for chunk in re.findall(

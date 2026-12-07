@@ -18,15 +18,15 @@
    ``const s = await r.json();``（.catch なし）に続き
    ``'取り込み ' + s.baselines + ' 件／失敗 ' + s.failed + ' 件'``
    （パース失敗時は例外でダイアログが出ず、欠落時は undefined）
-4. history.html 購入の追加（postWithBaselineChoice 経由）:
-   ``d.code + ' ' + d.name + ' の購入を追加しました。'``
-5. history.html 売却の追加（同経由）:
-   ``d.code + ' ' + d.name + ' の売却を追加しました。'``
-6. history.html 約定の追加（同経由）:
+4. orders.html 購入の追加（postWithBaselineChoice 経由）:
+   ``d.code + ' ' + d.name + ' の買い注文を追加しました。'``
+5. orders.html 売却の追加（同経由）:
+   ``d.code + ' ' + d.name + ' の売り注文を追加しました。'``
+6. orders.html 約定の追加（同経由）:
    ``d.code + ' ' + d.name + ' に約定を追加しました。'``
-7. history.html 履歴の取消（base.html の apiJson 経由）:
+7. orders.html 履歴の取消（base.html の apiJson 経由）:
    ``d.code + ' ' + d.name + ' の' + label + 'を取り消しました。'``
-8. history.html 株式イベントの追加（apiJson 経由）:
+8. orders.html 株式イベントの追加（apiJson 経由）:
    ``d.code + ' の株式イベントを追加しました。'`` と、単価付け替え時の
    ``d.used_price_date`` / ``d.used_price`` から作る文言
    （used_price は null チェックがあるが used_price_date は裸）
@@ -37,9 +37,9 @@
    ``code + ' ' + btn.dataset.name + ' を削除しました。'``
    （確認ダイアログ側は ``(btn.dataset.name || '')`` とガード済みなのに
    成功側だけ裸）
-10. history.html 履歴の削除成功:
+10. orders.html 履歴の削除成功:
     ``btn.dataset.code + ' ' + btn.dataset.name + ' の…を削除しました。'``
-11. history.html 株式イベントの削除成功:
+11. orders.html 株式イベントの削除成功:
     ``dataset.kindLabel + '（' + dataset.code + ' ' + dataset.name + '）…'``
 
 対象外（調査済み）:
@@ -68,7 +68,7 @@
   apiJson に依存しており、成功応答のパース失敗時は従来どおり例外で
   中断し、プレビューなしに削除・訂正へ進めないことが安全性を決める
   事実である。成功ダイアログ側のフォールバックは、ダイアログを出す
-  呼び出し側（history.html 内の callApiJsonOrEmpty ラッパー経由）で
+  呼び出し側（orders.html 内の callApiJsonOrEmpty ラッパー経由）で
   完結させること。
 - 既にガード済みの箇所（候補登録・保有追加の .catch、
   インポート結果の failures / discrepancies の真偽チェック）は
@@ -172,7 +172,7 @@ def _holding_import():
 
 def _post_helper():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "async function postWithBaselineChoice",
         "document.getElementById('buy-form')",
     )
@@ -188,7 +188,7 @@ def _api_json_helper():
 
 def _buy_form():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "getElementById('buy-form')",
         "getElementById('sell-form')",
     )
@@ -196,7 +196,7 @@ def _buy_form():
 
 def _sell_form():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "getElementById('sell-form')",
         "closest('[data-cancel]')",
     )
@@ -204,7 +204,7 @@ def _sell_form():
 
 def _cancel_handler():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "closest('[data-cancel]')",
         "closest('[data-del]')",
     )
@@ -212,7 +212,7 @@ def _cancel_handler():
 
 def _exec_form():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "getElementById('exec-form')",
         "let correctTarget",
     )
@@ -220,7 +220,7 @@ def _exec_form():
 
 def _api_json_or_empty():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "async function callApiJsonOrEmpty",
         "async function postWithBaselineChoice",
     )
@@ -228,7 +228,7 @@ def _api_json_or_empty():
 
 def _delete_preview_handler():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "closest('[data-del]')",
         "closest('[data-exec]')",
     )
@@ -236,7 +236,7 @@ def _delete_preview_handler():
 
 def _correction_preview_handler():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "correctForm.addEventListener('submit'",
         "correctApply.addEventListener",
     )
@@ -244,7 +244,7 @@ def _correction_preview_handler():
 
 def _stock_event_delete_preview_handler():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "closest('[data-stock-event-del]')",
         "getElementById('stock-event-delete-cancel')",
     )
@@ -252,7 +252,7 @@ def _stock_event_delete_preview_handler():
 
 def _stock_event_form():
     return _region(
-        _read("history.html"),
+        _read("orders.html"),
         "getElementById('stock-event-form').addEventListener",
         "querySelectorAll('[data-stock-event-del]')",
     )
@@ -323,8 +323,8 @@ def test_import_result_lists_are_truthiness_guarded():
 @pytest.mark.parametrize(
     "region_fn,needle,label",
     [
-        (_buy_form, "の購入を追加しました。", "buy add"),
-        (_sell_form, "の売却を追加しました。", "sell add"),
+        (_buy_form, "の買い注文を追加しました。", "buy add"),
+        (_sell_form, "の売り注文を追加しました。", "sell add"),
         (_exec_form, "に約定を追加しました。", "execution add"),
         (_cancel_handler, "を取り消しました。", "history cancel"),
     ],
@@ -405,7 +405,7 @@ def test_success_dialog_api_json_callers_use_local_fallback():
     # The success-dialog fallback for apiJson callers (cancel,
     # stock-event add, and the baseline-choice retry inside
     # postWithBaselineChoice) is confined to the caller side in
-    # history.html via the callApiJsonOrEmpty wrapper: it converts
+    # orders.html via the callApiJsonOrEmpty wrapper: it converts
     # only the parse failure (SyntaxError from r.json()) to {}
     # and rethrows everything else (HTTP errors already shown
     # by apiJson).
@@ -444,7 +444,7 @@ def test_candidate_delete_message_name_has_fallback():
 
 def test_history_delete_message_fields_have_fallback():
     region = _region(
-        _read("history.html"),
+        _read("orders.html"),
         "closest('[data-del]')",
         "closest('[data-exec]')",
     )
@@ -456,7 +456,7 @@ def test_history_delete_message_fields_have_fallback():
 
 def test_stock_event_delete_message_fields_have_fallback():
     region = _region(
-        _read("history.html"),
+        _read("orders.html"),
         "closest('[data-stock-event-del]')",
         "</script>",
     )

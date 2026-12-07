@@ -3,7 +3,7 @@
 仕様（133a の分割仕様）が定める契約を、実装に先立って失敗するテストで
 固定する。対象はスキーマ（holding_events.event_group_id）、API
 （POST /api/v1/stock-events、削除プレビュー、DELETE）、サービス層の
-株式イベント一覧、取引履歴画面（GET /history）の株式イベントタブ、
+株式イベント一覧、取引履歴画面（GET /orders-and-stock-events）の株式イベントタブ、
 保有イベント履歴ダイアログ（dashboard.html の KIND_LABEL）と
 保有イベント API（GET /api/v1/holdings/{id}/events）:
 
@@ -26,7 +26,7 @@
    戻り値から計算できる。
 5. 一覧: サービス層に株式イベント一覧を返す関数があり（名前は
    実装側の裁量。本テストは *stock_event* を含む名前の関数を探索して
-   振る舞いだけを固定する）、GET /history の株式イベントタブに
+   振る舞いだけを固定する）、GET /orders-and-stock-events の株式イベントタブに
    「発生日／種別／銘柄／口座・証券会社／内容／操作」の表が描画される。
    比率イベントの行は種別「分割・併合」と比率（×倍率）を含み、
    端数がある場合は端数株数と損益も含む。イベントが無いときは
@@ -490,7 +490,7 @@ def test_delete_preview_of_voided_event_is_404(client, db):
 
 
 def _stock_events_panel(page):
-    idx = page.index('id="panel-main-stock-events"')
+    idx = page.index('id="panel-stock-events"')
     return page[idx:]
 
 
@@ -500,7 +500,7 @@ def test_history_page_renders_ratio_event_row(client, db):
     _seed_holding(db, avg_price=900, shares=100)
     resp = _post(client, ratio_from=1, ratio_to=3)
     assert resp.status_code == 201, resp.text
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     # 表の列見出し。
     for header in ("発生日", "種別", "銘柄", "内容", "操作"):
@@ -520,7 +520,7 @@ def test_history_page_renders_fraction_in_content(client, db):
     _seed_holding(db, avg_price=1000, shares=105)
     resp = _post(client, ratio_from=10, ratio_to=1, fraction_price=12000)
     assert resp.status_code == 201, resp.text
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "分割・併合" in panel
     assert "0.5" in panel, "端数0.5株が内容に含まれません"
@@ -529,7 +529,7 @@ def test_history_page_renders_fraction_in_content(client, db):
 def test_history_page_empty_state_without_events(client, db):
     # 回帰防止（現行でも合格）: イベントが無いときは従来の空状態文言。
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "株式イベントはまだありません。" in panel
 

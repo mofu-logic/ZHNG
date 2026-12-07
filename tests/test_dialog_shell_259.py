@@ -29,7 +29,7 @@
 - dashboard.html (保有株一覧): 保有株の追加 / 実績に合わせる /
   インポート (HTML 直書き), 判断の編集 / 保有状態の訂正
   (createElement で動的生成)
-- history.html (取引履歴): 購入追加 / 売却追加 / 約定追加 /
+- orders.html (取引履歴): 購入追加 / 売却追加 / 約定追加 /
   訂正 / 株式イベント追加 (HTML 直書き. 従来 wireDialog 等で
   画面内に複製されていた開閉も殻へ寄せる)
 - candidates.html (購入候補): 編集 (動的生成)
@@ -39,8 +39,8 @@
 
 対象外 (フォーム入力を持たないため, この PR では殻へ寄せない.
 判断は結果ファイルに記録した):
-- history.html の基点選択 (選択肢ボタンのみの選択ダイアログ)
-- history.html の株式イベント削除 (確認・プレビューダイアログ)
+- orders.html の基点選択 (選択肢ボタンのみの選択ダイアログ)
+- orders.html の株式イベント削除 (確認・プレビューダイアログ)
 - dashboard.html の保有イベント履歴 (参照専用の⼀覧ダイアログ.
   その中から開く保有状態の訂正は対象に含む)
 メッセージ用ダイアログ showDialog は共通化済みで対象外.
@@ -66,7 +66,7 @@ DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
 MIGRATED_TEMPLATES = [
     "dashboard.html",
-    "history.html",
+    "orders.html",
     "candidates.html",
     "master.html",
     "benefit_memos.html",
@@ -254,7 +254,7 @@ MIGRATED_REGION_ANCHORS = {
         ("\n      const overlay = document.createElement('div');", False),
         ("function openJudgmentEditor", True),
     ],
-    "history.html": [
+    "orders.html": [
         ("document.getElementById('baseline-choice-overlay')", False),
         ("document.getElementById('exec-add-overlay')", True),
         ("document.getElementById('correct-overlay')", True),
@@ -340,7 +340,7 @@ def test_dashboard_static_dialogs_kept_and_use_shell():
 
 
 def test_history_static_form_dialogs_kept_and_use_shell():
-    text = _template("history.html")
+    text = _template("orders.html")
     for overlay_id in (
         "buy-add-overlay",
         "sell-add-overlay",
@@ -349,7 +349,7 @@ def test_history_static_form_dialogs_kept_and_use_shell():
         "stock-event-add-overlay",
     ):
         assert f'id="{overlay_id}"' in text, (
-            f"history.html から #{overlay_id} が無くなっています"
+            f"orders.html から #{overlay_id} が無くなっています"
         )
     assert "openFormDialog" in text and "closeFormDialog" in text
     # 画面内の汎用配線 wireDialog も殻へ寄せ, 独自の開閉を
@@ -358,7 +358,7 @@ def test_history_static_form_dialogs_kept_and_use_shell():
     if start != -1:
         body = text[start:start + 900]
         assert "openFormDialog" in body, (
-            "history.html の wireDialog が殻を使わず独自に"
+            "orders.html の wireDialog が殻を使わず独自に"
             "開閉しています"
         )
 

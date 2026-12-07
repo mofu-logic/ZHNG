@@ -43,12 +43,12 @@ BUY_SUBMIT = "#buy-form button[type='submit']"
 
 
 def _open_event_dialog(page, app_server):
-    """短いビューポートで /history の株式イベント追加を開く。"""
+    """短いビューポートで /orders-and-stock-events の株式イベント追加を開く。"""
     page.set_viewport_size(
         {"width": 1280, "height": VIEWPORT_HEIGHT}
     )
-    page.goto(app_server + "/history")
-    page.click('[data-main-tab="stock-events"]')
+    page.goto(app_server + "/orders-and-stock-events")
+    page.click('[data-tab="stock-events"]')
     page.click("#stock-event-add-open")
     dlg = page.locator(EVENT_DIALOG)
     expect(dlg).to_be_visible()
@@ -95,7 +95,7 @@ def _open_buy_dialog(page, app_server):
     page.set_viewport_size(
         {"width": 1280, "height": VIEWPORT_HEIGHT}
     )
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     page.click("#buy-add-open")
     dlg = page.locator(BUY_DIALOG)
     expect(dlg).to_be_visible()

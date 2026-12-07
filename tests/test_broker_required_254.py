@@ -5,7 +5,7 @@
 
 1. 証券会社のフォーム必須化（画面側のみ。API は従来どおり
    証券会社なしを受けられることは変えない）:
-   - 買いの追加フォーム（history.html の #buy-form）と売りの
+   - 買いの追加フォーム（orders.html の #buy-form）と売りの
      追加フォーム（#sell-form）の証券会社 select: 初期は空の
      「選択してください」とし、required を付け、「未指定」の
      選択肢を無くす。
@@ -231,7 +231,7 @@ def test_history_broker_select_is_required(client, db, form_id):
     seed_settings(db)
     _seed_brokers(db)
     seed_stock_holding(db, code="1001", name="銘柄1001")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _tag, segment = _form_segment(page, form_id)
     _assert_broker_select_required(segment, "broker")
     # 登録済みの証券会社は選択肢として残る。
@@ -248,7 +248,7 @@ def test_stock_event_broker_selects_are_required(client, db, name):
     seed_settings(db)
     _seed_brokers(db)
     seed_stock_holding(db, code="1001", name="銘柄1001")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _tag, segment = _form_segment(page, "stock-event-form")
     _assert_broker_select_required(segment, name)
 
@@ -260,7 +260,7 @@ def test_stock_event_kind_help_popup_lists_all_kinds(client, db):
     seed_settings(db)
     _seed_brokers(db)
     seed_stock_holding(db, code="1001", name="銘柄1001")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _tag, segment = _form_segment(page, "stock-event-form")
     # 種別の select の近く（種別のラベル内）に既存部品 .help があり、
     # 「？」アイコンで、data-tip に5種別すべての説明が入る。
@@ -282,7 +282,7 @@ def test_stock_event_kind_options_keep_reprice_name(client, db):
     seed_settings(db)
     _seed_brokers(db)
     seed_stock_holding(db, code="1001", name="銘柄1001")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _tag, segment = _form_segment(page, "stock-event-form")
     _attrs, options = _select(segment, "kind")
     labels = [label for _value, label in options]

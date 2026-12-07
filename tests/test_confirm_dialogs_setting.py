@@ -26,7 +26,7 @@ import pytest
 from conftest import seed_settings, seed_stock_holding
 from test_api import KPI_PAYLOAD
 
-PAGES = ["/", "/history", "/candidates"]
+PAGES = ["/", "/orders-and-stock-events", "/candidates"]
 
 
 def _store_flag(db, value):
@@ -142,7 +142,7 @@ def _candidate_delete_handler(page):
 def test_history_cancel_consults_flag(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _cancel_handler(client.get("/history").text)
+    js = _cancel_handler(client.get("/orders-and-stock-events").text)
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "showDialog({" in js
 
@@ -150,7 +150,7 @@ def test_history_cancel_consults_flag(client, db):
 def test_history_delete_consults_flag(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _history_delete_handler(client.get("/history").text)
+    js = _history_delete_handler(client.get("/orders-and-stock-events").text)
     assert "CONFIRM_DIALOGS_ENABLED" in js
     # The confirmation itself stays for the enabled path
     # (showDialog since Issue #94; it was the native confirm).

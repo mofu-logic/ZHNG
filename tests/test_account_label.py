@@ -46,7 +46,7 @@ def _seed_holding(db, code="9999", account_type="特定", avg_price=800,
 
 
 def test_history_dialog_labels_say_kouza(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert "口座区分" not in page
     # Both add dialogs label the account select 口座.
     labels = re.findall(

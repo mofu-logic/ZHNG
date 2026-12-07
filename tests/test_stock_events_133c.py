@@ -2,7 +2,7 @@
 
 仕様（133c の分割仕様）が定める契約を、実装に先立って失敗するテストで
 固定する。対象は POST /api/v1/stock-events の kind="other_acquisition"、
-サービス層 list_stock_events、取引履歴画面（GET /history）の株式
+サービス層 list_stock_events、取引履歴画面（GET /orders-and-stock-events）の株式
 イベントタブと追加ダイアログ、削除プレビュー／削除（133a の土台）:
 
 1. API の kind は "other_acquisition"。入力は code / account_type
@@ -19,18 +19,18 @@
    avg_price_before / avg_price_after を記録する。
 4. 検証: shares が0以下・非整数なら 422。price が欠落・負数なら
    422。許可リスト外の account_type、未登録の broker は 422。
-5. 一覧: list_stock_events に1行で現れ、GET /history の株式
+5. 一覧: list_stock_events に1行で現れ、GET /orders-and-stock-events の株式
    イベントタブでは種別「その他の取得」と表示され、内容に株数と
    単価が含まれる。
 6. 削除: イベント id でプレビュー／削除でき、void してキーが
    再構築され取得前の状態に戻る。
-7. 追加ダイアログ（history.html）: 種別セレクトに「その他の取得」
+7. 追加ダイアログ（orders.html）: 種別セレクトに「その他の取得」
    が加わり、その項目群（銘柄コード・口座・証券会社・株数・
    引き継いだ単価・日付）が表示される。
 
 Red の確認（想定）: 現行実装の POST /api/v1/stock-events は
 kind="ratio" 以外を 422 で弾くため、登録・一覧・削除の各テストは
-そのアサーションで失敗する想定。また history.html の内容欄は
+そのアサーションで失敗する想定。また orders.html の内容欄は
 other_acquisition の株数・単価を表示せず、追加ダイアログにも
 種別「その他の取得」と引き継いだ単価の入力が無いため、画面の
 テストも失敗する想定。
@@ -358,14 +358,14 @@ def test_service_list_returns_other_acquisition_as_one_row(client, db):
 
 
 def _stock_events_panel(page):
-    idx = page.index('id="panel-main-stock-events"')
+    idx = page.index('id="panel-stock-events"')
     return page[idx:]
 
 
 def test_history_page_renders_other_acquisition_row(client, db):
     seed_settings(db)
     _setup_acquisition(client, db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert "その他の取得" in panel
     assert "100" in panel, "内容に株数が含まれません"
@@ -378,7 +378,7 @@ def test_history_page_renders_other_acquisition_row(client, db):
 
 def test_history_dialog_offers_other_acquisition_with_its_fields(client, db):
     seed_settings(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     # 種別セレクトに「その他の取得」（値 other_acquisition）が加わる。
     assert 'value="other_acquisition"' in panel, (

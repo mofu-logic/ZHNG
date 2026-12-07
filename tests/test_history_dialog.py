@@ -4,7 +4,7 @@ Owner decisions behind this PR:
 - The buy/sell add forms leave the top of the page and become modal
   dialogs in the same shell as the holdings add form (dashboard):
   a .dlg-overlay wrapping a .dlg with role="dialog", opened by
-  "購入を追加" / "売却を追加" buttons. The fields move to a vertical
+  "買い注文を追加" / "売り注文を追加" buttons. The fields move to a vertical
   layout and each field carries a short hint saying what it is for.
   Field names and the JSON payloads stay exactly as they were.
 - The account type (口座区分) is asked again -- the holdings key is
@@ -165,8 +165,8 @@ def _seed_stock(db, code="9999", name="テスト銘柄"):
 
 
 def test_add_forms_live_in_modal_dialogs(client, db):
-    root = _parse(client.get("/history").text)
-    for form_id, title_word in (("buy-form", "購入"), ("sell-form", "売却")):
+    root = _parse(client.get("/orders-and-stock-events").text)
+    for form_id, title_word in (("buy-form", "買い注文"), ("sell-form", "売り注文")):
         form = _find_by_id(root, form_id)
         assert form is not None, form_id
         chain = list(_ancestors(form))
@@ -179,14 +179,14 @@ def test_add_forms_live_in_modal_dialogs(client, db):
 
 
 def test_dialog_open_buttons_exist_outside_forms(client, db):
-    root = _parse(client.get("/history").text)
+    root = _parse(client.get("/orders-and-stock-events").text)
     forms = {
         fid: _find_by_id(root, fid) for fid in ("buy-form", "sell-form")
     }
     buttons = [el for el in _walk(root) if el.tag == "button"]
     for label, form_id in (
-        ("購入を追加", "buy-form"),
-        ("売却を追加", "sell-form"),
+        ("買い注文を追加", "buy-form"),
+        ("売り注文を追加", "sell-form"),
     ):
         openers = [
             b
@@ -210,7 +210,7 @@ def _account_type_select(root, form_id):
 
 
 def _check_account_type_select(client, form_id):
-    root = _parse(client.get("/history").text)
+    root = _parse(client.get("/orders-and-stock-events").text)
     select = _account_type_select(root, form_id)
     assert select is not None, form_id
     # Required on this screen: no registration without an account.
@@ -240,7 +240,7 @@ def test_sell_form_account_type_select(client, db):
 
 
 def test_forms_submit_account_type(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     buy_js = _handler_js(page, "buy-form", "getElementById('sell-form')")
     assert "f.get('account_type')" in buy_js
     sell_js = _handler_js(page, "sell-form", "location.hash = 'sell'")
@@ -251,13 +251,13 @@ def test_forms_submit_account_type(client, db):
 
 
 def test_buy_form_field_hints(client, db):
-    block = _form_block(client.get("/history").text, "buy-form")
+    block = _form_block(client.get("/orders-and-stock-events").text, "buy-form")
     # 銘柄コード: the name is filled from the stock master.
     assert "マスタから自動" in _field_text(block, "code")
-    # 購入契機 / メモ: a hint beyond the bare label, saying what
+    # 買い契機 / メモ: a hint beyond the bare label, saying what
     # belongs in the field.
     for field, label in (
-        ("trigger_note", "購入契機"),
+        ("trigger_note", "買い契機"),
         ("note", "メモ"),
     ):
         text = _field_text(block, field)
@@ -272,7 +272,7 @@ def test_buy_form_field_hints(client, db):
 
 
 def test_sell_form_field_hints(client, db):
-    block = _form_block(client.get("/history").text, "sell-form")
+    block = _form_block(client.get("/orders-and-stock-events").text, "sell-form")
     assert "マスタから自動" in _field_text(block, "code")
     # 約定株数: the buy price comes from the holding's average and
     # the profit is derived from it.
@@ -315,7 +315,7 @@ def test_history_tables_show_account_type(client, db):
         },
     )
     assert r.status_code == 201
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     heads = re.findall(r"<thead>(.*?)</thead>", page, re.S)
     # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
     assert len(heads) == 3
@@ -356,7 +356,7 @@ def test_history_page_renders_rows_without_account_type(client, db):
         },
     )
     assert r.status_code == 201
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert page.count("9999") >= 2
 
 
@@ -395,7 +395,7 @@ def _seed_memo_rows(client, db, buy_note, sell_memo):
 
 def test_history_long_memos_use_hover_tip(client, db):
     _seed_memo_rows(client, db, _LONG_BUY_NOTE, _LONG_SELL_MEMO)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert "memo-tip" in page
     for memo in (_LONG_BUY_NOTE, _LONG_SELL_MEMO):
         assert len(memo) > 20
@@ -413,7 +413,7 @@ def test_history_long_memos_use_hover_tip(client, db):
 def test_history_short_memos_shown_as_is(client, db):
     # Regression guard: short memos render verbatim, no tooltip.
     _seed_memo_rows(client, db, "短いメモ", "短い売却メモ")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert "短いメモ" in page
     assert "短い売却メモ" in page
     assert 'data-tip="短いメモ"' not in page

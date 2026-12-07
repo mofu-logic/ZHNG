@@ -4,7 +4,7 @@
 および 129a の分割仕様が定める契約を、実装に先立って失敗するテストで
 固定する。対象はサービス層（web/app/services.py の create_buy /
 create_sale）と API（web/app/main.py の /api/v1/buys・/api/v1/sales）、
-履歴画面（/history）の表示:
+履歴画面（/orders-and-stock-events）の表示:
 
 1. 口座区分を指定した買い・売りは、約定した分だけを差分イベントとして
    holding_events に積む（kind は buy / sell、event_date は約定日、
@@ -542,7 +542,7 @@ def test_history_page_shows_derived_status_for_partial_buy(client, db):
     _seed_stock(db)
     r = client.post("/api/v1/buys", json=_buy_payload(executed_shares=30))
     assert r.status_code == 201
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     assert '<span class="tag">一部約定</span>' in html
 
 
@@ -644,7 +644,7 @@ def test_api_buy_broker_keys_are_separate_holdings(client, db):
 
 def test_history_forms_have_broker_select_from_master(client, db):
     _seed_broker(db)
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     buy_form = html.split('id="buy-form"', 1)[1].split("</form>", 1)[0]
     sell_form = html.split('id="sell-form"', 1)[1].split("</form>", 1)[0]
     for form in (buy_form, sell_form):

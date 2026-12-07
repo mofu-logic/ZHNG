@@ -85,7 +85,7 @@ TEMPLATES_DIR = (
 # arrive there, proving it comes from base.html).
 SORTABLE_PAGES = [
     "/",
-    "/history",
+    "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
     "/master",

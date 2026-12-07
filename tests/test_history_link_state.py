@@ -1,6 +1,6 @@
 """History screen: the trade tables' column layout.
 
-Two owner decisions about the /history tables:
+Two owner decisions about the /orders-and-stock-events tables:
 
 - The link-state column （保有への反映） is gone. It came in with
   the holdings linkage (PR #33) and tagged every row 反映済み /
@@ -82,7 +82,7 @@ def test_history_tables_have_no_link_state_column(client, db):
     _post_buy(client, avg_price=900, shares=10)
     _post_sale(client, account_type="特定")
 
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     heads = _heads(page)
     # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
     assert len(heads) == 3
@@ -110,7 +110,7 @@ def test_history_cancelled_row_renders_without_link_state_tag(
     r = client.post(f"/api/v1/buys/{buy['id']}/cancel")
     assert r.status_code == 200, r.text
 
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # No link-state tags; the status cell itself marks the order
     # cancelled (129c, spec 3.7).
     assert "取消済み" in page
@@ -128,7 +128,7 @@ def test_history_account_column_follows_status(client, db):
     _post_buy(client, account_type="特定")
     _post_sale(client, account_type="特定")
 
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     heads = _heads(page)
     # #262 単位G: 株式イベント表の見出しも加わる（3つ）。
     assert len(heads) == 3

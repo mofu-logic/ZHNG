@@ -3,7 +3,7 @@
 仕様は Issue #136 のコメントが正。対象は新設 API
 （POST /api/v1/buys/{lot_id}/delete-preview と
 POST /api/v1/sales/{sale_id}/delete-preview）と取引履歴画面
-（web/app/templates/history.html）の削除ダイアログの配線:
+（web/app/templates/orders.html）の削除ダイアログの配線:
 
 1. 削除プレビュー API は状態を変えずに、「その取引の差分イベント
    （約定追加の進捗分を含む）をすべて void したと仮定した」導出の
@@ -28,7 +28,7 @@ POST /api/v1/sales/{sale_id}/delete-preview）と取引履歴画面
    「保有は ○株（平均取得単価 ○円）→ ○株（○円）に変わります」
    の形が入り、変わらない場合は
    「現在の保有への影響はありません。」が入る。タイトルは
-   「購入履歴の削除」「売却履歴の削除」のまま。
+   「買い注文の削除」「売り注文の削除」。
 7. 株式イベントの削除ダイアログ: 全キーが同値なら
    「現在の保有への影響はありません。」（句点あり）を出し、
    一部だけ変わる場合は変わるキーだけを表示する。結果ダイアログ
@@ -698,21 +698,21 @@ def _seed_history_rows_with_broker(client, db):
 
 def test_history_delete_fetches_preview_before_confirm(client, db):
     _seed_history_rows_with_broker(client, db)
-    js = _delete_handler(client.get("/history").text)
+    js = _delete_handler(client.get("/orders-and-stock-events").text)
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "delete-preview" in js, "削除前に delete-preview を取得していない"
     # プレビュー取得が確認ダイアログ表示より前に来る。
-    assert js.index("delete-preview") < js.index("履歴の削除")
+    assert js.index("delete-preview") < js.index("の削除")
     # 確認ダイアログ本体の前にプレビュー取得がある（成功ダイアログ
     # ではなく確認側で使う）。
     assert js.index("delete-preview") < js.index("showDialog({")
-    # タイトルは従来どおり「購入履歴の削除」「売却履歴の削除」。
-    assert "購入" in js and "売却" in js and "履歴の削除" in js
+    # タイトルは「買い注文の削除」「売り注文の削除」。
+    assert "買い注文" in js and "売り注文" in js and "の削除" in js
 
 
 def test_history_delete_dialog_body_shows_impact(client, db):
     _seed_history_rows_with_broker(client, db)
-    js = _delete_handler(client.get("/history").text)
+    js = _delete_handler(client.get("/orders-and-stock-events").text)
     # 変わる場合の本文の形:
     # 「保有は ○株（平均取得単価 ○円）→ ○株（○円）に変わります」
     assert "保有は " in js
@@ -728,7 +728,7 @@ def test_history_delete_dialog_body_shows_impact(client, db):
 
 def test_history_delete_dialog_body_shows_target(client, db):
     _seed_history_rows_with_broker(client, db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     js = _delete_handler(page)
     # 対象（銘柄名・コード・口座区分・証券会社）を本文に入れるため、
     # ハンドラがボタンの dataset から対象情報を読む。
@@ -751,7 +751,7 @@ def test_history_delete_still_deletes_after_confirm(client, db):
     # 回帰ガード寄り: プレビュー配線後も実際の削除（DELETE）と
     # 成功ダイアログはハンドラに残る。
     _seed_history_rows_with_broker(client, db)
-    js = _delete_handler(client.get("/history").text)
+    js = _delete_handler(client.get("/orders-and-stock-events").text)
     assert "apiJson('DELETE'" in js or 'apiJson("DELETE"' in js
     assert "を削除しました。" in js
 
@@ -773,14 +773,14 @@ def _seed_ratio_event(client, db):
 
 def test_stock_event_delete_no_effect_message_has_period(client, db):
     _seed_ratio_event(client, db)
-    js = _stock_event_delete_js(client.get("/history").text)
+    js = _stock_event_delete_js(client.get("/orders-and-stock-events").text)
     # 全キーが同値の場合の文言は句点ありで統一する。
     assert "現在の保有への影響はありません。" in js
 
 
 def test_stock_event_delete_shows_only_changed_keys(client, db):
     _seed_ratio_event(client, db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # 削除ボタンのクリックハンドラの範囲だけを見る（ページ末尾の
     # 無関係なスクリプトを拾わないため、キャンセルボタンの配線まで）。
     start = page.index("[data-stock-event-del]")
@@ -794,7 +794,7 @@ def test_stock_event_delete_shows_only_changed_keys(client, db):
 
 def test_stock_event_delete_result_dialog_shows_target(client, db):
     event_id = _seed_ratio_event(client, db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     js = _stock_event_delete_js(page)
     # 結果ダイアログに対象（種別・銘柄）が含まれる: 削除ボタンが
     # 種別と銘柄を data 属性で運び、結果ダイアログがそれを使う。

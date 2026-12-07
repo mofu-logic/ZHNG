@@ -38,7 +38,7 @@ def test_history_dates_single_line(page, app_server):
 
     現行の購入履歴表は注文日・約定日の2列を持つため、3行×2列＝6件。
     """
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     cells = single_line_info(page, "#buys tbody td.date")
     assert len(cells) == 6, cells
     for cell in cells:
