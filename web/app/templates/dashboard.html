@@ -30,6 +30,11 @@
   <label>口座
     <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
   </label>
+  <label>証券会社
+    <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}</select>
+  </label>
+  <label><input type="checkbox" id="f-funding"> 売却候補のみ</label>
+  <button type="button" id="f-clear">フィルタをクリア</button>
   <label>損益
     <select id="f-pnl"><option value="">すべて</option><option value="pos">含み益</option><option value="neg">含み損</option></select>
   </label>
@@ -173,6 +178,8 @@
   }
   const fq = document.getElementById('f-q'),
         fa = document.getElementById('f-account'), fn = document.getElementById('f-pnl'),
+        fb = document.getElementById('f-broker'), ff = document.getElementById('f-funding'),
+        fclear = document.getElementById('f-clear'),
         fy = document.getElementById('f-yield'), fc = document.getElementById('f-count'),
         fymax = document.getElementById('f-yield-max'), fyt = document.getElementById('f-yield-type'),
         fpc = document.getElementById('f-policy-checks'),
@@ -197,6 +204,8 @@
     const policyMatchEl = document.querySelector('input[name="f-policy-match"]:checked');
     params.set('policy_match', policyMatchEl ? policyMatchEl.value : 'any');
     if (fa.value) params.set('account', fa.value);
+    if (fb.value) params.set('broker', fb.value);
+    if (ff.checked) params.set('funding', 'only');
     if (fn.value) params.set('pnl', fn.value);
     params.set('yield_type', fyt.value);
     if (fy.value !== '') params.set('yield_min', fy.value);
@@ -223,7 +232,21 @@
     hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? '' : 'none';
     stripe();
   }
-  [fq, fa, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
+  [fq, fa, fb, ff, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
+  fclear.addEventListener('click', () => {
+    fq.value = '';
+    policyChecks.forEach(c => { c.checked = false; });
+    const anyMatch = document.querySelector('input[name="f-policy-match"][value="any"]');
+    if (anyMatch) anyMatch.checked = true;
+    fa.value = '';
+    fb.value = '';
+    ff.checked = false;
+    fn.value = '';
+    fyt.value = 'ynow';
+    fy.value = '';
+    fymax.value = '';
+    refreshRows();
+  });
   document.querySelectorAll('input[name="f-policy-match"]').forEach(el => el.addEventListener('change', applyFilter));
   fpc.addEventListener('change', applyFilter);
   // Header clicks, the clear button and the saved-sort restore are
@@ -640,11 +663,6 @@
         lab.textContent = text;
         return lab;
       };
-      const onLabel = mkLabel('判断日');
-      const onInput = document.createElement('input');
-      onInput.type = 'date';
-      onInput.value = cur.judgment_on || '';
-      onLabel.appendChild(onInput);
       const noteLabel = mkLabel('判断メモ');
       const noteArea = document.createElement('textarea');
       noteArea.rows = 3;
@@ -663,7 +681,7 @@
       fundCheck.type = 'checkbox';
       fundCheck.checked = !!cur.funding_target;
       fundLabel.appendChild(fundCheck);
-      form.append(onLabel, noteLabel, policyLabel, fundLabel);
+      form.append(noteLabel, policyLabel, fundLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -681,7 +699,6 @@
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         close({
-          judgment_on: onInput.value || null,
           judgment_note: noteArea.value.trim() || null,
           funding_target: fundCheck.checked,
           policy: policyFromChecks(policyChecks) || null,

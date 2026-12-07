@@ -348,7 +348,11 @@ def test_master_update(client, db):
         },
     )
     assert r.status_code == 200
-    assert r.json()["judgment_on"] == "2026-11-26"
+    # judgment_on は手入力を廃止したため、リクエストの値は無視され、
+    # 値のある判断の初回保存で当日（JST）になる。
+    assert r.json()["judgment_on"] == (
+        datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    )
     assert r.json()["funding_target"] is True
     r = client.put("/api/v1/dividend-benefits/0000", json={"benefit_value": 1})
     assert r.status_code == 404
@@ -364,7 +368,6 @@ def test_master_partial_update_keeps_unspecified_fields(client, db):
     client.put(
         "/api/v1/stock-judgments/9999",
         json={
-            "judgment_on": "2026-11-26",
             "judgment_note": "継続保有",
             "funding_target": True,
             "policy": "配当・優待",
@@ -435,7 +438,6 @@ def test_master_empty_update_keeps_all_fields(client, db):
     client.put(
         "/api/v1/stock-judgments/9999",
         json={
-            "judgment_on": "2026-11-26",
             "judgment_note": "継続保有",
             "funding_target": True,
             "policy": "配当・優待",
