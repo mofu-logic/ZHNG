@@ -460,19 +460,21 @@ def test_benefit_memos_list_includes_benefit_status(client, db):
     assert by_code["1002"]["benefit_status"] == "廃止"
 
 
-def test_benefit_memos_page_marks_haishi_row(client, db):
+def test_benefit_memos_page_lists_haishi_row_without_benefit_column(
+        client, db):
+    # 是正（docs/screens/benefit-memos.md）で「優待」列が表から
+    # 削除され、行に「廃止」タグやグレー表示は出なくなった。
+    # 「廃止」の銘柄が表示対象として行に出ること自体は変わらない。
     seed_stock_holding(db, code="1001", name="優待あり銘柄", benefit=5000)
-    seed_stock_holding(db, code="1002", name="優待廃止銘柄", benefit=5000)
+    seed_stock_holding(db, code="1002", name="銘柄1002", benefit=5000)
     db.execute(
         "UPDATE benefits SET benefit_status='廃止' WHERE code='1002'"
     )
     db.commit()
     page = client.get("/benefit-memos").text
     haishi_row = _row_chunk(page, "1002")
-    # 「廃止」タグが出て、グレー寄りの表示で判別できる。
-    assert "廃止" in haishi_row
-    assert _has_gray_marker(haishi_row)
-    # 「あり」の行には「廃止」タグは出ない。
+    assert "銘柄1002" in haishi_row
+    assert "廃止" not in haishi_row
     assert "廃止" not in _row_chunk(page, "1001")
 
 

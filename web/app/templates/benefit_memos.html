@@ -27,12 +27,15 @@
 </div>
 {% endif %}
 
+<div class="filters" style="margin-top:10px">
+  <label><input type="checkbox" id="memo-waiting"> 配達待ちのみ</label>
+</div>
 <div><span class="fcount" id="memo-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="benefit-memos" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="deadline_1">期限</th><th class="sortable" data-type="str" data-sort="deadline_2">期限2</th>
-    <th class="sortable" data-type="str" data-sort="delivery_waiting">配達待ち</th><th class="sortable" data-type="str" data-sort="status">ステータス</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable" data-type="str" data-sort="form_arrival_1">申込書到着日</th><th class="sortable" data-type="str" data-sort="form_arrival_2">申込書到着日2</th><th class="sortable" data-type="str" data-sort="item_arrival_1">優待品到着日</th><th class="sortable" data-type="str" data-sort="item_arrival_2">優待品到着日2</th><th></th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="deadline">期限</th>
+    <th class="sortable" data-type="str" data-sort="delivery_waiting">配達待ち</th><th class="sortable" data-type="str" data-sort="status">ステータス</th><th class="sortable" data-type="str" data-sort="form_arrival">申込書到着日</th><th class="sortable" data-type="str" data-sort="item_arrival">優待品到着日</th><th></th>
   </tr></thead>
   <tbody id="benefit-memos-tbody">
 {% include "benefit_memos_rows.html" %}
@@ -53,6 +56,7 @@
   const memoTable = document.getElementById('benefit-memos');
   const memoTbody = document.getElementById('benefit-memos-tbody');
   const memoCount = document.getElementById('memo-count');
+  const memoWaiting = document.getElementById('memo-waiting');
   const memoHeaders = Array.from(
     memoTable.querySelectorAll('thead th'));
   let memoSort = null;
@@ -74,6 +78,9 @@
       params.set('sort', memoSort.key);
       params.set('dir', memoSort.dir);
     }
+    if (memoWaiting.checked) {
+      params.set('waiting', '1');
+    }
     const controller = new AbortController();
     memoRefreshAbort = controller;
     let html;
@@ -91,6 +98,9 @@
       'データ数：' + memoTbody.querySelectorAll('tr').length + '件';
     memoStripe();
   }
+  memoWaiting.addEventListener('change', () => {
+    refreshMemoRows();
+  });
   memoTable.addEventListener('server-sort-change', (e) => {
     const th = memoHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;

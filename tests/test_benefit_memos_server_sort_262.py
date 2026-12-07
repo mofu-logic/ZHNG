@@ -6,11 +6,16 @@
    並べ替えて部分更新で差し替える方式に変える。エンドポイントは
    GET /benefit-memos/rows（sort は列キー、dir は asc/desc、
    未指定・不正なキーは初期順＝銘柄コード昇順、不正な dir は asc）。
-2. ソート可能な列は現行の12列のまま。すべて文字列列で、表示
-   テキストで並べる: 日付なしは空文字列、配達待ちは「〇／―」、
-   ステータスはホバー表示と同じ先頭20字＋「…」への切り詰め後の
-   文字列、優待は表示どおり（「廃止」はタグ分を含む表示テキスト）。
-   照合は C 照合（コードポイント順）、同値は銘柄コード昇順で安定。
+2. ソート可能な列は是正後の8列（銘柄コード／銘柄名／株主番号／
+   期限／配達待ち／ステータス／申込書到着日／優待品到着日）。
+   すべて文字列列で、表示テキストで並べる: 日付なしは空文字列、
+   配達待ちは「〇／―」、ステータスはホバー表示と同じ先頭20字＋
+   「…」への切り詰め後の文字列。統合された日付列（期限／申込書
+   到着日／優待品到着日）のキー名は deadline / form_arrival /
+   item_arrival とし、並べ替えの基準値は表示する回の値とする
+   （是正で削除された deadline_2 等のキーと「優待」列のキーは
+   無くなり、不正なキーとして初期順にフォールバックする）。
+   照合はコードポイント順、同値は銘柄コード昇順で安定。
 3. 件数表示: ツールバー行の左端に置く前提で表の直前に置き、
    文言は標準の「データ数：〇〇件」。
 4. ページ本体: 表は data-sort-mode="server"、ヘッダは data-sort、
@@ -89,10 +94,14 @@ def test_rows_sort_shareholder_no(client, db):
 
 def test_rows_sort_deadlines(client, db):
     _seed(db)
-    assert _rows(client, sort="deadline_1", dir="asc") == [
-        "8003", "8002", "8004", "8001"]
-    assert _rows(client, sort="deadline_2", dir="asc") == [
-        "8001", "8004", "8003", "8002"]
+    # 統合された「期限」列は表示する回の期限で並べる。シードの
+    # 期限はすべて過去のため、表示する回は期限の遅い方になる:
+    # 8001=2026-05-01（1回目のみ）、8002=2026-06-01（2回目）、
+    # 8003=2026-03-01（2回目のみ）、8004=2026-04-01（1回目のみ）。
+    assert _rows(client, sort="deadline", dir="asc") == [
+        "8003", "8004", "8001", "8002"]
+    # 削除された列のキーは不正なキーとして初期順に落ちる。
+    assert _rows(client, sort="deadline_2", dir="asc") == INITIAL
 
 
 def test_rows_sort_delivery_waiting(client, db):
@@ -109,18 +118,24 @@ def test_rows_sort_status_uses_truncated_text(client, db):
         "8003", "8004", "8002", "8001"]
 
 
-def test_rows_sort_benefit(client, db):
+def test_rows_sort_benefit_key_removed(client, db):
     _seed(db)
-    assert _rows(client, sort="benefit", dir="asc") == [
-        "8001", "8002", "8004", "8003"]
+    # 「優待」列の削除に伴い benefit キーも無くなり、不正なキー
+    # として初期順（銘柄コード昇順）にフォールバックする。
+    assert _rows(client, sort="benefit", dir="asc") == INITIAL
 
 
 def test_rows_sort_arrival_dates(client, db):
     _seed(db)
-    assert _rows(client, sort="form_arrival_1", dir="asc") == [
+    # 統合された到着日列も表示する回の値で並べる。表示する回は
+    # 期限のテストと同じ（8001=1回目、8002=2回目、8003=2回目、
+    # 8004=1回目）: 申込書到着日は 8001=2026-01-10、
+    # 8002=2026-01-06、8003・8004 は無し。優待品到着日は
+    # 8001=2026-02-01、8002=2026-01-21、8003・8004 は無し。
+    assert _rows(client, sort="form_arrival", dir="asc") == [
         "8003", "8004", "8002", "8001"]
-    assert _rows(client, sort="item_arrival_2", dir="asc") == [
-        "8001", "8003", "8004", "8002"]
+    assert _rows(client, sort="item_arrival", dir="asc") == [
+        "8003", "8004", "8002", "8001"]
 
 
 def test_rows_sort_invalid_falls_back(client, db):
