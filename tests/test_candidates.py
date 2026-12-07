@@ -209,7 +209,10 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
         json={"policy": "配当・優待", "memo": None, "target_price": 800},
     )
     assert r.json()["reached"] is False
-    assert "希望購入価格に到達した購入候補" not in client.get("/summary").text
+    # /summary では節は常時表示され、空状態で到達候補がないことを示す。
+    summary = client.get("/summary").text
+    assert "希望購入価格に到達した購入候補" in summary
+    assert "希望購入価格に到達した購入候補はまだありません。" in summary
     # Unknown candidate / invalid target price.
     assert client.put(
         "/api/v1/candidates/7779", json={"policy": None}

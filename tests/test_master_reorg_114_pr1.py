@@ -957,5 +957,9 @@ def test_deadline_no_alert_for_nashi_status(client, db):
         "/api/v1/benefit-memos/2003", json={"deadline_1": _in(5)}
     )
     assert r.status_code == 200, r.text
-    assert "優待期限アラート" not in client.get("/summary").text
+    # /summary では節は常時表示され、空状態でアラートがないことを示す。
+    page = client.get("/summary").text
+    assert "優待期限アラート" in page
+    assert "期限が近い優待はまだありません。" in page
+    # /benefit-memos 側は従来どおり、アラートが無ければ見出しなし。
     assert "優待期限アラート" not in client.get("/benefit-memos").text
