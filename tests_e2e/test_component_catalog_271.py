@@ -9,6 +9,9 @@
 描画と操作の結果を固定する。
 """
 
+import re
+import time
+
 from playwright.sync_api import expect
 
 from helpers import dialog_message, dialog_ok, dialog_title
@@ -129,8 +132,6 @@ def test_catalog_filter_enter_does_not_reload(page, app_server):
 # たどって操作する形にする（既存の配線で固定されている
 # #catalog-show-dialog 等は既存テストが引き続き担う）。
 
-import re
-import time
 
 EXPECTED_CATALOG_H2 = [
     "カラー",
