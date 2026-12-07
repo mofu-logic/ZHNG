@@ -314,7 +314,6 @@ def summary(request: Request):
         request,
         "summary.html",
         dict(
-            updated_at=run["finished_at"] if run else None,
             batch=batch,
             changes=changes,
             nikkei=nikkei,

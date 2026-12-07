@@ -142,7 +142,11 @@ def test_summary_alert_within_threshold(client, db):
 def test_summary_no_alert_beyond_threshold(client, db):
     _seed_target(db)
     _set_memo(client, "1001", deadline_1=_in(40))
-    assert ALERT_HEADING not in client.get("/summary").text
+    page = client.get("/summary").text
+    # /summary では節は常時表示され、空状態で対象がないことを示す。
+    assert ALERT_HEADING in page
+    assert "期限が近い優待はまだありません。" in page
+    assert _in(40) not in page
 
 
 def test_summary_alert_at_exact_threshold(client, db):
@@ -157,7 +161,10 @@ def test_summary_alert_at_exact_threshold(client, db):
 def test_summary_no_alert_one_day_past_threshold(client, db):
     _seed_target(db)
     _set_memo(client, "1001", deadline_1=_in(31))
-    assert ALERT_HEADING not in client.get("/summary").text
+    page = client.get("/summary").text
+    assert ALERT_HEADING in page
+    assert "期限が近い優待はまだありません。" in page
+    assert _in(31) not in page
 
 
 def test_summary_alert_for_todays_deadline(client, db):
@@ -182,7 +189,9 @@ def test_summary_no_alert_without_deadlines(client, db):
     _seed_target(db, code="1001")
     _set_memo(client, "1001", status="カタログ選び")
     _seed_target(db, code="1002", name="メモなし銘柄")
-    assert ALERT_HEADING not in client.get("/summary").text
+    page = client.get("/summary").text
+    assert ALERT_HEADING in page
+    assert "期限が近い優待はまだありません。" in page
 
 
 def test_summary_deadline2_judged_independently(client, db):
@@ -230,7 +239,12 @@ def test_non_targets_do_not_alert(client, db):
     # Held but no benefit in the master, with a near deadline.
     seed_stock_holding(db, code="2002", name="優待なし銘柄", benefit=0)
     _set_memo(client, "2002", deadline_1=_in(5))
-    assert ALERT_HEADING not in client.get("/summary").text
+    page = client.get("/summary").text
+    # /summary では節は常時表示されるが、アラート行は出ない。
+    assert ALERT_HEADING in page
+    assert "期限が近い優待はまだありません。" in page
+    assert _in(5) not in page
+    # /benefit-memos 側は従来どおり、アラートが無ければ見出しなし。
     assert ALERT_HEADING not in client.get("/benefit-memos").text
 
 
@@ -270,13 +284,24 @@ def test_setting_change_reflects_in_alerts(client, db):
     _seed_target(db)
     _set_memo(client, "1001", deadline_1=_in(10))
     # Default threshold (30 days): the deadline alerts.
-    assert ALERT_HEADING in client.get("/summary").text
+    page = client.get("/summary").text
+    assert ALERT_HEADING in page
+    assert _in(10) in page
+    assert "期限が近い優待はまだありません。" not in page
     assert ALERT_HEADING in client.get("/benefit-memos").text
-    # Narrowing the threshold to 7 days clears it on both pages.
+    # Narrowing the threshold to 7 days clears the alert: /summary
+    # keeps the (always-shown) section with its empty note, while
+    # /benefit-memos drops the heading as before.
     _set_alert_days(client, 7)
-    assert ALERT_HEADING not in client.get("/summary").text
+    page = client.get("/summary").text
+    assert ALERT_HEADING in page
+    assert "期限が近い優待はまだありません。" in page
+    assert _in(10) not in page
     assert ALERT_HEADING not in client.get("/benefit-memos").text
     # At exactly the remaining days it alerts again.
     _set_alert_days(client, 10)
-    assert ALERT_HEADING in client.get("/summary").text
+    page = client.get("/summary").text
+    assert ALERT_HEADING in page
+    assert _in(10) in page
+    assert "期限が近い優待はまだありません。" not in page
     assert ALERT_HEADING in client.get("/benefit-memos").text
