@@ -432,12 +432,14 @@ def test_stock_event_form_label_uses_effective_date_and_keeps_hint(
         client, db):
     block = _form_block(_page(client), "stock-event-form")
     m = re.search(
-        r"<label>(.*?)<input type=\"date\" name=\"event_date\"", block, re.S)
+        r"<label>(?:(?!</label>).)*?<input type=\"date\""
+        r" name=\"event_date\"[^>]*>(.*?)</label>",
+        block, re.S)
     assert m, "event_date のラベルが見つかりません"
-    label_text = _strip_tags(m.group(1))
+    label_text = _strip_tags(m.group(0))
     assert label_text.startswith("効力発生日"), label_text
     # 説明文（ヒント）は削らず残す。
-    assert "効力発生日です" in _strip_tags(block)
+    assert "効力発生日です" in label_text
 
 
 # --------------------------------------------- 6. 銘柄コードの名前解決
