@@ -43,7 +43,7 @@ def test_emit_event_stdout_json_shape(db, capsys):
     ]
     assert len(lines) == 1
     rec = lines[0]
-    assert rec["severity_text"] == "WARN"
+    assert rec["severity_text"] == "WARNING"
     assert rec["severity_number"] == 13
     assert rec["body"] == "test.shape"
     assert rec["attributes"] == {"code": "9999"}

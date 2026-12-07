@@ -1,10 +1,12 @@
+{% from "_macros.html" import memo_tip %}
 {% for r in rows %}
     <tr>
+      <td class="nowrap">{{ r.id }}</td>
       <td class="nowrap">{{ r.ts_text }}</td>
-      <td class="nowrap {% if r.severity in ('ERROR', 'WARN') %}neg{% endif %}">{{ r.severity }}</td>
+      <td class="nowrap {% if r.severity == 'ERROR' %}neg{% elif r.severity == 'WARNING' %}attention{% endif %}">{{ r.severity }}</td>
       <td class="nowrap">{{ r.body }}</td>
-      <td>{{ r.attrs_text }}</td>
+      <td>{{ memo_tip(r.attrs_text) }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="note">ログがありません。</td></tr>
+    <tr><td colspan="5" class="note">ログがありません。</td></tr>
     {% endfor %}

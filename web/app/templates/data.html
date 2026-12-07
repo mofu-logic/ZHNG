@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link %}
 {% block content %}
 <div class="pagehead">
   <h2>データ更新</h2>
@@ -52,17 +51,10 @@
 
 <h2>最新の取得値</h2>
 <div class="tblwrap">
-<table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">現在値</th><th>取得日時</th></tr></thead>
-  <tbody>
-  {% for p in prices %}
-    <tr>
-      <td class="code">{{ code_link(p.code) }}</td>
-      <td><span class="name">{{ p.name or '' }}</span></td>
-      <td class="num">{{ p.price|price }}</td>
-      <td class="date">{{ p.captured_at.strftime('%Y/%m/%d %H:%M') }}</td>
-    </tr>
-  {% endfor %}
+<table id="latest-prices" data-sort-mode="server">
+  <thead><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
+  <tbody id="latest-prices-tbody">
+{% include "data_rows.html" %}
   </tbody>
 </table>
 </div>
@@ -85,5 +77,59 @@
     } catch (e) { setTimeout(poll, 15000); }
   }
   {% if fetching %}poll();{% endif %}
+
+  // Server-side sorting (Issue #295): clicking a sortable header
+  // fetches only the re-ordered rows from /data/rows and replaces
+  // the tbody contents (no page reload). Header clicks, the clear
+  // button and the saved-sort restore are wired by the shared
+  // script in base.html; it only records the state and notifies
+  // this page through these events.
+  const latestTable = document.getElementById('latest-prices');
+  const latestTbody = document.getElementById('latest-prices-tbody');
+  const latestHeaders = Array.from(
+    latestTable.querySelectorAll('thead th'));
+  let latestSort = null;
+  function latestStripe() {
+    Array.from(latestTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  let latestSeq = 0;
+  let latestAbort = null;
+  async function refreshLatestRows() {
+    const seq = ++latestSeq;
+    if (latestAbort) latestAbort.abort();
+    const params = new URLSearchParams();
+    if (latestSort) {
+      params.set('sort', latestSort.key);
+      params.set('dir', latestSort.dir);
+    }
+    const controller = new AbortController();
+    latestAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/data/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== latestSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== latestSeq) return;
+    latestTbody.innerHTML = html;
+    latestStripe();
+  }
+  function onLatestServerSort(e) {
+    const th = latestHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    latestSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshLatestRows();
+  }
+  latestTable.addEventListener('server-sort-change', onLatestServerSort);
+  latestTable.addEventListener('server-sort-clear', () => {
+    latestSort = null;
+    refreshLatestRows();
+  });
+  latestTable.addEventListener('server-sort-restore', onLatestServerSort);
 </script>
 {% endblock %}
