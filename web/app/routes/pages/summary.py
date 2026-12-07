@@ -140,6 +140,7 @@ def _holding_codes(conn):
 def _target_hits(conn):
     return [
         dict(code=r["code"], name=r["name"],
+             priority=r.get("priority"),
              target_price=fnum(r["target_price"]),
              close_price=fnum(r["close_price"]))
         for r in candidates_at_target(conn)

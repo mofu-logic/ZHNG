@@ -12,6 +12,7 @@
       <td class="num" data-v="{{ r.pbr or 0 }}">{{ r.pbr|price }}</td>
       <td class="num" data-v="{{ r.equity_ratio or 0 }}">{{ r.equity_ratio|pctv }}</td>
       <td>{{ r.policy or '' }}</td>
+      <td>{{ r.priority or '' }}</td>
       <td>{{ memo_tip(r.memo) }}</td>
       <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag attention">到達</span>{% endif %}</td>
       <td class="date">{{ r.judgment_updated_on or '―' }}</td>

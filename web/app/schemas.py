@@ -415,6 +415,7 @@ class CandidateOut(BaseModel):
     code: str
     name: str | None
     benefit_status: str | None = None
+    priority: str | None = None
     price_is_prev_close: bool = False
     added_at: str | None
     snap_date: date | None
@@ -437,6 +438,7 @@ class CandidateUpdateIn(BaseModel):
     policy: str | None = None
     memo: str | None = None
     target_price: float | None = Field(default=None, ge=0)
+    priority: str | None = Field(default=None, pattern=r"^[ABC]$")
 
 
 class StockResolveOut(BaseModel):
