@@ -174,11 +174,35 @@ def test_settings_headings_promoted_and_inline_margin_removed():
 
 
 def test_component_catalog_headings_promoted():
+    # 仕様変更による陳腐化の見直し（2026-12-08、部品見本ページ作り直し
+    # e601ac8）: 旧固定は「節は旧 h3 の17件がすべて h2 になり、h3 は
+    # 無い」だったが、新仕様では DESIGN.md 第6節の34項目＋カラー／
+    # タイポグラフィの全36節を h2 で並べ、「見出し」の節（および
+    # タイポグラフィ節の18px段階の実物）には見出しの見本として
+    # h3 の実物を置く。そのため「h3 が無い」という固定は新仕様と
+    # 両立しない。本来の意図は Issue #295 の見出し階層（ページ見出し
+    # h1／節 h2／小節 h3 という意味の階層）であり、新仕様の下では
+    # 次の形で守る: ページ見出しは h1 が1件、節見出しは h2 が36件、
+    # h3 は節の見出しとして濫用されず、見本として置かれた2件だけが
+    # .section-body の中にある。
     text = _tpl("component_catalog.html")
     assert re.search(r"<h1>\s*部品見本\s*</h1>", text)
-    assert "<h3" not in text, "component_catalog.html に h3 が残っています"
-    assert len(re.findall(r"<h2[ >]", text)) == 17, (
-        "節見出し（旧 h3・17件）がすべて h2 になっていません")
+    assert len(re.findall(r"<h1[ >]", text)) == 1, (
+        "ページ見出し h1 は1件だけであるべきです")
+    assert len(re.findall(r"<h2[ >]", text)) == 36, (
+        "節見出しがすべて h2 で36件（目録34項目＋カラー／"
+        "タイポグラフィ）になっていません")
+    soup = BeautifulSoup(text, "html.parser")
+    h3s = soup.find_all("h3")
+    assert [h.get_text(strip=True) for h in h3s] == [
+        "見出しの見本（h3）", "小節の見本"], (
+        "h3 は見出しの見本として置かれた2件だけであるべきです: "
+        f"{[h.get_text(strip=True) for h in h3s]}")
+    for h in h3s:
+        assert h.parent is not None and "section-body" in (
+            h.parent.get("class") or []), (
+            "見本の h3 は節の中身（.section-body）の中に置かれ、"
+            "節見出しとして使われていないべきです")
 
 
 @pytest.mark.parametrize("path,title", [
