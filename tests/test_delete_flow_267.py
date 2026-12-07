@@ -251,10 +251,12 @@ def test_handler_uses_run_delete_flow(template_name, region_fn, label):
 
 def test_stock_event_delete_consults_confirm_flag():
     region = _stock_event_delete_region(_template("orders.html"))
-    assert "CONFIRM_DIALOGS_ENABLED" in region, (
-        "株式イベントの削除が設定 CONFIRM_DIALOGS_ENABLED を"
-        "参照していません（現行は設定を見ず常にプレビュー付き"
-        "確認ダイアログを出しています）"
+    # Issue #295: confirm_dialogs_enabled was abolished; the flow
+    # is always enabled (enabled: true).
+    assert "CONFIRM_DIALOGS_ENABLED" not in region
+    assert re.search(r"enabled:\s*true\b", region), (
+        "株式イベントの削除が enabled: true で確認を常時有効に"
+        "していません"
     )
 
 
@@ -264,32 +266,19 @@ def test_rendered_stock_event_delete_consults_confirm_flag(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     region = _stock_event_delete_region(client.get("/orders-and-stock-events").text)
-    assert "CONFIRM_DIALOGS_ENABLED" in region
+    assert "CONFIRM_DIALOGS_ENABLED" not in region
+    assert re.search(r"enabled:\s*true\b", region)
     assert "runDeleteFlow" in region
 
 
 # --------------------------------------- 設定画面の説明文
 
-def _settings_note_from(text):
-    """設定画面の確認ダイアログの説明文（.note）の範囲."""
-    start = text.find('name="confirm_dialogs_enabled"')
-    assert start != -1, "設定画面に confirm_dialogs_enabled がありません"
-    return _region(text[start:], '<div class="note">', "</div>")
-
-
-def test_settings_note_lists_stock_event_delete():
-    note = _settings_note_from(_template("settings.html"))
-    assert "株式イベントの削除" in note, (
-        "設定画面の「削除・取消の前に確認ダイアログを表示する」の"
-        "説明文に対象として「株式イベントの削除」が含まれていません"
-        "（対象の列挙と実装が一致していません）"
-    )
-
-
-def test_rendered_settings_note_lists_stock_event_delete(client, db):
+def test_settings_page_has_no_confirm_dialogs_note(client, db):
+    # Issue #295: the confirm_dialogs_enabled setting (and its
+    # settings-page section / note) was abolished.
     page = client.get("/settings").text
-    note = _settings_note_from(page)
-    assert "株式イベントの削除" in note
+    assert "confirm_dialogs_enabled" not in page
+    assert "削除・取消の前に確認ダイアログを表示する" not in page
 
 
 # ------------------------------------------- DESIGN.md の目録

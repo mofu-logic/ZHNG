@@ -272,14 +272,16 @@ def test_stock_event_delete_buttons_still_resolve_confirmation():
 # --------------------------------- 17. 株式イベント削除と runDeleteFlow
 
 def test_stock_event_delete_enabled_comes_from_setting():
+    # Issue #295: confirm_dialogs_enabled was abolished; the flow is
+    # always enabled (enabled: true), like every other delete flow.
     region = _stock_event_delete_region(_template("orders.html"))
     call = _stock_delete_flow_call(region)
-    assert re.search(r"enabled:\s*CONFIRM_DIALOGS_ENABLED\b", call), (
+    assert re.search(r"enabled:\s*true\b", call), (
         "株式イベントの削除の runDeleteFlow に "
-        "enabled: CONFIRM_DIALOGS_ENABLED が渡されていません"
-        "（買い・売りの削除と同じ形で, 確認の要否は共通フロー側の"
-        "ゲートに委ねること）"
+        "enabled: true が渡されていません"
+        "（確認ダイアログは常に出す形に統一すること）"
     )
+    assert "CONFIRM_DIALOGS_ENABLED" not in call
 
 
 def test_stock_event_delete_not_execution_only_flow():

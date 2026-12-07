@@ -90,7 +90,10 @@ def test_history_delete_confirmation_shape(client, db):
     # Same gated shape as the other three confirmations: the
     # setting decides, the dialog is awaited, a negative answer
     # stops the operation, and a delete asks as a danger action.
-    assert "CONFIRM_DIALOGS_ENABLED" in js
+    # Issue #295: confirm_dialogs_enabled was abolished; the flow is
+    # always enabled (enabled: true).
+    assert "CONFIRM_DIALOGS_ENABLED" not in js
+    assert re.search(r"enabled:\s*true\b", js)
     assert "await showDialog({" in js
     assert "runDeleteFlow({" in js
     assert "の削除" in js

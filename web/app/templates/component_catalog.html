@@ -2,10 +2,10 @@
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
-<h2>部品見本</h2>
+<h1>部品見本</h1>
 <p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。</p>
 
-<h3>カラー</h3>
+<h2>カラー</h2>
 <div class="section-body">
   {{ spec("色は意味で名前を付け、画面側は意味名（トークン）だけを使う", "トークン名と値（DESIGN.md 第2節）") }}
   <p>
@@ -31,7 +31,7 @@
   </p>
 </div>
 
-<h3>タイポグラフィ</h3>
+<h2>タイポグラフィ</h2>
 <div class="section-body">
   {{ spec("サイズは意味（文書の役割）に紐づけた段階だけを使う", "23px=KPIの値／20px=KPIのラベル／18px=見出し／17px=ダイアログのタイトル・件数表示／16px=本文／14.5px=表・ボタン／14px=入力欄・注記・ラベル／13px=補助情報、太さは400／700（DESIGN.md 第3節）") }}
   <div style="font-size:23px; font-weight:700">23px 特別な数値表示</div>
@@ -44,19 +44,19 @@
   <div style="font-size:13px">13px 補助情報</div>
 </div>
 
-<h3>ボタン</h3>
+<h2>ボタン</h2>
 <div class="section-body">
-  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.sub／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
+  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.subbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
   <p>
     <button type="button" id="catalog-show-dialog">主アクション（ダイアログを開く）</button>
-    <button type="button" class="sub" id="catalog-busy">副アクション（処理中表示）</button>
+    <button type="button" class="subbtn" id="catalog-busy">副アクション（処理中表示）</button>
     <button type="button" class="rowbtn">行内ボタン</button>
     <button type="button" class="delbtn">行内ボタン（危険）</button>
     <button type="button" class="cancelbtn">取消ボタン（危険）</button>
   </p>
 </div>
 
-<h3>入力欄・スイッチ・チェックボックス・方針チェックボックス</h3>
+<h2>入力欄・スイッチ・チェックボックス・方針チェックボックス</h2>
 <div class="section-body">
   {{ spec("入力欄はフォームとフィルタで使う。スイッチは設定画面のオン/オフ専用、チェックボックスは複数選択用、方針チェックボックスは方針の選択用", "入力欄=border-input の枠・角丸6px（フィルタ内は8px）／スイッチ=input.switch／方針=buildPolicyChecks（共通スクリプト）が生成し、保存形式は「・」つなぎ") }}
   <form class="addform">
@@ -65,16 +65,16 @@
     <label><input type="checkbox"> 通常のチェックボックス</label>
   </form>
   <p>方針チェックボックス（共通スクリプト buildPolicyChecks で生成）：</p>
-  <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:18px"></div>
+  <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
 </div>
 
-<h3>タグ</h3>
+<h2>タグ</h2>
 <div class="section-body">
   {{ spec("状態などの短いラベルを示す", "通常=.tag／注意喚起=.tag.attention（attention 色の文字・枠と太字）") }}
   <p><span class="tag">通常のタグ</span> <span class="tag attention">到達</span></p>
 </div>
 
-<h3>タブ</h3>
+<h2>タブ</h2>
 <div class="section-body">
   {{ spec("同じ画面内の表示の切り替え", "選択中=.tab.active（navy 背景に白文字）") }}
   <div class="tabs">
@@ -83,7 +83,7 @@
   </div>
 </div>
 
-<h3>KPIカード</h3>
+<h2>KPIカード</h2>
 <div class="section-body">
   {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段") }}
   <div class="kpis">
@@ -91,7 +91,7 @@
   </div>
 </div>
 
-<h3>フィルタと表</h3>
+<h2>フィルタと表</h2>
 <div class="section-body">
   {{ spec("表の絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。件数表示はツールバー行の左端に標準文言で出す", "絞り込み=クエリ q／ソート=クエリ sort・dir、列は data-sort のキー／件数表示=「データ数：〇〇件」（.fcount）") }}
   <form class="filters" id="catalog-filter-form">
@@ -115,7 +115,7 @@
   </div>
 </div>
 
-<h3>カラム表示切り替え</h3>
+<h2>カラム表示切り替え</h2>
 <div class="section-body">
   {{ spec("カラムごとに一時的な表示／非表示を切り替える。識別列は固定で隠せない。状態は保存しない（再表示で全列表示に戻る）", "有効化=表の data-column-toggle／固定列=列見出しの data-column-fixed／操作=ツールバー行の右端のボタン（文言に「列の表示」を含む）とパネルの列ごとのチェックボックス、「すべて表示に戻す」ボタン。いずれも共通スクリプトの実物") }}
   <div class="tblwrap">
@@ -134,43 +134,43 @@
   </div>
 </div>
 
-<h3>ダイアログ</h3>
+<h2>ダイアログ</h2>
 <div class="section-body">
   {{ spec("確認・結果の伝達と、追加・編集フォームの表示", "showDialog（確認・結果）／openFormDialog・closeFormDialog（フォーム用ダイアログの殻）／runDeleteFlow（削除・取消の流れ）／withBusy（処理中表示）。いずれも base.html の共通スクリプトの実物で、見本はダミーの処理で動く") }}
   <p>
-    <button type="button" class="sub" id="catalog-open-form">フォーム用ダイアログを開く</button>
-    <button type="button" class="sub" id="catalog-open-tall">背の高いダイアログを開く</button>
-    <button type="button" class="sub" id="catalog-delete-flow">削除フローの見本</button>
+    <button type="button" class="subbtn" id="catalog-open-form">フォーム用ダイアログを開く</button>
+    <button type="button" class="subbtn" id="catalog-open-tall">背の高いダイアログを開く</button>
+    <button type="button" class="subbtn" id="catalog-delete-flow">削除フローの見本</button>
   </p>
 </div>
 
-<h3>ツールチップ</h3>
+<h2>ツールチップ</h2>
 <div class="section-body">
   {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す。表内の省略テキストは memo_tip マクロと表内用ツールチップで全文を出す（表の節のメモ列）", "data-tip に説明文（吹き出し270px幅、表内用は300px幅）") }}
   <p>ツールチップの見本 <span class="help" tabindex="0" data-tip="これはツールチップの見本です。説明文は data-tip に入れます。">?</span></p>
 </div>
 
-<h3>注記</h3>
+<h2>注記</h2>
 <div class="section-body">
   {{ spec("補足テキストと脚注", ".note に統一（14px・ink-sub）") }}
   <p class="note">これは注記の見本です。補足や脚注はこの形で出します。</p>
 </div>
 
-<h3>空状態</h3>
+<h2>空状態</h2>
 <div class="section-body">
   {{ spec("データが無いときの表示。置き場所は部品の場所に合わせ、見た目は .note に統一する", "文言は「〜はまだありません。」「〜がありません。」、絞り込み結果が0件のときは「選択した条件に合う〜はありません。」（表の絞り込みでも同じ文言の行が出る）") }}
   <div class="note">選択した条件に合う見本の銘柄はありません。</div>
   <div class="note">見本の銘柄はまだありません。</div>
 </div>
 
-<h3>進捗表示</h3>
+<h2>進捗表示</h2>
 <div class="section-body">
   {{ spec("件数のかかる処理の進み具合を示す", "状態行に件数（n／総数 件 完了）を出し、実行中は開始ボタンを無効化する") }}
   <p>見本の処理：2／4 件 完了</p>
-  <p><button type="button" class="sub" disabled>実行中…</button></p>
+  <p><button type="button" class="subbtn" disabled>実行中…</button></p>
 </div>
 
-<h3>アラート</h3>
+<h2>アラート</h2>
 <div class="section-body">
   {{ spec("注意が必要な事項を一覧で知らせる（基準はサマリー画面の優待期限アラート）", "見出し＋.section-body＋表（.tblwrap）で一覧し、要点の強調は .attention（残り日数など要点に限る）") }}
   <div class="tblwrap">
@@ -196,21 +196,21 @@
   </div>
 </div>
 
-<h3>結果・エラーの伝え方</h3>
+<h2>結果・エラーの伝え方</h2>
 <div class="section-body">
   {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す", "成功=showDialog で結果ダイアログ／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
   <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログと、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
   <p>
-    <button type="button" class="sub" id="catalog-result-success">成功の結果ダイアログの見本</button>
-    <button type="button" class="sub" id="catalog-result-failure">失敗（エラー）の見本</button>
+    <button type="button" class="subbtn" id="catalog-result-success">成功の結果ダイアログの見本</button>
+    <button type="button" class="subbtn" id="catalog-result-failure">失敗（エラー）の見本</button>
   </p>
 </div>
 
-<h3>トースト</h3>
+<h2>トースト</h2>
 <div class="section-body">
   {{ spec("操作の成功など、読み返しが要らない軽い結果を伝える。理由を読んで対処が要る伝達（失敗など）には使わない", "showToast(message) は base.html の共通スクリプト。短時間表示しフェードアウトして自動で消える") }}
   <p>
-    <button type="button" class="sub" id="catalog-show-toast">トーストを表示</button>
+    <button type="button" class="subbtn" id="catalog-show-toast">トーストを表示</button>
   </p>
 </div>
 

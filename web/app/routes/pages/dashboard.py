@@ -209,7 +209,6 @@ def dashboard(request: Request):
         st = get_settings(conn)
         config = app_config(conn)
         fetch_start_time = config["fetch_start_time"]
-        confirm_dialogs_enabled = config["confirm_dialogs_enabled"]
         items, price_at = _load_items(conn, {}, None, None)
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
@@ -261,7 +260,7 @@ def dashboard(request: Request):
              judgments=judgments,
              brokers=brokers,
              fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
-             confirm_dialogs_enabled=confirm_dialogs_enabled),
+             ),
     )
 
 

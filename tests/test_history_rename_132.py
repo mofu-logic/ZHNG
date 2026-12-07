@@ -60,14 +60,6 @@ def _tab_button(page, label):
     )
 
 
-def _confirm_dialog_note(page):
-    """Extract the settings note that explains the dialog switch."""
-    idx = page.find("確認ダイアログを表示します")
-    assert idx != -1, "確認ダイアログの説明文が設定画面にありません"
-    start = page.rfind('<div class="note">', 0, idx)
-    end = page.find("</div>", idx)
-    assert start != -1 and end != -1
-    return page[start:end]
 
 
 # --- (a) sidebar rename -------------------------------------------------
@@ -146,22 +138,16 @@ def test_history_page_keeps_buy_and_sell_tabs(client, db):
 # --- (d) settings notes ----------------------------------------------------
 
 
-def test_settings_confirm_dialog_note_matches_actual_operations(client, db):
+def test_settings_page_has_no_confirm_dialog_note(client, db):
+    # Issue #295: the confirm-dialog setting itself was abolished, so
+    # the settings page no longer carries its explanatory note.
+    # (Replaces the former test that checked the note's wording
+    # against the operations that actually asked for confirmation.)
     seed_settings(db)
     page = client.get("/settings").text
-    note = _confirm_dialog_note(page)
-    # The four operations that actually ask for confirmation.
-    assert "注文と株式イベント" in note
-    assert "取消" in note
-    assert "購入候補の削除" in note
-    assert "証券会社の削除" in note
-    # Deleting a history row is one of the four; the note covers
-    # deletion on the transaction-history page as well as cancel.
-    assert "削除" in note
-    # Holding deletion was removed in #130 and must not be claimed.
-    assert "保有の削除" not in note
-    assert "保有の削除" not in page
-    assert "売買履歴" not in note
+    assert "確認ダイアログを表示します" not in page
+    assert "削除・取消の前に確認ダイアログを表示する" not in page
+    assert "confirm_dialogs_enabled" not in page
 
 
 def test_settings_broker_note_uses_orders_and_stock_events(client, db):

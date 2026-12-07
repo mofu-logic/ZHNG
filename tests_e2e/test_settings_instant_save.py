@@ -24,7 +24,7 @@ from playwright.sync_api import expect
 TOAST = ".toast"
 ERROR_AREA = "#settings-save-error"
 TAX_FIELD = "input[name='tax_rate_pct']"
-CONFIRM_SWITCH = "input.switch[name='confirm_dialogs_enabled']"
+SWAGGER_SWITCH = "input.switch[name='swagger_enabled']"
 
 
 def _get_settings(page, app_server):
@@ -65,25 +65,28 @@ def test_number_field_saves_on_blur_with_toast_and_persists(
 
 
 def test_switch_saves_immediately_with_toast(page, app_server):
-    """スイッチを切り替えると即時に保存され、トーストが出る。"""
-    before = _get_settings(page, app_server)["confirm_dialogs_enabled"]
-    assert before is True
+    """スイッチを切り替えると即時に保存され、トーストが出る。
+
+    対象は残るスイッチの1つ（swagger_enabled）を使う。
+    confirm_dialogs_enabled は #295 で廃止されたため使えない。
+    シードに無い項目は既定で無効（False）から始まる。
+    """
+    before = _get_settings(page, app_server)["swagger_enabled"]
+    assert before is False
 
     page.goto(app_server + "/settings")
-    switch = page.locator(CONFIRM_SWITCH)
-    expect(switch).to_be_checked()
+    switch = page.locator(SWAGGER_SWITCH)
+    expect(switch).not_to_be_checked()
 
     with page.expect_response(_is_settings_put) as response_info:
-        switch.uncheck()
+        switch.check()
     assert response_info.value.ok
 
     expect(page.locator(TOAST)).to_be_visible()
-    assert _get_settings(page, app_server)[
-        "confirm_dialogs_enabled"
-    ] is False
+    assert _get_settings(page, app_server)["swagger_enabled"] is True
 
     page.reload()
-    expect(page.locator(CONFIRM_SWITCH)).not_to_be_checked()
+    expect(page.locator(SWAGGER_SWITCH)).to_be_checked()
 
 
 def test_invalid_value_shows_persistent_error_and_reverts(

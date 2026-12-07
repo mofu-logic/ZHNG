@@ -4,7 +4,7 @@ The type is defined in DESIGN.md section 3 by meaning (document role):
 
 - 23px: special numeric display (KPI value)
 - 20px: its label (KPI label)
-- 18px: headings (h2/h3, levels are not separated by size; logo too)
+- 18px: headings (h1/h2/h3, levels are not separated by size; logo too)
 - 17px: dialog title, count display
 - 16px: body base (body)
 - 14.5px: tables, buttons, tabs, dialog body
@@ -106,7 +106,7 @@ def test_key_roles_match_the_type():
     assert _decls("body")["font-size"] == "16px"
     assert _decls(".kpi .v")["font-size"] == "23px"
     assert _decls(".kpi .k")["font-size"] == "20px"
-    assert _decls("h2, h3")["font-size"] == "18px"
+    assert _decls("h1, h2, h3")["font-size"] == "18px"
     assert _decls("header .logo")["font-size"] == "18px"
     assert _decls(".dlg-title")["font-size"] == "17px"
     assert _decls(".fcount")["font-size"] == "17px"

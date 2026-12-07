@@ -31,7 +31,7 @@ def _open_catalog(page, app_server, errors):
 def test_catalog_no_console_or_page_errors(page, app_server):
     """ページ読み込みでコンソール／ページエラーが出ない。"""
     errors = _open_catalog(page, app_server, [])
-    expect(page.locator("h2")).to_have_text("部品見本")
+    expect(page.locator("h1")).to_have_text("部品見本")
     assert errors == [], f"ページ読み込みでエラーが出ました: {errors}"
 
 

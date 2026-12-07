@@ -1,9 +1,9 @@
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
   {% for r in rows %}
-    <tr>
+    <tr{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="code">{{ code_link(r.code) }}</td>
       <td><span class="name">{{ r.name or '' }}</span></td>
-      <td>{{ benefit_cell(r.benefit_status) }}</td>
+      <td{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
       <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
       <td class="num" data-v="{{ r.dividend_forecast or 0 }}">{{ r.dividend_forecast|price }}</td>

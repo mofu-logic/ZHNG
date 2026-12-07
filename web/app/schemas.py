@@ -218,7 +218,6 @@ class SettingsIn(BaseModel):
     otel_enabled: bool = False
     otel_endpoint: str | None = None
     swagger_enabled: bool = False
-    confirm_dialogs_enabled: bool = True
     fetch_start_time: str = Field(
         default=DEFAULT_FETCH_START_TIME, pattern=FETCH_START_TIME_PATTERN
     )
@@ -286,7 +285,6 @@ class SettingsOut(BaseModel):
     otel_enabled: bool
     otel_endpoint: str
     swagger_enabled: bool
-    confirm_dialogs_enabled: bool
     fetch_start_time: str
     benefit_deadline_alert_days: int
 

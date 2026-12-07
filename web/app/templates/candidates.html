@@ -2,7 +2,7 @@
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
 {% block content %}
 <div class="pagehead">
-  <h2>購入候補</h2>
+  <h1>購入候補</h1>
   <span class="help tip-right" tabindex="0" data-tip="リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、その場で情報を取得して登録します。登録した銘柄は夜間バッチの取得対象にも追加され、情報が更新されます。">?</span>
 </div>
 <form class="addform" id="candidate-form" style="margin-top:12px">
@@ -53,7 +53,6 @@
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
-  const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
   // Server-side filtering and sorting (Issue #262 unit F): changing
   // a filter or clicking a sortable header fetches only the matching
@@ -252,22 +251,22 @@
       policyLabel.textContent = '方針';
       policyLabel.style.flexDirection = 'row';
       policyLabel.style.alignItems = 'center';
-      policyLabel.style.gap = '18px';
+      policyLabel.style.gap = '20px';
       const policyBox = document.createElement('div');
       policyBox.style.display = 'flex';
       policyBox.style.alignItems = 'center';
-      policyBox.style.gap = '18px';
+      policyBox.style.gap = '20px';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyLabel.appendChild(policyBox);
       const priorityLabel = document.createElement('label');
       priorityLabel.textContent = '優先度';
       priorityLabel.style.flexDirection = 'row';
       priorityLabel.style.alignItems = 'center';
-      priorityLabel.style.gap = '18px';
+      priorityLabel.style.gap = '20px';
       const priorityBox = document.createElement('div');
       priorityBox.style.display = 'flex';
       priorityBox.style.alignItems = 'center';
-      priorityBox.style.gap = '18px';
+      priorityBox.style.gap = '20px';
       const priorityRadios = ['', 'A', 'B', 'C'].map(v => {
         const lab = document.createElement('label');
         lab.style.fontWeight = '400';
@@ -363,7 +362,7 @@
     if (delBtn) {
       const code = delBtn.dataset.delCandidate;
       const done = await withBusy(delBtn, () => runDeleteFlow({
-        enabled: CONFIRM_DIALOGS_ENABLED,
+        enabled: true,
         confirm: () => showDialog({
           title: '購入候補から削除しますか？',
           message: code + ' ' + (delBtn.dataset.name || '') + ' を購入候補から削除します。',

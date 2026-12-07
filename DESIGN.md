@@ -21,12 +21,14 @@ colors:
   danger: "#c62f3b"
   attention: "#d99a2b"
   overlay: "rgba(20, 28, 45, 0.45)"
+  hover-on-dark: "rgba(255, 255, 255, .14)"
 typography:
   font-family: '"Hiragino Sans", "Noto Sans JP", system-ui, sans-serif'
   base: 16px
   table: 14.5px
   small: 13px
   caption: 13px
+  h1: 18px
   h2: 18px
   h3: 18px
   note: 14px
@@ -105,6 +107,7 @@ motion:
 | danger | #c62f3b | 削除などの危険操作ボタン |
 | attention | #d99a2b | 注意喚起の強調（利用者の行動の判断に直結する値に限る） |
 | overlay | rgba(20,28,45,.45) | ダイアログの背面 |
+| hover-on-dark | rgba(255,255,255,.14) | 濃色面（ヘッダ）の要素のホバー |
 
 色の役割は「紺＝構造と操作、緑／赤＝数値の符号だけ」に限定する。
 注意喚起の強調は attention（amber）を、期限までの残り日数のような、
@@ -269,7 +272,7 @@ motion:
   押せないことを明示する方針であり、対象がなくても節を表示する
   サマリーの形と同じ考え方とする。無効化の見た目は「ボタンの
   無効化」の共通ルールに従う。
-- **入力欄**：border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px。
+- **入力欄**：テキスト入力・select・textarea に共通のルール。border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px。
 - **メモ入力欄**：文章を書くためのテキストエリア。初期表示は10行とし、
   横幅は通常の入力欄の約1.2倍を標準とする。伸び方は手動リサイズでは
   なく、入力に合わせて自動で伸びる形とする。伸びには上限を付け、

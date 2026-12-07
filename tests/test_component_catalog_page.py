@@ -170,8 +170,8 @@ def test_catalog_button_categories_are_distinguishable(client):
     # ページの主アクション: 型クラスを持たない素の button
     # （app.css の button ルール＝navy 背景がそのまま効く）。
     assert any(not _button_classes(tag) for tag in buttons), buttons
-    # ページの副アクション: button.sub。
-    assert any("sub" in _button_classes(tag) for tag in buttons), buttons
+    # ページの副アクション: button.subbtn (Issue #295 で .sub から改名)。
+    assert any("subbtn" in _button_classes(tag) for tag in buttons), buttons
     # 表の行内（通常）: .rowbtn。
     assert any("rowbtn" in _button_classes(tag) for tag in buttons), buttons
     # 表の行内（危険）: .delbtn／.cancelbtn。

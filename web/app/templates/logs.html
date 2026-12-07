@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}動作ログ{% endblock %}
 {% block content %}
-<h2>動作ログ</h2>
+<h1>動作ログ</h1>
 <p class="note">構造化ログ（OpenTelemetry 形式）の直近200件。保持期間は{{ log_retention_days }}日です。</p>
 
 <form class="filters" id="logs-filter-form">

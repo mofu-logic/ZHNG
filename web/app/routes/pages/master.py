@@ -4,7 +4,6 @@ from fastapi.responses import HTMLResponse
 
 from app.db import db
 from app.formatting import fnum
-from app.settings import app_config
 from app.templating import templates
 
 router = APIRouter()
@@ -120,11 +119,9 @@ def _editor(rows):
 def master(request: Request):
     with db() as conn:
         rows = _load_rows(conn, {}, None, None)
-        confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "master.html",
-        dict(rows=rows, editor=_editor(rows),
-             confirm_dialogs_enabled=confirm_dialogs_enabled),
+        dict(rows=rows, editor=_editor(rows)),
     )
 
 
