@@ -22,6 +22,13 @@ _UPDATE_FIELDS = ("policy", "memo", "target_price", "priority")
 
 _CLOSE_SQL = "COALESCE(snap.close_price, pp.price)"
 
+# 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
+# サマリーの到達候補の並びで同じ式を使う。
+_PRIORITY_ORDER_SQL = (
+    "CASE c.priority WHEN 'A' THEN 0 WHEN 'B' THEN 1"
+    " WHEN 'C' THEN 2 ELSE 3 END"
+)
+
 # ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補画面の
 # サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
 # 値が無い行は現行のクライアント側ソートの data-v と同じく 0 扱い
@@ -46,10 +53,7 @@ _SORT_SQL = {
     "pbr": "COALESCE(snap.pbr, 0)",
     "equity_ratio": "COALESCE(snap.equity_ratio, 0)",
     "policy": 'COALESCE(c.policy, \'\') COLLATE "C"',
-    "priority": (
-        "CASE c.priority WHEN 'A' THEN 0 WHEN 'B' THEN 1"
-        " WHEN 'C' THEN 2 ELSE 3 END"
-    ),
+    "priority": _PRIORITY_ORDER_SQL,
     "memo": 'COALESCE(c.memo, \'\') COLLATE "C"',
     "target_price": "COALESCE(c.target_price, 0)",
     "judgment": 'COALESCE(c.judgment_updated_on::text, \'―\') COLLATE "C"',
@@ -88,12 +92,10 @@ def _filter_sql(filters):
         )
     if filters.get("benefit"):
         clauses.append("ben.benefit_status = 'あり'")
-    if filters.get("policy"):
-        clauses.append("c.policy = %s")
-        params.append(filters["policy"])
-    if filters.get("priority"):
-        clauses.append("c.priority = %s")
-        params.append(filters["priority"])
+    for field in ("policy", "priority"):
+        if filters.get(field):
+            clauses.append(f"c.{field} = %s")
+            params.append(filters[field])
     for key, column in _METRIC_COLUMNS.items():
         low = filters.get(f"{key}_min")
         if low is not None:
@@ -226,9 +228,9 @@ def _field_changed(key, current, new):
 def candidates_at_target(conn):
     """Candidates whose latest close has reached their target price."""
     return conn.execute(
-        """
+        f"""
         SELECT c.code, s.name, c.target_price, c.priority,
-               COALESCE(snap.close_price, pp.price) AS close_price
+               {_CLOSE_SQL} AS close_price
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN LATERAL (
@@ -240,10 +242,9 @@ def candidates_at_target(conn):
             WHERE p.code = c.code ORDER BY p.captured_at DESC LIMIT 1
         ) pp ON true
         WHERE c.target_price IS NOT NULL
-          AND COALESCE(snap.close_price, pp.price) IS NOT NULL
-          AND COALESCE(snap.close_price, pp.price) <= c.target_price
-        ORDER BY CASE c.priority WHEN 'A' THEN 0 WHEN 'B' THEN 1
-                 WHEN 'C' THEN 2 ELSE 3 END, c.code
+          AND {_CLOSE_SQL} IS NOT NULL
+          AND {_CLOSE_SQL} <= c.target_price
+        ORDER BY {_PRIORITY_ORDER_SQL}, c.code
         """
     ).fetchall()
 
