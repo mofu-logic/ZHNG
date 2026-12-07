@@ -522,15 +522,15 @@ def test_stock_judgments_api_roundtrip(client, db):
     assert body["policy"] == "配当・優待"
     assert body["funding_target"] is True
     row = db.execute(
-        "SELECT * FROM stock_judgments WHERE code = 9999"
+        "SELECT * FROM stock_judgments WHERE code = '9999'"
     ).fetchone()
     assert row["judgment_on"] == today
     assert row["judgment_note"] == "継続保有"
     # 部分更新: 送った項目だけ変わり、他は保持される。判断日は
     # 過去に戻してから送ると、メモの変化で当日へ更新される。
     db.execute(
-        "UPDATE stock_judgments SET judgment_on = DATE 2026-03-15"
-        " WHERE code = 9999"
+        "UPDATE stock_judgments SET judgment_on = DATE '2026-03-15'"
+        " WHERE code = '9999'"
     )
     db.commit()
     r = client.put(
@@ -538,7 +538,7 @@ def test_stock_judgments_api_roundtrip(client, db):
     )
     assert r.status_code == 200
     row = db.execute(
-        "SELECT * FROM stock_judgments WHERE code = 9999"
+        "SELECT * FROM stock_judgments WHERE code = '9999'"
     ).fetchone()
     assert row["judgment_note"] == "見直し中"
     assert row["judgment_on"] == today
