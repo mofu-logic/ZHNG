@@ -65,9 +65,6 @@
   async function refreshRows() {
     const seq = ++refreshSeq;
     if (refreshAbort) refreshAbort.abort();
-    // Clear the rows up front so a replaced result set is never
-    // mixed with (or read as) the previous one while fetching.
-    mfTbody.innerHTML = '';
     const params = new URLSearchParams();
     if (document.getElementById('mf-dividend').checked) params.set('dividend', '1');
     if (document.getElementById('mf-benefit').checked) params.set('benefit', '1');

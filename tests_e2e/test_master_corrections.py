@@ -101,15 +101,24 @@ def test_master_benefit_status_filter_without_reload(
                select.locator("option").all_text_contents() if o.strip()]
     assert options == ["未設定", "なし", "あり", "廃止"], options
 
-    select.select_option(label="廃止")
+    # 行数が変わる絞り込みでも、/master/rows の応答完了を待ってから読む。
+    with page.expect_response(lambda r: "/master/rows" in r.url):
+        select.select_option(label="廃止")
     expect(page.locator(ROWS)).to_have_count(1)
+    expect(page.locator("#master tbody td.code").first).to_contain_text(
+        "4444")
     assert _codes(page) == ["4444"]
     expect(page.locator(".tbltoolbar .fcount")).to_contain_text(
         "データ数：1件")
     assert page.evaluate("window.__no_reload_marker") == 42
 
-    select.select_option(label="未設定")
+    # 行数が変わらない絞り込み（1件→1件）では行数だけでは完了を
+    # 判断できないため、応答完了に加えて行の内容の変化まで待つ。
+    with page.expect_response(lambda r: "/master/rows" in r.url):
+        select.select_option(label="未設定")
     expect(page.locator(ROWS)).to_have_count(1)
+    expect(page.locator("#master tbody td.code").first).to_contain_text(
+        "2222")
     assert _codes(page) == ["2222"]
     assert page.evaluate("window.__no_reload_marker") == 42
 

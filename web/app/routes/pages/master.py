@@ -51,7 +51,7 @@ def _filter_sql(filters):
     clauses = []
     params = []
     if filters.get("dividend"):
-        clauses.append("COALESCE(d.dividend_forecast, 0) > 0")
+        clauses.append("COALESCE(d.dividend_auto, d.dividend_forecast, 0) > 0")
     if filters.get("benefit"):
         clauses.append("b.benefit_status = 'あり'")
     if filters.get("benefit_status"):

@@ -309,3 +309,56 @@ def test_master_add_submit_disabled_until_resolved(client, db):
     assert m.group(1).strip() == "配当・優待マスタに追加"
     assert "disabled" in m.group(0), (
         "名前解決できるまで追加の確定ボタンは押せないはずです")
+
+
+# ------------------------------------------- レビュー要対応（往復1回目）
+
+def _seed_divergent(db, code, name, forecast, auto, price=1000):
+    """dividend_forecast と dividend_auto が食い違う行を投入する。"""
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
+        (code, name),
+    )
+    db.execute(
+        "INSERT INTO dividend_benefits(code, dividend_forecast,"
+        " dividend_auto) VALUES (%s, %s, %s)",
+        (code, forecast, auto),
+    )
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value)"
+        " VALUES (%s, 'あり', 0)",
+        (code,),
+    )
+    if price is not None:
+        db.execute(
+            "INSERT INTO price_points(code, captured_at, price)"
+            " VALUES (%s, now(), %s)",
+            (code, price),
+        )
+    db.commit()
+
+
+def test_rows_dividend_filter_uses_auto_priority(client, db):
+    # 表示・利回り・ソートと同じく dividend_auto 優先（無ければ
+    # dividend_forecast）で「配当あり」を判定する。
+    _seed_divergent(db, "6001", "自動のみ配当", forecast=0, auto=50)
+    _seed_divergent(db, "6002", "自動ゼロ予想あり", forecast=50, auto=0)
+    _seed_divergent(db, "6004", "自動なし予想あり", forecast=50, auto=None)
+    frag = client.get("/master/rows", params={"dividend": "1"}).text
+    assert _row_codes(frag) == ["6001", "6004"], _row_codes(frag)
+
+
+def test_master_delete_button_uses_delbtn_class(client, db):
+    _seed(db, "4001", "未保有銘柄")
+    row = _row(client.get("/master").text, "4001")
+    delete = _button(row, "data-delete-benefit", "4001")
+    assert 'class="delbtn"' in delete.group(0), delete.group(0)
+    assert "rowbtn" not in delete.group(0), delete.group(0)
+
+
+def test_master_refresh_does_not_clear_tbody_before_fetch():
+    src = MASTER.read_text(encoding="utf-8")
+    assert "mfTbody.innerHTML = ''" not in src
+    assert 'mfTbody.innerHTML = ""' not in src
+    # 応答が返ってから原子的に差し替える方式であること。
+    assert "mfTbody.innerHTML = html" in src

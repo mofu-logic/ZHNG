@@ -10,6 +10,6 @@
       <td>{{ memo_tip(r.benefit_desc) }}</td>
       <td class="num">{{ r.yield_now|pct }}</td>
       <td class="num">{{ r.yield_benefit|pct }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="rowbtn" data-delete-benefit="{{ r.code }}" data-name="{{ r.name or '' }}"{% if r.held %} disabled{% endif %}>削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-delete-benefit="{{ r.code }}" data-name="{{ r.name or '' }}"{% if r.held %} disabled{% endif %}>削除</button></td>
     </tr>
   {% endfor %}
