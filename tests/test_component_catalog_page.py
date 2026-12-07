@@ -495,6 +495,21 @@ def _section_by_heading(page, *keywords):
     return ""
 
 
+def _section_by_exact_h2(page, heading_text):
+    """h2 のテキストが heading_text と完全一致する節の本文を返す。
+
+    節はその h2 から次の h2 までとする。見つからなければ空文字を
+    返す（呼び出し側のアサートで節の不在として失敗させる）。
+    """
+    headings = list(re.finditer(r"<h2[^>]*>(.*?)</h2>", page, re.S))
+    for i, m in enumerate(headings):
+        text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
+        if text == heading_text:
+            end = headings[i + 1].start() if i + 1 < len(headings) else len(page)
+            return page[m.start():end]
+    return ""
+
+
 def _spec_label(section):
     """spec マクロの描画（用途：…／パラメータ：…の .note）を取り出す。"""
     m = re.search(r'<p class="note">用途：(.*?)</p>', section, re.S)
@@ -972,9 +987,12 @@ def test_catalog_form_hint_section_has_hint_sample(client):
 def test_catalog_heading_section_shows_heading_levels(client):
     # 見出し（DESIGN.md 第6節）: ページ見出しは h1、節は h2、
     # 小節は h3。見本の節の中に小節（h3）の実物が現れること。
-    # 現行ページにこの節は無いため失敗する。
+    # _section_by_heading はキーワードを含む最初の見出しで区切るため、
+    # タイポグラフィ節の h3「見出しの見本（h3）」に先に一致してしまい
+    # 「見出し」節の h3 を検証できない。ここでは h2 の完全一致で
+    # 「見出し」節（次の h2 まで）を区切り、その範囲内の h3 を見る。
     page = _page(client)
-    section = _section_by_heading(page, "見出し")
+    section = _section_by_exact_h2(page, "見出し")
     assert section, "見出しの専用の節がありません"
     assert "<h3" in section, "見出しの節に h3（小節）の見本がありません"
 

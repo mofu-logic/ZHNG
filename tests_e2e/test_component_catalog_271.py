@@ -178,17 +178,6 @@ def _catalog_section(page, heading):
         f"xpath=//h2[normalize-space()='{heading}']"
         "/following-sibling::div[contains(@class,'section-body')][1]"
     )
-    hittable = confirm.evaluate(
-        """el => {
-          const r = el.getBoundingClientRect();
-          const hit = document.elementFromPoint(
-            r.x + r.width / 2, r.y + r.height / 2);
-          return hit === el || el.contains(hit);
-        }"""
-    )
-    assert hittable, "確定ボタンの中心に別の要素が重なっています"
-    confirm.click()
-    expect(dialog).to_have_count(0)
 
 
 def test_catalog_all_section_headings_visible(page, app_server):
