@@ -279,8 +279,11 @@ def test_sell_form_field_hints(client, db):
     executed = _field_text(block, "executed_shares")
     assert "平均取得単価" in executed
     assert "自動計算" in executed
-    # 約定状態: "自動" is decided from the executed share count.
-    assert "約定株数から判定" in _field_text(block, "status")
+    # 約定状態: 「自動」の選択肢は廃止し、約定株数は約定状態に
+    # 応じて決まる（注文ダイアログ是正・第2弾で仕様変更）。
+    status_text = _field_text(block, "status")
+    assert "自動" not in status_text
+    assert "約定状態に応じて決まります" in status_text
     memo = _field_text(block, "memo")
     assert memo.startswith("メモ")
     assert len(memo) - len("メモ") >= 4

@@ -692,6 +692,8 @@ def test_history_shows_execution_button_on_open_and_partial_sale_rows(
 
 
 def test_history_hides_execution_button_on_filled_rows(client, db):
+    # 是正・第2弾で仕様変更: ボタンは隠さず、常に表示して
+    # 使えないものを disabled にする。
     _seed_stock(db, "9301")
     _seed_stock(db, "9302")
     _buy(client, code="9301", executed_shares=100,
@@ -702,10 +704,14 @@ def test_history_hides_execution_button_on_filled_rows(client, db):
     html = client.get("/orders-and-stock-events").text
     for code in ("9301", "9302"):
         row = _row_for(html, code)
-        assert "約定を追加" not in row, code
+        assert re.search(
+            r'<button type="button"[^>]*disabled[^>]*>約定を追加</button>',
+            row), code
 
 
 def test_history_hides_execution_button_on_cancelled_rows(client, db):
+    # 是正・第2弾で仕様変更: 取消済みでもボタンは表示したまま
+    # disabled にする。
     _seed_stock(db, "9401")
     _seed_stock(db, "9402")
     buy = _buy(client, code="9401", executed_shares=30,
@@ -719,7 +725,9 @@ def test_history_hides_execution_button_on_cancelled_rows(client, db):
     html = client.get("/orders-and-stock-events").text
     for code in ("9401", "9402"):
         row = _row_for(html, code)
-        assert "約定を追加" not in row, code
+        assert re.search(
+            r'<button type="button"[^>]*disabled[^>]*>約定を追加</button>',
+            row), code
 
 
 def test_history_has_execution_dialog_with_date_shares_price(client, db):

@@ -177,7 +177,8 @@ def test_buy_links_to_holding(page, app_server):
     form.locator("select[name='account_type']").select_option("特定")
     form.locator("input[name='avg_price']").fill("1800")
     form.locator("input[name='shares']").fill("30")
-    form.locator("input[name='executed_shares']").fill("30")
+    # 是正・第2弾で仕様変更: 約定済では約定株数は注文株数で自動で
+    # 埋まるため入力しない（約定株数 30 は注文株数から入る）。
     form.locator("input[name='order_start_date']").fill("2026-03-31")
     form.locator("input[name='executed_date']").fill("2026-04-01")
     # 約定状態は既定の「約定済」（保有に連動する条件）

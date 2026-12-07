@@ -276,11 +276,13 @@ def test_cancelled_and_unlinked_rows_still_render(client, db):
     # cell stays empty. The operation cell is the last (index 12).
     by_account = {r[5]["text"].strip(): r for r in rows}
     assert set(by_account) == {"特定", ""}
-    # The cancelled row loses its cancel button, keeps delete.
-    assert by_account["特定"][12]["text"].strip() == "削除"
-    # The unlinked row keeps both actions.
-    assert "取消" in by_account[""][12]["text"]
-    assert "削除" in by_account[""][12]["text"]
+    # Since the dialog fix (2nd round) the operation buttons are
+    # never hidden: every row renders all four actions and the
+    # unusable ones are disabled (the cancelled row keeps delete
+    # usable; the unlinked row keeps both actions).
+    for label in ("約定を追加", "訂正", "取消", "削除"):
+        assert label in by_account["特定"][12]["text"]
+        assert label in by_account[""][12]["text"]
     # No cell carries a link-state tag any more.
     for r in rows:
         assert len(r) == 13

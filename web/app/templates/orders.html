@@ -51,7 +51,7 @@
     <div class="dlg-title" id="buy-add-title">買い注文を追加</div>
     <form class="addform" id="buy-form" style="display:grid; gap:10px">
       <label>銘柄コード<input type="text" name="code" required>
-        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
+        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="buy-code-preview"></span></label>
       <label>口座
         <select name="account_type" required>
           <option value="">選択してください</option>
@@ -89,7 +89,7 @@
         <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="buy-add-cancel">キャンセル</button>
-        <button type="submit">買い注文を追加</button>
+        <button type="submit" disabled>買い注文を追加</button>
       </div>
     </form>
   </div>
@@ -100,7 +100,7 @@
     <div class="dlg-title" id="sell-add-title">売り注文を追加</div>
     <form class="addform" id="sell-form" style="display:grid; gap:10px">
       <label>銘柄コード<input type="text" name="code" required>
-        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
+        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="sell-code-preview"></span></label>
       <label>口座
         <select name="account_type" required>
           <option value="">選択してください</option>
@@ -125,14 +125,14 @@
         <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
       <label>約定状態
         <select name="status">
-          <option>自動</option><option>注文中</option><option>一部約定</option><option>約定済</option>
+          <option>注文中</option><option>一部約定</option><option>約定済</option>
         </select>
-        <span class="hint">「自動」は約定株数から判定します</span></label>
+        <span class="hint">注文の状態です。約定株数は約定状態に応じて決まります</span></label>
       <label>メモ<input type="text" name="memo">
         <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="sell-add-cancel">キャンセル</button>
-        <button type="submit">売り注文を追加</button>
+        <button type="submit" disabled>売り注文を追加</button>
       </div>
     </form>
   </div>
@@ -142,6 +142,7 @@
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="exec-add-title">
     <div class="dlg-title" id="exec-add-title">約定を追加</div>
     <form class="addform" id="exec-form" style="display:grid; gap:10px">
+      <div class="note">対象の注文：注文株数 <span id="exec-order-shares"></span>株／既に約定した株数 <span id="exec-executed-shares"></span>株（残り <span id="exec-remaining-shares"></span>株まで追加できます）</div>
       <label>約定日<input type="date" name="executed_date" required>
         <span class="hint">約定した日です</span></label>
       <label>約定株数<input type="number" name="executed_shares" min="0" required>
@@ -160,6 +161,7 @@
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="correct-title">
     <div class="dlg-title" id="correct-title">訂正</div>
     <form class="addform" id="correct-form" style="display:grid; gap:10px">
+      <p class="note">訂正は、正しい注文に対して誤った約定（約定日・約定株数・単価）を直すためのものです。注文自体（銘柄・口座・注文株数など）が違う場合は訂正の対象ではないため、この注文を削除して登録し直す必要があります。</p>
       <label>約定日<input type="date" name="executed_date" required>
         <span class="hint">訂正後の約定日です</span></label>
       <label>約定株数<input type="number" name="executed_shares" min="0" required>
@@ -169,7 +171,7 @@
       <div id="correct-preview" style="display:none"></div>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="correct-cancel">キャンセル</button>
-        <button type="button" id="correct-apply" style="display:none">訂正する</button>
+        <button type="button" id="correct-apply" style="display:none">この内容で訂正する</button>
         <button type="submit">影響を確認</button>
       </div>
     </form>
@@ -199,7 +201,7 @@
   <div class="tblwrap" style="margin-top:10px">
   <table id="stock-events" data-sort-mode="server">
     <thead><tr>
-      <th class="sortable" data-type="str" data-sort="event_date">発生日</th><th class="sortable" data-type="str" data-sort="kind">種別</th><th class="sortable" data-type="str" data-sort="stock">銘柄</th><th class="sortable" data-type="str" data-sort="account">口座・証券会社</th><th class="sortable" data-type="str" data-sort="content">内容</th><th>操作</th>
+      <th class="sortable" data-type="str" data-sort="event_date">効力発生日</th><th class="sortable" data-type="str" data-sort="kind">種別</th><th class="sortable" data-type="str" data-sort="stock">銘柄</th><th class="sortable" data-type="str" data-sort="account">口座・証券会社</th><th class="sortable" data-type="str" data-sort="content">内容</th><th>操作</th>
     </tr></thead>
     <tbody id="stock-events-tbody">
 {% include "orders_stock_events_rows.html" %}
@@ -226,7 +228,7 @@
           </select>
           <span class="hint" id="stock-event-kind-hint">株式分割・併合の記録です</span></label>
         <label>銘柄コード<input type="text" name="code" required>
-          <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
+          <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-code-preview"></span></label>
         <div id="se-single-key-fields" style="display:grid; gap:10px">
         <label><span>口座</span>
           <select name="account_type" required>
@@ -271,7 +273,7 @@
         </div>
         <div id="se-code-change-fields" style="display:none; gap:10px">
         <label>新しい銘柄コード<input type="text" name="new_code">
-          <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span></label>
+          <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-new-code-preview"></span></label>
         <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
           <span class="hint">銘柄変更で割り当てられた株数です</span></label>
         </div>
@@ -281,7 +283,7 @@
         <label>引き継いだ単価<input type="number" name="price" step="any" min="0">
           <span class="hint">引き継いだ1株あたりの単価（円）です</span></label>
         </div>
-        <label>発生日<input type="date" name="event_date" required>
+        <label>効力発生日<input type="date" name="event_date" required>
           <span class="hint">効力発生日です。効力発生日当日の売買は、換算後の単位で入力してください</span></label>
         <div id="se-ratio-fields" style="display:grid; gap:10px">
         <label>比率
@@ -295,7 +297,7 @@
         </div>
         <div class="dlg-btns">
           <button type="button" class="dlg-cancel" id="stock-event-add-cancel">キャンセル</button>
-          <button type="submit">株式イベントを追加</button>
+          <button type="submit" disabled>株式イベントを追加</button>
         </div>
       </form>
     </div>
@@ -488,16 +490,132 @@
   }
   buyCodeInput.addEventListener('input', syncBuyBenefitOptions);
   buyCodeInput.addEventListener('change', syncBuyBenefitOptions);
+  // Name resolution for the add dialogs (DESIGN.md 銘柄コードの
+  // 入力): same wiring as candidates / master -- 400ms debounce,
+  // /api/v1/stocks/resolve/{code}, .preview-name / .preview-err,
+  // and the submit button stays disabled until the code resolves.
+  function attachCodeResolver(input, previewEl, onChange) {
+    let timer = null;
+    let seq = 0;
+    let resolved = false;
+    input.addEventListener('input', () => {
+      const code = input.value.trim().toUpperCase();
+      clearTimeout(timer);
+      resolved = false;
+      onChange();
+      if (!/^[0-9A-Z]{4,5}$/.test(code)) {
+        previewEl.textContent = '';
+        return;
+      }
+      previewEl.innerHTML = '<span class="note">確認中…</span>';
+      const mySeq = ++seq;
+      timer = setTimeout(async () => {
+        try {
+          const r = await fetch('/api/v1/stocks/resolve/' + encodeURIComponent(code));
+          if (mySeq !== seq) return;
+          if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            if (mySeq !== seq) return;
+            previewEl.innerHTML = '';
+            const errSpan = document.createElement('span');
+            errSpan.className = 'preview-err';
+            errSpan.textContent = apiFailureMessage(err, r.status, '銘柄を取得できませんでした');
+            previewEl.appendChild(errSpan);
+            return;
+          }
+          const d = await r.json();
+          if (mySeq !== seq) return;
+          previewEl.innerHTML = '';
+          const nameSpan = document.createElement('span');
+          nameSpan.className = 'preview-name';
+          nameSpan.textContent = d.name || code;
+          previewEl.appendChild(nameSpan);
+          resolved = true;
+          onChange();
+        } catch (e) {
+          if (mySeq === seq) previewEl.textContent = '';
+        }
+      }, 400);
+    });
+    return { isResolved: () => resolved };
+  }
+  // One-code forms (buy / sell): the submit button stays
+  // disabled until that form's code resolves. The stock-event
+  // form gates on two codes, so it wires attachCodeResolver
+  // itself below.
+  function gateSubmitOnCode(input, previewId, submitBtn) {
+    let state;
+    state = attachCodeResolver(
+      input, document.getElementById(previewId),
+      () => { submitBtn.disabled = !state.isResolved(); });
+    return state;
+  }
+  const buyFormEl = buyCodeInput.form;
+  const buySubmitBtn = buyFormEl.querySelector('button[type="submit"]');
+  gateSubmitOnCode(buyCodeInput, 'buy-code-preview', buySubmitBtn);
+  const sellFormEl = document.querySelector('#sell-form');
+  const sellSubmitBtn = sellFormEl.querySelector('button[type="submit"]');
+  gateSubmitOnCode(
+    sellFormEl.querySelector('input[name="code"]'),
+    'sell-code-preview', sellSubmitBtn);
+  const seFormEl = document.querySelector('#stock-event-form');
+  const seSubmitBtn = seFormEl.querySelector('button[type="submit"]');
+  const seKindEl = document.querySelector('#stock-event-kind');
+  let seCodeState;
+  let seNewCodeState;
+  function updateSeSubmit() {
+    const needNew = seKindEl.value === 'code_change';
+    seSubmitBtn.disabled = !(seCodeState.isResolved()
+      && (!needNew || seNewCodeState.isResolved()));
+  }
+  seCodeState = attachCodeResolver(
+    seFormEl.querySelector('input[name="code"]'),
+    document.getElementById('stock-event-code-preview'), updateSeSubmit);
+  seNewCodeState = attachCodeResolver(
+    seFormEl.querySelector('input[name="new_code"]'),
+    document.getElementById('stock-event-new-code-preview'), updateSeSubmit);
+  seKindEl.addEventListener('change', updateSeSubmit);
+  // 約定状態に応じて約定株数欄の扱いを変える: 一部約定のときだけ
+  // 入力でき、約定済では注文株数で自動で埋めて入力させず、注文中
+  // では入力させない。無効化した欄は FormData に含まれないため、
+  // 送信時の約定株数は各フォームの送信側で状態から決める。
+  function wireStatusExecuted(form, sharesName) {
+    const statusSel = form.querySelector('select[name="status"]');
+    const execInput = form.querySelector('input[name="executed_shares"]');
+    const sharesInput = form.querySelector('input[name="' + sharesName + '"]');
+    function sync() {
+      if (statusSel.value === '一部約定') {
+        execInput.disabled = false;
+      } else if (statusSel.value === '約定済') {
+        execInput.value = sharesInput.value;
+        execInput.disabled = true;
+      } else {
+        execInput.disabled = true;
+      }
+    }
+    statusSel.addEventListener('change', sync);
+    sharesInput.addEventListener('input', () => {
+      if (statusSel.value === '約定済') execInput.value = sharesInput.value;
+    });
+    sync();
+  }
+  wireStatusExecuted(buyFormEl, 'shares');
+  wireStatusExecuted(sellFormEl, 'sell_shares');
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
+    // 無効化した約定株数欄は FormData に含まれないため、約定株数は
+    // 約定状態から決める（約定済→注文株数、注文中→0、一部約定→入力値）。
+    const buyStatus = f.get('status');
+    const buyExecutedShares = buyStatus === '約定済' ? intOrNull(f.get('shares'))
+      : buyStatus === '注文中' ? 0 : intOrNull(f.get('executed_shares'));
     const d = await postWithBaselineChoice('/api/v1/buys', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
       broker: strOrNull(f.get('broker')),
       avg_price: numOrNull(f.get('avg_price')), shares: intOrNull(f.get('shares')),
-      executed_shares: intOrNull(f.get('executed_shares')),
+      executed_shares: buyExecutedShares,
       order_start_date: strOrNull(f.get('order_start_date')),
       executed_date: strOrNull(f.get('executed_date')),
       policy: policyFromChecks(buyPolicyChecks) || null,
@@ -516,12 +634,16 @@
     e.preventDefault();
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
+    // 買いと同じく、約定株数は約定状態から決める。
+    const sellStatus = f.get('status');
+    const sellExecutedShares = sellStatus === '約定済' ? intOrNull(f.get('sell_shares'))
+      : sellStatus === '注文中' ? 0 : intOrNull(f.get('executed_shares'));
     const d = await postWithBaselineChoice('/api/v1/sales', {
       code: strOrNull(f.get('code')),
       account_type: strOrNull(f.get('account_type')),
       broker: strOrNull(f.get('broker')),
       sell_price: numOrNull(f.get('sell_price')), sell_shares: intOrNull(f.get('sell_shares')),
-      executed_shares: intOrNull(f.get('executed_shares')),
+      executed_shares: sellExecutedShares,
       order_start_date: strOrNull(f.get('order_start_date')),
       executed_date: strOrNull(f.get('executed_date')),
       status: f.get('status'),
@@ -589,12 +711,19 @@
   // target order, the form posts to that order's executions endpoint.
   let execTarget = null;
   const execOverlay = document.getElementById('exec-add-overlay');
+  const execForm = document.querySelector('#exec-form');
   function openExecDialog() { openFormDialog(execOverlay); }
   function closeExecDialog() { closeFormDialog(execOverlay); }
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-exec]');
     if (!btn) return;
       execTarget = { kind: btn.dataset.exec, id: btn.dataset.id };
+      const orderShares = parseInt(btn.dataset.orderShares || '0', 10) || 0;
+      const executedShares = parseInt(btn.dataset.executedShares || '0', 10) || 0;
+      document.getElementById('exec-order-shares').textContent = orderShares;
+      document.getElementById('exec-executed-shares').textContent = executedShares;
+      document.getElementById('exec-remaining-shares').textContent = Math.max(orderShares - executedShares, 0);
+      execForm.elements['price'].value = btn.dataset.price || '';
       openExecDialog();
   });
   document.getElementById('exec-add-cancel').addEventListener('click', closeExecDialog);
@@ -655,6 +784,10 @@
     const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
     let text = '保有株数：' + p.shares_before + ' → ' + p.shares_after
       + '／平均取得単価：' + fmtAvg(p.avg_before) + ' → ' + fmtAvg(p.avg_after);
+    if (correctTarget.kind === 'sales') {
+      const fmtProfit = (v) => v === null || v === undefined ? '―' : Number(v).toLocaleString('ja-JP');
+      text += '／損益：' + fmtProfit(p.profit_before) + ' → ' + fmtProfit(p.profit_after);
+    }
     if (p.crosses_baseline_on) {
       text += '（' + p.crosses_baseline_on + ' の保有状態を跨ぎます）';
     }

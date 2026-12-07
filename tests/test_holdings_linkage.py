@@ -702,10 +702,11 @@ def test_history_page_linkage_ui(client, db):
     assert client.post(f"/api/v1/buys/{linked['id']}/cancel").status_code == 200
     page = client.get("/orders-and-stock-events").text
     # 129c: the cancelled row's status carries a 取消済み tag
-    # (spec 3.7), and the row also loses its cancel button
-    # (delete stays).
+    # (spec 3.7). The cancel button is no longer removed: since
+    # the dialog fix (2nd round) every row always renders all
+    # four actions and unusable ones are disabled (delete stays).
     assert "取消済み" in page
-    assert page.count('data-cancel="buys"') == 1
+    assert page.count('data-cancel="buys"') == 2
     assert page.count('data-del="buys"') == 2
 
 
