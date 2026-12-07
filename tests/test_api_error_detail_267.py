@@ -18,7 +18,7 @@
   null), タイトル「エラー」のダイアログに apiFailureMessage の
   結果を出し, 従来どおり Error を投げる.
 - 次の直書き fetch のエラー分岐を apiFailureMessage 経由に移行する:
-  - history.html の postWithBaselineChoice の非409エラー経路
+  - orders.html の postWithBaselineChoice の非409エラー経路
     (現行は failMsg + status のみ)
   - dashboard.html: 保有株の追加 / 実績に合わせる / インポート
     (現行は d.detail || 汎用文で配列に弱い), 判断の保存
@@ -190,7 +190,7 @@ MIGRATED_REGIONS = [
     # history: postWithBaselineChoice の非409エラー経路を含む
     # 関数全体 (409 経路の body.detail のマージはエラー表示では
     # ないため, チェックは d.detail || と直書き汎用文に限る).
-    ("history.html", "function postWithBaselineChoice", None,
+    ("orders.html", "function postWithBaselineChoice", None,
      "history の postWithBaselineChoice"),
     # dashboard: 保有株の追加 (次の「実績に合わせる」配線まで).
     ("dashboard.html", "fetch('/api/v1/holdings', {",
@@ -227,7 +227,7 @@ MIGRATED_REGIONS = [
 
 def _migrated_region(template_name, start_marker, end_marker):
     text = _template(template_name)
-    if template_name == "history.html" and end_marker is None:
+    if template_name == "orders.html" and end_marker is None:
         return _function_region(text, "postWithBaselineChoice")
     return _region(text, start_marker, end_marker)
 
@@ -272,7 +272,7 @@ def test_migrated_region_has_no_direct_detail_pattern(
 
 
 def test_history_non409_path_no_longer_plain_fail_msg():
-    text = _template("history.html")
+    text = _template("orders.html")
     region = _function_region(text, "postWithBaselineChoice")
     # 非409エラー経路の従来形 (failMsg + status のみ) が
     # 残っていないこと. 409 経路の body.detail のマージは
@@ -319,7 +319,7 @@ def test_dashboard_judgment_save_and_history_show_detail():
 
 @pytest.mark.parametrize("name", [
     "dashboard.html",
-    "history.html",
+    "orders.html",
     "candidates.html",
     "benefit_memos.html",
     "master.html",
@@ -334,7 +334,7 @@ def test_migrated_template_mentions_helper(name):
 # ----------------------------------- 描画ページでもヘルパーが届くこと
 
 @pytest.mark.parametrize("path", [
-    "/", "/history", "/candidates", "/master", "/benefit-memos",
+    "/", "/orders-and-stock-events", "/candidates", "/master", "/benefit-memos",
 ])
 def test_rendered_page_includes_helper(client, db, path):
     from conftest import seed_settings, seed_stock_holding
@@ -359,7 +359,7 @@ def test_history_409_body_is_reused_in_error_path():
     で理由が表示されず汎用文になる. ボディは1回だけ読み,
     読み済みの body を再利用する形を静的照合で固定する.
     """
-    text = _template("history.html")
+    text = _template("orders.html")
     region = _function_region(text, "postWithBaselineChoice")
     # 409 経路の body は関数スコープで宣言され (let), 内側の
     # const での再宣言 (読み切り後に参照できない形) でないこと.

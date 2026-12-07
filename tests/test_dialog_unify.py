@@ -64,7 +64,7 @@ def test_no_native_dialog_calls_in_templates(path):
     assert not NATIVE_DIALOG_CALL.search(text)
 
 
-# ------------------------------------------------------ history (/history)
+# ------------------------------------------------------ history (/orders-and-stock-events)
 
 def _history_delete_handler(page):
     start = page.index("closest('[data-del]')")
@@ -75,7 +75,7 @@ def _history_delete_handler(page):
 def test_history_delete_confirms_via_show_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _history_delete_handler(client.get("/history").text)
+    js = _history_delete_handler(client.get("/orders-and-stock-events").text)
     # The confirmation is asked through showDialog, before the
     # DELETE is issued -- not with the native confirm.
     assert "confirm(" not in js
@@ -86,15 +86,15 @@ def test_history_delete_confirms_via_show_dialog(client, db):
 def test_history_delete_confirmation_shape(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _history_delete_handler(client.get("/history").text)
+    js = _history_delete_handler(client.get("/orders-and-stock-events").text)
     # Same gated shape as the other three confirmations: the
     # setting decides, the dialog is awaited, a negative answer
     # stops the operation, and a delete asks as a danger action.
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "await showDialog({" in js
     assert "runDeleteFlow({" in js
-    assert "履歴の削除" in js
-    assert "履歴を削除しますか？" in js
+    assert "の削除" in js
+    assert "を削除しますか？" in js
     assert "okText: '削除する'" in js
     assert "cancelText: 'キャンセル'" in js
     assert "danger: true" in js
@@ -110,7 +110,7 @@ def _api_json(page):
 def test_api_json_failure_shows_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _api_json(client.get("/history").text)
+    js = _api_json(client.get("/orders-and-stock-events").text)
     # The failure branch reports through showDialog, not the
     # native alert.
     assert "alert(" not in js
@@ -121,7 +121,7 @@ def test_api_json_failure_shows_dialog(client, db):
 def test_api_json_failure_message_and_throw_kept(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    js = _api_json(client.get("/history").text)
+    js = _api_json(client.get("/orders-and-stock-events").text)
     # The composed message (the caller's failMsg plus the HTTP
     # status) and the throw both stay: callers rely on the
     # rejection to stop their success path.

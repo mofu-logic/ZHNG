@@ -6,8 +6,8 @@
    クライアント側ソートをサーバ側で並べ替えて部分更新で差し替える
    方式に変える。エンドポイントは画面ルート側で HTML フラグメント
    （<tr> 群）を返す形とし、先行単位（D/E/F）と形を揃える:
-   GET /history/buys/rows, GET /history/sales/rows,
-   GET /history/stock-events/rows。sort は列キー、dir は asc/desc。
+   GET /orders-and-stock-events/buys/rows, GET /orders-and-stock-events/sales/rows,
+   GET /orders-and-stock-events/stock-events/rows。sort は列キー、dir は asc/desc。
    未指定・不正なキーは初期順（買いは約定日降順・id降順、売りは
    注文日降順・id降順、株式イベントは発生日昇順・id昇順）。
    不正な dir は asc として扱う（単位Fと同じ）。
@@ -28,7 +28,7 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-HISTORY = REPO_ROOT / "web" / "app" / "templates" / "history.html"
+HISTORY = REPO_ROOT / "web" / "app" / "templates" / "orders.html"
 
 # ------------------------------------------------------------- 買い
 
@@ -70,7 +70,7 @@ def _buy_codes(fragment):
 
 
 def _buy_rows(client, **params):
-    r = client.get("/history/buys/rows", params=params)
+    r = client.get("/orders-and-stock-events/buys/rows", params=params)
     assert r.status_code == 200, r.text
     return _buy_codes(r.text)
 
@@ -149,7 +149,7 @@ def test_buy_rows_sort_invalid_falls_back(client, db):
 
 def test_buy_rows_fragment_has_row_buttons(client, db):
     _seed_buys(db)
-    r = client.get("/history/buys/rows")
+    r = client.get("/orders-and-stock-events/buys/rows")
     assert r.status_code == 200
     body = r.text.strip()
     assert body.startswith("<tr>"), body[:120]
@@ -190,7 +190,7 @@ def _seed_sales(db):
 
 
 def _sale_rows(client, **params):
-    r = client.get("/history/sales/rows", params=params)
+    r = client.get("/orders-and-stock-events/sales/rows", params=params)
     assert r.status_code == 200, r.text
     return re.findall(r"quote/(\d{4})", r.text)
 
@@ -235,7 +235,7 @@ def test_sale_rows_sort_invalid_falls_back(client, db):
 
 def test_sale_rows_fragment_has_row_buttons(client, db):
     _seed_sales(db)
-    body = client.get("/history/sales/rows").text.strip()
+    body = client.get("/orders-and-stock-events/sales/rows").text.strip()
     assert body.startswith("<tr>"), body[:120]
     assert 'data-del="sales"' in body
 
@@ -295,7 +295,7 @@ def _seed_events(db):
 
 
 def _event_rows(client, **params):
-    r = client.get("/history/stock-events/rows", params=params)
+    r = client.get("/orders-and-stock-events/stock-events/rows", params=params)
     assert r.status_code == 200, r.text
     return [int(x) for x in re.findall(
         r'data-stock-event-del="(\d+)"', r.text)]
@@ -345,7 +345,7 @@ def test_event_rows_sort_invalid_falls_back(client, db):
 
 def test_event_rows_fragment_has_delete_button(client, db):
     _seed_events(db)
-    body = client.get("/history/stock-events/rows").text.strip()
+    body = client.get("/orders-and-stock-events/stock-events/rows").text.strip()
     assert body.startswith("<tr>"), body[:120]
     assert 'data-stock-event-del="101"' in body
 
@@ -356,7 +356,7 @@ def test_page_counts_are_standard_wording(client, db):
     _seed_buys(db)
     _seed_sales(db)
     _seed_events(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert 'id="buys-count"' in page
     assert 'id="sales-count"' in page
     assert 'id="stock-events-count"' in page
@@ -367,7 +367,7 @@ def test_page_counts_are_standard_wording(client, db):
 def test_page_initial_orders(client, db):
     _seed_buys(db)
     _seed_sales(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     buy_section = page[page.index('id="buys"'):page.index('id="sales"')]
     assert _buy_codes(buy_section) == BUY_INITIAL
     sale_section = page[page.index('id="sales"'):]
@@ -376,7 +376,7 @@ def test_page_initial_orders(client, db):
 
 def test_page_tables_mark_server_sort_with_column_keys(client, db):
     _seed_buys(db)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     assert page.count('data-sort-mode="server"') == 3
     for key in ("order_start_date", "executed_date", "code", "name",
                 "status", "account_type", "avg_price",
@@ -388,9 +388,9 @@ def test_page_tables_mark_server_sort_with_column_keys(client, db):
 
 def test_page_script_uses_rows_endpoints_and_delegation():
     src = HISTORY.read_text(encoding="utf-8")
-    assert "/history/buys/rows" in src
-    assert "/history/sales/rows" in src
-    assert "/history/stock-events/rows" in src
+    assert "/orders-and-stock-events/buys/rows" in src
+    assert "/orders-and-stock-events/sales/rows" in src
+    assert "/orders-and-stock-events/stock-events/rows" in src
     # 部分更新で行が差し替わっても行ボタンが効くよう委譲で受ける。
     assert "closest('[data-cancel]')" in src
     assert "closest('[data-del]')" in src

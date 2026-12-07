@@ -21,10 +21,10 @@ the implementation does not exist yet):
    shares, not by executed_shares.
 4. History table columns, in order:
    - buys:  注文日 / 約定日 / 銘柄コード / 銘柄名 / 約定状態 /
-     口座 / 買い単価 / 約定株数／注文株数 / 方針 / 購入契機 /
+     口座 / 証券会社 / 買い単価 / 約定株数／注文株数 / 方針 / 買い契機 /
      メモ (+ the operation column)
    - sales: 注文日 / 約定日 / 銘柄コード / 銘柄名 / 約定状態 /
-     口座 / 売り単価 / 約定株数／注文株数 / 損益 / メモ
+     口座 / 証券会社 / 売り単価 / 約定株数／注文株数 / 損益 / メモ
      (+ the operation column)
    The combined 約定株数／注文株数 cell is one numeric sortable
    column whose sort value (data-v) is the executed share count.
@@ -39,7 +39,7 @@ Red / Green against the pre-change code:
   executed_date migration; the API roundtrip / default / validation
   of the three new buy fields; the buy form's two date inputs,
   executed-shares input and submitted payload; the policy
-  checkbox wiring in history.html and the 「方針」 label; both
+  checkbox wiring in orders.html and the 「方針」 label; both
   tables' header order and the buy/sale row cell layout; the
   dashboard 買付日 coming from the executed date.
 - Green (regression pins, already true today and kept so): a
@@ -64,7 +64,7 @@ from conftest import (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 HISTORY_TEMPLATE = (
-    REPO_ROOT / "web" / "app" / "templates" / "history.html"
+    REPO_ROOT / "web" / "app" / "templates" / "orders.html"
 )
 
 
@@ -346,7 +346,7 @@ def test_buy_linkage_uses_executed_shares_not_order_shares(client, db):
 
 
 def test_buy_form_has_two_dates_and_executed_shares(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     names = _form_names(page, "buy-form")
     for field in ("order_start_date", "executed_date", "executed_shares"):
         assert field in names, field
@@ -358,7 +358,7 @@ def test_buy_form_has_two_dates_and_executed_shares(client, db):
 
 
 def test_buy_form_submits_new_fields_not_purchase_date(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     js = _handler_js(page, "buy-form", "getElementById('sell-form')")
     for field in ("order_start_date", "executed_date", "executed_shares"):
         assert f"f.get('{field}')" in js, field
@@ -366,7 +366,7 @@ def test_buy_form_submits_new_fields_not_purchase_date(client, db):
 
 
 def test_buy_form_policy_is_checkboxes_not_free_text(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     block = _form_block(page, "buy-form")
     # No free-text policy input remains in the buy form.
     assert not re.search(r'<input[^>]*name="policy"[^>]*>', block), (
@@ -382,15 +382,15 @@ def test_buy_form_policy_is_checkboxes_not_free_text(client, db):
 def test_history_page_uses_shared_policy_checks(client, db):
     src = HISTORY_TEMPLATE.read_text(encoding="utf-8")
     assert "buildPolicyChecks(" in src, (
-        "history.html must build the buy form's policy checkboxes "
+        "orders.html must build the buy form's policy checkboxes "
         "with the shared buildPolicyChecks from base.html"
     )
     assert "policyFromChecks(" in src, (
-        "history.html must save the buy form's policy with the "
+        "orders.html must save the buy form's policy with the "
         "shared policyFromChecks from base.html (POLICY_PARTS order, "
         "'・' joined)"
     )
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # Rendered: the base.html definition plus the history usage.
     assert page.count("buildPolicyChecks(") >= 2
     assert page.count("policyFromChecks(") >= 2
@@ -403,7 +403,7 @@ def test_history_page_uses_shared_policy_checks(client, db):
 def test_sale_form_keeps_its_fields(client, db):
     # Regression pin: the sale form already has the two dates and
     # the executed/order share inputs; this change leaves it alone.
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     names = _form_names(page, "sell-form")
     for field in ("code", "account_type", "sell_price", "sell_shares",
                   "executed_shares", "order_start_date",
@@ -422,10 +422,11 @@ BUY_HEADERS = [
     ("銘柄名", "str"),
     ("約定状態", "str"),
     ("口座", "str"),
+    ("証券会社", "str"),
     ("買い単価", "num"),
     ("約定株数／注文株数", "num"),
     ("方針", "str"),
-    ("購入契機", "str"),
+    ("買い契機", "str"),
     ("メモ", "str"),
     (None, None),
 ]
@@ -437,6 +438,7 @@ SALE_HEADERS = [
     ("銘柄名", "str"),
     ("約定状態", "str"),
     ("口座", "str"),
+    ("証券会社", "str"),
     ("売り単価", "num"),
     ("約定株数／注文株数", "num"),
     ("損益", "num"),
@@ -466,14 +468,14 @@ def _assert_headers(table, spec):
 def test_buy_table_headers_match_spec(client, db):
     _seed_stock(db, "1111", "銘柄甲")
     _post_buy(client)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _assert_headers(_table_by_id(page, "buys"), BUY_HEADERS)
 
 
 def test_sale_table_headers_match_spec(client, db):
     _seed_stock(db, "1111", "銘柄甲")
     _post_sale(client)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _assert_headers(_table_by_id(page, "sales"), SALE_HEADERS)
 
 
@@ -486,7 +488,7 @@ def test_buy_table_row_shows_dates_and_composite_shares(client, db):
         policy="配当・優待", trigger_note="決算", note="買いメモ",
         status="一部約定",
     )
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     rows = _table_by_id(page, "buys")["rows"]
     assert len(rows) == 1
     row = rows[0]
@@ -497,15 +499,15 @@ def test_buy_table_row_shows_dates_and_composite_shares(client, db):
     assert row[3]["text"].strip() == "銘柄甲"
     assert row[4]["text"].strip() == "一部約定"  # 約定状態
     assert row[5]["text"].strip() == "特定"  # 口座
-    assert row[6]["text"].strip() == "1,000"  # 買い単価
-    assert float(row[6]["attrs"]["data-v"]) == 1000
+    assert row[7]["text"].strip() == "1,000"  # 買い単価
+    assert float(row[7]["attrs"]["data-v"]) == 1000
     # 約定株数／注文株数: text is executed / ordered, and the sort
     # representative value (data-v) is the executed count.
-    assert row[7]["text"].strip() == "30 / 100"
-    assert float(row[7]["attrs"]["data-v"]) == 30
-    assert row[8]["text"].strip() == "配当・優待"  # 方針
-    assert row[9]["text"].strip() == "決算"  # 購入契機
-    assert row[10]["text"].strip() == "買いメモ"  # メモ
+    assert row[8]["text"].strip() == "30 / 100"
+    assert float(row[8]["attrs"]["data-v"]) == 30
+    assert row[9]["text"].strip() == "配当・優待"  # 方針
+    assert row[10]["text"].strip() == "決算"  # 買い契機
+    assert row[11]["text"].strip() == "買いメモ"  # メモ
 
 
 def test_sale_table_row_layout_and_composite_sort_value(client, db):
@@ -516,7 +518,7 @@ def test_sale_table_row_layout_and_composite_sort_value(client, db):
         order_start_date="2026-03-01", executed_date="2026-03-03",
         memo="売りメモ", status="一部約定",
     )
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     rows = _table_by_id(page, "sales")["rows"]
     assert len(rows) == 1
     row = rows[0]
@@ -527,13 +529,13 @@ def test_sale_table_row_layout_and_composite_sort_value(client, db):
     assert row[3]["text"].strip() == "銘柄甲"
     assert row[4]["text"].strip() == "一部約定"  # 約定状態 (moved up)
     assert row[5]["text"].strip() == ""  # 口座 (unlinked sale)
-    assert row[6]["text"].strip() == "1,200"  # 売り単価
-    assert float(row[6]["attrs"]["data-v"]) == 1200
-    assert row[7]["text"].strip() == "30 / 100"
-    assert float(row[7]["attrs"]["data-v"]) == 30
+    assert row[7]["text"].strip() == "1,200"  # 売り単価
+    assert float(row[7]["attrs"]["data-v"]) == 1200
+    assert row[8]["text"].strip() == "30 / 100"
+    assert float(row[8]["attrs"]["data-v"]) == 30
     # 損益 is derived from the executed shares: (1200-1000)*30.
-    assert float(row[8]["attrs"]["data-v"]) == 6000
-    assert row[9]["text"].strip() == "売りメモ"  # メモ
+    assert float(row[9]["attrs"]["data-v"]) == 6000
+    assert row[10]["text"].strip() == "売りメモ"  # メモ
 
 
 # ------------------------------------------- dashboard 買付日 (spec 5)
@@ -614,17 +616,17 @@ def test_migrated_executed_buy_displays_full_executed_shares(client, db):
     # filled with the full order size); the backfill itself is
     # covered by the migration tests above and in test_migrations.
     _insert_legacy_buy(db, '1111', '約定済', 100, 100)
-    page = client.get('/history').text
+    page = client.get('/orders-and-stock-events').text
     rows = _table_by_id(page, 'buys')['rows']
     assert len(rows) == 1
-    assert rows[0][7]['text'].strip() == '100 / 100'
-    assert float(rows[0][7]['attrs']['data-v']) == 100
+    assert rows[0][8]['text'].strip() == '100 / 100'
+    assert float(rows[0][8]['attrs']['data-v']) == 100
 
 
 def test_buy_form_price_label_matches_table_and_design(client, db):
     # R4: the buy form's unit-price label is 「買い単価」, matching
     # the table header and DESIGN.md section 12 (not 「取得単価」).
-    page = client.get('/history').text
+    page = client.get('/orders-and-stock-events').text
     block = _form_block(page, 'buy-form')
     text = re.sub(r'<[^>]+>', '', block)
     assert '買い単価' in text
@@ -635,14 +637,14 @@ def test_buy_form_price_label_matches_table_and_design(client, db):
 
 def test_history_script_does_not_call_build_policy_checks_at_top_level():
     # Regression: base.html defines buildPolicyChecks in its trailing
-    # script, which runs AFTER the content block. history.html's inline
+    # script, which runs AFTER the content block. orders.html's inline
     # script therefore must not call it at top level (depth 0): doing
     # so raised "buildPolicyChecks is not defined" in production and
     # killed every handler in the script. The call must be deferred
     # until the buy dialog opens (inside a function / callback).
     src = HISTORY_TEMPLATE.read_text(encoding="utf-8")
     m = re.search(r"<script>(.*?)</script>", src, re.S | re.I)
-    assert m, "history.html inline script not found"
+    assert m, "orders.html inline script not found"
     script = m.group(1)
     depths = []
     depth = 0
@@ -659,9 +661,9 @@ def test_history_script_does_not_call_build_policy_checks_at_top_level():
         elif ch == "}":
             depth -= 1
         i += 1
-    assert depths, "history.html must still call buildPolicyChecks"
+    assert depths, "orders.html must still call buildPolicyChecks"
     assert all(d >= 1 for d in depths), (
         "buildPolicyChecks must not be called at top level of the "
-        f"history.html script (depths={depths}); defer it until the "
+        f"orders.html script (depths={depths}); defer it until the "
         "buy dialog opens, after base.html has defined it"
     )

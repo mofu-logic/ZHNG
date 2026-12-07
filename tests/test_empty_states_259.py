@@ -146,7 +146,7 @@ def test_candidates_no_empty_state_when_present(client, db):
 # ------------------------------------------------------------- 4. 株式イベント
 
 def _stock_events_panel(page):
-    start = page.find('id="panel-main-stock-events"')
+    start = page.find('id="panel-stock-events"')
     assert start != -1, "株式イベントタブのパネルが見つかりません"
     end = page.find('id="stock-event-add-overlay"', start)
     assert end != -1
@@ -154,7 +154,7 @@ def _stock_events_panel(page):
 
 
 def test_stock_events_empty_state_single_note(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     panel = _stock_events_panel(page)
     assert _has_note_with(panel, "株式イベントはまだありません。")
     # パネル内の .note は「効力発生日当日の売買は…」の常設注記1つと

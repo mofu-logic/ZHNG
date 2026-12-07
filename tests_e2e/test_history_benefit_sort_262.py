@@ -39,7 +39,7 @@ def _buy_codes(page):
 
 
 def test_buys_sort_without_reload(page, app_server, db_url):
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     expect(page.locator("#buys tbody tr")).to_have_count(3)
     expect(page.locator("#panel-buy .fcount")).to_contain_text(
         "データ数：3件")
@@ -59,7 +59,7 @@ def test_buys_sort_without_reload(page, app_server, db_url):
 
 
 def test_buys_sort_clear_and_restore(page, app_server, db_url):
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     _wait_codes(page, _buy_codes(page), ["3333", "2222", "1111"])
     page.evaluate("window.__no_reload_marker = 7")
     header = page.locator("#buys thead th", has_text="買い単価")
@@ -87,7 +87,7 @@ def test_buys_exec_button_works_after_sort(page, app_server, db_url):
             " ('4444', 'ノート工業', 500, 10, 0, '注文中',"
             "  DATE '2026-04-01')")
         conn.commit()
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     header = page.locator("#buys thead th", has_text="買い単価")
     header.click()  # 昇順で先頭が 4444（500）になる
     _wait_codes(page, _buy_codes(page),
@@ -114,7 +114,7 @@ def _add_sales(db_url):
 
 def test_sales_sort_without_reload(page, app_server, db_url):
     _add_sales(db_url)
-    page.goto(app_server + "/history")
+    page.goto(app_server + "/orders-and-stock-events")
     page.locator("button.tab[data-tab='sell']").click()
     expect(page.locator("#sales tbody tr")).to_have_count(2)
     expect(page.locator("#panel-sell .fcount")).to_contain_text(
@@ -145,11 +145,11 @@ def _add_stock_events(db_url):
 
 def test_stock_events_sort_without_reload(page, app_server, db_url):
     _add_stock_events(db_url)
-    page.goto(app_server + "/history")
-    page.locator("button.tab[data-main-tab='stock-events']").click()
+    page.goto(app_server + "/orders-and-stock-events")
+    page.locator("button.tab[data-tab='stock-events']").click()
     expect(page.locator("#stock-events tbody tr")).to_have_count(2)
     expect(page.locator(
-        "#panel-main-stock-events .fcount")).to_contain_text(
+        "#panel-stock-events .fcount")).to_contain_text(
         "データ数：2件")
     # 初期順は発生日昇順: 2222（1/15）, 1111（2/1）。
     _wait_codes(page, "#stock-events tbody td.code a",

@@ -149,11 +149,11 @@ def test_sidebar_has_holding_events_right_after_history(client, db):
     assert r.status_code == 200, r.status_code
     body = r.text
     assert 'href="/holding-events"' in body
-    history_at = body.index("取引履歴")
+    history_at = body.index("注文と株式イベント")
     events_at = body.index("保有イベント")
     master_at = body.index("配当・優待マスタ")
     assert history_at < events_at < master_at, (
-        "サイドバーの「保有イベント」は「取引履歴」の次に置く"
+        "サイドバーの「保有イベント」は「注文と株式イベント」の次に置く"
     )
 
 

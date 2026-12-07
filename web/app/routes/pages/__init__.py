@@ -10,7 +10,7 @@ APIRouter としてここに置く（#78 単位2a）。main.py 側の基盤系
 import する方向は作らない）。
 
 #199 第2次分割：画面ごとにサブパッケージ内のモジュールへ分けた
-（dashboard／summary／history／holding_events／master／
+（dashboard／summary／orders／holding_events／master／
 benefit_memos／settings／candidates）。複数画面・画面外から使う
 ヘルパーは common.py に置く。router は各画面モジュールの router を
 集約したもので、main.py／routes/holdings.py が使う
@@ -24,7 +24,7 @@ from app.routes.pages import (
     candidates,
     component_catalog,
     dashboard,
-    history,
+    orders,
     holding_events,
     master,
     settings,
@@ -36,7 +36,7 @@ router = APIRouter()
 for _mod in (
     dashboard,
     summary,
-    history,
+    orders,
     holding_events,
     master,
     benefit_memos,

@@ -4,7 +4,7 @@
 失敗するテストで固定する。対象は API（web/app/main.py の
 POST /api/v1/buys/{lot_id}/executions と
 POST /api/v1/sales/{sale_id}/executions。振る舞いはサービス層が
-担い、API はその結果を返す）と履歴画面（/history）の表示:
+担い、API はその結果を返す）と履歴画面（/orders-and-stock-events）の表示:
 
 1. 約定追加は約定日・約定株数・約定単価を受け取り（JSON の
    executed_date / executed_shares / price）、更新後の取引レコードを
@@ -666,7 +666,7 @@ def test_history_shows_execution_button_on_open_and_partial_rows(client, db):
     _buy(client, code="9101")  # 注文中（約定0）
     _buy(client, code="9102", executed_shares=30,
          executed_date=d(-10).isoformat())  # 一部約定
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     for code in ("9101", "9102"):
         row = _row_for(html, code)
         assert re.search(
@@ -684,7 +684,7 @@ def test_history_shows_execution_button_on_open_and_partial_sale_rows(
           executed_date=d(-10).isoformat())  # 一部約定
     # 同じ銘柄コードの買い行（約定済み）が先にマッチしてしまうため、
     # 行の検索は売り表の範囲に限る。
-    html = client.get("/history").text.split('id="sales"', 1)[1]
+    html = client.get("/orders-and-stock-events").text.split('id="sales"', 1)[1]
     for code in ("9201", "9202"):
         row = _row_for(html, code)
         assert re.search(
@@ -699,7 +699,7 @@ def test_history_hides_execution_button_on_filled_rows(client, db):
     _seed_filled_buy(client, db, code="9302", shares=200, price=800)
     _sale(client, code="9302", executed_shares=100,
           executed_date=d(-10).isoformat())
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     for code in ("9301", "9302"):
         row = _row_for(html, code)
         assert "約定を追加" not in row, code
@@ -716,7 +716,7 @@ def test_history_hides_execution_button_on_cancelled_rows(client, db):
                  executed_date=d(-10).isoformat())
     assert client.post(
         f"/api/v1/sales/{sale['id']}/cancel").status_code == 200
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     for code in ("9401", "9402"):
         row = _row_for(html, code)
         assert "約定を追加" not in row, code
@@ -725,7 +725,7 @@ def test_history_hides_execution_button_on_cancelled_rows(client, db):
 def test_history_has_execution_dialog_with_date_shares_price(client, db):
     _seed_stock(db)
     _buy(client)
-    html = client.get("/history").text
+    html = client.get("/orders-and-stock-events").text
     # 約定追加ダイアログ（部品目録のダイアログ）が存在し、約定日・
     # 約定株数・約定単価の入力欄を持ち、約定追加 API へ送信する。
     assert 'role="dialog"' in html

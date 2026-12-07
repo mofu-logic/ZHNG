@@ -219,7 +219,7 @@ def test_sell_delete(client, db):
 def test_history_page_renders(client, db):
     seed_stock_holding(db, dividend=None, price=None)
     client.post("/api/v1/buys", json={"code": "9999", "name": "テスト銘柄"})
-    r = client.get("/history")
+    r = client.get("/orders-and-stock-events")
     assert r.status_code == 200
     assert "テスト銘柄" in r.text
 
@@ -237,7 +237,7 @@ def test_history_page_date_cells_use_nowrap_class(client, db):
               "order_start_date": "2026-02-01",
               "executed_date": "2026-02-03"},
     )
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # Every date cell carries the .date (white-space: nowrap) class so a
     # date never wraps onto two lines.
     assert '<td class="date">2026-01-05</td>' in page
@@ -253,7 +253,7 @@ def test_history_page_numeric_inputs_have_min_zero(client, db):
     # the buy price is filled from the holding's average and the
     # profit is always derived -- so those inputs must be absent
     # rather than merely unbounded below.
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     inputs = {}
     for tag in re.findall(r"<input[^>]*>", page):
         m = re.search(r'name="([^"]+)"', tag)

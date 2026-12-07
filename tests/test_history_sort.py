@@ -15,7 +15,7 @@ Issue #262 unit G: the sort itself now runs on the server (see
 tests/test_history_server_sort_262.py); the header markup and the
 default order pinned here are unchanged.
 
-These tests fix that spec for the buy and sell tables on /history:
+These tests fix that spec for the buy and sell tables on /orders-and-stock-events:
 the header structure and data-v cells below, plus the shared wiring
 form (a generic querySelectorAll('th.sortable') served from
 base.html, no per-table '#buys' / '#sales' selectors, and the sort
@@ -129,10 +129,11 @@ BUY_HEADERS = [
     ("銘柄名", "str"),
     ("約定状態", "str"),
     ("口座", "str"),
+    ("証券会社", "str"),
     ("買い単価", "num"),
     ("約定株数／注文株数", "num"),
     ("方針", "str"),
-    ("購入契機", "str"),
+    ("買い契機", "str"),
     ("メモ", "str"),
     (None, None),
 ]
@@ -144,6 +145,7 @@ SALE_HEADERS = [
     ("銘柄名", "str"),
     ("約定状態", "str"),
     ("口座", "str"),
+    ("証券会社", "str"),
     ("売り単価", "num"),
     ("約定株数／注文株数", "num"),
     ("損益", "num"),
@@ -170,19 +172,19 @@ def _assert_headers(table, spec):
 def test_buy_table_headers_are_sortable(client, db):
     _seed_stock(db, "1111", "銘柄甲")
     _post_buy(client)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _assert_headers(_table_by_id(page, "buys"), BUY_HEADERS)
 
 
 def test_sell_table_headers_are_sortable(client, db):
     _seed_stock(db, "1111", "銘柄甲")
     _post_sale(client)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     _assert_headers(_table_by_id(page, "sales"), SALE_HEADERS)
 
 
 def test_history_tables_sort_wiring(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     # The wiring is the shared one from base.html: a generic pass
     # over every sortable header in the page, not a per-table block
     # copied into this template.
@@ -207,28 +209,29 @@ def test_num_cells_carry_raw_sort_values(client, db):
                sell_shares=10, executed_shares=10)
     _post_sale(client, buy_price=1000, sell_price=1100,
                sell_shares=100, executed_shares=30)
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
 
     # Cell indexes: the account column sits at index 5 in both
-    # tables (after the status column), so the numeric cells are
-    # price at 6, the combined share cell at 7, profit at 8 (sales).
+    # tables (after the status column), the broker column at 6, so
+    # the numeric cells are price at 7, the combined share cell at
+    # 8, profit at 9 (sales).
     buy_row = _table_by_id(page, "buys")["rows"][0]
-    assert buy_row[6]["text"].strip() == "1,234.5"
-    assert float(buy_row[6]["attrs"]["data-v"]) == 1234.5
-    assert buy_row[7]["text"].strip() == "300 / 300"
-    assert float(buy_row[7]["attrs"]["data-v"]) == 300
+    assert buy_row[7]["text"].strip() == "1,234.5"
+    assert float(buy_row[7]["attrs"]["data-v"]) == 1234.5
+    assert buy_row[8]["text"].strip() == "300 / 300"
+    assert float(buy_row[8]["attrs"]["data-v"]) == 300
 
     sale_rows = _table_by_id(page, "sales")["rows"]
     profits = sorted(
-        float(r[8]["attrs"]["data-v"]) for r in sale_rows
+        float(r[9]["attrs"]["data-v"]) for r in sale_rows
     )
     assert profits == [-9000, 3000, 10000]
     for r in sale_rows:
-        assert float(r[6]["attrs"]["data-v"]) > 0  # sell price
-    partial = [r for r in sale_rows if r[7]["text"].strip() == "30 / 100"]
+        assert float(r[7]["attrs"]["data-v"]) > 0  # sell price
+    partial = [r for r in sale_rows if r[8]["text"].strip() == "30 / 100"]
     assert len(partial) == 1
     # The combined executed/ordered cell sorts by the executed count.
-    assert float(partial[0][7]["attrs"]["data-v"]) == 30
+    assert float(partial[0][8]["attrs"]["data-v"]) == 30
 
 
 def test_default_order_is_newest_first(client, db):
@@ -242,7 +245,7 @@ def test_default_order_is_newest_first(client, db):
     _post_buy(client, code="3333", name="銘柄丙", executed_date="2026-03-05")
     _post_sale(client, code="1111", name="銘柄甲", order_start_date="2026-02-01")
     _post_sale(client, code="2222", name="銘柄乙", order_start_date="2026-04-01")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     tables = _tables(page)
     # #262 単位G: 株式イベント表も常時描画される（3表）。
     assert len(tables) == 3
@@ -263,24 +266,24 @@ def test_cancelled_and_unlinked_rows_still_render(client, db):
     r = client.post(f"/api/v1/buys/{linked['id']}/cancel")
     assert r.status_code == 200, r.text
     _post_buy(client, status="注文中")
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     tables = _tables(page)
     rows = tables[0]["rows"]
     assert len(rows) == 2
     # With the link-state column gone, the rows are told apart by
     # the account cell (index 5, after the status column): the
     # cancelled row is the linked one （特定）, the unlinked row's
-    # cell stays empty. The operation cell is the last (index 11).
+    # cell stays empty. The operation cell is the last (index 12).
     by_account = {r[5]["text"].strip(): r for r in rows}
     assert set(by_account) == {"特定", ""}
     # The cancelled row loses its cancel button, keeps delete.
-    assert by_account["特定"][11]["text"].strip() == "削除"
+    assert by_account["特定"][12]["text"].strip() == "削除"
     # The unlinked row keeps both actions.
-    assert "取消" in by_account[""][11]["text"]
-    assert "削除" in by_account[""][11]["text"]
+    assert "取消" in by_account[""][12]["text"]
+    assert "削除" in by_account[""][12]["text"]
     # No cell carries a link-state tag any more.
     for r in rows:
-        assert len(r) == 12
+        assert len(r) == 13
         texts = [c["text"].strip() for c in r]
         assert "取消済み" not in texts
         assert "対象外" not in texts

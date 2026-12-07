@@ -265,7 +265,7 @@ def test_candidates_page_haishi_row_gray_and_tag(client, db):
 
 
 @pytest.mark.parametrize("path", [
-    "/master", "/candidates", "/benefit-memos", "/history", "/",
+    "/master", "/candidates", "/benefit-memos", "/orders-and-stock-events", "/",
 ])
 def test_no_benefit_status_word_on_pages(client, db, path):
     # 「優待ステータス」は内部名: 入力ラベル・ヒント・ヘルプ文を
@@ -280,7 +280,7 @@ def test_no_benefit_status_word_on_pages(client, db, path):
 def test_no_changed_only_wording_on_pages(client, db):
     # 「変えた場合だけ反映」という旧仕様の説明文が残っていない。
     seed_stock_holding(db, code="1001", name="銘柄1001", benefit=5000)
-    for path in ("/history", "/"):
+    for path in ("/orders-and-stock-events", "/"):
         page = client.get(path).text
         assert "変えた場合だけ" not in page, path
         assert "変更しない" not in page, path
@@ -378,7 +378,7 @@ def _benefit_select_options(segment):
 
 
 @pytest.mark.parametrize("page_path,start,end", [
-    ("/history", 'id="buy-add-overlay"', 'id="sell-add-overlay"'),
+    ("/orders-and-stock-events", 'id="buy-add-overlay"', 'id="sell-add-overlay"'),
     ("/", 'id="holding-align-overlay"', 'id="holding-import-overlay"'),
 ])
 def test_entry_dialogs_options_have_no_unchanged(

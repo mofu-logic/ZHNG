@@ -97,7 +97,7 @@ TEMPLATES_DIR = (
 
 SORTABLE_PAGES = [
     "/",
-    "/history",
+    "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
     "/master",

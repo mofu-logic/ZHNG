@@ -1,4 +1,4 @@
-"""売買履歴画面（/history）と行フラグメント（ソート用）。"""
+"""注文と株式イベント画面（/orders-and-stock-events）と行フラグメント（ソート用）。"""
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
@@ -49,7 +49,7 @@ def _with_correction(conn, row, source_type, kind):
 
 
 # ------------------------------------------------------------ ソート
-# ソート列キー -> ORDER BY 式（Issue #262 単位G、取引履歴画面の
+# ソート列キー -> ORDER BY 式（Issue #262 単位G、注文と株式イベント画面の
 # サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
 # 値が無い行は現行のクライアント側ソートの data-v と同じく 0
 # 扱い（約定株数／注文株数は約定株数が代表値）。文字列列は表示
@@ -95,6 +95,7 @@ _BUY_SORT_SQL = {
     "name": _text_sql("name"),
     "status": _status_sql("shares"),
     "account_type": _text_sql("account_type"),
+    "broker": _text_sql("broker"),
     "avg_price": "COALESCE(avg_price, 0)",
     "executed_shares": "COALESCE(executed_shares, 0)",
     "policy": _text_sql("policy"),
@@ -109,6 +110,7 @@ _SALE_SORT_SQL = {
     "name": _text_sql("name"),
     "status": _status_sql("sell_shares"),
     "account_type": _text_sql("account_type"),
+    "broker": _text_sql("broker"),
     "sell_price": "COALESCE(sell_price, 0)",
     "executed_shares": "COALESCE(executed_shares, 0)",
     "profit": "COALESCE(profit, 0)",
@@ -213,8 +215,8 @@ def _sort_stock_events(rows, sort_key, sort_dir):
 
 # -------------------------------------------------------------- 画面
 
-@router.get("/history", response_class=HTMLResponse)
-def history(request: Request):
+@router.get("/orders-and-stock-events", response_class=HTMLResponse)
+def orders(request: Request):
     with db() as conn:
         buys = _load_buys(conn)
         sales = _load_sales(conn)
@@ -230,7 +232,7 @@ def history(request: Request):
         stock_events = list_stock_events(conn)
         confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
-        request, "history.html",
+        request, "orders.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
@@ -238,8 +240,8 @@ def history(request: Request):
     )
 
 
-@router.get("/history/buys/rows", response_class=HTMLResponse)
-def history_buy_rows(request: Request):
+@router.get("/orders-and-stock-events/buys/rows", response_class=HTMLResponse)
+def orders_buy_rows(request: Request):
     """ソート条件でサーバ側（DB）を並べ替えた買い表の行フラグメント。
 
     Issue #262 単位G: 条件をクエリで受け取り、表の行部分（<tr> 群）の
@@ -250,12 +252,12 @@ def history_buy_rows(request: Request):
     with db() as conn:
         buys = _load_buys(conn, qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
-        request, "history_buys_rows.html", dict(buys=buys),
+        request, "orders_buys_rows.html", dict(buys=buys),
     )
 
 
-@router.get("/history/sales/rows", response_class=HTMLResponse)
-def history_sale_rows(request: Request):
+@router.get("/orders-and-stock-events/sales/rows", response_class=HTMLResponse)
+def orders_sale_rows(request: Request):
     """ソート条件でサーバ側（DB）を並べ替えた売り表の行フラグメント。
 
     Issue #262 単位G: 買い表と同じ形（_SALE_SORT_SQL 参照）。
@@ -264,12 +266,12 @@ def history_sale_rows(request: Request):
     with db() as conn:
         sales = _load_sales(conn, qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
-        request, "history_sales_rows.html", dict(sales=sales),
+        request, "orders_sales_rows.html", dict(sales=sales),
     )
 
 
-@router.get("/history/stock-events/rows", response_class=HTMLResponse)
-def history_stock_event_rows(request: Request):
+@router.get("/orders-and-stock-events/stock-events/rows", response_class=HTMLResponse)
+def orders_stock_event_rows(request: Request):
     """ソート条件でサーバ側を並べ替えた株式イベント表の行フラグメント。
 
     Issue #262 単位G: 表示行の組み立て（畳み込み・端数計算）が
@@ -282,6 +284,6 @@ def history_stock_event_rows(request: Request):
             list_stock_events(conn),
             qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
-        request, "history_stock_events_rows.html",
+        request, "orders_stock_events_rows.html",
         dict(stock_events=stock_events),
     )

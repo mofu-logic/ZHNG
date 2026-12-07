@@ -91,7 +91,7 @@ def _baseline_region(text):
 
 def _stock_event_delete_region(text):
     # 株式イベントの削除: 節の見出しコメントから末尾まで
-    # （この節が history.html の最後の節である）.
+    # （この節が orders.html の最後の節である）.
     return _region(text, "// Stock event deletion follows")
 
 
@@ -134,7 +134,7 @@ def _assert_no_self_open_close(region, label):
 
 def test_baseline_choice_dialog_markup_kept():
     # ガード（現行で合格）: 選択ダイアログ自体と選択肢ボタンは残る.
-    text = _template("history.html")
+    text = _template("orders.html")
     assert 'id="baseline-choice-overlay"' in text
     for btn_id in (
         "baseline-choice-included",
@@ -145,7 +145,7 @@ def test_baseline_choice_dialog_markup_kept():
 
 
 def test_baseline_choice_opens_via_open_form_dialog():
-    region = _baseline_region(_template("history.html"))
+    region = _baseline_region(_template("orders.html"))
     assert re.search(r"openFormDialog\(\s*baselineOverlay\s*\)", region), (
         "基点選択ダイアログが共通殻 openFormDialog(baselineOverlay) "
         "で開かれていません"
@@ -153,7 +153,7 @@ def test_baseline_choice_opens_via_open_form_dialog():
 
 
 def test_baseline_choice_closes_via_close_form_dialog():
-    region = _baseline_region(_template("history.html"))
+    region = _baseline_region(_template("orders.html"))
     assert re.search(r"closeFormDialog\(\s*baselineOverlay\s*\)", region), (
         "基点選択ダイアログが共通殻 closeFormDialog(baselineOverlay) "
         "で閉じられていません"
@@ -161,7 +161,7 @@ def test_baseline_choice_closes_via_close_form_dialog():
 
 
 def test_baseline_choice_has_no_page_side_open_close_code():
-    region = _baseline_region(_template("history.html"))
+    region = _baseline_region(_template("orders.html"))
     _assert_no_self_open_close(region, "基点選択")
 
 
@@ -169,7 +169,7 @@ def test_baseline_choice_registers_shell_cancel_hook():
     # Esc・背面クリックは共通殻が受け, キャンセル扱いは
     # overlay._formDialogCancel 経由で Promise を null 解決する
     # 決まり（base.html の closeFormDialogAsCancel）.
-    region = _baseline_region(_template("history.html"))
+    region = _baseline_region(_template("orders.html"))
     hook = re.search(r"baselineOverlay\._formDialogCancel\s*=", region)
     assert hook, (
         "基点選択ダイアログが共通殻のキャンセルフック "
@@ -186,7 +186,7 @@ def test_baseline_choice_registers_shell_cancel_hook():
 
 def test_baseline_choice_buttons_still_resolve_choice():
     # ガード（現行で合格）: ボタンの解決値の対応は変えない.
-    region = _baseline_region(_template("history.html"))
+    region = _baseline_region(_template("orders.html"))
     assert re.search(
         r"baseline-choice-included'\)\.addEventListener\('click'.*true", region
     ) or "closeBaselineChoice(true)" in region, "「含まれている」が true で解決していません"
@@ -201,7 +201,7 @@ def test_baseline_choice_buttons_still_resolve_choice():
 # --------------------------------- 16. 株式イベント削除ダイアログの殻
 
 def test_stock_event_delete_has_no_page_side_open_close_code():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     _assert_no_self_open_close(region, "株式イベントの削除")
 
 
@@ -210,7 +210,7 @@ def test_stock_event_delete_dialog_if_present_uses_shell():
     # こと. オーバーレイ自体を無くして確認を runDeleteFlow の
     # confirm（showDialog 等）へ寄せる形でもよい（その場合は
     # このテストは対象なしで合格し, 17 のテストが期待を固定する）.
-    text = _template("history.html")
+    text = _template("orders.html")
     if 'id="stock-event-delete-overlay"' not in text:
         return
     region = _stock_event_delete_region(text)
@@ -231,7 +231,7 @@ def test_stock_event_delete_registers_shell_cancel_hook():
     # registers_shell_cancel_hook と同型）.
     # フックが無いと共通殻が直接 closeFormDialog を呼び,
     # 確認 Promise が解決せず busy ガードが解放されない.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     hook = re.search(r"seDeleteOverlay\._formDialogCancel\s*=", region)
     assert hook, (
         "株式イベント削除ダイアログが共通殻のキャンセルフック "
@@ -250,7 +250,7 @@ def test_stock_event_delete_buttons_still_resolve_confirmation():
     # ガード: ボタンと取消経路の解決値の対応は変えない.
     # 「削除する」=true（runDeleteFlow が action へ進む）,
     # 取消・Esc・背面クリック=false（action へ進まない）.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert re.search(
         r"function settleStockEventDelete\(confirmed\)\s*\{[^}]*"
         r"stockEventDeleteResolve\(confirmed\)", region
@@ -272,7 +272,7 @@ def test_stock_event_delete_buttons_still_resolve_confirmation():
 # --------------------------------- 17. 株式イベント削除と runDeleteFlow
 
 def test_stock_event_delete_enabled_comes_from_setting():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     call = _stock_delete_flow_call(region)
     assert re.search(r"enabled:\s*CONFIRM_DIALOGS_ENABLED\b", call), (
         "株式イベントの削除の runDeleteFlow に "
@@ -283,7 +283,7 @@ def test_stock_event_delete_enabled_comes_from_setting():
 
 
 def test_stock_event_delete_not_execution_only_flow():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     call = _stock_delete_flow_call(region)
     assert not re.search(r"enabled:\s*false\b", call), (
         "株式イベントの削除が enabled: false で runDeleteFlow を"
@@ -296,7 +296,7 @@ def test_stock_event_delete_not_execution_only_flow():
 
 
 def test_stock_event_delete_no_page_side_confirm_flag_check():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert not re.search(r"if\s*\(\s*!\s*CONFIRM_DIALOGS_ENABLED\s*\)", region), (
         "株式イベントの削除に画面側の "
         "if (!CONFIRM_DIALOGS_ENABLED) の自前チェックが残っています"
@@ -309,7 +309,7 @@ def test_stock_event_delete_no_page_side_confirm_flag_check():
 
 
 def test_stock_event_delete_preview_and_confirm_inside_confirm():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     call = _stock_delete_flow_call(region)
     confirm_at = call.find("confirm:")
     assert confirm_at != -1, "runDeleteFlow に confirm が渡されていません"
@@ -330,7 +330,7 @@ def test_stock_event_delete_preview_and_confirm_inside_confirm():
 
 
 def test_stock_event_delete_action_inside_flow():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     call = _stock_delete_flow_call(region)
     action_at = call.find("action:")
     assert action_at != -1
@@ -345,7 +345,7 @@ def test_stock_event_delete_action_inside_flow():
 
 
 def test_stock_event_delete_single_run_delete_flow_call():
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     count = region.count("runDeleteFlow(")
     assert count == 1, (
         f"株式イベントの削除の範囲に runDeleteFlow の呼び出しが "
@@ -356,7 +356,7 @@ def test_stock_event_delete_single_run_delete_flow_call():
 
 def test_stock_event_delete_keeps_preview_and_result_wording():
     # ガード: 変えないもの. プレビューの取得先と結果文言は現行のまま.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert "delete-preview" in region, "影響プレビューの取得が無くなっています"
     assert "現在の保有への影響はありません" in region, (
         "影響なしの場合のプレビュー文言が変わっています"
@@ -368,7 +368,7 @@ def test_stock_event_delete_keeps_preview_and_result_wording():
 def test_stock_event_delete_keeps_busy_guard():
     # ガード（#267 要対応1の回帰防止と同趣旨）: 処理中の再入を
     # 止める仕組み（専用フラグか withBusy）が残ること.
-    region = _stock_event_delete_region(_template("history.html"))
+    region = _stock_event_delete_region(_template("orders.html"))
     assert "withBusy" in region or re.search(
         r"if\s*\(\s*stockEventDeleteBusy\s*\)\s*return\s*;", region
     ), "処理中の再入を止める仕組みが無くなっています"

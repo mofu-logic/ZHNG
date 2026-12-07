@@ -7,6 +7,7 @@
       <td><span class="name">{{ b.name or '' }}</span></td>
       <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
       <td>{{ b.account_type or '' }}</td>
+      <td>{{ b.broker or '' }}</td>
       <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
       <td class="num" data-v="{{ b.executed_shares or 0 }}">{{ b.executed_shares or 0 }} / {{ b.shares or '' }}</td>
       <td>{{ b.policy or '' }}</td>

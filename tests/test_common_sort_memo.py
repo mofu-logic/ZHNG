@@ -28,7 +28,7 @@ Red / Green against the pre-change code:
 - Red: the generic shared wiring on every page (including a page
   with no sortable tables, which proves it comes from base); no
   per-table '#<id> th.sortable' selector anywhere; the sort logic
-  exactly once on /history (today it is copied in twice); the memo
+  exactly once on /orders-and-stock-events (today it is copied in twice); the memo
   snippet in exactly one shared template defining a macro, imported
   by the four memo templates.
 - Green (regression pins, already true today and kept so): the
@@ -51,7 +51,7 @@ TEMPLATES_DIR = (
 
 SORTABLE_PAGES = [
     "/",
-    "/history",
+    "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
     "/master",
@@ -66,7 +66,7 @@ TABLE_IDS = [
 ]
 MEMO_TEMPLATES = [
     "candidates.html",
-    "history.html",
+    "orders.html",
     "master.html",
     "benefit_memos.html",
 ]

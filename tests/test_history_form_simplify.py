@@ -86,7 +86,7 @@ def _handler_js(page, form_id, end_marker):
 
 
 def test_buy_form_has_no_name_input(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     names = _form_names(page, "buy-form")
     assert "name" not in names
     # Everything else the buy table shows stays an input, including
@@ -103,7 +103,7 @@ def test_buy_form_has_no_name_input(client, db):
 
 
 def test_sell_form_drops_filled_and_unlisted_inputs(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     names = _form_names(page, "sell-form")
     # name / buy_price are filled by the server; shares /
     # purchase_date never appear in the sell table; profit is
@@ -118,7 +118,7 @@ def test_sell_form_drops_filled_and_unlisted_inputs(client, db):
 
 
 def test_forms_do_not_submit_removed_fields(client, db):
-    page = client.get("/history").text
+    page = client.get("/orders-and-stock-events").text
     buy_js = _handler_js(page, "buy-form", "getElementById('sell-form')")
     assert "f.get('name')" not in buy_js
     assert "purchase_date" not in buy_js
