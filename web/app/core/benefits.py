@@ -163,6 +163,12 @@ def _as_date(value):
     return datetime.fromisoformat(value).date()
 
 
+def _round_dates(row, field):
+    """両方の回について、値がある回だけ (回, 日付) の組を返す。"""
+    pairs = [(i, _as_date(row.get(f"{field}_{i}"))) for i in (1, 2)]
+    return [(i, d) for i, d in pairs if d is not None]
+
+
 def benefit_memo_display_round(row, today=None):
     """優待メモの表に表示する回（1 または 2）を選ぶ。
 
@@ -179,19 +185,13 @@ def benefit_memo_display_round(row, today=None):
     """
     if today is None:
         today = datetime.now(JST).date()
-    deadlines = [
-        (i, _as_date(row.get(f"deadline_{i}"))) for i in (1, 2)
-    ]
-    deadlines = [(i, d) for i, d in deadlines if d is not None]
+    deadlines = _round_dates(row, "deadline")
     if deadlines:
         future = [(i, d) for i, d in deadlines if d >= today]
         if future:
             return min(future, key=lambda p: p[1])[0]
         return max(deadlines, key=lambda p: p[1])[0]
-    items = [
-        (i, _as_date(row.get(f"item_arrival_{i}"))) for i in (1, 2)
-    ]
-    items = [(i, d) for i, d in items if d is not None]
+    items = _round_dates(row, "item_arrival")
     if items:
         return max(items, key=lambda p: p[1])[0]
     return 1
@@ -200,11 +200,8 @@ def benefit_memo_display_round(row, today=None):
 def benefit_memo_display_dates(row, today=None):
     """表示する回の日付3点（期限／申込書到着日／優待品到着日）。"""
     idx = benefit_memo_display_round(row, today)
-    return {
-        "deadline": _as_date(row.get(f"deadline_{idx}")),
-        "form_arrival": _as_date(row.get(f"form_arrival_{idx}")),
-        "item_arrival": _as_date(row.get(f"item_arrival_{idx}")),
-    }
+    fields = ("deadline", "form_arrival", "item_arrival")
+    return {f: _as_date(row.get(f"{f}_{idx}")) for f in fields}
 
 
 # ソート可能な列キー（Issue #262 単位G のサーバ側ソートを、表示
