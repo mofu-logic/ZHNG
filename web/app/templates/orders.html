@@ -2,58 +2,53 @@
 {% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
 <div class="tabs">
-  <button type="button" class="tab active" data-main-tab="trade">売買</button>
-  <button type="button" class="tab" data-main-tab="stock-events">株式イベント</button>
-</div>
-
-<div id="panel-main-trade">
-<div class="tabs">
-  <button type="button" class="tab active" data-tab="buy">購入履歴</button>
-  <button type="button" class="tab" data-tab="sell">売却履歴</button>
+  <button type="button" class="tab active" data-tab="buy">買い注文</button>
+  <button type="button" class="tab" data-tab="sell">売り注文</button>
+  <button type="button" class="tab" data-tab="stock-events">株式イベント</button>
 </div>
 
 <div id="panel-buy">
 <div style="margin:4px 0 12px">
-  <button type="button" id="buy-add-open">購入を追加</button>
+  <button type="button" id="buy-add-open">買い注文を追加</button>
 </div>
 <div><span class="fcount" id="buys-count">データ数：{{ buys|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="buys" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="avg_price">買い単価</th><th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th>
-    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="trigger_note">購入契機</th><th class="sortable" data-type="str" data-sort="note">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable" data-type="str" data-sort="broker">証券会社</th><th class="sortable num" data-type="num" data-sort="avg_price">買い単価</th><th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th>
+    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="trigger_note">買い契機</th><th class="sortable" data-type="str" data-sort="note">メモ</th><th></th>
   </tr></thead>
   <tbody id="buys-tbody">
-{% include "history_buys_rows.html" %}
+{% include "orders_buys_rows.html" %}
   </tbody>
 </table>
 </div>
-{% if not buys %}<div class="note" style="margin-top:10px">購入履歴はまだありません。</div>{% endif %}
+{% if not buys %}<div class="note" style="margin-top:10px">買い注文はまだありません。</div>{% endif %}
 </div>
 
 <div id="panel-sell" style="display:none">
 <div style="margin:4px 0 12px">
-  <button type="button" id="sell-add-open">売却を追加</button>
+  <button type="button" id="sell-add-open">売り注文を追加</button>
 </div>
 <div><span class="fcount" id="sales-count">データ数：{{ sales|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="sales" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
+    <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable" data-type="str" data-sort="broker">証券会社</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
     <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="sales-tbody">
-{% include "history_sales_rows.html" %}
+{% include "orders_sales_rows.html" %}
   </tbody>
 </table>
 </div>
-{% if not sales %}<div class="note" style="margin-top:10px">売却履歴はまだありません。</div>{% endif %}
-<div class="note" style="margin-top:10px">約定状態は購入・売却とも「注文中／一部約定／約定済」で統一しています。</div>
+{% if not sales %}<div class="note" style="margin-top:10px">売り注文はまだありません。</div>{% endif %}
+<div class="note" style="margin-top:10px">約定状態は買い・売りとも「注文中／一部約定／約定済」で統一しています。</div>
 </div>
 
 <div class="dlg-overlay" id="buy-add-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="buy-add-title">
-    <div class="dlg-title" id="buy-add-title">購入を追加</div>
+    <div class="dlg-title" id="buy-add-title">買い注文を追加</div>
     <form class="addform" id="buy-form" style="display:grid; gap:10px">
       <label>銘柄コード<input type="text" name="code" required>
         <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
@@ -82,7 +77,7 @@
       <label>方針
         <span id="buy-policy-checks" style="display:flex; align-items:center; gap:18px"></span>
         <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></label>
-      <label>購入契機<input type="text" name="trigger_note">
+      <label>買い契機<input type="text" name="trigger_note">
         <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
       <label>メモ<input type="text" name="note">
         <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
@@ -94,7 +89,7 @@
         <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="buy-add-cancel">キャンセル</button>
-        <button type="submit">購入を追加</button>
+        <button type="submit">買い注文を追加</button>
       </div>
     </form>
   </div>
@@ -102,7 +97,7 @@
 
 <div class="dlg-overlay" id="sell-add-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sell-add-title">
-    <div class="dlg-title" id="sell-add-title">売却を追加</div>
+    <div class="dlg-title" id="sell-add-title">売り注文を追加</div>
     <form class="addform" id="sell-form" style="display:grid; gap:10px">
       <label>銘柄コード<input type="text" name="code" required>
         <span class="hint">銘柄名は銘柄マスタから自動で入ります</span></label>
@@ -137,7 +132,7 @@
         <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" id="sell-add-cancel">キャンセル</button>
-        <button type="submit">売却を追加</button>
+        <button type="submit">売り注文を追加</button>
       </div>
     </form>
   </div>
@@ -195,9 +190,7 @@
   </div>
 </div>
 
-</div>
-
-<div id="panel-main-stock-events" style="display:none">
+<div id="panel-stock-events" style="display:none">
   <div style="margin:4px 0 12px">
     <button type="button" id="stock-event-add-open">株式イベントの追加</button>
   </div>
@@ -209,7 +202,7 @@
       <th class="sortable" data-type="str" data-sort="event_date">発生日</th><th class="sortable" data-type="str" data-sort="kind">種別</th><th class="sortable" data-type="str" data-sort="stock">銘柄</th><th class="sortable" data-type="str" data-sort="account">口座・証券会社</th><th class="sortable" data-type="str" data-sort="content">内容</th><th>操作</th>
     </tr></thead>
     <tbody id="stock-events-tbody">
-{% include "history_stock_events_rows.html" %}
+{% include "orders_stock_events_rows.html" %}
     </tbody>
   </table>
   </div>
@@ -392,11 +385,11 @@
     });
   }
   wireServerSort('buys', 'buys-tbody', 'buys-count',
-    '/history/buys/rows');
+    '/orders-and-stock-events/buys/rows');
   wireServerSort('sales', 'sales-tbody', 'sales-count',
-    '/history/sales/rows');
+    '/orders-and-stock-events/sales/rows');
   wireServerSort('stock-events', 'stock-events-tbody',
-    'stock-events-count', '/history/stock-events/rows');
+    'stock-events-count', '/orders-and-stock-events/stock-events/rows');
   // buildPolicyChecks is defined in base.html's trailing script,
   // which runs after this content-block script, so it must not be
   // called at top level here. Build the buy policy checkboxes
@@ -683,22 +676,16 @@
     });
   });
 
-  const mainTabs = document.querySelectorAll('.tab[data-main-tab]');
-  function activateMain(tab) {
-    mainTabs.forEach(x => x.classList.toggle('active', x.dataset.mainTab === tab));
-    document.getElementById('panel-main-trade').style.display = tab === 'trade' ? '' : 'none';
-    document.getElementById('panel-main-stock-events').style.display = tab === 'stock-events' ? '' : 'none';
-  }
-  mainTabs.forEach(t => t.addEventListener('click', () => activateMain(t.dataset.mainTab)));
-
   const tabs = document.querySelectorAll('.tab[data-tab]');
   function activate(tab) {
     tabs.forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
     document.getElementById('panel-buy').style.display = tab === 'buy' ? '' : 'none';
     document.getElementById('panel-sell').style.display = tab === 'sell' ? '' : 'none';
+    document.getElementById('panel-stock-events').style.display = tab === 'stock-events' ? '' : 'none';
   }
   tabs.forEach(t => t.addEventListener('click', () => activate(t.dataset.tab)));
   if (location.hash === '#sell') activate('sell');
+  if (location.hash === '#stock-events') activate('stock-events');
 
   // Add forms live in modal dialogs, same shell as the holdings add
   // form on the dashboard: open button, cancel button, backdrop click.
