@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import benefit_cell, code_link, memo_tip %}
+{% from "_macros.html" import benefit_cell, code_link, memo_tip, help_tip %}
 {% block content %}
 <div class="pagehead">
   <h1>購入候補</h1>
-  <span class="help tip-right" tabindex="0" data-tip="リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、その場で情報を取得して登録します。登録した銘柄は夜間バッチの取得対象にも追加され、情報が更新されます。">?</span>
+  {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、その場で情報を取得して登録します。登録した銘柄は夜間バッチの取得対象にも追加され、情報が更新されます。", tip_right=true) }}
 </div>
 <form class="addform" id="candidate-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" id="candidate-code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>

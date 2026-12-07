@@ -1,0 +1,323 @@
+"""ヘルプツールチップ（「？」）の Jinja マクロ化の仕様テスト。
+
+仕様（合意済み）:
+- 現行は各テンプレートが
+  ``<span class="help" tabindex="0" data-tip="...">?</span>``
+  （右寄せバリアントは ``class="help tip-right"``）を直書きし、
+  見た目と挙動は共通 CSS（app.css の .help／.tip-right）で担保する。
+- ヘルプ用マクロを既存の ``web/app/templates/_macros.html`` に定義し、
+  全呼び出し箇所（全12箇所）をマクロ呼び出しへ置き換える。
+  tip-right バリアントはマクロの引数で扱う。
+- 描画結果（HTML・クラス・属性・表示）と文言（data-tip の中身）は
+  現行と同一に保つ。複数行の data-tip（data.html／orders.html）も含む。
+
+マクロ名は既存マクロ（code_link／memo_tip／benefit_cell）の流儀で
+_macros.html 内から「.help の span を描くマクロ」として特定する
+（名前そのものは実装の裁量に委ね、描画結果で仕様を定義する）。
+"""
+import re
+from pathlib import Path
+
+import pytest
+
+from conftest import seed_settings, seed_stock_holding
+
+TEMPLATES = (
+    Path(__file__).resolve().parent.parent
+    / "web" / "app" / "templates"
+)
+
+# 現行の直書き箇所の棚卸し（ファイル別件数、合計12件）。
+# うち data.html と orders.html は data-tip が複数行。
+EXPECTED_CALLS = {
+    "benefit_memos.html": 1,    # tip-right
+    "candidates.html": 1,       # tip-right
+    "component_catalog.html": 1,
+    "dashboard.html": 6,
+    "data.html": 1,             # tip-right、複数行 data-tip
+    "master.html": 1,           # tip-right
+    "orders.html": 1,           # 複数行 data-tip
+}
+
+DASHBOARD_TIPS = [
+    "保有している全銘柄について「現在値 × 保有株数」を合計した、"
+    "今の時価での評価額です。",
+    "各銘柄の「1株配当（会社予想）× 保有株数」を合計した、"
+    "1年分の配当の見込み額です。税金は引かれていない金額です。",
+    "年間配当予想（税引き前）から税金を引いて、12か月で割った金額です。"
+    "計算：年間配当予想 ×（1 − 税率）÷ 12。"
+    "税率は設定タブで変更できます。",
+    "銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均した"
+    "ものです。保有額の大きい・小さいは考慮しません。"
+    "今買うとした場合の利回りの目安です。",
+    "銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に"
+    "平均したものです。自分が買った金額に対して、配当がどれだけ"
+    "戻ってくるかを見る指標です。",
+    "「年間配当予想 ÷ 評価額合計」で求めた、ポートフォリオ全体と"
+    "しての利回りです。保有額の大きい銘柄ほど大きく効く（加重平均）"
+    "点が、他の配当利回りとの違いです。",
+]
+
+MASTER_TIP = (
+    "優待は自身で更新が必要です。更新すると、保有銘柄一覧の"
+    "優待体感額にも反映されます。判断は保有銘柄一覧で更新します。"
+    "優待もこの画面の編集で更新します。"
+)
+CANDIDATES_TIP = (
+    "リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、"
+    "その場で情報を取得して登録します。登録した銘柄は夜間バッチの"
+    "取得対象にも追加され、情報が更新されます。"
+)
+BENEFIT_MEMOS_TIP = (
+    "株主優待の申込書・優待品の到着日やチケットの期限を管理します。"
+    "表示されるのは、優待の状態が「あり」または「廃止」で、"
+    "現在保有している銘柄だけです。"
+)
+CATALOG_TIP = "これはツールチップの見本です。説明文は data-tip に入れます。"
+ORDERS_TIP = (
+    "分割・併合：株式の分割や併合があったとき\n"
+    "移管：別の証券会社や口座へ、取得単価を引き継いで移すとき\n"
+    "単価付け替え：NISA口座から課税口座へ払い出すときなど、"
+    "移した先で取得単価を時価に付け替えるとき\n"
+    "銘柄変更：銘柄コードの変更があったとき\n"
+    "その他の取得：相続や贈与など、購入以外の方法で手に入れたとき"
+)
+DATA_TIP_LINES = [
+    "株価と配当の更新は夜間バッチで毎日",
+    "JST に自動実行されます。",
+    "レート制限を避けるため1件ごとに25〜45秒の間隔を空けるため"
+    "全件の取得には時間がかかります。",
+    "取得した1株配当は、配当・優待マスタへ自動で反映されます。",
+]
+
+
+def _template(name):
+    return (TEMPLATES / name).read_text(encoding="utf-8")
+
+
+def _macros():
+    """_macros.html のマクロを (名前, 引数名リスト, 本体) で返す。"""
+    text = _template("_macros.html")
+    found = re.findall(
+        r"\{%\s*macro\s+(\w+)\s*\((.*?)\)\s*%\}(.*?)"
+        r"\{%\s*endmacro\s*%\}",
+        text, re.S,
+    )
+    return [
+        (
+            name,
+            [p.split("=")[0].strip() for p in params.split(",")
+             if p.strip()],
+            body,
+        )
+        for name, params, body in found
+    ]
+
+
+def _help_macro():
+    """`.help` の span を描くマクロを (名前, 引数名リスト, 本体) で返す。"""
+    for name, params, body in _macros():
+        if 'class="help' in body:
+            return name, params, body
+    return None
+
+
+def _require_help_macro():
+    macro = _help_macro()
+    assert macro is not None, (
+        "_macros.html にヘルプツールチップ用マクロ"
+        "（class=\"help\" の span を描くマクロ）が定義されていません"
+    )
+    return macro
+
+
+def _render_help(tip, tip_right=False):
+    """ヘルプ用マクロを描画する。
+
+    tip-right の指定方法（第2引数の名前や型）は実装の裁量に委ね、
+    よくある形（真偽値／"right" 文字列、キーワード／位置）を試して
+    tip-right 付きで描画できる形を採用する。
+    """
+    name, params, _body = _require_help_macro()
+    from app.templating import templates
+
+    env = templates.env
+
+    def render(call):
+        tmpl = env.from_string(
+            '{% from "_macros.html" import ' + name + " %}{{ " + call + " }}"
+        )
+        return tmpl.render(tip=tip).strip()
+
+    if not tip_right:
+        return render(f"{name}(tip)")
+    attempts = []
+    if len(params) >= 2:
+        attempts.append(f"{name}(tip, {params[1]}=True)")
+        attempts.append(f'{name}(tip, {params[1]}="right")')
+    attempts.append(f"{name}(tip, True)")
+    attempts.append(f'{name}(tip, "right")')
+    for call in attempts:
+        try:
+            out = render(call)
+        except Exception:
+            continue
+        if "tip-right" in out:
+            return out
+    raise AssertionError(
+        "ヘルプ用マクロを tip-right バリアントで描画できません"
+        f"（試した呼び出し: {attempts}）"
+    )
+
+
+def _help_spans(page):
+    """描画済みページから (class, data-tip) の一覧を順序どおり返す。"""
+    return re.findall(
+        r'<span class="(help[^"]*)" tabindex="0" '
+        r'data-tip="(.*?)"[^>]*>\?</span>',
+        page, re.S,
+    )
+
+
+# ------------------------------------------------------- マクロ定義
+
+
+def test_macros_file_defines_help_macro():
+    name, params, body = _require_help_macro()
+    assert params, "ヘルプ用マクロには data-tip の文言の引数が必要です"
+    assert 'tabindex="0"' in body, body
+    assert "data-tip" in body, body
+    assert ">?</span>" in body.replace(" ", ""), body
+
+
+def test_help_macro_renders_normal_span_exactly():
+    tip = "通常のツールチップ文言です。"
+    out = _render_help(tip)
+    assert out == (
+        f'<span class="help" tabindex="0" data-tip="{tip}">?</span>'
+    ), out
+
+
+def test_help_macro_renders_tip_right_span_exactly():
+    tip = "右寄せのツールチップ文言です。"
+    out = _render_help(tip, tip_right=True)
+    assert out == (
+        f'<span class="help tip-right" tabindex="0" '
+        f'data-tip="{tip}">?</span>'
+    ), out
+
+
+def test_help_macro_renders_multiline_tip_verbatim():
+    out = _render_help(ORDERS_TIP)
+    assert out == (
+        f'<span class="help" tabindex="0" data-tip="{ORDERS_TIP}">?</span>'
+    ), out
+
+
+# ------------------------------------------------- 呼び出し箇所の置換
+
+
+def test_no_template_writes_help_span_directly():
+    offenders = []
+    for path in sorted(TEMPLATES.glob("*.html")):
+        if path.name == "_macros.html":
+            continue  # マクロ定義側にだけ直書きが残る
+        if 'class="help' in path.read_text(encoding="utf-8"):
+            offenders.append(path.name)
+    assert not offenders, (
+        f"ヘルプ span を直書きしているテンプレートが残っています: "
+        f"{offenders}"
+    )
+
+
+@pytest.mark.parametrize(
+    "filename,count", sorted(EXPECTED_CALLS.items())
+)
+def test_template_calls_help_macro(filename, count):
+    name, _params, _body = _require_help_macro()
+    text = _template(filename)
+    calls = re.findall(r"\b" + re.escape(name) + r"\s*\(", text)
+    assert len(calls) == count, (
+        f"{filename} のヘルプマクロ呼び出しは {count} 件のはずが "
+        f"{len(calls)} 件です"
+    )
+    imports = re.findall(
+        r'\{%\s*from\s+"_macros\.html"\s+import\s+([^%]+)%\}', text
+    )
+    assert any(
+        re.search(r"\b" + re.escape(name) + r"\b", group)
+        for group in imports
+    ), f"{filename} が _macros.html から {name} を import していません"
+
+
+def test_multiline_tip_text_preserved_in_orders_template():
+    text = _template("orders.html")
+    for line in ORDERS_TIP.split("\n"):
+        assert line in text, f"orders.html から文言が欠けています: {line}"
+
+
+def test_multiline_tip_text_preserved_in_data_template():
+    text = _template("data.html")
+    for line in DATA_TIP_LINES:
+        assert line in text, f"data.html から文言が欠けています: {line}"
+    assert "fetch_start_time" in text, (
+        "data.html の data-tip 内の取得開始時刻の差し込み"
+        "（fetch_start_time）が失われています"
+    )
+
+
+# ------------------------------------------------- 画面描画（回帰担保）
+
+
+def test_dashboard_renders_all_help_tips(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/").text)
+    assert spans == [("help", tip) for tip in DASHBOARD_TIPS], spans
+
+
+def test_master_renders_tip_right_help(client, db):
+    seed_settings(db)
+    seed_stock_holding(db)
+    spans = _help_spans(client.get("/master").text)
+    assert ("help tip-right", MASTER_TIP) in spans, spans
+
+
+def test_candidates_renders_tip_right_help(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/candidates").text)
+    assert ("help tip-right", CANDIDATES_TIP) in spans, spans
+
+
+def test_benefit_memos_renders_tip_right_help(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/benefit-memos").text)
+    assert ("help tip-right", BENEFIT_MEMOS_TIP) in spans, spans
+
+
+def test_data_renders_multiline_tip_right_help(client, db):
+    seed_settings(db)
+    seed_stock_holding(db)
+    spans = _help_spans(client.get("/data").text)
+    tip_right = [tip for cls, tip in spans if cls == "help tip-right"]
+    assert len(tip_right) == 1, spans
+    normalized = re.sub(r"\d{2}:\d{2}", "HH:MM", tip_right[0])
+    expected = (
+        "株価と配当の更新は夜間バッチで毎日 HH:MM JST に自動実行"
+        "されます。\n"
+        "レート制限を避けるため1件ごとに25〜45秒の間隔を空けるため"
+        "全件の取得には時間がかかります。\n"
+        "取得した1株配当は、配当・優待マスタへ自動で反映されます。"
+    )
+    assert normalized == expected, tip_right[0]
+
+
+def test_orders_renders_multiline_help(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/orders-and-stock-events").text)
+    assert ("help", ORDERS_TIP) in spans, spans
+
+
+def test_component_catalog_renders_help_sample(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/component-catalog").text)
+    assert ("help", CATALOG_TIP) in spans, spans

@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link %}
+{% from "_macros.html" import code_link, help_tip %}
 {% block content %}
 <div class="pagehead">
   <h1>優待メモ</h1>
-  <span class="help tip-right" tabindex="0" data-tip="株主優待の申込書・優待品の到着日やチケットの期限を管理します。表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。">?</span>
+  {{ help_tip("株主優待の申込書・優待品の到着日やチケットの期限を管理します。表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。", tip_right=true) }}
 </div>
 {% if deadline_alerts %}
 <h2>優待期限アラート</h2>
