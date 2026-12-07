@@ -295,11 +295,18 @@ def test_benefit_memo_null_delivery_waiting_clears_to_false(client, db):
 
 
 def test_benefit_memos_page_date_cells_use_nowrap_class(client, db):
+    # 是正後の表は表示する回の日付だけを出す（docs/screens/
+    # benefit-memos.md）。FULL_MEMO は期限が 2027-04-30（1回目）と
+    # 2027-10-31（2回目）で、実行日時点では両方とも将来のため、
+    # 表示する回は期限の近い1回目になる。その回の3つの日付セルが
+    # .date（white-space: nowrap）クラスを持ち、2回目の日付は
+    # 表に出ない。
     _seed_targets(db)
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     page = client.get("/benefit-memos").text
-    # Every date cell carries the .date (white-space: nowrap) class so a
-    # date never wraps onto two lines.
-    for field in ("deadline_1", "deadline_2", "form_arrival_1",
-                  "form_arrival_2", "item_arrival_1", "item_arrival_2"):
+    for field in ("deadline_1", "form_arrival_1", "item_arrival_1"):
         assert '<td class="date">%s</td>' % FULL_MEMO[field] in page
+    tbody = page.split('<tbody id="benefit-memos-tbody">')[1]
+    tbody = tbody.split("</tbody>")[0]
+    for field in ("deadline_2", "form_arrival_2", "item_arrival_2"):
+        assert FULL_MEMO[field] not in tbody

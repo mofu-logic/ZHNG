@@ -149,10 +149,12 @@ def test_page_table_marks_server_sort_with_column_keys(client, db):
     _seed(db)
     page = client.get("/benefit-memos").text
     assert 'data-sort-mode="server"' in page
-    for key in ("code", "name", "shareholder_no", "deadline_1",
-                "deadline_2", "delivery_waiting", "status", "benefit",
-                "form_arrival_1", "form_arrival_2", "item_arrival_1",
-                "item_arrival_2"):
+    # 是正（docs/screens/benefit-memos.md）で優待・期限2・
+    # 申込書到着日2・優待品到着日2の列が表から無くなるため、
+    # それらのキーは要求しない。統合された日付列のソートキー名は
+    # 仕様で未定のため、変わらない列のキーだけを固定する。
+    for key in ("code", "name", "shareholder_no",
+                "delivery_waiting", "status"):
         assert f'data-sort="{key}"' in page, key
 
 
