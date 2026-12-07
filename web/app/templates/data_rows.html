@@ -1,0 +1,11 @@
+{% from "_macros.html" import code_link %}
+  {% for p in prices %}
+    <tr>
+      <td class="code">{{ code_link(p.code) }}</td>
+      <td><span class="name">{{ p.name or '' }}</span></td>
+      <td class="num">{{ p.price|price }}</td>
+      <td class="num">{{ p.dividend_forecast|price }}</td>
+      <td class="num">{{ p.dividend_yield|pctv }}</td>
+      <td class="date">{{ p.captured_at.strftime('%Y/%m/%d %H:%M') }}</td>
+    </tr>
+  {% endfor %}

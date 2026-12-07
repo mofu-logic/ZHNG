@@ -42,8 +42,8 @@ SERVICE_NAME = "stock-app"
 _SEVERITIES = {
     "DEBUG": ("DEBUG", SeverityNumber.DEBUG),
     "INFO": ("INFO", SeverityNumber.INFO),
-    "WARNING": ("WARN", SeverityNumber.WARN),
-    "WARN": ("WARN", SeverityNumber.WARN),
+    "WARNING": ("WARNING", SeverityNumber.WARN),
+    "WARN": ("WARNING", SeverityNumber.WARN),
     "ERROR": ("ERROR", SeverityNumber.ERROR),
 }
 
@@ -157,7 +157,7 @@ class OtelBridgeHandler(logging.Handler):
             if record.levelno >= logging.ERROR:
                 severity = ("ERROR", SeverityNumber.ERROR)
             elif record.levelno >= logging.WARNING:
-                severity = ("WARN", SeverityNumber.WARN)
+                severity = ("WARNING", SeverityNumber.WARN)
             elif record.levelno >= logging.INFO:
                 severity = ("INFO", SeverityNumber.INFO)
             else:
