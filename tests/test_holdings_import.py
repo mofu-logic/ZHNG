@@ -1075,9 +1075,14 @@ def test_dashboard_import_modal_as_of_question(client, db):
     _seed_broker(db)
     page = client.get("/").text
     modal = _import_modal(page)
-    assert "この一覧はいつの時点のものですか" in modal
-    # The reason for asking: it changes how today's trades count.
-    assert "今日の売買" in modal
+    # Heading and explanation follow docs/screens/holdings.md
+    # (decided 2026-12-07): the wording refers to the CSV, not
+    # to "this list".
+    assert "このCSVデータはいつの時点のものですか" in modal
+    assert (
+        "このCSVがいつ時点のものかで、今日の売買の数え方が変わります。"
+        "CSVを作った時点に合うものを選んでください"
+    ) in modal
     assert 'name="as_of_kind"' in modal
     assert 'value="prev_business_day"' in modal
     assert 'value="today"' in modal
@@ -1087,12 +1092,27 @@ def test_dashboard_import_modal_as_of_question(client, db):
     assert "前営業日時点" in modal
     assert "当日時点" in modal
     assert "日付を指定" in modal
-    # Each choice carries a note on what it means for today's trades.
-    assert "今日の売買は一覧に含まれていないものとして別に数える" in modal
-    assert "今日の売買は一覧に含まれているものとして扱う" in modal
+    # Each choice carries a note on what it means for today's trades,
+    # with "一覧" aligned to "CSV" in the two choices that mention it.
+    # The third choice ("日付を指定") has no such wording and is unchanged.
+    assert "前営業日時点（今日の売買はCSVに含まれていないものとして別に数える）" in modal
+    assert "当日時点（今日の売買はCSVに含まれているものとして扱う）" in modal
     assert "指定した日の終了時点の実績として扱う" in modal
     assert 'name="as_of_date"' in modal
     assert 'type="date"' in modal
+
+
+def test_dashboard_import_modal_as_of_wording_has_no_old_list_wording(client, db):
+    # The old wording must not remain anywhere in the as-of section:
+    # neither the heading, the explanation, nor the choice labels.
+    seed_stock_holding(db)
+    _seed_broker(db)
+    page = client.get("/").text
+    modal = _import_modal(page)
+    assert "この一覧はいつの時点のものですか" not in modal
+    assert "いつの時点の実績かで今日の売買の扱いが変わるため確認します。" not in modal
+    assert "今日の売買は一覧に含まれていない" not in modal
+    assert "今日の売買は一覧に含まれている" not in modal
 
 
 def test_dashboard_import_result_uses_new_summary_shape(client, db):
