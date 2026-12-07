@@ -344,6 +344,38 @@ def _prepare_correction(conn, *, source_type, source_id, kind, row,
     return events, primary, new_delta
 
 
+def _sale_profit(key_events, sale_events, sale_row):
+    """One sale's profit from its effective delta events, following
+    _recalculate_sale_profit's rule: each event contributes
+    (its effective price - the derived average acquisition price
+    just before it in the derivation's processing order) x |delta|,
+    an event's price resolving as in _recalculate_sale_profit.
+    Returns None when no event counts (an executed total of 0 has
+    no profit, Issue #303). Pure over the given event lists so a
+    preview can pass lists carrying a synthetic correction."""
+    profit = Decimal(0)
+    total_abs = 0
+    for event in sale_events:
+        delta = event["delta_shares"]
+        if not delta:
+            continue
+        count = abs(delta)
+        avg_at = derive_state(
+            _derived_prefix_before_event(key_events, event))[1]
+        if avg_at is None:
+            continue
+        price = event["price"]
+        if price is None:
+            price = sale_row["sell_price"]
+        if price is None:
+            continue
+        profit += (Decimal(str(price)) - Decimal(str(avg_at))) * count
+        total_abs += count
+    if total_abs == 0:
+        return None
+    return float(profit)
+
+
 def _preview_correction(conn, *, source_type, source_id, kind, row,
                         executed_date, executed_shares, price):
     """The before/after derived state of a correction, computed
@@ -380,6 +412,21 @@ def _preview_correction(conn, *, source_type, source_id, kind, row,
         "not_in_baseline": False,
     }
     shares_after, avg_after = derive_state(events + [synthetic])
+    # 売却の訂正では、実際に変わるのは損益なので、その前後も返す
+    # （買いでは対象外で null のまま）。
+    profit_before = None
+    profit_after = None
+    if kind == "sell":
+        if simulated is not None:
+            sale_events = _effective_events_from_list(
+                simulated, source_type, source_id)
+        else:
+            sale_events = _effective_trade_events(
+                conn, source_type, source_id)
+        profit_before = _sale_profit(events, sale_events, row)
+        profit_after = _sale_profit(
+            events + [synthetic],
+            _merge_corrections(sale_events, [synthetic]), row)
     departure = primary["event_date"]
     crosses = None
     if departure is not None and executed_date is not None \
@@ -402,6 +449,8 @@ def _preview_correction(conn, *, source_type, source_id, kind, row,
         **_delete_preview_dict(
             (shares_before, avg_before), (shares_after, avg_after)),
         "crosses_baseline_on": crosses,
+        "profit_before": profit_before,
+        "profit_after": profit_after,
     }
 
 
