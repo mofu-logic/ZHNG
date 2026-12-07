@@ -34,6 +34,15 @@ for a real stock. The confirmed spec (policy B):
   but carries no price, registering name and market; a fetch that
   fails outright keeps failing as before.
 
+Later change (candidates priority / name-resolution correction):
+the register form's name resolution now uses
+GET /api/v1/stocks/resolve/{code} and shows no price, so the two
+page-wording tests below were re-pointed at where the fallback
+distinction and the error detail now live (the retained preview
+API's response flag, the registration result dialog, and the
+shared apiFailureMessage helper). The preview endpoint itself is
+retained and its API tests above are unchanged.
+
 Fixtures follow the existing fakes: JP_PAGE_NO_TRADE (board "---",
 previous close 3029.0) models "no current price, previous close
 available"; the same page with the previous-close row also "---"
@@ -327,24 +336,51 @@ def _register_handler(page):
     return page[start:end]
 
 
-def test_preview_price_label_switches_on_prev_close_flag(client, db):
+def test_preview_price_label_switches_on_prev_close_flag(
+    client, db, monkeypatch
+):
+    # The register form's name resolution was replaced by
+    # GET /api/v1/stocks/resolve/{code}, which returns no price, so
+    # the preview area no longer shows a price label at all. The
+    # fallback distinction itself still lives in two places, and
+    # both are pinned here instead:
+    # - the (retained) preview API answers close_price /
+    #   price_is_prev_close, switching on whether the current price
+    #   was displayed;
+    # - the registration result dialog (pinned in detail by
+    #   test_register_dialog_mentions_prev_close_on_fallback) is
+    #   driven by the same flag in the registration response.
+    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    body = client.get("/api/v1/candidates/preview/7777").json()
+    assert body["close_price"] == 1000.0
+    assert body["price_is_prev_close"] is False
+    monkeypatch.setattr(
+        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+    )
+    body = client.get("/api/v1/candidates/preview/7777").json()
+    assert body["close_price"] == 3029.0
+    assert body["price_is_prev_close"] is True
     page = client.get("/candidates").text
-    handler = _preview_handler(page)
-    # Normal case keeps the current-price label; the fallback case
-    # labels the price as the previous close, chosen by the flag.
-    assert "（現在値 " in handler
-    assert "（前日終値 " in handler
+    handler = _register_handler(page)
     assert "price_is_prev_close" in handler
+    assert "現在値が表示されていないため、前日終値で登録しました" in handler
 
 
 def test_preview_error_shows_detail_except_for_404(client, db):
+    # The name-resolution handler (formerly the preview handler) no
+    # longer special-cases 404: every non-OK response goes through
+    # the shared apiFailureMessage helper, which shows the server
+    # detail verbatim when one is present (the unified policy) and
+    # falls back to the fixed wording only when there is no detail.
     page = client.get("/candidates").text
     handler = _preview_handler(page)
-    # Only a 404 keeps the fixed wording; any other error
-    # (e.g. the 422 "no price displayed") shows the response detail.
+    assert "/api/v1/stocks/resolve/" in handler
+    assert "apiFailureMessage(err, r.status" in handler
     assert "銘柄を取得できませんでした" in handler
-    assert "404" in handler
-    assert "detail" in handler
+    assert "r.status === 404" not in handler
+    # The helper's contract itself (in the shared base script, which
+    # this page includes): a string detail wins over the fallback.
+    assert "return body.detail" in page
 
 
 def test_register_dialog_mentions_prev_close_on_fallback(client, db):
