@@ -12,7 +12,10 @@ TOLERANCE_PX = 1
 
 
 def test_settings_switches_aligned_right(page, app_server):
-    """設定画面の3スイッチは、行の右端から同じ距離（16px）にそろう。"""
+    """設定画面の2スイッチ（otel／swagger）は、行の右端から同じ距離（16px）にそろう。
+
+    「操作」節と確認ダイアログ設定のスイッチは #295 で廃止され、
+    残るスイッチは OpenTelemetry 連携と開発者向けの2つになった。"""
     page.goto(app_server + "/settings")
     distances = page.locator("input.switch").evaluate_all(
         """(els) => els.map(el => {
@@ -21,7 +24,7 @@ def test_settings_switches_aligned_right(page, app_server):
           return {name: el.name, distance: row.right - r.right};
         })"""
     )
-    assert len(distances) == 3, distances
+    assert len(distances) == 2, distances
     for d in distances:
         assert abs(d["distance"] - EXPECTED_SWITCH_INSET_PX) <= TOLERANCE_PX, (
             f"{d['name']} の右端距離が {d['distance']}px で"
