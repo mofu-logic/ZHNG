@@ -479,3 +479,46 @@ def test_sale_rows_fragment_shows_broker_names(client, db):
     assert r.status_code == 200, r.text[:400]
     for name in (BROKER_A, BROKER_B, BROKER_C):
         assert name in r.text, name
+
+
+# --------------------------- 追加・取消・削除・訂正ダイアログの文言
+# レビュー推奨1: 静的HTMLのリテラルだけでなく、JS が label と結合
+# 文字列から組み立てる実行時文言の元になる文字列まで固定する。
+
+
+def test_add_result_messages_use_buy_sell_order_wording(client, db):
+    page = _page(client)
+    assert "購入を追加" not in page
+    assert "売却を追加" not in page
+    assert "の買い注文を追加しました。" in page
+    assert "の売り注文を追加しました。" in page
+
+
+def test_dialog_labels_are_buy_sell_orders(client, db):
+    page = _page(client)
+    # 取消・削除・訂正の3ハンドラとも label は買い注文／売り注文。
+    assert page.count("? '買い注文' : '売り注文'") == 3, page.count("? '買い注文'")
+    assert "? '購入' : '売却'" not in page
+
+
+def test_cancel_dialog_wording_built_from_order_label(client, db):
+    page = _page(client)
+    assert "label + 'の取消し'" in page
+    assert "'この' + label + 'を取り消しますか？未約定分" in page
+    assert "' の' + label + 'を取り消しました。'" in page
+    assert "label + '注文の取消し'" not in page
+
+
+def test_delete_dialog_wording_built_from_order_label(client, db):
+    page = _page(client)
+    assert "label + 'の削除'" in page
+    assert "' の' + label + 'を削除しますか？'" in page
+    assert "' の' + label + 'を削除しました。'" in page
+    assert "履歴の削除" not in page
+    assert "履歴を削除しますか" not in page
+
+
+def test_correct_dialog_wording_built_from_order_label(client, db):
+    page = _page(client)
+    assert "label + 'を訂正しました。'" in page
+    assert "履歴を訂正しました" not in page

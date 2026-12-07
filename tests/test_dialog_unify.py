@@ -93,8 +93,8 @@ def test_history_delete_confirmation_shape(client, db):
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "await showDialog({" in js
     assert "runDeleteFlow({" in js
-    assert "履歴の削除" in js
-    assert "履歴を削除しますか？" in js
+    assert "の削除" in js
+    assert "を削除しますか？" in js
     assert "okText: '削除する'" in js
     assert "cancelText: 'キャンセル'" in js
     assert "danger: true" in js

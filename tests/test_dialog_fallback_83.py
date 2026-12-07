@@ -19,9 +19,9 @@
    ``'取り込み ' + s.baselines + ' 件／失敗 ' + s.failed + ' 件'``
    （パース失敗時は例外でダイアログが出ず、欠落時は undefined）
 4. orders.html 購入の追加（postWithBaselineChoice 経由）:
-   ``d.code + ' ' + d.name + ' の購入を追加しました。'``
+   ``d.code + ' ' + d.name + ' の買い注文を追加しました。'``
 5. orders.html 売却の追加（同経由）:
-   ``d.code + ' ' + d.name + ' の売却を追加しました。'``
+   ``d.code + ' ' + d.name + ' の売り注文を追加しました。'``
 6. orders.html 約定の追加（同経由）:
    ``d.code + ' ' + d.name + ' に約定を追加しました。'``
 7. orders.html 履歴の取消（base.html の apiJson 経由）:
@@ -323,8 +323,8 @@ def test_import_result_lists_are_truthiness_guarded():
 @pytest.mark.parametrize(
     "region_fn,needle,label",
     [
-        (_buy_form, "の購入を追加しました。", "buy add"),
-        (_sell_form, "の売却を追加しました。", "sell add"),
+        (_buy_form, "の買い注文を追加しました。", "buy add"),
+        (_sell_form, "の売り注文を追加しました。", "sell add"),
         (_exec_form, "に約定を追加しました。", "execution add"),
         (_cancel_handler, "を取り消しました。", "history cancel"),
     ],

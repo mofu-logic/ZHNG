@@ -108,9 +108,9 @@ def test_buy_delete_with_confirm_dialog(page, app_server):
     row = _buy_row_by_code(page, "1111")
     row.locator("button[data-del]").click()
 
-    expect(dialog_title(page)).to_have_text("購入履歴の削除")
+    expect(dialog_title(page)).to_have_text("買い注文の削除")
     expect(dialog_message(page)).to_have_text(
-        "テスト電気 1111 特定 の購入履歴を削除しますか？"
+        "テスト電気 1111 特定 の買い注文を削除しますか？"
         "現在の保有への影響はありません。"
     )
     # キャンセルすると何も消えない
@@ -119,12 +119,12 @@ def test_buy_delete_with_confirm_dialog(page, app_server):
     expect(page.locator(BUY_ROWS)).to_have_count(3)
 
     row.locator("button[data-del]").click()
-    expect(dialog_title(page)).to_have_text("購入履歴の削除")
+    expect(dialog_title(page)).to_have_text("買い注文の削除")
     dialog_danger(page).click()
 
     expect(dialog_title(page)).to_have_text("削除しました")
     expect(dialog_message(page)).to_have_text(
-        "1111 テスト電気 の購入を削除しました。"
+        "1111 テスト電気 の買い注文を削除しました。"
     )
     dialog_ok(page).click()
     expect(page.locator(BUY_ROWS)).to_have_count(2)
@@ -158,10 +158,10 @@ def test_buy_delete_without_confirm_dialog(page, app_server):
     expect(page.locator(BUY_ROWS)).to_have_count(3)
     _buy_row_by_code(page, "2222").locator("button[data-del]").click()
 
-    # 確認ダイアログ（タイトル「購入履歴の削除」）を挟まず、結果が直接出る
+    # 確認ダイアログ（タイトル「買い注文の削除」）を挟まず、結果が直接出る
     expect(dialog_title(page)).to_have_text("削除しました")
     expect(dialog_message(page)).to_have_text(
-        "2222 サンプル食品 の購入を削除しました。"
+        "2222 サンプル食品 の買い注文を削除しました。"
     )
     dialog_ok(page).click()
     expect(page.locator(BUY_ROWS)).to_have_count(2)
@@ -185,7 +185,7 @@ def test_buy_links_to_holding(page, app_server):
     form.locator("button[type='submit']").click()
 
     expect(dialog_message(page)).to_have_text(
-        "4444 ノート工業 の購入を追加しました。"
+        "4444 ノート工業 の買い注文を追加しました。"
     )
     dialog_ok(page).click()
 

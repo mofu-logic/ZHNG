@@ -336,12 +336,12 @@ def test_stock_event_delete_keeps_preview_fetch():
     "template_name,region_fn,label,wording",
     [
         ("orders.html", _cancel_region, "注文の取消", "を取り消しました。"),
-        ("orders.html", _history_delete_region, "履歴の削除", "を削除しました。"),
+        ("orders.html", _history_delete_region, "注文の削除", "を削除しました。"),
         ("orders.html", _stock_event_delete_region, "株式イベントの削除", "を削除しました。"),
         ("candidates.html", _candidate_delete_region, "購入候補の削除", "を削除しました。"),
         ("settings.html", _broker_delete_region, "証券会社の削除", "を削除しました。"),
     ],
-    ids=["注文の取消", "履歴の削除", "株式イベントの削除",
+    ids=["注文の取消", "注文の削除", "株式イベントの削除",
          "購入候補の削除", "証券会社の削除"],
 )
 def test_handler_keeps_result_wording(template_name, region_fn, label, wording):

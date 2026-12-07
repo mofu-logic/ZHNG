@@ -429,7 +429,7 @@ def test_candidate_register_uses_with_busy_with_label():
 
 DELETE_HANDLERS = [
     ("orders.html", _cancel_region, "取引履歴の注文の取消"),
-    ("orders.html", _history_delete_region, "取引履歴の履歴の削除"),
+    ("orders.html", _history_delete_region, "注文と株式イベントの注文の削除"),
     ("orders.html", _stock_event_delete_region, "株式イベントの削除"),
     ("candidates.html", _candidate_delete_region, "購入候補の削除"),
     ("settings.html", _broker_delete_region, "証券会社の削除"),

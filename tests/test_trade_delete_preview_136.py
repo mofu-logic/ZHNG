@@ -28,7 +28,7 @@ POST /api/v1/sales/{sale_id}/delete-preview）と取引履歴画面
    「保有は ○株（平均取得単価 ○円）→ ○株（○円）に変わります」
    の形が入り、変わらない場合は
    「現在の保有への影響はありません。」が入る。タイトルは
-   「購入履歴の削除」「売却履歴の削除」のまま。
+   「買い注文の削除」「売り注文の削除」。
 7. 株式イベントの削除ダイアログ: 全キーが同値なら
    「現在の保有への影響はありません。」（句点あり）を出し、
    一部だけ変わる場合は変わるキーだけを表示する。結果ダイアログ
@@ -702,12 +702,12 @@ def test_history_delete_fetches_preview_before_confirm(client, db):
     assert "CONFIRM_DIALOGS_ENABLED" in js
     assert "delete-preview" in js, "削除前に delete-preview を取得していない"
     # プレビュー取得が確認ダイアログ表示より前に来る。
-    assert js.index("delete-preview") < js.index("履歴の削除")
+    assert js.index("delete-preview") < js.index("の削除")
     # 確認ダイアログ本体の前にプレビュー取得がある（成功ダイアログ
     # ではなく確認側で使う）。
     assert js.index("delete-preview") < js.index("showDialog({")
-    # タイトルは従来どおり「購入履歴の削除」「売却履歴の削除」。
-    assert "購入" in js and "売却" in js and "履歴の削除" in js
+    # タイトルは「買い注文の削除」「売り注文の削除」。
+    assert "買い注文" in js and "売り注文" in js and "の削除" in js
 
 
 def test_history_delete_dialog_body_shows_impact(client, db):

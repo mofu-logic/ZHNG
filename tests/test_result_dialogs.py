@@ -18,16 +18,16 @@ sentence as the message), always naming the stock by code and name:
   結果ダイアログは test_holding_align_130c.py 側の画面契約と
   あわせて実装側で扱う。
 - 購入の追加 (history, POST /api/v1/buys):
-  title 追加しました / "{code} {name} の購入を追加しました。"
+  title 追加しました / "{code} {name} の買い注文を追加しました。"
 - 売却の追加 (history, POST /api/v1/sales):
-  title 追加しました / "{code} {name} の売却を追加しました。"
+  title 追加しました / "{code} {name} の売り注文を追加しました。"
 - 履歴の取消 (history, POST /api/v1/{buys,sales}/{id}/cancel):
   title 取り消しました /
-  "{code} {name} の購入を取り消しました。" (売却 for sales)
+  "{code} {name} の買い注文を取り消しました。" (売り注文 for sales)
   (code and name from the cancel response)
 - 履歴の削除 (history, DELETE /api/v1/{buys,sales}/{id}):
   title 削除しました /
-  "{code} {name} の購入を削除しました。" (売却 for sales)
+  "{code} {name} の買い注文を削除しました。" (売り注文 for sales)
   (204 response, so the buttons gain data-code / data-name)
 - 候補の削除 (candidates, DELETE /api/v1/candidates/{code}):
   title 削除しました / "{code} {name} を削除しました。"
@@ -112,11 +112,11 @@ def test_buy_add_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     js = _buy_form_handler(client.get("/orders-and-stock-events").text)
-    assert "の購入を追加しました。" in js
+    assert "の買い注文を追加しました。" in js
     assert ".code" in js
     assert ".name" in js
     assert "showDialog({" in js
-    assert js.index("の購入を追加しました。") < js.index(
+    assert js.index("の買い注文を追加しました。") < js.index(
         "location.reload()"
     )
 
@@ -125,11 +125,11 @@ def test_sell_add_success_dialog(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     js = _sell_form_handler(client.get("/orders-and-stock-events").text)
-    assert "の売却を追加しました。" in js
+    assert "の売り注文を追加しました。" in js
     assert ".code" in js
     assert ".name" in js
     assert "showDialog({" in js
-    assert js.index("の売却を追加しました。") < js.index(
+    assert js.index("の売り注文を追加しました。") < js.index(
         "location.reload()"
     )
     # The sell tab is restored after the reload, as before.
