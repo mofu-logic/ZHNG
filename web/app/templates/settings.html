@@ -167,10 +167,13 @@
   // Snapshot of the last saved values. dataset.previousValue mirrors
   // it per field so a failed save can write the pre-save value back.
   let savedSnapshot = {};
+  function storeSavedValue(el, value) {
+    const saved = el.type === 'checkbox' ? Boolean(value) : String(value);
+    savedSnapshot[el.name] = saved;
+    el.dataset.previousValue = String(saved);
+  }
   function rememberField(el) {
-    savedSnapshot[el.name] = el.type === 'checkbox' ? el.checked : el.value;
-    el.dataset.previousValue = el.type === 'checkbox'
-      ? String(el.checked) : el.value;
+    storeSavedValue(el, el.type === 'checkbox' ? el.checked : el.value);
   }
   settingsForm.querySelectorAll('input[name]').forEach(rememberField);
 
@@ -252,13 +255,17 @@
   function applySavedView(view) {
     settingsForm.querySelectorAll('input[name]').forEach(el => {
       if (!(el.name in view)) { rememberField(el); return; }
-      const v = view[el.name];
-      savedSnapshot[el.name] = el.type === 'checkbox' ? Boolean(v) : String(v);
-      el.dataset.previousValue = el.type === 'checkbox'
-        ? String(Boolean(v)) : String(v);
+      storeSavedValue(el, view[el.name]);
     });
     monthlyEl.value = Number(view.target_monthly_income).toLocaleString('ja-JP');
     updateSwaggerDocsButton(view.swagger_enabled);
+  }
+
+  // A failed save leaves its reason in the persistent error area
+  // and writes the pre-save value back to the changed field.
+  function failSave(el, message) {
+    showSettingsError(message);
+    revertField(el);
   }
 
   // The payload and the client-side validation are captured at
@@ -266,8 +273,7 @@
   // field drops out of FormData).
   async function saveSettings(changedEl, payload, validationError) {
     if (validationError) {
-      showSettingsError(validationError);
-      revertField(changedEl);
+      failSave(changedEl, validationError);
       return;
     }
     let r;
@@ -278,8 +284,7 @@
         body: JSON.stringify(payload),
       });
     } catch (err) {
-      showSettingsError('保存できませんでした。通信状態を確認してください。');
-      revertField(changedEl);
+      failSave(changedEl, '保存できませんでした。通信状態を確認してください。');
       return;
     }
     if (!r.ok) {
@@ -291,8 +296,7 @@
         : r.status === 422
           ? '入力内容が正しくありません。値を確認して再度入力してください。'
           : ('保存できませんでした（' + r.status + '）');
-      showSettingsError(message);
-      revertField(changedEl);
+      failSave(changedEl, message);
       return;
     }
     const view = await r.json();
