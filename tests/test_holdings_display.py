@@ -22,7 +22,6 @@
 import re
 from pathlib import Path
 
-import pytest
 from conftest import seed_settings, seed_stock_holding
 
 from app import main
