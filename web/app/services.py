@@ -45,6 +45,7 @@ from app.core.benefits import (
     current_benefit_status as current_benefit_status,
     validate_benefit_status_transition as validate_benefit_status_transition,
     benefit_deadline_alerts as benefit_deadline_alerts,
+    delete_benefit as delete_benefit,
     get_benefit_memo_row as get_benefit_memo_row,
     industry_breakdown as industry_breakdown,
     industry_colors as industry_colors,

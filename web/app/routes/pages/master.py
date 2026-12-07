@@ -4,19 +4,25 @@ from fastapi.responses import HTMLResponse
 
 from app.db import db
 from app.formatting import fnum
+from app.settings import app_config
 from app.templating import templates
 
 router = APIRouter()
 
 _SELECT_SQL = """
+    WITH latest AS (
+      SELECT DISTINCT ON (code) code, price
+      FROM price_points ORDER BY code, captured_at DESC
+    )
     SELECT d.code, d.dividend_forecast, d.dividend_auto,
            d.created_on, s.name, b.benefit_value, b.benefit_desc,
-           b.benefit_status,
+           b.benefit_status, l.price AS cur_price,
            EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)
            AS held
     FROM dividend_benefits d
     LEFT JOIN stocks s ON s.code = d.code
     LEFT JOIN benefits b ON b.code = d.code
+    LEFT JOIN latest l ON l.code = d.code
 """
 
 # ソート列キー -> ORDER BY 式。数値列は表示文字列ではなく生の値で
@@ -37,18 +43,26 @@ _SORT_SQL = {
 
 
 def _filter_sql(filters):
-    """フィルタ条件（現行クライアント側の意味のまま）を WHERE 句にする。"""
+    """フィルタ条件（現行クライアント側の意味のまま）を WHERE 句にする。
+
+    (WHERE 句, パラメータ) の組を返す。優待の状態は benefits 行が
+    無い銘柄を表示どおり「未設定」として照合する。
+    """
     clauses = []
+    params = []
     if filters.get("dividend"):
         clauses.append("COALESCE(d.dividend_forecast, 0) > 0")
     if filters.get("benefit"):
         clauses.append("b.benefit_status = 'あり'")
+    if filters.get("benefit_status"):
+        clauses.append("COALESCE(b.benefit_status, '未設定') = %s")
+        params.append(filters["benefit_status"])
     if filters.get("held"):
         clauses.append(
             "EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)")
     if not clauses:
-        return ""
-    return " WHERE " + " AND ".join(clauses)
+        return "", ()
+    return " WHERE " + " AND ".join(clauses), tuple(params)
 
 
 def _order_sql(sort_key, sort_dir):
@@ -59,11 +73,36 @@ def _order_sql(sort_key, sort_dir):
     return f" ORDER BY {expr} {direction}, d.code"
 
 
+def _with_yields(row):
+    """利回り2列（現在値ベース）を付けた dict を返す。
+
+    計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、（配当＋
+    優待体感額）÷現在値）で、1株配当は表の表示と同じく
+    dividend_auto を優先する。価格が無い銘柄は両列とも None
+    （表示は「―」）。
+    """
+    r = dict(row)
+    price = r.get("cur_price")
+    dividend = r["dividend_auto"]
+    if dividend is None:
+        dividend = r["dividend_forecast"] or 0
+    if price:
+        price = float(price)
+        r["yield_now"] = float(dividend) / price
+        r["yield_benefit"] = (
+            float(dividend) + float(r["benefit_value"] or 0)) / price
+    else:
+        r["yield_now"] = None
+        r["yield_benefit"] = None
+    return r
+
+
 def _load_rows(conn, filters, sort_key, sort_dir):
-    return conn.execute(
-        _SELECT_SQL + _filter_sql(filters)
-        + _order_sql(sort_key, sort_dir)
+    where, params = _filter_sql(filters)
+    rows = conn.execute(
+        _SELECT_SQL + where + _order_sql(sort_key, sort_dir), params
     ).fetchall()
+    return [_with_yields(r) for r in rows]
 
 
 def _editor(rows):
@@ -81,9 +120,12 @@ def _editor(rows):
 def master(request: Request):
     with db() as conn:
         rows = _load_rows(conn, {}, None, None)
+        confirm_dialogs_enabled = app_config(conn)[
+            "confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "master.html",
-        dict(rows=rows, editor=_editor(rows)),
+        dict(rows=rows, editor=_editor(rows),
+             confirm_dialogs_enabled=confirm_dialogs_enabled),
     )
 
 
@@ -98,6 +140,7 @@ def master_rows(request: Request):
     filters = dict(
         dividend=qp.get("dividend") in ("1", "true"),
         benefit=qp.get("benefit") in ("1", "true"),
+        benefit_status=qp.get("benefit_status") or None,
         held=qp.get("held") in ("1", "true"),
     )
     with db() as conn:

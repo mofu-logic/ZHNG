@@ -92,6 +92,17 @@ def apply_benefit_status_always(conn, code, new_status):
     return True
 
 
+def delete_benefit(conn, code):
+    """配当・優待マスタの行（dividend_benefits と benefits）を消す。
+
+    実際に消えたら True を返す。保有チェックは呼び出し側の責務。
+    """
+    conn.execute("DELETE FROM benefits WHERE code = %s", (code,))
+    cur = conn.execute(
+        "DELETE FROM dividend_benefits WHERE code = %s", (code,))
+    return cur.rowcount > 0
+
+
 def update_benefit(conn, code, **fields):
     """Partial update of the benefit fields (benefit_value /
     benefit_desc), whose source of truth is now the benefits table
