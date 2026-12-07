@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link %}
 {% block content %}
+<h1 class="visually-hidden">保有銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（夜間バッチ {{ fetch_start_time }} JST ＋ 手動取得）</div>
 
 <div class="kpis">
@@ -14,7 +15,7 @@
 {% if kpi.avg_y_now_excluded %}<div class="note">価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
 {% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
-<div style="margin: 4px 0 10px">
+<div style="margin: 6px 0 10px">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
 </div>
@@ -28,7 +29,7 @@
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="f-policy-checks" style="display:flex; align-items:center; gap:18px"></div>
+      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
     </div>
   </div>
   <label>口座
@@ -135,10 +136,10 @@
     <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
       <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
       <div class="note">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
-      <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="コード"></label>
-      <label>口座の列 <input type="text" name="account_type_col" placeholder="口座"></label>
-      <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="平均取得単価"></label>
-      <label>株数の列 <input type="text" name="shares_col" placeholder="株数"></label>
+      <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="例：銘柄コード"></label>
+      <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座"></label>
+      <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="例：平均取得単価"></label>
+      <label>株数の列 <input type="text" name="shares_col" placeholder="例：株数"></label>
       <label>証券会社
         <select name="broker" required>
           {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
@@ -280,7 +281,6 @@
 <script>
   // Manual holding registration / alignment / event history.
   // Writes go through the JSON API (/api/v1), same as external clients.
-  const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
   const addOverlay = document.getElementById('holding-add-overlay');
   const addForm = document.getElementById('holding-add-form');
   const openAdd = () => { openFormDialog(addOverlay); };
@@ -632,8 +632,8 @@
             : fmtPrice(ev.avg_price_before) + ' → ' + fmtPrice(ev.avg_price_after);
           const cells = [
             new Date(ev.created_at).toLocaleString('ja-JP'),
-            (KIND_LABEL[ev.kind] || ev.kind) + (ev.reverses_event_id && ev.kind !== 'cancel' ? '（巻き戻し）' : ''),
-            SOURCE_LABEL[ev.source_type] || ev.source_type,
+            (KIND_LABEL[ev.kind] || '不明') + (ev.reverses_event_id && ev.kind !== 'cancel' ? '（巻き戻し）' : ''),
+            SOURCE_LABEL[ev.source_type] || '不明',
             sharesText,
             priceText,
           ];
@@ -718,7 +718,7 @@
       const policyBox = document.createElement('div');
       policyBox.style.display = 'flex';
       policyBox.style.alignItems = 'center';
-      policyBox.style.gap = '18px';
+      policyBox.style.gap = '20px';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyLabel.appendChild(policyBox);
       const fundLabel = mkLabel('売却候補');

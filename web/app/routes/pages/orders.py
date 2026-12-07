@@ -9,7 +9,6 @@ from app.services import (
     derive_trade_status,
     list_stock_events,
 )
-from app.settings import app_config
 from app.templating import templates
 
 router = APIRouter()
@@ -230,13 +229,12 @@ def orders(request: Request):
             ).fetchall()
         }
         stock_events = list_stock_events(conn)
-        confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     return templates.TemplateResponse(
         request, "orders.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
-             confirm_dialogs_enabled=confirm_dialogs_enabled),
+             ),
     )
 
 

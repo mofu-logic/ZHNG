@@ -2,7 +2,7 @@
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
 {% block content %}
 <div class="pagehead">
-  <h2>配当・優待マスタ</h2>
+  <h1>配当・優待マスタ</h1>
   <span class="help tip-right" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有銘柄一覧の優待体感額にも反映されます。判断は保有銘柄一覧で更新します。優待もこの画面の編集で更新します。">?</span>
 </div>
 <form class="addform" id="master-add-form" style="margin-top:12px">
@@ -118,7 +118,6 @@
 
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
-  const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
   // Editor dialog for the hand-maintained fields (same modal shell
   // as showDialog, with form fields).
@@ -280,7 +279,7 @@
       const code = delBtn.dataset.deleteBenefit;
       const label = code + ' ' + (delBtn.dataset.name || '');
       const done = await withBusy(delBtn, () => runDeleteFlow({
-        enabled: CONFIRM_DIALOGS_ENABLED,
+        enabled: true,
         confirm: () => showDialog({
           title: '配当・優待マスタから削除しますか？',
           message: label + ' を配当・優待マスタから削除します。',

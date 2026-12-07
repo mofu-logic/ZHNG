@@ -684,14 +684,18 @@ def test_summary_industry_chart_has_no_legend(client, db):
 
 
 def test_summary_segments_have_white_borders(client, db):
-    # Segment boundaries are white lines.
+    # Segment boundaries use the surface colour, read from the
+    # --color-surface CSS variable (Issue #295, decision 14):
+    # no hard-coded '#fff' literal.
     _seed_summary_scenario(db)
 
     section = _section(client.get("/summary").text)
 
     script = _industry_script(section)
-    assert re.search(
-        r"borderColor\s*:\s*['\"](#fff(?:fff)?|white)['\"]", script)
+    assert "borderColor: '#fff'" not in script
+    assert 'borderColor: "#fff"' not in script
+    assert "--color-surface" in script
+    assert "getComputedStyle" in script
     assert re.search(r"borderWidth\s*:\s*[1-9]", script)
 
 

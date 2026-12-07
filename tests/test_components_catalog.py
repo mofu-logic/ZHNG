@@ -117,7 +117,7 @@ def test_sub_and_foot_classes_are_gone_from_css(rules):
     # Standalone .sub / .foot selectors must be gone (merged into
     # .note). A compound selector such as button.sub -- the
     # sub-action button type, pinned separately by
-    # test_button_sub_border_uses_border_input -- is a different
+    # test_button_subbtn_border_uses_border_input -- is a different
     # hook and does not count here.
     standalone = set()
     for sel, _body in rules:
@@ -142,7 +142,7 @@ def test_template_does_not_use_sub_or_foot_class(template_name):
     # The abolished classes are the standalone note/foot classes
     # .sub / .foot (merged into .note). button.sub -- the sub-action
     # button type, pinned separately by
-    # test_button_sub_border_uses_border_input -- is a different,
+    # test_button_subbtn_border_uses_border_input -- is a different,
     # legitimate hook, so only the sub token on a button element is
     # exempt here. foot has no legitimate button type, so it is
     # forbidden on every element (including <button class="foot">),
@@ -416,8 +416,8 @@ def test_plain_anchor_rule_exists(rules):
 # --------------------------------------------------------------- button.sub
 
 
-def test_button_sub_border_uses_border_input(rules):
-    decls = _declarations(_rule(rules, "button.sub"))
+def test_button_subbtn_border_uses_border_input(rules):
+    decls = _declarations(_rule(rules, "button.subbtn"))
     border = decls.get("border", "") + " " + decls.get("border-color", "")
     assert "var(--color-border-input)" in border, decls
 

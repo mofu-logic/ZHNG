@@ -230,7 +230,7 @@ def test_benefit_memos_page_lists_targets_only(client, db):
     r = client.get("/benefit-memos")
     assert r.status_code == 200
     page = r.text
-    assert ">優待メモ</h2>" in page
+    assert ">優待メモ</h1>" in page
     # Display targets are listed by their DB company name.
     assert "優待あり銘柄" in page
     assert "説明のみ銘柄" in page

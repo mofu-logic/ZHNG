@@ -95,13 +95,16 @@ def test_holdings_sort_reorders_rows(page, app_server):
 
 
 def test_buy_delete_with_confirm_dialog(page, app_server):
-    """確認ダイアログ有効時: 購入削除前にプレビューが出て、確定で結果が出る。
+    """購入削除前に確認ダイアログが出て、確定で結果が出る。
 
     移し替えの理由: 保有は導出結果となり、保有株一覧の行から直接
     削除する UI（button[data-holding-delete]）は現行仕様で廃止された。
-    確認ダイアログ設定（confirm_dialogs_enabled）の対象フローは
-    売買履歴の削除（orders.html の [data-del] 処理）に生きているため、
-    本来の目的（設定オン時の振る舞い確認）をそちらで確認する。
+    確認ダイアログの対象フローは売買履歴の削除（orders.html の
+    [data-del] 処理）に生きているため、そちらで確認する。
+    #295 で確認ダイアログ設定（confirm_dialogs_enabled）は廃止され、
+    設定なしで常時確認ダイアログが出る仕様になった。本テストが
+    その常時確認の検証を担う（旧・無効時テストは前提自体が消えた
+    ため削除した）。
     """
     page.goto(app_server + "/orders-and-stock-events")
     expect(page.locator(BUY_ROWS)).to_have_count(3)
@@ -129,43 +132,6 @@ def test_buy_delete_with_confirm_dialog(page, app_server):
     dialog_ok(page).click()
     expect(page.locator(BUY_ROWS)).to_have_count(2)
     expect(_buy_row_by_code(page, "1111")).to_have_count(0)
-
-
-def test_buy_delete_without_confirm_dialog(page, app_server):
-    """確認ダイアログ無効時: プレビューなしで削除され、結果ダイアログが出る。
-
-    移し替えの理由は test_buy_delete_with_confirm_dialog と同じ
-    （保有の直接削除 UI は廃止され、確認ダイアログ設定の対象フローが
-    売買履歴の削除になったこと）。
-    """
-    # 設定画面でスイッチをオフにする（即時保存: 切り替えた瞬間に
-    # PUT で保存される。保存ボタンは無い）
-    page.goto(app_server + "/settings")
-    switch = page.locator("input.switch[name='confirm_dialogs_enabled']")
-    expect(switch).to_be_checked()
-    # 保存（PUT）の完了を待ってから遷移する。待たずに遷移すると
-    # PUT が中断され、設定が反映されないことがある。
-    with page.expect_response(
-        lambda r: r.request.method == "PUT" and "/api/v1/settings" in r.url
-    ) as response_info:
-        switch.uncheck()
-    assert response_info.value.ok
-    expect(
-        page.locator("input.switch[name='confirm_dialogs_enabled']")
-    ).not_to_be_checked()
-
-    page.goto(app_server + "/orders-and-stock-events")
-    expect(page.locator(BUY_ROWS)).to_have_count(3)
-    _buy_row_by_code(page, "2222").locator("button[data-del]").click()
-
-    # 確認ダイアログ（タイトル「買い注文の削除」）を挟まず、結果が直接出る
-    expect(dialog_title(page)).to_have_text("削除しました")
-    expect(dialog_message(page)).to_have_text(
-        "2222 サンプル食品 の買い注文を削除しました。"
-    )
-    dialog_ok(page).click()
-    expect(page.locator(BUY_ROWS)).to_have_count(2)
-    expect(_buy_row_by_code(page, "2222")).to_have_count(0)
 
 
 def test_buy_links_to_holding(page, app_server):

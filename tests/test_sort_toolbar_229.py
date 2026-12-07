@@ -262,7 +262,7 @@ def test_clear_button_keeps_its_217_contract(client, db):
     seed_settings(db)
     page = client.get("/candidates").text
     assert page.count("ソートをクリア") == 1
-    assert "clearBtn.className = 'sub'" in page
+    assert "clearBtn.className = 'subbtn'" in page
     assert "localStorage.removeItem(sortStorageKey(table)" in page
 
 
