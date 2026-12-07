@@ -37,6 +37,7 @@
 | --- | --- | --- |
 | サマリー | /summary | [summary.md](summary.md) |
 | 保有銘柄一覧 | / | [holdings.md](holdings.md) |
+| 銘柄詳細 | /stocks/{銘柄コード} | [stock-detail.md](stock-detail.md) |
 | 注文と株式イベント | /orders-and-stock-events | [transactions.md](transactions.md) |
 | 配当・優待マスタ | /master | [master.md](master.md) |
 | 優待メモ | /benefit-memos | [benefit-memos.md](benefit-memos.md) |
