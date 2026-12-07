@@ -495,6 +495,21 @@ def _section_by_heading(page, *keywords):
     return ""
 
 
+def _section_by_exact_h2(page, heading_text):
+    """h2 のテキストが heading_text と完全一致する節の本文を返す。
+
+    節はその h2 から次の h2 までとする。見つからなければ空文字を
+    返す（呼び出し側のアサートで節の不在として失敗させる）。
+    """
+    headings = list(re.finditer(r"<h2[^>]*>(.*?)</h2>", page, re.S))
+    for i, m in enumerate(headings):
+        text = re.sub(r"<[^>]+>", "", m.group(1)).strip()
+        if text == heading_text:
+            end = headings[i + 1].start() if i + 1 < len(headings) else len(page)
+            return page[m.start():end]
+    return ""
+
+
 def _spec_label(section):
     """spec マクロの描画（用途：…／パラメータ：…の .note）を取り出す。"""
     m = re.search(r'<p class="note">用途：(.*?)</p>', section, re.S)
@@ -813,4 +828,283 @@ def test_catalog_filter_enter_does_not_reload_page(client):
         "#catalog-filter-form が残る場合は、submit を "
         "preventDefault で止める配線が必要です"
         "（Enter キーで再読み込みされます）"
+    )
+# ------------------------------------------------- 部品見本の作り直し
+# 見本ページの節立て・並び・名称を DESIGN.md 第6節「部品目録」に
+# 一致させる作り直しの期待する振る舞い。仕様の正は DESIGN.md
+# 第6節と docs/screens/component-catalog.md。要点:
+# - カラー（第2節）とタイポグラフィ（第3節）の節は冒頭に残る。
+# - 続く節は目録の34項目の順序・名称どおりに並ぶ。
+# - タイポグラフィはインラインの font-size 直書きではなく実物の
+#   部品・クラスで描く（#295 決定36）。
+# - スイッチの見本は表の行の形で置き、配置（.switch-cell で
+#   右寄せ・右端16px）まで再現する（#295 決定37）。
+# - カラム表示切り替えの見本表は「表の仕様（クラス）」の節の中に
+#   置く（独立節にしない）。
+# - 銘柄コードの入力の見本は、実 API を叩かず見本専用の固定データ
+#   で、引けるコード→銘柄名表示＋確定ボタン有効、引けないコード
+#   →確定ボタン無効、の振る舞いを再現する。
+# - 既存の配線・構造は維持する（.fcount と .tblwrap の隣接、
+#   data-sort-mode="server"、/component-catalog/rows の部分更新、
+#   #catalog-q の change 発火、#catalog-show-dialog、
+#   #catalog-policy-checks と buildPolicyChecks、フォーム用
+#   ダイアログの確定・取消ボタン。既存テストが引き続き担う）。
+
+EXPECTED_CATALOG_H2 = [
+    "カラー",
+    "タイポグラフィ",
+    "ヘッダ",
+    "サイドナビ",
+    "KPI カード",
+    "表の仕様（クラス）",
+    "表",
+    "ツールバー行",
+    "フィルタ",
+    "ボタン",
+    "入力欄",
+    "メモ入力欄",
+    "スイッチ",
+    "チェックボックス",
+    "ラジオボタン・チェックボックスのラベル",
+    "方針チェックボックス",
+    "タグ",
+    "タブ",
+    "ダイアログ",
+    "削除・取消",
+    "結果表示",
+    "トースト",
+    "処理中表示",
+    "フォーム用ダイアログ",
+    "ツールチップ",
+    "追加フォーム",
+    "フォームのヒント",
+    "銘柄コードの入力",
+    "注記",
+    "アラート",
+    "見出し",
+    "節のインデント",
+    "空状態",
+    "進捗表示",
+    "ボタンの無効化",
+    "リンク",
+]
+
+
+def _h2_texts(page):
+    return [
+        " ".join(re.sub(r"<[^>]+>", " ", m).split())
+        for m in re.findall(r"<h2[^>]*>(.*?)</h2>", page, re.S)
+    ]
+
+
+def test_catalog_h2_headings_match_design_catalog_order(client):
+    # 節見出し（h2）が、カラー／タイポグラフィの後に目録34項目の
+    # 順序・名称どおりに並ぶこと。現行は「入力欄・スイッチ・
+    # チェックボックス・方針チェックボックス」の合体節や
+    # 「フィルタと表」「カラム表示切り替え」の独立節があり、
+    # 目録と一致しないため失敗する。
+    page = _page(client)
+    assert _h2_texts(page) == EXPECTED_CATALOG_H2, _h2_texts(page)
+
+
+def test_catalog_typography_section_avoids_inline_font_size(client):
+    # #295 決定36: タイポグラフィの見本は実物の部品・クラスで描き、
+    # インラインの font-size 直書きをしない。現行は
+    # style="font-size:23px" 等の直書きのため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "タイポグラフィ")
+    assert section, "タイポグラフィの節がありません"
+    assert not re.search(r'style="[^"]*font-size', section), (
+        "タイポグラフィの節に font-size のインライン直書きがあります"
+    )
+
+
+def test_catalog_switch_sample_is_table_row_with_switch_cell(client):
+    # #295 決定37: スイッチの見本は表の行の形で置き、配置
+    # （.switch-cell で右寄せ・右端16px）まで再現する。現行は
+    # フォームのラベル内に span.switch-cell で置く形のため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "スイッチ")
+    assert section, "スイッチの専用の節がありません"
+    m = re.search(
+        r"<tr\b[^>]*>.*?<td[^>]*class=\"[^\"]*\bswitch-cell\b[^\"]*\""
+        r"[^>]*>.*?</td>\s*</tr>",
+        section, re.S,
+    )
+    assert m, "スイッチの見本が表の行（tr 内の td.switch-cell）にありません"
+    assert re.search(
+        r'<input[^>]*class="[^"]*\bswitch\b', m.group(0)
+    ), "td.switch-cell の中に input.switch がありません"
+
+
+def test_catalog_memo_textarea_sample_has_10_rows(client):
+    # メモ入力欄（DESIGN.md 第6節）: 初期表示は10行の textarea。
+    # 現行ページにメモ入力欄の節は無いため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "メモ入力欄")
+    assert section, "メモ入力欄の専用の節がありません"
+    assert _spec_label(section), (
+        "メモ入力欄の節に用途・パラメータのラベルがありません"
+    )
+    assert re.search(r'<textarea[^>]*rows="10"', section), (
+        "メモ入力欄の見本（rows=\"10\" の textarea）がありません"
+    )
+
+
+def test_catalog_radio_sample_in_label_section(client):
+    # ラジオボタン・チェックボックスのラベル（DESIGN.md 第6節）:
+    # コントロールを左、文言を右に置く横並び。現行ページに
+    # ラジオボタンの見本は無いため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "ラジオボタン")
+    assert section, "ラジオボタン・チェックボックスのラベルの節がありません"
+    assert re.search(r'<input[^>]*type="radio"', section), (
+        "ラジオボタンの見本がありません"
+    )
+    assert re.search(r'<input[^>]*type="checkbox"', section), (
+        "ラベルの節にチェックボックスの見本がありません"
+    )
+
+
+def test_catalog_form_hint_section_has_hint_sample(client):
+    # フォームのヒント（DESIGN.md 第6節）: 入力欄の下に置く短い
+    # 説明文。実画面の型は .addform .hint（13px・ink-sub）。
+    # 現行ページにこの節は無いため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "フォームのヒント")
+    assert section, "フォームのヒントの専用の節がありません"
+    assert _spec_label(section), (
+        "フォームのヒントの節に用途・パラメータのラベルがありません"
+    )
+    assert re.search(r'class="[^"]*\bhint\b', section), (
+        "フォームのヒントの実物（.hint）がありません"
+    )
+    assert re.search(r'<input[^>]*type="text"', section), (
+        "ヒントを付ける入力欄の見本がありません"
+    )
+
+
+def test_catalog_heading_section_shows_heading_levels(client):
+    # 見出し（DESIGN.md 第6節）: ページ見出しは h1、節は h2、
+    # 小節は h3。見本の節の中に小節（h3）の実物が現れること。
+    # _section_by_heading はキーワードを含む最初の見出しで区切るため、
+    # タイポグラフィ節の h3「見出しの見本（h3）」に先に一致してしまい
+    # 「見出し」節の h3 を検証できない。ここでは h2 の完全一致で
+    # 「見出し」節（次の h2 まで）を区切り、その範囲内の h3 を見る。
+    page = _page(client)
+    section = _section_by_exact_h2(page, "見出し")
+    assert section, "見出しの専用の節がありません"
+    assert "<h3" in section, "見出しの節に h3（小節）の見本がありません"
+
+
+def test_catalog_link_section_uses_code_link_macro(client):
+    # リンク（DESIGN.md 第6節）: 銘柄コードの外部リンクは
+    # code_link マクロの描画（Yahoo リンク＋rel）で出す。
+    # 現行はリンクの節が無く、code_link は行フラグメント側にしか
+    # 出ないため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "リンク")
+    assert section, "リンクの専用の節がありません"
+    assert YAHOO_LINK_RE.search(section), (
+        "リンクの節に code_link マクロの描画がありません"
+    )
+
+
+def test_catalog_disabled_button_section_has_disabled_button(client):
+    # ボタンの無効化（DESIGN.md 第6節）: 見た目は button:disabled
+    # の共通ルールで付け、画面側でインラインに書かない。
+    # 現行は無効化したボタンが進捗表示の節にあるだけで、専用の
+    # 節が無いため失敗する。
+    page = _page(client)
+    section = _section_by_heading(page, "ボタンの無効化")
+    assert section, "ボタンの無効化の専用の節がありません"
+    m = re.search(r"<button\b[^>]*>", section)
+    assert m, "ボタンの無効化の節に見本のボタンがありません"
+    assert "disabled" in m.group(0), (
+        "見本のボタンが disabled になっていません"
+    )
+    assert "style=" not in m.group(0), (
+        "無効化の見た目をインライン style で書いています"
+    )
+
+
+def test_catalog_column_toggle_table_inside_table_spec_section(client):
+    # カラム表示切り替えの見本表は「表の仕様（クラス）」の節の
+    # 中に置く（独立節にしない）。現行は独立節のため、表の仕様の
+    # 節自体が無く失敗する。独立節が残っていないことは
+    # test_catalog_h2_headings_match_design_catalog_order が担う。
+    page = _page(client)
+    section = _section_by_heading(page, "表の仕様")
+    assert section, "表の仕様（クラス）の節がありません"
+    assert "data-column-toggle" in section, (
+        "カラム表示切り替えの見本表（data-column-toggle）が"
+        "表の仕様（クラス）の節の範囲内にありません"
+    )
+    assert "data-column-fixed" in section, (
+        "識別列の固定（data-column-fixed）が節の範囲内にありません"
+    )
+
+
+def _code_input_section(page):
+    section = _section_by_heading(page, "銘柄コードの入力")
+    assert section, "銘柄コードの入力の専用の節がありません"
+    return section
+
+
+def test_catalog_code_input_section_has_controls(client):
+    # 銘柄コードの入力（DESIGN.md 第6節）: コード入力欄・銘柄名の
+    # 表示先・確定ボタンが節内に揃うこと。確定ボタンは初期状態
+    # （コード未入力＝引けない状態）では無効であること。無効化を
+    # ページ側スクリプトで付ける実装の場合は、その配線でもよい。
+    # 現行ページにこの節は無いため失敗する。
+    page = _page(client)
+    section = _code_input_section(page)
+    assert re.search(r'<input[^>]*type="text"', section), (
+        "銘柄コードの入力欄がありません"
+    )
+    assert re.search(
+        r'(?:id|class)="[^"]*(?:name|preview)', section
+    ), "銘柄名の表示先（name／preview の要素）がありません"
+    buttons = _section_buttons(section)
+    assert buttons, "銘柄コードの節に確定ボタンがありません"
+    element_id, _label, attrs = buttons[-1]
+    if "disabled" not in attrs:
+        chunk = _wiring_chunk(page, element_id) if element_id else ""
+        assert ".disabled" in chunk, (
+            "確定ボタンが初期状態で無効になっておらず、無効化の"
+            f"配線もありません: {buttons}"
+        )
+
+
+def test_catalog_code_input_sample_data_pairs_code_and_name(client):
+    # 引けるコードの具体値は仕様で固定されていないため、見本
+    # ページ自身が提示する対応（節内の案内、またはページ内の
+    # スクリプトに見本データとして現れるコードと名前の対応）から
+    # 「コード→銘柄名」の提示があることを確認する形にする。
+    # 現行ページにこの節は無いため失敗する。
+    page = _page(client)
+    section = _code_input_section(page)
+    text = _plain_text(section)
+    codes = re.findall(r"(?<!\d)(\d{4}[A-Z]?)(?!\d)", text)
+    assert codes, "銘柄コードの節に引けるコードの提示がありません"
+    paired = False
+    for code in codes:
+        idx = text.find(code)
+        after = text[idx + len(code):idx + len(code) + 40]
+        if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]{2,}", after):
+            paired = True
+            break
+        # 節内ではなくページ内のスクリプトの見本データで
+        # コードと名前が対応付けて提示されている形でもよい。
+        script_at = page.rfind(code, 0, page.rfind("<script"))
+        if script_at == -1:
+            script_at = page.find(code, page.rfind("<script"))
+        if script_at != -1:
+            near = page[script_at:script_at + 120]
+            if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]{2,}", near):
+                paired = True
+                break
+    assert paired, (
+        "見本データのコードと銘柄名の対応がページ内に提示されて"
+        f"いません: codes={codes}"
     )

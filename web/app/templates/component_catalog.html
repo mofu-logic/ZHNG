@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_macros.html" import code_link %}
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の34項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -34,14 +35,93 @@
 <h2>タイポグラフィ</h2>
 <div class="section-body">
   {{ spec("サイズは意味（文書の役割）に紐づけた段階だけを使う", "23px=KPIの値／20px=KPIのラベル／18px=見出し／17px=ダイアログのタイトル・件数表示／16px=本文／14.5px=表・ボタン／14px=入力欄・注記・ラベル／13px=補助情報、太さは400／700（DESIGN.md 第3節）") }}
-  <div style="font-size:23px; font-weight:700">23px 特別な数値表示</div>
-  <div style="font-size:20px; font-weight:700">20px KPIのラベル</div>
-  <div style="font-size:18px; font-weight:700">18px 見出し</div>
-  <div style="font-size:17px; font-weight:700">17px ダイアログのタイトル、件数表示</div>
+  <div class="kpis">
+    <div class="kpi"><div class="k">20px KPIのラベル</div><div class="v">23px 特別な数値表示</div><div class="t">13px 補助情報</div></div>
+  </div>
+  <div class="dlg-title">17px ダイアログのタイトル</div>
+  <p><span class="fcount">17px 件数表示</span></p>
   <div>16px 本文の基準</div>
-  <div style="font-size:14.5px">14.5px 表・ボタン・タブ</div>
-  <div style="font-size:14px">14px 入力欄、注記、ラベル</div>
-  <div style="font-size:13px">13px 補助情報</div>
+  <p><button type="button">14.5px 表・ボタン・タブ</button></p>
+  <p>14px 入力欄 <input type="text" placeholder="例：見本の文字"></p>
+  <p class="note">14px 注記、ラベル</p>
+  <p class="note">18px 見出しの実物は、次の行の小節見出し（h3）です。</p>
+  <h3>見出しの見本（h3）</h3>
+</div>
+
+<h2>ヘッダ</h2>
+<div class="section-body">
+  {{ spec("画面上部の navy の帯。左にハンバーガー（サイドバー開閉）とアプリ名を置く", "この画面の上部にあるヘッダそのものが実物") }}
+  <p class="note">実物はこの画面の上部の帯です（ハンバーガーとアプリ名「株式ポートフォリオ」）。</p>
+</div>
+
+<h2>サイドナビ</h2>
+<div class="section-body">
+  {{ spec("画面左のナビゲーション。アイコン＋ラベルで、現在地は surface-active 背景＋太字、下部グループ（設定／データ更新／ログ）は区切り線の上に置く", "この画面の左にあるサイドバーそのものが実物（部品見本へのリンクは置かない）") }}
+  <p class="note">実物はこの画面の左のサイドバーです。</p>
+</div>
+
+<h2>KPI カード</h2>
+<div class="section-body">
+  {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段") }}
+  <div class="kpis">
+    <div class="kpi"><div class="k">見本の指標</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
+  </div>
+</div>
+
+<h2>表の仕様（クラス）</h2>
+<div class="section-body">
+  {{ spec("表とその付属物は共通の仕様（クラス）として定義し、表まわりの仕様の正はこの項とする。絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える", "件数表示=「データ数：〇〇件」（.fcount、ツールバー行の左端）／ソート=クエリ sort・dir、列は data-sort のキー／絞り込みは「フィルタ」の節の検索欄（クエリ q）と連動") }}
+  <div><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
+  <div class="tblwrap">
+  <table id="catalog-table" data-sort-mode="server">
+    <thead><tr>
+      <th class="sortable" data-type="str" data-sort="code">銘柄コード</th>
+      <th class="sortable" data-type="str" data-sort="name">銘柄名</th>
+      <th class="sortable num" data-type="num" data-sort="price">現在値</th>
+      <th class="sortable" data-type="str" data-sort="policy">方針</th>
+      <th class="sortable" data-type="str" data-sort="memo">メモ</th>
+      <th></th>
+    </tr></thead>
+    <tbody id="catalog-tbody">
+{% include "component_catalog_rows.html" %}
+    </tbody>
+  </table>
+  </div>
+  <p class="note">カラム表示切り替え（カラム表示の切り替え）の見本はこの項の内側に置きます：有効化した表だけに付け、操作ボタンはツールバー行の右端に置きます。銘柄を識別する列は固定で隠せません。状態は保存しません。</p>
+  <div class="tblwrap">
+  <table id="catalog-column-toggle-table" data-column-toggle>
+    <thead><tr>
+      <th data-column-fixed>銘柄コード</th>
+      <th data-column-fixed>銘柄名</th>
+      <th class="num">現在値</th>
+      <th>方針</th>
+    </tr></thead>
+    <tbody>
+      <tr><td class="code">9999</td><td><span class="name">見本フーズ</span></td><td class="num">1,234</td><td>配当・優待</td></tr>
+      <tr><td class="code">8888</td><td><span class="name">見本リテール</span></td><td class="num">2,345</td><td>配当・優待</td></tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h2>表</h2>
+<div class="section-body">
+  {{ spec("表は「表の仕様（クラス）」に従う", "実物は「表の仕様（クラス）」の節の表（二重には作らない）") }}
+  <p class="note">実物は「表の仕様（クラス）」の節の表です。</p>
+</div>
+
+<h2>ツールバー行</h2>
+<div class="section-body">
+  {{ spec("表の直上に置く行。左端に件数表示、右端に表への操作ボタンを置く。ページの主アクションはツールバー行の外に置く", "実物は「表の仕様（クラス）」の節の表の直上の行（共通スクリプトが生成する）") }}
+  <p class="note">実物は「表の仕様（クラス）」の節の表の直上のツールバー行です。</p>
+</div>
+
+<h2>フィルタ</h2>
+<div class="section-body">
+  {{ spec("絞り込みはサーバ側で行い、条件変更でその場で結果が差し替わるよう部分更新で描画する。件数表示はフィルタ行には置かない", "対象の表は「表の仕様（クラス）」の節の表／検索欄の変更（change）で /component-catalog/rows を取得して差し替える") }}
+  <form class="filters" id="catalog-filter-form">
+    <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
+  </form>
 </div>
 
 <h2>ボタン</h2>
@@ -49,21 +129,66 @@
   {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.subbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
   <p>
     <button type="button" id="catalog-show-dialog">主アクション（ダイアログを開く）</button>
-    <button type="button" class="subbtn" id="catalog-busy">副アクション（処理中表示）</button>
+    <button type="button" class="subbtn">副アクション</button>
     <button type="button" class="rowbtn">行内ボタン</button>
     <button type="button" class="delbtn">行内ボタン（危険）</button>
     <button type="button" class="cancelbtn">取消ボタン（危険）</button>
   </p>
 </div>
 
-<h2>入力欄・スイッチ・チェックボックス・方針チェックボックス</h2>
+<h2>入力欄</h2>
 <div class="section-body">
-  {{ spec("入力欄はフォームとフィルタで使う。スイッチは設定画面のオン/オフ専用、チェックボックスは複数選択用、方針チェックボックスは方針の選択用", "入力欄=border-input の枠・角丸6px（フィルタ内は8px）／スイッチ=input.switch／方針=buildPolicyChecks（共通スクリプト）が生成し、保存形式は「・」つなぎ") }}
-  <form class="addform">
-    <label>入力欄の見本<input type="text" placeholder="例：見本の文字"></label>
-    <label>オン/オフ（スイッチ）<span class="switch-cell"><input type="checkbox" class="switch" checked></span></label>
-    <label><input type="checkbox"> 通常のチェックボックス</label>
-  </form>
+  {{ spec("テキスト入力・select・textarea に共通のルール", "border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px") }}
+  <p><input type="text" placeholder="例：見本の文字"></p>
+  <p><select><option>見本の選択肢1</option><option>見本の選択肢2</option></select></p>
+  <p><textarea rows="3">見本のテキストエリア</textarea></p>
+</div>
+
+<h2>メモ入力欄</h2>
+<div class="section-body">
+  {{ spec("文章を書くためのテキストエリア。伸び方は手動リサイズではなく、入力に合わせて自動で伸びる形とし、伸びには上限を付ける", "初期表示は10行（rows=\"10\"）／横幅は通常の入力欄の約1.2倍が標準／自動伸長は共通スクリプトの実物") }}
+  <p><textarea id="catalog-memo" rows="10" placeholder="例：見本のメモ"></textarea></p>
+</div>
+
+<h2>スイッチ</h2>
+<div class="section-body">
+  {{ spec("真偽値（オン／オフ）の設定値を切り替える入力専用。配置は値セル（.switch-cell）で右寄せし、スイッチの右端を行の右端から16pxの位置にそろえる（設定画面のスイッチ行の実物構造）", "input.switch（チェックボックスの見た目だけを変えたもの）／name・checked の契約は変えない") }}
+  <div class="tblwrap">
+  <table>
+    <tbody>
+      <tr>
+        <td>見本の設定（オン）</td>
+        <td class="switch-cell"><input type="checkbox" class="switch" name="catalog_switch_on" checked></td>
+      </tr>
+      <tr>
+        <td>見本の設定（オフ）</td>
+        <td class="switch-cell"><input type="checkbox" class="switch" name="catalog_switch_off"></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<h2>チェックボックス</h2>
+<div class="section-body">
+  {{ spec("ダイアログ内の選択肢（複数選択など）用", "共通CSS（input[type=\"checkbox\"]:not(.switch)）で装飾し、画面側にクラス追加は不要") }}
+  <p><label><input type="checkbox" checked> 通常のチェックボックス（選択済み）</label></p>
+  <p><label><input type="checkbox"> 通常のチェックボックス</label></p>
+</div>
+
+<h2>ラジオボタン・チェックボックスのラベル</h2>
+<div class="section-body">
+  {{ spec("コントロールを左、文言を右に置く横並びとする。「追加フォーム」の縦積みラベルはラジオボタン・チェックボックスには適用しない", "ラジオボタンとチェックボックスを横並びのラベルで並べる") }}
+  <p>
+    <label><input type="radio" name="catalog-radio-sample" checked> ラジオボタンの見本1</label>
+    <label><input type="radio" name="catalog-radio-sample"> ラジオボタンの見本2</label>
+    <label><input type="checkbox"> チェックボックスの見本</label>
+  </p>
+</div>
+
+<h2>方針チェックボックス</h2>
+<div class="section-body">
+  {{ spec("方針（銘柄への投資方針）を編集する場所で使うチェックボックス群", "方針=buildPolicyChecks（共通スクリプト）が生成し、選択肢は「値上がり／配当／優待」の並び、保存形式は「・」つなぎ") }}
   <p>方針チェックボックス（共通スクリプト buildPolicyChecks で生成）：</p>
   <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
 </div>
@@ -83,64 +208,53 @@
   </div>
 </div>
 
-<h2>KPIカード</h2>
-<div class="section-body">
-  {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段") }}
-  <div class="kpis">
-    <div class="kpi"><div class="k">見本の指標</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
-  </div>
-</div>
-
-<h2>フィルタと表</h2>
-<div class="section-body">
-  {{ spec("表の絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。件数表示はツールバー行の左端に標準文言で出す", "絞り込み=クエリ q／ソート=クエリ sort・dir、列は data-sort のキー／件数表示=「データ数：〇〇件」（.fcount）") }}
-  <form class="filters" id="catalog-filter-form">
-    <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
-  </form>
-  <div><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
-  <div class="tblwrap">
-  <table id="catalog-table" data-sort-mode="server">
-    <thead><tr>
-      <th class="sortable" data-type="str" data-sort="code">銘柄コード</th>
-      <th class="sortable" data-type="str" data-sort="name">銘柄名</th>
-      <th class="sortable num" data-type="num" data-sort="price">現在値</th>
-      <th class="sortable" data-type="str" data-sort="policy">方針</th>
-      <th class="sortable" data-type="str" data-sort="memo">メモ</th>
-      <th></th>
-    </tr></thead>
-    <tbody id="catalog-tbody">
-{% include "component_catalog_rows.html" %}
-    </tbody>
-  </table>
-  </div>
-</div>
-
-<h2>カラム表示切り替え</h2>
-<div class="section-body">
-  {{ spec("カラムごとに一時的な表示／非表示を切り替える。識別列は固定で隠せない。状態は保存しない（再表示で全列表示に戻る）", "有効化=表の data-column-toggle／固定列=列見出しの data-column-fixed／操作=ツールバー行の右端のボタン（文言に「列の表示」を含む）とパネルの列ごとのチェックボックス、「すべて表示に戻す」ボタン。いずれも共通スクリプトの実物") }}
-  <div class="tblwrap">
-  <table id="catalog-column-toggle-table" data-column-toggle>
-    <thead><tr>
-      <th data-column-fixed>銘柄コード</th>
-      <th data-column-fixed>銘柄名</th>
-      <th class="num">現在値</th>
-      <th>方針</th>
-    </tr></thead>
-    <tbody>
-      <tr><td class="code">9999</td><td><span class="name">見本フーズ</span></td><td class="num">1,234</td><td>配当・優待</td></tr>
-      <tr><td class="code">8888</td><td><span class="name">見本リテール</span></td><td class="num">2,345</td><td>配当・優待</td></tr>
-    </tbody>
-  </table>
-  </div>
-</div>
-
 <h2>ダイアログ</h2>
 <div class="section-body">
-  {{ spec("確認・結果の伝達と、追加・編集フォームの表示", "showDialog（確認・結果）／openFormDialog・closeFormDialog（フォーム用ダイアログの殻）／runDeleteFlow（削除・取消の流れ）／withBusy（処理中表示）。いずれも base.html の共通スクリプトの実物で、見本はダミーの処理で動く") }}
+  {{ spec("確認・結果の伝達と、追加・編集フォームの表示。ダイアログは画面の高さを超えず、中身が上限を超える場合はタイトルとボタン行を固定し中身だけをスクロールさせる", "showDialog（確認・結果）は「ボタン」の節の主アクションから開く／背の高いダイアログは下のボタンの実物") }}
+  <p>
+    <button type="button" class="subbtn" id="catalog-open-tall">背の高いダイアログを開く</button>
+  </p>
+</div>
+
+<h2>削除・取消</h2>
+<div class="section-body">
+  {{ spec("削除・取消のフローの型。確認は設定がオンのときだけ出し、実行後は結果ダイアログで伝える", "骨格は共通スクリプトの runDeleteFlow。見本はダミーの処理で動く") }}
+  <p>
+    <button type="button" class="subbtn" id="catalog-delete-flow">削除フローの見本</button>
+  </p>
+</div>
+
+<h2>結果表示</h2>
+<div class="section-body">
+  {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す", "成功=showDialog で結果ダイアログ／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
+  <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログと、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
+  <p>
+    <button type="button" class="subbtn" id="catalog-result-success">成功の結果ダイアログの見本</button>
+    <button type="button" class="subbtn" id="catalog-result-failure">失敗（エラー）の見本</button>
+  </p>
+</div>
+
+<h2>トースト</h2>
+<div class="section-body">
+  {{ spec("操作の成功など、読み返しが要らない軽い結果を伝える。理由を読んで対処が要る伝達（失敗など）には使わない", "showToast(message) は base.html の共通スクリプト。短時間表示しフェードアウトして自動で消える") }}
+  <p>
+    <button type="button" class="subbtn" id="catalog-show-toast">トーストを表示</button>
+  </p>
+</div>
+
+<h2>処理中表示</h2>
+<div class="section-body">
+  {{ spec("書き込み操作の処理中表示の型。処理中は送信ボタンを無効化し、ラベルを処理中表示に差し替える", "骨格は共通スクリプトの withBusy。見本はダミーの処理で動く") }}
+  <p>
+    <button type="button" class="subbtn" id="catalog-busy">処理中表示の見本</button>
+  </p>
+</div>
+
+<h2>フォーム用ダイアログ</h2>
+<div class="section-body">
+  {{ spec("追加・編集フォームを持つダイアログ。殻（開閉・Esc・背面クリック）は共通スクリプトの openFormDialog／closeFormDialog に集約する", "見本のダイアログ（.dlg-overlay）には確定（.dlg-cancel 以外）と取消（.dlg-cancel）のボタンがある") }}
   <p>
     <button type="button" class="subbtn" id="catalog-open-form">フォーム用ダイアログを開く</button>
-    <button type="button" class="subbtn" id="catalog-open-tall">背の高いダイアログを開く</button>
-    <button type="button" class="subbtn" id="catalog-delete-flow">削除フローの見本</button>
   </p>
 </div>
 
@@ -150,24 +264,38 @@
   <p>ツールチップの見本 <span class="help" tabindex="0" data-tip="これはツールチップの見本です。説明文は data-tip に入れます。">?</span></p>
 </div>
 
+<h2>追加フォーム</h2>
+<div class="section-body">
+  {{ spec("ラベル（13px・ink-sub）を入力欄の上に置く縦積みで横並びにする", "フォームは .addform、ラベルは入力欄の上に置く") }}
+  <form class="addform">
+    <label>見本の項目1<input type="text" placeholder="例：見本の文字"></label>
+    <label>見本の項目2<input type="text" placeholder="例：見本の文字"></label>
+  </form>
+</div>
+
+<h2>フォームのヒント</h2>
+<div class="section-body">
+  {{ spec("入力欄の下に置く短い説明文。何を入れる欄か、値が自動で入る場合はその出所を書く", ".addform .hint（13px・ink-sub）") }}
+  <form class="addform">
+    <label>見本の項目<input type="text" placeholder="例：見本の文字"><span class="hint">これはフォームのヒントの見本です。入力欄の下に短い説明を置きます。</span></label>
+  </form>
+</div>
+
+<h2>銘柄コードの入力</h2>
+<div class="section-body">
+  {{ spec("銘柄コードを入力する欄には名前解決を付ける。コードを入れたら銘柄名を引いて表示し、引けないコードのときは確定ボタンを押せないようにする", "見本は実 API を叩かず、この節の見本専用の固定データで解決の振る舞いを再現する") }}
+  <p class="note">見本で引けるコードは、7203 トヨタ自動車 と 9984 ソフトバンクグループ です。それ以外のコードは引けないものとして扱います。</p>
+  <form class="addform" id="catalog-code-form">
+    <label>銘柄コード<input type="text" id="catalog-code-input" placeholder="例：7203" autocomplete="off"></label>
+    <span id="catalog-code-preview"></span>
+    <button type="submit" id="catalog-code-confirm" disabled>候補に登録する</button>
+  </form>
+</div>
+
 <h2>注記</h2>
 <div class="section-body">
   {{ spec("補足テキストと脚注", ".note に統一（14px・ink-sub）") }}
   <p class="note">これは注記の見本です。補足や脚注はこの形で出します。</p>
-</div>
-
-<h2>空状態</h2>
-<div class="section-body">
-  {{ spec("データが無いときの表示。置き場所は部品の場所に合わせ、見た目は .note に統一する", "文言は「〜はまだありません。」「〜がありません。」、絞り込み結果が0件のときは「選択した条件に合う〜はありません。」（表の絞り込みでも同じ文言の行が出る）") }}
-  <div class="note">選択した条件に合う見本の銘柄はありません。</div>
-  <div class="note">見本の銘柄はまだありません。</div>
-</div>
-
-<h2>進捗表示</h2>
-<div class="section-body">
-  {{ spec("件数のかかる処理の進み具合を示す", "状態行に件数（n／総数 件 完了）を出し、実行中は開始ボタンを無効化する") }}
-  <p>見本の処理：2／4 件 完了</p>
-  <p><button type="button" class="subbtn" disabled>実行中…</button></p>
 </div>
 
 <h2>アラート</h2>
@@ -196,22 +324,44 @@
   </div>
 </div>
 
-<h2>結果・エラーの伝え方</h2>
+<h2>見出し</h2>
 <div class="section-body">
-  {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す", "成功=showDialog で結果ダイアログ／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
-  <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログと、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
-  <p>
-    <button type="button" class="subbtn" id="catalog-result-success">成功の結果ダイアログの見本</button>
-    <button type="button" class="subbtn" id="catalog-result-failure">失敗（エラー）の見本</button>
-  </p>
+  {{ spec("ページ見出しは h1、節は h2、小節は h3 とし、サイズは18px（レベルの差はサイズで付けない）。ページ見出しは3形式のいずれかとする", "（1）ヘルプ付きフレックス行／（2）素の h1／（3）見出しなし（h1 を視覚的に隠して置く）。形式の割り当ては画面仕様に置く") }}
+  <p class="note">この画面のページ見出し（h1「部品見本」）と節見出し（h2）が実物です。小節（h3）の実物は次の行です。</p>
+  <h3>小節の見本</h3>
+  <p>小節見出しの見本です。本文はこの形で続きます。</p>
 </div>
 
-<h2>トースト</h2>
+<h2>節のインデント</h2>
 <div class="section-body">
-  {{ spec("操作の成功など、読み返しが要らない軽い結果を伝える。理由を読んで対処が要る伝達（失敗など）には使わない", "showToast(message) は base.html の共通スクリプト。短時間表示しフェードアウトして自動で消える") }}
-  <p>
-    <button type="button" class="subbtn" id="catalog-show-toast">トーストを表示</button>
-  </p>
+  {{ spec("節の中身のインデントは .section-body（左余白 16px）で付ける。インライン指定はしない", "この節を含む各節の中身（.section-body）そのものが実物") }}
+  <p class="note">実物は各節の中身を包む .section-body です。</p>
+</div>
+
+<h2>空状態</h2>
+<div class="section-body">
+  {{ spec("データが無いときの表示。置き場所は部品の場所に合わせ、見た目は .note に統一する", "文言は「〜はまだありません。」「〜がありません。」、絞り込み結果が0件のときは「選択した条件に合う〜はありません。」（表の絞り込みでも同じ文言の行が出る）") }}
+  <div class="note">選択した条件に合う見本の銘柄はありません。</div>
+  <div class="note">見本の銘柄はまだありません。</div>
+</div>
+
+<h2>進捗表示</h2>
+<div class="section-body">
+  {{ spec("件数のかかる処理の進み具合を示す", "状態行に件数（n／総数 件 完了）を出し、実行中は開始ボタンを無効化し、完了したら画面を再読み込みする") }}
+  <p>見本の処理：2／4 件 完了</p>
+</div>
+
+<h2>ボタンの無効化</h2>
+<div class="section-body">
+  {{ spec("状態によって使えない操作は、隠さずに表示したうえで無効化し、押せないことが分かる形にする", "無効化の見た目は button:disabled（opacity .5、cursor not-allowed）の共通ルールで付け、画面側でインラインに書かない") }}
+  <p><button type="button" disabled>無効化したボタンの見本</button></p>
+</div>
+
+<h2>リンク</h2>
+<div class="section-body">
+  {{ spec("一般のテキストリンクは a の基本型（navy-mid）を使う。銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロで描く", "code_link（_macros.html、rel=\"noopener noreferrer\"）") }}
+  <p><a href="/summary">一般のテキストリンクの見本（サマリーへ）</a></p>
+  <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
 </div>
 
 <div class="dlg-overlay" id="catalog-form-overlay" style="display:none">
@@ -306,6 +456,35 @@
   document.getElementById('catalog-result-failure').addEventListener('click', async () => {
     const body = {detail: '見本のサーバの理由：指定された条件では保存できませんでした。'};
     await showDialog({title: 'エラー', message: apiFailureMessage(body, 400, '保存できませんでした')});
+  });
+
+  // 銘柄コードの入力の見本: 実 API は叩かず、見本専用の固定データ
+  // で名前解決の振る舞いを再現する（引ける→銘柄名を表示して確定
+  // ボタンを有効にする／引けない→確定ボタンは無効のまま）。
+  const catalogSampleStocks = {'7203': 'トヨタ自動車', '9984': 'ソフトバンクグループ'};
+  const catalogCodeInput = document.getElementById('catalog-code-input');
+  const catalogCodePreview = document.getElementById('catalog-code-preview');
+  const catalogCodeConfirm = document.getElementById('catalog-code-confirm');
+  function resolveCatalogCode() {
+    const code = catalogCodeInput.value.trim().toUpperCase();
+    const name = catalogSampleStocks[code];
+    if (name) {
+      catalogCodePreview.innerHTML = '';
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'preview-name';
+      nameSpan.textContent = name;
+      catalogCodePreview.appendChild(nameSpan);
+      catalogCodeConfirm.disabled = false;
+    } else {
+      catalogCodePreview.textContent = '';
+      catalogCodeConfirm.disabled = true;
+    }
+  }
+  catalogCodeInput.addEventListener('input', resolveCatalogCode);
+  catalogCodeInput.addEventListener('change', resolveCatalogCode);
+  document.getElementById('catalog-code-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    showToast('見本のため、実際には登録しません');
   });
 
   // 表の見本: 絞り込み・並べ替えはサーバ側（/component-catalog/rows）
