@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link, memo_tip %}
 {% block content %}
+<h1 class="visually-hidden">注文と株式イベント</h1>
 <div class="tabs">
   <button type="button" class="tab active" data-tab="buy">買い注文</button>
   <button type="button" class="tab" data-tab="sell">売り注文</button>
@@ -8,7 +9,7 @@
 </div>
 
 <div id="panel-buy">
-<div style="margin:4px 0 12px">
+<div style="margin:6px 0 12px">
   <button type="button" id="buy-add-open">買い注文を追加</button>
 </div>
 <div><span class="fcount" id="buys-count">データ数：{{ buys|length }}件</span></div>
@@ -27,7 +28,7 @@
 </div>
 
 <div id="panel-sell" style="display:none">
-<div style="margin:4px 0 12px">
+<div style="margin:6px 0 12px">
   <button type="button" id="sell-add-open">売り注文を追加</button>
 </div>
 <div><span class="fcount" id="sales-count">データ数：{{ sales|length }}件</span></div>
@@ -75,7 +76,7 @@
       <label>約定日<input type="date" name="executed_date">
         <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
       <label>方針
-        <span id="buy-policy-checks" style="display:flex; align-items:center; gap:18px"></span>
+        <span id="buy-policy-checks" style="display:flex; align-items:center; gap:20px"></span>
         <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></label>
       <label>買い契機<input type="text" name="trigger_note">
         <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
@@ -193,7 +194,7 @@
 </div>
 
 <div id="panel-stock-events" style="display:none">
-  <div style="margin:4px 0 12px">
+  <div style="margin:6px 0 12px">
     <button type="button" id="stock-event-add-open">株式イベントの追加</button>
   </div>
   <div class="note" style="margin-bottom:10px">効力発生日当日の売買は、換算後の単位で入力してください。</div>
@@ -316,7 +317,6 @@
 </div>
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
-  const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
   // Server-side sorting (Issue #262 unit G): clicking a sortable
   // header fetches only the re-ordered rows from the table's rows
@@ -662,7 +662,7 @@
     if (!btn) return;
       const label = btn.dataset.cancel === 'buys' ? '買い注文' : '売り注文';
       const done = await withBusy(btn, () => runDeleteFlow({
-        enabled: CONFIRM_DIALOGS_ENABLED,
+        enabled: true,
         confirm: () => showDialog({
           title: label + 'の取消し',
           message: 'この' + label + 'を取り消しますか？未約定分を打ち切り、約定済みの分はそのまま残ります。',
@@ -681,7 +681,7 @@
     if (!btn) return;
       const label = btn.dataset.del === 'buys' ? '買い注文' : '売り注文';
       const done = await withBusy(btn, () => runDeleteFlow({
-        enabled: CONFIRM_DIALOGS_ENABLED,
+        enabled: true,
         confirm: async () => {
           const p = await apiJson('POST', '/api/v1/' + btn.dataset.del + '/' + btn.dataset.id + '/delete-preview', undefined, '削除できませんでした');
           const fmtAvg = (v) => v === null || v === undefined ? '―' : v;
@@ -963,7 +963,7 @@
       stockEventDeleteBtn = btn;
       try {
         const done = await withBusy(stockEventDeleteBtn, () => runDeleteFlow({
-          enabled: CONFIRM_DIALOGS_ENABLED,
+          enabled: true,
           confirm: async () => {
             const p = await apiJson('POST', '/api/v1/stock-events/' + stockEventDeleteId + '/delete-preview', undefined, '削除できませんでした');
             const fmtAvg = (v) => v === null || v === undefined ? '―' : v;

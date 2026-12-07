@@ -7,7 +7,6 @@ from fastapi.responses import HTMLResponse
 from app.db import db
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
-from app.settings import app_config
 from app.templating import templates
 
 router = APIRouter()
@@ -48,7 +47,6 @@ def _filters_from_query(qp):
 def candidates_page(request: Request):
     with db() as conn:
         rows = _load_rows(conn)
-        confirm_dialogs_enabled = app_config(conn)["confirm_dialogs_enabled"]
     editor = {
         r["code"]: dict(policy=r["policy"], memo=r["memo"],
                         target_price=r["target_price"],
@@ -57,8 +55,7 @@ def candidates_page(request: Request):
     }
     return templates.TemplateResponse(
         request, "candidates.html",
-        dict(rows=rows, editor=editor,
-             confirm_dialogs_enabled=confirm_dialogs_enabled),
+        dict(rows=rows, editor=editor),
     )
 
 

@@ -11,4 +11,4 @@
 {# Benefit status cell: 「廃止」 is grayed with a tag, anything else
    renders as-is (「未設定」 when unset). Shared by the master,
    candidates and benefit-memos tables (#252). #}
-{% macro benefit_cell(status) %}{% if status == '廃止' %}<span class="muted-gray">{{ status }}</span> <span class="tag">廃止</span>{% else %}{{ status or '未設定' }}{% endif %}{% endmacro %}
+{% macro benefit_cell(status) %}{% if status == '廃止' %}<span class="tag">廃止</span>{% else %}{{ status or '未設定' }}{% endif %}{% endmacro %}

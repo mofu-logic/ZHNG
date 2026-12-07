@@ -536,7 +536,7 @@
     });
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
-    resetBtn.className = 'sub';
+    resetBtn.className = 'subbtn';
     resetBtn.textContent = 'すべて表示に戻す';
     resetBtn.addEventListener('click', () => {
       hidden.clear();
@@ -546,7 +546,7 @@
     panel.appendChild(resetBtn);
     const toggleBtn = document.createElement('button');
     toggleBtn.type = 'button';
-    toggleBtn.className = 'sub';
+    toggleBtn.className = 'subbtn';
     toggleBtn.setAttribute('data-column-toggle-btn', '');
     toggleBtn.textContent = '列の表示';
     toggleBtn.addEventListener('click', () => {
@@ -573,7 +573,7 @@
     if (!tbody) return;
     const clearBtn = document.createElement('button');
     clearBtn.type = 'button';
-    clearBtn.className = 'sub';
+    clearBtn.className = 'subbtn';
     clearBtn.textContent = 'ソートをクリア';
     clearBtn.addEventListener('click', () => {
       try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}

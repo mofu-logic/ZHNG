@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link %}
 {% block content %}
+<h1 class="visually-hidden">サマリー</h1>
 <h2>バッチ取得結果</h2>
 <div class="section-body">
 {% if batch %}
@@ -61,7 +62,7 @@
 </div>
 </div>
 {% else %}
-<div class="note section-body">データがまだありません。</div>
+<div class="section-body"><div class="note">値動きのデータはまだありません。</div></div>
 {% endif %}
 
 <h2>配当予想の変化</h2>
@@ -153,6 +154,7 @@
   const INDUSTRY_SEGMENTS = {{ industry_chart["segments_json"]|safe }};
   const INDUSTRY_TOTALS = {{ industry_chart["totals_json"]|safe }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
+  const INDUSTRY_BORDER_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim();
   const industryOrder = [];
   INDUSTRY_SEGMENTS.forEach(function (segment) {
     if (!industryOrder.includes(segment.industry)) {
@@ -170,7 +172,7 @@
       label: segment.name + '（' + segment.code + '）',
       data: data,
       backgroundColor: segment.color,
-      borderColor: '#fff',
+      borderColor: INDUSTRY_BORDER_COLOR,
       borderWidth: 1,
       segment: segment
     };

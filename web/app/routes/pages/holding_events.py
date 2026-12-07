@@ -36,7 +36,7 @@ def _kind_label(event):
             return "単価付け替え"
         if event.get("source_type") == "code_change":
             return "銘柄変更"
-    return _KIND_LABEL.get(event.get("kind"), event.get("kind") or "")
+    return _KIND_LABEL.get(event.get("kind"), "不明")
 
 
 def _event_content(event):
@@ -90,8 +90,7 @@ def _rows_for_key(conn, code, key):
             trace_row,
             kind_label=_kind_label(trace_row["event"]),
             source_label=_SOURCE_LABEL.get(
-                trace_row["event"].get("source_type"),
-                trace_row["event"].get("source_type") or "",
+                trace_row["event"].get("source_type"), "不明",
             ),
             content=_event_content(trace_row["event"]),
         )

@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
-<h2>設定</h2>
+<h1>設定</h1>
 <div class="note">KPIの税率・目標値と、アプリ全体の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger); margin-top:10px"></div>
 <form id="settings-form" style="margin-top:14px; max-width:640px">
-  <h3>KPI</h3>
+  <h2>KPI</h2>
   <table>
     <tbody>
       <tr>
@@ -17,7 +17,7 @@
       </tr>
       <tr>
         <td>目標：月あたり所得（税引き後）（円）<br><span class="note">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
-        <td><input type="text" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:var(--color-surface-hover); color:#43506a"></td>
+        <td><input type="text" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:var(--color-surface-hover); color:var(--color-ink-sub)"></td>
       </tr>
       <tr>
         <td>目標：平均配当利回り（買値ベース）（%）</td>
@@ -34,7 +34,7 @@
     </tbody>
   </table>
 
-  <h3 style="margin-top:22px">データ取得</h3>
+  <h2>データ取得</h2>
   <table>
     <tbody>
       <tr>
@@ -48,7 +48,7 @@
   <div class="note">データ取得中のため、開始時刻は変更できません。取得が終わってから変更してください。</div>
   {% endif %}
 
-  <h3 style="margin-top:22px">優待</h3>
+  <h2>優待</h2>
   <table>
     <tbody>
       <tr>
@@ -59,18 +59,7 @@
   </table>
   <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは期限に注意色のタグを付けます。</div>
 
-  <h3 style="margin-top:22px">操作</h3>
-  <table>
-    <tbody>
-      <tr>
-        <td>削除・取消の前に確認ダイアログを表示する</td>
-        <td class="switch-cell"><input type="checkbox" class="switch" name="confirm_dialogs_enabled" {% if confirm_dialogs_enabled %}checked{% endif %}></td>
-      </tr>
-    </tbody>
-  </table>
-  <div class="note">注文と株式イベントでの注文の取消し、注文と株式イベントでの履歴の削除、株式イベントの削除、購入候補の削除、証券会社の削除を実行する前に、確認ダイアログを表示します。オフにすると確認なしでそのまま実行されます（結果のダイアログは表示されます）。</div>
-
-  <h3 style="margin-top:22px">ログ</h3>
+  <h2>ログ</h2>
   <table>
     <tbody>
       <tr>
@@ -81,7 +70,7 @@
   </table>
   <div class="note">保存期間を過ぎた動作ログは、起動時とこの設定の保存時に削除されます。</div>
 
-  <h3 style="margin-top:22px">OpenTelemetry連携</h3>
+  <h2>OpenTelemetry連携</h2>
   <table>
     <tbody>
       <tr>
@@ -96,7 +85,7 @@
   </table>
   <div class="note">構造化ログを OTLP/HTTP で外部コレクタへ送信します。変更は再起動なしで反映されます。送信に失敗してもアプリの動作には影響しません。</div>
 
-  <h3 style="margin-top:22px">開発者向け</h3>
+  <h2>開発者向け</h2>
   <table>
     <tbody>
       <tr>
@@ -112,7 +101,7 @@
 
 </form>
 
-<h3 style="margin-top:22px">証券会社</h3>
+<h2>証券会社</h2>
 <div class="note">注文と株式イベントや保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
 <form class="addform" id="broker-form" style="margin-top:12px">
   <label>証券会社名<input type="text" name="broker_name" required maxlength="100" pattern=".*\S.*" title="証券会社名は1文字以上100文字以内で入力してください" placeholder="例：◯◯証券" autocomplete="off"></label>
@@ -230,7 +219,6 @@
       otel_enabled: settingsForm.querySelector('[name="otel_enabled"]').checked,
       otel_endpoint: strOrNull(settingsForm.querySelector('[name="otel_endpoint"]').value),
       swagger_enabled: settingsForm.querySelector('[name="swagger_enabled"]').checked,
-      confirm_dialogs_enabled: settingsForm.querySelector('[name="confirm_dialogs_enabled"]').checked,
       fetch_start_time: settingsForm.querySelector('[name="fetch_start_time"]').value,
       benefit_deadline_alert_days: Number(settingsForm.querySelector('[name="benefit_deadline_alert_days"]').value),
     };
@@ -341,7 +329,6 @@
 <script>
   // Broker master maintenance goes through its own JSON API
   // (/api/v1/brokers), not the settings form above.
-  const BROKER_CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
   // Shared failure dialog for the broker API calls below: the API's
   // detail message when there is one, otherwise the status code.
@@ -456,7 +443,7 @@
     btn.addEventListener('click', async () => {
       const name = btn.dataset.delBroker;
       const done = await withBusy(btn, () => runDeleteFlow({
-        enabled: BROKER_CONFIRM_DIALOGS_ENABLED,
+        enabled: true,
         confirm: () => showDialog({
           title: '証券会社を削除しますか？',
           message: name + ' を証券会社から削除します。',
