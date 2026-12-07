@@ -214,21 +214,25 @@
     return null;
   }
 
+  // Read every field straight from its element (.value / .checked),
+  // never via FormData: a field disabled by an in-flight save drops
+  // out of FormData, which used to turn its numeric value into
+  // Number(null) = 0 in a queued payload and overwrite the saved
+  // value with 0.
   function buildPayload() {
-    const f = new FormData(settingsForm);
     return {
-      tax_rate_pct: Number(f.get('tax_rate_pct')),
-      target_dividend_total: Number(f.get('target_dividend_total')),
-      target_yield_buy_pct: Number(f.get('target_yield_buy_pct')),
-      target_yield_now_pct: Number(f.get('target_yield_now_pct')),
-      target_yield_portfolio_pct: Number(f.get('target_yield_portfolio_pct')),
-      log_retention_days: Number(f.get('log_retention_days')),
+      tax_rate_pct: Number(settingsForm.querySelector('[name="tax_rate_pct"]').value),
+      target_dividend_total: Number(settingsForm.querySelector('[name="target_dividend_total"]').value),
+      target_yield_buy_pct: Number(settingsForm.querySelector('[name="target_yield_buy_pct"]').value),
+      target_yield_now_pct: Number(settingsForm.querySelector('[name="target_yield_now_pct"]').value),
+      target_yield_portfolio_pct: Number(settingsForm.querySelector('[name="target_yield_portfolio_pct"]').value),
+      log_retention_days: Number(settingsForm.querySelector('[name="log_retention_days"]').value),
       otel_enabled: settingsForm.querySelector('[name="otel_enabled"]').checked,
-      otel_endpoint: strOrNull(f.get('otel_endpoint')),
+      otel_endpoint: strOrNull(settingsForm.querySelector('[name="otel_endpoint"]').value),
       swagger_enabled: settingsForm.querySelector('[name="swagger_enabled"]').checked,
       confirm_dialogs_enabled: settingsForm.querySelector('[name="confirm_dialogs_enabled"]').checked,
-      fetch_start_time: f.get('fetch_start_time') ?? settingsForm.querySelector('[name="fetch_start_time"]').value,
-      benefit_deadline_alert_days: Number(f.get('benefit_deadline_alert_days')),
+      fetch_start_time: settingsForm.querySelector('[name="fetch_start_time"]').value,
+      benefit_deadline_alert_days: Number(settingsForm.querySelector('[name="benefit_deadline_alert_days"]').value),
     };
   }
 
@@ -269,8 +273,9 @@
   }
 
   // The payload and the client-side validation are captured at
-  // change time, before withBusy disables the field (a disabled
-  // field drops out of FormData).
+  // change time. buildPayload reads the elements directly, so a
+  // field disabled by an in-flight save still contributes its
+  // current value to a queued payload.
   async function saveSettings(changedEl, payload, validationError) {
     if (validationError) {
       failSave(changedEl, validationError);
