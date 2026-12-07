@@ -5,25 +5,31 @@
   <h2>配当・優待マスタ</h2>
   <span class="help tip-right" tabindex="0" data-tip="優待は自身で更新が必要です。更新すると、保有銘柄一覧の優待体感額にも反映されます。判断は保有銘柄一覧で更新します。優待もこの画面の編集で更新します。">?</span>
 </div>
-<div class="filters" style="margin-top:10px">
-  <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
-  <label><input type="checkbox" id="mf-benefit"> 優待あり</label>
-  <label><input type="checkbox" id="mf-held"> 保有中のみ</label>
-</div>
 <form class="addform" id="master-add-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
+  <span id="master-add-preview"></span>
   <label>優待
     <select name="benefit_status">
       <option>未設定</option><option>なし</option><option>あり</option>
     </select>
   </label>
-  <button type="submit">配当・優待マスタに追加</button>
+  <button type="submit" disabled>配当・優待マスタに追加</button>
 </form>
+<div class="filters" style="margin-top:10px">
+  <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
+  <label><input type="checkbox" id="mf-benefit"> 優待あり</label>
+  <label>優待の状態
+    <select id="mf-benefit-status">
+      <option value=""></option><option>未設定</option><option>なし</option><option>あり</option><option>廃止</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="mf-held"> 保有中のみ</label>
+</div>
 <div><span class="fcount" id="mf-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="master" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="created_on">登録日</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="created_on">登録日</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th><th class="num">利回り（現在値）</th><th class="num">優待込み（現在値）</th>
     <th></th>
   </tr></thead>
   <tbody id="master-tbody">
@@ -63,6 +69,8 @@
     if (document.getElementById('mf-dividend').checked) params.set('dividend', '1');
     if (document.getElementById('mf-benefit').checked) params.set('benefit', '1');
     if (document.getElementById('mf-held').checked) params.set('held', '1');
+    const benefitStatus = document.getElementById('mf-benefit-status').value;
+    if (benefitStatus) params.set('benefit_status', benefitStatus);
     if (currentSort) {
       params.set('sort', currentSort.key);
       params.set('dir', currentSort.dir);
@@ -85,7 +93,7 @@
     mfEmpty.style.display = (TOTAL_MASTER && count === 0) ? '' : 'none';
     mfStripe();
   }
-  ['mf-dividend', 'mf-benefit', 'mf-held'].forEach(id =>
+  ['mf-dividend', 'mf-benefit', 'mf-held', 'mf-benefit-status'].forEach(id =>
     document.getElementById(id).addEventListener('change', refreshRows));
   // Header clicks, the clear button and the saved-sort restore are
   // wired by the shared script in base.html; for this server-sorted
@@ -110,6 +118,7 @@
 
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
+  const CONFIRM_DIALOGS_ENABLED = {{ confirm_dialogs_enabled|tojson }};
 
   // Editor dialog for the hand-maintained fields (same modal shell
   // as showDialog, with form fields).
@@ -193,7 +202,53 @@
     });
   }
 
-  document.getElementById('master-add-form').addEventListener('submit', async (e) => {
+  // Name resolution for the add form (DESIGN.md 銘柄コードの入力):
+  // a code that cannot be resolved keeps the submit button disabled
+  // so a mistyped code cannot be registered.
+  const masterAddForm = document.getElementById('master-add-form');
+  const masterAddCode = masterAddForm.elements.code;
+  const masterAddPreview = document.getElementById('master-add-preview');
+  const masterAddSubmit = masterAddForm.querySelector('button[type="submit"]');
+  let masterResolveTimer = null;
+  let masterResolveSeq = 0;
+  masterAddCode.addEventListener('input', () => {
+    const code = masterAddCode.value.trim().toUpperCase();
+    clearTimeout(masterResolveTimer);
+    masterAddSubmit.disabled = true;
+    if (!/^[0-9A-Z]{4,5}$/.test(code)) {
+      masterAddPreview.textContent = '';
+      return;
+    }
+    masterAddPreview.innerHTML = '<span class="note">確認中…</span>';
+    const seq = ++masterResolveSeq;
+    masterResolveTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/v1/stocks/resolve/' + encodeURIComponent(code));
+        if (seq !== masterResolveSeq) return;
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          masterAddPreview.innerHTML = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'preview-err';
+          errSpan.textContent = apiFailureMessage(d, r.status, '銘柄を取得できませんでした');
+          masterAddPreview.appendChild(errSpan);
+          return;
+        }
+        const d = await r.json();
+        if (seq !== masterResolveSeq) return;
+        masterAddPreview.innerHTML = '';
+        const name = document.createElement('span');
+        name.className = 'preview-name';
+        name.textContent = d.name || code;
+        masterAddPreview.appendChild(name);
+        masterAddSubmit.disabled = false;
+      } catch (e) {
+        if (seq === masterResolveSeq) masterAddPreview.textContent = '';
+      }
+    }, 400);
+  });
+
+  masterAddForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
@@ -220,6 +275,35 @@
   });
 
   document.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-delete-benefit]');
+    if (delBtn) {
+      const code = delBtn.dataset.deleteBenefit;
+      const label = code + ' ' + (delBtn.dataset.name || '');
+      const done = await withBusy(delBtn, () => runDeleteFlow({
+        enabled: CONFIRM_DIALOGS_ENABLED,
+        confirm: () => showDialog({
+          title: '配当・優待マスタから削除しますか？',
+          message: label + ' を配当・優待マスタから削除します。',
+          okText: '削除する',
+          cancelText: 'キャンセル',
+          danger: true,
+        }),
+        action: async () => {
+          const r = await fetch('/api/v1/dividend-benefits/' + encodeURIComponent(code), {method: 'DELETE'});
+          if (r.status === 204) return true;
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: '削除できませんでした',
+            message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+          });
+          return false;
+        },
+        resultTitle: '削除しました',
+        resultMessage: label + ' を削除しました。',
+      }));
+      if (done) location.reload();
+      return;
+    }
     const btn = e.target.closest('[data-edit-benefit]');
     if (!btn) return;
     {
