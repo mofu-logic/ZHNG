@@ -407,13 +407,7 @@ def data_page(request: Request):
         runs = conn.execute(
             "SELECT * FROM fetch_runs ORDER BY id DESC LIMIT 3"
         ).fetchall()
-        prices = conn.execute(
-            """
-            SELECT DISTINCT ON (p.code) p.code, s.name, p.price, p.captured_at
-            FROM price_points p LEFT JOIN stocks s ON s.code = p.code
-            ORDER BY p.code, p.captured_at DESC
-            """
-        ).fetchall()
+        prices = _latest_prices(conn, None, None)
         daily = conn.execute(
             """
             SELECT snap_date, count(*) AS codes FROM daily_snapshots
@@ -446,6 +440,59 @@ def data_page(request: Request):
             fetching=_fetch_lock.locked(), fetch_start_time=fetch_start_time,
             fetch_refusal=fetch_refusal,
         ),
+    )
+
+
+_DATA_SELECT_SQL = """
+    SELECT p.code, s.name, p.price, p.captured_at,
+           ds.dividend_forecast, ds.dividend_yield
+    FROM (SELECT DISTINCT ON (code) code, price, captured_at
+          FROM price_points ORDER BY code, captured_at DESC) p
+    LEFT JOIN stocks s ON s.code = p.code
+    LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
+                      dividend_yield
+               FROM daily_snapshots ORDER BY code, snap_date DESC) ds
+      ON ds.code = p.code
+"""
+
+# ソート列キー -> ORDER BY 式（ホワイトリスト方式、配当マスタの
+# _SORT_SQL と同じ型）。文字列列は C 照合でコードポイント順に合わせる。
+# 配当・利回りが無い銘柄の並び位置は NULL の既定の扱いに任せる。
+_DATA_SORT_SQL = {
+    "code": 'p.code COLLATE "C"',
+    "name": 'COALESCE(s.name, \'\') COLLATE "C"',
+    "price": "p.price",
+    "dividend": "ds.dividend_forecast",
+    "dividend_yield": "ds.dividend_yield",
+    "captured_at": "p.captured_at",
+}
+
+
+def _data_order_sql(sort_key, sort_dir):
+    expr = _DATA_SORT_SQL.get(sort_key or "")
+    if expr is None:
+        return " ORDER BY p.code"
+    direction = "DESC" if sort_dir == "desc" else "ASC"
+    return f" ORDER BY {expr} {direction}, p.code"
+
+
+def _latest_prices(conn, sort_key, sort_dir):
+    """最新の取得値（銘柄ごとの直近の価格と、直近スナップショットの
+    配当・利回り）を取得する。既定の並びは銘柄コード順。"""
+    return conn.execute(
+        _DATA_SELECT_SQL + _data_order_sql(sort_key, sort_dir)
+    ).fetchall()
+
+
+@app.get("/data/rows", response_class=HTMLResponse)
+def data_rows(request: Request):
+    """ソート条件でサーバ側（DB）を並べ替えた行フラグメント。"""
+    qp = request.query_params
+    with db() as conn:
+        prices = _latest_prices(
+            conn, qp.get("sort") or "", qp.get("dir") or "")
+    return templates.TemplateResponse(
+        request, "data_rows.html", dict(prices=prices),
     )
 
 
@@ -500,6 +547,8 @@ def _log_rows(conn, severity, q):
     for r in rows:
         d = dict(r)
         attrs = d.get("attributes") or {}
+        if d.get("severity") == "WARN":
+            d["severity"] = "WARNING"
         d["attrs_text"] = ", ".join(f"{k}={v}" for k, v in attrs.items())
         d["ts_text"] = r["ts"].strftime("%m-%d %H:%M:%S") if r["ts"] else ""
         out.append(d)
