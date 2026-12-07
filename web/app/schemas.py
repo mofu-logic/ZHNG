@@ -165,6 +165,10 @@ class TradeDeletePreviewOut(BaseModel):
 
 class CorrectionPreviewOut(TradeDeletePreviewOut):
     crosses_baseline_on: date | None
+    # 売却の訂正プレビューだけが損益の前後を返す（買いでは null）。
+    # 約定合計が 0 になる訂正では訂正後の損益は無いため null。
+    profit_before: float | None = None
+    profit_after: float | None = None
 
 
 class BenefitIn(BaseModel):

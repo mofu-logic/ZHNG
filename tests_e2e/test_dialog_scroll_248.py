@@ -201,6 +201,12 @@ def test_tall_dialog_fits_viewport_and_submit_reachable(
         f"bottom={sbox['y'] + sbox['height']:.0f}px"
     )
     _assert_submit_inside_and_hittable(dlg, submit)
+    # 是正・第2弾で仕様変更: 確定ボタンは銘柄コードが引けるまで
+    # 無効なため、引けるコードを入れて有効化してからクリックする
+    # （他の必須欄は空のままなので検証で送信は止まる）。
+    page.locator(
+        "#stock-event-form input[name='code']").fill("1111")
+    expect(submit).to_be_enabled()
     submit.click()
     expect(dlg).to_be_visible()
 

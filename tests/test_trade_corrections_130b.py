@@ -1007,9 +1007,14 @@ def test_history_hides_correction_button_on_unlinked_rows(client, db):
     assert r.status_code == 201, r.text
 
     html = client.get("/orders-and-stock-events").text
-    assert "訂正" not in _row_for(html, "9201")
+    # 是正・第2弾で仕様変更: 訂正ボタンは隠さず disabled で出す。
+    assert re.search(
+        r'<button[^>]*data-correct="buys"[^>]*disabled[^>]*>訂正</button>',
+        _row_for(html, "9201"))
     sales_html = html.split('id="sales"', 1)[1]
-    assert "訂正" not in _row_for(sales_html, "9202")
+    assert re.search(
+        r'<button[^>]*data-correct="sales"[^>]*disabled[^>]*>訂正</button>',
+        _row_for(sales_html, "9202"))
 
 
 def test_history_hides_correction_button_without_executions(client, db):
@@ -1017,7 +1022,10 @@ def test_history_hides_correction_button_without_executions(client, db):
     _buy(client, code="9301")  # 口座区分あり・注文中（差分イベントなし）
 
     html = client.get("/orders-and-stock-events").text
-    assert "訂正" not in _row_for(html, "9301")
+    # 是正・第2弾で仕様変更: 訂正ボタンは隠さず disabled で出す。
+    assert re.search(
+        r'<button[^>]*data-correct="buys"[^>]*disabled[^>]*>訂正</button>',
+        _row_for(html, "9301"))
 
 
 def test_history_has_correction_dialog_and_preview(client, db):

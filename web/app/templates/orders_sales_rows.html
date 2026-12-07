@@ -13,9 +13,9 @@
       <td class="num {{ 'pos' if (s.profit or 0) >= 0 else 'neg' }}" data-v="{{ s.profit or 0 }}">{{ s.profit|signed }}</td>
       <td>{{ memo_tip(s.memo) }}</td>
       <td>
-        {% if not s.cancelled_at and s.status != '約定済' %}<button type="button" class="rowbtn" data-exec="sales" data-id="{{ s.id }}">約定を追加</button>{% endif %}
-        {% if s.can_correct %}<button type="button" class="rowbtn" data-correct="sales" data-id="{{ s.id }}" data-date="{{ s.corr_date }}" data-shares="{{ s.corr_shares }}" data-price="{{ s.corr_price }}">訂正</button>{% endif %}
-        {% if not s.cancelled_at %}<button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}">取消</button>{% endif %}
+        <button type="button" class="rowbtn" data-exec="sales" data-id="{{ s.id }}" data-order-shares="{{ s.sell_shares or 0 }}" data-executed-shares="{{ s.executed_shares or 0 }}" data-price="{{ s.sell_price if s.sell_price is not none else '' }}"{% if s.cancelled_at or s.status == '約定済' %} disabled{% endif %}>約定を追加</button>
+        <button type="button" class="rowbtn" data-correct="sales" data-id="{{ s.id }}" data-date="{{ s.corr_date }}" data-shares="{{ s.corr_shares }}" data-price="{{ s.corr_price }}"{% if not s.can_correct %} disabled{% endif %}>訂正</button>
+        <button type="button" class="cancelbtn" data-cancel="sales" data-id="{{ s.id }}"{% if s.cancelled_at %} disabled{% endif %}>取消</button>
         <button type="button" class="delbtn" data-del="sales" data-id="{{ s.id }}" data-code="{{ s.code or '' }}" data-name="{{ s.name or '' }}" data-account-type="{{ s.account_type or '' }}" data-broker="{{ s.broker or '' }}">削除</button>
       </td>
     </tr>
