@@ -14,12 +14,11 @@
      クリックリスナーでもよいが、ページ内に window.open と '/docs'
      の組み合わせが存在すること）とする。
    - swagger 無効時はボタンもリンクも出ない（現行でも真の回帰ピン）。
-2. 設定画面の保存ボタンのラベルを「設定を保存」にする
-   （対象を明示するルール）。旧ラベル「保存」の submit ボタンは
-   設定フォームに残らない。
-   注意: 既存の tests/test_terminology_unify.py の
-   test_settings_save_button_label は旧ラベル「保存」を固定しており、
-   本仕様と矛盾する。そちらの書き換えは実装工程の担当とする。
+2. 設定画面に保存ボタンは無い（項目ごとの即時保存へ変更。
+   docs/screens/settings.md「保存の形」）。「設定を保存」ボタンも
+   旧ラベル「保存」の submit ボタンも設定フォームに残らない。
+   即時保存そのものの定義は
+   tests/test_settings_instant_save.py が担う。
    また既存の tests/test_api.py::test_swagger_ui_gate は
    'href="/docs"' の存在を固定しており、項目1と矛盾する。
    そちらも実装工程で本仕様に合わせて書き換えること。
@@ -208,19 +207,22 @@ def test_settings_docs_button_hidden_while_swagger_disabled(client, db):
     assert 'href="/docs"' not in page
 
 
-# --------------------------------- 2. 保存ボタンは「設定を保存」
+# --------------------------------- 2. 保存ボタンは置かない（即時保存）
 
 
 def test_settings_save_button_label_names_settings(client, db):
+    # 関数名は履歴のため残すが、期待は新仕様（保存ボタン廃止）。
     seed_settings(db)
     page = client.get("/settings").text
-    assert '<button type="submit">設定を保存</button>' in page, (
-        "the settings form's save button must name its target: "
-        "設定を保存"
+    assert "設定を保存" not in page, (
+        "the settings page must not have a save button: settings "
+        "are saved per item, immediately (docs/screens/settings.md)"
     )
-    assert '<button type="submit">保存</button>' not in page, (
-        "the old bare 保存 submit button must not remain on the "
-        "settings page"
+    start = page.index('id="settings-form"')
+    form = page[start:page.index("</form>", start)]
+    assert 'type="submit"' not in form, (
+        "the settings form must not contain a submit button "
+        "(bulk save is replaced by per-item instant save)"
     )
 
 
