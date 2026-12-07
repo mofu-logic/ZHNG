@@ -1,5 +1,4 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link %}
 {% block content %}
 <div class="pagehead">
   <h2>データ更新</h2>
@@ -120,21 +119,17 @@
     latestTbody.innerHTML = html;
     latestStripe();
   }
-  latestTable.addEventListener('server-sort-change', (e) => {
+  function onLatestServerSort(e) {
     const th = latestHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     latestSort = {key: th.dataset.sort, dir: e.detail.dir};
     refreshLatestRows();
-  });
+  }
+  latestTable.addEventListener('server-sort-change', onLatestServerSort);
   latestTable.addEventListener('server-sort-clear', () => {
     latestSort = null;
     refreshLatestRows();
   });
-  latestTable.addEventListener('server-sort-restore', (e) => {
-    const th = latestHeaders[e.detail.idx];
-    if (!th || !th.dataset.sort) return;
-    latestSort = {key: th.dataset.sort, dir: e.detail.dir};
-    refreshLatestRows();
-  });
+  latestTable.addEventListener('server-sort-restore', onLatestServerSort);
 </script>
 {% endblock %}
