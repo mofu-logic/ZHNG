@@ -232,7 +232,7 @@
     hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? '' : 'none';
     stripe();
   }
-  [fq, fa, fn, fy, fymax, fyt, fb, ff].forEach(el => el.addEventListener('input', applyFilter));
+  [fq, fa, fb, ff, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
   fclear.addEventListener('click', () => {
     fq.value = '';
     policyChecks.forEach(c => { c.checked = false; });
