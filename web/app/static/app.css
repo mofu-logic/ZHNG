@@ -103,7 +103,7 @@
   button.subbtn { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
   .muted-gray { color: var(--color-ink-faint); }
-  tbody tr:has(.muted-gray) { color: var(--color-ink-faint); }
+  tbody tr:has(.muted-gray), tbody tr.muted-gray { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: var(--color-ink-sub); background: var(--color-surface-hover); }
   .tag.attention { color: var(--color-attention); border-color: var(--color-attention); font-weight: 700; }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
