@@ -14,12 +14,14 @@
   任意の画面から呼べる。
 - トーストの要素はクラス toast を持ち、テキストとして
   message を表示する。
-- 表示は約2〜3秒で、その後フェードアウト（opacity の
-  トランジション）して DOM から取り除かれる。
+- 表示は約1秒（フェード開始まで 1000ms）で、その後
+  フェードアウト（opacity のトランジション）して DOM から
+  取り除かれる。
 - トーストは pointer-events: none で、表示中も下の要素の
   操作を妨げない。
 - スタイルは web/app/static/app.css に .toast として定義し、
-  色は既存トークン（navy 背景・surface 文字）を使う。
+  背景 #595959・文字 #ffffff・枠線 1px solid #4d4d4d・
+  影 0 4px 16px rgba(20,28,45,0.24) とする（合意済み新仕様）。
 - 部品見本ページ（/component-catalog）に「トースト」の節を
   追加し、用途とパラメータの注記（既存の spec マクロの形式）と、
   押すと showToast を呼ぶ見本ボタンを置く。ボタンの id は
@@ -150,14 +152,36 @@ def test_css_toast_fades_out_and_does_not_block():
     )
 
 
-def test_css_toast_uses_existing_tokens():
+def test_css_toast_uses_new_colors():
+    block = _toast_css_block()
+    assert re.search(r"background(?:-color)?\s*:\s*#595959\b", block, re.I), (
+        ".toast の背景が #595959 ではありません"
+    )
+    assert re.search(r"(?<!-)color\s*:\s*#ffffff\b", block, re.I), (
+        ".toast の文字色が #ffffff ではありません"
+    )
+
+
+def test_css_toast_has_new_border_and_shadow():
     block = _toast_css_block()
     assert re.search(
-        r"background(?:-color)?\s*:[^;]*var\(--color-navy\)", block
-    ), ".toast の背景が既存トークン（--color-navy）を使っていません"
-    assert re.search(r"color\s*:[^;]*var\(--color-surface\)", block), (
-        ".toast の文字色が既存トークン（--color-surface）を"
-        "使っていません"
+        r"border\s*:\s*1px\s+solid\s+#4d4d4d\b", block, re.I
+    ), ".toast の枠線が 1px solid #4d4d4d ではありません"
+    normalized = re.sub(r"\s+", " ", block)
+    normalized = normalized.replace("rgba(20, 28, 45, 0.24)", "rgba(20,28,45,0.24)")
+    assert "box-shadow" in normalized and re.search(
+        r"box-shadow\s*:\s*0 4px 16px rgba\(20,28,45,0\.24\)", normalized
+    ), ".toast の影が 0 4px 16px rgba(20,28,45,0.24) ではありません"
+
+
+def test_show_toast_starts_fade_after_about_one_second():
+    region = _toast_region()
+    delays = [int(x) for x in re.findall(r",\s*(\d+)\s*\)", region)]
+    assert 1000 in delays, (
+        f"showToast のフェード開始までの時間が 1000ms ではありません: {delays}"
+    )
+    assert 2600 not in delays, (
+        f"showToast に旧仕様の 2600ms が残っています: {delays}"
     )
 
 
