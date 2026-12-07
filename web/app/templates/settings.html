@@ -2,9 +2,10 @@
 {% block content %}
 <h1>設定</h1>
 <div class="note">KPIの税率・目標値と、アプリ全体の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger); margin-top:10px"></div>
-<form id="settings-form" style="margin-top:14px; max-width:640px">
+<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
+<form id="settings-form" style="max-width:640px">
   <h2>KPI</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -33,8 +34,10 @@
       </tr>
     </tbody>
   </table>
+  </div>
 
   <h2>データ取得</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -47,8 +50,10 @@
   {% if fetch_in_progress %}
   <div class="note">データ取得中のため、開始時刻は変更できません。取得が終わってから変更してください。</div>
   {% endif %}
+  </div>
 
   <h2>優待</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -58,8 +63,10 @@
     </tbody>
   </table>
   <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは期限に注意色のタグを付けます。</div>
+  </div>
 
   <h2>ログ</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -69,8 +76,10 @@
     </tbody>
   </table>
   <div class="note">保存期間を過ぎた動作ログは、起動時とこの設定の保存時に削除されます。</div>
+  </div>
 
   <h2>OpenTelemetry連携</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -84,8 +93,10 @@
     </tbody>
   </table>
   <div class="note">構造化ログを OTLP/HTTP で外部コレクタへ送信します。変更は再起動なしで反映されます。送信に失敗してもアプリの動作には影響しません。</div>
+  </div>
 
   <h2>開発者向け</h2>
+  <div class="section-body">
   <table>
     <tbody>
       <tr>
@@ -96,18 +107,20 @@
   </table>
   <div class="note">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
   <div id="swagger-docs-slot">{% if swagger_enabled %}
-  <div style="margin-top:6px"><button type="button" onclick="window.open('/docs', '_blank', 'noopener')">/docs を開く（Swagger UI）</button></div>
+  <div><button type="button" onclick="window.open('/docs', '_blank', 'noopener')">/docs を開く（Swagger UI）</button></div>
   {% endif %}</div>
+  </div>
 
 </form>
 
 <h2>証券会社</h2>
+<div class="section-body">
 <div class="note">注文と株式イベントや保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
-<form class="addform" id="broker-form" style="margin-top:12px">
+<form class="addform" id="broker-form">
   <label>証券会社名<input type="text" name="broker_name" required maxlength="100" pattern=".*\S.*" title="証券会社名は1文字以上100文字以内で入力してください" placeholder="例：◯◯証券" autocomplete="off"></label>
   <button type="submit">証券会社の追加</button>
 </form>
-<div class="tblwrap" style="margin-top:10px">
+<div class="tblwrap brokers-tblwrap">
 <table id="brokers">
   <thead><tr>
     <th>証券会社名</th><th class="num">保有</th><th class="num">買い履歴</th><th class="num">売り履歴</th><th class="num">保有イベント</th><th></th>
@@ -133,8 +146,9 @@
 </table>
 </div>
 {% if not brokers %}
-<div class="note" style="margin-top:10px">証券会社はまだ登録がありません。</div>
+<div class="note brokers-empty-note">証券会社はまだ登録がありません。</div>
 {% endif %}
+</div>
 <script>
   // Saving goes through the JSON API (/api/v1), same as external
   // clients. There is no bulk save button: each item is saved on its
@@ -232,7 +246,6 @@
     if (!enabled) { slot.innerHTML = ''; return; }
     if (slot.querySelector('button')) return;
     const wrap = document.createElement('div');
-    wrap.style.marginTop = '6px';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = '/docs を開く（Swagger UI）';
