@@ -237,6 +237,41 @@ def _derived_avg_before_event(conn, key, target):
         _key_events(conn, *key), target))[1]
 
 
+def _sale_profit_totals(key_events, sale_events, sale_row):
+    """(profit, |delta|-weighted average sum, counted |delta|)
+    over a sale's effective delta events: each event contributes
+    (its effective price - the derived average acquisition price
+    just before it in the derivation's processing order) x |delta|,
+    an event's price resolving as its own price, else the sale
+    record's sell_price (registration-posted sale events carry
+    price=None). Pure over the given event lists so a preview can
+    pass lists carrying a synthetic correction. Shared by
+    _recalculate_sale_profit (which also derives buy_price from
+    the weighted sum) and the correction preview's _sale_profit."""
+    profit = Decimal(0)
+    weighted = Decimal(0)
+    total_abs = 0
+    for event in sale_events:
+        delta = event["delta_shares"]
+        if not delta:
+            continue
+        count = abs(delta)
+        avg_at = derive_state(
+            _derived_prefix_before_event(key_events, event))[1]
+        if avg_at is None:
+            continue
+        price = event["price"]
+        if price is None:
+            price = sale_row["sell_price"]
+        if price is None:
+            continue
+        avg_dec = Decimal(str(avg_at))
+        profit += (Decimal(str(price)) - avg_dec) * count
+        weighted += avg_dec * count
+        total_abs += count
+    return profit, weighted, total_abs
+
+
 def _recalculate_sale_profit(conn, sale):
     """Recalculate one sale's profit / buy_price from its delta
     events (spec 3.1 decision B): each event contributes
@@ -252,26 +287,8 @@ def _recalculate_sale_profit(conn, sale):
     if not events:
         return
     key = (sale["code"], sale["account_type"], sale["broker"])
-    profit = Decimal(0)
-    weighted = Decimal(0)
-    total_abs = 0
-    for event in events:
-        delta = event["delta_shares"]
-        if not delta:
-            continue
-        count = abs(delta)
-        avg_at = _derived_avg_before_event(conn, key, event)
-        if avg_at is None:
-            continue
-        price = event["price"]
-        if price is None:
-            price = sale["sell_price"]
-        if price is None:
-            continue
-        avg_dec = Decimal(str(avg_at))
-        profit += (Decimal(str(price)) - avg_dec) * count
-        weighted += avg_dec * count
-        total_abs += count
+    profit, weighted, total_abs = _sale_profit_totals(
+        _key_events(conn, *key), events, sale)
     if total_abs == 0:
         if sale["profit"] is not None or sale["buy_price"] is not None:
             conn.execute(
@@ -345,32 +362,12 @@ def _prepare_correction(conn, *, source_type, source_id, kind, row,
 
 
 def _sale_profit(key_events, sale_events, sale_row):
-    """One sale's profit from its effective delta events, following
-    _recalculate_sale_profit's rule: each event contributes
-    (its effective price - the derived average acquisition price
-    just before it in the derivation's processing order) x |delta|,
-    an event's price resolving as in _recalculate_sale_profit.
-    Returns None when no event counts (an executed total of 0 has
-    no profit, Issue #303). Pure over the given event lists so a
-    preview can pass lists carrying a synthetic correction."""
-    profit = Decimal(0)
-    total_abs = 0
-    for event in sale_events:
-        delta = event["delta_shares"]
-        if not delta:
-            continue
-        count = abs(delta)
-        avg_at = derive_state(
-            _derived_prefix_before_event(key_events, event))[1]
-        if avg_at is None:
-            continue
-        price = event["price"]
-        if price is None:
-            price = sale_row["sell_price"]
-        if price is None:
-            continue
-        profit += (Decimal(str(price)) - Decimal(str(avg_at))) * count
-        total_abs += count
+    """One sale's profit from its effective delta events (the
+    _sale_profit_totals rule, shared with
+    _recalculate_sale_profit). Returns None when no event counts
+    (an executed total of 0 has no profit, Issue #303)."""
+    profit, _weighted, total_abs = _sale_profit_totals(
+        key_events, sale_events, sale_row)
     if total_abs == 0:
         return None
     return float(profit)
