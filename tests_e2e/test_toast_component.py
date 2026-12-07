@@ -8,6 +8,10 @@ DESIGN.md 第6節「部品目録」のトースト定義と、部品見本ペー
 - 表示中のトーストは操作を妨げない（pointer-events: none で、
   表示中も他のボタンがクリックできる）。
 - トーストは自動で消える（DOM から無くなる）。
+- 見た目は新仕様: 背景 #595959・文字 #ffffff・枠線 1px solid
+  #4d4d4d・影 0 4px 16px rgba(20,28,45,0.24)（computed style）。
+- 表示時間は約1秒: フェード開始まで 1000ms で、旧仕様
+  （2600ms+フェード）より早く DOM から無くなる。
 
 見本の文言そのものは仕様で固定されていないため、テストは文言の
 文字列ではなく「空でないテキストが見える」ことを固定する。
@@ -64,3 +68,44 @@ def test_toast_disappears_automatically(page, app_server):
     """トーストは自動で消え、DOM から無くなる。"""
     _open_catalog_and_show_toast(page, app_server)
     expect(page.locator(TOAST)).to_have_count(0, timeout=15000)
+
+
+def _assert_new_toast_style(toast):
+    style = toast.evaluate(
+        """el => { const s = getComputedStyle(el); return {
+          backgroundColor: s.backgroundColor, color: s.color,
+          borderTopWidth: s.borderTopWidth, borderTopStyle: s.borderTopStyle,
+          borderTopColor: s.borderTopColor, boxShadow: s.boxShadow }; }"""
+    )
+    assert style["backgroundColor"] == "rgb(89, 89, 89)", style
+    assert style["color"] == "rgb(255, 255, 255)", style
+    assert style["borderTopWidth"] == "1px", style
+    assert style["borderTopStyle"] == "solid", style
+    assert style["borderTopColor"] == "rgb(77, 77, 77)", style
+    assert "rgba(20, 28, 45, 0.24)" in style["boxShadow"], style
+    assert "4px 16px" in style["boxShadow"], style
+
+
+def test_toast_computed_style_matches_new_design(page, app_server):
+    """トーストの computed style が新仕様の配色・枠線・影と一致する。"""
+    toast = _open_catalog_and_show_toast(page, app_server)
+    _assert_new_toast_style(toast)
+
+
+def test_toast_fades_after_about_one_second(page, app_server):
+    """フェード開始（opacity 0）が約1秒後で、旧 2600ms より早い。"""
+    import time
+    page.goto(app_server + "/component-catalog")
+    start = time.monotonic()
+    page.click("#catalog-show-toast")
+    toast = page.locator(TOAST)
+    expect(toast).to_be_visible()
+    # opacity が 0 になる（フェードが始まる）まで待つ
+    page.wait_for_function(
+        "document.querySelector('.toast')"
+        " && getComputedStyle(document.querySelector('.toast')).opacity === '0'",
+        timeout=2200,
+    )
+    elapsed_ms = (time.monotonic() - start) * 1000
+    assert elapsed_ms < 2200, f"フェード開始が遅すぎます: {elapsed_ms:.0f}ms"
+    expect(page.locator(TOAST)).to_have_count(0, timeout=3000)

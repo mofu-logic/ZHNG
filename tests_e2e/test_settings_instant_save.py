@@ -185,3 +185,27 @@ def test_overlapping_save_does_not_overwrite_busy_field_with_zero(
     assert after["tax_rate_pct"] == 25
     assert int(after["target_dividend_total"]) == new_total
     assert float(tax.input_value()) == 25
+
+
+def test_instant_save_toast_uses_new_style(page, app_server):
+    """即時保存のトーストも新仕様の配色・枠線・影で表示される。"""
+    before = _get_settings(page, app_server)["tax_rate_pct"]
+    assert before != 25
+    page.goto(app_server + "/settings")
+    field = page.locator(TAX_FIELD)
+    expect(field).to_have_value(str(before))
+    field.fill("25")
+    with page.expect_response(_is_settings_put) as response_info:
+        field.press("Tab")
+    assert response_info.value.ok
+    toast = page.locator(TOAST)
+    expect(toast).to_be_visible()
+    style = toast.evaluate(
+        """el => { const s = getComputedStyle(el); return {
+          backgroundColor: s.backgroundColor, color: s.color,
+          borderTopColor: s.borderTopColor, boxShadow: s.boxShadow }; }"""
+    )
+    assert style["backgroundColor"] == "rgb(89, 89, 89)", style
+    assert style["color"] == "rgb(255, 255, 255)", style
+    assert style["borderTopColor"] == "rgb(77, 77, 77)", style
+    assert "rgba(20, 28, 45, 0.24)" in style["boxShadow"], style
