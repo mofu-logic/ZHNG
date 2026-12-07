@@ -554,11 +554,9 @@ def test_dashboard_buy_date_comes_from_executed_date(client, db):
     assert page.status_code == 200
     rows = _table_by_id(page.text, "holdings")["rows"]
     assert len(rows) == 1
-    row = rows[0]
-    # Holdings columns: ... 15=方針, 16=買付日, 17=判断メモ, 18=ops.
-    # The 買付日 is the buy's executed date after the migration,
-    # not its order date, and the cell renders (page does not break).
-    assert row[16]["text"].strip() == "2026-02-03"
+    # 買付日列は保有銘柄一覧の是正で削除された（購入日の導出そのもの
+    # は変更していない）。列が無いことと、画面が描画できることを見る。
+    assert "買付日" not in page.text
 
 
 # --------------------------------- review fixes (R1 / R4, Issue #108)

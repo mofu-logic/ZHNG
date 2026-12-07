@@ -14,6 +14,10 @@
 {% if kpi.avg_y_now_excluded %}<div class="note">価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
 {% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
+<div style="margin: 4px 0 10px">
+  <button type="button" id="holding-add-open">保有銘柄の追加</button>
+  <button type="button" id="holding-import-open">保有銘柄のインポート</button>
+</div>
 <div class="filters">
   <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード"></label>
   <div class="filter-item">
@@ -49,10 +53,6 @@
   </label>
 </div>
 
-<div style="margin: 4px 0 10px">
-  <button type="button" id="holding-add-open">保有株の追加</button>
-  <button type="button" id="holding-import-open">保有株のインポート</button>
-</div>
 <div><span class="fcount" id="f-count">データ数：{{ items|length }}件</span></div>
 
 <div class="tblwrap">
@@ -75,7 +75,6 @@
       <th class="sortable num" data-type="num" data-sort="benefit">優待体感額</th>
       <th class="sortable num" data-type="num" data-sort="yb_now">優待込み（現在値）</th>
       <th class="sortable" data-type="str" data-sort="policy">方針</th>
-      <th class="sortable" data-type="str" data-sort="purchase_date">買付日</th>
       <th class="sortable" data-type="str" data-sort="judgment_on">判断日</th>
       <th>判断メモ</th>
       <th class="sortable" data-type="str" data-sort="funding">売却候補</th>
@@ -88,14 +87,15 @@
 </table>
 </div>
 
-{% if not items %}<div class="note" style="margin-top:10px">保有株はまだありません。</div>{% endif %}
-<div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有株はありません。</div>
+{% if not items %}<div class="note" style="margin-top:10px">保有銘柄はまだありません。</div>{% endif %}
+<div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有銘柄はありません。</div>
 
 <div class="dlg-overlay" id="holding-add-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-add-title">
-    <div class="dlg-title" id="holding-add-title">保有株の追加</div>
+    <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>
     <form class="addform" id="holding-add-form" style="display:grid; gap:10px">
       <label>銘柄コード <input type="text" name="code" required></label>
+      <span id="holding-add-preview"></span>
       <label>口座
         <select name="account_type">
           {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
@@ -106,7 +106,7 @@
     </form>
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-add-cancel">キャンセル</button>
-      <button type="button" id="holding-add-save">追加</button>
+      <button type="button" id="holding-add-save" disabled>追加する</button>
     </div>
   </div>
 </div>
@@ -131,7 +131,7 @@
 
 <div class="dlg-overlay" id="holding-import-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-import-title">
-    <div class="dlg-title" id="holding-import-title">保有株のインポート</div>
+    <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
     <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
       <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
       <div class="note">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
@@ -316,6 +316,51 @@
       message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
     });
+  });
+
+  // Name resolution for the add form (DESIGN.md 銘柄コードの入力):
+  // a code that cannot be resolved keeps the confirm button disabled
+  // so a mistyped code cannot be registered.
+  const addCodeInput = addForm.elements.code;
+  const addPreview = document.getElementById('holding-add-preview');
+  const addSaveBtn = document.getElementById('holding-add-save');
+  let addResolveTimer = null;
+  let addResolveSeq = 0;
+  addCodeInput.addEventListener('input', () => {
+    const code = addCodeInput.value.trim().toUpperCase();
+    clearTimeout(addResolveTimer);
+    addSaveBtn.disabled = true;
+    if (!/^[0-9A-Z]{4,5}$/.test(code)) {
+      addPreview.textContent = '';
+      return;
+    }
+    addPreview.innerHTML = '<span class="note">確認中…</span>';
+    const seq = ++addResolveSeq;
+    addResolveTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/v1/stocks/resolve/' + encodeURIComponent(code));
+        if (seq !== addResolveSeq) return;
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          addPreview.innerHTML = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'preview-err';
+          errSpan.textContent = apiFailureMessage(d, r.status, '銘柄を取得できませんでした');
+          addPreview.appendChild(errSpan);
+          return;
+        }
+        const d = await r.json();
+        if (seq !== addResolveSeq) return;
+        addPreview.innerHTML = '';
+        const name = document.createElement('span');
+        name.className = 'preview-name';
+        name.textContent = d.name || code;
+        addPreview.appendChild(name);
+        addSaveBtn.disabled = false;
+      } catch (e) {
+        if (seq === addResolveSeq) addPreview.textContent = '';
+      }
+    }, 400);
   });
 
   const alignOverlay = document.getElementById('holding-align-overlay');

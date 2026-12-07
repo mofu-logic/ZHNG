@@ -115,9 +115,10 @@ def _row_for(table, code, account_type, broker):
 
 
 def _policy_and_date(table, row):
+    # 買付日列は保有銘柄一覧の是正で削除されたため、方針だけを返す
+    # （購入日の導出そのものは変更していない）。
     policy = row[_header_index(table, "方針")]["text"].strip()
-    purchase_date = row[_header_index(table, "買付日")]["text"].strip()
-    return policy, purchase_date
+    return policy
 
 
 def _seed_holding(db, code, account_type, broker, avg_price=800, shares=100):
@@ -169,10 +170,10 @@ def test_dashboard_policy_and_date_not_shown_for_other_account_type(
     table = _dashboard(client, db)
 
     nisa_row = _row_for(table, "9999", "NISA", None)
-    assert _policy_and_date(table, nisa_row) == ("NISA口座の方針", "2026-02-03")
+    assert _policy_and_date(table, nisa_row) == "NISA口座の方針"
 
     tokutei_row = _row_for(table, "9999", "特定", None)
-    assert _policy_and_date(table, tokutei_row) == ("", ""), (
+    assert _policy_and_date(table, tokutei_row) == "", (
         "特定の行に NISA 口座の買付ロットの方針・買付日が出てはいけない"
     )
 
@@ -191,10 +192,10 @@ def test_dashboard_policy_and_date_not_shown_for_other_broker(client, db):
     table = _dashboard(client, db)
 
     a_row = _row_for(table, "8888", "特定", BROKER_A)
-    assert _policy_and_date(table, a_row) == ("テスト証券の方針", "2026-03-04")
+    assert _policy_and_date(table, a_row) == "テスト証券の方針"
 
     b_row = _row_for(table, "8888", "特定", BROKER_B)
-    assert _policy_and_date(table, b_row) == ("", ""), (
+    assert _policy_and_date(table, b_row) == "", (
         "他証券の行にテスト証券の買付ロットの方針・買付日が出てはいけない"
     )
 
@@ -212,7 +213,7 @@ def test_dashboard_policy_and_date_not_shown_when_only_lot_broker_is_null(
     table = _dashboard(client, db)
 
     row = _row_for(table, "7777", "特定", BROKER_A)
-    assert _policy_and_date(table, row) == ("", ""), (
+    assert _policy_and_date(table, row) == "", (
         "証券会社が片方だけ NULL の買付ロットを一致とみなしてはいけない"
     )
 
@@ -228,7 +229,7 @@ def test_dashboard_policy_and_date_shown_when_key_matches(client, db):
     table = _dashboard(client, db)
 
     row = _row_for(table, "6666", "特定", BROKER_A)
-    assert _policy_and_date(table, row) == ("一致ロットの方針", "2026-05-06")
+    assert _policy_and_date(table, row) == "一致ロットの方針"
 
 
 def test_dashboard_policy_priority_preserved_within_matching_key(
@@ -253,7 +254,7 @@ def test_dashboard_policy_priority_preserved_within_matching_key(
     table = _dashboard(client, db)
 
     row = _row_for(table, "5555", "特定", BROKER_A)
-    assert _policy_and_date(table, row) == ("新しい一致ロット", "2026-04-01")
+    assert _policy_and_date(table, row) == "新しい一致ロット"
 
 
 # ------------------------------------- 4. 証券会社が双方 NULL（回帰ピン）
@@ -267,4 +268,4 @@ def test_dashboard_policy_and_date_shown_when_broker_both_null(client, db):
     table = _dashboard(client, db)
 
     row = _row_for(table, "4444", "特定", None)
-    assert _policy_and_date(table, row) == ("未指定同士の方針", "2026-07-07")
+    assert _policy_and_date(table, row) == "未指定同士の方針"

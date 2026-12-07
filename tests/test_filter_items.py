@@ -92,7 +92,7 @@ def _css():
 def _filters_block(source):
     """The .filters element's markup (template source)."""
     start = source.index('class="filters"')
-    end = source.index('id="holding-add-open"')
+    end = source.index('id="f-count"')
     return source[start:end]
 
 

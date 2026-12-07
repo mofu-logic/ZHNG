@@ -185,7 +185,7 @@ def test_dashboard_count_is_standard_wording_outside_filters(client, db):
     _seed(db)
     page = client.get("/").text
     assert "データ数：3件" in page
-    filters = page[page.index('class="filters"'):page.index('id="holding-add-open"')]
+    filters = page[page.index('class="filters"'):page.index('id="f-count"')]
     assert 'id="f-count"' not in filters, (
         "件数表示はフィルタ行に置かず、表のツールバー行の左端に置く"
     )
@@ -199,7 +199,7 @@ def test_dashboard_table_marks_server_sort_with_column_keys(client, db):
     for key in ("code", "name", "account", "broker", "cur_price",
                 "avg_price", "shares", "value", "pnl", "pnl_ratio",
                 "y_buy", "y_now", "div_amt", "benefit", "yb_now",
-                "policy", "purchase_date", "judgment_on", "funding"):
+                "policy", "judgment_on", "funding"):
         assert f'data-sort="{key}"' in page, key
 
 
