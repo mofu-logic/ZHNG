@@ -138,3 +138,128 @@ def test_sale_rows_sort_by_resolved_master_name(client, db):
     assert _codes(body) == ["8002", "8001"]
     body = _sale_fragment(client, sort="name", dir="desc")
     assert _codes(body) == ["8001", "8002"]
+
+
+# ------------------------------------------- API 応答（trades.py）
+# 一覧画面だけでなく、/api/v1 の応答 name も同じ解決にする。
+# 取消の結果ダイアログは応答の name で文言を組み立てるため、
+# ここが旧名だと利用者の目に見える名前だけ食い違う。
+
+def _seed_buy_partial(db, code, name):
+    db.execute(
+        "INSERT INTO buy_lots(code, name, avg_price, shares,"
+        " executed_shares, order_start_date, executed_date, status,"
+        " account_type) VALUES (%s, %s, 1000, 100, 30,"
+        " '2026-01-10', '2026-02-01', '一部約定', NULL)",
+        (code, name),
+    )
+    db.commit()
+    return db.execute(
+        "SELECT id FROM buy_lots WHERE code = %s", (code,)
+    ).fetchone()["id"]
+
+
+def _seed_sale_partial(db, code, name):
+    db.execute(
+        "INSERT INTO sales(code, name, sell_price, sell_shares,"
+        " executed_shares, order_start_date, executed_date,"
+        " account_type, profit, status) VALUES (%s, %s, 1100, 100,"
+        " 30, '2026-02-10', '2026-02-15', NULL, 3000, '一部約定')",
+        (code, name),
+    )
+    db.commit()
+    return db.execute(
+        "SELECT id FROM sales WHERE code = %s", (code,)
+    ).fetchone()["id"]
+
+
+def test_buy_cancel_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    lot_id = _seed_buy_partial(db, "8001", "登録時の名前")
+    r = client.post(f"/api/v1/buys/{lot_id}/cancel")
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "マスタ現在名"
+    # 保存値そのものは変えない（表示・応答への解決だけ）。
+    saved = db.execute(
+        "SELECT name FROM buy_lots WHERE id = %s", (lot_id,)
+    ).fetchone()
+    assert saved["name"] == "登録時の名前"
+
+
+def test_sale_cancel_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    sale_id = _seed_sale_partial(db, "8001", "登録時の名前")
+    r = client.post(f"/api/v1/sales/{sale_id}/cancel")
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "マスタ現在名"
+    saved = db.execute(
+        "SELECT name FROM sales WHERE id = %s", (sale_id,)
+    ).fetchone()
+    assert saved["name"] == "登録時の名前"
+
+
+def test_buy_execution_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    lot_id = _seed_buy_partial(db, "8001", "登録時の名前")
+    r = client.post(
+        f"/api/v1/buys/{lot_id}/executions",
+        json={"executed_date": "2026-02-02", "executed_shares": 10,
+              "price": 1000},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "マスタ現在名"
+
+
+def test_sale_execution_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    sale_id = _seed_sale_partial(db, "8001", "登録時の名前")
+    r = client.post(
+        f"/api/v1/sales/{sale_id}/executions",
+        json={"executed_date": "2026-02-16", "executed_shares": 10,
+              "price": 1100},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "マスタ現在名"
+
+
+def test_buy_list_api_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    _seed_buy(db, "8001", "登録時の名前")
+    r = client.get("/api/v1/buys")
+    assert r.status_code == 200, r.text
+    assert [row["name"] for row in r.json()] == ["マスタ現在名"]
+
+
+def test_sale_list_api_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    _seed_sale(db, "8001", "登録時の名前")
+    r = client.get("/api/v1/sales")
+    assert r.status_code == 200, r.text
+    assert [row["name"] for row in r.json()] == ["マスタ現在名"]
+
+
+def test_buy_create_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    r = client.post("/api/v1/buys", json={
+        "code": "8001", "name": "登録時の名前", "avg_price": 1000,
+        "shares": 100, "executed_shares": 0, "status": "注文中",
+    })
+    assert r.status_code == 201, r.text
+    assert r.json()["name"] == "マスタ現在名"
+
+
+def test_sale_create_response_uses_master_name(client, db):
+    _seed_stock(db, "8001", "マスタ現在名")
+    r = client.post("/api/v1/sales", json={
+        "code": "8001", "name": "登録時の名前", "sell_price": 1100,
+        "sell_shares": 100, "executed_shares": 0, "status": "注文中",
+    })
+    assert r.status_code == 201, r.text
+    assert r.json()["name"] == "マスタ現在名"
+
+
+def test_buy_cancel_response_fallback_when_no_master(client, db):
+    lot_id = _seed_buy_partial(db, "8009", "登録時の名前")
+    r = client.post(f"/api/v1/buys/{lot_id}/cancel")
+    assert r.status_code == 200, r.text
+    assert r.json()["name"] == "登録時の名前"
