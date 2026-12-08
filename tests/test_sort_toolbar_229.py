@@ -299,5 +299,6 @@ def test_candidates_count_at_left_end_of_static_tbltoolbar():
     assert m, 'candidates static tbltoolbar with cand-count at left end missing'
     tblwrap_at = src.index('<div class="tblwrap">')
     assert m.start() < tblwrap_at
-    assert src[m.end():tblwrap_at].strip().endswith('</span></div>')
+    # 右端は CSVエクスポートボタン（購入候補CSVエクスポート、2026-12-09決定）
+    assert src[m.end():tblwrap_at].strip().endswith('>CSVエクスポート</button></div>')
     assert src.count('id="cand-count"') == 1

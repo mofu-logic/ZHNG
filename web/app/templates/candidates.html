@@ -33,7 +33,7 @@
   <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px"></label>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
-<div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span></div>
+<div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" id="cand-export">CSVエクスポート</button></div>
 <div class="tblwrap">
 <table id="candidates" data-sort-mode="server">
   <thead><tr>
@@ -73,9 +73,7 @@
   // request (same approach as the master, unit E).
   let candRefreshSeq = 0;
   let candRefreshAbort = null;
-  async function refreshCandidateRows() {
-    const seq = ++candRefreshSeq;
-    if (candRefreshAbort) candRefreshAbort.abort();
+  function candFilterParams() {
     const params = new URLSearchParams();
     if (document.getElementById('cf-reached').checked) params.set('reached', '1');
     if (document.getElementById('cf-benefit').checked) params.set('benefit', '1');
@@ -94,6 +92,16 @@
       params.set('sort', candSort.key);
       params.set('dir', candSort.dir);
     }
+    return params;
+  }
+  document.getElementById('cand-export').addEventListener('click', () => {
+    window.location.href =
+      '/candidates/export.csv?' + candFilterParams().toString();
+  });
+  async function refreshCandidateRows() {
+    const seq = ++candRefreshSeq;
+    if (candRefreshAbort) candRefreshAbort.abort();
+    const params = candFilterParams();
     const controller = new AbortController();
     candRefreshAbort = controller;
     let html;
