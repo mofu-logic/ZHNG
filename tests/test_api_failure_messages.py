@@ -17,9 +17,9 @@ already pass a dedicated message to showDialog, so they are pinned
 here as guards and do not change:
 
 - dashboard: 追加できませんでした /
-  インポートできませんでした / 実績に合わせられませんでした
-  (130c: 保有の削除は廃止され、失敗メッセージは
-  実績に合わせる操作のものに置き換わった)
+  インポートできませんでした
+  (実績に合わせるは銘柄詳細画面へ移設され、失敗時は専用文言
+  ではなくサーバの理由を align-save-error 要素に表示する)
 - candidates: 登録できませんでした / 保存できませんでした /
   削除できませんでした
 - master, benefit-memos: 保存できませんでした (their own dialogs)
@@ -55,8 +55,19 @@ def test_dashboard_dedicated_failure_messages_kept(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
     assert "追加できませんでした" in page
-    assert "実績に合わせられませんでした" in page
     assert "インポートできませんでした" in page
+
+
+def test_stock_detail_align_failure_shows_server_reason(client, db):
+    # Align moved from the dashboard to the stock-detail page.
+    # Its failures no longer use a dedicated 〜できませんでした
+    # message: postOp writes the server's reason (detail) into
+    # the align-save-error element next to the align table.
+    seed_settings(db)
+    seed_stock_holding(db)
+    page = client.get("/stocks/9999").text
+    assert 'id="align-save-error"' in page
+    assert "実績に合わせられませんでした" not in page
 
 
 def test_candidates_dedicated_failure_messages_kept(client, db):

@@ -421,7 +421,10 @@ def test_dashboard_spacing_aligned():
     assert "margin: 4px 0 10px" not in text
     assert "gap:18px" not in text and "gap: 18px" not in text
     assert "gap:20px" in text or "gap: 20px" in text
-    assert "style.gap = '20px'" in text or 'style.gap = "20px"' in text
+    # The 20px gap now lives on the policy-filter container itself
+    # (the per-dialog JS that used to set style.gap was removed
+    # with the judgment dialog; policy checks come from base.html).
+    assert 'id="f-policy-checks" style="display:flex; align-items:center; gap:20px"' in text
 
 
 def test_candidates_js_gap_aligned():
