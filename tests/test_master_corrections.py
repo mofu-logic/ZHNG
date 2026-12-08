@@ -112,16 +112,16 @@ def test_master_has_yield_columns_after_benefit_desc(client, db):
 
 
 def test_master_yield_values_use_current_price(client, db):
-    # 株数1で保有させ、保有銘柄一覧の考え方（(配当×株数＋優待)÷
-    # (現在値×株数)）と字面の（配当＋優待体感額）÷現在値が一致する
-    # 条件にする: 1株配当40円・優待体感額60円・現在値1000円。
+    # #327の定義: 優待体感額は受け取る総額とし、保有がない前提で
+    # 単元100株を仮定する: 1株配当40円・優待体感額60円・現在値
+    # 1000円なら (40×100＋60)÷(1000×100) = 4.06%。
     _seed(db, "4001", "利回り銘柄", dividend=40, benefit_value=60,
           price=1000, held_shares=1)
     page = client.get("/master").text
     headers = _headers(page)
     cells = _cells(_row(page, "4001"))
     assert cells[headers.index("利回り（現在値）")] == "4.00%"
-    assert cells[headers.index("優待込み（現在値）")] == "10.00%"
+    assert cells[headers.index("優待込み（現在値）")] == "4.06%"
 
 
 def test_master_yield_is_dash_without_price(client, db):
@@ -142,7 +142,7 @@ def test_master_rows_fragment_has_yield_values(client, db):
     headers = _headers(client.get("/master").text)
     cells = _cells(_row(frag, "4001"))
     assert cells[headers.index("利回り（現在値）")] == "4.00%"
-    assert cells[headers.index("優待込み（現在値）")] == "10.00%"
+    assert cells[headers.index("優待込み（現在値）")] == "4.06%"
     cells = _cells(_row(frag, "4002"))
     assert cells[headers.index("利回り（現在値）")] == "―"
     assert cells[headers.index("優待込み（現在値）")] == "―"
