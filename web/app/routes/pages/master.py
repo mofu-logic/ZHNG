@@ -75,10 +75,12 @@ def _order_sql(sort_key, sort_dir):
 def _with_yields(row):
     """利回り2列（現在値ベース）を付けた dict を返す。
 
-    計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、（配当＋
-    優待体感額）÷現在値）で、1株配当は表の表示と同じく
-    dividend_auto を優先する。価格が無い銘柄は両列とも None
-    （表示は「―」）。
+    利回り（現在値）は1株配当÷現在値。優待込みは、優待体感額を
+    その銘柄の優待で受け取る総額とし、保有がない前提で単元
+    100株の保有を仮定して（配当×100＋優待体感額）÷（現在値×100）
+    とする（保有銘柄一覧の式で株数を100に置いたもの）。1株配当は
+    表の表示と同じく dividend_auto を優先する。価格が無い銘柄は
+    両列とも None（表示は「―」）。
     """
     r = dict(row)
     price = r.get("cur_price")
@@ -89,7 +91,8 @@ def _with_yields(row):
         price = float(price)
         r["yield_now"] = float(dividend) / price
         r["yield_benefit"] = (
-            float(dividend) + float(r["benefit_value"] or 0)) / price
+            float(dividend) * 100 + float(r["benefit_value"] or 0)
+        ) / (price * 100)
     else:
         r["yield_now"] = None
         r["yield_benefit"] = None
