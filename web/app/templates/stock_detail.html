@@ -367,8 +367,9 @@
     function wireCorrectionForm(f) {
       // 既存の訂正フローと同じく、まず correction-preview で影響
       // （前後値）を確認し、同じ内容でもう一度送信されたときに
-      // corrections へ適用する。ダイアログは使わず、確認は表の
-      // 下のプレビュー表示で完結させる。
+      // corrections へ適用する。確認はダイアログではなく表の下の
+      // プレビュー表示で完結させ、適用後の結果だけを結果ダイアログ
+      // で伝える（DESIGN.md「結果表示」の型）。
       var pendingKey = null;
       var errorId = 'correction-save-error';
       var previewEl = document.getElementById('correction-preview');
@@ -412,7 +413,10 @@
         }
         var ar = await postOp('/api/v1/holding-events/' + eventId + '/corrections', payload, errorId);
         if (!ar) return;
-        reloadAfterToast('保有状態を訂正しました');
+        // 影響プレビューを伴う訂正の結果は、DESIGN.md「結果表示」の
+        // 型により結果ダイアログで伝える（閉じたら画面を再表示する）。
+        await showDialog({title: '訂正しました', message: '保有状態を訂正しました。'});
+        location.reload();
       });
     }
     function wireAlignForm(f) {
