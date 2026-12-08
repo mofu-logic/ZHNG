@@ -610,3 +610,22 @@ def test_op_execution_reports_success_and_failure_reason(client, db):
     assert ("detail" in handler or "error" in handler.lower()
             or "save-error" in handler), (
         "操作の失敗理由を表示する配線が無い")
+
+
+def test_correction_success_is_reported_by_result_dialog(client, db):
+    """訂正の適用成功は結果ダイアログ（showDialog）で伝えること。
+
+    DESIGN.md「結果表示」の型では、影響プレビューを伴う訂正は
+    結果ダイアログで伝える。本画面の訂正は correction-preview の
+    プレビューを伴うためこの対象であり、トーストではいけない。
+    実績に合わせるはプレビューを伴わないためトーストのまま。
+    """
+    _seed_held_stock(db)
+    page, _section_html = _op_section(client, db)
+    script = _detail_script(page)
+    assert "showDialog" in script, (
+        "訂正の結果を伝える結果ダイアログ（showDialog）の配線が無い")
+    assert "reloadAfterToast('保有状態を訂正しました')" not in script, (
+        "訂正の成功がトーストで伝えられている")
+    assert "reloadAfterToast('実績に合わせました')" in script, (
+        "実績に合わせるの成功通知（トースト）が変わっている")
