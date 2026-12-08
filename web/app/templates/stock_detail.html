@@ -1,0 +1,338 @@
+{% extends "base.html" %}
+{% from "_macros.html" import code_link, benefit_cell, help_tip, memo_tip %}
+{% block title %}{{ stock.name if stock else code }}（{{ code }}）銘柄詳細{% endblock %}
+{% block content %}
+{% if not exists %}
+<h1>銘柄詳細</h1>
+<div class="section-body">
+<div class="note">銘柄コード {{ code }} の銘柄は見つかりませんでした。</div>
+</div>
+{% else %}
+
+<h1>{{ stock.name if stock else code }} <span class="code">{{ code_link(code) }}</span></h1>
+<div class="section-body">
+{% if price.price is not none %}
+<div style="font-size:20px;font-weight:700">
+  現在値 {{ price.price|price }}円
+  {% if price.change is not none %}
+  （前日比 <span class="{{ 'pos' if price.change >= 0 else 'neg' }}">{{ price.change|signed2 }}円 ／ {{ price.change_pct|pcts }}</span>）
+  {% endif %}
+</div>
+{% else %}
+<div class="note">現在値はまだ取得できていません。</div>
+{% endif %}
+</div>
+
+<h2>保有の状態</h2>
+<div class="section-body">
+{% if holdings %}
+<div class="tblwrap">
+<table id="stock-holdings">
+  <thead><tr><th>口座区分</th><th>証券会社</th><th class="num">保有株数</th><th class="num">平均取得単価</th><th class="num">評価額</th><th class="num">損益</th><th class="num">損益率</th></tr></thead>
+  <tbody>
+  {% for h in holdings %}
+    <tr>
+      <td>{{ h.account_type }}</td>
+      <td>{{ h.broker or '―' }}</td>
+      <td class="num">{{ '{:,}'.format(h.shares) }}</td>
+      <td class="num">{{ h.avg_price|price }}</td>
+      <td class="num">{% if h.value is not none %}{{ h.value|yen }}{% else %}―{% endif %}</td>
+      <td class="num {% if h.pnl is not none %}{{ 'pos' if h.pnl >= 0 else 'neg' }}{% endif %}">{% if h.pnl is not none %}{{ h.pnl|signed }}{% else %}―{% endif %}</td>
+      <td class="num {% if h.pnl_ratio is not none %}{{ 'pos' if h.pnl_ratio >= 0 else 'neg' }}{% endif %}">{{ h.pnl_ratio|pct }}</td>
+    </tr>
+  {% endfor %}
+  {% if holdings_total %}
+    <tr style="font-weight:700">
+      <td colspan="2">合計</td>
+      <td class="num">{{ '{:,}'.format(holdings_total.shares) }}</td>
+      <td class="num">{{ holdings_total.avg_price|price }}</td>
+      <td class="num">{% if holdings_total.value is not none %}{{ holdings_total.value|yen }}{% else %}―{% endif %}</td>
+      <td class="num">{{ holdings_total.pnl|signed }}</td>
+      <td class="num">{{ holdings_total.pnl_ratio|pct }}</td>
+    </tr>
+  {% endif %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="note">保有なし</div>
+{% endif %}
+</div>
+
+<h2>保有の判断</h2>
+<div class="section-body">
+{% if not holdings %}
+<div class="note">保有していないため、保有の判断は編集できません。</div>
+{% endif %}
+<form id="judgment-form" data-code="{{ code }}">
+<div class="tblwrap">
+<table>
+  <tbody>
+    <tr><th style="width:160px">方針</th><td>
+      <div style="display:flex; align-items:center; gap:20px">
+        {% for part in policy_parts %}
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %} {% if not holdings %}disabled{% endif %}> {{ part }}</label>
+        {% endfor %}
+        {% if judgment and judgment.policy %}<span class="note">{{ judgment.policy }}</span>{% endif %}
+      </div>
+    </td></tr>
+    <tr><th>判断メモ</th><td><textarea name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
+    <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
+    <tr><th>判断日</th><td class="date" id="judgment-on">{{ judgment.judgment_on if judgment and judgment.judgment_on else '―' }}</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="save-error" id="judgment-save-error" style="display:none"></div>
+</form>
+</div>
+
+{% if candidate %}
+<h2>購入候補の判断</h2>
+<div class="section-body">
+<form id="candidate-form" data-code="{{ code }}">
+<div class="tblwrap">
+<table>
+  <tbody>
+    <tr><th style="width:160px">方針</th><td>
+      <div style="display:flex; align-items:center; gap:20px">
+        {% for part in policy_parts %}
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="c_policy_part" value="{{ part }}" {% if part in (candidate.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
+        {% endfor %}
+        {% if candidate.policy %}<span class="note">{{ candidate.policy }}</span>{% endif %}
+      </div>
+    </td></tr>
+    <tr><th>優先度</th><td>
+      <div style="display:flex; align-items:center; gap:20px">
+        {% for p in ['', 'A', 'B', 'C'] %}
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="radio" name="c_priority" value="{{ p }}" {% if (candidate.priority or '') == p %}checked{% endif %}> {{ p or '未設定' }}</label>
+        {% endfor %}
+      </div>
+    </td></tr>
+    <tr><th>希望購入価格</th><td><input type="number" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
+    <tr><th>メモ</th><td><textarea name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
+    <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ candidate.judgment_updated_on or '―' }}</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="save-error" id="candidate-save-error" style="display:none"></div>
+</form>
+</div>
+{% endif %}
+
+<h2>配当・優待の事実</h2>
+<div class="section-body">
+<div class="tblwrap">
+<table>
+  <tbody>
+    <tr><th style="width:160px">1株配当</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
+    <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
+    <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>
+    <tr><th>優待の状態</th><td>{{ benefit_cell(facts.benefit_status) }}</td></tr>
+    <tr><th>優待の内容</th><td>{{ facts.benefit_desc or '―' }}</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="note">配当・優待の編集は<a href="/master">配当・優待マスタ</a>で行います。</div>
+</div>
+
+<h2>履歴</h2>
+<div class="section-body">
+<h3>買い注文</h3>
+{% if buys %}
+<div class="tblwrap">
+<table id="stock-buys">
+  <thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th class="num">買い単価</th><th class="num">約定株数</th><th class="num">注文株数</th><th>方針</th><th>買い契機</th><th>メモ</th></tr></thead>
+  <tbody>
+  {% for b in buys %}
+    <tr>
+      <td class="date">{{ b.order_start_date or '―' }}</td>
+      <td class="date">{{ b.executed_date or '―' }}</td>
+      <td>{{ b.status }}</td>
+      <td>{{ b.account_type or '―' }}</td>
+      <td>{{ b.broker or '―' }}</td>
+      <td class="num">{{ b.avg_price|price }}</td>
+      <td class="num">{% if b.executed_shares is not none %}{{ '{:,}'.format(b.executed_shares) }}{% else %}―{% endif %}</td>
+      <td class="num">{{ '{:,}'.format(b.shares) }}</td>
+      <td>{{ b.policy or '' }}</td>
+      <td>{{ memo_tip(b.trigger_note) }}</td>
+      <td>{{ memo_tip(b.note) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="note">買い注文の記録はまだありません。</div>
+<table id="stock-buys" style="display:none"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>買い単価</th><th>約定株数</th><th>注文株数</th><th>方針</th><th>買い契機</th><th>メモ</th></tr></thead></table>
+{% endif %}
+
+<h3>売り注文</h3>
+{% if sales %}
+<div class="tblwrap">
+<table id="stock-sales">
+  <thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th class="num">売り単価</th><th class="num">約定株数</th><th class="num">注文株数</th><th class="num">損益</th><th>メモ</th></tr></thead>
+  <tbody>
+  {% for s in sales %}
+    <tr>
+      <td class="date">{{ s.order_start_date or '―' }}</td>
+      <td class="date">{{ s.executed_date or '―' }}</td>
+      <td>{{ s.status }}</td>
+      <td>{{ s.account_type or '―' }}</td>
+      <td>{{ s.broker or '―' }}</td>
+      <td class="num">{{ s.sell_price|price }}</td>
+      <td class="num">{% if s.executed_shares is not none %}{{ '{:,}'.format(s.executed_shares) }}{% else %}―{% endif %}</td>
+      <td class="num">{{ '{:,}'.format(s.sell_shares) }}</td>
+      <td class="num">{{ s.profit|signed }}</td>
+      <td>{{ memo_tip(s.memo) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="note">売り注文の記録はまだありません。</div>
+<table id="stock-sales" style="display:none"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>売り単価</th><th>約定株数</th><th>注文株数</th><th>損益</th><th>メモ</th></tr></thead></table>
+{% endif %}
+
+<h3>イベント列</h3>
+{% if events %}
+<div class="tblwrap">
+<table id="stock-events">
+  <thead><tr><th>発生日</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th></tr></thead>
+  <tbody>
+  {% for row in events %}
+    <tr>
+      <td class="date">{{ row.event.event_date or '―' }}</td>
+      <td class="nowrap">{{ row.event.broker or '―' }}</td>
+      <td class="nowrap">{{ row.event.account_type or '―' }}</td>
+      <td class="nowrap">{{ row.kind_label }}</td>
+      <td class="nowrap">{{ row.source_label }}</td>
+      <td class="nowrap">{{ row.content }}</td>
+      <td class="nowrap">{% if row.state %}{{ row.state[0] }}株{% if row.state[1] is not none %}、平均取得単価 {{ row.state[1]|price }}円{% endif %}{% else %}―{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="note">イベントはまだありません。</div>
+<table id="stock-events" style="display:none"><thead><tr><th>発生日</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th></tr></thead></table>
+{% endif %}
+</div>
+
+{% if holdings %}
+<h2>操作</h2>
+<div class="section-body">
+<h3>保有状態の訂正 {{ help_tip("証券会社の実績とアプリの保有が食い違うときに使う。指定した日時点の保有として、正しい株数と平均取得単価を記録し直す。訂正した内容は履歴として残る。", tip_right=true) }}</h3>
+{% for h in holdings %}<form id="stock-corr-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
+<div class="tblwrap">
+<table id="stock-corrections">
+  <thead><tr><th>口座</th><th>証券会社</th><th>発生日</th><th class="num">株数</th><th class="num">平均取得単価</th><th>操作</th></tr></thead>
+  <tbody>
+  {% for h in holdings %}
+    <tr>
+      <td>{{ h.account_type }}</td>
+      <td>{{ h.broker or '―' }}</td>
+      <td><input type="date" name="event_date" required form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="avg_price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
+      <td><button type="submit" form="stock-corr-{{ loop.index }}" disabled>訂正する</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容は配当・優待マスタにも反映される。", tip_right=true) }}</h3>
+{% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
+<div class="tblwrap">
+<table id="stock-adjustments">
+  <thead><tr><th>口座</th><th>証券会社</th><th class="num">株数</th><th class="num">平均取得単価</th><th>優待</th><th>操作</th></tr></thead>
+  <tbody>
+  {% for h in holdings %}
+    <tr>
+      <td>{{ h.account_type }}</td>
+      <td>{{ h.broker or '―' }}</td>
+      <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="avg_price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
+      <td><select name="benefit_status" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
+      <td><button type="submit" form="stock-adj-{{ loop.index }}" disabled>合わせる</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</div>
+{% endif %}
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    function showSaveError(id, message) {
+      var el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = message;
+      el.style.display = message ? '' : 'none';
+    }
+    async function saveByApi(url, payload, errorId) {
+      var r;
+      try {
+        r = await fetch(url, {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        showSaveError(errorId, '保存できませんでした。通信状態を確認してください。');
+        return null;
+      }
+      if (!r.ok) {
+        var d = await r.json().catch(function () { return {}; });
+        var message = (typeof d.detail === 'string' && d.detail)
+          ? d.detail : '保存できませんでした（' + r.status + '）';
+        showSaveError(errorId, message);
+        return null;
+      }
+      showSaveError(errorId, '');
+      showToast('保存しました');
+      return r.json();
+    }
+    var code = {{ code|tojson }};
+    var judgmentForm = document.getElementById('judgment-form');
+    if (judgmentForm) {
+      judgmentForm.addEventListener('submit', function (e) { e.preventDefault(); });
+      judgmentForm.addEventListener('change', async function () {
+        var payload = {
+          policy: policyFromChecks(judgmentForm.querySelectorAll('[name="policy_part"]')),
+          judgment_note: strOrNull(judgmentForm.querySelector('[name="judgment_note"]').value),
+          funding_target: judgmentForm.querySelector('[name="funding_target"]').checked,
+        };
+        var view = await saveByApi('/api/v1/stock-judgments/' + encodeURIComponent(code), payload, 'judgment-save-error');
+        if (view && view.judgment_on) {
+          document.getElementById('judgment-on').textContent = view.judgment_on;
+        }
+      });
+    }
+    var candidateForm = document.getElementById('candidate-form');
+    if (candidateForm) {
+      candidateForm.addEventListener('submit', function (e) { e.preventDefault(); });
+      candidateForm.addEventListener('change', async function () {
+        var priority = candidateForm.querySelector('[name="c_priority"]:checked');
+        var payload = {
+          policy: policyFromChecks(candidateForm.querySelectorAll('[name="c_policy_part"]')),
+          memo: strOrNull(candidateForm.querySelector('[name="c_memo"]').value),
+          target_price: numOrNull(candidateForm.querySelector('[name="c_target_price"]').value),
+          priority: priority && priority.value ? priority.value : null,
+        };
+        var view = await saveByApi('/api/v1/candidates/' + encodeURIComponent(code), payload, 'candidate-save-error');
+        if (view && view.judgment_updated_on) {
+          document.getElementById('candidate-judgment-updated-on').textContent = view.judgment_updated_on;
+        }
+      });
+    }
+    document.querySelectorAll('.stock-op-form').forEach(function (f) {
+      f.addEventListener('submit', function (e) { e.preventDefault(); });
+    });
+  });
+</script>
+{% endif %}
+{% endblock %}
