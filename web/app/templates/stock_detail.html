@@ -237,7 +237,7 @@
       <td><input type="date" name="event_date" required form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="avg_price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
-      <td><button type="submit" form="stock-corr-{{ loop.index }}">訂正する</button></td>
+      <td><button type="submit" form="stock-corr-{{ loop.index }}" disabled>訂正する</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -256,7 +256,7 @@
       <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="avg_price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
       <td><select name="benefit_status" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
-      <td><button type="submit" form="stock-adj-{{ loop.index }}">合わせる</button></td>
+      <td><button type="submit" form="stock-adj-{{ loop.index }}" disabled>合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -329,6 +329,9 @@
         }
       });
     }
+    document.querySelectorAll('.stock-op-form').forEach(function (f) {
+      f.addEventListener('submit', function (e) { e.preventDefault(); });
+    });
   });
 </script>
 {% endif %}
