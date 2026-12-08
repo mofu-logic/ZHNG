@@ -28,6 +28,7 @@ from app.routes.pages import (
     holding_events,
     master,
     settings,
+    stock_detail,
     summary,
 )
 from app.routes.pages.common import _prev_trading_date  # noqa: F401
@@ -42,6 +43,7 @@ for _mod in (
     benefit_memos,
     settings,
     candidates,
+    stock_detail,
     component_catalog,
 ):
     router.include_router(_mod.router)

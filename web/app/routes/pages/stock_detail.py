@@ -1,0 +1,163 @@
+"""銘柄詳細画面（/stocks/{銘柄コード}）。
+
+仕様の正は docs/screens/stock-detail.md。1銘柄について保有の状態・
+判断・配当・優待の事実・履歴・操作を節立てで出す。判断の保存は
+既存 API（stock-judgments／candidates の PUT）へ画面側 JS から
+即時保存する（設定画面と同じパターン）。
+"""
+from fastapi import APIRouter, Request
+from fastapi.responses import HTMLResponse
+
+from app.db import db
+from app.formatting import fnum
+from app.routes.pages.common import _dividend_value
+from app.routes.pages.holding_events import _sorted_rows as _event_rows
+from app.routes.serializers import _buy_out, _sale_out
+from app.templating import templates
+
+router = APIRouter()
+
+POLICY_PARTS = ["値上がり", "配当", "優待"]
+
+
+def _price_info(conn, code):
+    """現在値（price_points の直近）と前日比。
+
+    前日終値の正は daily_snapshots.prev_close（直近行）。
+    price_points が無い場合はスナップショットの終値で補う。
+    """
+    row = conn.execute(
+        "SELECT price FROM price_points WHERE code = %s"
+        " ORDER BY captured_at DESC LIMIT 1",
+        (code,),
+    ).fetchone()
+    snap = conn.execute(
+        "SELECT close_price, prev_close FROM daily_snapshots"
+        " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
+        (code,),
+    ).fetchone()
+    price = fnum(row["price"]) if row else None
+    if price is None and snap is not None:
+        price = fnum(snap["close_price"])
+    prev = fnum(snap["prev_close"]) if snap is not None else None
+    change = price - prev if price is not None and prev else None
+    return dict(
+        price=price, prev_close=prev, change=change,
+        change_pct=(change / prev * 100) if change is not None else None,
+    )
+
+
+def _holding_items(conn, code, price):
+    items = []
+    for r in conn.execute(
+        "SELECT * FROM holdings WHERE code = %s"
+        " ORDER BY account_type, broker",
+        (code,),
+    ).fetchall():
+        avg = fnum(r["avg_price"]) or 0.0
+        shares = r["shares"]
+        item = dict(r)
+        item.update(
+            avg_price_num=avg,
+            value=price * shares if price is not None else None,
+            pnl=(price - avg) * shares if price is not None else None,
+            pnl_ratio=(price - avg) / avg if price is not None and avg else None,
+        )
+        items.append(item)
+    return items
+
+
+def _holdings_total(items, price):
+    if len(items) < 2:
+        return None
+    shares = sum(h["shares"] for h in items)
+    cost = sum(h["avg_price_num"] * h["shares"] for h in items)
+    value = price * shares if price is not None else None
+    pnl = value - cost if value is not None else None
+    return dict(
+        shares=shares,
+        avg_price=cost / shares if shares else None,
+        value=value, pnl=pnl,
+        pnl_ratio=pnl / cost if pnl is not None and cost else None,
+    )
+
+
+def _benefit_facts(conn, code, holdings, price):
+    row = conn.execute(
+        "SELECT d.dividend_forecast, d.dividend_auto,"
+        " b.benefit_value, b.benefit_desc, b.benefit_status"
+        " FROM dividend_benefits d"
+        " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
+        (code,),
+    ).fetchone()
+    if row is None:
+        row = conn.execute(
+            "SELECT NULL AS dividend_forecast, NULL AS dividend_auto,"
+            " benefit_value, benefit_desc, benefit_status"
+            " FROM benefits WHERE code = %s",
+            (code,),
+        ).fetchone()
+    if row is None:
+        return dict(dividend=None, dividend_yield=None, yb_yield=None,
+                    benefit_value=None, benefit_desc=None,
+                    benefit_status=None)
+    dividend = None
+    if row["dividend_auto"] is not None or row["dividend_forecast"] is not None:
+        dividend = _dividend_value(row)
+    benefit_value = fnum(row["benefit_value"])
+    total_shares = sum(h["shares"] for h in holdings) or 100
+    div_yield = dividend / price if dividend is not None and price else None
+    yb_yield = None
+    if dividend is not None and price:
+        yb_yield = (dividend * total_shares + (benefit_value or 0.0)) / (
+            price * total_shares)
+    return dict(
+        dividend=dividend, dividend_yield=div_yield, yb_yield=yb_yield,
+        benefit_value=benefit_value, benefit_desc=row["benefit_desc"],
+        benefit_status=row["benefit_status"],
+    )
+
+
+def _load_detail(conn, code):
+    stock = conn.execute(
+        "SELECT * FROM stocks WHERE code = %s", (code,)).fetchone()
+    price = _price_info(conn, code)
+    holdings = _holding_items(conn, code, price["price"])
+    judgment = conn.execute(
+        "SELECT * FROM stock_judgments WHERE code = %s", (code,)).fetchone()
+    candidate = conn.execute(
+        "SELECT * FROM candidates WHERE code = %s", (code,)).fetchone()
+    facts = _benefit_facts(conn, code, holdings, price["price"])
+    has_master = conn.execute(
+        "SELECT 1 FROM dividend_benefits WHERE code = %s"
+        " UNION ALL SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
+        (code, code)).fetchone()
+    buys = [_buy_out(r) for r in conn.execute(
+        "SELECT * FROM buy_lots WHERE code = %s"
+        " ORDER BY order_start_date, id", (code,)).fetchall()]
+    sales = [_sale_out(r) for r in conn.execute(
+        "SELECT * FROM sales WHERE code = %s"
+        " ORDER BY order_start_date, id", (code,)).fetchall()]
+    events = _event_rows(conn, code, "", "")
+    return dict(
+        stock=dict(stock) if stock else None, price=price,
+        holdings=holdings,
+        holdings_total=_holdings_total(holdings, price["price"]),
+        judgment=dict(judgment) if judgment else None,
+        candidate=dict(candidate) if candidate else None,
+        facts=facts, buys=buys, sales=sales, events=events,
+        exists=bool(stock or candidate or holdings or has_master),
+    )
+
+
+@router.get("/stocks/{code}", response_class=HTMLResponse)
+def stock_detail(request: Request, code: str):
+    code = code.strip().upper()
+    with db() as conn:
+        detail = _load_detail(conn, code)
+    context = dict(code=code, policy_parts=POLICY_PARTS, **detail)
+    if not detail["exists"]:
+        return templates.TemplateResponse(
+            request, "stock_detail.html", context, status_code=404)
+    return templates.TemplateResponse(
+        request, "stock_detail.html", context)
