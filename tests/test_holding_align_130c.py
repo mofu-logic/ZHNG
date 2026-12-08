@@ -555,18 +555,13 @@ def test_openapi_has_no_holding_delete(client, db):
 # ------------------------------------------------------------------ 画面
 
 
-def test_dashboard_row_has_align_button_and_no_delete_button(
+def test_dashboard_row_has_no_align_button_and_no_delete_button(
         client, db):
+    # 2026-12-08 決定: 実績に合わせる入口は銘柄詳細画面へ集約され、
+    # 保有銘柄一覧の行には操作ボタンを置かない。
     _seed_holding_row(db)
     page = client.get("/").text
-    assert "実績に合わせる" in page
-    assert "data-holding-align" in page
+    assert "data-holding-align" not in page
     assert "data-holding-delete" not in page
 
 
-def test_dashboard_align_dialog_and_failure_message(client, db):
-    _seed_holding_row(db)
-    page = client.get("/").text
-    # 送信先は align API で、失敗メッセージは操作と一致する。
-    assert "/align" in page
-    assert "実績に合わせられませんでした" in page

@@ -566,22 +566,6 @@ def test_history_page_buy_dialog_has_status_field(client, db):
     assert "benefit_status" in buy_dialog
 
 
-def test_dashboard_align_dialog_has_status_field(client, db):
-    seed_stock_holding(db, code="9999", benefit=5000)
-    page = client.get("/").text
-    align_dialog = page.split('id="holding-align-overlay"')[1].split(
-        "</form>"
-    )[0]
-    assert "benefit_status" in align_dialog
-
-
-# ------------------------------------------------------------ 9. 遷移検証の入口網羅（#252 で整理）
-# 遷移制約はマスタ編集・マスタ追加では従来どおり検証されるが、
-# 購入追加・実績に合わせるでは #252 で適用しないことになった。
-# 従来は違反として 422 で拒否していた遷移も、この2入口では
-# 通り、対象データ（買い・保有）とステータスの両方が保存される。
-
-
 def test_buy_unset_to_haishi_allowed_and_saved(client, db):
     db.execute(
         "INSERT INTO stocks(code, name, market)"

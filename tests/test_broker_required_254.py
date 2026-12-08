@@ -396,36 +396,6 @@ def test_holding_events_table_header_order(client, db):
 # ------------------------------------- 4. 実績に合わせるダイアログ
 
 
-def test_align_button_carries_broker_in_data_attribute(client, db):
-    seed_settings(db)
-    _seed_holding_with_broker(db)
-    page = client.get("/").text
-    m = re.search(r"<button[^>]*data-holding-align[^>]*>", page)
-    assert m, "実績に合わせるボタンがありません"
-    tag = m.group(0)
-    # 対象行の data 属性経由で証券会社をダイアログへ渡す。
-    assert f'data-broker="{BROKER_A}"' in tag, tag
-
-
-def test_align_dialog_target_text_uses_broker(client, db):
-    seed_settings(db)
-    _seed_holding_with_broker(db)
-    page = client.get("/").text
-    # ダイアログの対象文（#holding-align-target）を組み立てる側が
-    # ボタンの証券会社 data 属性を使い、対象文に証券会社を含む。
-    # #262 単位D以降、行は部分更新で差し替わるため配線は
-    # イベント委譲（closest）で受ける。
-    marker = "closest('[data-holding-align]')"
-    assert marker in page, "実績に合わせるボタンのクリック処理がありません"
-    handler = page[page.index(marker):]
-    handler = handler[:handler.index("holding-align-save")]
-    assert "dataset.broker" in handler, handler
-    assert "alignTarget" in handler, handler
-
-
-# ------------------------------------- API は従来どおり（担保）
-
-
 def test_buy_api_still_accepts_missing_broker(client, db):
     # フォーム必須化は画面側のみ: API は従来どおり証券会社なしの
     # 買い登録を受け付ける。

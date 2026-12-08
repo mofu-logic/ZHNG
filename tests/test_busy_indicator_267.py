@@ -28,10 +28,9 @@
   （stock-event-form）, 訂正の適用（correctApply. 訂正の
   プレビュー取得は書き込みではないため対象外）, 削除・取消
   （[data-cancel]／[data-del]／株式イベントの削除）
-- dashboard.html: 保有の追加（holding-add-save）, 実績に
-  合わせる（holding-align-save）, インポート
-  （holding-import-run）, 判断の保存（[data-edit-judgment]
-  の PUT）
+- dashboard.html: 保有の追加（holding-add-save）,
+  インポート（holding-import-run） ※ 実績に合わせると判断の
+  保存は 2026-12-08 の操作整理で銘柄詳細画面へ集約された
 - stock_detail.html: 保有状態の訂正の適用（wireCorrectionForm.
   Issue #75 の導線移設で訂正は銘柄詳細画面の画面内フォームへ
   移った. プレビュー取得は対象外）
@@ -159,14 +158,6 @@ def _holding_add_region(text):
     return _region(
         text,
         "getElementById('holding-add-save')",
-        "const alignOverlay",
-    )
-
-
-def _holding_align_region(text):
-    return _region(
-        text,
-        "getElementById('holding-align-save')",
         "const importOverlay",
     )
 
@@ -177,10 +168,6 @@ def _import_region(text):
         "importRunBtn.addEventListener('click'",
         "</script>",
     )
-
-
-def _judgment_region(text):
-    return _region(text, "closest('[data-edit-judgment]')")
 
 
 def _stock_detail_correction_region(text):
@@ -264,8 +251,6 @@ HANDLERS = [
     ("orders.html", _stock_event_add_region, "株式イベントの追加"),
     ("orders.html", _correction_apply_region, "訂正の適用"),
     ("dashboard.html", _holding_add_region, "保有の追加"),
-    ("dashboard.html", _holding_align_region, "実績に合わせる"),
-    ("dashboard.html", _judgment_region, "判断の保存"),
     ("stock_detail.html", _stock_detail_correction_region,
      "保有状態の訂正の適用"),
     ("candidates.html", _candidate_edit_region, "候補の編集の保存"),
