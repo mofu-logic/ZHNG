@@ -79,7 +79,6 @@
       <th class="sortable" data-type="str" data-sort="judgment_on">判断日</th>
       <th>判断メモ</th>
       <th class="sortable" data-type="str" data-sort="funding">売却候補</th>
-      <th></th>
     </tr>
   </thead>
   <tbody id="holdings-tbody">
@@ -108,24 +107,6 @@
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" id="holding-add-cancel">キャンセル</button>
       <button type="button" id="holding-add-save" disabled>追加する</button>
-    </div>
-  </div>
-</div>
-
-<div class="dlg-overlay" id="holding-align-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="holding-align-title">
-    <div class="dlg-title" id="holding-align-title">実績に合わせる</div>
-    <div class="note" id="holding-align-target"></div>
-    <form class="addform" id="holding-align-form" style="display:grid; gap:10px">
-      <label>株数 <input type="number" name="shares" min="0" required></label>
-      <label>平均取得単価 <input type="number" name="avg_price" step="any" min="0"></label>
-      <label>優待
-        <select name="benefit_status"><option>なし</option><option>あり</option></select>
-        <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
-    </form>
-    <div class="dlg-btns">
-      <button type="button" class="dlg-cancel" id="holding-align-cancel">キャンセル</button>
-      <button type="button" id="holding-align-save">合わせる</button>
     </div>
   </div>
 </div>
@@ -279,7 +260,7 @@
   });
 </script>
 <script>
-  // Manual holding registration / alignment.
+  // Manual holding registration.
   // Writes go through the JSON API (/api/v1), same as external clients.
   const addOverlay = document.getElementById('holding-add-overlay');
   const addForm = document.getElementById('holding-add-form');
@@ -363,69 +344,6 @@
     }, 400);
   });
 
-  const alignOverlay = document.getElementById('holding-align-overlay');
-  const alignForm = document.getElementById('holding-align-form');
-  const alignTarget = document.getElementById('holding-align-target');
-  let alignId = null;
-  const closeAlign = () => { closeFormDialog(alignOverlay); };
-  document.getElementById('holding-align-cancel').addEventListener('click', closeAlign);
-  // 優待の初期表示はその銘柄の現在の値。選択肢は「あり」「なし」
-  // を基本とし、現在の値が「廃止」の銘柄では「廃止」も残す（#252）。
-  function setBenefitOptions(select, current) {
-    const values = ['なし', 'あり'];
-    if (current === '廃止') values.push('廃止');
-    select.innerHTML = '';
-    values.forEach(v => {
-      const opt = document.createElement('option');
-      opt.value = v;
-      opt.textContent = v;
-      select.appendChild(opt);
-    });
-    select.value = values.includes(current) ? current : 'なし';
-  }
-  document.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-holding-align]');
-    if (!btn) return;
-    {
-      alignId = btn.dataset.holdingAlign;
-      alignTarget.textContent = btn.dataset.code + ' ' + btn.dataset.name + '（' + btn.dataset.account + (btn.dataset.broker ? '／' + btn.dataset.broker : '') + '）の現在の保有は ' + btn.dataset.shares + ' 株です。実績の株数と平均取得単価を入力してください（0株で保有がなくなります）。';
-      alignForm.elements.shares.value = btn.dataset.shares;
-      alignForm.elements.avg_price.value = btn.dataset.avgPrice;
-      setBenefitOptions(alignForm.elements.benefit_status, btn.dataset.benefitStatus);
-      openFormDialog(alignOverlay);
-    }
-  });
-  document.getElementById('holding-align-save').addEventListener('click', async (e) => {
-    await withBusy(e.currentTarget, async () => {
-    const fd = new FormData(alignForm);
-    const shares = intOrNull(fd.get('shares'));
-    const values = {
-      shares: shares,
-      avg_price: shares === 0 ? null : numOrNull(fd.get('avg_price')),
-      benefit_status: fd.get('benefit_status'),
-    };
-    const r = await fetch('/api/v1/holdings/' + alignId + '/align', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(values),
-    });
-    if (r.ok) {
-      closeAlign();
-      await showDialog({
-        title: '実績に合わせました',
-        message: '保有を実績に合わせました。',
-      });
-      location.reload();
-      return;
-    }
-    const d = await r.json().catch(() => ({}));
-    await showDialog({
-      title: '実績に合わせられませんでした',
-      message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
-    });
-    });
-  });
-
   const importOverlay = document.getElementById('holding-import-overlay');
   const importForm = document.getElementById('holding-import-form');
   const openImport = () => { openFormDialog(importOverlay); };
@@ -464,103 +382,6 @@
       await showDialog({title: 'インポート結果', message});
       location.reload();
     });
-  });
-</script>
-<script>
-  // Judgment (判断日・判断メモ・方針・売却候補) editor (#114): the
-  // judgment lives in stock_judgments and is edited per stock code
-  // from this page, through PUT /api/v1/stock-judgments/{code}.
-  const JUDGMENTS = {{ judgments|tojson }};
-  function openJudgmentEditor(code, name) {
-    const cur = JUDGMENTS[code] || {};
-    return new Promise(resolve => {
-      const overlay = document.createElement('div');
-      overlay.className = 'dlg-overlay';
-      const dlg = document.createElement('div');
-      dlg.className = 'dlg';
-      dlg.setAttribute('role', 'dialog');
-      dlg.setAttribute('aria-modal', 'true');
-      const t = document.createElement('div');
-      t.className = 'dlg-title';
-      t.textContent = code + ' ' + (name || '') + ' の判断の編集';
-      const form = document.createElement('div');
-      form.className = 'addform';
-      form.style.display = 'grid';
-      form.style.gap = '10px';
-      const mkLabel = (text) => {
-        const lab = document.createElement('label');
-        lab.textContent = text;
-        return lab;
-      };
-      const noteLabel = mkLabel('判断メモ');
-      const noteArea = document.createElement('textarea');
-      noteArea.rows = 3;
-      noteArea.style.width = '100%';
-      noteArea.value = cur.judgment_note || '';
-      noteLabel.appendChild(noteArea);
-      const policyLabel = mkLabel('方針');
-      const policyBox = document.createElement('div');
-      policyBox.style.display = 'flex';
-      policyBox.style.alignItems = 'center';
-      policyBox.style.gap = '20px';
-      const policyChecks = buildPolicyChecks(cur.policy, policyBox);
-      policyLabel.appendChild(policyBox);
-      const fundLabel = mkLabel('売却候補');
-      const fundCheck = document.createElement('input');
-      fundCheck.type = 'checkbox';
-      fundCheck.checked = !!cur.funding_target;
-      fundLabel.appendChild(fundCheck);
-      form.append(noteLabel, policyLabel, fundLabel);
-      const btns = document.createElement('div');
-      btns.className = 'dlg-btns';
-      const cancel = document.createElement('button');
-      cancel.type = 'button';
-      cancel.className = 'dlg-cancel';
-      cancel.textContent = 'キャンセル';
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.textContent = '保存';
-      const close = (val) => {
-        closeFormDialog(overlay);
-        resolve(val);
-      };
-      overlay._formDialogCancel = () => close(null);
-      cancel.addEventListener('click', () => close(null));
-      save.addEventListener('click', () => {
-        close({
-          judgment_note: noteArea.value.trim() || null,
-          funding_target: fundCheck.checked,
-          policy: policyFromChecks(policyChecks) || null,
-        });
-      });
-      btns.append(cancel, save);
-      dlg.append(t, form, btns);
-      overlay.appendChild(dlg);
-      document.body.appendChild(overlay);
-      openFormDialog(overlay);
-    });
-  }
-  document.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-edit-judgment]');
-    if (!btn) return;
-    {
-      const code = btn.dataset.editJudgment;
-      const values = await openJudgmentEditor(code, btn.dataset.name);
-      if (!values) return;
-      await withBusy(btn, async () => {
-        const r = await fetch('/api/v1/stock-judgments/' + encodeURIComponent(code), {
-          method: 'PUT',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(values),
-        });
-        if (r.ok) { location.reload(); return; }
-        const d = await r.json().catch(() => ({}));
-        await showDialog({
-          title: '保存できませんでした',
-          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
-        });
-      });
-    }
   });
 </script>
 {% endblock %}

@@ -242,24 +242,10 @@ def dashboard(request: Request):
         target_y_value=st.get("target_yield_portfolio", 0.04),
     )
     accounts = list(ACCOUNT_TYPES)
-    judgments = {}
-    for i in items:
-        judgments[i["code"]] = dict(
-            judgment_on=(
-                i["judgment_on"].isoformat() if i.get("judgment_on") else None
-            ),
-            judgment_note=i.get("judgment_note"),
-            # 編集の初期値は stock_judgments 自身の値だけにする。
-            # 表示用の buy_lots フォールバック合成値 (i["policy"]) を
-            # 持ち込むと、保存でフォールバックが実データ化する。
-            policy=i.get("judgment_policy"),
-            funding_target=bool(i.get("funding_target")),
-        )
     return templates.TemplateResponse(
         request,
         "dashboard.html",
         dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
-             judgments=judgments,
              brokers=brokers,
              fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
              ),

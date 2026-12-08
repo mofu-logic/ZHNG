@@ -12,18 +12,18 @@
   到達した購入候補→購入候補、優待期限アラート→優待メモは従来どおり。
 
 対象の振る舞い:
-1. 保有銘柄一覧の各行に /stocks/{銘柄コード} を別タブで開く導線が
-   あり、現行の「履歴」ボタン（data-holding-history、保有イベント
-   履歴ダイアログを開く入口）は行から無くなる。「判断の編集」と
-   「実績に合わせる」の行操作は従来どおり残る。
+1. 保有銘柄一覧の各行では、銘柄名が /stocks/{銘柄コード} を
+   別タブで開くリンクになっており、行の操作ボタン・リンクは
+   一切無い（「履歴」「判断の編集」「実績に合わせる」ボタンと
+   「銘柄詳細」リンクはいずれも行から無くなる。2026-12-08 決定）。
 2. サマリーの銘柄の騰落数・値動きの大きかった銘柄 Top10・配当予想
    の変化の各節で、銘柄へのリンクの飛び先が
    /orders-and-stock-events ではなく /stocks/{銘柄コード} になる。
    それ以外の内部リンクは従来どおりであること。
 
-導線の文言（リンクテキスト）は実装担当の判断に委ねられるため、
-ここでは href と別タブ（target="_blank"）だけを固定し、文言は
-固定しない。行の導線は行フラグメント（GET /holdings/rows、
+行の導線は銘柄名リンクであり、リンクテキストは銘柄名で固定
+する。href、別タブ（target="_blank"）、rel="noopener" を確認する。
+行の導線は行フラグメント（GET /holdings/rows、
 dashboard_rows.html）と一覧ページ本体（GET /）の両方で確認する
 （行はサーバ側で組み立てて差し替える方式のため）。
 
@@ -172,34 +172,46 @@ def _seed_summary_scenario(db, client):
 # ------------------------------------------- 1. 保有銘柄一覧の行の入口
 
 def test_holdings_row_links_to_stock_detail_in_new_tab(client, db):
-    # 行フラグメント: その行の銘柄コードの詳細画面へのリンクがあり、
-    # 別タブで開く（target="_blank"）。
+    # 行フラグメント: 銘柄名がその銘柄の詳細画面へのリンクになって
+    # おり、別タブで開く（target="_blank"、rel="noopener"）。
     _seed_two_holdings(db)
     rows_html = client.get("/holdings/rows").text
-    for code in (HELD_CODE, OTHER_CODE):
-        links = _detail_links(_row_for(rows_html, code), code)
-        assert links, f"{code} の行に /stocks/{code} への導線がありません"
-        assert any(target == "_blank" for _h, target, _t in links), (
-            f"{code} の銘柄詳細への導線が別タブ（target=_blank）"
-            "になっていません"
-        )
+    for code, name in ((HELD_CODE, HELD_NAME), (OTHER_CODE, OTHER_NAME)):
+        links = [
+            a for a in _soup(_row_for(rows_html, code)).find_all("a")
+            if a.get_text(strip=True) == name
+        ]
+        assert links, f"{code} の銘柄名がリンクになっていません"
+        href, target, _text = _anchors(str(links[0]))[0] if False else (links[0].get("href"), links[0].get("target"), None)
+        assert href == f"/stocks/{code}", links[0]
+        assert target == "_blank", links[0]
+        assert "noopener" in (links[0].get("rel") or []), links[0]
 
 
 def test_holdings_page_row_links_to_stock_detail_in_new_tab(client, db):
-    # 一覧ページ本体（初期表示の行）でも同じ導線がある。
+    # 一覧ページ本体（初期表示の行）でも銘柄名が同じ導線になる。
     _seed_two_holdings(db)
     page = client.get("/").text
-    links = _detail_links(_row_for(page, HELD_CODE), HELD_CODE)
-    assert links, "一覧ページの行に銘柄詳細への導線がありません"
-    assert any(target == "_blank" for _h, target, _t in links)
+    links = [
+        a for a in _soup(_row_for(page, HELD_CODE)).find_all("a")
+        if a.get_text(strip=True) == HELD_NAME
+    ]
+    assert links, "一覧ページの行で銘柄名がリンクになっていません"
+    assert links[0].get("href") == f"/stocks/{HELD_CODE}"
+    assert links[0].get("target") == "_blank"
+    assert "noopener" in (links[0].get("rel") or [])
 
 
 def test_holdings_row_detail_link_uses_own_code(client, db):
-    # 複数行あるとき、各行の導線は他行ではなく自銘柄の詳細を指す。
+    # 複数行あるとき、各行の銘柄名リンクは自銘柄の詳細を指す。
     _seed_two_holdings(db)
     rows_html = client.get("/holdings/rows").text
     row = _row_for(rows_html, OTHER_CODE)
-    assert _detail_links(row, OTHER_CODE)
+    links = [
+        a for a in _soup(row).find_all("a")
+        if a.get_text(strip=True) == OTHER_NAME
+    ]
+    assert links and links[0].get("href") == f"/stocks/{OTHER_CODE}"
     assert not _detail_links(row, HELD_CODE)
 
 
@@ -217,17 +229,19 @@ def test_holdings_row_has_no_history_button(client, db):
         ), "行に「履歴」ボタンが残っています"
 
 
-def test_holdings_row_keeps_judgment_edit_and_align(client, db):
-    # 「判断の編集」と「実績に合わせる」の行操作は従来どおり残る。
+def test_holdings_row_has_no_action_buttons(client, db):
+    # 2026-12-08 決定: 行の操作ボタン・リンクは一切置かない。
+    # 「判断の編集」「実績に合わせる」ボタンと「銘柄詳細」リンクは
+    # いずれも行から無くなる（導線は銘柄名リンクに一本化）。
     _seed_two_holdings(db)
     row = _row_for(client.get("/holdings/rows").text, HELD_CODE)
-    assert "data-edit-judgment" in row
-    assert "data-holding-align" in row
-    texts = [
-        b.get_text(strip=True) for b in _soup(row).find_all("button")
-    ]
-    assert "判断の編集" in texts
-    assert "実績に合わせる" in texts
+    assert _soup(row).find_all("button") == [], "行に操作ボタンが残っています"
+    assert "data-edit-judgment" not in row
+    assert "data-holding-align" not in row
+    texts = [a.get_text(strip=True) for a in _soup(row).find_all("a")]
+    assert "銘柄詳細" not in texts
+    assert "判断の編集" not in row
+    assert "実績に合わせる" not in row
 
 
 # ------------------------------------------- 2. サマリーの内部リンク

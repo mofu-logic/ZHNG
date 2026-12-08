@@ -81,16 +81,3 @@ def test_master_filter_filters_rows_without_reload(page, app_server, db_url):
     assert page.evaluate("window.__no_reload_marker") == 42
 
 
-def test_master_align_dialog_initial_benefit_value(page, app_server):
-    # 実績に合わせるダイアログの初期表示は、その銘柄の現在の
-    # ステータス（1111 は「あり」）。「変更しない」は無い。
-    page.goto(app_server + "/")
-    row = page.locator("#holdings tbody tr").filter(has_text="1111")
-    row.locator("button[data-holding-align]").click()
-    select = page.locator(
-        "#holding-align-form select[name='benefit_status']")
-    expect(select).to_be_visible()
-    assert select.input_value() == "あり"
-    options = select.locator("option").all_text_contents()
-    assert "変更しない" not in [o.strip() for o in options]
-    assert "未設定" not in [o.strip() for o in options]

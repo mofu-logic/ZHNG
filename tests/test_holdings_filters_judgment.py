@@ -419,30 +419,3 @@ def test_judgment_none_funding_equals_false_no_change(client, db):
     assert body["judgment_on"] == PAST_ISO
     body = _put(client, {"funding_target": None})
     assert body["judgment_on"] == PAST_ISO
-
-
-# ------------------------------------------------ 判断ダイアログ（静的）
-
-def _judgment_editor_src():
-    src = DASHBOARD.read_text(encoding="utf-8")
-    start = src.index("function openJudgmentEditor")
-    end = src.index("document.addEventListener('click'", start)
-    return src[start:end]
-
-
-def test_judgment_editor_has_no_date_input():
-    section = _judgment_editor_src()
-    assert "判断日" not in section, (
-        "判断の編集ダイアログに「判断日」の欄が残っています"
-    )
-    assert "'date'" not in section and '"date"' not in section, (
-        "判断の編集ダイアログに日付入力が残っています"
-    )
-
-
-def test_judgment_editor_payload_has_no_judgment_on():
-    section = _judgment_editor_src()
-    assert "judgment_on" not in section, (
-        "判断の編集ダイアログが judgment_on を扱っています"
-        "（初期値の読み込み・保存ペイロードのどちらも不可）"
-    )

@@ -113,6 +113,18 @@ def _has_date(text, iso_date):
     return iso_date in text or iso_date.replace("-", "/") in text
 
 
+def _checked_values(section_html, input_name):
+    """name が input_name の input のうち checked なものの value 集合。"""
+    checked = set()
+    for tag in re.findall(r"<input[^>]*>", section_html):
+        if f'name="{input_name}"' not in tag:
+            continue
+        m = re.search(r'value="([^"]*)"', tag)
+        if m and "checked" in tag:
+            checked.add(m.group(1))
+    return checked
+
+
 def _freeze_judgment_clocks(monkeypatch):
     """判断まわりのモジュールの datetime を固定する。
 
@@ -665,7 +677,10 @@ def test_judgment_save_via_api_reflected_on_detail(client, db, monkeypatch):
     page = _get_page(client, db, JUDGMENT_CODE)
     section = _section(page, "保有の判断")
     text = _text(section)
-    assert "配当・優待" in text
+    # 方針は文字列表示ではなくチェックボックスのチェック状態で確認する
+    # （方針文字列を表示する span は削除済み。新仕様テスト
+    # test_holdings_actions_cleanup.py の検証方法に合わせる）
+    assert _checked_values(section, "policy_part") == {"配当", "優待"}
     assert "API経由のメモ" in text
     assert _has_date(text, FROZEN_DATE.isoformat())
 

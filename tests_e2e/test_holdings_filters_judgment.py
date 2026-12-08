@@ -16,8 +16,6 @@ holdings.broker を DB から直接用意する（brokers は TRUNCATE
 対象外なので、使い終わったらテスト内で掃除する）。
 """
 import time
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 import psycopg
 from playwright.sync_api import expect
@@ -43,10 +41,6 @@ def _expect_codes(page, expected, timeout=5.0):
             break
         time.sleep(0.1)
     assert actual == expected, f"行: 期待={expected} 実際={actual}"
-
-
-def _today():
-    return datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
 
 
 def _setup_brokers(db_url):
@@ -88,12 +82,6 @@ def _set_funding(db_url, code, value):
             " SET funding_target = EXCLUDED.funding_target",
             (code, value),
         )
-
-
-def _judgment_on_cell(page, code):
-    """その銘柄の行の判断日セル（.date は判断日のみ: 買付日列は削除済み）。"""
-    row = page.locator(ROWS, has_text=code).first
-    return row.locator("td.date").nth(0)
 
 
 # ---------------------------------------------------------- 証券会社
@@ -139,27 +127,6 @@ def test_funding_only_filter_narrows_rows(page, app_server, db_url):
     checkbox.uncheck()
     _expect_codes(page, ["1111", "2222", "3333"])
 
-
-def test_funding_only_via_judgment_editor(page, app_server, db_url):
-    # 判断の編集 UI 経由で 1111 を売却候補にしてから絞る。
-    page.goto(app_server + "/")
-    expect(page.locator(ROWS)).to_have_count(3)
-    row = page.locator(ROWS, has_text="1111").first
-    row.locator("button[data-edit-judgment]").click()
-    dlg = page.locator("body > .dlg-overlay").last.locator(".dlg")
-    expect(dlg.locator(".dlg-title")).to_contain_text("1111")
-    dlg.locator("label", has_text="売却候補").locator("input[type=checkbox]").check()
-    with page.expect_response(
-        lambda r: "/api/v1/stock-judgments/" in r.url
-        and r.request.method == "PUT"
-    ):
-        dlg.locator(".dlg-btns button:not(.dlg-cancel)").click()
-    _wait_app_reload(page)
-    page.locator("#f-funding").check()
-    _expect_codes(page, ["1111"])
-
-
-# -------------------------------------------------------------- クリア
 
 def test_clear_button_resets_all_filters(page, app_server, db_url):
     _setup_brokers(db_url)
@@ -209,64 +176,3 @@ def test_clear_button_resets_all_filters(page, app_server, db_url):
         _cleanup_brokers(db_url)
 
 
-# -------------------------------------------------------------- 判断日
-
-def _open_judgment_editor(page, code):
-    row = page.locator(ROWS, has_text=code).first
-    row.locator("button[data-edit-judgment]").click()
-    dlg = page.locator("body > .dlg-overlay").last.locator(".dlg")
-    expect(dlg.locator(".dlg-title")).to_contain_text(code)
-    return dlg
-
-
-def _wait_app_reload(page):
-    """保存成功時にアプリ自身が行う location.reload() の完了を待つ。
-
-    テスト側の page.reload() と重なると ERR_ABORTED になるため、
-    保存直後は自分で reload せず、アプリの再読み込みに任せる。
-    """
-    try:
-        page.wait_for_load_state("load", timeout=5000)
-    except Exception:
-        pass
-    expect(page.locator(ROWS)).to_have_count(3)
-
-
-def _save_judgment_editor(page, dlg):
-    with page.expect_response(
-        lambda r: "/api/v1/stock-judgments/" in r.url
-        and r.request.method == "PUT"
-    ):
-        dlg.locator(".dlg-btns button:not(.dlg-cancel)").click()
-
-
-def test_judgment_date_auto_updates_and_dialog_has_no_date_input(
-    page, app_server, db_url
-):
-    page.goto(app_server + "/")
-    expect(page.locator(ROWS)).to_have_count(3)
-
-    dlg = _open_judgment_editor(page, "1111")
-    # ダイアログに日付入力が無いこと。
-    expect(dlg.locator("input[type=date]")).to_have_count(0)
-    # メモを変更して保存する。
-    dlg.locator("textarea").fill("E2Eで判断メモを変更")
-    _save_judgment_editor(page, dlg)
-    _wait_app_reload(page)
-    expect(_judgment_on_cell(page, "1111")).to_have_text(_today())
-
-    # もう一度開いて変更せずに保存しても判断日は変わらない。
-    # （当日同士では見分けが付かないため、DB の判断日を過去へ
-    # 戻してから無変更保存し、過去のままであることを見る。）
-    with psycopg.connect(db_url, autocommit=True) as conn:
-        conn.execute(
-            "UPDATE stock_judgments SET judgment_on = DATE '2020-01-01'"
-            " WHERE code = '1111'"
-        )
-    page.reload()
-    expect(_judgment_on_cell(page, "1111")).to_have_text("2020-01-01")
-    dlg = _open_judgment_editor(page, "1111")
-    expect(dlg.locator("input[type=date]")).to_have_count(0)
-    _save_judgment_editor(page, dlg)
-    _wait_app_reload(page)
-    expect(_judgment_on_cell(page, "1111")).to_have_text("2020-01-01")

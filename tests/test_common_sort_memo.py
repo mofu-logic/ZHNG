@@ -72,8 +72,9 @@ MEMO_TEMPLATES = [
 ]
 
 # (header label, data-type); a data-type of None is a plain header
-# that never sorts (the operations column, and the dashboard's
-# judgment-memo column -- the known exception).
+# that never sorts (the dashboard's judgment-memo column -- the
+# known exception). The holdings table has no operations column:
+# row operations were consolidated into the stock-name link.
 HOLDINGS_HEADERS = [
     ("銘柄コード", "str"),
     ("銘柄名", "str"),
@@ -94,7 +95,6 @@ HOLDINGS_HEADERS = [
     ("判断日", "str"),
     ("判断メモ", None),
     ("売却候補", "str"),
-    (None, None),
 ]
 
 CANDIDATES_HEADERS = [

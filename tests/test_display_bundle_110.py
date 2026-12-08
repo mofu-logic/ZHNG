@@ -131,14 +131,6 @@ def _enable_swagger(client):
     assert r.json()["swagger_enabled"] is True
 
 
-def _benefit_editor_source():
-    # #114 以降、判断の編集ダイアログは保有株一覧（dashboard.html）の
-    # openJudgmentEditor が担う（マスタの編集は優待のみ）。
-    src = (TEMPLATES_DIR / "dashboard.html").read_text(encoding="utf-8")
-    start = src.index("function openJudgmentEditor")
-    end = src.index("closest('[data-edit-judgment]')")
-    return src[start:end]
-
 
 def _stock_event_form(page_text):
     start = page_text.index('id="stock-event-form"')
@@ -227,56 +219,6 @@ def test_settings_save_button_label_names_settings(client, db):
 
 
 # ----------------------- 3. 売却候補は独立した項目（マスタ編集）
-
-
-def test_master_editor_sell_candidate_uses_field_label():
-    editor = _benefit_editor_source()
-    assert "mkLabel('売却候補')" in editor, (
-        "the sell-candidate field in the judgment editor must be "
-        "built as its own field with mkLabel('売却候補'), like the "
-        "other fields (判断日 / 判断メモ), "
-        "so it reads as an item of its own instead of a fourth "
-        "policy checkbox"
-    )
-
-
-def test_master_editor_sell_candidate_is_not_a_bare_checkbox_label():
-    editor = _benefit_editor_source()
-    assert "createTextNode('売却候補')" not in editor, (
-        "the sell candidate must not be a bare label made of the "
-        "checkbox plus a '売却候補' text node; that is what makes "
-        "it look like a wrapped policy checkbox"
-    )
-    assert not re.search(
-        r"append\(fundCheck,\s*document\.createTextNode", editor
-    )
-
-
-def test_master_editor_sell_candidate_checkbox_behaviour_kept():
-    # Regression pins (already true today): the checkbox still
-    # starts from cur.funding_target, is saved as funding_target,
-    # and its field is appended after the policy field.
-    editor = _benefit_editor_source()
-    assert "fundCheck.type = 'checkbox'" in editor
-    assert "fundCheck.checked = !!cur.funding_target" in editor
-    assert "funding_target: fundCheck.checked" in editor
-    append = re.search(r"form\.append\(([^)]*)\)", editor)
-    assert append, "the judgment editor must append its fields to the form"
-    order = append.group(1)
-    assert "policyLabel" in order and "fundLabel" in order
-    assert order.index("policyLabel") < order.index("fundLabel")
-
-
-def test_master_page_renders_sell_candidate_field_label(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    # #114 以降、売却候補の編集は保有株一覧の判断エディタにある。
-    page = client.get("/").text
-    assert "mkLabel('売却候補')" in page
-    assert "createTextNode('売却候補')" not in page
-
-
-# ----------------- 4. 株式イベントの種別の補足が種別に連動する
 
 
 def test_stock_event_kind_options_kept(client, db):
