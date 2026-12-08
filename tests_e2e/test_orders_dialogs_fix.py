@@ -12,6 +12,8 @@
   できる／約定済では注文株数で自動で埋まる）。約定済で登録
   すると約定株数＝注文株数で登録されること
 - 売り注文の追加に「自動」の選択肢が無いこと
+- 注文の追加ダイアログの初期状態が「注文中」で、約定株数欄が
+  初期表示から入力できないこと（選択肢の並びの統一）
 - 約定の追加ダイアログに対象注文の情報（注文株数・既に約定
   した株数）が出て、約定単価の初期値が注文の単価であること
 - 訂正ダイアログに役割の線引きが明記され、売却の訂正プレ
@@ -252,6 +254,56 @@ def test_buy_dialog_status_controls_executed_shares(
     row = page.locator(BUY_ROWS).filter(has_text="4444")
     expect(row).to_have_count(1)
     expect(row).to_contain_text("40 / 40")
+
+
+def test_buy_dialog_initial_status_is_pending_and_executed_disabled(
+        page, app_server):
+    """買い追加ダイアログの初期状態（何も触らず開いた直後）。
+
+    約定状態セレクトの先頭が初期選択になるため、選択肢の並びが
+    「注文中／一部約定／約定済」であれば初期状態は「注文中」に
+    なり、初期表示の sync() で約定株数欄は入力不可になる。
+    """
+    page.goto(app_server + PAGE_PATH)
+    page.click("#buy-add-open")
+    form = page.locator("#buy-form")
+    status = form.locator("select[name='status']")
+    options = [
+        text.strip()
+        for text in status.locator("option").all_text_contents()
+    ]
+    assert options == ["注文中", "一部約定", "約定済"], options
+    assert status.input_value() == "注文中", (
+        f"買い注文の追加ダイアログの初期状態は「注文中」のはず"
+        f"（実際: {status.input_value()}）"
+    )
+    executed = form.locator("input[name='executed_shares']")
+    assert _executed_unavailable(executed), (
+        "初期状態「注文中」では約定株数を入力できないはず"
+    )
+
+
+def test_sale_dialog_initial_status_is_pending_and_executed_disabled(
+        page, app_server):
+    """売り追加ダイアログの初期状態（回帰防止）。"""
+    page.goto(app_server + PAGE_PATH)
+    _activate_tab(page, "sell")
+    page.click("#sell-add-open")
+    form = page.locator("#sell-form")
+    status = form.locator("select[name='status']")
+    options = [
+        text.strip()
+        for text in status.locator("option").all_text_contents()
+    ]
+    assert options == ["注文中", "一部約定", "約定済"], options
+    assert status.input_value() == "注文中", (
+        f"売り注文の追加ダイアログの初期状態は「注文中」のはず"
+        f"（実際: {status.input_value()}）"
+    )
+    executed = form.locator("input[name='executed_shares']")
+    assert _executed_unavailable(executed), (
+        "初期状態「注文中」では約定株数を入力できないはず"
+    )
 
 
 def test_sale_dialog_status_options_and_executed_shares(page, app_server):
