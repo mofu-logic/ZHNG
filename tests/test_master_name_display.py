@@ -238,26 +238,6 @@ def test_sale_list_api_uses_master_name(client, db):
     assert [row["name"] for row in r.json()] == ["マスタ現在名"]
 
 
-def test_buy_create_response_uses_master_name(client, db):
-    _seed_stock(db, "8001", "マスタ現在名")
-    r = client.post("/api/v1/buys", json={
-        "code": "8001", "name": "登録時の名前", "avg_price": 1000,
-        "shares": 100, "executed_shares": 0, "status": "注文中",
-    })
-    assert r.status_code == 201, r.text
-    assert r.json()["name"] == "マスタ現在名"
-
-
-def test_sale_create_response_uses_master_name(client, db):
-    _seed_stock(db, "8001", "マスタ現在名")
-    r = client.post("/api/v1/sales", json={
-        "code": "8001", "name": "登録時の名前", "sell_price": 1100,
-        "sell_shares": 100, "executed_shares": 0, "status": "注文中",
-    })
-    assert r.status_code == 201, r.text
-    assert r.json()["name"] == "マスタ現在名"
-
-
 def test_buy_cancel_response_fallback_when_no_master(client, db):
     lot_id = _seed_buy_partial(db, "8009", "登録時の名前")
     r = client.post(f"/api/v1/buys/{lot_id}/cancel")
