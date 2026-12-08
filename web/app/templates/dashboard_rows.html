@@ -2,7 +2,7 @@
   {% for i in items %}
     <tr>
       <td class="code">{{ code_link(i.code) }}</td>
-      <td><span class="name">{{ i.name }}</span></td>
+      <td><a href="/stocks/{{ i.code }}" target="_blank" rel="noopener"><span class="name">{{ i.name }}</span></a></td>
       <td>{{ i.account_type or '' }}</td>
       <td>{{ i.broker or '' }}</td>
       <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
@@ -20,6 +20,5 @@
       <td class="date">{{ i.judgment_on or '' }}</td>
       <td>{{ memo_tip(i.judgment_note) }}</td>
       <td>{{ '候補' if i.funding_target else '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-judgment="{{ i.code }}" data-name="{{ i.name }}">判断の編集</button> <a class="rowbtn" href="/stocks/{{ i.code }}" target="_blank" rel="noopener">銘柄詳細</a> <button type="button" class="rowbtn" data-holding-align="{{ i.id }}" data-code="{{ i.code }}" data-benefit-status="{{ i.benefit_status or '' }}" data-name="{{ i.name }}" data-account="{{ i.account_type or '' }}" data-broker="{{ i.broker or '' }}" data-shares="{{ i.shares }}" data-avg-price="{{ i.avg_price }}">実績に合わせる</button></td>
     </tr>
   {% endfor %}

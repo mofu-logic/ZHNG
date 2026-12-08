@@ -196,16 +196,10 @@ MIGRATED_REGIONS = [
      "history の postWithBaselineChoice"),
     # dashboard: 保有株の追加 (次の「実績に合わせる」配線まで).
     ("dashboard.html", "fetch('/api/v1/holdings', {",
-     "holding-align-overlay", "dashboard の保有株の追加"),
-    # dashboard: 実績に合わせる (次のインポート配線まで).
-    ("dashboard.html", "'/api/v1/holdings/' + alignId + '/align'",
-     "holding-import-overlay", "dashboard の実績に合わせる"),
+     "holding-import-overlay", "dashboard の保有株の追加"),
     # dashboard: インポート (次の定数定義まで).
     ("dashboard.html", "fetch('/api/v1/holdings/import'",
      "</script>", "dashboard のインポート"),
-    # dashboard: 判断の保存 (ファイル末尾まで).
-    ("dashboard.html", "closest('[data-edit-judgment]')", None,
-     "dashboard の判断の保存"),
     # candidates: 候補の編集 (次の削除配線まで).
     ("candidates.html", "closest('[data-edit-candidate]')", "closest('[data-del-candidate]')",
      "candidates の候補の編集"),
@@ -294,16 +288,6 @@ def test_master_add_has_no_inline_typeof_detail():
     assert "apiFailureMessage(" in region, (
         "master のマスタ追加が apiFailureMessage 経由に"
         "なっていません"
-    )
-
-
-def test_dashboard_judgment_save_shows_detail():
-    # detail を出していなかった判断の保存は, 個別に明示して固定する.
-    text = _template("dashboard.html")
-    judgment = _region(text, "closest('[data-edit-judgment]')", None)
-    assert "apiFailureMessage(" in judgment, (
-        "dashboard の判断の保存が apiFailureMessage 経由になって"
-        "いません (現行は detail を出さず汎用文のみです)"
     )
 
 

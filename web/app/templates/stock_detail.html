@@ -73,7 +73,6 @@
         {% for part in policy_parts %}
         <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %} {% if not holdings %}disabled{% endif %}> {{ part }}</label>
         {% endfor %}
-        {% if judgment and judgment.policy %}<span class="note">{{ judgment.policy }}</span>{% endif %}
       </div>
     </td></tr>
     <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea id="judgment-note" name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
@@ -98,7 +97,6 @@
         {% for part in policy_parts %}
         <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="c_policy_part" value="{{ part }}" {% if part in (candidate.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
         {% endfor %}
-        {% if candidate.policy %}<span class="note">{{ candidate.policy }}</span>{% endif %}
       </div>
     </td></tr>
     <tr><th>優先度</th><td>

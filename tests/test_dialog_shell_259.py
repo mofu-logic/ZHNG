@@ -26,8 +26,9 @@
   下のダイアログまで一緒に閉じないため).
 
 移行対象 (追加・編集フォームを持つダイアログ, 全13件):
-- dashboard.html (保有株一覧): 保有株の追加 / 実績に合わせる /
-  インポート (HTML 直書き), 判断の編集 (createElement で動的生成)
+- dashboard.html (保有株一覧): 保有株の追加 / インポート
+  (HTML 直書き) ※ 実績に合わせると判断の編集は 2026-12-08 の
+  操作整理で銘柄詳細画面へ集約され、一覧からは除去された
   ※ 保有状態の訂正は Issue #75 の導線移設で銘柄詳細画面の画面内
   フォームへ移り、ダイアログではなくなったため対象から外れた。
 - orders.html (取引履歴): 購入追加 / 売却追加 / 約定追加 /
@@ -245,9 +246,7 @@ def test_migrated_template_uses_shared_shell(name):
 MIGRATED_REGION_ANCHORS = {
     "dashboard.html": [
         ("document.getElementById('holding-add-overlay')", True),
-        ("document.getElementById('holding-align-overlay')", True),
         ("document.getElementById('holding-import-overlay')", True),
-        ("function openJudgmentEditor", True),
     ],
     "orders.html": [
         ("document.getElementById('baseline-choice-overlay')", False),
@@ -325,7 +324,6 @@ def test_dashboard_static_dialogs_kept_and_use_shell():
     text = _template("dashboard.html")
     for overlay_id in (
         "holding-add-overlay",
-        "holding-align-overlay",
         "holding-import-overlay",
     ):
         assert f'id="{overlay_id}"' in text, (
@@ -359,7 +357,6 @@ def test_history_static_form_dialogs_kept_and_use_shell():
 
 
 @pytest.mark.parametrize("template_name,func_name", [
-    ("dashboard.html", "openJudgmentEditor"),
     ("candidates.html", "openCandidateEditor"),
     ("master.html", "openBenefitEditor"),
     ("benefit_memos.html", "openMemoEditor"),

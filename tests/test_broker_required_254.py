@@ -150,17 +150,6 @@ def _seed_two_key_baselines(db):
                 abs_shares=234, abs_avg_price=900)
 
 
-def _seed_holding_with_broker(db, broker=BROKER_A):
-    _seed_stock(db, "9999")
-    _seed_broker(db, broker)
-    db.execute(
-        "INSERT INTO holdings(code, account_type, broker, avg_price,"
-        " shares) VALUES ('9999', '特定', %s, 800, 100)",
-        (broker,),
-    )
-    db.commit()
-
-
 # ------------------------------------------------------------ HTML 補助
 
 
@@ -394,36 +383,6 @@ def test_holding_events_table_header_order(client, db):
 
 
 # ------------------------------------- 4. 実績に合わせるダイアログ
-
-
-def test_align_button_carries_broker_in_data_attribute(client, db):
-    seed_settings(db)
-    _seed_holding_with_broker(db)
-    page = client.get("/").text
-    m = re.search(r"<button[^>]*data-holding-align[^>]*>", page)
-    assert m, "実績に合わせるボタンがありません"
-    tag = m.group(0)
-    # 対象行の data 属性経由で証券会社をダイアログへ渡す。
-    assert f'data-broker="{BROKER_A}"' in tag, tag
-
-
-def test_align_dialog_target_text_uses_broker(client, db):
-    seed_settings(db)
-    _seed_holding_with_broker(db)
-    page = client.get("/").text
-    # ダイアログの対象文（#holding-align-target）を組み立てる側が
-    # ボタンの証券会社 data 属性を使い、対象文に証券会社を含む。
-    # #262 単位D以降、行は部分更新で差し替わるため配線は
-    # イベント委譲（closest）で受ける。
-    marker = "closest('[data-holding-align]')"
-    assert marker in page, "実績に合わせるボタンのクリック処理がありません"
-    handler = page[page.index(marker):]
-    handler = handler[:handler.index("holding-align-save")]
-    assert "dataset.broker" in handler, handler
-    assert "alignTarget" in handler, handler
-
-
-# ------------------------------------- API は従来どおり（担保）
 
 
 def test_buy_api_still_accepts_missing_broker(client, db):

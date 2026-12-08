@@ -1,5 +1,4 @@
 """Issue #114 PR1 レビュー要対応（A-1／B-1／B-2）の回帰テスト。"""
-import re
 from datetime import date
 
 from conftest import seed_settings
@@ -64,14 +63,11 @@ def test_judgment_editor_initial_values_are_stock_judgments_only(client, db):
     page = client.get("/").text
     # 表示は従来どおり buy_lots フォールバックで「配当」が出る。
     assert '<td class="nowrap">配当</td>' in page
-    m = re.search(r"const JUDGMENTS = (\{.*?\});", page, re.S)
-    assert m, "JUDGMENTS がページにありません"
-    import json
-    judgments = json.loads(m.group(1))
-    assert judgments["9999"]["policy"] is None
-    assert judgments["9999"]["judgment_on"] is None
-    assert judgments["9999"]["judgment_note"] is None
-    assert judgments["9999"]["funding_target"] is False
+    # 2026-12-08 の操作整理で、判断の編集ダイアログと JUDGMENTS の
+    # 埋め込みは保有銘柄一覧から無くなった。編集初期値が
+    # stock_judgments のみを正とすることは銘柄詳細画面側のテストで
+    # 担保する。ここでは表示フォールバックだけを確認する。
+    assert "const JUDGMENTS" not in page
 
 
 def test_master_filtered_empty_message(client, db):

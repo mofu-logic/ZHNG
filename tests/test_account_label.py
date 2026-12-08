@@ -14,9 +14,10 @@ Owner decisions pinned here:
   allowlist （特定 / NISA / 普通, in ACCOUNT_TYPES order), not
   just the accounts that happen to hold something today: with no
   普通 holding, the filter used to have no 普通 option at all.
-  The filtering itself is the page's client-side pass over each
-  row's data-account attribute, so the pins here are the option
-  list and the row attributes it matches against.
+  Filtering is server-side: the page re-fetches the rows with the
+  chosen account as a query parameter, so the pins here are the
+  option list and the account shown in each row's 口座 cell (the
+  value the server filters on).
 """
 import re
 
@@ -132,8 +133,9 @@ def test_account_filter_keeps_allowlist_order_with_all_holdings(client, db):
     _seed_holding(db, code="2222", account_type="普通")
     page = client.get("/").text
     assert _filter_options(page) == ["すべて", "特定", "NISA", "普通"]
-    # The rows carry the account the filter matches against, so
-    # choosing 普通 keeps exactly the 普通 row.
-    assert 'data-account="普通"' in page
-    assert 'data-account="特定"' in page
-    assert 'data-account="NISA"' in page
+    # Each row shows the account the server-side filter matches
+    # against in its 口座 cell, so choosing 普通 keeps exactly
+    # the 普通 row.
+    assert ">普通</td>" in page
+    assert ">特定</td>" in page
+    assert ">NISA</td>" in page
