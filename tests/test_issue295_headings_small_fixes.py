@@ -325,8 +325,13 @@ def test_migration_removes_stored_confirm_row(scratch_confirm_db):
 
 @pytest.fixture()
 def scratch_confirm_db():
-    """confirm_dialogs_enabled 行を持つ DB に最新マイグレーションを
-    再適用（downgrade -1 → upgrade head）した使い捨て DB。"""
+    """confirm_dialogs_enabled 行を持つ DB に、行を削除する
+    マイグレーション（0006）を再適用（0006 の直前の 0005 まで
+    downgrade → upgrade head）した使い捨て DB。
+
+    head が 0007 になったため、downgrade -1 では 0007 しか
+    再適用されず 0006 の削除が走らない。そのため 0006 の直前まで
+    巻き戻す。"""
     import subprocess
     import sys
 
@@ -354,10 +359,11 @@ def scratch_confirm_db():
             " VALUES ('confirm_dialogs_enabled', 'false')"
             " ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value")
         conn.commit()
-        # 最新マイグレーションだけを巻き戻して再適用する。
+        # 行を削除する 0006 を含めて巻き戻し、再適用する。
         import os
         env = dict(os.environ, DATABASE_URL=url)
-        for args in (["downgrade", "-1"], ["upgrade", "head"]):
+        for args in (["downgrade", "0005_candidate_priority"],
+                     ["upgrade", "head"]):
             result = subprocess.run(
                 [sys.executable, "-m", "alembic", "-c",
                  str(WEB_DIR / "alembic.ini"), *args],
