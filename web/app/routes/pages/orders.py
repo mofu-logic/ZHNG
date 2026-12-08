@@ -90,8 +90,8 @@ def _status_sql(order_shares_field):
 _BUY_SORT_SQL = {
     "order_start_date": _date_sql("order_start_date"),
     "executed_date": _date_sql("executed_date"),
-    "code": _text_sql("code"),
-    "name": _text_sql("name"),
+    "code": _text_sql("buy_lots.code"),
+    "name": _text_sql("COALESCE(stocks.name, buy_lots.name)"),
     "status": _status_sql("shares"),
     "account_type": _text_sql("account_type"),
     "broker": _text_sql("broker"),
@@ -105,8 +105,8 @@ _BUY_SORT_SQL = {
 _SALE_SORT_SQL = {
     "order_start_date": _date_sql("order_start_date"),
     "executed_date": _date_sql("executed_date"),
-    "code": _text_sql("code"),
-    "name": _text_sql("name"),
+    "code": _text_sql("sales.code"),
+    "name": _text_sql("COALESCE(stocks.name, sales.name)"),
     "status": _status_sql("sell_shares"),
     "account_type": _text_sql("account_type"),
     "broker": _text_sql("broker"),
@@ -131,7 +131,9 @@ def _order_sql(sort_map, sort_key, sort_dir, initial_order):
 def _load_buys(conn, sort_key=None, sort_dir=None):
     rows = _rows_with_derived_status(
         conn.execute(
-            "SELECT * FROM buy_lots"
+            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name"
+            " FROM buy_lots"
+            " LEFT JOIN stocks ON stocks.code = buy_lots.code"
             + _order_sql(_BUY_SORT_SQL, sort_key, sort_dir,
                          _BUY_INITIAL_ORDER)
         ).fetchall(), "shares")
@@ -141,7 +143,9 @@ def _load_buys(conn, sort_key=None, sort_dir=None):
 def _load_sales(conn, sort_key=None, sort_dir=None):
     rows = _rows_with_derived_status(
         conn.execute(
-            "SELECT * FROM sales"
+            "SELECT sales.*, COALESCE(stocks.name, sales.name) AS name"
+            " FROM sales"
+            " LEFT JOIN stocks ON stocks.code = sales.code"
             + _order_sql(_SALE_SORT_SQL, sort_key, sort_dir,
                          _SALE_INITIAL_ORDER)
         ).fetchall(), "sell_shares")
