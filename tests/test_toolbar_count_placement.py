@@ -81,7 +81,6 @@ ORDERS_COUNT_IDS = ["buys-count", "sales-count", "stock-events-count"]
 # Pages already in the correct form; regression pins only.
 CORRECT_PAGES = [
     ("/candidates", "candidates.html", "cand-count"),
-    ("/holding-events", "holding_events.html", "he-count"),
 ]
 
 

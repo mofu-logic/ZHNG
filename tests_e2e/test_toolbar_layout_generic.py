@@ -64,7 +64,6 @@ SCREENS = [
     ("settings", "/settings"),
     ("data", "/data"),
     ("logs", "/logs"),
-    ("holding_events", "/holding-events"),
 ]
 
 # 現行実装で sortable 表を持つことが分かっている画面と表 id。

@@ -204,11 +204,3 @@ def test_benefit_memos_sort_without_reload(page, app_server, db_url):
         has_text="3333")
     row.locator("button[data-edit-memo]").click()
     expect(page.locator(".dlg-title")).to_contain_text("3333")
-
-
-def test_holding_events_count_wording(page, app_server, db_url):
-    _add_stock_events(db_url)
-    page.goto(app_server + "/holding-events")
-    expect(page.locator(".fcount")).to_contain_text("データ数：0件")
-    page.locator("#he-code").select_option("1111")
-    expect(page.locator(".fcount")).to_contain_text("データ数：1件")

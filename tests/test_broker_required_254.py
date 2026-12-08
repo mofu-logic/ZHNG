@@ -15,24 +15,9 @@
 2. 株式イベントの「種別」に選び方ポップアップ: 種別のタイトルの
    横に既存部品 .help（「？」アイコン、data-tip 属性）で5種別の
    説明を出す。名称「単価付け替え」は変更しない。
-3. 保有イベント画面（/holding-events）のフィルタ改修:
-   - フィルタの並びは 銘柄／証券会社／口座区分。
-   - 証券会社・口座区分の空の選択肢（未指定）は「条件に含めない」
-     意味にする。証券会社を指定しなければ全証券会社のイベントが
-     出る（未指定キーのみ、ではない）。口座区分も同様。
-   - 「保有イベントを表示」ボタンは廃止する。
-   - ※ Issue #258 で上書き後、2026-12-05 の仕様変更で再変更:
-     絞り込みはサーバ側（DB）で行い、結果は画面ルート側の
-     フラグメント GET /holding-events/rows で取得して表部分だけを
-     差し替える（フォーム送信・ページ再読み込みはしない）。
-     そのため保有イベント関連のテストは、フィルタの形はページで、
-     絞り込み結果はフラグメントの返却で固定する形に書き換えた。
-     差し替えの実動作は
-     tests_e2e/test_holding_events_filter_258.py が固定する。
-   - 表の列順は 発生日／記録日時／証券会社／口座区分／種別／
-     発生源／内容／適用後の保有／状態。
-   - 銘柄だけを選んだ場合は、その銘柄の全キー（口座区分×
-     証券会社）のイベントが表示される。
+3. （旧）保有イベント画面（/holding-events）のフィルタ改修は、
+   画面自体の廃止に伴い本ファイルから除去した。証券会社の必須化
+   など画面以外の検証は残す。
 4. 実績に合わせるダイアログ（dashboard.html）: 対象の保有の
    証券会社がダイアログ内に表示されること（対象行の data 属性
    経由で対象文に証券会社を含む形を想定）。
@@ -52,7 +37,6 @@ import re
 
 import pytest
 from conftest import seed_settings, seed_stock_holding
-from test_holding_events_page import _rows as _fragment_rows
 
 BROKER_A = "テスト証券"
 BROKER_B = "他証券"
@@ -65,12 +49,6 @@ KIND_HELP_LINES = (
     "銘柄変更：銘柄コードの変更があったとき",
     "その他の取得：相続や贈与など、購入以外の方法で手に入れたとき",
 )
-
-EXPECTED_EVENT_HEADERS = [
-    "発生日", "記録日時", "証券会社", "口座区分", "種別",
-    "発生源", "内容", "適用後の保有", "状態",
-]
-
 
 # ------------------------------------------------------------ seed 補助
 
@@ -137,19 +115,6 @@ def _seed_event(db, code="9999", account_type="特定", broker=BROKER_A,
     return row["id"]
 
 
-def _seed_two_key_baselines(db):
-    """同一銘柄を2キー（特定×テスト証券／NISA×他証券）で seed する。
-    基点の株数をキーごとに変え、表に出たイベントを区別できるように
-    する（100株＝テスト証券／特定、234株＝他証券／NISA）。"""
-    _seed_brokers(db)
-    _seed_event(db, code="9999", account_type="特定", broker=BROKER_A,
-                on=datetime.date(2026, 1, 10),
-                abs_shares=100, abs_avg_price=800)
-    _seed_event(db, code="9999", account_type="NISA", broker=BROKER_B,
-                on=datetime.date(2026, 1, 11),
-                abs_shares=234, abs_avg_price=900)
-
-
 # ------------------------------------------------------------ HTML 補助
 
 
@@ -191,25 +156,6 @@ def _assert_broker_select_required(segment, name):
         f"{options}")
     values = [value for value, _label in options]
     assert "未指定" not in values, options
-
-
-ROWS_URL = "/holding-events/rows"
-
-
-def _table_segment(page):
-    m = re.search(r"<table[^>]*>(.*?)</table>", page, re.S)
-    assert m, "イベントの表が画面にありません"
-    return m.group(0)
-
-
-def _table_headers(page):
-    table = _table_segment(page)
-    head = re.search(r"<thead>(.*?)</thead>", table, re.S)
-    assert head, "表に thead がありません"
-    return [
-        re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).strip()
-        for h in re.findall(r"<th[^>]*>(.*?)</th>", head.group(1), re.S)
-    ]
 
 
 # ------------------------------------- 1. 買い/売りフォームの必須化
@@ -279,107 +225,6 @@ def test_stock_event_kind_options_keep_reprice_name(client, db):
     assert "単価付け替え" in labels, options
     for label in ("分割・併合", "移管", "銘柄変更", "その他の取得"):
         assert label in labels, options
-
-
-# ------------------------------------- 3. /holding-events のフィルタ改修
-
-
-def test_holding_events_filter_order_and_no_submit_button(client, db):
-    # #254 の意図（並びは 銘柄／証券会社／口座区分、「保有イベントを
-    # 表示」ボタンが無いこと）は残し、方式は 2026-12-05 の仕様変更
-    # （サーバ側で絞り込み、フラグメントで表部分だけ差し替える）に
-    # 合わせる。select が <form> に包まれていないことの汎用形は
-    # tests/test_holding_events_page.py が固定するため、ここでは
-    # フィルタ領域そのものの形に絞る。
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    page = client.get("/holding-events").text
-    m = re.search(
-        r'<div[^>]*class="filters"[^>]*>(.*?)</div>', page, re.S)
-    assert m, "保有イベントのフィルタ領域（div.filters）がありません"
-    segment = m.group(1)
-    # フィルタの並びは 銘柄／証券会社／口座区分。
-    names = re.findall(r'<select[^>]*name="([^"]+)"', segment)
-    assert names == ["code", "broker", "account_type"], names
-    # 「保有イベントを表示」ボタンは廃止する（フィルタ領域にも
-    # 画面全体にも無い）。
-    assert "保有イベントを表示" not in page
-    assert "<button" not in segment, segment
-    # select の変更でフォーム送信は起きない: onchange の送信
-    # ハンドラは無く、送信を起こす文字列もフィルタ領域に無い。
-    onchange = re.findall(r'onchange="([^"]*)"', segment)
-    assert not any("submit" in handler for handler in onchange), (
-        f"select の onchange 送信が残っています: {onchange}")
-    assert "submit" not in segment, segment
-
-
-def test_holding_events_code_only_shows_all_keys(client, db):
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    r = client.get(ROWS_URL, params={"code": "9999"})
-    assert r.status_code == 200, r.status_code
-    # 銘柄だけを選んだ場合は、その銘柄の全キー（口座区分×証券会社）
-    # のイベントがフラグメントで返る。
-    rows = _fragment_rows(r.text)
-    assert len(rows) == 2, rows
-    text = r.text
-    assert "100" in text and "234" in text, text
-    assert BROKER_A in text and BROKER_B in text, text
-    assert "特定" in text and "NISA" in text, text
-
-
-def test_holding_events_empty_filters_mean_no_condition(client, db):
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    # 証券会社・口座区分の空の選択肢は「条件に含めない」意味:
-    # 空で送っても未指定キーのみには絞られない。
-    r = client.get(
-        ROWS_URL,
-        params={"code": "9999", "broker": "", "account_type": ""})
-    assert r.status_code == 200, r.status_code
-    rows = _fragment_rows(r.text)
-    assert len(rows) == 2, rows
-    assert "100" in r.text and "234" in r.text, r.text
-
-
-def test_holding_events_broker_filter_narrows_to_that_key(client, db):
-    # 2026-12-05 の仕様変更でサーバ側絞り込みに戻った形:
-    # 証券会社を指定すると、フラグメントにはそのキーの行だけが返る。
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    r = client.get(
-        ROWS_URL,
-        params={"code": "9999", "broker": BROKER_B})
-    assert r.status_code == 200, r.status_code
-    rows = _fragment_rows(r.text)
-    assert len(rows) == 1, rows
-    assert rows[0][2] == BROKER_B, rows[0]
-    assert "234" in rows[0][6], rows[0]
-    assert "100" not in rows[0][6], rows[0]
-
-
-def test_holding_events_account_filter_narrows_to_that_key(client, db):
-    # 口座区分も同様: 指定するとそのキーの行だけが返る。
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    r = client.get(
-        ROWS_URL,
-        params={"code": "9999", "account_type": "特定"})
-    assert r.status_code == 200, r.status_code
-    rows = _fragment_rows(r.text)
-    assert len(rows) == 1, rows
-    assert rows[0][3] == "特定", rows[0]
-    assert "100" in rows[0][6], rows[0]
-    assert "234" not in rows[0][6], rows[0]
-
-
-def test_holding_events_table_header_order(client, db):
-    seed_settings(db)
-    _seed_two_key_baselines(db)
-    r = client.get("/holding-events", params={"code": "9999"})
-    assert r.status_code == 200, r.status_code
-    assert _table_headers(r.text) == EXPECTED_EVENT_HEADERS, (
-        _table_headers(r.text))
 
 
 # ------------------------------------- 4. 実績に合わせるダイアログ

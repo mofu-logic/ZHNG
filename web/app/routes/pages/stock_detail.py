@@ -10,14 +10,105 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.core.derivation_trace import derive_trace
 from app.db import db
-from app.formatting import fnum
+from app.formatting import fmt_price, fnum
 from app.routes.pages.common import _dividend_value
-from app.routes.pages.holding_events import _sorted_rows as _event_rows
 from app.routes.serializers import _buy_out, _sale_out
+from app.services import list_holding_events
 from app.templating import templates
 
 router = APIRouter()
+
+# ------------------------------------------------------------ イベント列の表示行
+# 種別・発生源の表示名はここで定義する（旧保有イベント画面から移設）。
+_KIND_LABEL = {
+    "buy": "買い連動", "sell": "売り連動", "cancel": "取消",
+    "delete": "削除", "add": "手動追加", "import": "インポート",
+    "baseline": "保有状態", "correction": "訂正",
+    "baseline_correction": "保有状態の訂正", "ratio": "分割・併合",
+    "transfer": "移管・移動", "other_acquisition": "その他の取得",
+}
+_SOURCE_LABEL = {
+    "buy_lot": "買い履歴", "sale": "売り履歴", "manual": "手動",
+    "import": "インポート", "transfer": "株式イベント",
+    "reprice": "株式イベント", "code_change": "株式イベント",
+}
+
+
+def _kind_label(event):
+    if event.get("kind") == "transfer":
+        if event.get("source_type") == "reprice":
+            return "単価付け替え"
+        if event.get("source_type") == "code_change":
+            return "銘柄変更"
+    return _KIND_LABEL.get(event.get("kind"), "不明")
+
+
+def _event_content(event):
+    kind = event.get("kind")
+    if kind == "ratio":
+        if event.get("ratio") is not None:
+            return f"×{fmt_price(event['ratio'])}"
+        if event.get("ratio_from") is not None and event.get("ratio_to") is not None:
+            return f"{event['ratio_from']} → {event['ratio_to']}"
+        return "―"
+    parts = []
+    if event.get("abs_shares") is not None:
+        parts.append(f"{event['abs_shares']:,}株")
+    if event.get("abs_avg_price") is not None:
+        parts.append(f"平均取得単価 {fmt_price(event['abs_avg_price'])}円")
+    if event.get("delta_shares") is not None:
+        parts.append(f"{event['delta_shares']:+,}株")
+    if event.get("price") is not None:
+        parts.append(f"単価 {fmt_price(event['price'])}円")
+    return "、".join(parts) if parts else "―"
+
+
+def _rows_for_key(conn, code, key):
+    """1キー分のイベント列を導出トレースの表示行にする。"""
+    events = [
+        dict(r)
+        for r in list_holding_events(
+            conn, code, key["account_type"], key["broker"])
+    ]
+    return [
+        dict(
+            trace_row,
+            kind_label=_kind_label(trace_row["event"]),
+            source_label=_SOURCE_LABEL.get(
+                trace_row["event"].get("source_type"), "不明",
+            ),
+            content=_event_content(trace_row["event"]),
+        )
+        for trace_row in derive_trace(events)
+    ]
+
+
+def _event_rows(conn, code):
+    """その銘柄の全キーの行を発生日順に返す。
+
+    旧保有イベント画面のフィルタ（口座区分・証券会社による
+    絞り込み）は、唯一の利用者である本画面が常に全キーを対象に
+    していたため移設時に落とした。
+    """
+    keys = conn.execute(
+        "SELECT DISTINCT account_type, broker FROM holding_events"
+        " WHERE code = %s ORDER BY account_type, broker",
+        (code,),
+    ).fetchall()
+    rows = []
+    for key in keys:
+        rows.extend(_rows_for_key(conn, code, key))
+    # 表示はキー間でも発生日順にする。導出（キーごとの
+    # derive_trace）は変えず、ここで発生日だけをキーに安定
+    # ソートする: 同じ発生日の中ではキー内の導出順が保たれる。
+    # 発生日なし（旧モデル）の行は先頭に置く。
+    rows.sort(key=lambda row: (
+        row["event"].get("event_date") is not None,
+        row["event"].get("event_date")))
+    return rows
+
 
 POLICY_PARTS = ["値上がり", "配当", "優待"]
 
@@ -170,7 +261,7 @@ def _load_detail(conn, code):
     sales = [_sale_out(r) for r in conn.execute(
         "SELECT * FROM sales WHERE code = %s"
         " ORDER BY order_start_date, id", (code,)).fetchall()]
-    events = _event_rows(conn, code, "", "")
+    events = _event_rows(conn, code)
     return dict(
         stock=dict(stock) if stock else None, price=price,
         holdings=holdings,
