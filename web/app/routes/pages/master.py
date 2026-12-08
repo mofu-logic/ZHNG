@@ -4,6 +4,7 @@ from fastapi.responses import HTMLResponse
 
 from app.db import db
 from app.formatting import fnum
+from app.routes.pages.common import _dividend_value
 from app.templating import templates
 
 router = APIRouter()
@@ -24,6 +25,8 @@ _SELECT_SQL = """
     LEFT JOIN latest l ON l.code = d.code
 """
 
+_DIV_SQL = "COALESCE(d.dividend_auto, d.dividend_forecast, 0)"
+
 # ソート列キー -> ORDER BY 式。数値列は表示文字列ではなく生の値で
 # 並べ、文字列列はクライアント側ソートのコードポイント順に合わせ
 # C 照合とする。1株配当の並べ替え値は現行の data-v と同じく
@@ -35,7 +38,7 @@ _SORT_SQL = {
     "created_on": "d.created_on",
     "name": 'COALESCE(s.name, \'\') COLLATE "C"',
     "benefit": 'COALESCE(b.benefit_status, \'未設定\') COLLATE "C"',
-    "dividend": "COALESCE(d.dividend_auto, d.dividend_forecast, 0)",
+    "dividend": _DIV_SQL,
     "benefit_value": "COALESCE(b.benefit_value, 0)",
     "benefit_desc": 'COALESCE(b.benefit_desc, \'\') COLLATE "C"',
 }
@@ -50,7 +53,7 @@ def _filter_sql(filters):
     clauses = []
     params = []
     if filters.get("dividend"):
-        clauses.append("COALESCE(d.dividend_auto, d.dividend_forecast, 0) > 0")
+        clauses.append(f"{_DIV_SQL} > 0")
     if filters.get("benefit"):
         clauses.append("b.benefit_status = 'あり'")
     if filters.get("benefit_status"):
@@ -75,21 +78,22 @@ def _order_sql(sort_key, sort_dir):
 def _with_yields(row):
     """利回り2列（現在値ベース）を付けた dict を返す。
 
-    計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、（配当＋
-    優待体感額）÷現在値）で、1株配当は表の表示と同じく
-    dividend_auto を優先する。価格が無い銘柄は両列とも None
-    （表示は「―」）。
+    利回り（現在値）は1株配当÷現在値。優待込みは、優待体感額を
+    その銘柄の優待で受け取る総額とし、保有がない前提で単元
+    100株の保有を仮定して（配当×100＋優待体感額）÷（現在値×100）
+    とする（保有銘柄一覧の式で株数を100に置いたもの）。1株配当は
+    表の表示と同じく dividend_auto を優先する。価格が無い銘柄は
+    両列とも None（表示は「―」）。
     """
     r = dict(row)
     price = r.get("cur_price")
-    dividend = r["dividend_auto"]
-    if dividend is None:
-        dividend = r["dividend_forecast"] or 0
+    dividend = _dividend_value(r)
     if price:
         price = float(price)
-        r["yield_now"] = float(dividend) / price
+        r["yield_now"] = dividend / price
         r["yield_benefit"] = (
-            float(dividend) + float(r["benefit_value"] or 0)) / price
+            dividend * 100 + float(r["benefit_value"] or 0)
+        ) / (price * 100)
     else:
         r["yield_now"] = None
         r["yield_benefit"] = None

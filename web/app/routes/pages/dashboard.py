@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from app.config import ACCOUNT_TYPES
 from app.db import db
 from app.formatting import fnum
+from app.routes.pages.common import _dividend_value
 from app.settings import app_config, get_settings, settings_view
 from app.templating import templates
 
@@ -32,7 +33,7 @@ COALESCE(j.policy,
             b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1))
 """
 
-_DIV_SQL = "COALESCE(d.dividend_forecast, 0)"
+_DIV_SQL = "COALESCE(d.dividend_auto, d.dividend_forecast, 0)"
 _BENEFIT_SQL = "COALESCE(bn.benefit_value, 0)"
 _PNL_SQL = "((l.price - h.avg_price) * h.shares)"
 _Y_BUY_SQL = f"(CASE WHEN h.avg_price <> 0 THEN {_DIV_SQL} / h.avg_price END)"
@@ -82,7 +83,8 @@ _SELECT_SQL = f"""
     )
     SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
            s.name, s.market,
-           d.dividend_forecast, bn.benefit_value, bn.benefit_status,
+           d.dividend_forecast, d.dividend_auto,
+           bn.benefit_value, bn.benefit_status,
            j.judgment_on, j.judgment_note, j.funding_target,
            j.policy AS judgment_policy,
            l.price AS cur_price, l.captured_at AS price_at,
@@ -174,7 +176,7 @@ def _build_items(rows):
         price = fnum(r["cur_price"])
         avg = fnum(r["avg_price"])
         shares = r["shares"]
-        div = fnum(r["dividend_forecast"]) or 0.0
+        div = _dividend_value(r)
         benefit = fnum(r["benefit_value"]) or 0.0
         value = price * shares if price is not None else None
         pnl = (price - avg) * shares if price is not None else None
