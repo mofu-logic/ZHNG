@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}AI相談（{{ consultation.stock_name }}）{% endblock %}
+{% block content %}
+<h1>AI相談：{{ consultation.stock_name }} <span class="code">{{ consultation.code }}</span></h1>
+<div class="section-body">
+<div class="tblwrap">
+<table>
+  <tbody>
+    <tr><th style="width:160px">銘柄</th><td>{{ consultation.stock_name }}（{{ consultation.code }}）</td></tr>
+    <tr><th>日時</th><td class="date">{{ consultation.created_at_text }}</td></tr>
+    <tr><th>状態</th><td>{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}</td></tr>
+    <tr><th>スキル</th><td>{{ consultation.skill_name }}</td></tr>
+    <tr><th>接続／モデル</th><td>{{ consultation.connection_name }}／{{ consultation.model }}</td></tr>
+    <tr><th>要望</th><td>{{ consultation.request or '（要望なし）' }}</td></tr>
+    <tr><th>所要時間</th><td>{{ consultation.elapsed_text }}</td></tr>
+  </tbody>
+</table>
+</div>
+</div>
+
+<h2>回答</h2>
+<div class="section-body">
+{% if consultation.status == 'succeeded' %}
+<div class="ai-answer">{{ answer_html|safe }}</div>
+{% elif consultation.status == 'failed' %}
+<div class="note">相談に失敗しました。{% if consultation.error %}{{ consultation.error }}{% endif %}</div>
+{% else %}
+<div class="note">回答作成中です。</div>
+{% endif %}
+</div>
+
+<h2>相談の詳細</h2>
+<div class="section-body">
+<h3>スキル本文</h3>
+<pre style="white-space:pre-wrap">{{ consultation.skill_markdown }}</pre>
+<h3>文脈</h3>
+<pre style="white-space:pre-wrap">{{ consultation.context }}</pre>
+</div>
+
+<div class="section-body">
+<button type="button" id="consultation-delete">この相談を削除する</button>
+</div>
+<script>
+  document.getElementById('consultation-delete').addEventListener('click', async function (e) {
+    var btn = e.currentTarget;
+    var done = await withBusy(btn, () => runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: 'AI相談を削除しますか？',
+        message: 'この相談を削除します。',
+        okText: '削除する',
+        cancelText: 'キャンセル',
+        danger: true,
+      }),
+      action: async () => {
+        var r = await fetch('/api/v1/ai-consultations/{{ consultation.id }}', {method: 'DELETE'});
+        if (r.status === 204) return true;
+        var d = await r.json().catch(() => ({}));
+        await showDialog({
+          title: '削除できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
+        return false;
+      },
+      resultTitle: '削除しました',
+      resultMessage: '相談を削除しました。',
+    }));
+    if (done) location.href = '/stocks/{{ consultation.code }}';
+  });
+</script>
+{% endblock %}
