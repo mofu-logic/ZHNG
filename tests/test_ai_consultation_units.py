@@ -242,3 +242,65 @@ def test_consultation_display_falls_back_to_code_when_stock_missing(db):
     assert d["stock_name"] == "7777"
     assert d["status_label"] == "失敗"
     assert ac.load_consultation_display(db, 999999) is None
+
+
+# ------------------------------------------------- レビュー修正の回帰防止
+
+def test_context_holding_includes_total_line(db):
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, '合計銘柄',"
+        " '東証')", (CODE,))
+    db.execute(
+        "INSERT INTO price_points(code, captured_at, price)"
+        " VALUES (%s, now(), 1000)", (CODE,))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares,"
+        " broker) VALUES (%s, '特定', 800, 100, 'A社')", (CODE,))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares,"
+        " broker) VALUES (%s, 'NISA', 900, 50, 'B社')", (CODE,))
+    db.commit()
+    ctx = actx.build_context(db, CODE)
+    assert "合計" in ctx
+    assert "150株" in ctx
+    assert "150,000円" in ctx  # 評価額合計 1,000円×150株
+    assert "25,000円" in ctx  # 損益合計 200×100 + 100×50
+
+
+def test_context_benefit_includes_yields(db):
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, '利回り銘柄',"
+        " '東証')", (CODE,))
+    db.execute(
+        "INSERT INTO price_points(code, captured_at, price)"
+        " VALUES (%s, now(), 1000)", (CODE,))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES (%s, '特定', 800, 100)", (CODE,))
+    db.execute(
+        "INSERT INTO dividend_benefits(code, dividend_forecast,"
+        " dividend_auto) VALUES (%s, 40, 40)", (CODE,))
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value)"
+        " VALUES (%s, 'あり', 5000)", (CODE,))
+    db.commit()
+    ctx = actx.build_context(db, CODE)
+    assert "配当利回り: 4.00%" in ctx  # 40 ÷ 1,000
+    # 優待込み: (40×100 + 5,000) ÷ (1,000×100)
+    assert "優待込み利回り: 9.00%" in ctx
+
+
+def test_finish_failed_logs_error_when_db_fails(monkeypatch):
+    calls = []
+
+    def _boom():
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(ac, "db", _boom)
+    monkeypatch.setattr(
+        ac, "emit_event",
+        lambda event, severity="INFO", **attrs: calls.append(
+            (event, severity, attrs)))
+    ac._finish_failed(123, "reason-x", 1.0)  # 例外は伝播しない
+    assert calls, "失敗確定の失敗がログに残っていません"
+    assert any(sev == "ERROR" for _ev, sev, _a in calls)

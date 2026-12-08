@@ -6,6 +6,7 @@ core/ai_context.py、HTTP の扱いは routes/ai_consultations.py と
 routes/pages/ai_consultation.py 側にある。回答本文・文脈・
 APIキーはログに出さない。
 """
+import logging
 import time
 
 import httpx
@@ -13,6 +14,8 @@ import httpx
 from app.core.ai_settings import parse_skill_frontmatter
 from app.db import db
 from app.observability import emit_event
+
+logger = logging.getLogger(__name__)
 
 BASE_INSTRUCTION = (
     "あなたは株式の分析を支援するアシスタントです。"
@@ -116,12 +119,23 @@ def _finish(conn, consultation_id, status, answer, error, elapsed):
 
 
 def _finish_failed(consultation_id, reason, elapsed):
-    """失敗の確定を試みる。確定自体の失敗で実行を止めない。"""
+    """失敗の確定を試みる。確定自体の失敗で実行を止めないが、
+    確定できなかった事実は ERROR ログに残す（痕跡なく running の
+    まま残ることを防ぐ）。"""
     try:
         with db() as conn:
             _finish(conn, consultation_id, "failed", None, reason, elapsed)
-    except Exception:
-        pass
+    except Exception as e:
+        try:
+            emit_event(
+                "ai_consultation.finish_failed", severity="ERROR",
+                consultation_id=consultation_id, reason=reason,
+                error=f"{e.__class__.__name__}: {e}",
+            )
+        except Exception:
+            logger.exception(
+                "AI相談の失敗確定に失敗し、ログ記録もできませんでした"
+                " consultation_id=%s", consultation_id)
 
 
 def run_consultation(consultation_id):

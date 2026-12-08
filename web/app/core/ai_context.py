@@ -55,10 +55,19 @@ def _holding_lines(conn, code, price):
             parts.append(f"評価額: {fmt_price(price * shares)}円")
             parts.append(f"損益: {fmt_price((price - avg) * shares)}円")
         lines.append("- " + "、".join(parts))
+    total_shares = sum(r["shares"] for r in rows)
+    total = [f"合計: 株数: {total_shares:,}株"]
+    if price is not None:
+        total.append(f"評価額: {fmt_price(price * total_shares)}円")
+        total.append(
+            "損益: " + fmt_price(sum(
+                (price - (fnum(r["avg_price"]) or 0.0)) * r["shares"]
+                for r in rows)) + "円")
+    lines.append("- " + "、".join(total))
     return lines
 
 
-def _benefit_lines(conn, code):
+def _benefit_lines(conn, code, price=None):
     row = conn.execute(
         "SELECT d.dividend_forecast, d.dividend_auto,"
         " b.benefit_value, b.benefit_desc, b.benefit_status"
@@ -77,9 +86,20 @@ def _benefit_lines(conn, code):
     dividend = row["dividend_auto"]
     if dividend is None:
         dividend = row["dividend_forecast"]
+    dividend = fnum(dividend)
     lines = []
     if dividend is not None:
         lines.append(f"1株配当: {fmt_price(dividend)}円")
+        if price:
+            lines.append(f"配当利回り: {dividend / price * 100:.2f}%")
+            total_shares = conn.execute(
+                "SELECT COALESCE(SUM(shares), 0) AS n FROM holdings"
+                " WHERE code = %s", (code,),
+            ).fetchone()["n"] or 100
+            yb = (dividend * total_shares
+                  + (fnum(row["benefit_value"]) or 0.0)) / (
+                      price * total_shares)
+            lines.append(f"優待込み利回り: {yb * 100:.2f}%")
     if row["benefit_value"] is not None:
         lines.append(f"優待体感額: {fmt_price(row['benefit_value'])}円")
     if row["benefit_status"]:
@@ -154,7 +174,8 @@ def build_context(conn, code):
         f"銘柄名: {name}\n銘柄コード: {code}\n市場: {market}",
         "## 現在値と前日比\n" + "\n".join(price_lines or ["現在値は未取得"]),
         "## 保有状況\n" + "\n".join(_holding_lines(conn, code, price)),
-        "## 配当・優待の事実\n" + "\n".join(_benefit_lines(conn, code)),
+        "## 配当・優待の事実\n" + "\n".join(
+            _benefit_lines(conn, code, price)),
         "## 既存の判断\n" + "\n".join(_judgment_lines(conn, code)),
         "## 直近の売買履歴\n" + "\n".join(_trade_lines(conn, code)),
     ]
