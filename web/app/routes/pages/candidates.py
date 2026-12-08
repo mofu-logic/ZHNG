@@ -1,15 +1,32 @@
 """購入候補画面（/candidates）と行フラグメント（/candidates/rows）。"""
+import csv
+import io
 import math
+from datetime import datetime
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
+from app.config import JST
 from app.db import db
+from app.formatting import (
+    fmt_pct_signed,
+    fmt_pct_value,
+    fmt_price,
+    fmt_signed,
+)
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
 from app.templating import templates
 
 router = APIRouter()
+
+# CSV の列は画面の表の表示項目と揃える（操作列は除く）。
+_CSV_HEADERS = [
+    "銘柄コード", "銘柄名", "優待", "現在値", "前日比", "1株配当",
+    "配当利回り", "PER", "PBR", "自己資本比率", "方針", "優先度",
+    "メモ", "希望購入価格", "判断更新日",
+]
 
 
 def _float_or_none(value):
@@ -73,4 +90,61 @@ def candidates_rows(request: Request):
                           _filters_from_query(qp))
     return templates.TemplateResponse(
         request, "candidates_rows.html", dict(rows=rows),
+    )
+
+
+def _csv_row(r):
+    """画面の表の1行を CSV の1行にする（整形は画面表示と同じ関数を使う）。"""
+    if r["change"] is None:
+        change = "―"
+    else:
+        change = f"{fmt_signed(r['change'])}（{fmt_pct_signed(r['change_pct'])}）"
+    return [
+        r["code"],
+        r["name"] or "",
+        r["benefit_status"],
+        fmt_price(r["close_price"]),
+        change,
+        fmt_price(r["dividend_forecast"]),
+        fmt_pct_value(r["dividend_yield"]),
+        fmt_price(r["per"]),
+        fmt_price(r["pbr"]),
+        fmt_pct_value(r["equity_ratio"]),
+        r["policy"] or "",
+        r["priority"] or "",
+        r["memo"] or "",
+        fmt_price(r["target_price"]),
+        r["judgment_updated_on"] or "―",
+    ]
+
+
+@router.get("/candidates/export.csv")
+def candidates_export(request: Request):
+    """現在の絞り込み条件を適用した全件の CSV ダウンロード。
+
+    絞り込み・並びは /candidates/rows と同じ条件・同じ経路
+    （_filters_from_query と _load_rows）を共用する。
+    形式は UTF-8（BOM 付き）・CRLF、ファイル名は JST 当日の
+    candidates-YYYYMMDD.csv とする。
+    """
+    qp = request.query_params
+    with db() as conn:
+        rows = _load_rows(conn, qp.get("sort") or "", qp.get("dir") or "",
+                          _filters_from_query(qp))
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(_CSV_HEADERS)
+    for r in rows:
+        writer.writerow(_csv_row(r))
+    filename = (
+        "candidates-"
+        + datetime.now(JST).strftime("%Y%m%d")
+        + ".csv"
+    )
+    return Response(
+        content=buf.getvalue().encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
     )
