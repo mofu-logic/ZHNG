@@ -76,6 +76,7 @@ TABLES = [
     "app_logs",
     "ai_connections",
     "ai_skills",
+    "ai_consultations",
     "benefits",
     "stock_judgments",
     "candidates",
