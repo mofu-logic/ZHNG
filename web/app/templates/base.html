@@ -427,7 +427,7 @@
 
   function strOrNull(v) { v = (v || '').trim(); return v === '' ? null : v; }
   function numOrNull(v) { return v === '' || v == null ? null : Number(v); }
-  function intOrNull(v) { return v === '' || v == null ? null : parseInt(v, 10); }
+  function intOrNull(v) { return v === '' || v == null ? null : Number.parseInt(v, 10); }
 
   // Re-stripe a table body over its visible rows only, so rows a
   // page filter hid keep their state (the dashboard filter relies

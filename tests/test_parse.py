@@ -599,3 +599,21 @@ def test_parse_stock_name_missing_returns_none():
 def test_parse_stock_name_other_code_returns_none():
     # A title for a different code must not be read as this code's name.
     assert parse_stock_name(JP_PAGE_WITH_TITLE, "8888") is None
+
+
+def test_parse_jp_page_per_with_thousands_separator_and_decimal():
+    # PER extraction semantics pinned for the regex simplification
+    # (python:S8786): a comma-grouped value with decimals, as in
+    # "（連）1,234.56 倍", must read as 1234.56 — commas are grouping
+    # separators, not decimal points.
+    html = JP_PAGE.replace("（連）11.17 倍", "（連）1,234.56 倍")
+    _, fields = parse_jp_page(html)
+    assert fields["PER（会社予想）"] == 1234.56
+
+
+def test_parse_jp_page_per_with_thousands_separator_integer():
+    # Same pinning for an integer PER with a thousands separator:
+    # "（連）2,500 倍" must read as 2500.0.
+    html = JP_PAGE.replace("（連）11.17 倍", "（連）2,500 倍")
+    _, fields = parse_jp_page(html)
+    assert fields["PER（会社予想）"] == 2500.0

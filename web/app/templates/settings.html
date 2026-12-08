@@ -9,28 +9,28 @@
   <table>
     <tbody>
       <tr>
-        <td>源泉徴収税率（%）</td>
-        <td><input type="number" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}" style="width:140px"></td>
+        <td><label for="settings-tax_rate_pct">源泉徴収税率（%）</label></td>
+        <td><input type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td>目標：年間配当予想（円）</td>
-        <td><input type="number" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}" style="width:140px"></td>
+        <td><label for="settings-target_dividend_total">目標：年間配当予想（円）</label></td>
+        <td><input type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td>目標：月あたり所得（税引き後）（円）<br><span class="note">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
-        <td><input type="text" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:var(--color-surface-hover); color:var(--color-ink-sub)"></td>
+        <td><label for="settings-target_monthly_income">目標：月あたり所得（税引き後）（円）</label><br><span class="note">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
+        <td><input type="text" id="settings-target_monthly_income" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:var(--color-surface-hover); color:var(--color-ink-sub)"></td>
       </tr>
       <tr>
-        <td>目標：平均配当利回り（買値ベース）（%）</td>
-        <td><input type="number" name="target_yield_buy_pct" step="0.01" min="0" value="{{ target_yield_buy_pct }}" style="width:140px"></td>
+        <td><label for="settings-target_yield_buy_pct">目標：平均配当利回り（買値ベース）（%）</label></td>
+        <td><input type="number" id="settings-target_yield_buy_pct" name="target_yield_buy_pct" step="0.01" min="0" value="{{ target_yield_buy_pct }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td>目標：平均配当利回り（現在値ベース）（%）</td>
-        <td><input type="number" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}" style="width:140px"></td>
+        <td><label for="settings-target_yield_now_pct">目標：平均配当利回り（現在値ベース）（%）</label></td>
+        <td><input type="number" id="settings-target_yield_now_pct" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td>目標：配当利回り（評価額ベース）（%）</td>
-        <td><input type="number" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}" style="width:140px"></td>
+        <td><label for="settings-target_yield_portfolio_pct">目標：配当利回り（評価額ベース）（%）</label></td>
+        <td><input type="number" id="settings-target_yield_portfolio_pct" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}" style="width:140px"></td>
       </tr>
     </tbody>
   </table>
@@ -41,8 +41,8 @@
   <table>
     <tbody>
       <tr>
-        <td>夜間バッチの開始時刻</td>
-        <td><input type="time" name="fetch_start_time" value="{{ fetch_start_time }}" style="width:140px"{% if fetch_in_progress %} disabled{% endif %}></td>
+        <td><label for="settings-fetch_start_time">夜間バッチの開始時刻</label></td>
+        <td><input type="time" id="settings-fetch_start_time" name="fetch_start_time" value="{{ fetch_start_time }}" style="width:140px"{% if fetch_in_progress %} disabled{% endif %}></td>
       </tr>
     </tbody>
   </table>
@@ -57,8 +57,8 @@
   <table>
     <tbody>
       <tr>
-        <td>優待期限アラート日数（日）</td>
-        <td><input type="number" name="benefit_deadline_alert_days" step="1" min="0" max="3650" value="{{ benefit_deadline_alert_days }}" style="width:140px"></td>
+        <td><label for="settings-benefit_deadline_alert_days">優待期限アラート日数（日）</label></td>
+        <td><input type="number" id="settings-benefit_deadline_alert_days" name="benefit_deadline_alert_days" step="1" min="0" max="3650" value="{{ benefit_deadline_alert_days }}" style="width:140px"></td>
       </tr>
     </tbody>
   </table>
@@ -70,8 +70,8 @@
   <table>
     <tbody>
       <tr>
-        <td>動作ログの保存期間（日）</td>
-        <td><input type="number" name="log_retention_days" step="1" min="1" max="3650" value="{{ log_retention_days }}" style="width:140px"></td>
+        <td><label for="settings-log_retention_days">動作ログの保存期間（日）</label></td>
+        <td><input type="number" id="settings-log_retention_days" name="log_retention_days" step="1" min="1" max="3650" value="{{ log_retention_days }}" style="width:140px"></td>
       </tr>
     </tbody>
   </table>
@@ -83,12 +83,12 @@
   <table>
     <tbody>
       <tr>
-        <td>OTLP/HTTPでログを送信する</td>
-        <td class="switch-cell"><input type="checkbox" class="switch" name="otel_enabled" {% if otel_enabled %}checked{% endif %}></td>
+        <td><label for="settings-otel_enabled">OTLP/HTTPでログを送信する</label></td>
+        <td class="switch-cell"><input type="checkbox" class="switch" id="settings-otel_enabled" name="otel_enabled" {% if otel_enabled %}checked{% endif %}></td>
       </tr>
       <tr>
-        <td>エンドポイント（URL）</td>
-        <td><input type="text" name="otel_endpoint" value="{{ otel_endpoint }}" placeholder="http://localhost:4318/v1/logs" style="width:320px"></td>
+        <td><label for="settings-otel_endpoint">エンドポイント（URL）</label></td>
+        <td><input type="text" id="settings-otel_endpoint" name="otel_endpoint" value="{{ otel_endpoint }}" placeholder="http://localhost:4318/v1/logs" style="width:320px"></td>
       </tr>
     </tbody>
   </table>
@@ -100,8 +100,8 @@
   <table>
     <tbody>
       <tr>
-        <td>APIテスト（Swagger UI）</td>
-        <td class="switch-cell"><input type="checkbox" class="switch" name="swagger_enabled" {% if swagger_enabled %}checked{% endif %}></td>
+        <td><label for="settings-swagger_enabled">APIテスト（Swagger UI）</label></td>
+        <td class="switch-cell"><input type="checkbox" class="switch" id="settings-swagger_enabled" name="swagger_enabled" {% if swagger_enabled %}checked{% endif %}></td>
       </tr>
     </tbody>
   </table>
@@ -332,8 +332,8 @@
   const totalEl = document.querySelector('[name="target_dividend_total"]');
   const monthlyEl = document.querySelector('[name="target_monthly_income"]');
   function calcMonthly() {
-    const t = parseFloat(taxEl.value) || 0;
-    const d = parseFloat(totalEl.value) || 0;
+    const t = Number.parseFloat(taxEl.value) || 0;
+    const d = Number.parseFloat(totalEl.value) || 0;
     monthlyEl.value = Math.round(d * (1 - t / 100) / 12).toLocaleString('ja-JP');
   }
   [taxEl, totalEl].forEach(el => el.addEventListener('input', calcMonthly));

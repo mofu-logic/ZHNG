@@ -78,7 +78,7 @@ def _fields_from_soup(soup):
             fields[name] = value
         elif name.startswith("PER"):
             # PER is rendered like （連）11.17 倍 without a styled number span.
-            pm = re.search(r"([\d,\.]+)\s*倍", dd.get_text())
+            pm = re.search(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*倍", dd.get_text())
             value = _to_float(pm.group(1)) if pm else None
             if value is not None:
                 fields[name] = value

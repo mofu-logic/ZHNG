@@ -42,7 +42,7 @@
   <p><span class="fcount">17px 件数表示</span></p>
   <div>16px 本文の基準</div>
   <p><button type="button">14.5px 表・ボタン・タブ</button></p>
-  <p>14px 入力欄 <input type="text" placeholder="例：見本の文字"></p>
+  <p>14px 入力欄 <input type="text" aria-label="見本のテキスト入力" placeholder="例：見本の文字"></p>
   <p class="note">14px 注記、ラベル</p>
   <p class="note">18px 見出しの実物は、次の行の小節見出し（h3）です。</p>
   <h3>見出しの見本（h3）</h3>
@@ -139,15 +139,15 @@
 <h2>入力欄</h2>
 <div class="section-body">
   {{ spec("テキスト入力・select・textarea に共通のルール", "border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px") }}
-  <p><input type="text" placeholder="例：見本の文字"></p>
-  <p><select><option>見本の選択肢1</option><option>見本の選択肢2</option></select></p>
-  <p><textarea rows="3">見本のテキストエリア</textarea></p>
+  <p><input type="text" aria-label="見本のテキスト入力" placeholder="例：見本の文字"></p>
+  <p><select aria-label="見本の選択肢"><option>見本の選択肢1</option><option>見本の選択肢2</option></select></p>
+  <p><textarea rows="3" aria-label="見本のテキストエリア">見本のテキストエリア</textarea></p>
 </div>
 
 <h2>メモ入力欄</h2>
 <div class="section-body">
   {{ spec("文章を書くためのテキストエリア。伸び方は手動リサイズではなく、入力に合わせて自動で伸びる形とし、伸びには上限を付ける", "初期表示は10行（rows=\"10\"）／横幅は通常の入力欄の約1.2倍が標準／自動伸長は共通スクリプトの実物") }}
-  <p><textarea id="catalog-memo" rows="10" placeholder="例：見本のメモ"></textarea></p>
+  <p><textarea id="catalog-memo" rows="10" aria-label="見本のメモ入力欄" placeholder="例：見本のメモ"></textarea></p>
 </div>
 
 <h2>スイッチ</h2>
@@ -157,12 +157,12 @@
   <table>
     <tbody>
       <tr>
-        <td>見本の設定（オン）</td>
-        <td class="switch-cell"><input type="checkbox" class="switch" name="catalog_switch_on" checked></td>
+        <td><label for="catalog-switch-on">見本の設定（オン）</label></td>
+        <td class="switch-cell"><input type="checkbox" class="switch" id="catalog-switch-on" name="catalog_switch_on" checked></td>
       </tr>
       <tr>
-        <td>見本の設定（オフ）</td>
-        <td class="switch-cell"><input type="checkbox" class="switch" name="catalog_switch_off"></td>
+        <td><label for="catalog-switch-off">見本の設定（オフ）</label></td>
+        <td class="switch-cell"><input type="checkbox" class="switch" id="catalog-switch-off" name="catalog_switch_off"></td>
       </tr>
     </tbody>
   </table>
