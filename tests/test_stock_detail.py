@@ -8,8 +8,9 @@
 今回の範囲:
 1. GET /stocks/{code} の表示（節立て／ヘッダ／保有の状態／
    保有の判断／購入候補の判断／配当・優待の事実／履歴／操作の
-   見出しと表の存在・初期値まで。訂正と実績に合わせるの実行は
-   次PRの範囲なので対象外）。
+   見出しと表の存在・初期値まで。訂正と実績に合わせるの実行
+   自体は test_stock_detail_actions.py で押さえ、ここでは操作
+   ボタンが有効で実行に配線されていることまで）。
 2. 判断の即時保存: 画面固有の HTTP 経路は実装担当の設計に
    委ねられるため、ここでは既存 API（PUT /api/v1/stock-judgments
    /{code}、PUT /api/v1/candidates/{code}）経由で保存した結果が
@@ -775,18 +776,23 @@ def test_candidate_priority_change_updates_date(client, db, monkeypatch):
 # ------------------------------------------------------------ レビュー回帰
 # PR #347 レビュー要対応1〜3の再現テスト（恒常化）。
 
-def test_op_buttons_are_disabled_and_form_submit_prevented(client, db):
-    """要対応-1: 操作ボタンは disabled で、フォーム送信も起きない。"""
+def test_op_buttons_are_enabled_and_form_submit_wired(client, db):
+    """操作ボタンは有効で、フォーム送信は実行に配線されている。
+
+    PR #347 時点では無効化＋送信抑止だったが、実動作の実装で
+    有効化され、送信は画面遷移せず（preventDefault）既存 API
+    （訂正の corrections／実績合わせの align）への fetch につながる。
+    """
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
     buttons = re.findall(r"<button[^>]*>(訂正する|合わせる)</button>", page)
     assert buttons == ["訂正する", "合わせる"], buttons
     for m in re.finditer(r"<button([^>]*)>(訂正する|合わせる)</button>", page):
-        assert "disabled" in m.group(1), m.group(0)
-    # Enter 等によるフォーム送信も抑止されていること
+        assert "disabled" not in m.group(1), m.group(0)
     assert "stock-op-form" in page
     assert re.search(r"stock-op-form.*preventDefault|preventDefault.*stock-op-form",
-                     page, re.S), "操作フォームの submit 抑止が無い"
+                     page, re.S), "操作フォームの submit ハンドラが無い"
+    assert "correction" in page and "align" in page
 
 
 def test_history_long_memos_use_memo_tip(client, db):

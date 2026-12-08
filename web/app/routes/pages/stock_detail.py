@@ -3,7 +3,9 @@
 仕様の正は docs/screens/stock-detail.md。1銘柄について保有の状態・
 判断・配当・優待の事実・履歴・操作を節立てで出す。判断の保存は
 既存 API（stock-judgments／candidates の PUT）へ画面側 JS から
-即時保存する（設定画面と同じパターン）。
+即時保存する（設定画面と同じパターン）。操作節の訂正はキーごとの
+実効基点イベントを特定して既存の基点訂正 API へ、実績合わせは
+既存の holdings/{id}/align へ、それぞれ画面側 JS から接続する。
 """
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -47,6 +49,32 @@ def _price_info(conn, code):
     )
 
 
+def _effective_baseline(conn, code, account_type, broker):
+    """キー（口座区分×証券会社）の実効基点イベント。
+
+    導出は発生日の昇順に基点を適用するため、実効基点は発生日が
+    最も新しい基点とする。発生日は、その基点への最新の
+    baseline_correction で置き換わった後の値を返す（保有銘柄
+    一覧側の訂正フローの初期値と同じ）。基点が無いキーは None。
+    """
+    return conn.execute(
+        "SELECT b.id, COALESCE(c.event_date, b.event_date) AS event_date"
+        " FROM holding_events b"
+        " LEFT JOIN LATERAL ("
+        "   SELECT event_date FROM holding_events"
+        "   WHERE corrects_event_id = b.id"
+        "     AND kind = 'baseline_correction' AND voided_at IS NULL"
+        "   ORDER BY id DESC LIMIT 1) c ON TRUE"
+        " WHERE b.code = %s AND b.account_type = %s"
+        "   AND b.broker IS NOT DISTINCT FROM %s"
+        "   AND b.kind = 'baseline' AND b.voided_at IS NULL"
+        "   AND b.event_date IS NOT NULL"
+        " ORDER BY COALESCE(c.event_date, b.event_date) DESC, b.id DESC"
+        " LIMIT 1",
+        (code, account_type, broker),
+    ).fetchone()
+
+
 def _holding_items(conn, code, price):
     items = []
     for r in conn.execute(
@@ -56,12 +84,16 @@ def _holding_items(conn, code, price):
     ).fetchall():
         avg = fnum(r["avg_price"]) or 0.0
         shares = r["shares"]
+        baseline = _effective_baseline(
+            conn, code, r["account_type"], r["broker"])
         item = dict(r)
         item.update(
             avg_price_num=avg,
             value=price * shares if price is not None else None,
             pnl=(price - avg) * shares if price is not None else None,
             pnl_ratio=(price - avg) / avg if price is not None and avg else None,
+            baseline_event_id=baseline["id"] if baseline else None,
+            baseline_date=baseline["event_date"] if baseline else None,
         )
         items.append(item)
     return items
