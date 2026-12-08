@@ -76,7 +76,7 @@
         {% if judgment and judgment.policy %}<span class="note">{{ judgment.policy }}</span>{% endif %}
       </div>
     </td></tr>
-    <tr><th>判断メモ</th><td><textarea name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
+    <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea id="judgment-note" name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
     <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
     <tr><th>判断日</th><td class="date" id="judgment-on">{{ judgment.judgment_on if judgment and judgment.judgment_on else '―' }}</td></tr>
   </tbody>
@@ -108,8 +108,8 @@
         {% endfor %}
       </div>
     </td></tr>
-    <tr><th>希望購入価格</th><td><input type="number" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
-    <tr><th>メモ</th><td><textarea name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
+    <tr><th><label for="candidate-target-price">希望購入価格</label></th><td><input type="number" id="candidate-target-price" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
+    <tr><th><label for="candidate-memo">メモ</label></th><td><textarea id="candidate-memo" name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
     <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ candidate.judgment_updated_on or '―' }}</td></tr>
   </tbody>
 </table>
@@ -228,15 +228,15 @@
 {% for h in holdings %}<form id="stock-corr-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-corrections">
-  <thead><tr><th>口座</th><th>証券会社</th><th>発生日</th><th class="num">株数</th><th class="num">平均取得単価</th><th>操作</th></tr></thead>
+  <thead><tr><th>口座</th><th>証券会社</th><th id="corr-event-date">発生日</th><th class="num" id="corr-shares">株数</th><th class="num" id="corr-avg-price">平均取得単価</th><th>操作</th></tr></thead>
   <tbody>
   {% for h in holdings %}
     <tr>
       <td>{{ h.account_type }}</td>
       <td>{{ h.broker or '―' }}</td>
-      <td><input type="date" name="event_date" required form="stock-corr-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="avg_price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
+      <td><input type="date" name="event_date" aria-labelledby="corr-event-date" required form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="shares" aria-labelledby="corr-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="avg_price" aria-labelledby="corr-avg-price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
       <td><button type="submit" form="stock-corr-{{ loop.index }}" disabled>訂正する</button></td>
     </tr>
   {% endfor %}
@@ -247,15 +247,15 @@
 {% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-adjustments">
-  <thead><tr><th>口座</th><th>証券会社</th><th class="num">株数</th><th class="num">平均取得単価</th><th>優待</th><th>操作</th></tr></thead>
+  <thead><tr><th>口座</th><th>証券会社</th><th class="num" id="adj-shares">株数</th><th class="num" id="adj-avg-price">平均取得単価</th><th id="adj-benefit">優待</th><th>操作</th></tr></thead>
   <tbody>
   {% for h in holdings %}
     <tr>
       <td>{{ h.account_type }}</td>
       <td>{{ h.broker or '―' }}</td>
-      <td class="num"><input type="number" name="shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="avg_price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
-      <td><select name="benefit_status" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
+      <td class="num"><input type="number" name="shares" aria-labelledby="adj-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
+      <td class="num"><input type="number" name="avg_price" aria-labelledby="adj-avg-price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
+      <td><select name="benefit_status" aria-labelledby="adj-benefit" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
       <td><button type="submit" form="stock-adj-{{ loop.index }}" disabled>合わせる</button></td>
     </tr>
   {% endfor %}
