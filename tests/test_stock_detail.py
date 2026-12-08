@@ -769,3 +769,62 @@ def test_candidate_priority_change_updates_date(client, db, monkeypatch):
     assert r.status_code == 200, r.status_code
     assert _candidate_judgment_updated_on(db, CANDIDATE_ONLY_CODE) \
         == FROZEN_DATE
+
+
+# ------------------------------------------------------------ レビュー回帰
+# PR #347 レビュー要対応1〜3の再現テスト（恒常化）。
+
+def test_op_buttons_are_disabled_and_form_submit_prevented(client, db):
+    """要対応-1: 操作ボタンは disabled で、フォーム送信も起きない。"""
+    _seed_held_stock(db)
+    page = _get_page(client, db, HELD_CODE)
+    buttons = re.findall(r"<button[^>]*>(訂正する|合わせる)</button>", page)
+    assert buttons == ["訂正する", "合わせる"], buttons
+    for m in re.finditer(r"<button([^>]*)>(訂正する|合わせる)</button>", page):
+        assert "disabled" in m.group(1), m.group(0)
+    # Enter 等によるフォーム送信も抑止されていること
+    assert "stock-op-form" in page
+    assert re.search(r"stock-op-form.*preventDefault|preventDefault.*stock-op-form",
+                     page, re.S), "操作フォームの submit 抑止が無い"
+
+
+def test_history_long_memos_use_memo_tip(client, db):
+    """要対応-2: 長い買い契機・買いメモ・売りメモは memo_tip で出す。"""
+    _seed_held_stock(db)
+    long_trigger = "あ" * 30
+    long_note = "い" * 30
+    long_memo = "う" * 30
+    db.execute(
+        "INSERT INTO buy_lots(code, name, avg_price, shares,"
+        " purchase_date, policy, trigger_note, note, status,"
+        " account_type, broker, order_start_date, executed_date,"
+        " executed_shares) VALUES (%s, '詳細テスト銘柄', 900, 100,"
+        " '2026-01-06', '配当', %s, %s, '約定済', '特定',"
+        " %s, '2026-01-05', '2026-01-06', 100)",
+        (HELD_CODE, long_trigger, long_note, BROKER_A),
+    )
+    db.execute(
+        "INSERT INTO sales(code, name, buy_price, sell_price,"
+        " sell_shares, executed_shares, order_start_date, executed_date,"
+        " profit, status, memo, account_type, broker)"
+        " VALUES (%s, '詳細テスト銘柄', 800, 1050, 20, 20,"
+        " '2026-03-02', '2026-03-03', 5000, '約定済', %s,"
+        " '特定', %s)",
+        (HELD_CODE, long_memo, BROKER_A),
+    )
+    db.commit()
+    page = _get_page(client, db, HELD_CODE)
+    for full in (long_trigger, long_note, long_memo):
+        assert f'data-tip="{full}"' in page, "memo_tip (data-tip全文) で出ていない"
+        assert f"{full[:20]}…" in page, "先頭20字＋…に省略されていない"
+
+
+def test_candidate_target_price_shown_only_in_input(client, db):
+    """要対応-3: 希望購入価格は入力欄の値としてのみ表示する。"""
+    _seed_candidate_only_stock(db)
+    page = _get_page(client, db, CANDIDATE_ONLY_CODE)
+    section = _section(page, "購入候補の判断")
+    assert not re.search(r"1,800円\s*<input", section), \
+        "希望購入価格が入力欄の前に静的表示で重複している"
+    assert re.search(r'name="c_target_price" value="1800"', section), \
+        "希望購入価格が入力欄の値に出ていない"
