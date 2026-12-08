@@ -336,6 +336,9 @@
     function opField(form, name) {
       return document.querySelector('[form="' + form.id + '"][name="' + name + '"]');
     }
+    function opSubmitButton(form) {
+      return document.querySelector('button[type="submit"][form="' + form.id + '"]');
+    }
     // 操作系 API への POST。成功ならレスポンスを返しエラー表示を
     // 消す。失敗ならサーバの理由（detail）を表示して null を返す。
     async function postOp(url, payload, errorId) {
@@ -382,41 +385,46 @@
       });
       f.addEventListener('submit', async function (e) {
         e.preventDefault();
-        var eventId = f.dataset.baselineEventId;
-        if (!eventId) {
-          showSaveError(errorId, '訂正対象の保有状態が記録されていないため、訂正できません。');
-          return;
-        }
-        var payload = {
-          event_date: opField(f, 'event_date').value,
-          abs_shares: intOrNull(opField(f, 'shares').value),
-          abs_avg_price: numOrNull(opField(f, 'avg_price').value),
-        };
-        var key = JSON.stringify(payload);
-        if (pendingKey !== key) {
-          var pr = await postOp('/api/v1/holding-events/' + eventId + '/correction-preview', payload, errorId);
-          if (!pr) return;
-          var pv = await pr.json();
-          var fmtAvg = function (v) { return v === null || v === undefined ? '―' : v; };
-          var text = '保有株数：' + pv.shares_before + ' → ' + pv.shares_after
-            + '／平均取得単価：' + fmtAvg(pv.avg_before) + ' → ' + fmtAvg(pv.avg_after);
-          if (pv.crosses_baseline_on) {
-            text += '（' + pv.crosses_baseline_on + ' の保有状態を跨ぎます）';
+        // 処理中表示の型（withBusy）: 処理中はボタンを無効化して
+        // 再送信を防ぐ（適用POSTの重複送信で baseline_correction が
+        // 重複記録されるのを防ぐ）。
+        await withBusy(opSubmitButton(f), async function () {
+          var eventId = f.dataset.baselineEventId;
+          if (!eventId) {
+            showSaveError(errorId, '訂正対象の保有状態が記録されていないため、訂正できません。');
+            return;
           }
-          text += ' 内容を確認し、もう一度ボタンを押すと訂正を実行します。';
-          if (previewEl) {
-            previewEl.textContent = text;
-            previewEl.style.display = '';
+          var payload = {
+            event_date: opField(f, 'event_date').value,
+            abs_shares: intOrNull(opField(f, 'shares').value),
+            abs_avg_price: numOrNull(opField(f, 'avg_price').value),
+          };
+          var key = JSON.stringify(payload);
+          if (pendingKey !== key) {
+            var pr = await postOp('/api/v1/holding-events/' + eventId + '/correction-preview', payload, errorId);
+            if (!pr) return;
+            var pv = await pr.json();
+            var fmtAvg = function (v) { return v === null || v === undefined ? '―' : v; };
+            var text = '保有株数：' + pv.shares_before + ' → ' + pv.shares_after
+              + '／平均取得単価：' + fmtAvg(pv.avg_before) + ' → ' + fmtAvg(pv.avg_after);
+            if (pv.crosses_baseline_on) {
+              text += '（' + pv.crosses_baseline_on + ' の保有状態を跨ぎます）';
+            }
+            text += ' 内容を確認し、もう一度ボタンを押すと訂正を実行します。';
+            if (previewEl) {
+              previewEl.textContent = text;
+              previewEl.style.display = '';
+            }
+            pendingKey = key;
+            return;
           }
-          pendingKey = key;
-          return;
-        }
-        var ar = await postOp('/api/v1/holding-events/' + eventId + '/corrections', payload, errorId);
-        if (!ar) return;
-        // 影響プレビューを伴う訂正の結果は、DESIGN.md「結果表示」の
-        // 型により結果ダイアログで伝える（閉じたら画面を再表示する）。
-        await showDialog({title: '訂正しました', message: '保有状態を訂正しました。'});
-        location.reload();
+          var ar = await postOp('/api/v1/holding-events/' + eventId + '/corrections', payload, errorId);
+          if (!ar) return;
+          // 影響プレビューを伴う訂正の結果は、DESIGN.md「結果表示」の
+          // 型により結果ダイアログで伝える（閉じたら画面を再表示する）。
+          await showDialog({title: '訂正しました', message: '保有状態を訂正しました。'});
+          location.reload();
+        });
       });
     }
     function wireAlignForm(f) {
@@ -424,15 +432,17 @@
       // 成功はトースト、失敗はサーバの理由を表示する。
       f.addEventListener('submit', async function (e) {
         e.preventDefault();
-        var shares = intOrNull(opField(f, 'shares').value);
-        var payload = {
-          shares: shares,
-          avg_price: shares === 0 ? null : numOrNull(opField(f, 'avg_price').value),
-          benefit_status: opField(f, 'benefit_status').value,
-        };
-        var r = await postOp('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
-        if (!r) return;
-        reloadAfterToast('実績に合わせました');
+        await withBusy(opSubmitButton(f), async function () {
+          var shares = intOrNull(opField(f, 'shares').value);
+          var payload = {
+            shares: shares,
+            avg_price: shares === 0 ? null : numOrNull(opField(f, 'avg_price').value),
+            benefit_status: opField(f, 'benefit_status').value,
+          };
+          var r = await postOp('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
+          if (!r) return;
+          reloadAfterToast('実績に合わせました');
+        });
       });
     }
     opForms.forEach(function (f) {
