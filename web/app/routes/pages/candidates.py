@@ -60,6 +60,13 @@ def _filters_from_query(qp):
     return filters
 
 
+def _filtered_rows(qp):
+    """フィルタ・ソート条件付きの行取得（/candidates/rows と CSV で共用）。"""
+    with db() as conn:
+        return _load_rows(conn, qp.get("sort") or "", qp.get("dir") or "",
+                          _filters_from_query(qp))
+
+
 @router.get("/candidates", response_class=HTMLResponse)
 def candidates_page(request: Request):
     with db() as conn:
@@ -84,10 +91,7 @@ def candidates_rows(request: Request):
     HTML だけを返す。受け取る条件はソート（sort / dir）とフィルタ
     （reached / benefit / policy / priority と指標の上下限）。
     """
-    qp = request.query_params
-    with db() as conn:
-        rows = _load_rows(conn, qp.get("sort") or "", qp.get("dir") or "",
-                          _filters_from_query(qp))
+    rows = _filtered_rows(request.query_params)
     return templates.TemplateResponse(
         request, "candidates_rows.html", dict(rows=rows),
     )
@@ -123,14 +127,11 @@ def candidates_export(request: Request):
     """現在の絞り込み条件を適用した全件の CSV ダウンロード。
 
     絞り込み・並びは /candidates/rows と同じ条件・同じ経路
-    （_filters_from_query と _load_rows）を共用する。
+    （_filtered_rows）を共用する。
     形式は UTF-8（BOM 付き）・CRLF、ファイル名は JST 当日の
     candidates-YYYYMMDD.csv とする。
     """
-    qp = request.query_params
-    with db() as conn:
-        rows = _load_rows(conn, qp.get("sort") or "", qp.get("dir") or "",
-                          _filters_from_query(qp))
+    rows = _filtered_rows(request.query_params)
     buf = io.StringIO(newline="")
     writer = csv.writer(buf, lineterminator="\r\n")
     writer.writerow(_CSV_HEADERS)
