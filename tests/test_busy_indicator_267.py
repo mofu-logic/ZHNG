@@ -31,8 +31,10 @@
 - dashboard.html: 保有の追加（holding-add-save）, 実績に
   合わせる（holding-align-save）, インポート
   （holding-import-run）, 判断の保存（[data-edit-judgment]
-  の PUT）, 保有状態の訂正の適用（cApply. プレビュー取得は
-  対象外）
+  の PUT）
+- stock_detail.html: 保有状態の訂正の適用（wireCorrectionForm.
+  Issue #75 の導線移設で訂正は銘柄詳細画面の画面内フォームへ
+  移った. プレビュー取得は対象外）
 - candidates.html: 候補の登録（candidate-form. 現行の手動の
   無効化＋「取得中…」は withBusy に置き換わり, ラベル
   「取得中…」が busyLabel で渡される形）, 候補の編集の保存
@@ -53,9 +55,9 @@
   ボタン自体（stock-event-delete-apply 等. 削除の実行は
   行ボタンのハンドラ側で withBusy に包む）
 - プレビュー取得のみの送信（history の訂正プレビュー,
-  dashboard の訂正プレビュー, candidates のコード確認
+  銘柄詳細の訂正プレビュー, candidates のコード確認
   プレビュー）: 書き込みではない
-- 読み取り専用の取得（保有イベント履歴の GET, 行の再取得）
+- 読み取り専用の取得（行の再取得）
 
 流儀は tests/test_delete_flow_267.py（テンプレート実物の
 静的照合, アンカーで範囲を切り分ける）と描画確認に合わせる.
@@ -173,7 +175,7 @@ def _import_region(text):
     return _region(
         text,
         "importRunBtn.addEventListener('click'",
-        "const KIND_LABEL",
+        "</script>",
     )
 
 
@@ -181,11 +183,11 @@ def _judgment_region(text):
     return _region(text, "closest('[data-edit-judgment]')")
 
 
-def _baseline_correction_apply_region(text):
+def _stock_detail_correction_region(text):
     return _region(
         text,
-        "cApply.addEventListener('click'",
-        "cDlg.append(cTitle, cForm)",
+        "function wireCorrectionForm",
+        "function wireAlignForm",
     )
 
 
@@ -264,7 +266,7 @@ HANDLERS = [
     ("dashboard.html", _holding_add_region, "保有の追加"),
     ("dashboard.html", _holding_align_region, "実績に合わせる"),
     ("dashboard.html", _judgment_region, "判断の保存"),
-    ("dashboard.html", _baseline_correction_apply_region,
+    ("stock_detail.html", _stock_detail_correction_region,
      "保有状態の訂正の適用"),
     ("candidates.html", _candidate_edit_region, "候補の編集の保存"),
     ("master.html", _master_add_region, "マスタの追加"),

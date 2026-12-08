@@ -1,6 +1,5 @@
 """Issue #155（メンテナンスイベント M1・M2・S2）: 保有イベント一覧の
-証券会社絞り込みと、保有・保有イベント API 応答の新モデル項目、
-履歴ダイアログの基点行表示。
+証券会社絞り込みと、保有・保有イベント API 応答の新モデル項目。
 
 仕様（正）はメンテナンスイベント点検結果
 （maintenance-event-2026-12-01）の M1・M2・S2:
@@ -17,18 +16,11 @@
   基点イベントでは abs_shares / abs_avg_price に実値が入り、
   event_date は基点の日付を返す。保有の応答（HoldingOut）にも
   broker が含まれる。
-- M1（画面）: 保有株一覧の履歴ダイアログ（dashboard.html の
-  openHoldingHistory）は、基点イベントの行を差分・前後表示
-  （NULL 同士で「null → null（null）」になる）ではなく絶対値
-  （株数・平均取得単価）で表示する。訂正イベント
-  （baseline_correction / correction）も同型に扱う。
-
 Red の確認（想定）: 現行実装では list_holding_events が
 code + account_type だけで絞るため他社のイベントが混ざり、
-HoldingEventOut / HoldingOut に新モデル項目が無く、
-ダイアログは全イベントを無条件に前後表示で組み立てるため、
+HoldingEventOut / HoldingOut に新モデル項目が無いため、
 各テストは「件数が多い（絞り込みが効いていない）」「項目が無い」
-「絶対値表示の分岐が無い」という期待した理由で失敗する想定。
+という期待した理由で失敗する想定。
 セットアップ由来のエラー（DB 接続・スキーマ・登録の失敗）では
 失敗しないこと。
 """
@@ -361,58 +353,3 @@ def test_openapi_schemas_include_broker_and_new_event_fields(client, db):
             f"HoldingEventOut schema に {field} がありません: "
             f"{sorted(ev)}"
         )
-
-
-# ------------------------------------------- M1（画面）: 履歴ダイアログ
-
-
-def _history_dialog_js(client):
-    """保有株一覧ページのうち、履歴ダイアログ（openHoldingHistory）
-    の実装部分を取り出す。既存の履歴ダイアログのテストと同じく、
-    画面の HTML/JS の文字列で表示の組み立て方を検証する。"""
-    page = client.get("/").text
-    start = page.index("function openHoldingHistory")
-    end = page.index("data-holding-history", start)
-    return page[start:end], page
-
-
-def test_history_dialog_uses_absolute_values_for_baseline(client, db):
-    # 基点行は絶対値（abs_shares / abs_avg_price）で表示する:
-    # ダイアログの組み立てが台帳の絶対値を参照していること。
-    js, _page = _history_dialog_js(client)
-    assert "abs_shares" in js, (
-        "履歴ダイアログが基点の絶対値（abs_shares）を表示していません"
-    )
-    assert "abs_avg_price" in js, (
-        "履歴ダイアログが基点の絶対値（abs_avg_price）を表示していません"
-    )
-
-
-def test_history_dialog_branches_on_baseline_kind(client, db):
-    # 基点は差分・前後表示（NULL で null 表示になる）ではなく
-    # kind に応じた表示に分岐すること。KIND_LABEL の表示名だけでは
-    # 足りず、openHoldingHistory の中で基点を分けて扱う。
-    js, _page = _history_dialog_js(client)
-    assert "baseline" in js, (
-        "履歴ダイアログが基点（baseline）を分けて扱っていません: "
-        "全イベント無条件の前後表示のままです"
-    )
-
-
-def test_history_dialog_handles_correction_kinds(client, db):
-    # 訂正イベント（baseline_correction は絶対値を持つ基点の訂正、
-    # correction は差分・前後を持たない）も基点と同型に扱い、
-    # null 表示にならないこと。少なくとも両 kind がダイアログ側で
-    # 扱われていることを固定する。
-    js, page = _history_dialog_js(client)
-    assert "baseline_correction" in page, (
-        "履歴ダイアログが baseline_correction を扱っていません"
-    )
-    assert "correction" in js, (
-        "履歴ダイアログが訂正イベント（correction）を分けて"
-        "扱っていません"
-    )
-    # baseline_correction は基点と同じ絶対値表示の対象。
-    assert "abs_shares" in js, (
-        "履歴ダイアログが訂正（基点の訂正）の絶対値を表示していません"
-    )

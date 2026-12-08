@@ -9,8 +9,10 @@
 3. 希望購入価格に到達した購入候補と優待期限アラートは、対象が
    ない場合も節を毎回表示し、.section-body の中に .note で
    空状態を示す（文言は各テスト参照）。
-4. 内部リンクを付ける（データ更新／注文と株式イベント／購入候補／
-   優待メモ）。銘柄コードの Yahoo!ファイナンスへの外部リンク
+4. 内部リンクを付ける（データ更新／銘柄詳細／購入候補／
+   優待メモ）。銘柄の騰落数・Top10・配当予想の変化の銘柄リンクは
+   銘柄詳細画面（/stocks/{銘柄コード}）へ切り替える（Issue #75 の
+   導線移設で更新）。銘柄コードの Yahoo!ファイナンスへの外部リンク
    （code_link）は現行どおり維持する。
 5. 冒頭の更新日時表示を削除する。
 
@@ -210,32 +212,29 @@ def test_summary_batch_section_links_to_data(client, db):
     assert ("/data", "データ更新画面を開く") in _links(section)
 
 
-def test_summary_counts_section_links_to_orders_and_stock_events(
-        client, db):
+def test_summary_counts_section_has_no_orders_link(client, db):
+    # 銘柄の騰落数の節には銘柄単位のリンクが無いため、導線移設後は
+    # 節内に注文と株式イベントへのリンクが無いことだけを固定する。
     _seed_full_scenario(db, client)
     section = _section(client.get("/summary").text, "銘柄の騰落数")
-    assert (
-        "/orders-and-stock-events",
-        "注文と株式イベントを開く",
-    ) in _links(section)
+    hrefs = [href for href, _text in _links(section)]
+    assert "/orders-and-stock-events" not in hrefs
 
 
-def test_summary_movers_name_links_to_orders_and_stock_events(
-        client, db):
+def test_summary_movers_name_links_to_stock_detail(client, db):
     _seed_full_scenario(db, client)
     section = _section(
         client.get("/summary").text, "値動きの大きかった銘柄 Top10")
     assert (
-        "/orders-and-stock-events", "テスト銘柄"
+        "/stocks/9999", "テスト銘柄"
     ) in _links(section)
 
 
-def test_summary_changes_name_links_to_orders_and_stock_events(
-        client, db):
+def test_summary_changes_name_links_to_stock_detail(client, db):
     _seed_full_scenario(db, client)
     section = _section(client.get("/summary").text, "配当予想の変化")
     assert (
-        "/orders-and-stock-events", "テスト銘柄"
+        "/stocks/9999", "テスト銘柄"
     ) in _links(section)
 
 
