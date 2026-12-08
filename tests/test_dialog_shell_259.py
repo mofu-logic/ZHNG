@@ -25,10 +25,11 @@
   (保有状態の訂正のようにダイアログの上にもう1つ開く場合に,
   下のダイアログまで一緒に閉じないため).
 
-移行対象 (追加・編集フォームを持つダイアログ, 全14件):
+移行対象 (追加・編集フォームを持つダイアログ, 全13件):
 - dashboard.html (保有株一覧): 保有株の追加 / 実績に合わせる /
-  インポート (HTML 直書き), 判断の編集 / 保有状態の訂正
-  (createElement で動的生成)
+  インポート (HTML 直書き), 判断の編集 (createElement で動的生成)
+  ※ 保有状態の訂正は Issue #75 の導線移設で銘柄詳細画面の画面内
+  フォームへ移り、ダイアログではなくなったため対象から外れた。
 - orders.html (取引履歴): 購入追加 / 売却追加 / 約定追加 /
   訂正 / 株式イベント追加 (HTML 直書き. 従来 wireDialog 等で
   画面内に複製されていた開閉も殻へ寄せる)
@@ -41,16 +42,17 @@
 判断は結果ファイルに記録した):
 - orders.html の基点選択 (選択肢ボタンのみの選択ダイアログ)
 - orders.html の株式イベント削除 (確認・プレビューダイアログ)
-- dashboard.html の保有イベント履歴 (参照専用の⼀覧ダイアログ.
-  その中から開く保有状態の訂正は対象に含む)
+- dashboard.html の保有イベント履歴 (参照専用の一覧ダイアログ.
+  Issue #75 の導線移設で銘柄詳細画面へ役割が移り、ダイアログ
+  ごと除去されたため、現行では存在しない)
 メッセージ用ダイアログ showDialog は共通化済みで対象外.
 
 複製除去チェック (test_migrated_template_has_no_duplicated_
-open_close_code) の対象は, 上記の移行対象14件のコード範囲だけに
-限定する. 対象外3件 (基点選択 / 株式イベント削除 /
-保有イベント履歴) は同じ開閉パターンを自身で使っており, この PR
-では殻へ寄せないため, ファイル全体を対象にすると対象外のコードで
-構造的に合格できなくなる. 範囲の切り分けは下記
+open_close_code) の対象は, 上記の移行対象のコード範囲だけに
+限定する. 対象外2件 (基点選択 / 株式イベント削除) は同じ開閉
+パターンを自身で使っており, この PR では殻へ寄せないため,
+ファイル全体を対象にすると対象外のコードで構造的に合格できなく
+なる. 範囲の切り分けは下記
 MIGRATED_REGION_ANCHORS のとおり, ダイアログごとの overlay の
 id (getElementById の引数) と関数名を起点とする機械的な方法で行い,
 対象範囲内では従来と同じパターンを従来と同じ厳しさで禁止する.
@@ -240,18 +242,11 @@ def test_migrated_template_uses_shared_shell(name):
 # 移行対象の範囲だけを連結してチェックし, 対象外3件の範囲は
 # 除外する.
 #
-# dashboard.html の「保有状態の訂正」(openBaselineCorrection) は
-# 対象外の「保有イベント履歴」(openHoldingHistory) の中に
-# 入れ子で定義されるため, 履歴本体の起点
-# (その直後の overlay 生成) を別に置いて範囲を分ける.
 MIGRATED_REGION_ANCHORS = {
     "dashboard.html": [
         ("document.getElementById('holding-add-overlay')", True),
         ("document.getElementById('holding-align-overlay')", True),
         ("document.getElementById('holding-import-overlay')", True),
-        ("function openHoldingHistory", False),
-        ("function openBaselineCorrection", True),
-        ("\n      const overlay = document.createElement('div');", False),
         ("function openJudgmentEditor", True),
     ],
     "orders.html": [
@@ -365,7 +360,6 @@ def test_history_static_form_dialogs_kept_and_use_shell():
 
 @pytest.mark.parametrize("template_name,func_name", [
     ("dashboard.html", "openJudgmentEditor"),
-    ("dashboard.html", "openBaselineCorrection"),
     ("candidates.html", "openCandidateEditor"),
     ("master.html", "openBenefitEditor"),
     ("benefit_memos.html", "openMemoEditor"),

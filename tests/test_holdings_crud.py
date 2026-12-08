@@ -408,16 +408,17 @@ def test_dashboard_holdings_controls(client, db):
     # (columns, API and CSV import mapping alike).
     for field in ("lent_shares", "ordered_shares", "custody_type"):
         assert f'name="{field}"' not in page, field
-    # Per-row history action, wired to the holdings API.
+    # Per-row action: the detail link to the stock detail page.
     # (130c: the per-row delete button is abolished; the align
     # button that replaces it is pinned in
-    # test_holding_align_130c.py.)
+    # test_holding_align_130c.py. Issue #75: the per-row history
+    # button and its modal were replaced by a link that opens the
+    # stock detail page in a new tab.)
     assert "data-holding-delete" not in page
     assert "/api/v1/holdings" in page
-    assert "/events" in page
-    # The history modal puts the .date (nowrap) class on its datetime
-    # cell so the timestamp never wraps onto two lines.
-    assert "td.className = 'date'" in page
+    assert "data-holding-history" not in page
+    assert 'href="/stocks/9999"' in page
+    assert 'target="_blank"' in page
 
 
 # ------------------------------------------------- mixed manual / linkage
