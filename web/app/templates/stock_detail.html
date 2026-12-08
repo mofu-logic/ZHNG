@@ -225,7 +225,7 @@
 <h2>操作</h2>
 <div class="section-body">
 <h3>保有状態の訂正 {{ help_tip("証券会社の実績とアプリの保有が食い違うときに使う。指定した日時点の保有として、正しい株数と平均取得単価を記録し直す。訂正した内容は履歴として残る。", tip_right=true) }}</h3>
-{% for h in holdings %}<form id="stock-corr-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
+{% for h in holdings %}<form id="stock-corr-{{ loop.index }}" class="stock-op-form stock-correction-form" data-baseline-event-id="{{ h.baseline_event_id if h.baseline_event_id is not none else '' }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-corrections">
   <thead><tr><th>口座</th><th>証券会社</th><th id="corr-event-date">発生日</th><th class="num" id="corr-shares">株数</th><th class="num" id="corr-avg-price">平均取得単価</th><th>操作</th></tr></thead>
@@ -234,17 +234,19 @@
     <tr>
       <td>{{ h.account_type }}</td>
       <td>{{ h.broker or '―' }}</td>
-      <td><input type="date" name="event_date" aria-labelledby="corr-event-date" required form="stock-corr-{{ loop.index }}"></td>
+      <td><input type="date" name="event_date" aria-labelledby="corr-event-date" required value="{{ h.baseline_date or '' }}" form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="shares" aria-labelledby="corr-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="avg_price" aria-labelledby="corr-avg-price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
-      <td><button type="submit" form="stock-corr-{{ loop.index }}" disabled>訂正する</button></td>
+      <td><button type="submit" form="stock-corr-{{ loop.index }}">訂正する</button></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+<div class="note" id="correction-preview" style="display:none"></div>
+<div class="save-error" id="correction-save-error" style="display:none"></div>
 <h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容は配当・優待マスタにも反映される。", tip_right=true) }}</h3>
-{% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form"></form>{% endfor %}
+{% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form stock-align-form" data-holding-id="{{ h.id }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-adjustments">
   <thead><tr><th>口座</th><th>証券会社</th><th class="num" id="adj-shares">株数</th><th class="num" id="adj-avg-price">平均取得単価</th><th id="adj-benefit">優待</th><th>操作</th></tr></thead>
@@ -256,12 +258,13 @@
       <td class="num"><input type="number" name="shares" aria-labelledby="adj-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
       <td class="num"><input type="number" name="avg_price" aria-labelledby="adj-avg-price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
       <td><select name="benefit_status" aria-labelledby="adj-benefit" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
-      <td><button type="submit" form="stock-adj-{{ loop.index }}" disabled>合わせる</button></td>
+      <td><button type="submit" form="stock-adj-{{ loop.index }}">合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
+<div class="save-error" id="align-save-error" style="display:none"></div>
 </div>
 {% endif %}
 
@@ -329,8 +332,107 @@
         }
       });
     }
-    document.querySelectorAll('.stock-op-form').forEach(function (f) {
-      f.addEventListener('submit', function (e) { e.preventDefault(); });
+    var opForms = document.querySelectorAll('.stock-op-form');
+    function opField(form, name) {
+      return document.querySelector('[form="' + form.id + '"][name="' + name + '"]');
+    }
+    async function postJson(url, payload, errorId) {
+      try {
+        return await fetch(url, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload),
+        });
+      } catch (err) {
+        showSaveError(errorId, '実行できませんでした。通信状態を確認してください。');
+        return null;
+      }
+    }
+    async function showOpFailure(r, errorId) {
+      var d = await r.json().catch(function () { return {}; });
+      var message = (typeof d.detail === 'string' && d.detail)
+        ? d.detail : '実行できませんでした（' + r.status + '）';
+      showSaveError(errorId, message);
+    }
+    function reloadAfterToast(message) {
+      showToast(message);
+      setTimeout(function () { location.reload(); }, 1000);
+    }
+    function wireCorrectionForm(f) {
+      // 既存の訂正フローと同じく、まず correction-preview で影響
+      // （前後値）を確認し、同じ内容でもう一度送信されたときに
+      // corrections へ適用する。ダイアログは使わず、確認は表の
+      // 下のプレビュー表示で完結させる。
+      var pendingKey = null;
+      var previewEl = document.getElementById('correction-preview');
+      ['event_date', 'shares', 'avg_price'].forEach(function (name) {
+        var field = opField(f, name);
+        if (field) field.addEventListener('change', function () {
+          pendingKey = null;
+          if (previewEl) previewEl.style.display = 'none';
+        });
+      });
+      f.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var eventId = f.dataset.baselineEventId;
+        if (!eventId) {
+          showSaveError('correction-save-error', '訂正対象の保有状態が記録されていないため、訂正できません。');
+          return;
+        }
+        var payload = {
+          event_date: opField(f, 'event_date').value,
+          abs_shares: intOrNull(opField(f, 'shares').value),
+          abs_avg_price: numOrNull(opField(f, 'avg_price').value),
+        };
+        var key = JSON.stringify(payload);
+        if (pendingKey !== key) {
+          var pr = await postJson('/api/v1/holding-events/' + eventId + '/correction-preview', payload, 'correction-save-error');
+          if (!pr) return;
+          if (!pr.ok) { await showOpFailure(pr, 'correction-save-error'); return; }
+          var pv = await pr.json();
+          var fmtAvg = function (v) { return v === null || v === undefined ? '―' : v; };
+          var text = '保有株数：' + pv.shares_before + ' → ' + pv.shares_after
+            + '／平均取得単価：' + fmtAvg(pv.avg_before) + ' → ' + fmtAvg(pv.avg_after);
+          if (pv.crosses_baseline_on) {
+            text += '（' + pv.crosses_baseline_on + ' の保有状態を跨ぎます）';
+          }
+          text += ' 内容を確認し、もう一度ボタンを押すと訂正を実行します。';
+          if (previewEl) {
+            previewEl.textContent = text;
+            previewEl.style.display = '';
+          }
+          showSaveError('correction-save-error', '');
+          pendingKey = key;
+          return;
+        }
+        var ar = await postJson('/api/v1/holding-events/' + eventId + '/corrections', payload, 'correction-save-error');
+        if (!ar) return;
+        if (!ar.ok) { await showOpFailure(ar, 'correction-save-error'); return; }
+        showSaveError('correction-save-error', '');
+        reloadAfterToast('保有状態を訂正しました');
+      });
+    }
+    function wireAlignForm(f) {
+      // 実績合わせは既存 API（holdings/{id}/align）へ送信し、
+      // 成功はトースト、失敗はサーバの理由を表示する。
+      f.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var shares = intOrNull(opField(f, 'shares').value);
+        var payload = {
+          shares: shares,
+          avg_price: shares === 0 ? null : numOrNull(opField(f, 'avg_price').value),
+          benefit_status: opField(f, 'benefit_status').value,
+        };
+        var r = await postJson('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
+        if (!r) return;
+        if (!r.ok) { await showOpFailure(r, 'align-save-error'); return; }
+        showSaveError('align-save-error', '');
+        reloadAfterToast('実績に合わせました');
+      });
+    }
+    opForms.forEach(function (f) {
+      if (f.classList.contains('stock-correction-form')) wireCorrectionForm(f);
+      if (f.classList.contains('stock-align-form')) wireAlignForm(f);
     });
   });
 </script>
