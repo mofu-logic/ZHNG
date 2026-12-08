@@ -125,7 +125,7 @@
   .addform .hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; }
   .addform input, .addform select { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
   .delbtn, .cancelbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
-  .rowbtn { display: inline-block; text-decoration: none; box-sizing: border-box; font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .dlg-overlay { position: fixed; inset: 0; background: var(--color-overlay); display: flex; align-items: center; justify-content: center; z-index: 100; opacity: 0; transition: opacity var(--motion-fast); }
   .dlg-overlay.show { opacity: 1; }
   .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(6px) scale(.98); transition: transform var(--motion-fast); display: flex; flex-direction: column; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
