@@ -87,19 +87,22 @@ def _benefit_lines(conn, code, price=None):
     if dividend is None:
         dividend = row["dividend_forecast"]
     dividend = fnum(dividend)
+    benefit_value = fnum(row["benefit_value"])
     lines = []
     if dividend is not None:
         lines.append(f"1株配当: {fmt_price(dividend)}円")
         if price:
             lines.append(f"配当利回り: {dividend / price * 100:.2f}%")
-            total_shares = conn.execute(
-                "SELECT COALESCE(SUM(shares), 0) AS n FROM holdings"
-                " WHERE code = %s", (code,),
-            ).fetchone()["n"] or 100
-            yb = (dividend * total_shares
-                  + (fnum(row["benefit_value"]) or 0.0)) / (
-                      price * total_shares)
-            lines.append(f"優待込み利回り: {yb * 100:.2f}%")
+    # 優待込み利回りは詳細画面（Issue #327 の統一式）に合わせ、配当が
+    # 無い優待のみの銘柄でも配当0として現在値があれば出す。
+    if price and (dividend is not None or benefit_value is not None):
+        total_shares = conn.execute(
+            "SELECT COALESCE(SUM(shares), 0) AS n FROM holdings"
+            " WHERE code = %s", (code,),
+        ).fetchone()["n"] or 100
+        yb = ((dividend or 0.0) * total_shares
+              + (benefit_value or 0.0)) / (price * total_shares)
+        lines.append(f"優待込み利回り: {yb * 100:.2f}%")
     if row["benefit_value"] is not None:
         lines.append(f"優待体感額: {fmt_price(row['benefit_value'])}円")
     if row["benefit_status"]:

@@ -290,6 +290,27 @@ def test_context_benefit_includes_yields(db):
     assert "優待込み利回り: 9.00%" in ctx
 
 
+def test_context_benefit_only_stock_includes_yb_yield(db):
+    # 配当データが無い「優待のみ」銘柄でも、詳細画面（Issue #327 の
+    # 統一式、配当0として計算）と同じ優待込み利回りが文脈に出ること。
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, '優待のみ銘柄',"
+        " '東証')", (CODE,))
+    db.execute(
+        "INSERT INTO price_points(code, captured_at, price)"
+        " VALUES (%s, now(), 1000)", (CODE,))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES (%s, '特定', 800, 100)", (CODE,))
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status, benefit_value)"
+        " VALUES (%s, 'あり', 5000)", (CODE,))
+    db.commit()
+    ctx = actx.build_context(db, CODE)
+    # 優待込み: (0×100 + 5,000) ÷ (1,000×100)
+    assert "優待込み利回り: 5.00%" in ctx
+
+
 def test_finish_failed_logs_error_when_db_fails(monkeypatch):
     calls = []
 
