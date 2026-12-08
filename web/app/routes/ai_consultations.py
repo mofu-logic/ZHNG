@@ -27,6 +27,30 @@ class ConsultationIn(BaseModel):
     user_request: str | None = None
 
 
+def _fetch_consultation(conn, consultation_id):
+    return conn.execute(
+        "SELECT * FROM ai_consultations WHERE id = %s",
+        (consultation_id,),
+    ).fetchone()
+
+
+def _fetch_skill_and_connection(conn, skill_id, connection_id):
+    skill = conn.execute(
+        "SELECT * FROM ai_skills WHERE id = %s", (skill_id,),
+    ).fetchone()
+    if skill is None:
+        raise HTTPException(
+            status_code=404, detail="指定されたスキルが見つかりません")
+    connection = conn.execute(
+        "SELECT * FROM ai_connections WHERE id = %s", (connection_id,),
+    ).fetchone()
+    if connection is None:
+        raise HTTPException(
+            status_code=404,
+            detail="指定されたモデル接続が見つかりません")
+    return skill, connection
+
+
 def _request_text(payload):
     for value in (payload.request, payload.wish, payload.user_request):
         if value is not None:
@@ -45,19 +69,8 @@ def api_ai_consultations_create(
             raise HTTPException(
                 status_code=404,
                 detail=f"銘柄コード {code} の銘柄が見つかりません")
-        skill = conn.execute(
-            "SELECT * FROM ai_skills WHERE id = %s", (payload.skill_id,),
-        ).fetchone()
-        if skill is None:
-            raise HTTPException(
-                status_code=404, detail="指定されたスキルが見つかりません")
-        connection = conn.execute(
-            "SELECT * FROM ai_connections WHERE id = %s", (connection_id,),
-        ).fetchone()
-        if connection is None:
-            raise HTTPException(
-                status_code=404,
-                detail="指定されたモデル接続が見つかりません")
+        skill, connection = _fetch_skill_and_connection(
+            conn, payload.skill_id, connection_id)
         skill_name, _desc = parse_skill_frontmatter(skill["markdown"])
         context = build_context(conn, code)
         row = conn.execute(
@@ -96,10 +109,7 @@ def api_ai_consultations_list(code: str | None = None):
 @router.get("/api/v1/ai-consultations/{consultation_id}", tags=["ai-consultations"])
 def api_ai_consultations_get(consultation_id: int):
     with db() as conn:
-        row = conn.execute(
-            "SELECT * FROM ai_consultations WHERE id = %s",
-            (consultation_id,),
-        ).fetchone()
+        row = _fetch_consultation(conn, consultation_id)
     if row is None:
         raise HTTPException(status_code=404, detail="consultation not found")
     return consultation_out(row)
@@ -110,10 +120,7 @@ def api_ai_consultations_get(consultation_id: int):
     tags=["ai-consultations"])
 def api_ai_consultations_delete(consultation_id: int):
     with db() as conn:
-        row = conn.execute(
-            "SELECT * FROM ai_consultations WHERE id = %s",
-            (consultation_id,),
-        ).fetchone()
+        row = _fetch_consultation(conn, consultation_id)
         if row is None:
             raise HTTPException(
                 status_code=404, detail="consultation not found")

@@ -115,6 +115,15 @@ def _finish(conn, consultation_id, status, answer, error, elapsed):
     conn.commit()
 
 
+def _finish_failed(consultation_id, reason, elapsed):
+    """失敗の確定を試みる。確定自体の失敗で実行を止めない。"""
+    try:
+        with db() as conn:
+            _finish(conn, consultation_id, "failed", None, reason, elapsed)
+    except Exception:
+        pass
+
+
 def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
@@ -146,12 +155,7 @@ def run_consultation(consultation_id):
     except Exception as e:
         elapsed = time.monotonic() - started
         reason = str(e) or e.__class__.__name__
-        try:
-            with db() as conn:
-                _finish(
-                    conn, consultation_id, "failed", None, reason, elapsed)
-        except Exception:
-            pass
+        _finish_failed(consultation_id, reason, elapsed)
         emit_event(
             "ai_consultation.failed", severity="ERROR",
             consultation_id=consultation_id, reason=reason,

@@ -23,6 +23,7 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
 _OL_ITEM = re.compile(r"^\s*\d+[.)]\s+(.*)$")
 _TABLE_SEP = re.compile(r"^\|?[\s:|-]+\|?$")
+_HRULE = re.compile(r"^\s*(-{3,}|\*{3,})\s*$")
 
 
 def _strip_raw_html(text):
@@ -63,6 +64,16 @@ def _render_table(lines):
     return "".join(out)
 
 
+def _append_table(lines, i, blocks):
+    table = [lines[i], lines[i + 1]]
+    i += 2
+    while i < len(lines) and lines[i].lstrip().startswith("|"):
+        table.append(lines[i])
+        i += 1
+    blocks.append(_render_table(table))
+    return i
+
+
 def _is_table_start(lines, i):
     return (
         lines[i].lstrip().startswith("|")
@@ -92,29 +103,27 @@ def render_markdown(text):
         line = lines[i]
         if _is_table_start(lines, i):
             flush()
-            table = [line, lines[i + 1]]
-            i += 2
-            while i < len(lines) and lines[i].lstrip().startswith("|"):
-                table.append(lines[i])
-                i += 1
-            blocks.append(_render_table(table))
+            i = _append_table(lines, i, blocks)
             continue
-        m = _HEADING.match(line)
-        if m:
+        heading = _HEADING.match(line)
+        ul_item = _UL_ITEM.match(line)
+        ol_item = _OL_ITEM.match(line) if ul_item is None else None
+        list_item = ul_item or ol_item
+        if heading:
             flush()
-            level = len(m.group(1))
-            blocks.append(f"<h{level}>{_inline(m.group(2))}</h{level}>")
+            level = len(heading.group(1))
+            blocks.append(f"<h{level}>{_inline(heading.group(2))}</h{level}>")
         elif not line.strip():
             flush()
-        elif _UL_ITEM.match(line) or _OL_ITEM.match(line):
+        elif list_item is not None:
             if para:
                 flush()
-            tag = "ul" if _UL_ITEM.match(line) else "ol"
+            tag = "ul" if ul_item is not None else "ol"
             if list_tag != tag:
                 flush()
                 list_tag = tag
-            items.append((_UL_ITEM.match(line) or _OL_ITEM.match(line)).group(1))
-        elif re.match(r"^\s*(-{3,}|\*{3,})\s*$", line):
+            items.append(list_item.group(1))
+        elif _HRULE.match(line):
             flush()
             blocks.append("<hr>")
         else:
