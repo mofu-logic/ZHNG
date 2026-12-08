@@ -116,8 +116,11 @@ def _display_out(out_fn, row):
     fallback when the master has no name for the code. Only the
     response is resolved; the stored buy_lots.name / sales.name
     values are never rewritten here. Used by the single-row
-    responses whose name reaches the user (create, cancel and
-    execution addition, for buys and sales alike)."""
+    responses whose name reaches the user as display text
+    (cancel and execution addition, for buys and sales alike).
+    Create responses are deliberately excluded: registration
+    keeps the explicitly supplied name as-is (existing contract
+    pinned by test_buy_explicit_name_wins_over_master)."""
     out = out_fn(row)
     with db() as conn:
         master = conn.execute(
@@ -161,7 +164,7 @@ def api_buys_create(payload: BuyIn):
         raise HTTPException(status_code=422, detail=str(e))
     emit_event("history.buy_created", id=row["id"], code=row["code"],
                status=row["status"])
-    return _display_out(_buy_out, row)
+    return _buy_out(row)
 
 def _raise_for_cancel_outcome(outcome, *, not_found_detail):
     """Map a cancel_buy/cancel_sale outcome to its HTTP error.
@@ -320,7 +323,7 @@ def api_sales_create(payload: SaleIn):
     if row["profit"] is not None:
         attrs["profit"] = float(row["profit"])
     emit_event("history.sell_created", **attrs)
-    return _display_out(_sale_out, row)
+    return _sale_out(row)
 
 @router.post("/api/v1/sales/{sale_id}/cancel", response_model=SaleOut, tags=["sales"])
 def api_sales_cancel(sale_id: int):
