@@ -4,17 +4,19 @@
 
 - 「基点」は内部用語で利用者向け文言には使わない。利用者向けの
   呼称は「保有状態」、その訂正は「保有状態の訂正」。
-- 保有株一覧の行から開く保有イベント履歴ダイアログの中で、基点の
-  行に「保有状態の訂正」ボタンが表示される。
+- 保有状態の訂正の入口は当初、保有株一覧の行から開く保有イベント
+  履歴ダイアログの中にあった。Issue #75 の導線移設で銘柄詳細画面の
+  「保有状態の訂正」の表へ移り、ダイアログは廃止された（詳細画面側
+  の検証は tests/test_stock_detail_actions.py が担う）。
 - 訂正の流れは取引の訂正（#130b）と同じ2段階: プレビュー → 適用。
   API は既存の訂正 API の形に倣い、基点イベントの id を対象にする:
     POST /api/v1/holding-events/{event_id}/correction-preview
     POST /api/v1/holding-events/{event_id}/corrections（適用は 204）
   リクエストは訂正後の絶対値 {event_date, abs_shares, abs_avg_price}
   （変更できるのは発生日・株数・平均取得単価）。
-- 訂正ダイアログの初期表示は現在の値（すでに訂正があれば最新の
-  訂正を適用した値）。履歴ダイアログはイベント列 API の
-  corrects_event_id を使って最新の訂正を引く想定。
+- 訂正の初期表示は現在の値（すでに訂正があれば最新の訂正を適用
+  した値）。最新の訂正はイベント列 API の corrects_event_id で
+  対象を引ける。
 - プレビューは状態を変更せず、現在の保有の前後（shares_before /
   shares_after / avg_before / avg_after）を数値で返す。発生日を
   変える場合は、取引の訂正と同じく crosses_baseline_on に跨いだ
@@ -28,10 +30,10 @@
   404。基点でないイベントへの訂正は受け付けない（404/422）。
   導出結果が不整合（株数が負）になる場合も訂正は妨げず、結果は
   そのまま表示される。
-- 既存ラベルの置き換え: 保有イベント履歴ダイアログと保有イベント
-  参照画面（/holding-events）の種別ラベル「基点」→「保有状態」、
-  「基点の訂正」→「保有状態の訂正」。表示名の定義は main.py 側と
-  dashboard.html 側の2か所にある。
+- 既存ラベルの置き換え: 保有イベント参照画面（/holding-events）の
+  種別ラベル「基点」→「保有状態」、「基点の訂正」→「保有状態の
+  訂正」。表示名の定義はサーバ側（holding_events の _KIND_LABEL）に
+  ある（旧ダイアログ側の定義は Issue #75 の導線移設で除去した）。
 - DESIGN.md 第12節「用語」に「保有状態」が登録される。
 
 Red の確認（想定）: 現行実装に基点の訂正エンドポイントが無いため
@@ -40,7 +42,6 @@ API テストは 404 で失敗し、画面テストはボタン・ダイアロ�
 ことで失敗する想定。セットアップ由来のエラーではない。
 """
 import datetime
-import re
 from pathlib import Path
 
 import pytest
@@ -49,7 +50,6 @@ from conftest import seed_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DESIGN_MD = REPO_ROOT / "DESIGN.md"
-DASHBOARD_HTML = REPO_ROOT / "web/app/templates/dashboard.html"
 
 BROKER = "テスト証券"
 BASE_DATE = datetime.date(2026, 1, 10)
@@ -366,13 +366,13 @@ def test_apply_inconsistent_result_is_not_blocked(client, db):
     assert holding["shares"] == -30
 
 
-def test_events_api_lists_correction_for_dialog_reentry(client, db):
+def test_events_api_lists_correction_for_detail_reentry(client, db):
     baseline_id, holding_id = _seed_baseline(db)
     r = _apply(client, baseline_id)
     assert r.status_code == 204, r.text
 
-    # 履歴ダイアログが再入時に最新の訂正を引けるよう、イベント列 API
-    # に baseline_correction が対象を指した形で載る。
+    # 銘柄詳細画面が再表示時に最新の訂正を引けるよう、イベント列
+    # API に baseline_correction が対象を指した形で載る。
     r = client.get(f"/api/v1/holdings/{holding_id}/events")
     assert r.status_code == 200, r.text
     corrections = [e for e in r.json()
@@ -449,60 +449,13 @@ def test_holding_events_page_uses_new_kind_labels(client, db):
     assert "基点" not in r.text
 
 
-def test_dashboard_kind_label_uses_new_labels():
-    page = DASHBOARD_HTML.read_text(encoding="utf-8")
-    assert re.search(r"baseline\s*:\s*'保有状態'", page), (
-        "dashboard.html の KIND_LABEL で baseline が「保有状態」に"
-        "なっていません")
-    assert re.search(r"baseline_correction\s*:\s*'保有状態の訂正'", page), (
-        "dashboard.html の KIND_LABEL で baseline_correction が"
-        "「保有状態の訂正」になっていません")
-    assert "baseline: '基点'" not in page
-    assert "baseline_correction: '基点の訂正'" not in page
-
-
-# ------------------------------------------- 履歴ダイアログ（保有株一覧）
-
-
-def _history_dialog_js(client):
-    """保有株一覧ページのうち、履歴ダイアログ（openHoldingHistory）
-    周辺の実装部分を取り出す。"""
-    page = client.get("/").text
-    start = page.index("function openHoldingHistory")
-    end = page.index("data-holding-history", start)
-    return page[start:end], page
-
-
-def test_history_dialog_has_baseline_correction_button(client, db):
-    seed_settings(db)
-    _seed_baseline(db)
-
-    js, _page = _history_dialog_js(client)
-    # 基点の行に「保有状態の訂正」ボタンが表示される。
-    assert "保有状態の訂正" in js
-    assert "baseline" in js
-
-
-def test_dashboard_references_baseline_correction_endpoints(client, db):
-    seed_settings(db)
-    _seed_baseline(db)
-
-    page = client.get("/").text
-    # 訂正は取引の訂正と同じ2段階（プレビュー → 適用）で、
-    # 基点イベントを対象に呼ぶ。
-    assert "holding-events/" in page
-    assert "correction-preview" in page
-    assert "/corrections" in page
-
-
-def test_dashboard_uses_latest_correction_for_dialog_defaults(client, db):
-    seed_settings(db)
-    _seed_baseline(db)
-
-    page = client.get("/").text
-    # 訂正ダイアログの初期表示（最新の訂正を適用した現在の値）を
-    # 引くために、対象イベントを指す corrects_event_id を使う。
-    assert "corrects_event_id" in page
+def test_kind_label_uses_new_labels():
+    # 種別ラベルの定義はサーバ側（保有イベント参照画面と銘柄詳細
+    # 画面のイベント列が使う _kind_label）に移った。
+    from app.routes.pages.holding_events import _kind_label
+    assert _kind_label({"kind": "baseline"}) == "保有状態"
+    assert _kind_label(
+        {"kind": "baseline_correction"}) == "保有状態の訂正"
 
 
 # ------------------------------------------------------------ DESIGN.md
@@ -513,39 +466,3 @@ def test_design_md_section12_defines_baseline_term():
     section12 = text[text.index("## 12. 用語"):]
     assert "保有状態" in section12, (
         "DESIGN.md 第12節に「保有状態」の定義がありません")
-
-
-# ------------------------------------------- レビュー要対応（void 行）
-
-
-def test_history_dialog_no_correction_button_for_voided_baseline(client, db):
-    seed_settings(db)
-    _seed_baseline(db)
-
-    js, _page = _history_dialog_js(client)
-    # void された基点はサービス側で訂正を受け付けない（404）ため、
-    # 履歴ダイアログは void された基点の行に訂正ボタンを出さない。
-    # ボタンの表示判定が voided_at を見ていること。
-    assert "voided_at" in js, (
-        "履歴ダイアログが voided_at を参照していません"
-        "（void された基点にも訂正ボタンが出てしまいます）")
-    assert re.search(
-        r"ev\.kind === 'baseline' && !ev\.voided_at", js), (
-        "訂正ボタンの表示条件が「baseline かつ void されていない」"
-        "になっていません")
-
-
-def test_baseline_correction_error_message_is_operation_specific_japanese(client, db):
-    seed_settings(db)
-    _seed_baseline(db)
-
-    js, _page = _history_dialog_js(client)
-    # 訂正ダイアログの失敗表示は、既存の apiJson の流儀（操作に合った
-    # 日本語の failMsg＋ステータス）にそろえ、API の detail（英語の
-    # 生エラー）をそのまま利用者向けに表示しない。
-    assert "訂正できませんでした" in js, (
-        "訂正ダイアログの失敗文言が「訂正できませんでした」に"
-        "なっていません")
-    correction_section = js[js.index("openBaselineCorrection"):]
-    assert ".detail" not in correction_section, (
-        "訂正ダイアログが API の detail をそのまま表示しています")

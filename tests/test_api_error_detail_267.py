@@ -22,8 +22,10 @@
     (現行は failMsg + status のみ)
   - dashboard.html: 保有株の追加 / 実績に合わせる / インポート
     (現行は d.detail || 汎用文で配列に弱い), 判断の保存
-    (現行は detail を出さない), 保有イベント履歴の取得失敗
     (現行は detail を出さない)
+    ※ 保有イベント履歴の取得失敗も移行対象だったが、Issue #75 の
+    導線移設で履歴ダイアログ自体が銘柄詳細画面へ移り除去された
+    ため、対象から外れた。
   - candidates.html: 候補の編集 / 削除の失敗
     (現行は d.detail || 汎用文)
   - benefit_memos.html: メモ編集の失敗 (現行は d.detail || 汎用文)
@@ -34,7 +36,7 @@
 - candidates のコード確認プレビューのインライン表示
   (err.detail || … はプレビュー内の表示で移行対象ではない)
 - candidates の候補登録 (この PR の移行対象は編集 / 削除のみ)
-- dashboard の保有状態の訂正プレビュー内のインライン表示
+- 銘柄詳細画面の保有状態の訂正プレビュー内のインライン表示
 - master 編集と settings 証券会社の 422 専用文言の分岐
   (master 編集の typeof d.detail 直書きは 422 専用文言と一体の
   ため対象外. チェックはマスタ追加の範囲だけに限定する)
@@ -200,12 +202,7 @@ MIGRATED_REGIONS = [
      "holding-import-overlay", "dashboard の実績に合わせる"),
     # dashboard: インポート (次の定数定義まで).
     ("dashboard.html", "fetch('/api/v1/holdings/import'",
-     "const KIND_LABEL", "dashboard のインポート"),
-    # dashboard: 保有イベント履歴の取得失敗 (openHoldingHistory の
-    # 冒頭. 訂正プレビューは対象外のため, 範囲は履歴本体の
-    # エラー分岐を含む関数の先頭部分に限る).
-    ("dashboard.html", "function openHoldingHistory",
-     "function openBaselineCorrection", "dashboard の保有イベント履歴"),
+     "</script>", "dashboard のインポート"),
     # dashboard: 判断の保存 (ファイル末尾まで).
     ("dashboard.html", "closest('[data-edit-judgment]')", None,
      "dashboard の判断の保存"),
@@ -300,20 +297,13 @@ def test_master_add_has_no_inline_typeof_detail():
     )
 
 
-def test_dashboard_judgment_save_and_history_show_detail():
-    # detail を出していなかった2箇所は, 個別に明示して固定する.
+def test_dashboard_judgment_save_shows_detail():
+    # detail を出していなかった判断の保存は, 個別に明示して固定する.
     text = _template("dashboard.html")
     judgment = _region(text, "closest('[data-edit-judgment]')", None)
     assert "apiFailureMessage(" in judgment, (
         "dashboard の判断の保存が apiFailureMessage 経由になって"
         "いません (現行は detail を出さず汎用文のみです)"
-    )
-    history_region = _region(
-        text, "function openHoldingHistory", "function openBaselineCorrection")
-    assert "apiFailureMessage(" in history_region, (
-        "dashboard の保有イベント履歴の取得失敗が "
-        "apiFailureMessage 経由になっていません "
-        "(現行は detail を出さず汎用文のみです)"
     )
 
 

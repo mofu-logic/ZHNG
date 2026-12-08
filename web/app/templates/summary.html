@@ -38,7 +38,6 @@
   <div>値上がり銘柄数：{{ counts.up }}銘柄</div>
   <div>値下がり銘柄数：{{ counts.down }}銘柄</div>
   <div>変わらず銘柄数：{{ counts.flat }}銘柄</div>
-  <div><a href="/orders-and-stock-events">注文と株式イベントを開く</a></div>
 </div>
 
 <h2>値動きの大きかった銘柄 Top10</h2>
@@ -51,7 +50,7 @@
   {% for m in movers %}
     <tr>
       <td class="code">{{ code_link(m.code) }}</td>
-      <td><a href="/orders-and-stock-events"><span class="name">{{ m.name }}</span></a></td>
+      <td><a href="/stocks/{{ m.code }}"><span class="name">{{ m.name }}</span></a></td>
       <td class="num">{{ m.prev_price|price }}</td>
       <td class="num">{{ m.price|price }}</td>
       <td class="num {{ 'pos' if m.pct >= 0 else 'neg' }}">{{ m.pct|pcts }}</td>
@@ -76,7 +75,7 @@
   {% for c in changes %}
     <tr>
       <td class="code">{{ code_link(c.code) }}</td>
-      <td><a href="/orders-and-stock-events"><span class="name">{{ c.name }}</span></a></td>
+      <td><a href="/stocks/{{ c.code }}"><span class="name">{{ c.name }}</span></a></td>
       <td class="num">{{ c.old_div|price }} → {{ c.new_div|price }}</td>
       <td class="num">{{ c.old_yield|pctv }} → {{ c.new_yield|pctv }}</td>
     </tr>

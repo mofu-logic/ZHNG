@@ -158,13 +158,13 @@ def test_cancelbtn_uses_row_danger_colours(rules):
 
 # Buttons that carry the row/normal type, identified by the data
 # attribute each screen's script hooks on: the edit buttons of the
-# candidates / master / benefit-memo tables and the history button
-# of the holdings table.
+# candidates / master / benefit-memo tables. (The holdings table's
+# history button was replaced by a link to the stock detail page
+# in the Issue #75 navigation move, so it is no longer a button.)
 ROW_NORMAL_BUTTONS = [
     ("candidates.html", "data-edit-candidate"),
     ("master.html", "data-edit-benefit"),
     ("benefit_memos.html", "data-edit-memo"),
-    ("dashboard.html", "data-holding-history"),
 ]
 
 

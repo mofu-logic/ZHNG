@@ -522,16 +522,6 @@ def test_rows_endpoint_unknown_kind_and_source_show_unknown(client, db):
     assert "unknown_src_xyz" not in r.text
 
 
-def test_dashboard_history_js_label_fallback_is_unknown():
-    text = _tpl("dashboard.html")
-    assert "KIND_LABEL[ev.kind] || '不明'" in text or \
-        'KIND_LABEL[ev.kind] || "不明"' in text
-    assert "SOURCE_LABEL[ev.source_type] || '不明'" in text or \
-        'SOURCE_LABEL[ev.source_type] || "不明"' in text
-    assert "KIND_LABEL[ev.kind] || ev.kind" not in text
-    assert "SOURCE_LABEL[ev.source_type] || ev.source_type" not in text
-
-
 # ============================================================ 10. 「廃止」はタグだけ
 
 def test_benefit_cell_abolished_shows_tag_only():

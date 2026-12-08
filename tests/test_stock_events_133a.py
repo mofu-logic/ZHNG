@@ -4,8 +4,9 @@
 固定する。対象はスキーマ（holding_events.event_group_id）、API
 （POST /api/v1/stock-events、削除プレビュー、DELETE）、サービス層の
 株式イベント一覧、取引履歴画面（GET /orders-and-stock-events）の株式イベントタブ、
-保有イベント履歴ダイアログ（dashboard.html の KIND_LABEL）と
-保有イベント API（GET /api/v1/holdings/{id}/events）:
+イベント列の種別ラベル（サーバ側の _kind_label。旧ダイアログ側の
+KIND_LABEL は Issue #75 の導線移設で除去し、定義はサーバ側へ一本化
+した）と保有イベント API（GET /api/v1/holdings/{id}/events）:
 
 1. スキーマ: holding_events に event_group_id（text）列を追加する
    （133a ではまだ使わない土台）。
@@ -36,13 +37,13 @@
    before→after で返す。DELETE /api/v1/stock-events/{event_id} は
    204 でイベントを void し影響キーを再構築する。対象が無い
    （存在しない・void 済み）場合はどちらも 404。
-7. dashboard.html の KIND_LABEL に ratio='分割・併合'、
-   transfer='移管・移動'、other_acquisition='その他の取得' が
-   追加され、保有イベント API の応答に ratio と event_group_id が
-   含まれる。（baseline の表示名は #170 で「保有状態」に変更。）
+7. 種別ラベルに ratio='分割・併合'、transfer='移管・移動'、
+   other_acquisition='その他の取得' が追加され、保有イベント API
+   の応答に ratio と event_group_id が含まれる。（baseline の
+   表示名は #170 で「保有状態」に変更。）
 
 Red の確認（想定）: 現行実装には event_group_id 列、株式イベントの
-API・サービス層・履歴タブの表、KIND_LABEL の3種別、保有イベント
+API・サービス層・履歴タブの表、種別ラベルの3種別、保有イベント
 API の ratio / event_group_id が無いため、各テストはそれらの
 アサーションで失敗する想定。空状態文言のテストだけは現行でも
 合格し、実装後の回帰防止として残す。
@@ -534,21 +535,21 @@ def test_history_page_empty_state_without_events(client, db):
     assert "株式イベントはまだありません。" in panel
 
 
-# ------------------------------------------- 保有イベント履歴ダイアログとAPI
+# ------------------------------------------- イベント列の種別ラベルとAPI
 
 
-def test_dashboard_kind_label_covers_stock_event_kinds(db):
-    page = (REPO_ROOT / "web/app/templates/dashboard.html").read_text(
-        encoding="utf-8"
-    )
+def test_kind_label_covers_stock_event_kinds():
+    # 種別ラベルの定義はサーバ側（保有イベント参照画面と銘柄詳細
+    # 画面のイベント列が使う _kind_label）に移った（旧ダイアログ側
+    # の KIND_LABEL は Issue #75 の導線移設で除去した）。
+    from app.routes.pages.holding_events import _kind_label
     for kind, label in (
         ("ratio", "分割・併合"),
         ("transfer", "移管・移動"),
         ("other_acquisition", "その他の取得"),
     ):
-        assert re.search(
-            rf"{kind}\s*:\s*['\"]{re.escape(label)}['\"]", page
-        ), f"KIND_LABEL に {kind}='{label}' がありません"
+        assert _kind_label({"kind": kind}) == label, (
+            f"_kind_label に {kind}='{label}' がありません")
 
 
 def test_holding_events_api_includes_ratio_and_event_group_id(client, db):

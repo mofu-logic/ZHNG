@@ -166,7 +166,7 @@ def _holding_import():
     return _region(
         _read("dashboard.html"),
         "importRunBtn.addEventListener",
-        "const KIND_LABEL",
+        "</script>",
     )
 
 
