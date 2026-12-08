@@ -20,6 +20,7 @@ app.routes.pages 経由の import を保つため）。
 from fastapi import APIRouter
 
 from app.routes.pages import (
+    ai_consultation,
     benefit_memos,
     candidates,
     component_catalog,
@@ -38,6 +39,7 @@ for _mod in (
     summary,
     orders,
     master,
+    ai_consultation,
     benefit_memos,
     settings,
     candidates,

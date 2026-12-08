@@ -1,0 +1,20 @@
+{% if ai_consultations %}
+<div class="tblwrap" id="ai-history-inner"{% if ai_has_running %} data-running="true"{% endif %}>
+<table id="ai-consult-history">
+  <thead><tr><th>日時</th><th>スキル</th><th>モデル</th><th>状態</th><th></th></tr></thead>
+  <tbody>
+  {% for c in ai_consultations %}
+    <tr>
+      <td class="date">{{ c.created_at_text }}</td>
+      <td>{{ c.skill_name }}</td>
+      <td>{{ c.model }}</td>
+      <td>{{ c.status_label }}{% if c.status == 'failed' and c.error %}<div class="note">{{ c.error }}</div>{% endif %}</td>
+      <td>{% if c.status == 'succeeded' %}<a href="/consultations/{{ c.id }}" target="_blank" rel="noopener">回答を見る</a>{% else %}<span class="note">回答を見る</span>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div id="ai-history-inner"><div class="note">相談履歴はまだありません。</div></div>
+{% endif %}

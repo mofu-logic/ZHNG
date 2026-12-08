@@ -266,6 +266,94 @@
 </div>
 {% endif %}
 
+<h2>AI相談</h2>
+<div class="section-body">
+{% if not ai_connections or not ai_skills %}
+{% if not ai_connections %}
+<div class="note">モデル接続が未登録です。AI相談を使うには、<a href="/settings">設定画面</a>でAIモデル接続を登録してください。</div>
+{% endif %}
+{% if not ai_skills %}
+<div class="note">スキルが未登録です。AI相談を使うには、<a href="/settings">設定画面</a>でAIスキルを登録してください。</div>
+{% endif %}
+{% else %}
+<form id="ai-consult-form" style="display:grid; gap:10px; max-width:640px">
+  <label>スキル
+    <select name="skill_id">
+      {% for s in ai_skills %}<option value="{{ s.id }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <label>モデル（接続）
+    <select name="connection_id">
+      {% for c in ai_connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
+    </select>
+  </label>
+  <label>要望（任意）
+    <textarea name="request" rows="3" style="width:100%" placeholder="例：優待の継続性を重視して判断してください"></textarea>
+  </label>
+  <div><button type="submit">AIに相談</button></div>
+  <div class="save-error" id="ai-consult-error" style="display:none"></div>
+</form>
+{% endif %}
+<h3>相談履歴</h3>
+<div id="ai-consult-history-wrap">{% include "ai_consult_history.html" %}</div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var code = {{ code|tojson }};
+    var wrap = document.getElementById('ai-consult-history-wrap');
+    var timer = null;
+    function schedule() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      var inner = document.getElementById('ai-history-inner');
+      if (inner && inner.dataset.running === 'true') {
+        timer = setTimeout(refreshHistory, 2000);
+      }
+    }
+    async function refreshHistory() {
+      try {
+        var r = await fetch('/stocks/' + encodeURIComponent(code) + '/ai-consultations/rows');
+        if (r.ok) { wrap.innerHTML = await r.text(); schedule(); }
+      } catch (err) { /* 次の自動更新で再試行する */ }
+    }
+    var form = document.getElementById('ai-consult-form');
+    if (form) {
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var payload = {
+          code: code,
+          skill_id: parseInt(form.querySelector('[name="skill_id"]').value, 10),
+          connection_id: parseInt(form.querySelector('[name="connection_id"]').value, 10),
+          request: form.querySelector('[name="request"]').value,
+        };
+        var r;
+        try {
+          r = await fetch('/api/v1/ai-consultations', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload),
+          });
+        } catch (err) {
+          return;
+        }
+        if (!r.ok) {
+          var d = await r.json().catch(function () { return {}; });
+          var el = document.getElementById('ai-consult-error');
+          if (el) {
+            el.textContent = (typeof d.detail === 'string' && d.detail)
+              ? d.detail : '相談を開始できませんでした（' + r.status + '）';
+            el.style.display = '';
+          }
+          return;
+        }
+        await showDialog({title: 'AI相談', message: 'AIに相談しました。回答ができたら履歴から見られます。'});
+        refreshHistory();
+      });
+    }
+    schedule();
+  });
+</script>
+
 <script>
   document.addEventListener('DOMContentLoaded', function () {
     function showSaveError(id, message) {

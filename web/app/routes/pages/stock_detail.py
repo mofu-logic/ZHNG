@@ -10,6 +10,7 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.core.ai_consultation import load_ai_section
 from app.core.derivation_trace import derive_trace
 from app.db import db
 from app.formatting import fmt_price, fnum
@@ -278,7 +279,8 @@ def stock_detail(request: Request, code: str):
     code = code.strip().upper()
     with db() as conn:
         detail = _load_detail(conn, code)
-    context = dict(code=code, policy_parts=POLICY_PARTS, **detail)
+        ai_section = load_ai_section(conn, code) if detail["exists"] else {}
+    context = dict(code=code, policy_parts=POLICY_PARTS, **detail, **ai_section)
     if not detail["exists"]:
         return templates.TemplateResponse(
             request, "stock_detail.html", context, status_code=404)

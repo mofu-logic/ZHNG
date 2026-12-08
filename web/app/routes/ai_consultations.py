@@ -1,0 +1,136 @@
+"""AI相談のルート（/api/v1/ai-consultations、Issue #75 第2段）。
+
+開始はレコードを作って「回答作成中」で即座に返し、実行は
+BackgroundTasks で非同期に行う（既存の /fetch と同じ仕組み）。
+回答本文・文脈・APIキーは応答の一部（保存項目）以外では出さず、
+ログにも含めない。
+"""
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+from pydantic import BaseModel
+
+from app.core.ai_consultation import consultation_out, run_consultation
+from app.core.ai_context import build_context, stock_exists
+from app.core.ai_settings import parse_skill_frontmatter
+from app.db import db
+from app.observability import emit_event
+
+router = APIRouter()
+
+
+class ConsultationIn(BaseModel):
+    code: str | None = None
+    skill_id: int | None = None
+    connection_id: int | None = None
+    model_connection_id: int | None = None
+    request: str | None = None
+    wish: str | None = None
+    user_request: str | None = None
+
+
+def _fetch_consultation(conn, consultation_id):
+    return conn.execute(
+        "SELECT * FROM ai_consultations WHERE id = %s",
+        (consultation_id,),
+    ).fetchone()
+
+
+def _fetch_skill_and_connection(conn, skill_id, connection_id):
+    skill = conn.execute(
+        "SELECT * FROM ai_skills WHERE id = %s", (skill_id,),
+    ).fetchone()
+    if skill is None:
+        raise HTTPException(
+            status_code=404, detail="指定されたスキルが見つかりません")
+    connection = conn.execute(
+        "SELECT * FROM ai_connections WHERE id = %s", (connection_id,),
+    ).fetchone()
+    if connection is None:
+        raise HTTPException(
+            status_code=404,
+            detail="指定されたモデル接続が見つかりません")
+    return skill, connection
+
+
+def _request_text(payload):
+    for value in (payload.request, payload.wish, payload.user_request):
+        if value is not None:
+            return value
+    return ""
+
+
+@router.post(
+    "/api/v1/ai-consultations", status_code=201, tags=["ai-consultations"])
+def api_ai_consultations_create(
+        payload: ConsultationIn, background: BackgroundTasks):
+    code = (payload.code or "").strip().upper()
+    connection_id = payload.connection_id or payload.model_connection_id
+    with db() as conn:
+        if not code or not stock_exists(conn, code):
+            raise HTTPException(
+                status_code=404,
+                detail=f"銘柄コード {code} の銘柄が見つかりません")
+        skill, connection = _fetch_skill_and_connection(
+            conn, payload.skill_id, connection_id)
+        skill_name, _desc = parse_skill_frontmatter(skill["markdown"])
+        context = build_context(conn, code)
+        row = conn.execute(
+            "INSERT INTO ai_consultations(code, skill_id, skill_name,"
+            " skill_markdown, connection_id, connection_name, model,"
+            " context, request, status) VALUES (%s, %s, %s, %s, %s, %s,"
+            " %s, %s, %s, 'running') RETURNING *",
+            (code, skill["id"], skill_name, skill["markdown"],
+             connection["id"], connection["name"], connection["model"],
+             context, _request_text(payload)),
+        ).fetchone()
+        conn.commit()
+    emit_event(
+        "ai_consultation.started", consultation_id=row["id"], code=code,
+        skill_id=skill["id"], connection_id=connection["id"],
+    )
+    background.add_task(run_consultation, row["id"])
+    return consultation_out(row)
+
+
+@router.get("/api/v1/ai-consultations", tags=["ai-consultations"])
+def api_ai_consultations_list(code: str | None = None):
+    with db() as conn:
+        if code:
+            rows = conn.execute(
+                "SELECT * FROM ai_consultations WHERE code = %s"
+                " ORDER BY id DESC", (code.strip().upper(),),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM ai_consultations ORDER BY id DESC"
+            ).fetchall()
+    return [consultation_out(r) for r in rows]
+
+
+@router.get("/api/v1/ai-consultations/{consultation_id}", tags=["ai-consultations"])
+def api_ai_consultations_get(consultation_id: int):
+    with db() as conn:
+        row = _fetch_consultation(conn, consultation_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="consultation not found")
+    return consultation_out(row)
+
+
+@router.delete(
+    "/api/v1/ai-consultations/{consultation_id}", status_code=204,
+    tags=["ai-consultations"])
+def api_ai_consultations_delete(consultation_id: int):
+    with db() as conn:
+        row = _fetch_consultation(conn, consultation_id)
+        if row is None:
+            raise HTTPException(
+                status_code=404, detail="consultation not found")
+        conn.execute(
+            "DELETE FROM ai_consultations WHERE id = %s",
+            (consultation_id,),
+        )
+        conn.commit()
+    emit_event(
+        "ai_consultation.deleted",
+        consultation_id=consultation_id, code=row["code"],
+    )
+    return None
