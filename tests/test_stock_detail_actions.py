@@ -521,7 +521,7 @@ def _detail_script(page):
     base.html 側の共通スクリプト（fetch や showToast の定義を含む）
     を拾うと配線の有無を誤判定するため、対象ブロックだけに絞る。
     """
-    for block in re.findall(r"<script[^>]*>(.*?)</script>", page, re.S):
+    for block in re.findall(r"<script[^>]*>(.*?)</script>", page, re.S | re.I):
         if "stock-op-form" in block:
             return block
     raise AssertionError("stock-op-form を含むスクリプトがありません")
