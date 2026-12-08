@@ -43,6 +43,7 @@ import re
 from datetime import date
 
 import pytest
+from bs4 import BeautifulSoup
 
 from conftest import seed_settings
 
@@ -520,8 +521,13 @@ def _detail_script(page):
 
     base.html 側の共通スクリプト（fetch や showToast の定義を含む）
     を拾うと配線の有無を誤判定するため、対象ブロックだけに絞る。
+    抽出は正規表現によるタグ抽出ではなく BeautifulSoup でページを
+    パースして script 要素を列挙する方式にする（CodeQL の
+    "Bad HTML filtering regexp" 対応で方針変更。経緯は結果ファイル参照）。
     """
-    for block in re.findall(r"(?is)<script[^>]*>(.*?)</script\s*>", page):
+    soup = BeautifulSoup(page, "html.parser")
+    for script in soup.find_all("script"):
+        block = script.get_text()
         if "stock-op-form" in block:
             return block
     raise AssertionError("stock-op-form を含むスクリプトがありません")
