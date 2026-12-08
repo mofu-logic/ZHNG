@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, benefit_cell, help_tip %}
+{% from "_macros.html" import code_link, benefit_cell, help_tip, memo_tip %}
 {% block title %}{{ stock.name if stock else code }}（{{ code }}）銘柄詳細{% endblock %}
 {% block content %}
 {% if not exists %}
@@ -155,8 +155,8 @@
       <td class="num">{% if b.executed_shares is not none %}{{ '{:,}'.format(b.executed_shares) }}{% else %}―{% endif %}</td>
       <td class="num">{{ '{:,}'.format(b.shares) }}</td>
       <td>{{ b.policy or '' }}</td>
-      <td>{{ b.trigger_note or '' }}</td>
-      <td>{{ b.note or '' }}</td>
+      <td>{{ memo_tip(b.trigger_note) }}</td>
+      <td>{{ memo_tip(b.note) }}</td>
     </tr>
   {% endfor %}
   </tbody>
@@ -184,7 +184,7 @@
       <td class="num">{% if s.executed_shares is not none %}{{ '{:,}'.format(s.executed_shares) }}{% else %}―{% endif %}</td>
       <td class="num">{{ '{:,}'.format(s.sell_shares) }}</td>
       <td class="num">{{ s.profit|signed }}</td>
-      <td>{{ s.memo or '' }}</td>
+      <td>{{ memo_tip(s.memo) }}</td>
     </tr>
   {% endfor %}
   </tbody>
