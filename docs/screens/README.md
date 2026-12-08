@@ -42,7 +42,6 @@
 | 配当・優待マスタ | /master | [master.md](master.md) |
 | 優待メモ | /benefit-memos | [benefit-memos.md](benefit-memos.md) |
 | 購入候補 | /candidates | [candidates.md](candidates.md) |
-| 保有イベント | /holding-events | [holding-events.md](holding-events.md) |
 | 設定 | /settings | [settings.md](settings.md) |
 | データ更新 | /data | [data-update.md](data-update.md) |
 | ログ | /logs | [logs.md](logs.md) |

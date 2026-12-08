@@ -30,10 +30,11 @@
   404。基点でないイベントへの訂正は受け付けない（404/422）。
   導出結果が不整合（株数が負）になる場合も訂正は妨げず、結果は
   そのまま表示される。
-- 既存ラベルの置き換え: 保有イベント参照画面（/holding-events）の
-  種別ラベル「基点」→「保有状態」、「基点の訂正」→「保有状態の
-  訂正」。表示名の定義はサーバ側（holding_events の _KIND_LABEL）に
-  ある（旧ダイアログ側の定義は Issue #75 の導線移設で除去した）。
+- 既存ラベルの置き換え: イベント列の種別ラベル「基点」→「保有
+  状態」、「基点の訂正」→「保有状態の訂正」。表示名の定義は
+  サーバ側（stock_detail の _KIND_LABEL）にある（旧ダイアログ側の
+  定義は Issue #75 の導線移設で除去し、保有イベント画面の廃止に
+  伴い銘柄詳細画面側へ移設した）。
 - DESIGN.md 第12節「用語」に「保有状態」が登録される。
 
 Red の確認（想定）: 現行実装に基点の訂正エンドポイントが無いため
@@ -430,7 +431,7 @@ def test_correcting_non_baseline_event_is_rejected(client, db):
 # ------------------------------------------------------------ ラベル置き換え
 
 
-def test_holding_events_page_uses_new_kind_labels(client, db):
+def test_stock_detail_uses_new_kind_labels(client, db):
     seed_settings(db)
     baseline_id = _seed_event(db, kind="baseline",
                               abs_shares=100, abs_avg_price=800)
@@ -438,10 +439,8 @@ def test_holding_events_page_uses_new_kind_labels(client, db):
                 corrects_event_id=baseline_id,
                 abs_shares=150, abs_avg_price=900)
 
-    # Issue #258 の仕様変更でページ本体は行を描画しなくなったため、
-    # 種別表示名は行フラグメント（/holding-events/rows）で確認する。
-    r = client.get("/holding-events/rows", params={
-        "code": "9999", "account_type": "特定", "broker": BROKER})
+    # 保有イベント画面の廃止後は、銘柄詳細画面のイベント列で確認する。
+    r = client.get("/stocks/9999")
     assert r.status_code == 200, r.status_code
     assert "保有状態の訂正" in r.text
     assert "保有状態" in r.text
@@ -452,7 +451,7 @@ def test_holding_events_page_uses_new_kind_labels(client, db):
 def test_kind_label_uses_new_labels():
     # 種別ラベルの定義はサーバ側（保有イベント参照画面と銘柄詳細
     # 画面のイベント列が使う _kind_label）に移った。
-    from app.routes.pages.holding_events import _kind_label
+    from app.routes.pages.stock_detail import _kind_label
     assert _kind_label({"kind": "baseline"}) == "保有状態"
     assert _kind_label(
         {"kind": "baseline_correction"}) == "保有状態の訂正"

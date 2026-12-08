@@ -345,7 +345,6 @@ def test_no_template_contains_baseline_internal_term():
         "/summary",
         "/data",
         "/logs",
-        "/holding-events",
     ],
 )
 def test_rendered_page_has_no_baseline_internal_term(client, db, path):

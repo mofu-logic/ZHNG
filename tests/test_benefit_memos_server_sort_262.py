@@ -177,13 +177,3 @@ def test_page_script_uses_rows_endpoint_and_delegation():
     src = MEMOS.read_text(encoding="utf-8")
     assert "/benefit-memos/rows" in src
     assert "closest('[data-edit-memo]')" in src
-
-
-# ------------------------------------------------------- 保有イベント
-
-def test_holding_events_count_is_standard_wording(client, db):
-    page = client.get("/holding-events").text
-    assert 'id="he-count"' in page
-    assert "データ数：0件" in page
-    assert "件表示" not in page
-    assert "データ数：" in page.split('id="he-count"')[1][:200]
