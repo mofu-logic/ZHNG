@@ -629,3 +629,18 @@ def test_correction_success_is_reported_by_result_dialog(client, db):
         "訂正の成功がトーストで伝えられている")
     assert "reloadAfterToast('実績に合わせました')" in script, (
         "実績に合わせるの成功通知（トースト）が変わっている")
+
+
+def test_op_submits_use_with_busy(client, db):
+    """訂正・実績に合わせるの送信が処理中表示 withBusy を使うこと。
+
+    DESIGN.md「処理中表示」の型では、新しい書き込み操作は共通の
+    withBusy（処理中のボタン無効化／ラベル差し替え）に乗せる。
+    適用POSTの飛行中に再送信できると baseline_correction が
+    重複記録されうるため、両操作とも withBusy が要る。
+    """
+    _seed_held_stock(db)
+    page, _section_html = _op_section(client, db)
+    script = _detail_script(page)
+    assert script.count("withBusy") >= 2, (
+        "訂正と実績に合わせるの両方が withBusy を使う配線になっていない")
