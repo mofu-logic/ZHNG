@@ -71,7 +71,7 @@
         <span class="hint">注文した株数です</span></label>
       <label>約定株数<input type="number" name="executed_shares" min="0">
         <span class="hint">実際に約定した株数です</span></label>
-      <label>注文日<input type="date" name="order_start_date">
+      <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
         <span class="hint">注文を出した日です</span></label>
       <label>約定日<input type="date" name="executed_date">
         <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
@@ -120,7 +120,7 @@
         <span class="hint">注文した株数です</span></label>
       <label>約定株数<input type="number" name="executed_shares" min="0">
         <span class="hint">実際に約定した株数。取得単価は保有の平均取得単価から自動で入り、損益は自動計算します</span></label>
-      <label>注文日<input type="date" name="order_start_date">
+      <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
         <span class="hint">注文を出した日です</span></label>
       <label>約定日<input type="date" name="executed_date">
         <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>

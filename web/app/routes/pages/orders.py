@@ -1,8 +1,10 @@
 """注文と株式イベント画面（/orders-and-stock-events）と行フラグメント（ソート用）。"""
+from datetime import datetime
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.config import ACCOUNT_TYPES
+from app.config import ACCOUNT_TYPES, JST
 from app.db import db
 from app.services import (
     correction_dialog_defaults,
@@ -238,6 +240,7 @@ def orders(request: Request):
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
+             today=datetime.now(JST).date(),
              ),
     )
 
