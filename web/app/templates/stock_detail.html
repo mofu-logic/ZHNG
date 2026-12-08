@@ -336,9 +336,12 @@
     function opField(form, name) {
       return document.querySelector('[form="' + form.id + '"][name="' + name + '"]');
     }
-    async function postJson(url, payload, errorId) {
+    // 操作系 API への POST。成功ならレスポンスを返しエラー表示を
+    // 消す。失敗ならサーバの理由（detail）を表示して null を返す。
+    async function postOp(url, payload, errorId) {
+      var r;
       try {
-        return await fetch(url, {
+        r = await fetch(url, {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(payload),
@@ -347,12 +350,15 @@
         showSaveError(errorId, '実行できませんでした。通信状態を確認してください。');
         return null;
       }
-    }
-    async function showOpFailure(r, errorId) {
-      var d = await r.json().catch(function () { return {}; });
-      var message = (typeof d.detail === 'string' && d.detail)
-        ? d.detail : '実行できませんでした（' + r.status + '）';
-      showSaveError(errorId, message);
+      if (!r.ok) {
+        var d = await r.json().catch(function () { return {}; });
+        var message = (typeof d.detail === 'string' && d.detail)
+          ? d.detail : '実行できませんでした（' + r.status + '）';
+        showSaveError(errorId, message);
+        return null;
+      }
+      showSaveError(errorId, '');
+      return r;
     }
     function reloadAfterToast(message) {
       showToast(message);
@@ -364,6 +370,7 @@
       // corrections へ適用する。ダイアログは使わず、確認は表の
       // 下のプレビュー表示で完結させる。
       var pendingKey = null;
+      var errorId = 'correction-save-error';
       var previewEl = document.getElementById('correction-preview');
       ['event_date', 'shares', 'avg_price'].forEach(function (name) {
         var field = opField(f, name);
@@ -376,7 +383,7 @@
         e.preventDefault();
         var eventId = f.dataset.baselineEventId;
         if (!eventId) {
-          showSaveError('correction-save-error', '訂正対象の保有状態が記録されていないため、訂正できません。');
+          showSaveError(errorId, '訂正対象の保有状態が記録されていないため、訂正できません。');
           return;
         }
         var payload = {
@@ -386,9 +393,8 @@
         };
         var key = JSON.stringify(payload);
         if (pendingKey !== key) {
-          var pr = await postJson('/api/v1/holding-events/' + eventId + '/correction-preview', payload, 'correction-save-error');
+          var pr = await postOp('/api/v1/holding-events/' + eventId + '/correction-preview', payload, errorId);
           if (!pr) return;
-          if (!pr.ok) { await showOpFailure(pr, 'correction-save-error'); return; }
           var pv = await pr.json();
           var fmtAvg = function (v) { return v === null || v === undefined ? '―' : v; };
           var text = '保有株数：' + pv.shares_before + ' → ' + pv.shares_after
@@ -401,14 +407,11 @@
             previewEl.textContent = text;
             previewEl.style.display = '';
           }
-          showSaveError('correction-save-error', '');
           pendingKey = key;
           return;
         }
-        var ar = await postJson('/api/v1/holding-events/' + eventId + '/corrections', payload, 'correction-save-error');
+        var ar = await postOp('/api/v1/holding-events/' + eventId + '/corrections', payload, errorId);
         if (!ar) return;
-        if (!ar.ok) { await showOpFailure(ar, 'correction-save-error'); return; }
-        showSaveError('correction-save-error', '');
         reloadAfterToast('保有状態を訂正しました');
       });
     }
@@ -423,10 +426,8 @@
           avg_price: shares === 0 ? null : numOrNull(opField(f, 'avg_price').value),
           benefit_status: opField(f, 'benefit_status').value,
         };
-        var r = await postJson('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
+        var r = await postOp('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
         if (!r) return;
-        if (!r.ok) { await showOpFailure(r, 'align-save-error'); return; }
-        showSaveError('align-save-error', '');
         reloadAfterToast('実績に合わせました');
       });
     }
