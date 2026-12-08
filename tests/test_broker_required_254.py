@@ -50,12 +50,6 @@ KIND_HELP_LINES = (
     "その他の取得：相続や贈与など、購入以外の方法で手に入れたとき",
 )
 
-EXPECTED_EVENT_HEADERS = [
-    "発生日", "記録日時", "証券会社", "口座区分", "種別",
-    "発生源", "内容", "適用後の保有", "状態",
-]
-
-
 # ------------------------------------------------------------ seed 補助
 
 
@@ -119,19 +113,6 @@ def _seed_event(db, code="9999", account_type="特定", broker=BROKER_A,
     ).fetchone()
     db.commit()
     return row["id"]
-
-
-def _seed_two_key_baselines(db):
-    """同一銘柄を2キー（特定×テスト証券／NISA×他証券）で seed する。
-    基点の株数をキーごとに変え、表に出たイベントを区別できるように
-    する（100株＝テスト証券／特定、234株＝他証券／NISA）。"""
-    _seed_brokers(db)
-    _seed_event(db, code="9999", account_type="特定", broker=BROKER_A,
-                on=datetime.date(2026, 1, 10),
-                abs_shares=100, abs_avg_price=800)
-    _seed_event(db, code="9999", account_type="NISA", broker=BROKER_B,
-                on=datetime.date(2026, 1, 11),
-                abs_shares=234, abs_avg_price=900)
 
 
 # ------------------------------------------------------------ HTML 補助
