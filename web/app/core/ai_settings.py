@@ -1,0 +1,63 @@
+"""AI設定のドメインロジック（Issue #75 第1段）。
+
+スキルのフロントマター解析と、API応答への変換（APIキーを含めない）
+だけを置く。HTTP・DB の扱いは routes/ai_settings.py 側にある。
+"""
+
+
+def parse_skill_frontmatter(markdown):
+    """Markdown 先頭のフロントマターから (name, description) を引く。
+
+    フロントマターが無い、または name が無い／空の場合は ValueError。
+    """
+    if not markdown or not markdown.strip():
+        raise ValueError(
+            "フロントマター（frontmatter）に name（名前）がありません:"
+            "先頭に --- で囲んだフロントマターを付け、name を指定してください"
+        )
+    lines = markdown.splitlines()
+    if not lines or lines[0].strip() != "---":
+        raise ValueError(
+            "フロントマター（frontmatter）がありません:"
+            "先頭に --- で囲んだフロントマターを付け、name を指定してください"
+        )
+    fields = {}
+    closed = False
+    for line in lines[1:]:
+        if line.strip() == "---":
+            closed = True
+            break
+        if ":" in line:
+            key, value = line.split(":", 1)
+            fields[key.strip()] = value.strip().strip('"').strip("'")
+    if not closed:
+        raise ValueError(
+            "フロントマター（frontmatter）が閉じていません:"
+            "--- で囲み、name を指定してください"
+        )
+    name = (fields.get("name") or "").strip()
+    if not name:
+        raise ValueError(
+            "フロントマター（frontmatter）に name（名前）がありません:"
+            "name を指定してください"
+        )
+    return name, (fields.get("description") or "").strip()
+
+
+def connection_out(row):
+    """接続行を応答用 dict にする。APIキーの値は決して含めない。"""
+    return {
+        "id": row["id"],
+        "name": row["name"],
+        "endpoint": row["endpoint"],
+        "model": row["model"],
+        "api_key_set": row["api_key"] is not None and row["api_key"] != "",
+    }
+
+
+def skill_out(row, include_body=False):
+    name, description = parse_skill_frontmatter(row["markdown"])
+    out = {"id": row["id"], "name": name, "description": description}
+    if include_body:
+        out["markdown"] = row["markdown"]
+    return out

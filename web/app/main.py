@@ -135,6 +135,7 @@ from app.routes.master import (
     api_settings_update,
 )
 from app.routes.master import router as _master_router
+from app.routes.ai_settings import router as _ai_router
 from app.templating import templates
 
 # formatting.py / yahoo.py / config.py / db.py / settings.py /
@@ -340,6 +341,7 @@ app.include_router(_trades_router)
 app.include_router(_holdings_router)
 app.include_router(_stock_events_router)
 app.include_router(_master_router)
+app.include_router(_ai_router)
 
 
 def _swagger_enabled():

@@ -113,6 +113,226 @@
 
 </form>
 
+<h2>AIモデル接続</h2>
+<div class="section-body">
+<div class="note">AI相談で使うモデル接続です。接続ごとにAPIキーを持ちます。キーは「設定済み」とだけ表示され、読み出すことはできません。</div>
+<div><button type="button" id="ai-conn-add">モデル接続の追加</button></div>
+<div class="tblwrap">
+<table id="ai-connections">
+  <thead><tr><th>接続名</th><th>エンドポイント</th><th>APIキー</th><th>使用モデル</th><th></th></tr></thead>
+  <tbody>
+  {% for c in ai_connections %}
+    <tr>
+      <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not ai_connections %}
+<div class="note">モデル接続はまだ登録がありません。</div>
+{% endif %}
+</div>
+
+<h2>AIスキル</h2>
+<div class="section-body">
+<div class="note">スキルは「分析の方法」を定義するMarkdownです。先頭にフロントマター（name と description）を付けます。</div>
+<div><button type="button" id="ai-skill-add">スキルの追加</button></div>
+<div class="tblwrap">
+<table id="ai-skills">
+  <thead><tr><th>名前</th><th>説明</th><th></th></tr></thead>
+  <tbody>
+  {% for s in ai_skills %}
+    <tr>
+      <td>{{ s.name }}</td>
+      <td>{{ s.description }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-skill-edit="{{ s.id }}">編集</button> <button type="button" class="delbtn" data-ai-skill-del="{{ s.id }}" data-ai-skill-name="{{ s.name }}">削除</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not ai_skills %}
+<div class="note">スキルはまだ登録がありません。</div>
+{% endif %}
+</div>
+
+<div class="dlg-overlay" id="ai-conn-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-conn-title">
+    <div class="dlg-title" id="ai-conn-title">モデル接続</div>
+    <form class="addform" id="ai-conn-form" style="display:grid; gap:10px">
+      <label>接続名 <input type="text" name="conn_name"></label>
+      <label>エンドポイントURL <input type="text" name="endpoint"></label>
+      <label>APIキー <input type="password" name="api_key" placeholder="設定済みの場合は空欄で変更なし">
+        <span class="hint">保存後は読み出せません。変更する場合だけ入力します</span></label>
+      <div>
+        <button type="button" id="ai-models-fetch">モデル一覧を取得</button>
+        <span class="note" id="ai-models-note"></span>
+      </div>
+      <label>使用モデル
+        <select name="model" id="ai-model-select" disabled>
+          <option value="">未設定</option>
+        </select>
+        <span class="hint">「モデル一覧を取得」すると選択できるようになります</span>
+      </label>
+      <div class="dlg-btns">
+        <button type="button" class="dlg-cancel" data-ai-close>キャンセル</button>
+        <button type="submit" id="ai-conn-save" disabled>保存する</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="dlg-overlay" id="ai-skill-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-skill-title" style="width:min(860px, 92vw)">
+    <div class="dlg-title" id="ai-skill-title">スキル</div>
+    <form class="addform" id="ai-skill-form" style="display:grid; gap:10px">
+      <label>スキル定義（フロントマター＋本文のMarkdown）
+        <textarea name="skill_md" id="ai-skill-text" rows="20" style="width:100%; font-family:monospace"></textarea>
+      </label>
+      <div class="dlg-btns">
+        <button type="button" class="dlg-cancel" data-ai-close>キャンセル</button>
+        <button type="submit" id="ai-skill-save">保存する</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var connOverlay = document.getElementById('ai-conn-overlay');
+    var skillOverlay = document.getElementById('ai-skill-overlay');
+    var skillText = document.getElementById('ai-skill-text');
+    var connForm = document.getElementById('ai-conn-form');
+    var connSave = document.getElementById('ai-conn-save');
+    var connNote = document.getElementById('ai-models-note');
+    var connSel = document.getElementById('ai-model-select');
+    var editingConnId = null;
+    var editingSkillId = null;
+    var newSkillTemplate = ['---', 'name: ', 'description: ', '---', '', '# ', ''].join('\n');
+    // 登録ゲートの見た目: 開いた時点ではモデル未設定・保存不可とし、
+    // モデル一覧の取得成功で初めて選択・保存できるようにする。
+    // 編集で開き直した場合も同じく未設定から始める。
+    var resetConnGate = function () {
+      connSel.innerHTML = '';
+      var o = document.createElement('option');
+      o.value = ''; o.textContent = '未設定';
+      connSel.appendChild(o);
+      connSel.disabled = true;
+      connSave.disabled = true;
+      connNote.textContent = '';
+    };
+    var openConn = function (id, name, endpoint) {
+      editingConnId = id || null;
+      connForm.querySelector('[name="conn_name"]').value = name || '';
+      connForm.querySelector('[name="endpoint"]').value = endpoint || '';
+      connForm.querySelector('[name="api_key"]').value = '';
+      resetConnGate();
+      openFormDialog(connOverlay);
+    };
+    document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
+    document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
+      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint); });
+    });
+    document.getElementById('ai-skill-add').addEventListener('click', function () {
+      editingSkillId = null; skillText.value = newSkillTemplate; openFormDialog(skillOverlay);
+    });
+    document.querySelectorAll('[data-ai-skill-edit]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        editingSkillId = b.dataset.aiSkillEdit;
+        skillText.value = '読み込み中…';
+        try {
+          var r = await fetch('/api/v1/ai-skills/' + editingSkillId);
+          var d = await r.json();
+          skillText.value = d.markdown || '';
+        } catch (e) { skillText.value = ''; }
+        openFormDialog(skillOverlay);
+      });
+    });
+    document.querySelectorAll('[data-ai-close]').forEach(function (b) {
+      b.addEventListener('click', function () { closeFormDialog(b.closest('.dlg-overlay')); });
+    });
+    document.getElementById('ai-models-fetch').addEventListener('click', async function () {
+      var endpoint = connForm.querySelector('[name="endpoint"]').value.trim();
+      var apiKey = connForm.querySelector('[name="api_key"]').value;
+      resetConnGate();
+      if (!endpoint) { connNote.textContent = '取得できませんでした：エンドポイントURLを入力してください'; return; }
+      connNote.textContent = '取得中…';
+      try {
+        var r = await fetch('/api/v1/ai-connections/models', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({endpoint: endpoint, api_key: apiKey || undefined}),
+        });
+        var data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error((typeof data.detail === 'string' && data.detail) || ('status ' + r.status));
+        connSel.innerHTML = '';
+        data.models.forEach(function (m) {
+          var o = document.createElement('option'); o.value = m; o.textContent = m; connSel.appendChild(o);
+        });
+        connSel.disabled = false;
+        connSave.disabled = false;
+        connNote.textContent = data.models.length + '件のモデルを取得しました';
+      } catch (e) {
+        resetConnGate();
+        connNote.textContent = '取得できませんでした：' + e.message;
+      }
+    });
+    connForm.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var payload = {
+        name: connForm.querySelector('[name="conn_name"]').value.trim(),
+        endpoint: connForm.querySelector('[name="endpoint"]').value.trim(),
+        api_key: connForm.querySelector('[name="api_key"]').value || undefined,
+        model: connSel.value,
+      };
+      var url = editingConnId ? '/api/v1/ai-connections/' + editingConnId : '/api/v1/ai-connections';
+      var r = await fetch(url, {
+        method: editingConnId ? 'PUT' : 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) { closeFormDialog(connOverlay); location.reload(); return; }
+      var d = await r.json().catch(() => ({}));
+      await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+    });
+    document.getElementById('ai-skill-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var url = editingSkillId ? '/api/v1/ai-skills/' + editingSkillId : '/api/v1/ai-skills';
+      var r = await fetch(url, {
+        method: editingSkillId ? 'PUT' : 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({markdown: skillText.value}),
+      });
+      if (r.ok) { closeFormDialog(skillOverlay); location.reload(); return; }
+      var d = await r.json().catch(() => ({}));
+      await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+    });
+    document.querySelectorAll('[data-ai-conn-del]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var done = await runDeleteFlow({
+          enabled: true,
+          confirm: () => showDialog({title: 'モデル接続を削除しますか？', message: b.dataset.aiConnName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
+          action: async () => (await fetch('/api/v1/ai-connections/' + b.dataset.aiConnDel, {method: 'DELETE'})).status === 204,
+          resultTitle: '削除しました', resultMessage: b.dataset.aiConnName + ' を削除しました。',
+        });
+        if (done) location.reload();
+      });
+    });
+    document.querySelectorAll('[data-ai-skill-del]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var done = await runDeleteFlow({
+          enabled: true,
+          confirm: () => showDialog({title: 'スキルを削除しますか？', message: b.dataset.aiSkillName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
+          action: async () => (await fetch('/api/v1/ai-skills/' + b.dataset.aiSkillDel, {method: 'DELETE'})).status === 204,
+          resultTitle: '削除しました', resultMessage: b.dataset.aiSkillName + ' を削除しました。',
+        });
+        if (done) location.reload();
+      });
+    });
+  })();
+</script>
+
 <h2>証券会社</h2>
 <div class="section-body">
 <div class="note">注文と株式イベントや保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>

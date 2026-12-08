@@ -1,0 +1,304 @@
+"""AIモデル接続・AIスキルのルート（/api/v1/ai-connections, /api/v1/ai-skills）。
+
+Issue #75 第1段。APIキーは応答・ログのどこにも含めない。
+モデル一覧取得はサーバ側で対象エンドポイントの /models を叩く。
+"""
+import httpx
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from app.core.ai_settings import (
+    connection_out,
+    parse_skill_frontmatter,
+    skill_out,
+)
+from app.db import db
+from app.observability import emit_event
+
+router = APIRouter()
+
+MODEL_GATE_DETAIL = (
+    "使用モデルが確定していません。モデル一覧を取得して"
+    "使用モデル（model）を選択してください"
+)
+
+
+class ConnectionIn(BaseModel):
+    name: str | None = None
+    endpoint: str | None = None
+    api_key: str | None = None
+    model: str | None = None
+
+
+class ModelsIn(BaseModel):
+    endpoint: str | None = None
+    api_key: str | None = None
+
+
+class SkillIn(BaseModel):
+    markdown: str | None = None
+
+
+def _require_model(model):
+    if model is None or not str(model).strip():
+        raise HTTPException(status_code=422, detail=MODEL_GATE_DETAIL)
+
+
+def _require_name_endpoint(payload):
+    if not payload.name or not payload.name.strip():
+        raise HTTPException(status_code=422, detail="接続名を入力してください")
+    if not payload.endpoint or not payload.endpoint.strip():
+        raise HTTPException(
+            status_code=422, detail="エンドポイントURLを入力してください"
+        )
+
+
+def _get_connection_row(conn, conn_id):
+    return conn.execute(
+        "SELECT * FROM ai_connections WHERE id = %s", (conn_id,)
+    ).fetchone()
+
+
+def _get_skill_row(conn, skill_id):
+    return conn.execute(
+        "SELECT * FROM ai_skills WHERE id = %s", (skill_id,)
+    ).fetchone()
+
+
+def _validate_skill_markdown(markdown):
+    try:
+        parse_skill_frontmatter(markdown)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@router.get("/api/v1/ai-connections", tags=["ai-connections"])
+def api_ai_connections_list():
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM ai_connections ORDER BY id"
+        ).fetchall()
+    return [connection_out(r) for r in rows]
+
+
+def _fail_models_fetch(endpoint, reason, detail):
+    emit_event(
+        "ai_models.fetch_failed", severity="ERROR",
+        endpoint=endpoint, reason=reason,
+    )
+    raise HTTPException(status_code=502, detail=detail)
+
+
+def _models_error_summary(response):
+    try:
+        body = response.json()
+    except Exception:
+        return ""
+    if not isinstance(body, dict):
+        return ""
+    err = body.get("error")
+    if isinstance(err, dict):
+        return str(err.get("message") or "")
+    if isinstance(err, str):
+        return err
+    if body.get("message"):
+        return str(body["message"])
+    return ""
+
+
+def _extract_model_names(body):
+    raw = []
+    if isinstance(body, dict):
+        for key in ("data", "models"):
+            if isinstance(body.get(key), list):
+                raw = body[key]
+                break
+    elif isinstance(body, list):
+        raw = body
+    models = []
+    for entry in raw:
+        if isinstance(entry, str):
+            models.append(entry)
+        elif isinstance(entry, dict) and entry.get("id"):
+            models.append(str(entry["id"]))
+        elif isinstance(entry, dict) and entry.get("name"):
+            models.append(str(entry["name"]))
+    return models
+
+
+@router.post("/api/v1/ai-connections/models", tags=["ai-connections"])
+def api_ai_connections_models(payload: ModelsIn):
+    endpoint = (payload.endpoint or "").strip()
+    if not endpoint:
+        raise HTTPException(
+            status_code=422, detail="エンドポイントURLを入力してください"
+        )
+    url = endpoint.rstrip("/") + "/models"
+    headers = {}
+    if payload.api_key:
+        headers["Authorization"] = f"Bearer {payload.api_key}"
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            response = client.get(url, headers=headers)
+    except httpx.HTTPError as e:
+        reason = f"接続できませんでした: {e.__class__.__name__}"
+        _fail_models_fetch(
+            endpoint, reason,
+            "モデル一覧を取得できませんでした。"
+            f"対象エンドポイントに接続できませんでした（{reason}）",
+        )
+    if response.status_code >= 400:
+        summary = _models_error_summary(response) or (
+            f"HTTP {response.status_code}"
+        )
+        _fail_models_fetch(
+            endpoint, f"{response.status_code}: {summary}",
+            "モデル一覧を取得できませんでした"
+            f"（{response.status_code}: {summary}）。"
+            "エンドポイントとAPIキーを確認してください",
+        )
+    try:
+        body = response.json()
+    except Exception:
+        _fail_models_fetch(
+            endpoint, "invalid response body",
+            "モデル一覧を取得できませんでした。対象の応答が不正です",
+        )
+    models = _extract_model_names(body)
+    emit_event(
+        "ai_models.fetched", endpoint=endpoint, count=len(models)
+    )
+    return {"models": models}
+
+
+@router.post("/api/v1/ai-connections", status_code=201, tags=["ai-connections"])
+def api_ai_connections_create(payload: ConnectionIn):
+    _require_model(payload.model)
+    _require_name_endpoint(payload)
+    with db() as conn:
+        row = conn.execute(
+            "INSERT INTO ai_connections(name, endpoint, api_key, model)"
+            " VALUES (%s, %s, %s, %s) RETURNING *",
+            (payload.name.strip(), payload.endpoint.strip(),
+             payload.api_key or None, payload.model.strip()),
+        ).fetchone()
+        conn.commit()
+    emit_event(
+        "ai_connection.created", connection_id=row["id"], name=row["name"]
+    )
+    return connection_out(row)
+
+
+@router.get("/api/v1/ai-connections/{conn_id}", tags=["ai-connections"])
+def api_ai_connections_get(conn_id: int):
+    with db() as conn:
+        row = _get_connection_row(conn, conn_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="ai connection not found")
+    return connection_out(row)
+
+
+@router.put("/api/v1/ai-connections/{conn_id}", tags=["ai-connections"])
+def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
+    _require_model(payload.model)
+    _require_name_endpoint(payload)
+    with db() as conn:
+        existing = _get_connection_row(conn, conn_id)
+        if existing is None:
+            raise HTTPException(
+                status_code=404, detail="ai connection not found"
+            )
+        api_key = payload.api_key if payload.api_key else existing["api_key"]
+        row = conn.execute(
+            "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
+            " model=%s WHERE id=%s RETURNING *",
+            (payload.name.strip(), payload.endpoint.strip(), api_key,
+             payload.model.strip(), conn_id),
+        ).fetchone()
+        conn.commit()
+    emit_event(
+        "ai_connection.updated", connection_id=row["id"], name=row["name"]
+    )
+    return connection_out(row)
+
+
+@router.delete(
+    "/api/v1/ai-connections/{conn_id}", status_code=204,
+    tags=["ai-connections"],
+)
+def api_ai_connections_delete(conn_id: int):
+    with db() as conn:
+        existing = _get_connection_row(conn, conn_id)
+        if existing is None:
+            raise HTTPException(
+                status_code=404, detail="ai connection not found"
+            )
+        conn.execute(
+            "DELETE FROM ai_connections WHERE id = %s", (conn_id,)
+        )
+        conn.commit()
+    emit_event(
+        "ai_connection.deleted",
+        connection_id=existing["id"], name=existing["name"],
+    )
+    return None
+
+
+@router.get("/api/v1/ai-skills", tags=["ai-skills"])
+def api_ai_skills_list():
+    with db() as conn:
+        rows = conn.execute("SELECT * FROM ai_skills ORDER BY id").fetchall()
+    return [skill_out(r) for r in rows]
+
+
+@router.post("/api/v1/ai-skills", status_code=201, tags=["ai-skills"])
+def api_ai_skills_create(payload: SkillIn):
+    _validate_skill_markdown(payload.markdown)
+    with db() as conn:
+        row = conn.execute(
+            "INSERT INTO ai_skills(markdown) VALUES (%s) RETURNING *",
+            (payload.markdown,),
+        ).fetchone()
+        conn.commit()
+    out = skill_out(row, include_body=True)
+    emit_event("ai_skill.created", skill_id=row["id"], name=out["name"])
+    return out
+
+
+@router.get("/api/v1/ai-skills/{skill_id}", tags=["ai-skills"])
+def api_ai_skills_get(skill_id: int):
+    with db() as conn:
+        row = _get_skill_row(conn, skill_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="ai skill not found")
+    return skill_out(row, include_body=True)
+
+
+@router.put("/api/v1/ai-skills/{skill_id}", tags=["ai-skills"])
+def api_ai_skills_update(skill_id: int, payload: SkillIn):
+    _validate_skill_markdown(payload.markdown)
+    with db() as conn:
+        existing = _get_skill_row(conn, skill_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="ai skill not found")
+        row = conn.execute(
+            "UPDATE ai_skills SET markdown=%s WHERE id=%s RETURNING *",
+            (payload.markdown, skill_id),
+        ).fetchone()
+        conn.commit()
+    out = skill_out(row, include_body=True)
+    emit_event("ai_skill.updated", skill_id=row["id"], name=out["name"])
+    return out
+
+
+@router.delete("/api/v1/ai-skills/{skill_id}", status_code=204, tags=["ai-skills"])
+def api_ai_skills_delete(skill_id: int):
+    with db() as conn:
+        existing = _get_skill_row(conn, skill_id)
+        if existing is None:
+            raise HTTPException(status_code=404, detail="ai skill not found")
+        name = skill_out(existing)["name"]
+        conn.execute("DELETE FROM ai_skills WHERE id = %s", (skill_id,))
+        conn.commit()
+    emit_event("ai_skill.deleted", skill_id=skill_id, name=name)
+    return None
