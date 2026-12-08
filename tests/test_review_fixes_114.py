@@ -1,5 +1,4 @@
 """Issue #114 PR1 レビュー要対応（A-1／B-1／B-2）の回帰テスト。"""
-import re
 from datetime import date
 
 from conftest import seed_settings
