@@ -512,7 +512,7 @@ def test_api_key_value_never_appears_in_responses(ai_client, db):
         items = (
             _items(response)
             if isinstance(response.json(), (list, dict))
-            and response.request.path == CONN_URL
+            and response.request.url.path == CONN_URL
             else [response.json()]
         )
         for item in items:
