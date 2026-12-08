@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse
 from app.config import ACCOUNT_TYPES
 from app.db import db
 from app.formatting import fnum
+from app.routes.pages.common import _dividend_value
 from app.settings import app_config, get_settings, settings_view
 from app.templating import templates
 
@@ -175,9 +176,7 @@ def _build_items(rows):
         price = fnum(r["cur_price"])
         avg = fnum(r["avg_price"])
         shares = r["shares"]
-        div = fnum(r["dividend_auto"])
-        if div is None:
-            div = fnum(r["dividend_forecast"]) or 0.0
+        div = _dividend_value(r)
         benefit = fnum(r["benefit_value"]) or 0.0
         value = price * shares if price is not None else None
         pnl = (price - avg) * shares if price is not None else None
