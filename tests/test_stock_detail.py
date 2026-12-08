@@ -486,7 +486,8 @@ def test_candidate_section_shows_values(client, db):
     text = _text(section)
     assert "配当" in text  # 方針
     assert "A" in text  # 優先度
-    assert "1,800" in text  # 希望購入価格
+    # 希望購入価格は入力欄の値としてのみ表示する（要対応-3で静的表示を除去）
+    assert re.search(r'name="c_target_price" value="1800"', section)
     assert "候補メモ" in text  # メモ
     assert _has_date(text, "2026-11-20")  # 判断更新日
 

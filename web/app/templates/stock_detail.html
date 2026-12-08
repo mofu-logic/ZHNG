@@ -108,7 +108,7 @@
         {% endfor %}
       </div>
     </td></tr>
-    <tr><th>希望購入価格</th><td>{% if candidate.target_price is not none %}{{ candidate.target_price|yen }}円 {% endif %}<input type="number" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
+    <tr><th>希望購入価格</th><td><input type="number" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
     <tr><th>メモ</th><td><textarea name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
     <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ candidate.judgment_updated_on or '―' }}</td></tr>
   </tbody>
