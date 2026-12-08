@@ -62,7 +62,10 @@ def _raise_baseline_choice(e):
 def api_buys_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT * FROM buy_lots ORDER BY executed_date DESC NULLS LAST, id DESC"
+            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name"
+            " FROM buy_lots"
+            " LEFT JOIN stocks ON stocks.code = buy_lots.code"
+            " ORDER BY buy_lots.executed_date DESC NULLS LAST, buy_lots.id DESC"
         ).fetchall()
     return [_buy_out(r) for r in rows]
 
@@ -105,6 +108,27 @@ def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
         return master["name"], None
     fetched = _fetch_stock_info(code)
     return fetched[0], fetched
+
+def _display_out(out_fn, row):
+    """Serialize a trade row with the display name resolved the
+    same way as the order lists: the stock master's current name
+    (stocks.name) wins, the name recorded on the trade is the
+    fallback when the master has no name for the code. Only the
+    response is resolved; the stored buy_lots.name / sales.name
+    values are never rewritten here. Used by the single-row
+    responses whose name reaches the user as display text
+    (cancel and execution addition, for buys and sales alike).
+    Create responses are deliberately excluded: registration
+    keeps the explicitly supplied name as-is (existing contract
+    pinned by test_buy_explicit_name_wins_over_master)."""
+    out = out_fn(row)
+    with db() as conn:
+        master = conn.execute(
+            "SELECT name FROM stocks WHERE code = %s", (row["code"],)
+        ).fetchone()
+    if master is not None and master["name"]:
+        out["name"] = master["name"]
+    return out
 
 @router.post("/api/v1/buys", status_code=201, response_model=BuyOut, tags=["buys"])
 def api_buys_create(payload: BuyIn):
@@ -166,7 +190,7 @@ def api_buys_cancel(lot_id: int):
             conn.commit()
     _raise_for_cancel_outcome(outcome, not_found_detail="buy lot not found")
     emit_event("history.buy_cancelled", id=lot_id, code=row["code"])
-    return _buy_out(row)
+    return _display_out(_buy_out, row)
 
 def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
                    event_name, out_fn):
@@ -188,7 +212,7 @@ def _add_execution(add_fn, trade_id, payload, *, not_found_detail,
     if outcome == "not_found":
         raise HTTPException(status_code=404, detail=not_found_detail)
     emit_event(event_name, id=trade_id, code=row["code"])
-    return out_fn(row)
+    return _display_out(out_fn, row)
 
 def _preview_correction(preview_fn, trade_id, payload, *,
                         not_found_detail):
@@ -268,7 +292,10 @@ def api_buys_delete(lot_id: int):
 def api_sales_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT * FROM sales ORDER BY order_start_date DESC NULLS LAST, id DESC"
+            "SELECT sales.*, COALESCE(stocks.name, sales.name) AS name"
+            " FROM sales"
+            " LEFT JOIN stocks ON stocks.code = sales.code"
+            " ORDER BY sales.order_start_date DESC NULLS LAST, sales.id DESC"
         ).fetchall()
     return [_sale_out(r) for r in rows]
 
@@ -306,7 +333,7 @@ def api_sales_cancel(sale_id: int):
             conn.commit()
     _raise_for_cancel_outcome(outcome, not_found_detail="sale not found")
     emit_event("history.sell_cancelled", id=sale_id, code=row["code"])
-    return _sale_out(row)
+    return _display_out(_sale_out, row)
 
 @router.post("/api/v1/sales/{sale_id}/correction-preview",
           response_model=CorrectionPreviewOut, tags=["sales"])
