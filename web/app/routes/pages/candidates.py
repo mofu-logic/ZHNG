@@ -122,6 +122,16 @@ def _csv_row(r):
     ]
 
 
+def _csv_text(rows):
+    """行の一覧を CSV 文字列にする（ヘッダー付き、CRLF）。"""
+    buf = io.StringIO(newline="")
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(_CSV_HEADERS)
+    for r in rows:
+        writer.writerow(_csv_row(r))
+    return buf.getvalue()
+
+
 @router.get("/candidates/export.csv")
 def candidates_export(request: Request):
     """現在の絞り込み条件を適用した全件の CSV ダウンロード。
@@ -132,18 +142,9 @@ def candidates_export(request: Request):
     candidates-YYYYMMDD.csv とする。
     """
     rows = _filtered_rows(request.query_params)
-    buf = io.StringIO(newline="")
-    writer = csv.writer(buf, lineterminator="\r\n")
-    writer.writerow(_CSV_HEADERS)
-    for r in rows:
-        writer.writerow(_csv_row(r))
-    filename = (
-        "candidates-"
-        + datetime.now(JST).strftime("%Y%m%d")
-        + ".csv"
-    )
+    filename = f"candidates-{datetime.now(JST):%Y%m%d}.csv"
     return Response(
-        content=buf.getvalue().encode("utf-8-sig"),
+        content=_csv_text(rows).encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
