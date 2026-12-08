@@ -542,7 +542,7 @@ def test_kind_label_covers_stock_event_kinds():
     # 種別ラベルの定義はサーバ側（保有イベント参照画面と銘柄詳細
     # 画面のイベント列が使う _kind_label）に移った（旧ダイアログ側
     # の KIND_LABEL は Issue #75 の導線移設で除去した）。
-    from app.routes.pages.holding_events import _kind_label
+    from app.routes.pages.stock_detail import _kind_label
     for kind, label in (
         ("ratio", "分割・併合"),
         ("transfer", "移管・移動"),

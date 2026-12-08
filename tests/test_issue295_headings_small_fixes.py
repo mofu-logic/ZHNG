@@ -138,7 +138,6 @@ def test_orders_has_hidden_h1():
     ("candidates.html", "購入候補"),
     ("master.html", "配当・優待マスタ"),
     ("benefit_memos.html", "優待メモ"),
-    ("holding_events.html", "保有イベント"),
     ("logs.html", "動作ログ"),
 ])
 def test_page_title_promoted_to_h1(template_name, title):
@@ -212,7 +211,6 @@ def test_component_catalog_headings_promoted():
     ("/candidates", "購入候補"),
     ("/master", "配当・優待マスタ"),
     ("/benefit-memos", "優待メモ"),
-    ("/holding-events", "保有イベント"),
     ("/logs", "動作ログ"),
     ("/data", "データ更新"),
     ("/settings", "設定"),
@@ -498,28 +496,43 @@ def test_summary_chart_border_uses_surface_token():
 # ============================================================ 9. ラベルフォールバック
 
 def test_kind_label_unknown_returns_unknown():
-    from app.routes.pages.holding_events import _kind_label
+    from app.routes.pages.stock_detail import _kind_label
     assert _kind_label({"kind": "unknown_kind_xyz",
                         "source_type": "manual"}) == "不明"
     assert _kind_label({"kind": "something_new"}) == "不明"
 
 
 def test_kind_label_known_still_translated():
-    from app.routes.pages.holding_events import _kind_label
+    from app.routes.pages.stock_detail import _kind_label
     assert _kind_label({"kind": "buy", "source_type": "buy_lot"}) == "買い連動"
     assert _kind_label({"kind": "transfer",
                         "source_type": "reprice"}) == "単価付け替え"
 
 
-def test_rows_endpoint_unknown_kind_and_source_show_unknown(client, db):
+def test_stock_detail_unknown_kind_and_source_show_unknown(client, db):
     import datetime
 
-    from test_holding_events_page import _seed_baseline, _seed_event
+    # 保有イベント画面の廃止後は、銘柄詳細画面のイベント列で確認する。
+    # シードは本ファイル内で完結させる（旧画面テストのヘルパーは廃止）。
     seed_settings(db)
-    _seed_baseline(db, on=datetime.date(2026, 1, 10))
-    _seed_event(db, kind="unknown_kind_xyz", source_type="unknown_src_xyz",
-                on=datetime.date(2026, 1, 11), delta_shares=10, price=1000)
-    r = client.get("/holding-events/rows", params={"code": "9999"})
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES ('9999', 'テスト銘柄', '東証')"
+        " ON CONFLICT(code) DO NOTHING")
+    for kind, source, on, delta in (
+            ("baseline", "manual", datetime.date(2026, 1, 10), None),
+            ("unknown_kind_xyz", "unknown_src_xyz", datetime.date(2026, 1, 11), 10)):
+        db.execute(
+            "INSERT INTO holding_events(code, account_type, broker, kind,"
+            " source_type, event_date, delta_shares, price, abs_shares,"
+            " abs_avg_price, shares_after, avg_price_after)"
+            " VALUES ('9999', '特定', 'テスト証券', %s, %s, %s, %s, %s,"
+            " %s, %s, %s, %s)",
+            (kind, source, on, delta, 1000 if delta else None,
+             100 if not delta else None, 800 if not delta else None,
+             100, 800))
+    db.commit()
+    r = client.get("/stocks/9999")
+    assert r.status_code == 200, r.status_code
     assert "不明" in r.text
     assert "unknown_kind_xyz" not in r.text
     assert "unknown_src_xyz" not in r.text
