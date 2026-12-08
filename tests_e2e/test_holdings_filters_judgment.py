@@ -16,8 +16,6 @@ holdings.broker を DB から直接用意する（brokers は TRUNCATE
 対象外なので、使い終わったらテスト内で掃除する）。
 """
 import time
-from datetime import datetime
-from zoneinfo import ZoneInfo
 
 import psycopg
 from playwright.sync_api import expect
@@ -43,10 +41,6 @@ def _expect_codes(page, expected, timeout=5.0):
             break
         time.sleep(0.1)
     assert actual == expected, f"行: 期待={expected} 実際={actual}"
-
-
-def _today():
-    return datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
 
 
 def _setup_brokers(db_url):
@@ -88,12 +82,6 @@ def _set_funding(db_url, code, value):
             " SET funding_target = EXCLUDED.funding_target",
             (code, value),
         )
-
-
-def _judgment_on_cell(page, code):
-    """その銘柄の行の判断日セル（.date は判断日のみ: 買付日列は削除済み）。"""
-    row = page.locator(ROWS, has_text=code).first
-    return row.locator("td.date").nth(0)
 
 
 # ---------------------------------------------------------- 証券会社
@@ -186,20 +174,5 @@ def test_clear_button_resets_all_filters(page, app_server, db_url):
             assert not checks.nth(i).is_checked()
     finally:
         _cleanup_brokers(db_url)
-
-
-# -------------------------------------------------------------- 判断日
-
-def _wait_app_reload(page):
-    """保存成功時にアプリ自身が行う location.reload() の完了を待つ。
-
-    テスト側の page.reload() と重なると ERR_ABORTED になるため、
-    保存直後は自分で reload せず、アプリの再読み込みに任せる。
-    """
-    try:
-        page.wait_for_load_state("load", timeout=5000)
-    except Exception:
-        pass
-    expect(page.locator(ROWS)).to_have_count(3)
 
 

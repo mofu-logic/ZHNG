@@ -150,17 +150,6 @@ def _seed_two_key_baselines(db):
                 abs_shares=234, abs_avg_price=900)
 
 
-def _seed_holding_with_broker(db, broker=BROKER_A):
-    _seed_stock(db, "9999")
-    _seed_broker(db, broker)
-    db.execute(
-        "INSERT INTO holdings(code, account_type, broker, avg_price,"
-        " shares) VALUES ('9999', '特定', %s, 800, 100)",
-        (broker,),
-    )
-    db.commit()
-
-
 # ------------------------------------------------------------ HTML 補助
 
 
