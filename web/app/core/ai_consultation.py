@@ -91,7 +91,7 @@ def _post_chat(connection, messages, tools=None, timeout=None):
             float(raw_timeout) if raw_timeout is not None
             else float(DEFAULT_TIMEOUT_SECONDS)
         )
-    payload = {"model": connection["model"], "messages": messages}
+    payload = {"model": connection["model"], "messages": list(messages)}
     if tools:
         payload["tools"] = tools
     try:
@@ -129,7 +129,8 @@ def _message_of(body):
     return {}
 
 
-def _run_with_tools(connection, messages, consultation_id, started):
+def _run_with_tools(connection, messages, consultation_id, started,
+                    counter=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
 
     全体の制限は接続タイムアウトに従い、開始からの deadline を
@@ -166,6 +167,8 @@ def _run_with_tools(connection, messages, consultation_id, started):
                 func.get("name"), arguments,
                 consultation_id=consultation_id)
             count += 1
+            if counter is not None:
+                counter[0] = count
             current.append({
                 "role": "tool",
                 "tool_call_id": (call or {}).get("id"),
@@ -238,8 +241,14 @@ def run_consultation(consultation_id):
         except Exception:
             tools_enabled = False
         if tools_enabled:
-            answer, tool_calls_count = _run_with_tools(
-                connection, messages, consultation_id, started)
+            counter = [0]
+            try:
+                answer, tool_calls_count = _run_with_tools(
+                    connection, messages, consultation_id, started,
+                    counter)
+            except Exception:
+                tool_calls_count = counter[0]
+                raise
         else:
             answer = _call_chat_completions(connection, messages)
         elapsed = time.monotonic() - started
