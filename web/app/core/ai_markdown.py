@@ -18,6 +18,10 @@ _DANGEROUS_BLOCK = re.compile(
     r"<(script|style|iframe|object|embed|form|textarea|title)\b.*?</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
+_DANGEROUS_OPEN = re.compile(
+    r"<(script|style|iframe|object|embed|form|textarea|title)\b",
+    re.IGNORECASE,
+)
 _ANY_TAG = re.compile(r"<!--.*?-->|<[^>]+>", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
@@ -30,29 +34,49 @@ def _is_fence(line):
     return line.strip().startswith("```")
 
 
-def _strip_raw_html(text):
+def _inside_dangerous_block(lines):
+    # 蓄積中の通常行の中に、閉じタグの無い危険ブロックが開いたままかを
+    # タグ名ごとの開閉数で判定する。ブロック内の ``` 行はフェンスではない。
+    text = "\n".join(lines)
+    names = {m.group(1).lower() for m in _DANGEROUS_OPEN.finditer(text)}
+    return any(
+        len(re.findall(rf"<{name}\b", text, re.IGNORECASE))
+        > len(re.findall(rf"</{name}\s*>", text, re.IGNORECASE))
+        for name in names
+    )
+
+
+def _stripped_lines(text):
+    # フェンス判定は元の行だけで行い、(行, フェンス区切りか) の組で返す。
+    # タグ除去後の行で再判定すると、除去で生じた ``` 行をフェンスと誤認
+    # するため、render_markdown はこの判定結果をそのまま使う。
     # フェンス内はタグを除去せず、そのまま残す（描画時にエスケープする）。
     out, buf = [], []
 
     def flush_plain():
         if buf:
             seg = _DANGEROUS_BLOCK.sub("", "\n".join(buf))
-            out.extend(_ANY_TAG.sub("", seg).splitlines())
+            out.extend((line, False)
+                       for line in _ANY_TAG.sub("", seg).splitlines())
             buf.clear()
 
     in_fence = False
     for line in (text or "").splitlines():
-        if _is_fence(line):
+        if _is_fence(line) and (in_fence or not _inside_dangerous_block(buf)):
             if not in_fence:
                 flush_plain()
             in_fence = not in_fence
-            out.append(line)
+            out.append((line, True))
         elif in_fence:
-            out.append(line)
+            out.append((line, False))
         else:
             buf.append(line)
     flush_plain()
-    return "\n".join(out)
+    return out
+
+
+def _strip_raw_html(text):
+    return "\n".join(line for line, _ in _stripped_lines(text))
 
 
 def _inline(text):
@@ -107,13 +131,13 @@ def _is_table_start(lines, i):
     )
 
 
-def _append_fence(lines, i, blocks):
+def _append_fence(entries, i, blocks):
     i += 1
     content = []
-    while i < len(lines) and not _is_fence(lines[i]):
-        content.append(lines[i])
+    while i < len(entries) and not entries[i][1]:
+        content.append(entries[i][0])
         i += 1
-    if i < len(lines):
+    if i < len(entries):
         i += 1
     blocks.append(f"<pre>{html.escape(chr(10).join(content))}</pre>")
     return i
@@ -121,7 +145,8 @@ def _append_fence(lines, i, blocks):
 
 def render_markdown(text):
     """Markdown 文字列をサニタイズ済み HTML に変換する。"""
-    lines = _strip_raw_html(text).splitlines()
+    entries = _stripped_lines(text)
+    lines = [line for line, _ in entries]
     blocks, para, items, list_tag = [], [], [], None
 
     def flush():
@@ -137,9 +162,9 @@ def render_markdown(text):
     i = 0
     while i < len(lines):
         line = lines[i]
-        if _is_fence(line):
+        if entries[i][1]:
             flush()
-            i = _append_fence(lines, i, blocks)
+            i = _append_fence(entries, i, blocks)
             continue
         if _is_table_start(lines, i):
             flush()
