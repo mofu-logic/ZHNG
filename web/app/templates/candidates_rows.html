@@ -2,7 +2,7 @@
   {% for r in rows %}
     <tr{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="code">{{ code_link(r.code) }}</td>
-      <td><span class="name">{{ r.name or '' }}</span></td>
+      <td><a href="/stocks/{{ r.code }}" target="_blank" rel="noopener"><span class="name">{{ r.name or '' }}</span></a></td>
       <td{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
       <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
