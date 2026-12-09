@@ -70,3 +70,7 @@ def skill_out(row, include_body=False):
     if include_body:
         out["markdown"] = row["markdown"]
     return out
+
+
+def template_out(row):
+    return {"id": row["id"], "name": row["name"], "body": row["body"]}

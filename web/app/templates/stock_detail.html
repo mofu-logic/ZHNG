@@ -287,8 +287,21 @@
       {% for c in ai_connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
-  <label>要望（任意）
-    <textarea name="request" rows="3" style="width:100%" placeholder="例：優待の継続性を重視して判断してください"></textarea>
+  {% if ai_request_templates %}
+  <div>
+    <label>定型質問
+      <select id="ai-req-template">
+        <option value="">選択してください</option>
+        {% for tpl in ai_request_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="button" id="ai-req-insert">挿入</button>
+    <span class="hint">選んで『挿入』を押すと、下の要望欄の末尾に追記されます</span>
+  </div>
+  {% endif %}
+  <label>追加の要望（任意）
+    <textarea name="request" rows="5" style="width:100%" placeholder="例：優待の継続性を重視して判断してください"></textarea>
+    <span class="hint">要望は『その時の目的』です。分析の方法はスキルで指定します</span>
   </label>
   <div><button type="submit">AIに相談</button></div>
   <div class="save-error" id="ai-consult-error" style="display:none"></div>
@@ -316,6 +329,21 @@
         if (r.ok) { wrap.innerHTML = await r.text(); schedule(); }
       } catch (err) { /* 次の自動更新で再試行する */ }
     }
+    {% if ai_request_templates %}
+    var insertBtn = document.getElementById('ai-req-insert');
+    if (insertBtn) {
+      insertBtn.addEventListener('click', function () {
+        var sel = document.getElementById('ai-req-template');
+        var opt = sel.options[sel.selectedIndex];
+        var body = opt ? opt.dataset.body : '';
+        if (!sel.value || !body) { showToast('定型質問を選択してください'); return; }
+        var ta = document.querySelector('#ai-consult-form [name="request"]');
+        var cur = ta.value.replace(/\s+$/, '');
+        ta.value = cur ? cur + '\n' + body : body;
+        ta.focus();
+      });
+    }
+    {% endif %}
     var form = document.getElementById('ai-consult-form');
     if (form) {
       form.addEventListener('submit', async function (e) {
