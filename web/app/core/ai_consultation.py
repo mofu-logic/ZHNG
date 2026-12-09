@@ -11,6 +11,7 @@ import time
 
 import httpx
 
+from app.core.ai_tools import TOOL_DEFINITIONS, execute_tool
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     parse_skill_frontmatter,
@@ -78,24 +79,24 @@ def _extract_answer(body):
     raise RuntimeError("APIの応答から回答本文を読み取れませんでした")
 
 
-def _call_chat_completions(connection, messages):
+def _post_chat(connection, messages, tools=None, timeout=None):
     url = connection["endpoint"].rstrip("/") + "/chat/completions"
     headers = {}
     if connection["api_key"]:
         headers["Authorization"] = f"Bearer {connection['api_key']}"
     # connection は dict／DB行（dict_row）で、いずれも .get を持つ。
-    raw_timeout = connection.get("timeout_seconds")
-    timeout = (
-        float(raw_timeout) if raw_timeout is not None
-        else float(DEFAULT_TIMEOUT_SECONDS)
-    )
+    if timeout is None:
+        raw_timeout = connection.get("timeout_seconds")
+        timeout = (
+            float(raw_timeout) if raw_timeout is not None
+            else float(DEFAULT_TIMEOUT_SECONDS)
+        )
+    payload = {"model": connection["model"], "messages": messages}
+    if tools:
+        payload["tools"] = tools
     try:
-        with httpx.Client(timeout=timeout) as client:
-            response = client.post(
-                url,
-                json={"model": connection["model"], "messages": messages},
-                headers=headers,
-            )
+        with httpx.Client(timeout=float(timeout)) as client:
+            response = client.post(url, json=payload, headers=headers)
     except httpx.TimeoutException:
         raise RuntimeError(
             "APIへの接続がタイムアウトしました。"
@@ -113,25 +114,91 @@ def _call_chat_completions(connection, messages):
         body = response.json()
     except Exception:
         raise RuntimeError("APIの応答が不正で回答を読み取れませんでした")
-    return _extract_answer(body)
+    return body
 
 
-def _finish(conn, consultation_id, status, answer, error, elapsed):
+def _call_chat_completions(connection, messages):
+    return _extract_answer(_post_chat(connection, messages))
+
+
+def _message_of(body):
+    if isinstance(body, dict):
+        choices = body.get("choices")
+        if isinstance(choices, list) and choices:
+            return choices[0].get("message") or {}
+    return {}
+
+
+def _run_with_tools(connection, messages, consultation_id, started):
+    """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
+
+    全体の制限は接続タイムアウトに従い、開始からの deadline を
+    各API呼び出しの残り時間として適用する。
+    """
+    raw_timeout = connection.get("timeout_seconds")
+    total = (
+        float(raw_timeout) if raw_timeout is not None
+        else float(DEFAULT_TIMEOUT_SECONDS))
+    deadline = started + total
+    count = 0
+    current = list(messages)
+    for _ in range(10):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError(
+                "APIへの接続がタイムアウトしました。"
+                "時間をおいて新しい相談として再実行してください")
+        body = _post_chat(connection, current, tools=TOOL_DEFINITIONS,
+                          timeout=remaining)
+        message = _message_of(body)
+        tool_calls = message.get("tool_calls")
+        if not tool_calls:
+            return _extract_answer(body), count
+        current.append(message)
+        for call in tool_calls:
+            func = (call or {}).get("function") or {}
+            import json as _json
+            try:
+                arguments = _json.loads(func.get("arguments") or "{}")
+            except Exception:
+                arguments = {}
+            content = execute_tool(
+                func.get("name"), arguments,
+                consultation_id=consultation_id)
+            count += 1
+            current.append({
+                "role": "tool",
+                "tool_call_id": (call or {}).get("id"),
+                "content": content,
+            })
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise RuntimeError(
+            "APIへの接続がタイムアウトしました。"
+            "時間をおいて新しい相談として再実行してください")
+    body = _post_chat(connection, current, tools=None, timeout=remaining)
+    return _extract_answer(body), count
+
+
+def _finish(conn, consultation_id, status, answer, error, elapsed,
+            tool_calls_count=0):
     conn.execute(
         "UPDATE ai_consultations SET status=%s, answer=%s, error=%s,"
-        " elapsed_seconds=%s WHERE id=%s",
-        (status, answer, error, elapsed, consultation_id),
+        " elapsed_seconds=%s, tool_calls_count=%s WHERE id=%s",
+        (status, answer, error, elapsed, tool_calls_count,
+         consultation_id),
     )
     conn.commit()
 
 
-def _finish_failed(consultation_id, reason, elapsed):
+def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
     """失敗の確定を試みる。確定自体の失敗で実行を止めないが、
     確定できなかった事実は ERROR ログに残す（痕跡なく running の
     まま残ることを防ぐ）。"""
     try:
         with db() as conn:
-            _finish(conn, consultation_id, "failed", None, reason, elapsed)
+            _finish(conn, consultation_id, "failed", None, reason, elapsed,
+                    tool_calls_count)
     except Exception as e:
         try:
             emit_event(
@@ -148,6 +215,7 @@ def _finish_failed(consultation_id, reason, elapsed):
 def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
+    tool_calls_count = 0
     try:
         with db() as conn:
             row = conn.execute(
@@ -164,10 +232,20 @@ def run_consultation(consultation_id):
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
             row["skill_markdown"], row["context"], row["request"])
-        answer = _call_chat_completions(connection, messages)
+        tools_enabled = False
+        try:
+            tools_enabled = bool(connection.get("tools_enabled"))
+        except Exception:
+            tools_enabled = False
+        if tools_enabled:
+            answer, tool_calls_count = _run_with_tools(
+                connection, messages, consultation_id, started)
+        else:
+            answer = _call_chat_completions(connection, messages)
         elapsed = time.monotonic() - started
         with db() as conn:
-            _finish(conn, consultation_id, "succeeded", answer, None, elapsed)
+            _finish(conn, consultation_id, "succeeded", answer, None,
+                    elapsed, tool_calls_count)
         emit_event(
             "ai_consultation.completed",
             consultation_id=consultation_id, code=row["code"],
@@ -176,7 +254,7 @@ def run_consultation(consultation_id):
     except Exception as e:
         elapsed = time.monotonic() - started
         reason = str(e) or e.__class__.__name__
-        _finish_failed(consultation_id, reason, elapsed)
+        _finish_failed(consultation_id, reason, elapsed, tool_calls_count)
         emit_event(
             "ai_consultation.failed", severity="ERROR",
             consultation_id=consultation_id, reason=reason,
@@ -202,6 +280,7 @@ def consultation_out(row):
         "answer": row["answer"],
         "elapsed_seconds": row["elapsed_seconds"],
         "status": row["status"],
+        "tool_calls_count": row.get("tool_calls_count") or 0,
         "error": row["error"],
         "failure_reason": row["error"],
     }
@@ -215,6 +294,10 @@ def _display_row(row):
     d["status_label"] = STATUS_LABELS.get(row["status"], row["status"])
     elapsed = row["elapsed_seconds"]
     d["elapsed_text"] = f"{elapsed:.1f}秒" if elapsed is not None else "―"
+    try:
+        d["tool_calls_count"] = row["tool_calls_count"] or 0
+    except Exception:
+        d["tool_calls_count"] = 0
     return d
 
 
