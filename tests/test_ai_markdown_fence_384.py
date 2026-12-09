@@ -117,3 +117,17 @@ def test_consult26_excerpt_fence():
     assert "`" not in out
     assert "案C：既存の4,000円注文を維持する場合" in out
     assert "<li>優待込みで4.6%台</li>" in out
+
+
+def test_tag_wrapped_fence_line_is_not_a_fence():
+    # 元の行は ``` で始まらない（タグで包まれている）ためフェンスではない。
+    # タグ除去後に生じた ``` 行をフェンスと誤認しないこと（要対応-1 ケースA）。
+    out = md.render_markdown('before\n<b>```</b>\nafter plain\n')
+    assert out == '<p>before ``` after plain</p>'
+
+
+def test_fence_line_inside_dangerous_block_is_dropped_with_block():
+    # 危険ブロック <script>…</script> 内の ``` 行はフェンスではない。
+    # ブロックは内容ごと落とし、後続の本文は通常の段落になること（要対応-1 ケースB）。
+    out = md.render_markdown('<script>\n```\n</script>\nbody text\n')
+    assert out == '<p>body text</p>'
