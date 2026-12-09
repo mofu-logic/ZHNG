@@ -23,6 +23,7 @@ TOOL_TIMEOUT_SECONDS = 30
 MAX_SEARCH_RESULTS = 8
 MAX_FETCH_CHARS = 20000
 MAX_REDIRECTS = 5
+REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 TOOL_DEFINITIONS = [
     {
@@ -129,7 +130,7 @@ def web_fetch(url):
                           follow_redirects=False) as client:
             response = client.get(
                 current, headers={"User-Agent": "stock-app-ai-tool/1.0"})
-        if response.status_code in (301, 302, 303, 307, 308):
+        if response.status_code in REDIRECT_STATUSES:
             location = response.headers.get("Location") or response.headers.get("location")
             if not location:
                 break
@@ -143,7 +144,7 @@ def web_fetch(url):
     if response.status_code >= 400:
         raise RuntimeError(f"取得できませんでした: HTTP {response.status_code}")
     # リダイレクト応答が最後に残った場合も取得失敗として扱う
-    if response.status_code in (301, 302, 303, 307, 308):
+    if response.status_code in REDIRECT_STATUSES:
         raise RuntimeError("取得できませんでした: リダイレクトが多すぎます")
     html = response.text
     text = _extract_text(html, current)
@@ -155,6 +156,21 @@ def web_fetch(url):
     return text
 
 
+def _run_tool(name, arg_key, arg_value, func, consultation_id):
+    """1ツールを実行し、成否をイベントに記録して結果文字列を返す。"""
+    try:
+        result = func(arg_value)
+    except Exception as e:
+        reason = f"{e.__class__.__name__}: {e}"
+        emit_event(f"ai_tool.{name}", severity="ERROR",
+                   consultation_id=consultation_id, success=False,
+                   reason=reason, **{arg_key: arg_value})
+        return f"エラー: {name} の実行に失敗しました: {reason}"
+    emit_event(f"ai_tool.{name}", consultation_id=consultation_id,
+               success=True, **{arg_key: arg_value})
+    return result
+
+
 def execute_tool(name, arguments, consultation_id=None):
     """ツールを実行し、結果文字列を返す。失敗も文字列でモデルへ返す。"""
     args = arguments or {}
@@ -164,31 +180,11 @@ def execute_tool(name, arguments, consultation_id=None):
         except Exception:
             args = {}
     if name == "web_search":
-        query = args.get("query", "")
-        try:
-            result = web_search(query)
-        except Exception as e:
-            reason = f"{e.__class__.__name__}: {e}"
-            emit_event("ai_tool.web_search", severity="ERROR",
-                       consultation_id=consultation_id, query=query,
-                       success=False, reason=reason)
-            return f"エラー: web_search の実行に失敗しました: {reason}"
-        emit_event("ai_tool.web_search", consultation_id=consultation_id,
-                   query=query, success=True)
-        return result
+        return _run_tool(name, "query", args.get("query", ""), web_search,
+                         consultation_id)
     if name == "web_fetch":
-        url = args.get("url", "")
-        try:
-            result = web_fetch(url)
-        except Exception as e:
-            reason = f"{e.__class__.__name__}: {e}"
-            emit_event("ai_tool.web_fetch", severity="ERROR",
-                       consultation_id=consultation_id, url=url,
-                       success=False, reason=reason)
-            return f"エラー: web_fetch の実行に失敗しました: {reason}"
-        emit_event("ai_tool.web_fetch", consultation_id=consultation_id,
-                   url=url, success=True)
-        return result
+        return _run_tool(name, "url", args.get("url", ""), web_fetch,
+                         consultation_id)
     reason = f"不明なツールです: {name}"
     emit_event("ai_tool.unknown", severity="ERROR",
                consultation_id=consultation_id, success=False, reason=reason)

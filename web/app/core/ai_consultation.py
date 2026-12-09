@@ -6,6 +6,7 @@ core/ai_context.py、HTTP の扱いは routes/ai_consultations.py と
 routes/pages/ai_consultation.py 側にある。回答本文・文脈・
 APIキーはログに出さない。
 """
+import json
 import logging
 import time
 
@@ -86,11 +87,7 @@ def _post_chat(connection, messages, tools=None, timeout=None):
         headers["Authorization"] = f"Bearer {connection['api_key']}"
     # connection は dict／DB行（dict_row）で、いずれも .get を持つ。
     if timeout is None:
-        raw_timeout = connection.get("timeout_seconds")
-        timeout = (
-            float(raw_timeout) if raw_timeout is not None
-            else float(DEFAULT_TIMEOUT_SECONDS)
-        )
+        timeout = _connection_timeout(connection)
     payload = {"model": connection["model"], "messages": list(messages)}
     if tools:
         payload["tools"] = tools
@@ -117,6 +114,13 @@ def _post_chat(connection, messages, tools=None, timeout=None):
     return body
 
 
+def _connection_timeout(connection):
+    raw_timeout = connection.get("timeout_seconds")
+    return (
+        float(raw_timeout) if raw_timeout is not None
+        else float(DEFAULT_TIMEOUT_SECONDS))
+
+
 def _call_chat_completions(connection, messages):
     return _extract_answer(_post_chat(connection, messages))
 
@@ -129,6 +133,15 @@ def _message_of(body):
     return {}
 
 
+def _remaining_or_raise(deadline):
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise RuntimeError(
+            "APIへの接続がタイムアウトしました。"
+            "時間をおいて新しい相談として再実行してください")
+    return remaining
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
@@ -136,19 +149,11 @@ def _run_with_tools(connection, messages, consultation_id, started,
     全体の制限は接続タイムアウトに従い、開始からの deadline を
     各API呼び出しの残り時間として適用する。
     """
-    raw_timeout = connection.get("timeout_seconds")
-    total = (
-        float(raw_timeout) if raw_timeout is not None
-        else float(DEFAULT_TIMEOUT_SECONDS))
-    deadline = started + total
+    deadline = started + _connection_timeout(connection)
     count = 0
     current = list(messages)
     for _ in range(10):
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise RuntimeError(
-                "APIへの接続がタイムアウトしました。"
-                "時間をおいて新しい相談として再実行してください")
+        remaining = _remaining_or_raise(deadline)
         body = _post_chat(connection, current, tools=TOOL_DEFINITIONS,
                           timeout=remaining)
         message = _message_of(body)
@@ -158,9 +163,8 @@ def _run_with_tools(connection, messages, consultation_id, started,
         current.append(message)
         for call in tool_calls:
             func = (call or {}).get("function") or {}
-            import json as _json
             try:
-                arguments = _json.loads(func.get("arguments") or "{}")
+                arguments = json.loads(func.get("arguments") or "{}")
             except Exception:
                 arguments = {}
             content = execute_tool(
@@ -174,11 +178,7 @@ def _run_with_tools(connection, messages, consultation_id, started,
                 "tool_call_id": (call or {}).get("id"),
                 "content": content,
             })
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
-        raise RuntimeError(
-            "APIへの接続がタイムアウトしました。"
-            "時間をおいて新しい相談として再実行してください")
+    remaining = _remaining_or_raise(deadline)
     body = _post_chat(connection, current, tools=None, timeout=remaining)
     return _extract_answer(body), count
 
