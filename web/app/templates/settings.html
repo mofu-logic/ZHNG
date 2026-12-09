@@ -124,7 +124,7 @@
   {% for c in ai_connections %}
     <tr>
       <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -170,6 +170,7 @@
         <button type="button" id="ai-models-fetch">モデル一覧を取得</button>
         <span class="note" id="ai-models-note"></span>
       </div>
+      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600"></label>
       <label>使用モデル
         <select name="model" id="ai-model-select" disabled>
           <option value="">未設定</option>
@@ -223,17 +224,18 @@
       connSave.disabled = true;
       connNote.textContent = '';
     };
-    var openConn = function (id, name, endpoint) {
+    var openConn = function (id, name, endpoint, timeout) {
       editingConnId = id || null;
       connForm.querySelector('[name="conn_name"]').value = name || '';
       connForm.querySelector('[name="endpoint"]').value = endpoint || '';
+      connForm.querySelector('[name="timeout_seconds"]').value = timeout || 600;
       connForm.querySelector('[name="api_key"]').value = '';
       resetConnGate();
       openFormDialog(connOverlay);
     };
     document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
     document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
-      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint); });
+      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout); });
     });
     document.getElementById('ai-skill-add').addEventListener('click', function () {
       editingSkillId = null; skillText.value = newSkillTemplate; openFormDialog(skillOverlay);
@@ -285,6 +287,7 @@
         endpoint: connForm.querySelector('[name="endpoint"]').value.trim(),
         api_key: connForm.querySelector('[name="api_key"]').value || undefined,
         model: connSel.value,
+        timeout_seconds: (function () { var v = connForm.querySelector('[name="timeout_seconds"]').value.trim(); return v === '' ? 600 : Number(v); })(),
       };
       var url = editingConnId ? '/api/v1/ai-connections/' + editingConnId : '/api/v1/ai-connections';
       var r = await fetch(url, {

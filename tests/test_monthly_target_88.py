@@ -236,6 +236,6 @@ def test_revision_0003_deletes_stored_target_monthly_income(scratch_db):
     version = scratch_db.execute(
         "SELECT version_num FROM alembic_version"
     ).fetchone()[0]
-    assert version.startswith("0008"), (
-        f"head は 0008 リビジョンのはずです: {version}"
+    assert version.startswith("0009"), (
+        f"head は 0009 リビジョンのはずです: {version}"
     )
