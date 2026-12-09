@@ -31,10 +31,14 @@
 
 <h2>相談の詳細</h2>
 <div class="section-body">
-<h3>スキル本文</h3>
-<pre style="white-space:pre-wrap">{{ consultation.skill_markdown }}</pre>
-<h3>文脈</h3>
-<pre style="white-space:pre-wrap">{{ consultation.context }}</pre>
+<details>
+  <summary>スキル本文</summary>
+  <pre style="white-space:pre-wrap">{{ consultation.skill_markdown }}</pre>
+</details>
+<details>
+  <summary>文脈</summary>
+  <pre style="white-space:pre-wrap">{{ consultation.context }}</pre>
+</details>
 </div>
 
 <div class="section-body">
