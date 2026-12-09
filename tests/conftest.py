@@ -77,6 +77,7 @@ TABLES = [
     "ai_connections",
     "ai_skills",
     "ai_consultations",
+    "ai_request_templates",
     "benefits",
     "stock_judgments",
     "candidates",

@@ -158,6 +158,30 @@
 {% endif %}
 </div>
 
+
+<h2>要望テンプレート</h2>
+<div class="section-body">
+<div class="note">AI相談の「追加の要望」に入れる定型文（定型質問）です。銘柄詳細画面のAI相談で選ぶと、要望欄の末尾に追記されます。</div>
+<div><button type="button" id="ai-req-add">要望テンプレートの追加</button></div>
+<div class="tblwrap">
+<table id="ai-request-templates">
+  <thead><tr><th>名前</th><th>本文</th><th></th></tr></thead>
+  <tbody>
+  {% for tpl in ai_request_templates %}
+    <tr>
+      <td>{{ tpl.name }}</td>
+      <td>{{ tpl.body }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-req-edit="{{ tpl.id }}">編集</button> <button type="button" class="delbtn" data-ai-req-del="{{ tpl.id }}" data-ai-req-name="{{ tpl.name }}">削除</button></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not ai_request_templates %}
+<div class="note">要望テンプレートはまだ登録がありません。</div>
+{% endif %}
+</div>
+
 <div class="dlg-overlay" id="ai-conn-overlay" style="display:none">
   <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-conn-title">
     <div class="dlg-title" id="ai-conn-title">モデル接続</div>
@@ -200,10 +224,31 @@
   </div>
 </div>
 
+
+<div class="dlg-overlay" id="ai-req-overlay" style="display:none">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-req-title">
+    <div class="dlg-title" id="ai-req-title">要望テンプレート</div>
+    <form class="addform" id="ai-req-form" style="display:grid; gap:10px">
+      <label>名前 <input type="text" name="req_name" id="ai-req-name"></label>
+      <label>本文
+        <textarea name="req_body" id="ai-req-body" rows="6" style="width:100%"></textarea>
+        <span class="hint">銘柄詳細画面のAI相談で選ぶと、この本文が要望欄の末尾に追記されます</span>
+      </label>
+      <div class="dlg-btns">
+        <button type="button" class="dlg-cancel" data-ai-close>キャンセル</button>
+        <button type="submit" id="ai-req-save">保存する</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
   (function () {
     var connOverlay = document.getElementById('ai-conn-overlay');
     var skillOverlay = document.getElementById('ai-skill-overlay');
+    var reqOverlay = document.getElementById('ai-req-overlay');
+    var reqName = document.getElementById('ai-req-name');
+    var reqBody = document.getElementById('ai-req-body');
     var skillText = document.getElementById('ai-skill-text');
     var connForm = document.getElementById('ai-conn-form');
     var connSave = document.getElementById('ai-conn-save');
@@ -211,6 +256,7 @@
     var connSel = document.getElementById('ai-model-select');
     var editingConnId = null;
     var editingSkillId = null;
+    var editingReqId = null;
     var newSkillTemplate = ['---', 'name: ', 'description: ', '---', '', '# ', ''].join('\n');
     // 登録ゲートの見た目: 開いた時点ではモデル未設定・保存不可とし、
     // モデル一覧の取得成功で初めて選択・保存できるようにする。
@@ -236,6 +282,21 @@
     document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
     document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
       b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout); });
+    });
+    document.getElementById('ai-req-add').addEventListener('click', function () {
+      editingReqId = null; reqName.value = ''; reqBody.value = ''; openFormDialog(reqOverlay);
+    });
+    document.querySelectorAll('[data-ai-req-edit]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        editingReqId = b.dataset.aiReqEdit;
+        reqName.value = ''; reqBody.value = '読み込み中…';
+        try {
+          var r = await fetch('/api/v1/ai-request-templates/' + editingReqId);
+          var d = await r.json();
+          reqName.value = d.name || ''; reqBody.value = d.body || '';
+        } catch (e) { reqBody.value = ''; }
+        openFormDialog(reqOverlay);
+      });
     });
     document.getElementById('ai-skill-add').addEventListener('click', function () {
       editingSkillId = null; skillText.value = newSkillTemplate; openFormDialog(skillOverlay);
@@ -299,6 +360,18 @@
       var d = await r.json().catch(() => ({}));
       await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
     });
+    document.getElementById('ai-req-form').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var url = editingReqId ? '/api/v1/ai-request-templates/' + editingReqId : '/api/v1/ai-request-templates';
+      var r = await fetch(url, {
+        method: editingReqId ? 'PUT' : 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: reqName.value, body: reqBody.value}),
+      });
+      if (r.ok) { closeFormDialog(reqOverlay); location.reload(); return; }
+      var d = await r.json().catch(() => ({}));
+      await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+    });
     document.getElementById('ai-skill-form').addEventListener('submit', async function (e) {
       e.preventDefault();
       var url = editingSkillId ? '/api/v1/ai-skills/' + editingSkillId : '/api/v1/ai-skills';
@@ -318,6 +391,17 @@
           confirm: () => showDialog({title: 'モデル接続を削除しますか？', message: b.dataset.aiConnName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
           action: async () => (await fetch('/api/v1/ai-connections/' + b.dataset.aiConnDel, {method: 'DELETE'})).status === 204,
           resultTitle: '削除しました', resultMessage: b.dataset.aiConnName + ' を削除しました。',
+        });
+        if (done) location.reload();
+      });
+    });
+    document.querySelectorAll('[data-ai-req-del]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var done = await runDeleteFlow({
+          enabled: true,
+          confirm: () => showDialog({title: '要望テンプレートを削除しますか？', message: b.dataset.aiReqName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
+          action: async () => (await fetch('/api/v1/ai-request-templates/' + b.dataset.aiReqDel, {method: 'DELETE'})).status === 204,
+          resultTitle: '削除しました', resultMessage: b.dataset.aiReqName + ' を削除しました。',
         });
         if (done) location.reload();
       });
