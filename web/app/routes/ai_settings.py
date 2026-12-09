@@ -5,7 +5,7 @@ Issue #75 第1段。APIキーは応答・ログのどこにも含めない。
 """
 import httpx
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.ai_settings import (
     connection_out,
@@ -28,6 +28,7 @@ class ConnectionIn(BaseModel):
     endpoint: str | None = None
     api_key: str | None = None
     model: str | None = None
+    timeout_seconds: int = Field(default=600, ge=10, le=3600)
 
 
 class ModelsIn(BaseModel):
@@ -177,10 +178,12 @@ def api_ai_connections_create(payload: ConnectionIn):
     _require_name_endpoint(payload)
     with db() as conn:
         row = conn.execute(
-            "INSERT INTO ai_connections(name, endpoint, api_key, model)"
-            " VALUES (%s, %s, %s, %s) RETURNING *",
+            "INSERT INTO ai_connections"
+            "(name, endpoint, api_key, model, timeout_seconds)"
+            " VALUES (%s, %s, %s, %s, %s) RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
-             payload.api_key or None, payload.model.strip()),
+             payload.api_key or None, payload.model.strip(),
+             payload.timeout_seconds),
         ).fetchone()
         conn.commit()
     emit_event(
@@ -211,9 +214,9 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         api_key = payload.api_key if payload.api_key else existing["api_key"]
         row = conn.execute(
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
-            " model=%s WHERE id=%s RETURNING *",
+            " model=%s, timeout_seconds=%s WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
-             payload.model.strip(), conn_id),
+             payload.model.strip(), payload.timeout_seconds, conn_id),
         ).fetchone()
         conn.commit()
     emit_event(

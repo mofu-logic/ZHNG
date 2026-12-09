@@ -30,7 +30,7 @@ STATUS_LABELS = {
     "failed": "失敗",
 }
 
-_TIMEOUT_SECONDS = 120.0
+_DEFAULT_TIMEOUT_SECONDS = 600.0
 
 
 # ---------------------------------------------------------------- プロンプトと実行
@@ -82,8 +82,16 @@ def _call_chat_completions(connection, messages):
     headers = {}
     if connection["api_key"]:
         headers["Authorization"] = f"Bearer {connection['api_key']}"
+    raw_timeout = (
+        connection.get("timeout_seconds")
+        if hasattr(connection, "get") else None
+    )
+    timeout = (
+        float(raw_timeout) if raw_timeout is not None
+        else _DEFAULT_TIMEOUT_SECONDS
+    )
     try:
-        with httpx.Client(timeout=_TIMEOUT_SECONDS) as client:
+        with httpx.Client(timeout=timeout) as client:
             response = client.post(
                 url,
                 json={"model": connection["model"], "messages": messages},

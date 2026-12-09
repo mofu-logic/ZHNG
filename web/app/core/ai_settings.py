@@ -52,6 +52,10 @@ def connection_out(row):
         "endpoint": row["endpoint"],
         "model": row["model"],
         "api_key_set": row["api_key"] is not None and row["api_key"] != "",
+        "timeout_seconds": (
+            row.get("timeout_seconds")
+            if row.get("timeout_seconds") is not None else 600
+        ),
     }
 
 
