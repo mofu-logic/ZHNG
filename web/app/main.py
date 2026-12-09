@@ -136,6 +136,7 @@ from app.routes.master import (
 )
 from app.routes.master import router as _master_router
 from app.routes.ai_settings import router as _ai_router
+from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
 from app.templating import templates
 
@@ -348,6 +349,7 @@ app.include_router(_holdings_router)
 app.include_router(_stock_events_router)
 app.include_router(_master_router)
 app.include_router(_ai_router)
+app.include_router(_ai_tpl_router)
 app.include_router(_ai_consult_router)
 
 
