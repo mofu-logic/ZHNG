@@ -107,6 +107,18 @@ def _is_table_start(lines, i):
     )
 
 
+def _append_fence(lines, i, blocks):
+    i += 1
+    content = []
+    while i < len(lines) and not _is_fence(lines[i]):
+        content.append(lines[i])
+        i += 1
+    if i < len(lines):
+        i += 1
+    blocks.append(f"<pre>{html.escape(chr(10).join(content))}</pre>")
+    return i
+
+
 def render_markdown(text):
     """Markdown 文字列をサニタイズ済み HTML に変換する。"""
     lines = _strip_raw_html(text).splitlines()
@@ -127,14 +139,7 @@ def render_markdown(text):
         line = lines[i]
         if _is_fence(line):
             flush()
-            i += 1
-            content = []
-            while i < len(lines) and not _is_fence(lines[i]):
-                content.append(lines[i])
-                i += 1
-            if i < len(lines):
-                i += 1
-            blocks.append(f"<pre>{html.escape(chr(10).join(content))}</pre>")
+            i = _append_fence(lines, i, blocks)
             continue
         if _is_table_start(lines, i):
             flush()
