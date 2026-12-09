@@ -139,6 +139,7 @@
   .dlg .addform { grid-template-columns: minmax(0, 1fr); min-width: 0; }
   .dlg .addform > * { min-width: 0; }
   .dlg .addform input:not([type="checkbox"]):not([type="radio"]), .dlg .addform select, .dlg .addform textarea { width: 100%; min-width: 0; max-width: 100%; }
+  .dlg .addform label:has(> input[type="radio"]) input:not([type="radio"]), .dlg .addform label:has(> input[type="checkbox"]) input:not([type="checkbox"]) { width: auto; flex: none; }
   textarea { resize: none; overflow-y: auto; max-height: 240px; }
   .dlg-btns .dlg-cancel { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   .dlg-btns .dlg-danger { background: var(--color-danger); border-color: var(--color-danger); }
