@@ -73,7 +73,7 @@ def initialize_database(conn):
     # still marked unfinished is stale (interrupted by a restart, or
     # its completion update was lost). Close it so the history never
     # shows a run as 'running' forever.
-    cur = conn.execute(
+    fetch_cur = conn.execute(
         "UPDATE fetch_runs SET finished_at=now(),"
         " note = CASE WHEN note LIKE '%interrupted%' THEN note"
         " ELSE note || ' / interrupted (closed at startup)' END"
@@ -92,4 +92,4 @@ def initialize_database(conn):
         (_CONSULTATION_INTERRUPTED_ERROR,),
     )
     conn.commit()
-    return cur.rowcount, consult_cur.rowcount
+    return fetch_cur.rowcount, consult_cur.rowcount
