@@ -86,12 +86,15 @@ def _delete_is_usable(row_html):
     「削除」という文言が、無効化（disabled／hidden）されていない
     ボタンまたはリンクの中に現れる場合に使えると判定する。
     """
-    idx = row_html.find("削除")
+    # 判定は操作カラム（最後のセル）に限定する。スキル名自体に「削除」が
+    # 含まれる場合に、行全体を対象にするとスキル名と衝突するため。
+    cell = _last_cell(row_html)
+    idx = cell.find("削除")
     if idx < 0:
         return False
     # 「削除」の直前にある最も近い button / a の開始タグを見る。
     opening = None
-    for match in re.finditer(r"<(button|a)\b[^>]*>", row_html[:idx]):
+    for match in re.finditer(r"<(button|a)\b[^>]*>", cell[:idx]):
         opening = match
     if opening is None:
         return False
@@ -115,7 +118,9 @@ def test_rows_fragment_succeeded_delete_beside_view_link(client, db):
     assert _delete_is_usable(row), (
         f"完了した相談の削除操作が使える形ではありません: {row!r}")
     # 削除操作はこの相談を対象にしていること（ID への参照を含む）。
-    delete_area = row[row.index("削除") - 600:row.index("削除")]
+    # 判定は操作カラムに限定する（スキル名の「削除」と衝突しないため）。
+    idx = cell.index("削除")
+    delete_area = cell[max(0, idx - 600):idx]
     assert str(cid) in delete_area, (
         f"削除操作が相談 {cid} を対象にしていません: {row!r}")
 
