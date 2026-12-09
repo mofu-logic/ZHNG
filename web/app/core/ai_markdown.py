@@ -18,10 +18,7 @@ _DANGEROUS_BLOCK = re.compile(
     r"<(script|style|iframe|object|embed|form|textarea|title)\b.*?</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
-_DANGEROUS_OPEN = re.compile(
-    r"<(script|style|iframe|object|embed|form|textarea|title)\b",
-    re.IGNORECASE,
-)
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 _ANY_TAG = re.compile(r"<!--.*?-->|<[^>]+>", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
@@ -34,16 +31,26 @@ def _is_fence(line):
     return line.strip().startswith("```")
 
 
-def _inside_dangerous_block(lines):
-    # 蓄積中の通常行の中に、閉じタグの無い危険ブロックが開いたままかを
-    # タグ名ごとの開閉数で判定する。ブロック内の ``` 行はフェンスではない。
-    text = "\n".join(lines)
-    names = {m.group(1).lower() for m in _DANGEROUS_OPEN.finditer(text)}
-    return any(
-        len(re.findall(rf"<{name}\b", text, re.IGNORECASE))
-        > len(re.findall(rf"</{name}\s*>", text, re.IGNORECASE))
-        for name in names
+def _dangerous_line_indexes(text):
+    # 危険ブロックの範囲は、レンダラー自身の _DANGEROUS_BLOCK が元の
+    # テキスト上で一致する範囲と同一とする。その範囲内にある行だけを
+    # 危険ブロック内としてフェンス判定から外す。コメントは _ANY_TAG で
+    # 除去される対象であり、その中のタグ名はブロックを構成しないため、
+    # 一致の検出前に空白へ置換する（改行は保持し行番号をずらさない）。
+    masked = _COMMENT.sub(
+        lambda m: "".join(chr(10) if c == chr(10) else " " for c in m.group(0)),
+        text,
     )
+    spans, pos = [], 0
+    for part in text.splitlines(True):
+        spans.append((pos, pos + len(part)))
+        pos += len(part)
+    return {
+        idx
+        for m in _DANGEROUS_BLOCK.finditer(masked)
+        for idx, (start, end) in enumerate(spans)
+        if start < m.end() and m.start() < end
+    }
 
 
 def _stripped_lines(text):
@@ -60,9 +67,10 @@ def _stripped_lines(text):
                        for line in _ANY_TAG.sub("", seg).splitlines())
             buf.clear()
 
+    dangerous = _dangerous_line_indexes(text or "")
     in_fence = False
-    for line in (text or "").splitlines():
-        if _is_fence(line) and (in_fence or not _inside_dangerous_block(buf)):
+    for idx, line in enumerate((text or "").splitlines()):
+        if _is_fence(line) and (in_fence or idx not in dangerous):
             if not in_fence:
                 flush_plain()
             in_fence = not in_fence
@@ -73,10 +81,6 @@ def _stripped_lines(text):
             buf.append(line)
     flush_plain()
     return out
-
-
-def _strip_raw_html(text):
-    return "\n".join(line for line, _ in _stripped_lines(text))
 
 
 def _inline(text):
