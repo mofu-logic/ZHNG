@@ -14,7 +14,7 @@ import httpx
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     parse_skill_frontmatter,
-    template_out,
+    request_template_out,
 )
 from app.db import db
 from app.observability import emit_event
@@ -231,8 +231,8 @@ def load_ai_section(conn, code):
         name, description = parse_skill_frontmatter(r["markdown"])
         skills.append(
             {"id": r["id"], "name": name, "description": description})
-    templates = [
-        template_out(r) for r in conn.execute(
+    request_templates = [
+        request_template_out(r) for r in conn.execute(
             "SELECT * FROM ai_request_templates ORDER BY id"
         ).fetchall()
     ]
@@ -244,7 +244,7 @@ def load_ai_section(conn, code):
     ]
     return dict(
         ai_connections=connections, ai_skills=skills,
-        ai_request_templates=templates,
+        ai_request_templates=request_templates,
         ai_consultations=consultations,
         ai_has_running=any(
             c["status"] == "running" for c in consultations),

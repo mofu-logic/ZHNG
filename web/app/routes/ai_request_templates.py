@@ -5,7 +5,7 @@ Issue #376。本文は応答には含めるが、ログには含めない。
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.core.ai_settings import template_out
+from app.core.ai_settings import request_template_out
 from app.db import db
 from app.observability import emit_event
 
@@ -36,7 +36,7 @@ def api_ai_request_templates_list():
         rows = conn.execute(
             "SELECT * FROM ai_request_templates ORDER BY id"
         ).fetchall()
-    return [template_out(r) for r in rows]
+    return [request_template_out(r) for r in rows]
 
 
 @router.post(
@@ -56,7 +56,7 @@ def api_ai_request_templates_create(payload: TemplateIn):
         "ai_request_template.created",
         template_id=row["id"], name=row["name"],
     )
-    return template_out(row)
+    return request_template_out(row)
 
 
 @router.get(
@@ -69,7 +69,7 @@ def api_ai_request_templates_get(template_id: int):
     if row is None:
         raise HTTPException(
             status_code=404, detail="ai request template not found")
-    return template_out(row)
+    return request_template_out(row)
 
 
 @router.put(
@@ -93,7 +93,7 @@ def api_ai_request_templates_update(template_id: int, payload: TemplateIn):
         "ai_request_template.updated",
         template_id=row["id"], name=row["name"],
     )
-    return template_out(row)
+    return request_template_out(row)
 
 
 @router.delete(

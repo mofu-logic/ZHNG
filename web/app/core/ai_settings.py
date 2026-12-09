@@ -72,5 +72,5 @@ def skill_out(row, include_body=False):
     return out
 
 
-def template_out(row):
+def request_template_out(row):
     return {"id": row["id"], "name": row["name"], "body": row["body"]}

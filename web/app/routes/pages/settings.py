@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse
 
 from app import fetch_service
 from app.db import db
-from app.core.ai_settings import connection_out, skill_out, template_out
+from app.core.ai_settings import connection_out, skill_out, request_template_out
 from app.services import list_brokers
 from app.settings import settings_full_view
 from app.templating import templates
@@ -30,7 +30,7 @@ def settings_page(request: Request):
             ).fetchall()
         ]
         view["ai_request_templates"] = [
-            template_out(r)
+            request_template_out(r)
             for r in conn.execute(
                 "SELECT * FROM ai_request_templates ORDER BY id"
             ).fetchall()
