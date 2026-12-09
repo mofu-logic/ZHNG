@@ -33,7 +33,7 @@
   <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px"></label>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
-<div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" id="cand-export">CSVエクスポート</button></div>
+<div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" class="subbtn" id="cand-export">CSVエクスポート</button></div>
 <div class="tblwrap">
 <table id="candidates" data-sort-mode="server">
   <thead><tr>
