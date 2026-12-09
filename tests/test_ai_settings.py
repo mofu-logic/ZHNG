@@ -262,17 +262,33 @@ class _FakeModelsResponse:
             )
 
 
+class _RequestedUrls(list):
+    """叩かれた URL のリスト（従来の使い方）＋ヘッダ付き記録 ``calls``。
+
+    ``calls`` は ``{"url": str, "headers": dict}`` のリストで、
+    Authorization ヘッダなど、サーバ側が送ったヘッダを検証できる。
+    """
+
+    def __init__(self):
+        super().__init__()
+        self.calls = []
+
+
 def install_fake_models(monkeypatch, mode="ok"):
     """httpx の AsyncClient / Client を /models 用フェイクに差し替える。
 
     mode: "ok"（モデル2件）/ "http401"（理由つき失敗）/ "connect_error"
     戻り値は、サーバ側が実際に叩いた URL の記録リスト。
+    戻り値の ``.calls`` には URL とリクエストヘッダの記録も入る。
     """
-    requested = []
+    requested = _RequestedUrls()
     payload = {"data": [{"id": "model-a"}, {"id": "model-b"}]}
 
-    def respond(url):
+    def respond(url, headers=None):
         requested.append(str(url))
+        requested.calls.append(
+            {"url": str(url), "headers": dict(headers or {})}
+        )
         if mode == "connect_error":
             raise httpx.ConnectError(
                 "connection refused by fake",
@@ -296,10 +312,10 @@ def install_fake_models(monkeypatch, mode="ok"):
             return False
 
         async def get(self, url, **kwargs):
-            return respond(url)
+            return respond(url, headers=kwargs.get("headers"))
 
         async def post(self, url, **kwargs):
-            return respond(url)
+            return respond(url, headers=kwargs.get("headers"))
 
     real_client = httpx.Client
 
@@ -319,12 +335,12 @@ def install_fake_models(monkeypatch, mode="ok"):
         def get(self, url, **kwargs):
             if self._real is not None:
                 return self._real.get(url, **kwargs)
-            return respond(url)
+            return respond(url, headers=kwargs.get("headers"))
 
         def post(self, url, **kwargs):
             if self._real is not None:
                 return self._real.post(url, **kwargs)
-            return respond(url)
+            return respond(url, headers=kwargs.get("headers"))
 
     monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
     monkeypatch.setattr(httpx, "Client", FakeSyncClient)
@@ -940,3 +956,170 @@ def test_settings_page_lists_registered_connections_and_skills(
     assert "設定済み" in page
     assert "screening" in page
     assert "バフェット流" in page
+
+
+# --------------------------------------- models fetch: stored key fallback
+#
+# 編集時のモデル一覧取得の修正仕様（合意済み）:
+# - モデル一覧取得のリクエストに接続ID（connection_id）を含められる。
+# - キーが空欄かつ接続IDがある場合は、サーバ側でその接続の保存済み
+#   キーを使って /models を叩く。
+# - キーが入力されている場合は入力値を優先する。
+# - 接続IDがない場合（新規作成時）は従来どおり。
+# - 接続IDが指す接続が存在しない場合は、キーなしとして従来どおり
+#   振る舞う（保存済みキー参照でエラーにならない）。
+# - 保存済みキーの値は応答のどこにも出ない。
+
+OTHER_STORED_KEY = "test-only-other-stored-key-3333"
+
+
+def _last_call_headers(requested):
+    assert requested.calls, "サーバ側から対象エンドポイントへの HTTP がありません"
+    return requested.calls[-1]["headers"]
+
+
+def _authorization(requested):
+    return _last_call_headers(requested).get("Authorization")
+
+
+@pytest.mark.parametrize("api_key_field", ["omitted", "empty"])
+def test_models_fetch_with_connection_id_uses_stored_key_when_key_blank(
+    ai_client, db, monkeypatch, api_key_field
+):
+    created = _create_connection(ai_client)
+    assert created.status_code == 201, created.text
+    conn_id = created.json()["id"]
+    assert _stored_api_key(db) == SECRET_KEY
+
+    requested = install_fake_models(monkeypatch, mode="ok")
+    payload = {"endpoint": ENDPOINT, "connection_id": conn_id}
+    if api_key_field == "empty":
+        payload["api_key"] = ""
+    r = ai_client.post(MODELS_URL, json=payload)
+
+    assert r.status_code == 200, r.text
+    assert _models_from_response(r) == ["model-a", "model-b"]
+    # サーバが対象エンドポイントの /models を叩いたこと。
+    assert requested.calls[-1]["url"].rstrip("/").endswith("/models")
+    # 空欄時は保存済みキーが Authorization に使われること。
+    assert _authorization(requested) == f"Bearer {SECRET_KEY}", (
+        f"保存済みキーが Authorization に使われていません: "
+        f"{requested.calls!r}"
+    )
+    # 保存済みキーの値が応答本文に含まれないこと。
+    assert SECRET_KEY not in r.text
+
+
+def test_models_fetch_with_connection_id_uses_that_connections_key(
+    ai_client, db, monkeypatch
+):
+    first = _create_connection(ai_client)
+    assert first.status_code == 201, first.text
+    second = _create_connection(
+        ai_client, name="別接続", api_key=OTHER_STORED_KEY
+    )
+    assert second.status_code == 201, second.text
+
+    requested = install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(
+        MODELS_URL,
+        json={"endpoint": ENDPOINT,
+              "connection_id": second.json()["id"]},
+    )
+    assert r.status_code == 200, r.text
+    # 指定した接続のキーだけが使われ、別の接続のキーは使われないこと。
+    assert _authorization(requested) == f"Bearer {OTHER_STORED_KEY}", (
+        f"接続IDで指定した接続の保存済みキーが使われていません: "
+        f"{requested.calls!r}"
+    )
+    assert OTHER_STORED_KEY not in r.text
+    assert SECRET_KEY not in r.text
+
+
+def test_models_fetch_with_connection_id_prefers_input_key(
+    ai_client, db, monkeypatch
+):
+    created = _create_connection(ai_client)
+    assert created.status_code == 201, created.text
+
+    requested = install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(
+        MODELS_URL,
+        json={
+            "endpoint": ENDPOINT,
+            "connection_id": created.json()["id"],
+            "api_key": REPLACEMENT_KEY,
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert _models_from_response(r) == ["model-a", "model-b"]
+    # 入力キーが優先され、保存済みキーは使われないこと。
+    assert _authorization(requested) == f"Bearer {REPLACEMENT_KEY}", (
+        f"入力キーが優先されていません: {requested.calls!r}"
+    )
+    assert REPLACEMENT_KEY not in r.text
+    assert SECRET_KEY not in r.text
+
+
+def test_models_fetch_without_connection_id_sends_no_auth_when_key_blank(
+    ai_client, db, monkeypatch
+):
+    # 接続は存在しても、接続IDがなければ保存済みキーは引かれないこと。
+    created = _create_connection(ai_client)
+    assert created.status_code == 201, created.text
+
+    requested = install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(MODELS_URL, json={"endpoint": ENDPOINT})
+    assert r.status_code == 200, r.text
+    assert _models_from_response(r) == ["model-a", "model-b"]
+    assert _authorization(requested) is None, (
+        f"接続IDなしで Authorization が送られています: {requested.calls!r}"
+    )
+
+
+def test_models_fetch_without_connection_id_uses_input_key_only(
+    ai_client, db, monkeypatch
+):
+    requested = install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(
+        MODELS_URL, json={"endpoint": ENDPOINT, "api_key": SECRET_KEY}
+    )
+    assert r.status_code == 200, r.text
+    assert _authorization(requested) == f"Bearer {SECRET_KEY}"
+
+
+def test_models_fetch_with_unknown_connection_id_behaves_as_no_key(
+    ai_client, db, monkeypatch
+):
+    requested = install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(
+        MODELS_URL,
+        json={"endpoint": ENDPOINT, "connection_id": 999999},
+    )
+    # 存在しない接続IDでもエラーにならず、キーなしとして振る舞うこと。
+    assert r.status_code == 200, r.text
+    assert _models_from_response(r) == ["model-a", "model-b"]
+    assert _authorization(requested) is None, (
+        f"存在しない接続IDで Authorization が送られています: "
+        f"{requested.calls!r}"
+    )
+
+
+def test_models_fetch_stored_key_never_appears_in_response(
+    ai_client, db, monkeypatch
+):
+    created = _create_connection(ai_client)
+    assert created.status_code == 201, created.text
+
+    install_fake_models(monkeypatch, mode="ok")
+    r = ai_client.post(
+        MODELS_URL,
+        json={"endpoint": ENDPOINT,
+              "connection_id": created.json()["id"]},
+    )
+    assert r.status_code == 200, r.text
+    assert SECRET_KEY not in r.text
+    for name, value in r.headers.items():
+        assert SECRET_KEY not in str(value), (
+            f"応答ヘッダ {name} に保存済みキーが含まれています"
+        )
