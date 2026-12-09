@@ -46,3 +46,20 @@ def test_import_dialog_as_of_wording_has_no_old_list_wording(page, app_server):
     assert "いつの時点の実績かで今日の売買の扱いが変わるため確認します。" not in text
     assert "今日の売買は一覧に含まれていない" not in text
     assert "今日の売買は一覧に含まれている" not in text
+
+
+def test_import_dialog_as_of_date_width_unchanged(page, app_server):
+    """ラジオと同じ行の日付入力の幅が従来どおり (124px 相当) であること。
+
+    ダイアログ内フォーム要素をコンテナ幅に合わせる共通是正
+    (test_dialog_select_overflow.py) が、ラジオボタンと同じラベル行に
+    置かれた日付入力にまで効いて幅を広げてはいけない
+    (PR #371 レビュー R-1 の回帰防止)。
+    """
+    _open_import_dialog(page, app_server)
+    page.wait_for_timeout(500)
+    box = page.locator("#holding-import-form input[name=as_of_date]").bounding_box()
+    assert box is not None
+    assert abs(box["width"] - 124) <= 2, (
+        f"日付入力の幅が従来の 124px から変わっています: {box["width"]:.0f}px"
+    )
