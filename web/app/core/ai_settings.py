@@ -61,6 +61,7 @@ def connection_out(row):
         "timeout_seconds": (
             timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS
         ),
+        "tools_enabled": bool(row.get("tools_enabled")),
     }
 
 

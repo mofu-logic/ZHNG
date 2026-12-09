@@ -31,6 +31,7 @@ class ConnectionIn(BaseModel):
     model: str | None = None
     timeout_seconds: int = Field(
         default=DEFAULT_TIMEOUT_SECONDS, ge=10, le=3600)
+    tools_enabled: bool | None = None
 
 
 class ModelsIn(BaseModel):
@@ -188,11 +189,12 @@ def api_ai_connections_create(payload: ConnectionIn):
     with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_connections"
-            "(name, endpoint, api_key, model, timeout_seconds)"
-            " VALUES (%s, %s, %s, %s, %s) RETURNING *",
+            "(name, endpoint, api_key, model, timeout_seconds,"
+            " tools_enabled)"
+            " VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
              payload.api_key or None, payload.model.strip(),
-             payload.timeout_seconds),
+             payload.timeout_seconds, bool(payload.tools_enabled)),
         ).fetchone()
         conn.commit()
     emit_event(
@@ -221,11 +223,16 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
                 status_code=404, detail="ai connection not found"
             )
         api_key = payload.api_key if payload.api_key else existing["api_key"]
+        tools_enabled = (
+            existing["tools_enabled"] if payload.tools_enabled is None
+            else payload.tools_enabled)
         row = conn.execute(
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
-            " model=%s, timeout_seconds=%s WHERE id=%s RETURNING *",
+            " model=%s, timeout_seconds=%s, tools_enabled=%s"
+            " WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
-             payload.model.strip(), payload.timeout_seconds, conn_id),
+             payload.model.strip(), payload.timeout_seconds,
+             tools_enabled, conn_id),
         ).fetchone()
         conn.commit()
     emit_event(
