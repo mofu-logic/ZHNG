@@ -280,9 +280,14 @@ async def _finish_run(run_id, ok, ng, first_error):
 @asynccontextmanager
 async def lifespan(app):
     with db() as conn:
-        stale_runs = initialize_database(conn)
+        stale_runs, closed_consultations = initialize_database(conn)
         if stale_runs:
             logger.warning("closed %s stale fetch run(s) at startup", stale_runs)
+        if closed_consultations:
+            logger.warning(
+                "closed %s interrupted AI consultation(s) at startup",
+                closed_consultations,
+            )
         # Operation logs are kept for the configured retention period,
         # and the OTel integration follows the stored settings.
         config = app_config(conn)

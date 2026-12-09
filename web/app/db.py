@@ -25,6 +25,10 @@ _LEGACY_FLAG_KEYS = (
     "policy_master_migrated",
 )
 
+# 起動時に「回答作成中」のまま残った AI 相談を失敗として確定させる
+# ときの、利用者向けの理由。文脈・回答などの内容は含めない固定文。
+_CONSULTATION_INTERRUPTED_ERROR = "サーバーの再起動により中断されました"
+
 
 def db():
     return psycopg.connect(
@@ -37,10 +41,12 @@ def initialize_database(conn):
 
     スキーマ適用は行わない（Alembic が担当する）。設定の後方互換の
     掃除（キー改名と移行フラグ行の削除）、中断したままの取得 run の
-    クローズを行う。呼び出し側がコミットする部分（app_config /
+    クローズ、「回答作成中」のまま残った AI 相談の失敗としての確定を
+    行う。呼び出し側がコミットする部分（app_config /
     prune_app_logs）は lifespan に残す。
 
-    戻り値は起動時にクローズした stale な fetch run の件数。
+    戻り値は (起動時にクローズした stale な fetch run の件数,
+    失敗として確定した AI 相談の件数) のタプル。
     """
     # 設定の後方互換の掃除（冪等）。旧キーがある DB では値を新キーへ
     # 引き継いで旧キーの行を消す。両キーがある場合は新キーの値を正
@@ -67,11 +73,23 @@ def initialize_database(conn):
     # still marked unfinished is stale (interrupted by a restart, or
     # its completion update was lost). Close it so the history never
     # shows a run as 'running' forever.
-    cur = conn.execute(
+    fetch_cur = conn.execute(
         "UPDATE fetch_runs SET finished_at=now(),"
         " note = CASE WHEN note LIKE '%interrupted%' THEN note"
         " ELSE note || ' / interrupted (closed at startup)' END"
         " WHERE finished_at IS NULL"
     )
     conn.commit()
-    return cur.rowcount
+    # No consultation can be running right after process start either,
+    # so any consultation still marked running is stale (interrupted
+    # by a restart). Close it as failed without inventing an answer or
+    # an elapsed time: both stay NULL, and only the fixed reason above
+    # is recorded.
+    consult_cur = conn.execute(
+        "UPDATE ai_consultations SET status = 'failed', error = %s,"
+        " answer = NULL, elapsed_seconds = NULL"
+        " WHERE status = 'running'",
+        (_CONSULTATION_INTERRUPTED_ERROR,),
+    )
+    conn.commit()
+    return fetch_cur.rowcount, consult_cur.rowcount
