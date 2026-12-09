@@ -9,7 +9,7 @@
       <td>{{ c.skill_name }}</td>
       <td>{{ c.model }}</td>
       <td>{{ c.status_label }}{% if c.status == 'failed' and c.error %}<div class="note">{{ c.error }}</div>{% endif %}</td>
-      <td>{% if c.status == 'succeeded' %}<a href="/consultations/{{ c.id }}" target="_blank" rel="noopener">回答を見る</a>{% else %}<span class="note">回答を見る</span>{% endif %}</td>
+      <td class="nowrap">{% if c.status == 'succeeded' %}<a href="/consultations/{{ c.id }}" target="_blank" rel="noopener">回答を見る</a>{% else %}<span class="note">回答を見る</span>{% endif %}{% if c.status in ('succeeded', 'failed') %} <button type="button" class="delbtn" data-del-consultation="{{ c.id }}">削除</button>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>

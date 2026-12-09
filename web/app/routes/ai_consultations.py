@@ -124,6 +124,10 @@ def api_ai_consultations_delete(consultation_id: int):
         if row is None:
             raise HTTPException(
                 status_code=404, detail="consultation not found")
+        if row["status"] == "running":
+            raise HTTPException(
+                status_code=409,
+                detail="回答作成中の相談は削除できません")
         conn.execute(
             "DELETE FROM ai_consultations WHERE id = %s",
             (consultation_id,),
