@@ -584,13 +584,27 @@
     toolbar.className = 'tbltoolbar';
     const prev = anchor.previousElementSibling;
     const fcount = prev ? prev.querySelector('.fcount') : null;
-    if (fcount && prev.children.length === 1
-        && prev.textContent.trim() === fcount.textContent.trim()) {
+    // A template toolbar holds the count (.fcount) first and may
+    // hold the page's own operations after it (e.g. the CSV export
+    // on /candidates). Adopt every child of such a toolbar: the
+    // count as the left-hand element, the shared operations next,
+    // and the page's own operations last, at the right end.
+    const inToolbar = prev && prev.classList.contains('tbltoolbar');
+    const pageOps = inToolbar && fcount
+      ? [...prev.children].filter(el => el !== fcount) : [];
+    const adoptable = fcount && (inToolbar
+      || (prev.children.length === 1
+        && prev.textContent.trim() === fcount.textContent.trim()));
+    if (adoptable) {
       toolbar.appendChild(fcount);
-      if (!prev.children.length && !prev.textContent.trim()) prev.remove();
     }
     if (sortable) toolbar.appendChild(clearBtn);
     if (columnToggle) setupColumnToggle(table, toolbar);
+    pageOps.forEach(el => toolbar.appendChild(el));
+    if (adoptable && !prev.children.length
+        && !prev.textContent.trim()) {
+      prev.remove();
+    }
     anchor.parentNode.insertBefore(toolbar, anchor);
     try {
       const saved = localStorage.getItem(sortStorageKey(table));
