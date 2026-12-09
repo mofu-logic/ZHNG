@@ -119,11 +119,11 @@
 <div><button type="button" id="ai-conn-add">モデル接続の追加</button></div>
 <div class="tblwrap">
 <table id="ai-connections">
-  <thead><tr><th>接続名</th><th>エンドポイント</th><th>APIキー</th><th>使用モデル</th><th></th></tr></thead>
+  <thead><tr><th>接続名</th><th>エンドポイント</th><th>APIキー</th><th>使用モデル</th><th>タイムアウト（秒）</th><th></th></tr></thead>
   <tbody>
   {% for c in ai_connections %}
     <tr>
-      <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td>
+      <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td><td>{{ c.timeout_seconds }}</td>
       <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
     </tr>
   {% endfor %}
@@ -194,7 +194,8 @@
         <button type="button" id="ai-models-fetch">モデル一覧を取得</button>
         <span class="note" id="ai-models-note"></span>
       </div>
-      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600"></label>
+      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600">
+        <span class="hint">10〜3600秒（最大1時間）</span></label>
       <label>使用モデル
         <select name="model" id="ai-model-select" disabled>
           <option value="">未設定</option>
