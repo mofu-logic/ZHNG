@@ -4,6 +4,11 @@
 だけを置く。HTTP・DB の扱いは routes/ai_settings.py 側にある。
 """
 
+# AIモデル接続のタイムアウト（秒）の既定値。入力の範囲（10〜3600）と
+# DB列の既定値はそれぞれ検証・マイグレーション側で持ち、Python側の
+# 既定値はこの定数を正とする。
+DEFAULT_TIMEOUT_SECONDS = 600
+
 
 def parse_skill_frontmatter(markdown):
     """Markdown 先頭のフロントマターから (name, description) を引く。
@@ -46,6 +51,7 @@ def parse_skill_frontmatter(markdown):
 
 def connection_out(row):
     """接続行を応答用 dict にする。APIキーの値は決して含めない。"""
+    timeout = row.get("timeout_seconds")
     return {
         "id": row["id"],
         "name": row["name"],
@@ -53,8 +59,7 @@ def connection_out(row):
         "model": row["model"],
         "api_key_set": row["api_key"] is not None and row["api_key"] != "",
         "timeout_seconds": (
-            row.get("timeout_seconds")
-            if row.get("timeout_seconds") is not None else 600
+            timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS
         ),
     }
 

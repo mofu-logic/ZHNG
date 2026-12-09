@@ -11,7 +11,10 @@ import time
 
 import httpx
 
-from app.core.ai_settings import parse_skill_frontmatter
+from app.core.ai_settings import (
+    DEFAULT_TIMEOUT_SECONDS,
+    parse_skill_frontmatter,
+)
 from app.db import db
 from app.observability import emit_event
 
@@ -29,9 +32,6 @@ STATUS_LABELS = {
     "succeeded": "完了",
     "failed": "失敗",
 }
-
-_DEFAULT_TIMEOUT_SECONDS = 600.0
-
 
 # ---------------------------------------------------------------- プロンプトと実行
 
@@ -82,13 +82,11 @@ def _call_chat_completions(connection, messages):
     headers = {}
     if connection["api_key"]:
         headers["Authorization"] = f"Bearer {connection['api_key']}"
-    raw_timeout = (
-        connection.get("timeout_seconds")
-        if hasattr(connection, "get") else None
-    )
+    # connection は dict／DB行（dict_row）で、いずれも .get を持つ。
+    raw_timeout = connection.get("timeout_seconds")
     timeout = (
         float(raw_timeout) if raw_timeout is not None
-        else _DEFAULT_TIMEOUT_SECONDS
+        else float(DEFAULT_TIMEOUT_SECONDS)
     )
     try:
         with httpx.Client(timeout=timeout) as client:

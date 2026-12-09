@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.ai_settings import (
+    DEFAULT_TIMEOUT_SECONDS,
     connection_out,
     parse_skill_frontmatter,
     skill_out,
@@ -28,7 +29,8 @@ class ConnectionIn(BaseModel):
     endpoint: str | None = None
     api_key: str | None = None
     model: str | None = None
-    timeout_seconds: int = Field(default=600, ge=10, le=3600)
+    timeout_seconds: int = Field(
+        default=DEFAULT_TIMEOUT_SECONDS, ge=10, le=3600)
 
 
 class ModelsIn(BaseModel):
