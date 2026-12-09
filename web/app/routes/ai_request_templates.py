@@ -12,7 +12,7 @@ from app.observability import emit_event
 router = APIRouter()
 
 
-class TemplateIn(BaseModel):
+class RequestTemplateIn(BaseModel):
     name: str | None = None
     body: str | None = None
 
@@ -24,10 +24,18 @@ def _require_name_body(payload):
         raise HTTPException(status_code=422, detail="本文を入力してください")
 
 
-def _get_template_row(conn, template_id):
+def _get_request_template_row(conn, template_id):
     return conn.execute(
         "SELECT * FROM ai_request_templates WHERE id = %s", (template_id,)
     ).fetchone()
+
+
+def _require_request_template_row(conn, template_id):
+    row = _get_request_template_row(conn, template_id)
+    if row is None:
+        raise HTTPException(
+            status_code=404, detail="ai request template not found")
+    return row
 
 
 @router.get("/api/v1/ai-request-templates", tags=["ai-request-templates"])
@@ -43,7 +51,7 @@ def api_ai_request_templates_list():
     "/api/v1/ai-request-templates", status_code=201,
     tags=["ai-request-templates"],
 )
-def api_ai_request_templates_create(payload: TemplateIn):
+def api_ai_request_templates_create(payload: RequestTemplateIn):
     _require_name_body(payload)
     with db() as conn:
         row = conn.execute(
@@ -65,10 +73,7 @@ def api_ai_request_templates_create(payload: TemplateIn):
 )
 def api_ai_request_templates_get(template_id: int):
     with db() as conn:
-        row = _get_template_row(conn, template_id)
-    if row is None:
-        raise HTTPException(
-            status_code=404, detail="ai request template not found")
+        row = _require_request_template_row(conn, template_id)
     return request_template_out(row)
 
 
@@ -76,13 +81,10 @@ def api_ai_request_templates_get(template_id: int):
     "/api/v1/ai-request-templates/{template_id}",
     tags=["ai-request-templates"],
 )
-def api_ai_request_templates_update(template_id: int, payload: TemplateIn):
+def api_ai_request_templates_update(template_id: int, payload: RequestTemplateIn):
     _require_name_body(payload)
     with db() as conn:
-        existing = _get_template_row(conn, template_id)
-        if existing is None:
-            raise HTTPException(
-                status_code=404, detail="ai request template not found")
+        _require_request_template_row(conn, template_id)
         row = conn.execute(
             "UPDATE ai_request_templates SET name=%s, body=%s"
             " WHERE id=%s RETURNING *",
@@ -102,10 +104,7 @@ def api_ai_request_templates_update(template_id: int, payload: TemplateIn):
 )
 def api_ai_request_templates_delete(template_id: int):
     with db() as conn:
-        existing = _get_template_row(conn, template_id)
-        if existing is None:
-            raise HTTPException(
-                status_code=404, detail="ai request template not found")
+        existing = _require_request_template_row(conn, template_id)
         conn.execute(
             "DELETE FROM ai_request_templates WHERE id = %s", (template_id,)
         )
