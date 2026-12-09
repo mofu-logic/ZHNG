@@ -38,11 +38,22 @@ STATUS_LABELS = {
 
 # ---------------------------------------------------------------- プロンプトと実行
 
+REQUEST_BRIDGE = (
+    "以下は今回の相談での追加要望です。"
+    "分析はスキル（分析の方法）の手順を土台とし、"
+    "追加要望の観点はその手順の中で重点的に扱ってください。"
+)
+
+
 def build_messages(skill_markdown, context, request):
     """ベース指示 → スキル本文 → 文脈 → 要望 の順に組み立てる。"""
     user_parts = [skill_markdown, context]
     if request and request.strip():
-        user_parts.append(f"## 要望\n{request.strip()}")
+        if skill_markdown:
+            user_parts.append(
+                f"## 要望\n{REQUEST_BRIDGE}\n{request.strip()}")
+        else:
+            user_parts.append(f"## 要望\n{request.strip()}")
     return [
         {"role": "system", "content": BASE_INSTRUCTION},
         {"role": "user", "content": "\n\n".join(user_parts)},
