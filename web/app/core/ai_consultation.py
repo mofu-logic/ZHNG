@@ -49,11 +49,10 @@ def build_messages(skill_markdown, context, request):
     """ベース指示 → スキル本文 → 文脈 → 要望 の順に組み立てる。"""
     user_parts = [skill_markdown, context]
     if request and request.strip():
+        body = request.strip()
         if skill_markdown:
-            user_parts.append(
-                f"## 要望\n{REQUEST_BRIDGE}\n{request.strip()}")
-        else:
-            user_parts.append(f"## 要望\n{request.strip()}")
+            body = f"{REQUEST_BRIDGE}\n{body}"
+        user_parts.append(f"## 要望\n{body}")
     return [
         {"role": "system", "content": BASE_INSTRUCTION},
         {"role": "user", "content": "\n\n".join(user_parts)},
