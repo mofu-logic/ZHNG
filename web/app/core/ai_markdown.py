@@ -26,9 +26,33 @@ _TABLE_SEP = re.compile(r"^\|?[\s:|-]+\|?$")
 _HRULE = re.compile(r"^\s*(-{3,}|\*{3,})\s*$")
 
 
+def _is_fence(line):
+    return line.strip().startswith("```")
+
+
 def _strip_raw_html(text):
-    text = _DANGEROUS_BLOCK.sub("", text or "")
-    return _ANY_TAG.sub("", text)
+    # フェンス内はタグを除去せず、そのまま残す（描画時にエスケープする）。
+    out, buf = [], []
+
+    def flush_plain():
+        if buf:
+            seg = _DANGEROUS_BLOCK.sub("", "\n".join(buf))
+            out.extend(_ANY_TAG.sub("", seg).splitlines())
+            buf.clear()
+
+    in_fence = False
+    for line in (text or "").splitlines():
+        if _is_fence(line):
+            if not in_fence:
+                flush_plain()
+            in_fence = not in_fence
+            out.append(line)
+        elif in_fence:
+            out.append(line)
+        else:
+            buf.append(line)
+    flush_plain()
+    return "\n".join(out)
 
 
 def _inline(text):
@@ -101,6 +125,17 @@ def render_markdown(text):
     i = 0
     while i < len(lines):
         line = lines[i]
+        if _is_fence(line):
+            flush()
+            i += 1
+            content = []
+            while i < len(lines) and not _is_fence(lines[i]):
+                content.append(lines[i])
+                i += 1
+            if i < len(lines):
+                i += 1
+            blocks.append(f"<pre>{html.escape(chr(10).join(content))}</pre>")
+            continue
         if _is_table_start(lines, i):
             flush()
             i = _append_table(lines, i, blocks)
