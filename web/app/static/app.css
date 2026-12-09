@@ -136,6 +136,9 @@
   .dlg-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; scrollbar-width: none; background: linear-gradient(var(--color-surface) 30%, rgba(255,255,255,0)) center top, linear-gradient(rgba(255,255,255,0), var(--color-surface) 70%) center bottom, radial-gradient(farthest-side at 50% 0, rgba(20,28,45,.28), rgba(20,28,45,0)) center top, radial-gradient(farthest-side at 50% 100%, rgba(20,28,45,.28), rgba(20,28,45,0)) center bottom; background-repeat: no-repeat; background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px; background-attachment: local, local, scroll, scroll; }
   .dlg-scroll::-webkit-scrollbar { width: 0; height: 0; }
   .dlg > form { min-height: 0; flex-wrap: nowrap; }
+  .dlg .addform { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+  .dlg .addform > * { min-width: 0; }
+  .dlg .addform input:not([type="checkbox"]):not([type="radio"]), .dlg .addform select, .dlg .addform textarea { width: 100%; min-width: 0; max-width: 100%; }
   textarea { resize: none; overflow-y: auto; max-height: 240px; }
   .dlg-btns .dlg-cancel { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   .dlg-btns .dlg-danger { background: var(--color-danger); border-color: var(--color-danger); }
