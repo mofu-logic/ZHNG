@@ -6,7 +6,7 @@
    スニペットのリストを最大8件返す）と ``web_fetch``（引数 url、
    httpx で取得し trafilatura で本文抽出、最大20,000字で切り
    その旨を結果に明記）をアプリが提供する。
-2. 有効化は AIモデル接続ごとのトグル「ツールを使う」
+2. 有効化は AIモデル接続ごとのトグル「Webの情報を参照する」
    （DB: ``ai_connections.tools_enabled``、boolean、既定 false。
    マイグレーション 0011 で追加）。OFF時は tools を送らない。
    ONでもモデルが tool_calls を返さなければ単発相談として成立する。
@@ -760,8 +760,15 @@ def test_settings_dialog_has_tools_enabled_checkbox(ai_client, db):
     assert checkbox, (
         "接続ダイアログ内に name=\"tools_enabled\" のチェックボックス"
         f"がありません: {form[:500]}")
-    assert "ツール" in re.sub(r"<[^>]+>", " ", form), (
-        "ダイアログにツールを使う旨のラベルがありません")
+    form_text = re.sub(r"<[^>]+>", " ", form)
+    assert "Webの情報を参照する" in form_text, (
+        "ダイアログに「Webの情報を参照する」ラベルがありません")
+    assert "有効にすると、AIがWebの情報を参照して回答します" in form_text, (
+        "ダイアログに新しい hint 文言がありません")
+    assert "ツールを使う" not in form_text, (
+        "ダイアログに旧ラベル「ツールを使う」が残っています")
+    assert "有効にすると、AI相談でモデルがWeb検索とページ取得のツールを使えます" not in form_text, (
+        "ダイアログに旧 hint 文言が残っています")
 
 
 def test_settings_edit_button_carries_tools_enabled_value(ai_client, db):
@@ -1120,11 +1127,13 @@ def test_consultation_page_shows_tool_calls_count_only(
     r = ai_client.get(f"/consultations/{cid}")
     assert r.status_code == 200, r.status_code
     text = re.sub(r"<[^>]+>", " ", r.text)
-    idx = text.find("ツール実行回数")
-    assert idx >= 0, "相談ページに「ツール実行回数」が表示されません"
+    idx = text.find("Web参照回数")
+    assert idx >= 0, "相談ページに「Web参照回数」が表示されません"
+    assert "ツール実行回数" not in text, (
+        "相談ページに旧ラベル「ツール実行回数」が残っています")
     around = text[idx:idx + 60]
     assert re.search(r"(?<!\d)1(?!\d)", around), (
-        f"ツール実行回数の近くに回数 1 が表示されません: {around!r}")
+        f"Web参照回数の近くに回数 1 が表示されません: {around!r}")
     # 回数のみ表示: 検索クエリやスニペット等のツール内容は出さない
     assert QUERY not in r.text
     assert SNIPPET_MARKER not in r.text
