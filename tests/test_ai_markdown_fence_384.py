@@ -131,3 +131,31 @@ def test_fence_line_inside_dangerous_block_is_dropped_with_block():
     # ブロックは内容ごと落とし、後続の本文は通常の段落になること（要対応-1 ケースB）。
     out = md.render_markdown('<script>\n```\n</script>\nbody text\n')
     assert out == '<p>body text</p>'
+
+
+def test_fence_after_comment_mentioning_dangerous_tag():
+    # コメント内のタグ名は _ANY_TAG で除去される対象で危険ブロックではない。
+    # コメント行の後に置かれた正規のフェンスは pre になること（再要対応-1 変種1）。
+    out = md.render_markdown('<!-- <script> -->\n```\ncode\n```\n')
+    pres = _pre_contents(out)
+    assert len(pres) == 1
+    assert pres[0] == 'code'
+
+
+def test_fence_after_inline_code_mentioning_open_dangerous_tag():
+    # インラインコード内で開きタグだけに言及する文の後のフェンスは
+    # pre になること（再要対応-1 変種2）。
+    out = md.render_markdown('`<script>` タグについて\n```\ncode\n```\n')
+    pres = _pre_contents(out)
+    assert len(pres) == 1
+    assert pres[0] == 'code'
+
+
+def test_fence_after_plain_text_mentioning_open_dangerous_tag():
+    # 通常文で開きタグだけに言及する文の後のフェンスは pre になること
+    # （再要対応-1 変種3）。script と iframe の両方で確認する。
+    for tag in ('script', 'iframe'):
+        out = md.render_markdown(f'<{tag}> タグについて\n```\ncode\n```\n')
+        pres = _pre_contents(out)
+        assert len(pres) == 1
+        assert pres[0] == 'code'
