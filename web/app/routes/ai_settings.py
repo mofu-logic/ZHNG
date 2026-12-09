@@ -36,6 +36,7 @@ class ConnectionIn(BaseModel):
 class ModelsIn(BaseModel):
     endpoint: str | None = None
     api_key: str | None = None
+    connection_id: int | None = None
 
 
 class SkillIn(BaseModel):
@@ -138,8 +139,14 @@ def api_ai_connections_models(payload: ModelsIn):
         )
     url = endpoint.rstrip("/") + "/models"
     headers = {}
-    if payload.api_key:
-        headers["Authorization"] = f"Bearer {payload.api_key}"
+    api_key = payload.api_key
+    if not api_key and payload.connection_id is not None:
+        with db() as conn:
+            row = _get_connection_row(conn, payload.connection_id)
+        if row is not None:
+            api_key = row["api_key"]
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     try:
         with httpx.Client(timeout=10.0) as client:
             response = client.get(url, headers=headers)
