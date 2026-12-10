@@ -30,7 +30,7 @@ import re
 
 import pytest
 
-from conftest import seed_settings
+from conftest import seed_settings, seed_stock_holding
 
 GENERAL_SECTIONS = [
     "KPI",
@@ -195,4 +195,28 @@ def test_settings_tab_links_point_to_tab_queries(client, db, path):
     assert tabs["AI"][0] in ("/settings?tab=ai", "?tab=ai"), (
         "「AI」タブのリンクが ?tab=ai を指していません: "
         f"{tabs['AI'][0]!r}"
+    )
+
+
+# ---------------- 6. 銘柄詳細のAI未登録案内はAIタブへ案内する
+
+
+def test_stock_detail_ai_setup_guide_links_to_ai_tab(client, db):
+    """接続・スキル未登録の案内2件は、登録先の節があるAIタブを開く。
+
+    クエリなしの /settings は一般タブを開き、AIモデル接続／
+    AIスキルの節はHTMLに含まれないため、案内先に到達できない。
+    """
+    seed_settings(db)
+    seed_stock_holding(db)
+    response = client.get("/stocks/9999")
+    assert response.status_code == 200, response.status_code
+    section = response.text[response.text.index("AI相談"):]
+    assert section.count('href="/settings?tab=ai"') == 2, (
+        "未登録案内2件（モデル接続・スキル）のリンクが "
+        "/settings?tab=ai を指していません"
+    )
+    assert 'href="/settings"' not in section, (
+        "未登録案内にクエリなしの /settings へのリンクが残っています"
+        "（一般タブに着地し、案内先の節がありません）"
     )
