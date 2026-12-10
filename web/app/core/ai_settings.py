@@ -16,6 +16,15 @@ DEFAULT_TIMEOUT_SECONDS = 600
 SAMPLING_PARAM_NAMES = (
     "temperature", "top_p", "top_k", "repeat_penalty")
 
+# top_k（候補の数）の上限。入力検証・設定画面の入力欄（max と
+# ヒント文）はこの定数を正とし、固定文言で複写しない。一般的な
+# 既定値（llama.cpp 系・Ollama の 40 程度）や API 側の上限
+# （500 程度）を十分に上回り、それ以上は候補を絞る意味がほぼ
+# 無い（無効化は 0・空欄で表せる）ため 1000 とする。DB の
+# integer 範囲にも収まり、範囲超の値が保存時の未処理例外に
+# ならず入力検証で拒否される。
+TOP_K_MAX = 1000
+
 
 def sampling_params(row):
     """接続行／相談行から生成パラメータ4項目を dict で引く。

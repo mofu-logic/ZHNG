@@ -12,7 +12,10 @@
    値は 422 で拒否され、保存されない。境界値の具体は実装判断とし、
    本テストでは一般的な範囲から明らかに外れた値だけを拒否対象に
    する（temperature: -1 / 10、top_p: -0.5 / 1.5、
-   top_k: -5 / 小数 1.5、repeat_penalty: -1 / 10）。
+   top_k: -5 / 小数 1.5 / 上限1000超（1001・DBのinteger範囲を
+   超える 9999999999）、repeat_penalty: -1 / 10）。
+   top_k の上限は1000とし、境界値1000は受け付ける。設定画面の
+   top_k 入力欄にも同じ上限（max）が付く。
    通常の値（0.5 / 0.9 / 40 / 1.1）と temperature=0 は受け付ける。
 3. 相談レコードに、実際に使った設定値の控えを残す。接続の設定を
    後から変えても、過去の相談の控えは変わらない。API がエラーを
@@ -336,6 +339,8 @@ def test_temperature_zero_is_accepted_as_value(client, db):
     ("top_k", -5),
     ("top_k", 1.5),
     ("top_k", "abc"),
+    ("top_k", 1001),
+    ("top_k", 9999999999),
     ("repeat_penalty", -1),
     ("repeat_penalty", 10),
 ])
@@ -353,6 +358,7 @@ def test_create_rejects_out_of_range(client, db, field, value):
     ("temperature", -1),
     ("top_p", 1.5),
     ("top_k", -5),
+    ("top_k", 9999999999),
     ("repeat_penalty", 10),
 ])
 def test_update_rejects_out_of_range_and_keeps_old(client, db, field, value):
@@ -363,6 +369,11 @@ def test_update_rejects_out_of_range_and_keeps_old(client, db, field, value):
         f"{r.status_code} {r.text}")
     got = client.get(f"{CONN_URL}/{created['id']}")
     _assert_params(got.json(), DISTINCT)
+
+
+def test_top_k_upper_boundary_is_accepted(client, db):
+    created = _create_ok(client, top_k=1000)
+    _assert_params(created, {"top_k": 1000})
 
 
 def test_typical_values_are_accepted(client, db):
@@ -515,6 +526,16 @@ def test_settings_page_has_param_inputs_and_guidance(client, db):
     assert "ローカル" in r.text, "ローカルLLM向けである旨の説明がありません"
     assert "クラウド" in r.text, "クラウド接続への言及がありません"
     assert "空欄" in r.text, "空欄が無難である旨の説明がありません"
+
+
+def test_settings_page_top_k_input_has_max(client, db):
+    seed_settings(db)
+    r = client.get("/settings")
+    assert r.status_code == 200, r.status_code
+    m = re.search(r'<input[^>]*name="top_k"[^>]*>', r.text)
+    assert m, "設定画面に top_k の入力欄がありません"
+    assert 'max="1000"' in m.group(0), (
+        f"top_k 入力欄に上限 max=1000 がありません: {m.group(0)}")
 
 
 def test_settings_page_shows_existing_param_values(client, db):

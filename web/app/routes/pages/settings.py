@@ -4,7 +4,12 @@ from fastapi.responses import HTMLResponse
 
 from app import fetch_service
 from app.db import db
-from app.core.ai_settings import connection_out, skill_out, request_template_out
+from app.core.ai_settings import (
+    TOP_K_MAX,
+    connection_out,
+    skill_out,
+    request_template_out,
+)
 from app.services import list_brokers
 from app.settings import settings_full_view
 from app.templating import templates
@@ -36,4 +41,7 @@ def settings_page(request: Request):
             ).fetchall()
         ]
         view["fetch_in_progress"] = fetch_service.fetch_in_progress()
+        # top_k 入力欄の上限表示は検証と同じ定数を引く（固定文言に
+        # しない）。
+        view["top_k_max"] = TOP_K_MAX
     return templates.TemplateResponse(request, "settings.html", view)

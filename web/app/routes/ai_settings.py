@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     SAMPLING_PARAM_NAMES,
+    TOP_K_MAX,
     connection_out,
     parse_skill_frontmatter,
     sampling_params,
@@ -37,14 +38,14 @@ class ConnectionIn(BaseModel):
     # 生成パラメータ（任意設定、Issue #416）。空欄（null・省略）は
     # 未設定で、相談リクエストに含めない。範囲の根拠は PR 説明に残す:
     # temperature は OpenAI 互換APIの一般的な範囲 0〜2、top_p は
-    # 累積確率なので 0〜1、top_k は候補数なので 0 以上の整数
-    # （0 は llama.cpp 系で無効化の意味を持つ）、repeat_penalty は
+    # 累積確率なので 0〜1、top_k は候補数なので 0〜TOP_K_MAX の
+    # 整数（0 は llama.cpp 系で無効化の意味を持つ）、repeat_penalty は
     # 1 が中立で一般に 1.0〜1.3 程度のため 0 より大きく 2 以下。
     temperature: float | None = Field(
         default=None, ge=0, le=2, allow_inf_nan=False)
     top_p: float | None = Field(
         default=None, ge=0, le=1, allow_inf_nan=False)
-    top_k: int | None = Field(default=None, ge=0)
+    top_k: int | None = Field(default=None, ge=0, le=TOP_K_MAX)
     repeat_penalty: float | None = Field(
         default=None, gt=0, le=2, allow_inf_nan=False)
 

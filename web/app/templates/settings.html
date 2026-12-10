@@ -203,8 +203,8 @@
         <span class="hint">0〜2。低いほど回答のブレが小さくなります。空欄で未設定</span></label>
       <label>top_p（候補の累積確率） <input type="number" name="top_p" min="0" max="1" step="any" placeholder="未設定">
         <span class="hint">0〜1。空欄で未設定</span></label>
-      <label>top_k（候補の数） <input type="number" name="top_k" min="0" step="1" placeholder="未設定">
-        <span class="hint">0以上の整数（0はローカルLLMで無効化）。空欄で未設定</span></label>
+      <label>top_k（候補の数） <input type="number" name="top_k" min="0" max="{{ top_k_max }}" step="1" placeholder="未設定">
+        <span class="hint">0〜{{ top_k_max }}の整数（0はローカルLLMで無効化）。空欄で未設定</span></label>
       <label>repeat_penalty（繰り返しのペナルティ） <input type="number" name="repeat_penalty" min="0" max="2" step="any" placeholder="未設定">
         <span class="hint">0より大きく2以下。1が中立です。空欄で未設定</span></label>
       <label>使用モデル
