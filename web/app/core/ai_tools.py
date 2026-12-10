@@ -17,8 +17,8 @@ import httpx
 import trafilatura
 from ddgs import DDGS
 
-from app.core.ai_tool_results import format_card, format_chunk
-from app.core.ai_tool_results import get_result, save_result
+from app.core.ai_tool_results import (
+    format_card, format_chunk, get_result, save_result)
 from app.observability import emit_event
 
 getaddrinfo = socket.getaddrinfo
@@ -167,8 +167,9 @@ def _extract_title(html, url):
     """trafilatura のメタデータ／HTML の title からタイトルを引く。"""
     try:
         metadata = trafilatura.extract_metadata(html)
-        if metadata and str(getattr(metadata, "title", "") or "").strip():
-            return str(metadata.title).strip()
+        title = str(getattr(metadata, "title", "") or "").strip()
+        if metadata and title:
+            return title
     except Exception:
         pass
     match = re.search(r"<title[^>]*>(.*?)</title>", html or "",
@@ -240,17 +241,18 @@ def _run_tool(name, arg_key, arg_value, func, consultation_id,
 
 def _run_web_fetch_saved(url, consultation_id):
     """web_fetch を実行し、本文を保存して参照カードだけを返す。"""
+    url_text = str(url)
     try:
         text, title = _fetch_text_and_title(url)
         saved = text[:MAX_FETCH_CHARS]
-        result_id = save_result(consultation_id, str(url), title, saved)
+        result_id = save_result(consultation_id, url_text, title, saved)
     except Exception as e:
         reason = f"{e.__class__.__name__}: {e}"
         emit_event("ai_tool.web_fetch", severity="ERROR",
                    consultation_id=consultation_id, success=False,
                    reason=reason, url=url)
         return f"エラー: web_fetch の実行に失敗しました: {reason}"
-    card = format_card(result_id, str(url), title, saved)
+    card = format_card(result_id, url_text, title, saved)
     emit_event("ai_tool.web_fetch", consultation_id=consultation_id,
                success=True, result_chars=len(card), url=url,
                result_id=result_id)

@@ -421,10 +421,7 @@ def run_consultation(consultation_id):
         except Exception:
             tools_enabled = False
         if tools_enabled:
-            messages[0] = {
-                "role": "system",
-                "content": BASE_INSTRUCTION + TOOL_CARD_GUIDANCE,
-            }
+            messages[0]["content"] = BASE_INSTRUCTION + TOOL_CARD_GUIDANCE
             counter = [0]
             try:
                 answer, tool_calls_count = _run_with_tools(

@@ -66,7 +66,6 @@ def format_chunk(row, offset):
     if end < total and total - end <= MERGE_REMAINDER_CHARS:
         end = total
     chunk = content[offset:end]
-    end = offset + len(chunk)
     header = f"result_id: {row['id']} / offset: {offset} / 全{total}字"
     if end < total:
         footer = (
