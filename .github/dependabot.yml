@@ -8,6 +8,14 @@ updates:
     directory: "/web"
     schedule:
       interval: "weekly"
+  - package-ecosystem: "pip"
+    directory: "/pdf-converter"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
+    directory: "/pdf-converter"
+    schedule:
+      interval: "weekly"
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:

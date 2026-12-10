@@ -22,3 +22,4 @@
 | 007 | [スキーマ管理を Alembic へ移行し、適用はデプロイ時に明示実行する](007-alembic-schema-migrations.md) | Accepted | 2026-12-04 |
 | 008 | [絞り込み・検索・並べ替えはサーバ側で行い、部分更新で差し替える](008-server-side-filter-search-sort.md) | Accepted | 2026-12-05 |
 | 009 | [AI相談のツールはアプリが標準 tools 形式で提供する](009-ai-builtin-tools.md) | Accepted | 2026-12-10 |
+| 010 | [PDF変換は外部アクセスしない専用サイドカーに分離する](010-pdf-sidecar.md) | Accepted | 2026-12-11 |
