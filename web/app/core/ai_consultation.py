@@ -132,6 +132,62 @@ def _connection_timeout(connection):
         else float(DEFAULT_TIMEOUT_SECONDS))
 
 
+def _new_stats():
+    return {"rounds": 0, "input_tokens": 0, "output_tokens": 0,
+            "has_usage": False}
+
+
+def _accumulate_usage(stats, body):
+    if stats is None or not isinstance(body, dict):
+        return
+    usage = body.get("usage")
+    if not isinstance(usage, dict):
+        return
+    if "prompt_tokens" not in usage and "completion_tokens" not in usage:
+        return
+    stats["has_usage"] = True
+    try:
+        stats["input_tokens"] += int(usage.get("prompt_tokens") or 0)
+    except (TypeError, ValueError):
+        pass
+    try:
+        stats["output_tokens"] += int(usage.get("completion_tokens") or 0)
+    except (TypeError, ValueError):
+        pass
+
+
+def _summary_attrs(stats):
+    attrs = {"rounds": stats["rounds"] if stats else 0}
+    if stats and stats.get("has_usage"):
+        attrs["input_tokens"] = stats["input_tokens"]
+        attrs["output_tokens"] = stats["output_tokens"]
+    return attrs
+
+
+def _emit_round(consultation_id, round_no, source, tool_calls_count,
+                content, elapsed, stats=None):
+    if stats is not None:
+        stats["rounds"] = round_no
+    emit_event(
+        "ai_consultation.round",
+        consultation_id=consultation_id, round=round_no, source=source,
+        tool_calls_count=tool_calls_count,
+        response_chars=len(content) if isinstance(content, str) else 0,
+        elapsed_seconds=round(elapsed, 3),
+    )
+
+
+def _format_kind(content):
+    if not isinstance(content, str):
+        return "other"
+    text = content.strip()
+    if text.startswith("<"):
+        return "xml"
+    if text.startswith("{") or text.startswith("["):
+        return "json"
+    return "other"
+
+
 def _call_chat_completions(connection, messages):
     return _extract_answer(_post_chat(connection, messages))
 
@@ -153,11 +209,19 @@ def _remaining_or_raise(deadline):
     return remaining
 
 
-def _parse_text_tool_calls_or_raise(content):
+def _parse_text_tool_calls_or_raise(content, consultation_id=None):
     """テキスト形式を解釈し、解釈不能なら失敗用の RuntimeError にする。"""
     try:
         return parse_text_tool_calls(content)
     except ValueError as e:
+        if consultation_id is not None:
+            emit_event(
+                "ai_consultation.unparseable", severity="WARNING",
+                consultation_id=consultation_id,
+                response_chars=(
+                    len(content) if isinstance(content, str) else 0),
+                format_kind=_format_kind(content),
+            )
         raise RuntimeError(
             "モデルが解釈できない形式でツール呼び出しを返しました"
             f": {e}") from e
@@ -204,7 +268,7 @@ def _execute_tool_calls(current, tool_calls, consultation_id, count,
 
 
 def _run_with_tools(connection, messages, consultation_id, started,
-                    counter=None):
+                    counter=None, stats=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
 
     全体の制限は接続タイムアウトに従い、開始からの deadline を
@@ -213,31 +277,50 @@ def _run_with_tools(connection, messages, consultation_id, started,
     deadline = started + _connection_timeout(connection)
     count = 0
     current = list(messages)
-    for _ in range(10):
+    for round_no in range(1, 11):
         remaining = _remaining_or_raise(deadline)
+        round_started = time.monotonic()
         body = _post_chat(connection, current, tools=TOOL_DEFINITIONS,
                           timeout=remaining)
+        round_elapsed = time.monotonic() - round_started
+        _accumulate_usage(stats, body)
         message = _message_of(body)
         tool_calls = message.get("tool_calls")
         if not tool_calls:
             parsed = _parse_text_tool_calls_or_raise(
-                message.get("content"))
+                message.get("content"), consultation_id)
             if parsed is None:
+                _emit_round(consultation_id, round_no, "structured", 0,
+                            message.get("content"), round_elapsed, stats)
                 return _extract_answer(body), count
+            _emit_round(consultation_id, round_no, "text_healing",
+                        len(parsed), message.get("content"),
+                        round_elapsed, stats)
             message = _healed_assistant_message(
                 message.get("content"), parsed, count)
             tool_calls = message["tool_calls"]
+        else:
+            _emit_round(consultation_id, round_no, "structured",
+                        len(tool_calls), message.get("content"),
+                        round_elapsed, stats)
         current.append(message)
         count = _execute_tool_calls(
             current, tool_calls, consultation_id, count, counter)
     remaining = _remaining_or_raise(deadline)
+    round_started = time.monotonic()
     body = _post_chat(connection, current, tools=None, timeout=remaining)
-    parsed = _parse_text_tool_calls_or_raise(
-        _message_of(body).get("content"))
+    round_elapsed = time.monotonic() - round_started
+    _accumulate_usage(stats, body)
+    content = _message_of(body).get("content")
+    parsed = _parse_text_tool_calls_or_raise(content, consultation_id)
     if parsed is not None:
+        _emit_round(consultation_id, 11, "text_healing", len(parsed),
+                    content, round_elapsed, stats)
         raise RuntimeError(
             "モデルが解釈できない形式でツール呼び出しを返しました"
             "（ツール往復の上限到達後の最終生成）")
+    _emit_round(consultation_id, 11, "structured", 0, content,
+                round_elapsed, stats)
     return _extract_answer(body), count
 
 
@@ -277,6 +360,7 @@ def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
     tool_calls_count = 0
+    stats = _new_stats()
     try:
         with db() as conn:
             row = conn.execute(
@@ -303,12 +387,20 @@ def run_consultation(consultation_id):
             try:
                 answer, tool_calls_count = _run_with_tools(
                     connection, messages, consultation_id, started,
-                    counter)
+                    counter, stats)
             except Exception:
                 tool_calls_count = counter[0]
                 raise
         else:
-            answer = _call_chat_completions(connection, messages)
+            round_started = time.monotonic()
+            body = _post_chat(connection, messages)
+            round_elapsed = time.monotonic() - round_started
+            _accumulate_usage(stats, body)
+            answer = _extract_answer(body)
+            content = _message_of(body).get("content")
+            _emit_round(consultation_id, 1, "structured", 0,
+                        content if isinstance(content, str) else answer,
+                        round_elapsed, stats)
         elapsed = time.monotonic() - started
         with db() as conn:
             _finish(conn, consultation_id, "succeeded", answer, None,
@@ -317,6 +409,7 @@ def run_consultation(consultation_id):
             "ai_consultation.completed",
             consultation_id=consultation_id, code=row["code"],
             elapsed_seconds=round(elapsed, 3),
+            **_summary_attrs(stats),
         )
     except Exception as e:
         elapsed = time.monotonic() - started
@@ -325,6 +418,7 @@ def run_consultation(consultation_id):
         emit_event(
             "ai_consultation.failed", severity="ERROR",
             consultation_id=consultation_id, reason=reason,
+            **_summary_attrs(stats),
         )
 
 
