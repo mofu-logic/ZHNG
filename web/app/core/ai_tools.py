@@ -20,7 +20,8 @@ from ddgs import DDGS
 
 from app.core.ai_calculator import evaluate_expression
 from app.core.ai_tool_results import (
-    format_card, format_chunk, get_result, save_result)
+    find_result_by_url, format_card, format_chunk, get_result,
+    save_result)
 from app.observability import emit_event
 
 getaddrinfo = socket.getaddrinfo
@@ -270,12 +271,27 @@ def _run_tool(name, arg_key, arg_value, func, consultation_id,
 
 
 def _run_web_fetch_saved(url, consultation_id):
-    """web_fetch を実行し、本文を保存して参照カードだけを返す。"""
+    """web_fetch を実行し、本文を保存して参照カードだけを返す。
+
+    同一相談内で同じURL（完全一致）の保存済み結果があれば、
+    再取得せず保存済みカードを返す（Issue #410）。取得に失敗した
+    URLは保存されていないため、再試行は従来どおり可能である。
+    ログでは属性 deduped（真=重複排除で返した）で判別できる。
+    """
     url_text = str(url)
+    deduped = False
     try:
-        text, title = _fetch_text_and_title(url)
-        saved = text[:MAX_FETCH_CHARS]
-        result_id = save_result(consultation_id, url_text, title, saved)
+        existing = find_result_by_url(consultation_id, url_text)
+        if existing is not None:
+            result_id = int(existing["id"])
+            title = existing["title"]
+            saved = existing["content"] or ""
+            deduped = True
+        else:
+            text, title = _fetch_text_and_title(url)
+            saved = text[:MAX_FETCH_CHARS]
+            result_id = save_result(
+                consultation_id, url_text, title, saved)
     except Exception as e:
         reason = f"{e.__class__.__name__}: {e}"
         emit_event("ai_tool.web_fetch", severity="ERROR",
@@ -285,7 +301,7 @@ def _run_web_fetch_saved(url, consultation_id):
     card = format_card(result_id, url_text, title, saved)
     emit_event("ai_tool.web_fetch", consultation_id=consultation_id,
                success=True, result_chars=len(card), url=url,
-               result_id=result_id)
+               result_id=result_id, deduped=deduped)
     return card
 
 
