@@ -192,7 +192,8 @@ def _run_tool(name, arg_key, arg_value, func, consultation_id,
                    reason=reason, **_extra(), **{arg_key: arg_value})
         return f"エラー: {name} の実行に失敗しました: {reason}"
     emit_event(f"ai_tool.{name}", consultation_id=consultation_id,
-               success=True, **_extra(), **{arg_key: arg_value})
+               success=True, result_chars=len(result), **_extra(),
+               **{arg_key: arg_value})
     return result
 
 
