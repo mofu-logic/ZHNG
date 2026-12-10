@@ -146,14 +146,23 @@ def _accumulate_usage(stats, body):
     if "prompt_tokens" not in usage and "completion_tokens" not in usage:
         return
     stats["has_usage"] = True
-    try:
-        stats["input_tokens"] += int(usage.get("prompt_tokens") or 0)
-    except (TypeError, ValueError):
-        pass
-    try:
-        stats["output_tokens"] += int(usage.get("completion_tokens") or 0)
-    except (TypeError, ValueError):
-        pass
+    for source_key, stats_key in (
+            ("prompt_tokens", "input_tokens"),
+            ("completion_tokens", "output_tokens")):
+        try:
+            stats[stats_key] += int(usage.get(source_key) or 0)
+        except (TypeError, ValueError):
+            pass
+
+
+def _timed_post_chat(connection, messages, stats, tools=None,
+                     timeout=None):
+    """API呼び出しを行い (応答, 所要秒) を返し、usage を stats に足す。"""
+    started = time.monotonic()
+    body = _post_chat(connection, messages, tools=tools, timeout=timeout)
+    elapsed = time.monotonic() - started
+    _accumulate_usage(stats, body)
+    return body, elapsed
 
 
 def _summary_attrs(stats):
@@ -279,38 +288,32 @@ def _run_with_tools(connection, messages, consultation_id, started,
     current = list(messages)
     for round_no in range(1, 11):
         remaining = _remaining_or_raise(deadline)
-        round_started = time.monotonic()
-        body = _post_chat(connection, current, tools=TOOL_DEFINITIONS,
-                          timeout=remaining)
-        round_elapsed = time.monotonic() - round_started
-        _accumulate_usage(stats, body)
+        body, round_elapsed = _timed_post_chat(
+            connection, current, stats, tools=TOOL_DEFINITIONS,
+            timeout=remaining)
         message = _message_of(body)
+        content = message.get("content")
         tool_calls = message.get("tool_calls")
         if not tool_calls:
             parsed = _parse_text_tool_calls_or_raise(
-                message.get("content"), consultation_id)
+                content, consultation_id)
             if parsed is None:
                 _emit_round(consultation_id, round_no, "structured", 0,
-                            message.get("content"), round_elapsed, stats)
+                            content, round_elapsed, stats)
                 return _extract_answer(body), count
             _emit_round(consultation_id, round_no, "text_healing",
-                        len(parsed), message.get("content"),
-                        round_elapsed, stats)
-            message = _healed_assistant_message(
-                message.get("content"), parsed, count)
+                        len(parsed), content, round_elapsed, stats)
+            message = _healed_assistant_message(content, parsed, count)
             tool_calls = message["tool_calls"]
         else:
             _emit_round(consultation_id, round_no, "structured",
-                        len(tool_calls), message.get("content"),
-                        round_elapsed, stats)
+                        len(tool_calls), content, round_elapsed, stats)
         current.append(message)
         count = _execute_tool_calls(
             current, tool_calls, consultation_id, count, counter)
     remaining = _remaining_or_raise(deadline)
-    round_started = time.monotonic()
-    body = _post_chat(connection, current, tools=None, timeout=remaining)
-    round_elapsed = time.monotonic() - round_started
-    _accumulate_usage(stats, body)
+    body, round_elapsed = _timed_post_chat(
+        connection, current, stats, timeout=remaining)
     content = _message_of(body).get("content")
     parsed = _parse_text_tool_calls_or_raise(content, consultation_id)
     if parsed is not None:
@@ -392,10 +395,8 @@ def run_consultation(consultation_id):
                 tool_calls_count = counter[0]
                 raise
         else:
-            round_started = time.monotonic()
-            body = _post_chat(connection, messages)
-            round_elapsed = time.monotonic() - round_started
-            _accumulate_usage(stats, body)
+            body, round_elapsed = _timed_post_chat(
+                connection, messages, stats)
             answer = _extract_answer(body)
             content = _message_of(body).get("content")
             _emit_round(consultation_id, 1, "structured", 0,
