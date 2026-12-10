@@ -54,6 +54,7 @@ class _FakeSidecarWeb:
         class FakeClient:
             def __init__(self, *a, **k):
                 web.timeout = k.get("timeout")
+                web.client_kwargs = k
 
             def __enter__(self):
                 return self
@@ -125,3 +126,76 @@ def test_ai_tools_exposes_sidecar_boundary():
 ])
 def test_markdown_title(markdown, expected):
     assert ai_tools._markdown_title(markdown) == expected
+
+
+# ------------------------------------------ R3: proxy 環境変数に従わない
+
+def test_convert_does_not_use_proxy_env(monkeypatch):
+    # 内部サービス宛の呼び出しが HTTP_PROXY に従うと、PDFバイト列が
+    # proxy へ送られ内部経路を外れる。trust_env=False で固定する
+    web = _FakeSidecarWeb().install(monkeypatch)
+
+    sidecar.convert_pdf_via_sidecar(b"%PDF-bytes")
+
+    assert web.client_kwargs.get("trust_env") is False
+
+
+# ------------------------------------ R2: フォールバック理由のログ記録
+
+def _fallback_env(monkeypatch, sidecar_impl):
+    events = []
+    monkeypatch.setattr(
+        ai_tools, "_convert_pdf_via_sidecar", sidecar_impl)
+    monkeypatch.setattr(
+        ai_tools, "emit_event",
+        lambda event, severity="INFO", **attrs: events.append(
+            (event, severity, attrs)))
+    monkeypatch.setattr(
+        ai_tools, "_trafilatura_result",
+        lambda html, url, route: ("fallback text", "title"))
+    return events
+
+
+def test_sidecar_failure_reason_is_logged_on_fallback(monkeypatch):
+    def failing(content):
+        raise RuntimeError("sidecar down XYZ")
+
+    events = _fallback_env(monkeypatch, failing)
+
+    result = ai_tools._convert_pdf_or_fallback(
+        b"%PDF-bytes", "<html></html>", "https://example.test/r.pdf")
+
+    assert result == ("fallback text", "title")
+    assert len(events) == 1
+    event, severity, attrs = events[0]
+    assert severity == "WARNING"
+    # 例外の型と要旨（HTTPステータス等）が理由として残る
+    assert "RuntimeError" in attrs["reason"]
+    assert "sidecar down XYZ" in attrs["reason"]
+    assert attrs["conversion_route"] == "pdf_fallback_trafilatura"
+
+
+def test_sidecar_empty_result_reason_is_logged_on_fallback(monkeypatch):
+    events = _fallback_env(monkeypatch, lambda content: "  \n")
+
+    result = ai_tools._convert_pdf_or_fallback(
+        b"%PDF-bytes", "<html></html>", "https://example.test/r.pdf")
+
+    assert result == ("fallback text", "title")
+    assert len(events) == 1
+    _event, severity, attrs = events[0]
+    assert severity == "WARNING"
+    assert "空" in attrs["reason"]
+    assert attrs["conversion_route"] == "pdf_fallback_trafilatura"
+
+
+def test_sidecar_success_logs_no_failure_event(monkeypatch):
+    events = _fallback_env(
+        monkeypatch, lambda content: "# 変換結果\n\n本文")
+
+    result = ai_tools._convert_pdf_or_fallback(
+        b"%PDF-bytes", "<html></html>", "https://example.test/r.pdf")
+
+    assert result[0] == "# 変換結果\n\n本文"
+    assert result.conversion_route == "pdf_sidecar"
+    assert events == []

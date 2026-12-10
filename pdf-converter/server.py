@@ -8,9 +8,10 @@
 内部API:
 - ``GET /healthz``: 生存確認。``{"status": "ok"}`` を返す。
 - ``POST /convert``: 本文に PDF バイト列を受け取り、変換した
-  Markdown（text/markdown）を返す。空・上限超過・変換不能・
-  空結果はエラー応答とし、呼び出し側は従来経路へフォールバック
-  する。
+  Markdown（text/markdown）を返す。空・上限超過・非PDF・
+  変換不能・空結果はエラー応答とし、呼び出し側は従来経路へ
+  フォールバックする。変換は PdfConverter のみで行い、HTML等の
+  汎用変換はしない。変換失敗の理由（例外の型）はログに残す。
 """
 import io
 import json
@@ -26,11 +27,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
 from markitdown import MarkItDown, StreamInfo  # noqa: E402
+from markitdown.converters import PdfConverter  # noqa: E402
 
 # 変換対象の上限。これを超える PDF は変換せずエラーとし、
 # アプリ側のフォールバックに任せる（メモリ上限の内側で収める）。
 MAX_PDF_BYTES = 32 * 1024 * 1024
 PORT = int(os.environ.get("PORT", "8000"))
+
+# PDF のマジックバイト。PDF 仕様上、先頭にゴミが付く場合がある
+# ため、先頭付近（この範囲内）で探す。見つからない入力は PDF では
+# ない（.pdf URL でログイン画面の HTML が返る等）として変換せず
+# エラーにし、呼び出し側の従来経路へフォールバックさせる。
+PDF_MAGIC = b"%PDF-"
+PDF_MAGIC_SEARCH_BYTES = 1024
 
 _converter = None
 # 変換は直列化する。並行変換でメモリ上限を超えないためと、
@@ -40,11 +49,23 @@ _convert_lock = threading.Lock()
 
 
 def convert_pdf(content):
-    """PDF バイト列を Markdown 文字列へ変換する。"""
+    """PDF バイト列を Markdown 文字列へ変換する。
+
+    非PDFは ValueError、破損PDF等で変換できない場合は変換器の
+    例外をそのまま送出する（呼び出し側でエラー応答にする）。
+    """
+    if PDF_MAGIC not in content[:PDF_MAGIC_SEARCH_BYTES]:
+        raise ValueError("not a pdf")
     global _converter
     with _convert_lock:
         if _converter is None:
-            _converter = MarkItDown(enable_plugins=False)
+            # 変換器は PdfConverter のみに限定する。汎用コンバータ
+            # （HTML・プレーンテキスト等）が有効だと、非PDFや
+            # 破損PDFが「成功」として返り、フォールバックが
+            # 働かなくなる（HTML変換は範囲外）。
+            _converter = MarkItDown(
+                enable_plugins=False, enable_builtins=False)
+            _converter.register_converter(PdfConverter())
         result = _converter.convert_stream(
             io.BytesIO(content),
             stream_info=StreamInfo(
@@ -93,10 +114,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             markdown = convert_pdf(content)
-        except Exception:
+        except Exception as e:
+            # 失敗の理由として例外の型だけを残す。本文は含めない
+            # （例外メッセージに内容の断片が混ざりうるため）。
+            print("POST /convert 422 conversion failed: "
+                  f"{type(e).__name__}", flush=True)
             self._send_json(422, {"error": "conversion failed"})
             return
         if not markdown.strip():
+            print("POST /convert 422 empty conversion result",
+                  flush=True)
             self._send_json(422, {"error": "empty conversion result"})
             return
         self._send(200, markdown.encode("utf-8"),

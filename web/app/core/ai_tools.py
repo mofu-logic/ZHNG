@@ -265,11 +265,20 @@ def _convert_pdf_or_fallback(content, html, url):
     """
     try:
         markdown = _convert_pdf_via_sidecar(content)
-    except Exception:
+    except Exception as e:
         markdown = ""
+        reason = f"{e.__class__.__name__}: {e}"
+    else:
+        reason = ("" if markdown and markdown.strip()
+                  else "変換結果が空でした")
     if markdown and markdown.strip():
         return _FetchResult(
             markdown, _markdown_title(markdown), ROUTE_PDF_SIDECAR)
+    # フォールバックの理由（停止・タイムアウト・エラー応答・空結果
+    # の区別）を残す。本文・PDF内容は含めない。
+    emit_event("ai_tool.web_fetch.pdf_sidecar_failed",
+               severity="WARNING", success=False, reason=reason,
+               conversion_route=ROUTE_PDF_FALLBACK)
     return _trafilatura_result(html, url, ROUTE_PDF_FALLBACK)
 
 

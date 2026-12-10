@@ -52,7 +52,11 @@ def convert_pdf_via_sidecar(content):
     """
     base_url = os.environ.get(
         "PDF_CONVERTER_URL", DEFAULT_CONVERTER_URL).rstrip("/")
-    with httpx.Client(timeout=CONVERTER_TIMEOUT_SECONDS) as client:
+    # trust_env=False: 内部サービス宛の呼び出しを環境の proxy 設定
+    # （HTTP_PROXY 等）に従わせない。従うと PDF バイト列が proxy へ
+    # 送られ、内部経路を外れてしまう。
+    with httpx.Client(timeout=CONVERTER_TIMEOUT_SECONDS,
+                      trust_env=False) as client:
         response = client.post(
             f"{base_url}/convert", content=content,
             headers={"Content-Type": "application/pdf"})

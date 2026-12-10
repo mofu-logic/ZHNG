@@ -24,8 +24,11 @@ AI相談の `web_fetch` で取得した PDF を Markdown へ変換する
 - `GET /healthz` — 生存確認。`{"status": "ok"}` を返す。
 - `POST /convert` — 本文に PDF バイト列（上限 32 MiB）を受け
   取り、`text/markdown; charset=utf-8` で変換結果を返す。
-  空・上限超過・変換不能・空結果はエラー応答とし、アプリ側は
-  従来経路（trafilatura）へフォールバックする。
+  空・上限超過・非PDF・変換不能・空結果はエラー応答とし、
+  アプリ側は従来経路（trafilatura）へフォールバックする。
+  変換は PdfConverter のみで行い、HTML等の汎用変換はしない
+  （非PDFは先頭付近の `%PDF-` 検証でも弾く）。変換失敗の理由
+  （例外の型）はサーバのログに残す。本文はログに含めない。
 
 接続先は web 側の環境変数 `PDF_CONVERTER_URL` で渡す
 （compose では `http://pdf-converter:8000`）。
