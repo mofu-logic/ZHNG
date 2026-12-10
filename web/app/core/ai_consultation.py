@@ -356,6 +356,33 @@ def _retry_final_generation(connection, current, consultation_id,
     return answer, count
 
 
+def _run_final_generation(connection, current, consultation_id, deadline,
+                          stats, count):
+    """ツールなしの最終生成を行い、ツール呼び出しが返れば再送で救済する。"""
+    remaining = _remaining_or_raise(deadline)
+    body, round_elapsed = _timed_post_chat(
+        connection, current, stats, timeout=remaining)
+    content = _message_of(body).get("content")
+    try:
+        parsed = _parse_text_tool_calls_or_raise(
+            content, consultation_id, 11)
+    except RuntimeError as e:
+        _emit_unparseable_round(
+            consultation_id, 11, content, round_elapsed, stats)
+        return _retry_final_generation(
+            connection, current, consultation_id, deadline, stats,
+            count, e)
+    if parsed is not None:
+        _emit_round(consultation_id, 11, "text_healing", len(parsed),
+                    content, round_elapsed, stats)
+        return _retry_final_generation(
+            connection, current, consultation_id, deadline, stats,
+            count, RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR))
+    _emit_round(consultation_id, 11, "structured", 0, content,
+                round_elapsed, stats)
+    return _extract_answer(body), count
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
@@ -397,28 +424,8 @@ def _run_with_tools(connection, messages, consultation_id, started,
         current.append(message)
         count = _execute_tool_calls(
             current, tool_calls, consultation_id, count, counter)
-    remaining = _remaining_or_raise(deadline)
-    body, round_elapsed = _timed_post_chat(
-        connection, current, stats, timeout=remaining)
-    content = _message_of(body).get("content")
-    try:
-        parsed = _parse_text_tool_calls_or_raise(
-            content, consultation_id, 11)
-    except RuntimeError as e:
-        _emit_unparseable_round(
-            consultation_id, 11, content, round_elapsed, stats)
-        return _retry_final_generation(
-            connection, current, consultation_id, deadline, stats,
-            count, e)
-    if parsed is not None:
-        _emit_round(consultation_id, 11, "text_healing", len(parsed),
-                    content, round_elapsed, stats)
-        return _retry_final_generation(
-            connection, current, consultation_id, deadline, stats,
-            count, RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR))
-    _emit_round(consultation_id, 11, "structured", 0, content,
-                round_elapsed, stats)
-    return _extract_answer(body), count
+    return _run_final_generation(
+        connection, current, consultation_id, deadline, stats, count)
 
 
 def _finish(conn, consultation_id, status, answer, error, elapsed,
