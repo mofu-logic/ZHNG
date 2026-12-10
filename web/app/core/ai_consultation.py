@@ -536,6 +536,24 @@ def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
                 " consultation_id=%s", consultation_id)
 
 
+def _snapshot_sampling_params(conn, consultation_id, connection):
+    """実際に使う生成パラメータの控えを相談レコードへ確定させる。
+
+    送信前に書くので、接続を後から変えても書き換わらず、
+    APIが失敗した相談にも残る。
+    """
+    params = sampling_params(connection)
+    conn.execute(
+        "UPDATE ai_consultations SET temperature=%s,"
+        " top_p=%s, top_k=%s, repeat_penalty=%s"
+        " WHERE id=%s",
+        (params["temperature"], params["top_p"],
+         params["top_k"], params["repeat_penalty"],
+         consultation_id),
+    )
+    conn.commit()
+
+
 def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
@@ -554,19 +572,7 @@ def run_consultation(consultation_id):
                 (row["connection_id"],),
             ).fetchone()
             if connection is not None:
-                # 実際に使う生成パラメータの控えを、送信前に
-                # 相談レコードへ確定させる。接続を後から変えても
-                # 書き換わらず、APIが失敗した相談にも残る。
-                params = sampling_params(connection)
-                conn.execute(
-                    "UPDATE ai_consultations SET temperature=%s,"
-                    " top_p=%s, top_k=%s, repeat_penalty=%s"
-                    " WHERE id=%s",
-                    (params["temperature"], params["top_p"],
-                     params["top_k"], params["repeat_penalty"],
-                     consultation_id),
-                )
-                conn.commit()
+                _snapshot_sampling_params(conn, consultation_id, connection)
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
