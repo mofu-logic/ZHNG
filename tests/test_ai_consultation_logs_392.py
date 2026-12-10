@@ -33,6 +33,14 @@
    ``ai_tool.web_fetch`` の成功記録に属性 ``result_chars``
    （モデルへ返した結果文字列の文字数）を加える。
 
+5. 解釈不能になったラウンドの記録（PR #394 レビュー要対応1）:
+   API応答が得られたラウンドは、応答の解釈で失敗しても
+   ``ai_consultation.round`` に記録し、失敗サマリの ``rounds`` に
+   数える（APIエラーで応答が得られなかったラウンドは数えない）。
+   解釈不能ラウンドの ``source`` は解釈経由を示す "text_healing"、
+   ``tool_calls_count`` は件数不明を表す -1 とする。
+   ``ai_consultation.unparseable`` にも ``round`` 属性を付ける。
+
 フェイク境界（契約）: chat completions は httpx を差し替える
 （test_ai_tool_call_healing_387.py の ScriptedChat の流儀）。
 ツール実装置は ``app.core.ai_tools`` の ``DDGS``／``httpx``／
@@ -750,3 +758,115 @@ def test_web_fetch_tool_log_includes_result_chars(
         f"ai_tool.web_fetch に結果の文字数 result_chars="
         f"{len(contents[0])} があるはずです: {attrs}")
     _assert_attrs_have_no_content(rows[0], FETCH_MARKER)
+
+
+# ------------------------------------------------------------ 5. unparseable round
+
+def test_unparseable_second_round_records_round_and_counts_in_summary(
+        ai_client, db, tool_env):
+    """レビュー要対応1の回帰テスト: 1ラウンド目=構造化ツールコール、
+    2ラウンド目=壊れたXML応答の場合、解釈不能になった2ラウンド目も
+    ai_consultation.round に記録され、失敗サマリの rounds に数えられる。
+
+    解釈不能ラウンドの記録の定義（本テストで固定する契約）:
+    - source は "text_healing"（構造化 tool_calls ではなくテキスト形式の
+      解釈経由であることまでは判明しているため）
+    - tool_calls_count は -1（呼び出しを解釈できないため件数は不明で
+      あることを表す値。通常のラウンドでは 0 以上の件数が入る）
+    また ai_consultation.unparseable にも round 属性が付く。
+    """
+    def responder(n, payload):
+        if _has_tool_result(payload):
+            return _answer_payload(BROKEN_XML)
+        return _tool_payload("web_search", {"query": QUERY})
+
+    tool_env.chat.responder = responder
+    conn_id, skill_id = _setup_consult(ai_client, db)
+    cid, done = _start_and_wait(ai_client, conn_id, skill_id)
+    assert done.get("status") in FAILED, done
+
+    rows = _wait_log_rows(db, "ai_consultation.round", cid, count=2)
+    assert len(rows) == 2, (
+        f"解釈不能になったラウンドも含めラウンド記録が2件あるはずです: "
+        f"{[dict(r['attributes']) for r in rows]}")
+    rounds = sorted((_attrs(r) for r in rows),
+                    key=lambda a: a.get("round"))
+    first, second = rounds
+    assert first.get("round") == 1, first
+    assert first.get("source") == "structured", first
+    assert first.get("tool_calls_count") == 1, first
+    assert second.get("round") == 2, second
+    assert second.get("source") == "text_healing", second
+    assert second.get("tool_calls_count") == -1, (
+        f"解釈不能ラウンドのツール件数は不明を表す -1 のはずです: "
+        f"{second}")
+    assert second.get("response_chars") == len(BROKEN_XML), second
+    _assert_attrs_have_no_content(rows[1], BROKEN_XML, "壊れた応答マーカー")
+
+    unparseable = _wait_log_rows(db, "ai_consultation.unparseable", cid)
+    assert len(unparseable) == 1, unparseable
+    assert _attrs(unparseable[0]).get("round") == 2, (
+        f"解釈不能の記録にも round=2 があるはずです: "
+        f"{_attrs(unparseable[0])}")
+
+    failed = _wait_log_rows(db, "ai_consultation.failed", cid)
+    assert len(failed) == 1, failed
+    assert _attrs(failed[0]).get("rounds") == 2, (
+        f"失敗サマリの rounds は解釈不能になったラウンドを含む 2 "
+        f"のはずです: {_attrs(failed[0])}")
+
+
+def test_unparseable_first_round_counts_as_one_round(
+        ai_client, db, tool_env):
+    """1ラウンド目で形式が崩れた場合も rounds=1 となり、APIエラー等で
+    応答が得られなかった場合（rounds=0）と切り分けられる。"""
+    tool_env.chat.responder = (
+        lambda n, payload: _answer_payload(BROKEN_XML))
+    conn_id, skill_id = _setup_consult(ai_client, db)
+    cid, done = _start_and_wait(ai_client, conn_id, skill_id)
+    assert done.get("status") in FAILED, done
+
+    rows = _wait_log_rows(db, "ai_consultation.round", cid, count=1)
+    assert len(rows) == 1, (
+        f"解釈不能になった1ラウンド目の記録があるはずです: "
+        f"{[dict(r['attributes']) for r in rows]}")
+    attrs = _attrs(rows[0])
+    assert attrs.get("round") == 1, attrs
+    assert attrs.get("tool_calls_count") == -1, attrs
+
+    failed = _wait_log_rows(db, "ai_consultation.failed", cid)
+    assert len(failed) == 1, failed
+    assert _attrs(failed[0]).get("rounds") == 1, (
+        f"失敗サマリの rounds は 1 のはずです: {_attrs(failed[0])}")
+
+
+def test_unparseable_final_generation_after_round_limit_records_round(
+        ai_client, db, tool_env):
+    """往復上限後（round 11）の最終生成が解釈不能な場合も、その
+    ラウンドが記録され失敗サマリの rounds に数えられる。"""
+    def responder(n, payload):
+        if "tools" not in payload:
+            return _answer_payload(BROKEN_XML)
+        return _tool_payload("web_search", {"query": QUERY})
+
+    tool_env.chat.responder = responder
+    conn_id, skill_id = _setup_consult(ai_client, db)
+    cid, done = _start_and_wait(ai_client, conn_id, skill_id)
+    assert done.get("status") in FAILED, done
+
+    rows = _wait_log_rows(db, "ai_consultation.round", cid, count=11)
+    assert len(rows) == 11, (
+        f"ラウンド記録が11件あるはずです: "
+        f"{[dict(r['attributes']) for r in rows]}")
+    rounds = sorted((_attrs(r) for r in rows),
+                    key=lambda a: a.get("round"))
+    last = rounds[-1]
+    assert last.get("round") == 11, last
+    assert last.get("source") == "text_healing", last
+    assert last.get("tool_calls_count") == -1, last
+    assert last.get("response_chars") == len(BROKEN_XML), last
+
+    failed = _wait_log_rows(db, "ai_consultation.failed", cid)
+    assert len(failed) == 1, failed
+    assert _attrs(failed[0]).get("rounds") == 11, (
+        f"失敗サマリの rounds は 11 のはずです: {_attrs(failed[0])}")
