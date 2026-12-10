@@ -30,6 +30,7 @@ from app.core.ai_tool_results import (
     find_result_by_url, format_card, format_chunk, get_result,
     save_result)
 from app.observability import emit_event
+from app.text_sanitize import strip_control_chars
 
 getaddrinfo = socket.getaddrinfo
 
@@ -384,7 +385,10 @@ def _run_web_fetch_saved(url, consultation_id):
             fetched = _fetch_text_and_title(url)
             text, title = fetched
             conversion_route = _conversion_route(fetched)
-            saved = text[:MAX_FETCH_CHARS]
+            # 保存内容と参照カードの両方から制御文字を消すため、
+            # 切り取り・保存・カード生成の前に除去する（#415）。
+            title = strip_control_chars(title)
+            saved = strip_control_chars(text)[:MAX_FETCH_CHARS]
             result_id = save_result(
                 consultation_id, url_text, title, saved)
     except Exception as e:

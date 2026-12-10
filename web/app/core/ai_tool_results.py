@@ -6,6 +6,7 @@ read_result ツール経由で、相談スコープ内でのみ分割して読�
 本文の内容はここではログに出さない。
 """
 from app.db import db
+from app.text_sanitize import strip_control_chars
 
 PREVIEW_CHARS = 500
 CHUNK_CHARS = 4000
@@ -16,13 +17,18 @@ _MAX_TITLE_CHARS = 200
 
 
 def save_result(consultation_id, url, title, content):
-    """取得結果を保存し、新しい結果IDを返す。"""
+    """取得結果を保存し、新しい結果IDを返す。
+
+    外部由来のタイトル・本文は保存前に制御文字を除去する
+    （NUL を含むと保存自体が失敗するため。Issue #415）。
+    """
     with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_tool_results"
             " (consultation_id, url, title, content)"
             " VALUES (%s, %s, %s, %s) RETURNING id",
-            (consultation_id, url, title, content),
+            (consultation_id, url, strip_control_chars(title),
+             strip_control_chars(content)),
         ).fetchone()
         conn.commit()
     return int(row["id"])
