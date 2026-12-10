@@ -180,6 +180,29 @@ def _healed_assistant_message(content, parsed, base):
             "tool_calls": calls}
 
 
+def _execute_tool_calls(current, tool_calls, consultation_id, count,
+                        counter=None):
+    """tool_calls を実行して結果を会話へ追加し、実行数を返す。"""
+    for call in tool_calls:
+        func = (call or {}).get("function") or {}
+        try:
+            arguments = json.loads(func.get("arguments") or "{}")
+        except Exception:
+            arguments = {}
+        content = execute_tool(
+            func.get("name"), arguments,
+            consultation_id=consultation_id)
+        count += 1
+        if counter is not None:
+            counter[0] = count
+        current.append({
+            "role": "tool",
+            "tool_call_id": (call or {}).get("id"),
+            "content": content,
+        })
+    return count
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
@@ -205,23 +228,8 @@ def _run_with_tools(connection, messages, consultation_id, started,
                 message.get("content"), parsed, count)
             tool_calls = message["tool_calls"]
         current.append(message)
-        for call in tool_calls:
-            func = (call or {}).get("function") or {}
-            try:
-                arguments = json.loads(func.get("arguments") or "{}")
-            except Exception:
-                arguments = {}
-            content = execute_tool(
-                func.get("name"), arguments,
-                consultation_id=consultation_id)
-            count += 1
-            if counter is not None:
-                counter[0] = count
-            current.append({
-                "role": "tool",
-                "tool_call_id": (call or {}).get("id"),
-                "content": content,
-            })
+        count = _execute_tool_calls(
+            current, tool_calls, consultation_id, count, counter)
     remaining = _remaining_or_raise(deadline)
     body = _post_chat(connection, current, tools=None, timeout=remaining)
     parsed = _parse_text_tool_calls_or_raise(
