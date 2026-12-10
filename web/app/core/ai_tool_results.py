@@ -38,6 +38,23 @@ def get_result(consultation_id, result_id):
         ).fetchone()
 
 
+def find_result_by_url(consultation_id, url):
+    """同一相談内で同じURLの保存済み結果を引く。無ければ None。
+
+    URL照合は完全一致のみとし、末尾スラッシュ等の揺れは同一視
+    しない。揺れの先が別リソースである可能性を排除できず、誤って
+    別の結果を返すより再取得する方が安全なため（Issue #410）。
+    複数行ある場合は最初に保存した結果を返す。
+    """
+    with db() as conn:
+        return conn.execute(
+            "SELECT * FROM ai_tool_results"
+            " WHERE consultation_id = %s AND url = %s"
+            " ORDER BY id LIMIT 1",
+            (consultation_id, url),
+        ).fetchone()
+
+
 def format_card(result_id, url, title, content):
     """モデルへ返す参照カード（プレビュー込みで 1,500 字以内）。"""
     preview = content[:PREVIEW_CHARS]
