@@ -225,8 +225,9 @@ class _FetchResult(tuple):
     だけを属性で持つ。
     """
 
-    __slots__ = ("conversion_route",)
-
+    # __slots__ は付けない。tuple のサブクラスに非空の
+    # __slots__ を付けると Python 3.15 未満（CI の Python）で
+    # クラス定義自体が TypeError になるため。
     def __new__(cls, text, title, conversion_route):
         self = super().__new__(cls, (text, title))
         self.conversion_route = conversion_route
