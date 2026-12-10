@@ -23,9 +23,9 @@ from ddgs import DDGS
 from app.core.ai_calculator import evaluate_expression
 from app.core.ai_pdf_sidecar import (
     ROUTE_DEDUPED, ROUTE_PDF_FALLBACK, ROUTE_PDF_SIDECAR,
-    ROUTE_TRAFILATURA, is_pdf_response)
-from app.core.ai_pdf_sidecar import (
-    convert_pdf_via_sidecar as _convert_pdf_via_sidecar)
+    ROUTE_TRAFILATURA,
+    convert_pdf_via_sidecar as _convert_pdf_via_sidecar,
+    is_pdf_response)
 from app.core.ai_tool_results import (
     find_result_by_url, format_card, format_chunk, get_result,
     save_result)
@@ -233,6 +233,20 @@ class _FetchResult(tuple):
         return self
 
 
+def _conversion_route(fetched):
+    """取得結果の変換経路。属性の無い差し替え結果は従来経路とみなす。"""
+    return getattr(fetched, "conversion_route", ROUTE_TRAFILATURA)
+
+
+def _trafilatura_result(html, url, conversion_route):
+    """従来抽出（trafilatura）の結果を変換経路付きで返す。"""
+    text = _extract_text(html, url)
+    if not text:
+        raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
+    return _FetchResult(
+        text, _extract_title(html, url), conversion_route)
+
+
 def _markdown_title(markdown):
     """変換した Markdown の先頭行からタイトル候補を引く。"""
     for line in markdown.splitlines():
@@ -256,11 +270,7 @@ def _convert_pdf_or_fallback(content, html, url):
     if markdown and markdown.strip():
         return _FetchResult(
             markdown, _markdown_title(markdown), ROUTE_PDF_SIDECAR)
-    text = _extract_text(html, url)
-    if not text:
-        raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
-    return _FetchResult(
-        text, _extract_title(html, url), ROUTE_PDF_FALLBACK)
+    return _trafilatura_result(html, url, ROUTE_PDF_FALLBACK)
 
 
 def _fetch_text_and_title(url):
@@ -291,11 +301,7 @@ def _fetch_text_and_title(url):
     if is_pdf_response(
             current, response.headers.get("Content-Type"), content):
         return _convert_pdf_or_fallback(content, html, current)
-    text = _extract_text(html, current)
-    if not text:
-        raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
-    return _FetchResult(
-        text, _extract_title(html, current), ROUTE_TRAFILATURA)
+    return _trafilatura_result(html, current, ROUTE_TRAFILATURA)
 
 
 def _truncate_fetch_text(text):
@@ -313,8 +319,7 @@ def web_fetch(url):
 def _web_fetch_with_route(url, extra_attrs):
     """web_fetch を実行し、変換経路をログ属性用に控える。"""
     fetched = _fetch_text_and_title(url)
-    extra_attrs["conversion_route"] = getattr(
-        fetched, "conversion_route", ROUTE_TRAFILATURA)
+    extra_attrs["conversion_route"] = _conversion_route(fetched)
     return _truncate_fetch_text(fetched[0])
 
 
@@ -368,8 +373,7 @@ def _run_web_fetch_saved(url, consultation_id):
         else:
             fetched = _fetch_text_and_title(url)
             text, title = fetched
-            conversion_route = getattr(
-                fetched, "conversion_route", ROUTE_TRAFILATURA)
+            conversion_route = _conversion_route(fetched)
             saved = text[:MAX_FETCH_CHARS]
             result_id = save_result(
                 consultation_id, url_text, title, saved)
