@@ -845,7 +845,11 @@ def test_unparseable_final_generation_after_round_limit_records_round(
     """往復上限後（round 11）の最終生成が解釈不能な場合も、その
     ラウンドが記録され失敗サマリの rounds に数えられる。"""
     def responder(n, payload):
-        if "tools" not in payload:
+        tools = (payload or {}).get("tools")
+        names = {(t.get("function") or {}).get("name")
+                 for t in tools or []}
+        if not tools or names == {"calculate"}:
+            # 最終フェーズ（#406: calculate のみ）と再送（ツールなし）
             return _answer_payload(BROKEN_XML)
         return _tool_payload("web_search", {"query": QUERY})
 

@@ -180,8 +180,10 @@ def _always_tool(name, arguments):
         has_tool = any(isinstance(m, dict) and m.get("role") == "tool"
                        for m in messages)
         tools = (payload or {}).get("tools")
-        if has_tool and not tools:
-            # ツール無しの最終生成フェーズ
+        names = {(t.get("function") or {}).get("name")
+                 for t in tools or []}
+        if has_tool and (not tools or names == {"calculate"}):
+            # 最終生成フェーズ（#406: calculate のみ）
             return _answer_payload()
         return _tool_payload(name, arguments, call_id=f"call_{n}")
     return responder
@@ -1054,8 +1056,12 @@ def test_tool_loop_stops_at_ten_and_generates_final_answer(
     assert len(tool_env.chat.calls) == 11, (
         f"ツール往復10回＋最終生成1回のはずです: "
         f"{len(tool_env.chat.calls)}")
-    assert not tool_env.chat.calls[-1].get("tools"), (
-        "最終生成ではツール無しで送るはずです")
+    final_names = [
+        (t.get("function") or {}).get("name")
+        for t in tool_env.chat.calls[-1].get("tools") or []]
+    assert final_names == ["calculate"], (
+        f"最終生成では calculate のみで送るはずです（#406）: "
+        f"{final_names}")
 
 
 def test_tool_loop_final_generation_failure_fails_consultation(
@@ -1067,7 +1073,9 @@ def test_tool_loop_final_generation_failure_fails_consultation(
         has_tool = any(isinstance(m, dict) and m.get("role") == "tool"
                        for m in messages)
         tools = (payload or {}).get("tools")
-        if has_tool and not tools:
+        names = {(t.get("function") or {}).get("name")
+                 for t in tools or []}
+        if has_tool and (not tools or names == {"calculate"}):
             return _ChatResponse(500, {
                 "error": {"message": "final generation exploded"}})
         return _tool_payload("web_search", {"query": QUERY},
