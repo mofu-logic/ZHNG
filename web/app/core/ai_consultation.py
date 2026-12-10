@@ -13,6 +13,7 @@ import time
 import httpx
 
 from app.core.ai_tools import TOOL_DEFINITIONS, execute_tool
+from app.core.ai_tool_call_text import parse_text_tool_calls
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     parse_skill_frontmatter,
@@ -152,6 +153,56 @@ def _remaining_or_raise(deadline):
     return remaining
 
 
+def _parse_text_tool_calls_or_raise(content):
+    """テキスト形式を解釈し、解釈不能なら失敗用の RuntimeError にする。"""
+    try:
+        return parse_text_tool_calls(content)
+    except ValueError as e:
+        raise RuntimeError(
+            "モデルが解釈できない形式でツール呼び出しを返しました"
+            f": {e}") from e
+
+
+def _healed_assistant_message(content, parsed, base):
+    """解釈した呼び出しを構造化 tool_calls を含む assistant 応答にする。"""
+    calls = []
+    for i, item in enumerate(parsed):
+        calls.append({
+            "id": f"call_text_{base + i + 1}",
+            "type": "function",
+            "function": {
+                "name": item["name"],
+                "arguments": json.dumps(
+                    item["arguments"], ensure_ascii=False),
+            },
+        })
+    return {"role": "assistant", "content": content,
+            "tool_calls": calls}
+
+
+def _execute_tool_calls(current, tool_calls, consultation_id, count,
+                        counter=None):
+    """tool_calls を実行して結果を会話へ追加し、実行数を返す。"""
+    for call in tool_calls:
+        func = (call or {}).get("function") or {}
+        try:
+            arguments = json.loads(func.get("arguments") or "{}")
+        except Exception:
+            arguments = {}
+        content = execute_tool(
+            func.get("name"), arguments,
+            consultation_id=consultation_id)
+        count += 1
+        if counter is not None:
+            counter[0] = count
+        current.append({
+            "role": "tool",
+            "tool_call_id": (call or {}).get("id"),
+            "content": content,
+        })
+    return count
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
@@ -169,27 +220,24 @@ def _run_with_tools(connection, messages, consultation_id, started,
         message = _message_of(body)
         tool_calls = message.get("tool_calls")
         if not tool_calls:
-            return _extract_answer(body), count
+            parsed = _parse_text_tool_calls_or_raise(
+                message.get("content"))
+            if parsed is None:
+                return _extract_answer(body), count
+            message = _healed_assistant_message(
+                message.get("content"), parsed, count)
+            tool_calls = message["tool_calls"]
         current.append(message)
-        for call in tool_calls:
-            func = (call or {}).get("function") or {}
-            try:
-                arguments = json.loads(func.get("arguments") or "{}")
-            except Exception:
-                arguments = {}
-            content = execute_tool(
-                func.get("name"), arguments,
-                consultation_id=consultation_id)
-            count += 1
-            if counter is not None:
-                counter[0] = count
-            current.append({
-                "role": "tool",
-                "tool_call_id": (call or {}).get("id"),
-                "content": content,
-            })
+        count = _execute_tool_calls(
+            current, tool_calls, consultation_id, count, counter)
     remaining = _remaining_or_raise(deadline)
     body = _post_chat(connection, current, tools=None, timeout=remaining)
+    parsed = _parse_text_tool_calls_or_raise(
+        _message_of(body).get("content"))
+    if parsed is not None:
+        raise RuntimeError(
+            "モデルが解釈できない形式でツール呼び出しを返しました"
+            "（ツール往復の上限到達後の最終生成）")
     return _extract_answer(body), count
 
 
