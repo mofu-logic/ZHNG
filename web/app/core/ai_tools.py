@@ -9,6 +9,7 @@ IP を取得前とリダイレクト先で判定する。本文・検索結果�
 import ipaddress
 import json
 import socket
+import time
 from urllib.parse import urljoin, urlparse
 
 import httpx
@@ -21,6 +22,8 @@ getaddrinfo = socket.getaddrinfo
 
 TOOL_TIMEOUT_SECONDS = 30
 MAX_SEARCH_RESULTS = 8
+SEARCH_RETRY_DELAY_SECONDS = 1
+SEARCH_MAX_ATTEMPTS = 2
 MAX_FETCH_CHARS = 20000
 MAX_REDIRECTS = 5
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
@@ -70,12 +73,26 @@ def _format_search_results(results):
     return "\n\n".join(lines) if lines else "検索結果がありませんでした"
 
 
-def web_search(query):
+def _web_search_impl(query, attempts=None):
     if not query or not str(query).strip():
         raise ValueError("検索クエリが空です")
-    with DDGS(timeout=TOOL_TIMEOUT_SECONDS) as ddgs:
-        results = ddgs.text(str(query), max_results=MAX_SEARCH_RESULTS)
-    return _format_search_results(results)
+    for attempt in range(1, SEARCH_MAX_ATTEMPTS + 1):
+        if attempts is not None:
+            attempts["count"] = attempt
+        try:
+            with DDGS(timeout=TOOL_TIMEOUT_SECONDS) as ddgs:
+                results = ddgs.text(
+                    str(query), max_results=MAX_SEARCH_RESULTS,
+                    region="jp-jp")
+            return _format_search_results(results)
+        except Exception:
+            if attempt >= SEARCH_MAX_ATTEMPTS:
+                raise
+            time.sleep(SEARCH_RETRY_DELAY_SECONDS)
+
+
+def web_search(query):
+    return _web_search_impl(query)
 
 
 def _validate_public_url(url):
@@ -156,18 +173,26 @@ def web_fetch(url):
     return text
 
 
-def _run_tool(name, arg_key, arg_value, func, consultation_id):
+def _run_tool(name, arg_key, arg_value, func, consultation_id,
+              attempts=None):
     """1ツールを実行し、成否をイベントに記録して結果文字列を返す。"""
+
+    def _extra():
+        # attempts は実行中に更新されるため、記録する時点で読み直す
+        if attempts is None:
+            return {}
+        return {"attempts": attempts["count"]}
+
     try:
         result = func(arg_value)
     except Exception as e:
         reason = f"{e.__class__.__name__}: {e}"
         emit_event(f"ai_tool.{name}", severity="ERROR",
                    consultation_id=consultation_id, success=False,
-                   reason=reason, **{arg_key: arg_value})
+                   reason=reason, **_extra(), **{arg_key: arg_value})
         return f"エラー: {name} の実行に失敗しました: {reason}"
     emit_event(f"ai_tool.{name}", consultation_id=consultation_id,
-               success=True, **{arg_key: arg_value})
+               success=True, **_extra(), **{arg_key: arg_value})
     return result
 
 
@@ -180,8 +205,11 @@ def execute_tool(name, arguments, consultation_id=None):
         except Exception:
             args = {}
     if name == "web_search":
-        return _run_tool(name, "query", args.get("query", ""), web_search,
-                         consultation_id)
+        attempts = {"count": 1}
+        return _run_tool(
+            name, "query", args.get("query", ""),
+            lambda q: _web_search_impl(q, attempts),
+            consultation_id, attempts=attempts)
     if name == "web_fetch":
         return _run_tool(name, "url", args.get("url", ""), web_fetch,
                          consultation_id)
