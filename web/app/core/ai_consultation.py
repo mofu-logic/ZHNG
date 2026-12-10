@@ -12,7 +12,11 @@ import time
 
 import httpx
 
-from app.core.ai_tools import TOOL_DEFINITIONS, execute_tool
+from app.core.ai_tools import (
+    CALCULATE_TOOL_DEFINITIONS,
+    TOOL_DEFINITIONS,
+    execute_tool,
+)
 from app.core.ai_tool_call_text import parse_text_tool_calls
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
@@ -59,6 +63,15 @@ FINAL_GENERATION_TOOL_CALL_ERROR = (
     "モデルが解釈できない形式でツール呼び出しを返しました"
     "（ツール往復の上限到達後の最終生成）"
 )
+
+# 通常フェーズのツール往復上限（全ツールが使える）。
+MAX_TOOL_ROUNDS = 10
+# 最終フェーズ（calculate のみ）の往復上限。calculate 自体は
+# ローカルで速いが、往復ごとにモデル生成の時間とコストがかかる
+# ため、通常フェーズと同じ上限で無限往復を止める。依存関係の
+# ある計算を順に行う用途にはこの回数で足りる想定で、上限に
+# 達したらツールなしの確定生成へ移る。
+MAX_FINAL_CALCULATE_ROUNDS = 10
 
 STATUS_LABELS = {
     "running": "回答作成中",
@@ -296,7 +309,7 @@ def _healed_assistant_message(content, parsed, base):
 
 
 def _execute_tool_calls(current, tool_calls, consultation_id, count,
-                        counter=None):
+                        counter=None, phase=None):
     """tool_calls を実行して結果を会話へ追加し、実行数を返す。"""
     for call in tool_calls:
         func = (call or {}).get("function") or {}
@@ -306,7 +319,7 @@ def _execute_tool_calls(current, tool_calls, consultation_id, count,
             arguments = {}
         content = execute_tool(
             func.get("name"), arguments,
-            consultation_id=consultation_id)
+            consultation_id=consultation_id, phase=phase)
         count += 1
         if counter is not None:
             counter[0] = count
@@ -357,36 +370,90 @@ def _retry_final_generation(connection, current, consultation_id,
     return answer, count
 
 
-def _run_final_generation(connection, current, consultation_id, deadline,
-                          stats, count):
-    """ツールなしの最終生成を行い、ツール呼び出しが返れば再送で救済する。"""
-    remaining = _remaining_or_raise(deadline)
-    body, round_elapsed = _timed_post_chat(
-        connection, current, stats, timeout=remaining)
-    content = _message_of(body).get("content")
-    try:
-        parsed = _parse_text_tool_calls_or_raise(
-            content, consultation_id, 11)
-    except RuntimeError as e:
-        _emit_unparseable_round(
-            consultation_id, 11, content, round_elapsed, stats)
-        return _retry_final_generation(
-            connection, current, consultation_id, deadline, stats,
-            count, e)
-    if parsed is not None:
-        _emit_round(consultation_id, 11, "text_healing", len(parsed),
+class _FinalRetryNeeded(Exception):
+    """最終フェーズの応答を再送で救済すべきことを表す内部例外。
+
+    許可されていないツール呼び出し（calculate との同時返却を
+    含む）や解釈不能な応答では、どれも実行せずに再送へ進む。
+    その時点までのツール実行回数を保持し、再送成功時の
+    tool_calls_count に最終フェーズの実行分も数えられるように
+    する。
+    """
+
+    def __init__(self, original_error, count):
+        super().__init__(str(original_error))
+        self.original_error = original_error
+        self.count = count
+
+
+def _tool_call_names(tool_calls):
+    return [((call or {}).get("function") or {}).get("name")
+            for call in tool_calls]
+
+
+def _run_generation_phase(connection, current, consultation_id, deadline,
+                          stats, count, counter, *, tools, allowed_names,
+                          max_rounds, first_round_no, phase):
+    """許可ツール集合と往復上限で定義される1フェーズを実行する。
+
+    文章回答が返れば (回答, 実行回数, 次のラウンド番号) を返し、
+    上限までツール往復が続けば回答を None として返す。
+    allowed_names が None の通常フェーズは制限なしで、不明な
+    ツールも従来どおりエラー文字列としてモデルへ返す。制限の
+    ある最終・確定フェーズで許可外のツール呼び出し（許可された
+    ものとの同時返却を含む）や解釈不能な応答が返れば、どれも
+    実行せず _FinalRetryNeeded を送出して再送へ進む。
+    """
+    for round_no in range(first_round_no, first_round_no + max_rounds):
+        remaining = _remaining_or_raise(deadline)
+        body, round_elapsed = _timed_post_chat(
+            connection, current, stats, tools=tools, timeout=remaining)
+        message = _message_of(body)
+        content = message.get("content")
+        tool_calls = message.get("tool_calls")
+        source = "structured"
+        if not tool_calls:
+            try:
+                parsed = _parse_text_tool_calls_or_raise(
+                    content, consultation_id, round_no)
+            except RuntimeError as e:
+                _emit_unparseable_round(
+                    consultation_id, round_no, content, round_elapsed,
+                    stats)
+                if allowed_names is not None:
+                    raise _FinalRetryNeeded(e, count) from e
+                raise
+            if parsed is None:
+                _emit_round(consultation_id, round_no, "structured", 0,
+                            content, round_elapsed, stats)
+                return _extract_answer(body), count, round_no + 1
+            source = "text_healing"
+            message = _healed_assistant_message(content, parsed, count)
+            tool_calls = message["tool_calls"]
+        _emit_round(consultation_id, round_no, source, len(tool_calls),
                     content, round_elapsed, stats)
-        return _retry_final_generation(
-            connection, current, consultation_id, deadline, stats,
-            count, RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR))
-    _emit_round(consultation_id, 11, "structured", 0, content,
-                round_elapsed, stats)
-    return _extract_answer(body), count
+        if allowed_names is not None and any(
+                name not in allowed_names
+                for name in _tool_call_names(tool_calls)):
+            raise _FinalRetryNeeded(
+                RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR), count)
+        current.append(message)
+        count = _execute_tool_calls(
+            current, tool_calls, consultation_id, count, counter,
+            phase=phase)
+    return None, count, first_round_no + max_rounds
 
 
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None):
-    """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
+    """ツール往復付きで実行し (回答, ツール実行回数) を返す。
+
+    フェーズは許可ツール集合と往復上限で切り替わる。通常
+    フェーズ（全ツール、上限10回）の後は最終フェーズ
+    （calculate のみ、上限10回）へ移り、その上限にも達したら
+    ツールなしの確定生成を1回行う。最終・確定フェーズで
+    許可外のツール呼び出し等が返れば、実行せずツールなし・
+    明示指示付きの再送1回で救済する。
 
     全体の制限は接続タイムアウトに従い、開始からの deadline を
     各API呼び出しの残り時間として適用する。
@@ -394,39 +461,30 @@ def _run_with_tools(connection, messages, consultation_id, started,
     deadline = started + _connection_timeout(connection)
     count = 0
     current = list(messages)
-    for round_no in range(1, 11):
-        remaining = _remaining_or_raise(deadline)
-        body, round_elapsed = _timed_post_chat(
-            connection, current, stats, tools=TOOL_DEFINITIONS,
-            timeout=remaining)
-        message = _message_of(body)
-        content = message.get("content")
-        tool_calls = message.get("tool_calls")
-        if not tool_calls:
-            try:
-                parsed = _parse_text_tool_calls_or_raise(
-                    content, consultation_id, round_no)
-            except RuntimeError:
-                _emit_unparseable_round(
-                    consultation_id, round_no, content, round_elapsed,
-                    stats)
-                raise
-            if parsed is None:
-                _emit_round(consultation_id, round_no, "structured", 0,
-                            content, round_elapsed, stats)
-                return _extract_answer(body), count
-            _emit_round(consultation_id, round_no, "text_healing",
-                        len(parsed), content, round_elapsed, stats)
-            message = _healed_assistant_message(content, parsed, count)
-            tool_calls = message["tool_calls"]
-        else:
-            _emit_round(consultation_id, round_no, "structured",
-                        len(tool_calls), content, round_elapsed, stats)
-        current.append(message)
-        count = _execute_tool_calls(
-            current, tool_calls, consultation_id, count, counter)
-    return _run_final_generation(
-        connection, current, consultation_id, deadline, stats, count)
+    answer, count, round_no = _run_generation_phase(
+        connection, current, consultation_id, deadline, stats, count,
+        counter, tools=TOOL_DEFINITIONS, allowed_names=None,
+        max_rounds=MAX_TOOL_ROUNDS, first_round_no=1, phase="normal")
+    if answer is not None:
+        return answer, count
+    try:
+        answer, count, round_no = _run_generation_phase(
+            connection, current, consultation_id, deadline, stats, count,
+            counter, tools=CALCULATE_TOOL_DEFINITIONS,
+            allowed_names={"calculate"},
+            max_rounds=MAX_FINAL_CALCULATE_ROUNDS,
+            first_round_no=round_no, phase="final")
+        if answer is not None:
+            return answer, count
+        answer, count, _round_no = _run_generation_phase(
+            connection, current, consultation_id, deadline, stats, count,
+            counter, tools=None, allowed_names=set(), max_rounds=1,
+            first_round_no=round_no, phase="final")
+        return answer, count
+    except _FinalRetryNeeded as e:
+        return _retry_final_generation(
+            connection, current, consultation_id, deadline, stats,
+            e.count, e.original_error)
 
 
 def _finish(conn, consultation_id, status, answer, error, elapsed,
