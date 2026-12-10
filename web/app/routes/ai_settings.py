@@ -73,6 +73,21 @@ def _require_name_endpoint(payload):
         )
 
 
+def _merged_sampling_params(payload, existing):
+    """更新後の生成パラメータを決める。
+
+    明示的な null は未設定（空欄）に戻し、項目自体を省略した
+    場合は既存値を保持する（画面は常に全項目を送り、空欄は
+    null で送る）。
+    """
+    return {
+        name: (getattr(payload, name)
+               if name in payload.model_fields_set
+               else existing.get(name))
+        for name in SAMPLING_PARAM_NAMES
+    }
+
+
 def _get_connection_row(conn, conn_id):
     return conn.execute(
         "SELECT * FROM ai_connections WHERE id = %s", (conn_id,)
@@ -245,15 +260,7 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         tools_enabled = (
             existing["tools_enabled"] if payload.tools_enabled is None
             else payload.tools_enabled)
-        # 生成パラメータは、明示的な null で未設定（空欄）に戻し、
-        # 項目自体を省略した場合は既存値を保持する（画面は常に
-        # 全項目を送り、空欄は null で送る）。
-        params = {
-            name: (getattr(payload, name)
-                   if name in payload.model_fields_set
-                   else existing.get(name))
-            for name in SAMPLING_PARAM_NAMES
-        }
+        params = _merged_sampling_params(payload, existing)
         row = conn.execute(
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
             " model=%s, timeout_seconds=%s, tools_enabled=%s,"
