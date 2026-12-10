@@ -8,6 +8,7 @@ IP を取得前とリダイレクト先で判定する。本文・検索結果�
 """
 import ipaddress
 import json
+import re
 import socket
 import time
 from urllib.parse import urljoin, urlparse
@@ -16,6 +17,8 @@ import httpx
 import trafilatura
 from ddgs import DDGS
 
+from app.core.ai_tool_results import (
+    format_card, format_chunk, get_result, save_result)
 from app.observability import emit_event
 
 getaddrinfo = socket.getaddrinfo
@@ -54,6 +57,27 @@ TOOL_DEFINITIONS = [
                     "url": {"type": "string", "description": "取得するURL"},
                 },
                 "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_result",
+            "description": (
+                "web_fetch で保存された取得結果の本文を、"
+                "読み取り位置を指定して分割して読み取る。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "result_id": {
+                        "type": "integer",
+                        "description": "参照カードに示された結果ID"},
+                    "offset": {
+                        "type": "integer",
+                        "description": "読み取り開始位置（0始まり）"},
+                },
+                "required": ["result_id"],
             },
         },
     },
@@ -139,7 +163,21 @@ def _extract_text(html, url):
         return ""
 
 
-def web_fetch(url):
+def _extract_title(html, url):
+    """trafilatura のメタデータ／HTML の title からタイトルを引く。"""
+    try:
+        metadata = trafilatura.extract_metadata(html)
+        title = str(getattr(metadata, "title", "") or "").strip()
+        if metadata and title:
+            return title
+    except Exception:
+        pass
+    match = re.search(r"<title[^>]*>(.*?)</title>", html or "",
+                      re.IGNORECASE | re.DOTALL)
+    return match.group(1).strip() if match else ""
+
+
+def _fetch_text_and_title(url):
     current = _validate_public_url(url)
     response = None
     for _ in range(MAX_REDIRECTS + 1):
@@ -160,13 +198,17 @@ def web_fetch(url):
         raise RuntimeError("取得できませんでした")
     if response.status_code >= 400:
         raise RuntimeError(f"取得できませんでした: HTTP {response.status_code}")
-    # リダイレクト応答が最後に残った場合も取得失敗として扱う
     if response.status_code in REDIRECT_STATUSES:
         raise RuntimeError("取得できませんでした: リダイレクトが多すぎます")
     html = response.text
     text = _extract_text(html, current)
     if not text:
         raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
+    return text, _extract_title(html, current)
+
+
+def web_fetch(url):
+    text, _title = _fetch_text_and_title(url)
     if len(text) > MAX_FETCH_CHARS:
         text = (text[:MAX_FETCH_CHARS]
                 + "\n（以下省略：本文が長いため20,000字で切り取りました）")
@@ -197,6 +239,54 @@ def _run_tool(name, arg_key, arg_value, func, consultation_id,
     return result
 
 
+def _run_web_fetch_saved(url, consultation_id):
+    """web_fetch を実行し、本文を保存して参照カードだけを返す。"""
+    url_text = str(url)
+    try:
+        text, title = _fetch_text_and_title(url)
+        saved = text[:MAX_FETCH_CHARS]
+        result_id = save_result(consultation_id, url_text, title, saved)
+    except Exception as e:
+        reason = f"{e.__class__.__name__}: {e}"
+        emit_event("ai_tool.web_fetch", severity="ERROR",
+                   consultation_id=consultation_id, success=False,
+                   reason=reason, url=url)
+        return f"エラー: web_fetch の実行に失敗しました: {reason}"
+    card = format_card(result_id, url_text, title, saved)
+    emit_event("ai_tool.web_fetch", consultation_id=consultation_id,
+               success=True, result_chars=len(card), url=url,
+               result_id=result_id)
+    return card
+
+
+def _to_int(value, default=None):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _run_read_result(args, consultation_id):
+    """保存済み結果を相談スコープ内で分割読み取りする。"""
+    result_id = _to_int(args.get("result_id"))
+    offset = _to_int(args.get("offset"), 0)
+    row = (get_result(consultation_id, result_id)
+           if result_id is not None else None)
+    if row is None:
+        reason = "指定された結果が見つかりません"
+        emit_event("ai_tool.read_result", severity="ERROR",
+                   consultation_id=consultation_id, success=False,
+                   reason=reason, result_id=result_id, offset=offset,
+                   result_chars=0)
+        return (f"エラー: read_result の実行に失敗しました: {reason}"
+                f"（result_id: {result_id}）")
+    result = format_chunk(row, offset)
+    emit_event("ai_tool.read_result", consultation_id=consultation_id,
+               success=True, result_id=int(row["id"]), offset=offset,
+               result_chars=len(result))
+    return result
+
+
 def execute_tool(name, arguments, consultation_id=None):
     """ツールを実行し、結果文字列を返す。失敗も文字列でモデルへ返す。"""
     args = arguments or {}
@@ -212,8 +302,12 @@ def execute_tool(name, arguments, consultation_id=None):
             lambda q: _web_search_impl(q, attempts),
             consultation_id, attempts=attempts)
     if name == "web_fetch":
-        return _run_tool(name, "url", args.get("url", ""), web_fetch,
-                         consultation_id)
+        if consultation_id is None:
+            return _run_tool(name, "url", args.get("url", ""), web_fetch,
+                             consultation_id)
+        return _run_web_fetch_saved(args.get("url", ""), consultation_id)
+    if name == "read_result":
+        return _run_read_result(args, consultation_id)
     reason = f"不明なツールです: {name}"
     emit_event("ai_tool.unknown", severity="ERROR",
                consultation_id=consultation_id, success=False, reason=reason)
