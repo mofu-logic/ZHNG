@@ -26,6 +26,7 @@ from app.core.ai_settings import (
 )
 from app.db import db
 from app.observability import emit_event
+from app.text_sanitize import strip_control_chars
 
 logger = logging.getLogger(__name__)
 
@@ -506,10 +507,13 @@ def _run_with_tools(connection, messages, consultation_id, started,
 
 def _finish(conn, consultation_id, status, answer, error, elapsed,
             tool_calls_count=0):
+    # 回答本文・失敗理由は外部由来のため、保存前に制御文字を
+    # 除去する（ツールON/OFFどちらの経路もここを通る。#415）。
     conn.execute(
         "UPDATE ai_consultations SET status=%s, answer=%s, error=%s,"
         " elapsed_seconds=%s, tool_calls_count=%s WHERE id=%s",
-        (status, answer, error, elapsed, tool_calls_count,
+        (status, strip_control_chars(answer),
+         strip_control_chars(error), elapsed, tool_calls_count,
          consultation_id),
     )
     conn.commit()
@@ -612,7 +616,9 @@ def run_consultation(consultation_id):
         )
     except Exception as e:
         elapsed = time.monotonic() - started
-        reason = str(e) or e.__class__.__name__
+        # 失敗理由は保存とログ（app_logs）の両方へ行くため、
+        # 生成時点で制御文字を除去する（#415）。
+        reason = strip_control_chars(str(e)) or e.__class__.__name__
         _finish_failed(consultation_id, reason, elapsed, tool_calls_count)
         emit_event(
             "ai_consultation.failed", severity="ERROR",

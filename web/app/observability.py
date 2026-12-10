@@ -37,6 +37,8 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from psycopg.types.json import Jsonb
 
+from app.text_sanitize import strip_control_chars
+
 SERVICE_NAME = "stock-app"
 
 _SEVERITIES = {
@@ -71,12 +73,20 @@ def format_record(record):
     trace_id, span_id = _span_ids(lr)
     ts = lr.timestamp or lr.observed_timestamp
     severity_number = getattr(lr.severity_number, "value", lr.severity_number)
+    # 属性・本文に外部由来の文字列（失敗理由など）が入ることが
+    # ある。NUL を含むと app_logs（jsonb）への書き出しが失敗
+    # するため、書き出し形を作るここで制御文字を除去する（#415）。
+    attributes = {
+        key: strip_control_chars(value) if isinstance(value, str) else value
+        for key, value in (lr.attributes or {}).items()
+    }
     return {
         "timestamp": ts.isoformat() if ts else None,
         "severity_text": lr.severity_text,
         "severity_number": severity_number,
-        "body": "" if lr.body is None else str(lr.body),
-        "attributes": dict(lr.attributes or {}),
+        "body": ("" if lr.body is None
+                 else strip_control_chars(str(lr.body))),
+        "attributes": attributes,
         "trace_id": trace_id,
         "span_id": span_id,
         "resource": {"service.name": SERVICE_NAME},
