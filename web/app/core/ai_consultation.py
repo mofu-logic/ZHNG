@@ -386,9 +386,20 @@ class _FinalRetryNeeded(Exception):
         self.count = count
 
 
-def _tool_call_names(tool_calls):
-    return [((call or {}).get("function") or {}).get("name")
-            for call in tool_calls]
+def _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count):
+    """制限のあるフェーズで許可外のツール呼び出しがあれば再送へ進む。
+
+    許可されたものとの同時返却でも、どれも実行せずに
+    _FinalRetryNeeded を送出する。allowed_names が None の
+    通常フェーズは制限なしで何もしない。
+    """
+    if allowed_names is None:
+        return
+    names = [((call or {}).get("function") or {}).get("name")
+             for call in tool_calls]
+    if any(name not in allowed_names for name in names):
+        raise _FinalRetryNeeded(
+            RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR), count)
 
 
 def _run_generation_phase(connection, current, consultation_id, deadline,
@@ -432,11 +443,7 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
             tool_calls = message["tool_calls"]
         _emit_round(consultation_id, round_no, source, len(tool_calls),
                     content, round_elapsed, stats)
-        if allowed_names is not None and any(
-                name not in allowed_names
-                for name in _tool_call_names(tool_calls)):
-            raise _FinalRetryNeeded(
-                RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR), count)
+        _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count)
         current.append(message)
         count = _execute_tool_calls(
             current, tool_calls, consultation_id, count, counter,
@@ -461,25 +468,29 @@ def _run_with_tools(connection, messages, consultation_id, started,
     deadline = started + _connection_timeout(connection)
     count = 0
     current = list(messages)
-    answer, count, round_no = _run_generation_phase(
-        connection, current, consultation_id, deadline, stats, count,
-        counter, tools=TOOL_DEFINITIONS, allowed_names=None,
-        max_rounds=MAX_TOOL_ROUNDS, first_round_no=1, phase="normal")
+
+    def run_phase(count, round_no, *, tools, allowed_names, max_rounds,
+                  phase):
+        return _run_generation_phase(
+            connection, current, consultation_id, deadline, stats, count,
+            counter, tools=tools, allowed_names=allowed_names,
+            max_rounds=max_rounds, first_round_no=round_no, phase=phase)
+
+    answer, count, round_no = run_phase(
+        count, 1, tools=TOOL_DEFINITIONS, allowed_names=None,
+        max_rounds=MAX_TOOL_ROUNDS, phase="normal")
     if answer is not None:
         return answer, count
     try:
-        answer, count, round_no = _run_generation_phase(
-            connection, current, consultation_id, deadline, stats, count,
-            counter, tools=CALCULATE_TOOL_DEFINITIONS,
+        answer, count, round_no = run_phase(
+            count, round_no, tools=CALCULATE_TOOL_DEFINITIONS,
             allowed_names={"calculate"},
-            max_rounds=MAX_FINAL_CALCULATE_ROUNDS,
-            first_round_no=round_no, phase="final")
+            max_rounds=MAX_FINAL_CALCULATE_ROUNDS, phase="final")
         if answer is not None:
             return answer, count
-        answer, count, _round_no = _run_generation_phase(
-            connection, current, consultation_id, deadline, stats, count,
-            counter, tools=None, allowed_names=set(), max_rounds=1,
-            first_round_no=round_no, phase="final")
+        answer, count, _round_no = run_phase(
+            count, round_no, tools=None, allowed_names=set(),
+            max_rounds=1, phase="final")
         return answer, count
     except _FinalRetryNeeded as e:
         return _retry_final_generation(

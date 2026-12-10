@@ -1,4 +1,5 @@
-"""AI相談のアプリ内蔵ツール（web_search / web_fetch）。
+"""AI相談のアプリ内蔵ツール
+（web_search / web_fetch / read_result / calculate）。
 
 OpenAI 標準 tools 形式でモデルに提供するツールの実装を置く。
 検索は ddgs、本文抽出は trafilatura に任せ、自作のパーサは持たない。
