@@ -22,6 +22,7 @@ from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     parse_skill_frontmatter,
     request_template_out,
+    sampling_params,
 )
 from app.db import db
 from app.observability import emit_event
@@ -142,6 +143,11 @@ def _post_chat(connection, messages, tools=None, timeout=None):
     if timeout is None:
         timeout = _connection_timeout(connection)
     payload = {"model": connection["model"], "messages": list(messages)}
+    # 生成パラメータは設定した項目だけを送る（空欄は含めず、
+    # サーバ既定のまま。0 も設定値として送る）。
+    for name, value in sampling_params(connection).items():
+        if value is not None:
+            payload[name] = value
     if tools:
         payload["tools"] = tools
     try:
@@ -547,6 +553,20 @@ def run_consultation(consultation_id):
                 "SELECT * FROM ai_connections WHERE id = %s",
                 (row["connection_id"],),
             ).fetchone()
+            if connection is not None:
+                # 実際に使う生成パラメータの控えを、送信前に
+                # 相談レコードへ確定させる。接続を後から変えても
+                # 書き換わらず、APIが失敗した相談にも残る。
+                params = sampling_params(connection)
+                conn.execute(
+                    "UPDATE ai_consultations SET temperature=%s,"
+                    " top_p=%s, top_k=%s, repeat_penalty=%s"
+                    " WHERE id=%s",
+                    (params["temperature"], params["top_p"],
+                     params["top_k"], params["repeat_penalty"],
+                     consultation_id),
+                )
+                conn.commit()
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
@@ -615,6 +635,7 @@ def consultation_out(row):
         "elapsed_seconds": row["elapsed_seconds"],
         "status": row["status"],
         "tool_calls_count": row.get("tool_calls_count") or 0,
+        **sampling_params(row),
         "error": row["error"],
         "failure_reason": row["error"],
     }

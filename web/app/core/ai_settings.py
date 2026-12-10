@@ -9,6 +9,22 @@
 # 既定値はこの定数を正とする。
 DEFAULT_TIMEOUT_SECONDS = 600
 
+# サンプリングパラメータ（生成パラメータ、Issue #416）の項目名。
+# 接続ごとに任意設定し、未設定（NULL）の項目は相談リクエストに
+# 含めない。入力範囲の検証は routes/ai_settings.py の入力モデル、
+# DB列はマイグレーション側で持つ。
+SAMPLING_PARAM_NAMES = (
+    "temperature", "top_p", "top_k", "repeat_penalty")
+
+
+def sampling_params(row):
+    """接続行／相談行から生成パラメータ4項目を dict で引く。
+
+    未設定の項目は None。列が無い行（移行前の控え等）でも
+    None として扱えるよう .get で引く。
+    """
+    return {name: row.get(name) for name in SAMPLING_PARAM_NAMES}
+
 
 def parse_skill_frontmatter(markdown):
     """Markdown 先頭のフロントマターから (name, description) を引く。
@@ -62,6 +78,7 @@ def connection_out(row):
             timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS
         ),
         "tools_enabled": bool(row.get("tools_enabled")),
+        **sampling_params(row),
     }
 
 
