@@ -17,9 +17,12 @@
    - elapsed_seconds: そのラウンドの所要時間（秒、0以上）
 2. 解釈不能で失敗したときの記録（WARNING）: イベント名は
    ``ai_consultation.unparseable`` とする。属性は consultation_id、
-   response_chars（応答の文字数）、format_kind（形式の種別:
-   XMLブロック風は "xml"、JSON風は "json"、その他は "other"）。
-   応答本文は含めない。
+   response_chars（応答の文字数）、format_kind（形式の種別）。
+   応答本文は含めない。失敗判定の対象は Issue #387 の確定仕様どおり
+   XMLブロック風（format_kind="xml"）のみで、JSON風・その他の
+   テキスト形式は対象外（通常の最終回答として成功扱い）とする。
+   後者は #392 でも失敗判定の範囲を広げないことの回帰ガードとして
+   固定する。
 3. 完了・失敗サマリへの追加: 既存の ``ai_consultation.completed`` /
    ``ai_consultation.failed`` に属性 ``rounds``（完了したラウンド数）
    を加える。API が usage を返した場合は ``input_tokens`` /
@@ -591,13 +594,11 @@ def test_round_log_counts_multiple_tool_calls_in_one_round(
 
 # ------------------------------------------------------------ 2. unparseable
 
-@pytest.mark.parametrize("content,format_kind", [
-    (BROKEN_XML, "xml"),
-    (JSON_LIKE_CALL, "json"),
-    (OTHER_LIKE_CALL, "other"),
-])
 def test_unparseable_response_logs_warning_with_metadata_only(
-        ai_client, db, tool_env, content, format_kind):
+        ai_client, db, tool_env):
+    """XMLブロック風で構造が壊れた応答は解釈不能として失敗し、
+    メタ情報のみの WARNING 記録が残る（Issue #387 の失敗経路）。"""
+    content, format_kind = BROKEN_XML, "xml"
     tool_env.chat.responder = (
         lambda n, payload: _answer_payload(content))
     conn_id, skill_id = _setup_consult(ai_client, db)
@@ -618,6 +619,35 @@ def test_unparseable_response_logs_warning_with_metadata_only(
         f"形式の種別は {format_kind} のはずです: {attrs}")
     # 応答本文そのものは記録しない
     _assert_attrs_have_no_content(row, content, "壊れた応答マーカー")
+
+
+@pytest.mark.parametrize("content", [
+    pytest.param(JSON_LIKE_CALL, id="json"),
+    pytest.param(OTHER_LIKE_CALL, id="other"),
+])
+def test_non_xml_text_response_succeeds_without_unparseable_log(
+        ai_client, db, tool_env, content):
+    """回帰ガード: JSON風・その他のテキスト形式は Issue #387 の
+    確定仕様で失敗判定の対象外。Issue #392（ログ追加）でも範囲を
+    広げず、通常の最終回答として成功し回答として保存され、
+    ai_consultation.unparseable は記録されない。"""
+    tool_env.chat.responder = (
+        lambda n, payload: _answer_payload(content))
+    conn_id, skill_id = _setup_consult(ai_client, db)
+    cid, done = _start_and_wait(ai_client, conn_id, skill_id)
+    assert done.get("status") in SUCCEEDED, (
+        f"XML以外のテキスト形式は通常の最終回答として"
+        f"成功するはずです: {done!r}")
+    assert done.get("answer") == content, (
+        f"応答が回答として保存されるはずです: {done!r}")
+
+    # 完了サマリの記録まで進んだことを確認してから不在を検証する
+    completed = _wait_log_rows(db, "ai_consultation.completed", cid)
+    assert len(completed) == 1, completed
+    rows = _log_rows(db, "ai_consultation.unparseable", cid)
+    assert rows == [], (
+        f"対象外の形式で解釈不能の記録が残るはずがありません: "
+        f"{[dict(r['attributes']) for r in rows]}")
 
 
 # ------------------------------------------------------------ 3. summary
