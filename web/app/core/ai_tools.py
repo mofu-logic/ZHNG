@@ -4,8 +4,10 @@
 OpenAI 標準 tools 形式でモデルに提供するツールの実装を置く。
 検索は ddgs、本文抽出は trafilatura に任せ、自作のパーサは持たない。
 web_fetch は SSRF 対策として http/https のみを許可し、名前解決後の
-IP を取得前とリダイレクト先で判定する。本文・検索結果の内容は
-ログに含めない。
+IP を取得前とリダイレクト先で判定する。取得結果が PDF の場合は、
+取得済みバイト列だけを変換専用サイドカー（ai_pdf_sidecar）へ渡して
+Markdown 化し、失敗・空結果時は trafilatura の従来経路へ
+フォールバックする。本文・検索結果の内容はログに含めない。
 """
 import ipaddress
 import json
@@ -19,6 +21,11 @@ import trafilatura
 from ddgs import DDGS
 
 from app.core.ai_calculator import evaluate_expression
+from app.core.ai_pdf_sidecar import (
+    ROUTE_DEDUPED, ROUTE_PDF_FALLBACK, ROUTE_PDF_SIDECAR,
+    ROUTE_TRAFILATURA,
+    convert_pdf_via_sidecar as _convert_pdf_via_sidecar,
+    is_pdf_response)
 from app.core.ai_tool_results import (
     find_result_by_url, format_card, format_chunk, get_result,
     save_result)
@@ -53,7 +60,9 @@ TOOL_DEFINITIONS = [
         "type": "function",
         "function": {
             "name": "web_fetch",
-            "description": "Webページを取得し、本文テキストを返す。",
+            "description": (
+                "WebページやPDFを取得し、本文テキストを返す"
+                "（PDFはMarkdownへ変換される）。"),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -208,6 +217,72 @@ def _extract_title(html, url):
     return match.group(1).strip() if match else ""
 
 
+class _FetchResult(tuple):
+    """(本文, タイトル) に変換経路を添えた取得結果。
+
+    既存の2要素 unpack と差し替え可能な境界を保つため tuple の
+    ままにし、ログで変換経路を判別するための conversion_route
+    だけを属性で持つ。
+    """
+
+    # __slots__ は付けない。tuple のサブクラスに非空の
+    # __slots__ を付けると Python 3.15 未満（CI の Python）で
+    # クラス定義自体が TypeError になるため。
+    def __new__(cls, text, title, conversion_route):
+        self = super().__new__(cls, (text, title))
+        self.conversion_route = conversion_route
+        return self
+
+
+def _conversion_route(fetched):
+    """取得結果の変換経路。属性の無い差し替え結果は従来経路とみなす。"""
+    return getattr(fetched, "conversion_route", ROUTE_TRAFILATURA)
+
+
+def _trafilatura_result(html, url, conversion_route):
+    """従来抽出（trafilatura）の結果を変換経路付きで返す。"""
+    text = _extract_text(html, url)
+    if not text:
+        raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
+    return _FetchResult(
+        text, _extract_title(html, url), conversion_route)
+
+
+def _markdown_title(markdown):
+    """変換した Markdown の先頭行からタイトル候補を引く。"""
+    for line in markdown.splitlines():
+        title = line.strip().lstrip("#").strip()
+        if title and not title.startswith("|"):
+            return title
+    return ""
+
+
+def _convert_pdf_or_fallback(content, html, url):
+    """PDF をサイドカー変換し、失敗・空結果時は従来経路へ落とす。
+
+    サイドカー呼び出しはモジュールグローバル
+    ``_convert_pdf_via_sidecar`` 経由とし、差し替え可能な境界に
+    する。相談を止めないため、変換の失敗はここで吸収する。
+    """
+    try:
+        markdown = _convert_pdf_via_sidecar(content)
+    except Exception as e:
+        markdown = ""
+        reason = f"{e.__class__.__name__}: {e}"
+    else:
+        reason = ("" if markdown and markdown.strip()
+                  else "変換結果が空でした")
+    if markdown and markdown.strip():
+        return _FetchResult(
+            markdown, _markdown_title(markdown), ROUTE_PDF_SIDECAR)
+    # フォールバックの理由（停止・タイムアウト・エラー応答・空結果
+    # の区別）を残す。本文・PDF内容は含めない。
+    emit_event("ai_tool.web_fetch.pdf_sidecar_failed",
+               severity="WARNING", success=False, reason=reason,
+               conversion_route=ROUTE_PDF_FALLBACK)
+    return _trafilatura_result(html, url, ROUTE_PDF_FALLBACK)
+
+
 def _fetch_text_and_title(url):
     current = _validate_public_url(url)
     response = None
@@ -232,29 +307,45 @@ def _fetch_text_and_title(url):
     if response.status_code in REDIRECT_STATUSES:
         raise RuntimeError("取得できませんでした: リダイレクトが多すぎます")
     html = response.text
-    text = _extract_text(html, current)
-    if not text:
-        raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
-    return text, _extract_title(html, current)
+    content = getattr(response, "content", b"") or b""
+    if is_pdf_response(
+            current, response.headers.get("Content-Type"), content):
+        return _convert_pdf_or_fallback(content, html, current)
+    return _trafilatura_result(html, current, ROUTE_TRAFILATURA)
 
 
-def web_fetch(url):
-    text, _title = _fetch_text_and_title(url)
+def _truncate_fetch_text(text):
     if len(text) > MAX_FETCH_CHARS:
-        text = (text[:MAX_FETCH_CHARS]
+        return (text[:MAX_FETCH_CHARS]
                 + "\n（以下省略：本文が長いため20,000字で切り取りました）")
     return text
 
 
+def web_fetch(url):
+    text, _title = _fetch_text_and_title(url)
+    return _truncate_fetch_text(text)
+
+
+def _web_fetch_with_route(url, extra_attrs):
+    """web_fetch を実行し、変換経路をログ属性用に控える。"""
+    fetched = _fetch_text_and_title(url)
+    extra_attrs["conversion_route"] = _conversion_route(fetched)
+    return _truncate_fetch_text(fetched[0])
+
+
 def _run_tool(name, arg_key, arg_value, func, consultation_id,
-              attempts=None):
+              attempts=None, extra_attrs=None):
     """1ツールを実行し、成否をイベントに記録して結果文字列を返す。"""
 
     def _extra():
-        # attempts は実行中に更新されるため、記録する時点で読み直す
-        if attempts is None:
-            return {}
-        return {"attempts": attempts["count"]}
+        # attempts / extra_attrs は実行中に更新されるため、
+        # 記録する時点で読み直す
+        extra = {}
+        if attempts is not None:
+            extra["attempts"] = attempts["count"]
+        if extra_attrs:
+            extra.update(extra_attrs)
+        return extra
 
     try:
         result = func(arg_value)
@@ -276,10 +367,12 @@ def _run_web_fetch_saved(url, consultation_id):
     同一相談内で同じURL（完全一致）の保存済み結果があれば、
     再取得せず保存済みカードを返す（Issue #410）。取得に失敗した
     URLは保存されていないため、再試行は従来どおり可能である。
-    ログでは属性 deduped（真=重複排除で返した）で判別できる。
+    ログでは属性 deduped（真=重複排除で返した）と
+    conversion_route（変換経路）で判別できる。
     """
     url_text = str(url)
     deduped = False
+    conversion_route = ROUTE_DEDUPED
     try:
         existing = find_result_by_url(consultation_id, url_text)
         if existing is not None:
@@ -288,7 +381,9 @@ def _run_web_fetch_saved(url, consultation_id):
             saved = existing["content"] or ""
             deduped = True
         else:
-            text, title = _fetch_text_and_title(url)
+            fetched = _fetch_text_and_title(url)
+            text, title = fetched
+            conversion_route = _conversion_route(fetched)
             saved = text[:MAX_FETCH_CHARS]
             result_id = save_result(
                 consultation_id, url_text, title, saved)
@@ -301,7 +396,8 @@ def _run_web_fetch_saved(url, consultation_id):
     card = format_card(result_id, url_text, title, saved)
     emit_event("ai_tool.web_fetch", consultation_id=consultation_id,
                success=True, result_chars=len(card), url=url,
-               result_id=result_id, deduped=deduped)
+               result_id=result_id, deduped=deduped,
+               conversion_route=conversion_route)
     return card
 
 
@@ -376,8 +472,11 @@ def execute_tool(name, arguments, consultation_id=None, phase=None):
             consultation_id, attempts=attempts)
     if name == "web_fetch":
         if consultation_id is None:
-            return _run_tool(name, "url", args.get("url", ""), web_fetch,
-                             consultation_id)
+            extra_attrs = {}
+            return _run_tool(
+                name, "url", args.get("url", ""),
+                lambda u: _web_fetch_with_route(u, extra_attrs),
+                consultation_id, extra_attrs=extra_attrs)
         return _run_web_fetch_saved(args.get("url", ""), consultation_id)
     if name == "read_result":
         return _run_read_result(args, consultation_id)

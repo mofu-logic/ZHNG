@@ -18,12 +18,45 @@ services:
     build: ./web
     environment:
       DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock
+      PDF_CONVERTER_URL: http://pdf-converter:8000
     ports:
       - "8080:8000"
     depends_on:
       db:
         condition: service_healthy
+    # pdf-converter には depends_on しない。変換サイドカーが
+    # 停止していても web は起動・動作し、PDF取得時は従来経路
+    # （trafilatura）へフォールバックするためである。
+    networks:
+      - default
+      - pdf-internal
+    restart: unless-stopped
+
+  # PDF変換専用サイドカー（Issue #412）。取得済みバイト列の
+  # 変換だけを行い、URL取得はしない。internal ネットワークに
+  # だけ参加させて外部アクセスを機械的に遮断し、ポートも
+  # 公開しない。web からだけ到達できる。
+  pdf-converter:
+    build: ./pdf-converter
+    networks:
+      - pdf-internal
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
 
 volumes:
   pgdata:
+
+networks:
+  # web と pdf-converter の間だけの内部ネットワーク。
+  # internal: true により外部への経路を持たない。
+  pdf-internal:
+    internal: true
