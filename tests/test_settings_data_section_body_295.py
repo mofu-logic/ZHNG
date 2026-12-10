@@ -43,6 +43,9 @@ SETTINGS_SECTIONS = [
     "証券会社",
 ]
 
+# タブ分割（#419）後のAIタブの節。一般タブは残りの節。
+AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
+
 DATA_SECTIONS = [
     "取得履歴（直近3回）",
     "日次データ（直近3回）",
@@ -98,14 +101,19 @@ def _input_names(body):
 
 def test_settings_section_order(client, db):
     seed_settings(db)
-    titles = _h2_titles(client.get("/settings").text)
-    assert titles == SETTINGS_SECTIONS
+    general_titles = _h2_titles(client.get("/settings").text)
+    assert general_titles == [
+        s for s in SETTINGS_SECTIONS if s not in AI_SECTIONS
+    ]
+    ai_titles = _h2_titles(client.get("/settings?tab=ai").text)
+    assert ai_titles == AI_SECTIONS
 
 
 @pytest.mark.parametrize("heading", SETTINGS_SECTIONS)
 def test_settings_each_section_has_section_body(client, db, heading):
     seed_settings(db)
-    body = _section_body(client.get("/settings").text, heading)
+    path = "/settings?tab=ai" if heading in AI_SECTIONS else "/settings"
+    body = _section_body(client.get(path).text, heading)
     assert body is not None
 
 
