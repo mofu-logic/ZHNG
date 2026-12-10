@@ -270,10 +270,10 @@
 <div class="section-body">
 {% if not ai_connections or not ai_skills %}
 {% if not ai_connections %}
-<div class="note">モデル接続が未登録です。AI相談を使うには、<a href="/settings">設定画面</a>でAIモデル接続を登録してください。</div>
+<div class="note">モデル接続が未登録です。AI相談を使うには、<a href="/settings?tab=ai">設定画面</a>でAIモデル接続を登録してください。</div>
 {% endif %}
 {% if not ai_skills %}
-<div class="note">スキルが未登録です。AI相談を使うには、<a href="/settings">設定画面</a>でAIスキルを登録してください。</div>
+<div class="note">スキルが未登録です。AI相談を使うには、<a href="/settings?tab=ai">設定画面</a>でAIスキルを登録してください。</div>
 {% endif %}
 {% else %}
 <form id="ai-consult-form" style="display:grid; gap:10px; max-width:640px">

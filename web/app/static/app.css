@@ -117,7 +117,7 @@
   .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: var(--color-ink-sub); background: var(--color-surface-hover); }
   .tag.attention { color: var(--color-attention); border-color: var(--color-attention); font-weight: 700; }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
-  .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
   .addform { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 6px 0 12px; }
   .addform label { font-size: 13px; color: var(--color-ink-sub); display: flex; flex-direction: column; gap: 2px; }

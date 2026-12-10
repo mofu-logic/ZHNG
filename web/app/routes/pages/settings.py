@@ -18,9 +18,11 @@ router = APIRouter()
 
 
 @router.get("/settings", response_class=HTMLResponse)
-def settings_page(request: Request):
+def settings_page(request: Request, tab: str | None = None):
     with db() as conn:
         view = settings_full_view(conn)
+        # タブ状態はURLクエリに持つ。既定は一般で、不正値も一般に倒す。
+        view["settings_tab"] = "ai" if tab == "ai" else "general"
         view["brokers"] = list_brokers(conn)
         view["ai_connections"] = [
             connection_out(r)

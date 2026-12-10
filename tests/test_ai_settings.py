@@ -929,7 +929,7 @@ def test_api_key_value_never_appears_in_logs(ai_client, db, monkeypatch,
 
 
 def test_settings_page_has_ai_sections(ai_client, db):
-    r = ai_client.get("/settings")
+    r = ai_client.get("/settings?tab=ai")
     assert r.status_code == 200
     page = r.text
     assert re.search(r"<h[234][^>]*>[^<]*AIモデル接続", page), (
@@ -947,7 +947,7 @@ def test_settings_page_lists_registered_connections_and_skills(
 ):
     _create_connection(ai_client)
     _create_skill(ai_client)
-    page = ai_client.get("/settings").text
+    page = ai_client.get("/settings?tab=ai").text
     assert "テスト接続" in page
     assert ENDPOINT in page
     assert "model-a" in page

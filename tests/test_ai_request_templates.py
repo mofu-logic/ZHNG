@@ -480,7 +480,7 @@ def test_template_body_never_appears_in_any_log(tpl_client, db):
 
 
 def test_settings_page_has_template_section_and_empty_note(tpl_client, db):
-    r = tpl_client.get("/settings")
+    r = tpl_client.get("/settings?tab=ai")
     assert r.status_code == 200, r.status_code
     page = r.text
     assert re.search(r"<h[234][^>]*>[^<]*要望テンプレート", page), (
@@ -493,7 +493,7 @@ def test_settings_page_has_template_section_and_empty_note(tpl_client, db):
 def test_settings_page_lists_registered_templates(tpl_client, db):
     _create_template(tpl_client)
     _create_template(tpl_client, name=NAME2, body=BODY2)
-    page = tpl_client.get("/settings").text
+    page = tpl_client.get("/settings?tab=ai").text
     assert NAME in page
     assert BODY in page
     assert NAME2 in page
