@@ -20,9 +20,9 @@ _FUNCTIONS = {"sqrt", "abs", "min", "max", "pow"}
 
 
 def _format_result(value):
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return repr(value) if isinstance(value, float) else str(value)
+    if isinstance(value, float):
+        return str(int(value)) if value.is_integer() else repr(value)
+    return str(value)
 
 
 def _check_number(value):
@@ -132,8 +132,6 @@ def evaluate_expression(expression):
         raise ValueError("計算式が複雑すぎます")
     try:
         value = _eval_node(tree.body)
-    except ValueError:
-        raise
-    except (ArithmeticError, OverflowError) as e:
+    except ArithmeticError as e:
         raise ValueError(f"計算できません: {e}") from e
     return _format_result(_check_number(value))
