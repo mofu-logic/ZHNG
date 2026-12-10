@@ -46,6 +46,17 @@ TOOL_CARD_GUIDANCE = (
     "本文を確認してから使ってください。"
 )
 
+FINAL_RETRY_INSTRUCTION = (
+    "ツールはもう使えません。"
+    "これまでに集まった情報だけを使って、文章で回答してください。"
+    "情報が不足する場合は、その旨と不足している情報を述べてください。"
+)
+
+FINAL_GENERATION_TOOL_CALL_ERROR = (
+    "モデルが解釈できない形式でツール呼び出しを返しました"
+    "（ツール往復の上限到達後の最終生成）"
+)
+
 STATUS_LABELS = {
     "running": "回答作成中",
     "succeeded": "完了",
@@ -304,6 +315,47 @@ def _execute_tool_calls(current, tool_calls, consultation_id, count,
     return count
 
 
+def _emit_final_retry(consultation_id, succeeded):
+    """再送の実施と結果を記録する（回答本文は含めない）。"""
+    emit_event(
+        "ai_consultation.final_retry",
+        severity="INFO" if succeeded else "WARNING",
+        consultation_id=consultation_id, succeeded=succeeded,
+    )
+
+
+def _retry_final_generation(connection, current, consultation_id,
+                            deadline, stats, count, original_error):
+    """最終生成の失敗を、明示指示を末尾に足した再送1回で救済する。
+
+    再送も全体の deadline の対象とし、残り時間がなければ再送せず
+    元の失敗で確定させる。再送の応答が文章であれば回答として返し、
+    ツール呼び出し等が返れば失敗で確定させる。再送はラウンドとして
+    数えず、結果は ai_consultation.final_retry にのみ記録する。
+    """
+    try:
+        remaining = _remaining_or_raise(deadline)
+    except RuntimeError:
+        raise original_error
+    retry_messages = list(current) + [
+        {"role": "user", "content": FINAL_RETRY_INSTRUCTION}]
+    try:
+        body, _elapsed = _timed_post_chat(
+            connection, retry_messages, stats, timeout=remaining)
+        message = _message_of(body)
+        if message.get("tool_calls"):
+            raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
+        parsed = _parse_text_tool_calls_or_raise(message.get("content"))
+        if parsed is not None:
+            raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
+        answer = _extract_answer(body)
+    except RuntimeError:
+        _emit_final_retry(consultation_id, False)
+        raise
+    _emit_final_retry(consultation_id, True)
+    return answer, count
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None):
     """ツール往復（上限10回）付きで実行し (回答, ツール実行回数) を返す。
@@ -352,16 +404,18 @@ def _run_with_tools(connection, messages, consultation_id, started,
     try:
         parsed = _parse_text_tool_calls_or_raise(
             content, consultation_id, 11)
-    except RuntimeError:
+    except RuntimeError as e:
         _emit_unparseable_round(
             consultation_id, 11, content, round_elapsed, stats)
-        raise
+        return _retry_final_generation(
+            connection, current, consultation_id, deadline, stats,
+            count, e)
     if parsed is not None:
         _emit_round(consultation_id, 11, "text_healing", len(parsed),
                     content, round_elapsed, stats)
-        raise RuntimeError(
-            "モデルが解釈できない形式でツール呼び出しを返しました"
-            "（ツール往復の上限到達後の最終生成）")
+        return _retry_final_generation(
+            connection, current, consultation_id, deadline, stats,
+            count, RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR))
     _emit_round(consultation_id, 11, "structured", 0, content,
                 round_elapsed, stats)
     return _extract_answer(body), count
