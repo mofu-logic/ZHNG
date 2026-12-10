@@ -31,6 +31,16 @@ BASE_INSTRUCTION = (
     "文脈に無い事実を創作しないこと。"
 )
 
+TOOL_CARD_GUIDANCE = (
+    "Webの情報を参照するツールについて: web_fetch で取得した大きな"
+    "結果はアプリ側に保存され、モデルには本文の代わりに参照カードが"
+    "返ります。カードには保存された結果のID・URL・タイトル・文字数と"
+    "冒頭のプレビューが含まれます。本文が必要なときは、カードの"
+    "result_id を指定して read_result ツールで本文を読み取ってください。"
+    "回答に使う数値は、プレビューだけで判断せず、read_result で"
+    "本文を確認してから使ってください。"
+)
+
 STATUS_LABELS = {
     "running": "回答作成中",
     "succeeded": "完了",
@@ -411,6 +421,10 @@ def run_consultation(consultation_id):
         except Exception:
             tools_enabled = False
         if tools_enabled:
+            messages[0] = {
+                "role": "system",
+                "content": BASE_INSTRUCTION + TOOL_CARD_GUIDANCE,
+            }
             counter = [0]
             try:
                 answer, tool_calls_count = _run_with_tools(
