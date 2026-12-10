@@ -1,4 +1,5 @@
-"""AI相談のアプリ内蔵ツール（web_search / web_fetch）。
+"""AI相談のアプリ内蔵ツール
+（web_search / web_fetch / read_result / calculate）。
 
 OpenAI 標準 tools 形式でモデルに提供するツールの実装を置く。
 検索は ddgs、本文抽出は trafilatura に任せ、自作のパーサは持たない。
@@ -102,6 +103,14 @@ TOOL_DEFINITIONS = [
             },
         },
     },
+]
+
+# 最終フェーズ（通常のツール往復上限の到達後）に渡す定義。
+# 定義の正は TOOL_DEFINITIONS の1か所だけに保ち、ここでは
+# calculate の定義だけを選び出す。
+CALCULATE_TOOL_DEFINITIONS = [
+    definition for definition in TOOL_DEFINITIONS
+    if definition["function"]["name"] == "calculate"
 ]
 
 
@@ -308,24 +317,35 @@ def _run_read_result(args, consultation_id):
     return result
 
 
-def _run_calculate(args, consultation_id):
-    """calculate を実行し、式・成否・理由・結果をイベントに記録する。"""
+def _run_calculate(args, consultation_id, phase=None):
+    """calculate を実行し、式・成否・理由・結果をイベントに記録する。
+
+    phase が渡された場合はログ属性 phase（"normal"／"final"）に
+    記録し、最終フェーズの呼び出しかを判別できるようにする。
+    既存属性はそのまま保つ。
+    """
     expression = args.get("expression", "")
+    phase_attrs = {"phase": phase} if phase is not None else {}
     try:
         result = evaluate_expression(expression)
     except Exception as e:
         reason = f"{e.__class__.__name__}: {e}"
         emit_event("ai_tool.calculate", severity="ERROR",
                    consultation_id=consultation_id, success=False,
-                   reason=reason, expression=expression)
+                   reason=reason, expression=expression, **phase_attrs)
         return f"エラー: calculate の実行に失敗しました: {reason}"
     emit_event("ai_tool.calculate", consultation_id=consultation_id,
-               success=True, result=result, expression=expression)
+               success=True, result=result, expression=expression,
+               **phase_attrs)
     return result
 
 
-def execute_tool(name, arguments, consultation_id=None):
-    """ツールを実行し、結果文字列を返す。失敗も文字列でモデルへ返す。"""
+def execute_tool(name, arguments, consultation_id=None, phase=None):
+    """ツールを実行し、結果文字列を返す。失敗も文字列でモデルへ返す。
+
+    phase は実行フェーズ（"normal"／"final"）で、calculate の
+    ログ判別にだけ使う。
+    """
     args = arguments or {}
     if isinstance(args, str):
         try:
@@ -346,7 +366,7 @@ def execute_tool(name, arguments, consultation_id=None):
     if name == "read_result":
         return _run_read_result(args, consultation_id)
     if name == "calculate":
-        return _run_calculate(args, consultation_id)
+        return _run_calculate(args, consultation_id, phase=phase)
     reason = f"不明なツールです: {name}"
     emit_event("ai_tool.unknown", severity="ERROR",
                consultation_id=consultation_id, success=False, reason=reason)

@@ -20,7 +20,8 @@
    記録する（相談IDと成否。回答本文は含めない）。
 6. 範囲外の担保: 通常ラウンド（上限到達前）の解釈不能は従来
    どおり即失敗し再送は発動しない。最終生成が構造化 tool_calls
-   を返すケースは再送トリガではなく、従来どおり失敗する。
+   で calculate 以外を返すケースは、#406 で再送トリガになった
+   （実行されず、ツールなし再送へ進む）。
    最終生成が通常の文章を返せば再送なしで成功する（回帰ガード）。
 
 フェイク境界（契約）: chat completions は httpx を差し替える
@@ -36,8 +37,9 @@ Red の確認（想定）: 現行コードには再送の仕組みが無いた�
 「最終生成のテキスト形式ツールコールで失敗確定する／再送が
 行われない（API呼び出しが11回で止まる）／ログが無い」という
 振る舞いの不一致で失敗する想定。セットアップ由来のエラー
-（DB 接続等）では失敗しないこと。構造化 tool_calls の最終生成・
-通常の最終生成成功のテストは現行でも成立する回帰ガードである。
+（DB 接続等）では失敗しないこと。通常の最終生成成功のテストは
+回帰ガードである。なお #406 で、最終生成の構造化 tool_calls
+（calculate 以外）も再送トリガに変わった。
 """
 
 import ipaddress
@@ -156,12 +158,16 @@ class ScriptedChat:
 
 
 def _rounds_then_final(final_first, retry_response=None):
-    """往復10回は構造化ツールコールを返し続け、ツール無しの
-    生成（最終生成→再送）の順に final_first / retry_response を返す。"""
+    """往復10回は構造化ツールコールを返し続け、最終フェーズ
+    （#406: calculate のみの最終生成→ツールなしの再送）の順に
+    final_first / retry_response を返す。"""
     state = {"final_calls": 0}
 
     def responder(n, payload):
-        if (payload or {}).get("tools"):
+        tools = (payload or {}).get("tools")
+        names = {(t.get("function") or {}).get("name")
+                 for t in tools or []}
+        if tools and names != {"calculate"}:
             return _tool_payload("web_search", {"query": QUERY},
                                  call_id=f"call_{n}")
         state["final_calls"] += 1
@@ -605,7 +611,9 @@ def test_final_retry_skipped_when_deadline_exhausted(monkeypatch):
     def fake_timed(connection, messages, stats, tools=None,
                    timeout=None):
         calls.append({"tools": tools, "messages": list(messages)})
-        if tools:
+        names = {(t.get("function") or {}).get("name")
+                 for t in tools or []}
+        if tools and names != {"calculate"}:
             return _tool_payload("web_search", {"query": QUERY}), 0.1
         # 最終生成: テキスト形式ツールコールを返し、時刻を使い切る
         fake_now[0] = 1000.0 + 100000.0
@@ -674,23 +682,30 @@ def test_unparseable_normal_round_fails_without_retry(
 
 # ------------------------------------------------------------ 6. regression guards
 
-def test_final_generation_structured_tool_calls_fail_without_retry(
+def test_final_generation_structured_non_calculate_retries(
         ai_client, db, tool_env):
-    """最終生成が構造化 tool_calls を返すケースは再送トリガでは
-    なく、従来どおり失敗確定する（ツールも実行されない）。"""
+    """最終生成が構造化 tool_calls で calculate 以外を返すケースは、
+    #406 で再送トリガになった。ツールは実行されず、ツールなし
+    再送の文章で成功確定する。"""
     tool_env.chat.responder = _rounds_then_final(
         _tool_payload("web_search", {"query": QUERY},
                       call_id="call_final"),
         _answer_payload(RETRY_ANSWER))
     conn_id, skill_id = _setup_consult(ai_client, db)
     cid, done = _start_and_wait(ai_client, conn_id, skill_id)
-    assert done.get("status") in FAILED, (
-        f"最終生成の構造化ツールコールは成功扱いにしないはずです: "
+    assert done.get("status") in SUCCEEDED, (
+        f"最終生成の構造化 web_search は再送で救済されるはずです: "
         f"{done!r}")
-    assert len(tool_env.chat.calls) == 11, (
-        f"再送は発動しないはずです: {len(tool_env.chat.calls)}")
+    assert _answer_text(done) == RETRY_ANSWER, done
+    # 往復10回＋最終生成1回＋再送1回
+    assert len(tool_env.chat.calls) == 12, (
+        f"再送が1回発動するはずです: {len(tool_env.chat.calls)}")
+    # 最終生成の web_search は実行されない（実行は上限の10回まで）
     assert len(FakeDDGS.calls) == 10, FakeDDGS.calls
-    assert _log_rows(db, "ai_consultation.final_retry", cid) == []
+    assert done.get("tool_calls_count") == 10, done
+    _assert_retry_instruction(
+        tool_env.chat.calls[10], tool_env.chat.calls[11])
+    _assert_final_retry_log(db, cid, success=True)
 
 
 def test_final_generation_plain_answer_succeeds_without_retry(
