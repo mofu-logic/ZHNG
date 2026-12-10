@@ -343,10 +343,8 @@ def _retry_final_generation(connection, current, consultation_id,
         body, _elapsed = _timed_post_chat(
             connection, retry_messages, stats, timeout=remaining)
         message = _message_of(body)
-        if message.get("tool_calls"):
-            raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
-        parsed = _parse_text_tool_calls_or_raise(message.get("content"))
-        if parsed is not None:
+        if message.get("tool_calls") or _parse_text_tool_calls_or_raise(
+                message.get("content")) is not None:
             raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
         answer = _extract_answer(body)
     except RuntimeError:
