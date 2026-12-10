@@ -6,6 +6,8 @@
    スニペットのリストを最大8件返す）と ``web_fetch``（引数 url、
    httpx で取得し trafilatura で本文抽出、最大20,000字で切り
    その旨を結果に明記）をアプリが提供する。
+   ※ #395 で read_result（引数 result_id／offset、保存済み
+   web_fetch 結果の分割読み取り）も追加された。
 2. 有効化は AIモデル接続ごとのトグル「Webの情報を参照する」
    （DB: ``ai_connections.tools_enabled``、boolean、既定 false。
    マイグレーション 0011 で追加）。OFF時は tools を送らない。
@@ -851,13 +853,16 @@ def test_execution_with_tools_sends_openai_tool_definitions(
     for entry in tools:
         func = entry.get("function") or {}
         by_name[func.get("name")] = (entry, func)
-    assert set(by_name) == {"web_search", "web_fetch"}, by_name
+    assert set(by_name) == {
+        "web_search", "web_fetch", "read_result"}, by_name
     for name, (entry, func) in by_name.items():
         assert entry.get("type") == "function", entry
         params = func.get("parameters") or {}
         props = params.get("properties") or {}
         if name == "web_search":
             assert "query" in props, func
+        elif name == "read_result":
+            assert "result_id" in props, func
         else:
             assert "url" in props, func
 
