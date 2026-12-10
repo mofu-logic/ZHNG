@@ -9,8 +9,11 @@ from pydantic import BaseModel, Field
 
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
+    SAMPLING_PARAM_NAMES,
+    TOP_K_MAX,
     connection_out,
     parse_skill_frontmatter,
+    sampling_params,
     skill_out,
 )
 from app.db import db
@@ -32,6 +35,19 @@ class ConnectionIn(BaseModel):
     timeout_seconds: int = Field(
         default=DEFAULT_TIMEOUT_SECONDS, ge=10, le=3600)
     tools_enabled: bool | None = None
+    # 生成パラメータ（任意設定、Issue #416）。空欄（null・省略）は
+    # 未設定で、相談リクエストに含めない。範囲の根拠は PR 説明に残す:
+    # temperature は OpenAI 互換APIの一般的な範囲 0〜2、top_p は
+    # 累積確率なので 0〜1、top_k は候補数なので 0〜TOP_K_MAX の
+    # 整数（0 は llama.cpp 系で無効化の意味を持つ）、repeat_penalty は
+    # 1 が中立で一般に 1.0〜1.3 程度のため 0 より大きく 2 以下。
+    temperature: float | None = Field(
+        default=None, ge=0, le=2, allow_inf_nan=False)
+    top_p: float | None = Field(
+        default=None, ge=0, le=1, allow_inf_nan=False)
+    top_k: int | None = Field(default=None, ge=0, le=TOP_K_MAX)
+    repeat_penalty: float | None = Field(
+        default=None, gt=0, le=2, allow_inf_nan=False)
 
 
 class ModelsIn(BaseModel):
@@ -56,6 +72,21 @@ def _require_name_endpoint(payload):
         raise HTTPException(
             status_code=422, detail="エンドポイントURLを入力してください"
         )
+
+
+def _merged_sampling_params(payload, existing):
+    """更新後の生成パラメータを決める。
+
+    明示的な null は未設定（空欄）に戻し、項目自体を省略した
+    場合は既存値を保持する（画面は常に全項目を送り、空欄は
+    null で送る）。
+    """
+    return {
+        name: (getattr(payload, name)
+               if name in payload.model_fields_set
+               else existing.get(name))
+        for name in SAMPLING_PARAM_NAMES
+    }
 
 
 def _get_connection_row(conn, conn_id):
@@ -190,11 +221,15 @@ def api_ai_connections_create(payload: ConnectionIn):
         row = conn.execute(
             "INSERT INTO ai_connections"
             "(name, endpoint, api_key, model, timeout_seconds,"
-            " tools_enabled)"
-            " VALUES (%s, %s, %s, %s, %s, %s) RETURNING *",
+            " tools_enabled, temperature, top_p, top_k,"
+            " repeat_penalty)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
              payload.api_key or None, payload.model.strip(),
-             payload.timeout_seconds, bool(payload.tools_enabled)),
+             payload.timeout_seconds, bool(payload.tools_enabled),
+             payload.temperature, payload.top_p, payload.top_k,
+             payload.repeat_penalty),
         ).fetchone()
         conn.commit()
     emit_event(
@@ -226,17 +261,28 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         tools_enabled = (
             existing["tools_enabled"] if payload.tools_enabled is None
             else payload.tools_enabled)
+        params = _merged_sampling_params(payload, existing)
         row = conn.execute(
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
-            " model=%s, timeout_seconds=%s, tools_enabled=%s"
+            " model=%s, timeout_seconds=%s, tools_enabled=%s,"
+            " temperature=%s, top_p=%s, top_k=%s, repeat_penalty=%s"
             " WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
              payload.model.strip(), payload.timeout_seconds,
-             tools_enabled, conn_id),
+             tools_enabled, params["temperature"], params["top_p"],
+             params["top_k"], params["repeat_penalty"], conn_id),
         ).fetchone()
         conn.commit()
+    # 変更前後の生成パラメータを残す（APIキーは含めない。
+    # 未設定は null として残る）。
+    before = sampling_params(existing)
+    after = sampling_params(row)
     emit_event(
-        "ai_connection.updated", connection_id=row["id"], name=row["name"]
+        "ai_connection.updated", connection_id=row["id"], name=row["name"],
+        **{f"{name}_before": before[name]
+           for name in SAMPLING_PARAM_NAMES},
+        **{f"{name}_after": after[name]
+           for name in SAMPLING_PARAM_NAMES},
     )
     return connection_out(row)
 

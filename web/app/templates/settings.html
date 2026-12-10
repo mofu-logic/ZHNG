@@ -124,7 +124,7 @@
   {% for c in ai_connections %}
     <tr>
       <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td><td>{{ c.timeout_seconds }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}" data-ai-conn-temperature="{{ c.temperature if c.temperature is not none else '' }}" data-ai-conn-top-p="{{ c.top_p if c.top_p is not none else '' }}" data-ai-conn-top-k="{{ c.top_k if c.top_k is not none else '' }}" data-ai-conn-repeat-penalty="{{ c.repeat_penalty if c.repeat_penalty is not none else '' }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -198,6 +198,15 @@
         <span class="hint">10〜3600秒（最大1時間）</span></label>
       <label>Webの情報を参照する <input type="checkbox" name="tools_enabled">
         <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span></label>
+      <div class="note">生成パラメータ（任意設定）です。空欄の項目は送らず、サーバ側の既定値のままになります。top_k と repeat_penalty はローカルLLM（llama.cpp系）向けの項目で、クラウド接続では空欄が無難です。</div>
+      <label>temperature（ランダムさ） <input type="number" name="temperature" min="0" max="2" step="any" placeholder="未設定">
+        <span class="hint">0〜2。低いほど回答のブレが小さくなります。空欄で未設定</span></label>
+      <label>top_p（候補の累積確率） <input type="number" name="top_p" min="0" max="1" step="any" placeholder="未設定">
+        <span class="hint">0〜1。空欄で未設定</span></label>
+      <label>top_k（候補の数） <input type="number" name="top_k" min="0" max="{{ top_k_max }}" step="1" placeholder="未設定">
+        <span class="hint">0〜{{ top_k_max }}の整数（0はローカルLLMで無効化）。空欄で未設定</span></label>
+      <label>repeat_penalty（繰り返しのペナルティ） <input type="number" name="repeat_penalty" min="0" max="2" step="any" placeholder="未設定">
+        <span class="hint">0より大きく2以下。1が中立です。空欄で未設定</span></label>
       <label>使用モデル
         <select name="model" id="ai-model-select" disabled>
           <option value="">未設定</option>
@@ -273,19 +282,23 @@
       connSave.disabled = true;
       connNote.textContent = '';
     };
-    var openConn = function (id, name, endpoint, timeout, tools) {
+    var openConn = function (id, name, endpoint, timeout, tools, params) {
       editingConnId = id || null;
       connForm.querySelector('[name="conn_name"]').value = name || '';
       connForm.querySelector('[name="endpoint"]').value = endpoint || '';
       connForm.querySelector('[name="timeout_seconds"]').value = timeout || 600;
       connForm.querySelector('[name="tools_enabled"]').checked = (tools === 'true' || tools === true);
+      params = params || {};
+      ['temperature', 'top_p', 'top_k', 'repeat_penalty'].forEach(function (n) {
+        connForm.querySelector('[name="' + n + '"]').value = (params[n] === undefined || params[n] === null) ? '' : params[n];
+      });
       connForm.querySelector('[name="api_key"]').value = '';
       resetConnGate();
       openFormDialog(connOverlay);
     };
     document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
     document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
-      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools); });
+      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools, {temperature: b.dataset.aiConnTemperature, top_p: b.dataset.aiConnTopP, top_k: b.dataset.aiConnTopK, repeat_penalty: b.dataset.aiConnRepeatPenalty}); });
     });
     document.getElementById('ai-req-add').addEventListener('click', function () {
       editingReqId = null; reqName.value = ''; reqBody.value = ''; openFormDialog(reqOverlay);
@@ -345,6 +358,10 @@
         connNote.textContent = '取得できませんでした：' + e.message;
       }
     });
+    var optNum = function (n) {
+      var v = connForm.querySelector('[name="' + n + '"]').value.trim();
+      return v === '' ? null : Number(v);
+    };
     connForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       var payload = {
@@ -354,6 +371,10 @@
         model: connSel.value,
         timeout_seconds: (function () { var v = connForm.querySelector('[name="timeout_seconds"]').value.trim(); return v === '' ? 600 : Number(v); })(),
         tools_enabled: connForm.querySelector('[name="tools_enabled"]').checked,
+        temperature: optNum('temperature'),
+        top_p: optNum('top_p'),
+        top_k: optNum('top_k'),
+        repeat_penalty: optNum('repeat_penalty'),
       };
       var url = editingConnId ? '/api/v1/ai-connections/' + editingConnId : '/api/v1/ai-connections';
       var r = await fetch(url, {
@@ -363,7 +384,10 @@
       });
       if (r.ok) { closeFormDialog(connOverlay); location.reload(); return; }
       var d = await r.json().catch(() => ({}));
-      await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+      var detail = (typeof d.detail === 'string' && d.detail)
+        || (Array.isArray(d.detail) && d.detail.map(function (x) { return ((x.loc || []).slice(-1)[0] || '') + ': ' + (x.msg || ''); }).join('、'))
+        || ('エラーが発生しました（' + r.status + '）');
+      await showDialog({title: '保存できませんでした', message: detail});
     });
     document.getElementById('ai-req-form').addEventListener('submit', async function (e) {
       e.preventDefault();
