@@ -466,7 +466,7 @@ def test_detail_section_guides_to_settings_when_nothing_registered(
     assert "AI相談" in r.text
     section = r.text[r.text.index("AI相談"):]
     assert "設定" in section
-    assert "/settings" in section  # 設定画面への案内（導線）
+    assert "/settings?tab=ai" in section  # 設定画面への案内（導線）
 
 
 def test_detail_section_guides_when_skill_missing(consult_client, db):
@@ -477,7 +477,7 @@ def test_detail_section_guides_when_skill_missing(consult_client, db):
     assert "AI相談" in r.text
     section = r.text[r.text.index("AI相談"):]
     assert "スキル" in section
-    assert "/settings" in section
+    assert "/settings?tab=ai" in section
 
 
 def test_detail_section_guides_when_connection_missing(consult_client, db):
@@ -488,7 +488,7 @@ def test_detail_section_guides_when_connection_missing(consult_client, db):
     assert "AI相談" in r.text
     section = r.text[r.text.index("AI相談"):]
     assert ("接続" in section or "モデル" in section)
-    assert "/settings" in section
+    assert "/settings?tab=ai" in section
 
 
 # ------------------------------------------------------------ 開始フローと保存

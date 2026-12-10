@@ -152,7 +152,7 @@ def _timeout_cell_texts(row):
 
 
 def _settings_page(ai_client):
-    r = ai_client.get("/settings")
+    r = ai_client.get("/settings?tab=ai")
     assert r.status_code == 200, r.text
     return r.text
 

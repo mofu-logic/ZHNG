@@ -1,6 +1,11 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>設定</h1>
+<div class="tabs">
+  <a class="tab{% if settings_tab == 'general' %} active{% endif %}" href="/settings?tab=general">一般</a>
+  <a class="tab{% if settings_tab == 'ai' %} active{% endif %}" href="/settings?tab=ai">AI</a>
+</div>
+{% if settings_tab == 'general' %}
 <div class="note">KPIの税率・目標値と、アプリ全体の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
 <form id="settings-form" style="max-width:640px">
@@ -113,6 +118,7 @@
 
 </form>
 
+{% else %}
 <h2>AIモデル接続</h2>
 <div class="section-body">
 <div class="note">AI相談で使うモデル接続です。接続ごとにAPIキーを持ちます。キーは「設定済み」とだけ表示され、読み出すことはできません。</div>
@@ -449,6 +455,8 @@
   })();
 </script>
 
+{% endif %}
+{% if settings_tab == 'general' %}
 <h2>証券会社</h2>
 <div class="section-body">
 <div class="note">注文と株式イベントや保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
@@ -814,4 +822,5 @@
     });
   });
 </script>
+{% endif %}
 {% endblock %}
