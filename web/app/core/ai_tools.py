@@ -176,23 +176,23 @@ def web_fetch(url):
 def _run_tool(name, arg_key, arg_value, func, consultation_id,
               attempts=None):
     """1ツールを実行し、成否をイベントに記録して結果文字列を返す。"""
-    extra = {}
-    if attempts is not None:
-        extra["attempts"] = attempts.get("count", 1)
+
+    def _extra():
+        # attempts は実行中に更新されるため、記録する時点で読み直す
+        if attempts is None:
+            return {}
+        return {"attempts": attempts["count"]}
+
     try:
         result = func(arg_value)
     except Exception as e:
-        if attempts is not None:
-            extra["attempts"] = attempts.get("count", 1)
         reason = f"{e.__class__.__name__}: {e}"
         emit_event(f"ai_tool.{name}", severity="ERROR",
                    consultation_id=consultation_id, success=False,
-                   reason=reason, **extra, **{arg_key: arg_value})
+                   reason=reason, **_extra(), **{arg_key: arg_value})
         return f"エラー: {name} の実行に失敗しました: {reason}"
-    if attempts is not None:
-        extra["attempts"] = attempts.get("count", 1)
     emit_event(f"ai_tool.{name}", consultation_id=consultation_id,
-               success=True, **extra, **{arg_key: arg_value})
+               success=True, **_extra(), **{arg_key: arg_value})
     return result
 
 
@@ -205,7 +205,7 @@ def execute_tool(name, arguments, consultation_id=None):
         except Exception:
             args = {}
     if name == "web_search":
-        attempts = {}
+        attempts = {"count": 1}
         return _run_tool(
             name, "query", args.get("query", ""),
             lambda q: _web_search_impl(q, attempts),
