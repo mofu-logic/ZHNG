@@ -218,7 +218,8 @@ def _remaining_or_raise(deadline):
     return remaining
 
 
-def _parse_text_tool_calls_or_raise(content, consultation_id=None):
+def _parse_text_tool_calls_or_raise(content, consultation_id=None,
+                                    round_no=None):
     """テキスト形式を解釈し、解釈不能なら失敗用の RuntimeError にする。"""
     try:
         return parse_text_tool_calls(content)
@@ -226,7 +227,7 @@ def _parse_text_tool_calls_or_raise(content, consultation_id=None):
         if consultation_id is not None:
             emit_event(
                 "ai_consultation.unparseable", severity="WARNING",
-                consultation_id=consultation_id,
+                consultation_id=consultation_id, round=round_no,
                 response_chars=(
                     len(content) if isinstance(content, str) else 0),
                 format_kind=_format_kind(content),
@@ -234,6 +235,18 @@ def _parse_text_tool_calls_or_raise(content, consultation_id=None):
         raise RuntimeError(
             "モデルが解釈できない形式でツール呼び出しを返しました"
             f": {e}") from e
+
+
+def _emit_unparseable_round(consultation_id, round_no, content, elapsed,
+                            stats):
+    """解釈不能で失敗したラウンドの記録を出す。
+
+    API応答は得られているため「完了したラウンド」として数える。
+    呼び出し元はテキスト形式の解釈経由（text_healing）までは判明して
+    いるが、ツール件数は解釈できないため不明を表す -1 とする。
+    """
+    _emit_round(consultation_id, round_no, "text_healing", -1, content,
+                elapsed, stats)
 
 
 def _healed_assistant_message(content, parsed, base):
@@ -295,8 +308,14 @@ def _run_with_tools(connection, messages, consultation_id, started,
         content = message.get("content")
         tool_calls = message.get("tool_calls")
         if not tool_calls:
-            parsed = _parse_text_tool_calls_or_raise(
-                content, consultation_id)
+            try:
+                parsed = _parse_text_tool_calls_or_raise(
+                    content, consultation_id, round_no)
+            except RuntimeError:
+                _emit_unparseable_round(
+                    consultation_id, round_no, content, round_elapsed,
+                    stats)
+                raise
             if parsed is None:
                 _emit_round(consultation_id, round_no, "structured", 0,
                             content, round_elapsed, stats)
@@ -315,7 +334,13 @@ def _run_with_tools(connection, messages, consultation_id, started,
     body, round_elapsed = _timed_post_chat(
         connection, current, stats, timeout=remaining)
     content = _message_of(body).get("content")
-    parsed = _parse_text_tool_calls_or_raise(content, consultation_id)
+    try:
+        parsed = _parse_text_tool_calls_or_raise(
+            content, consultation_id, 11)
+    except RuntimeError:
+        _emit_unparseable_round(
+            consultation_id, 11, content, round_elapsed, stats)
+        raise
     if parsed is not None:
         _emit_round(consultation_id, 11, "text_healing", len(parsed),
                     content, round_elapsed, stats)
