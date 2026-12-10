@@ -159,3 +159,7 @@
   input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
   .toast-stack { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 300; pointer-events: none; }
   .toast { background: #595959; color: #ffffff; border: 1px solid #4d4d4d; box-shadow: 0 4px 16px rgba(20,28,45,0.24); border-radius: var(--radius-md); font-size: 14.5px; padding: 10px 16px; opacity: 1; transition: opacity var(--motion-fast); pointer-events: none; }
+
+/* AI answer math (KaTeX, #391): wide display formulas scroll
+   horizontally instead of breaking the layout. */
+.ai-answer .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
