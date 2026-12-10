@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}AI相談（{{ consultation.stock_name }}）{% endblock %}
 {% block content %}
+<link rel="stylesheet" href="/static/katex/katex.min.css">
 <h1>AI相談：{{ consultation.stock_name }} <span class="code">{{ consultation.code }}</span></h1>
 <div class="section-body">
 <div class="tblwrap">
@@ -71,6 +72,23 @@
       resultMessage: '相談を削除しました。',
     }));
     if (done) location.href = '/stocks/{{ consultation.code }}';
+  });
+</script>
+<script src="/static/katex/katex.min.js"></script>
+<script src="/static/katex/auto-render.min.js"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (typeof renderMathInElement !== 'function') return;
+    document.querySelectorAll('.ai-answer').forEach(function (el) {
+      renderMathInElement(el, {
+        delimiters: [
+          {left: '\\[', right: '\\]', display: true},
+          {left: '\\(', right: '\\)', display: false},
+          {left: '$$', right: '$$', display: true}
+        ],
+        throwOnError: false
+      });
+    });
   });
 </script>
 {% endblock %}
