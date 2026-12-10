@@ -10,11 +10,10 @@ import math
 
 MAX_EXPRESSION_LENGTH = 500
 MAX_NODES = 100
-MAX_RESULT_BITS = 33219  # 10進で約10,000桁に相当する上限
-MAX_POW_DIGITS = 10000
+MAX_RESULT_BITS = 13287  # 10進で約4,000桁に相当する上限（int→str変換の上限4,300桁の内側に収め、内部メッセージを外に出さない）
+MAX_POW_DIGITS = 4000
 
-_BINARY_OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod,
-               ast.FloorDiv, ast.Pow)
+_BINARY_OPS = (ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow)
 _UNARY_OPS = (ast.UAdd, ast.USub)
 _FUNCTIONS = {"sqrt", "abs", "min", "max", "pow"}
 
@@ -60,10 +59,6 @@ def _apply_binary(op, left, right):
         result = left * right
     elif isinstance(op, ast.Div):
         result = left / right
-    elif isinstance(op, ast.Mod):
-        result = left % right
-    elif isinstance(op, ast.FloorDiv):
-        result = left // right
     else:
         raise ValueError("許可されていない演算子です")
     return _check_number(result)

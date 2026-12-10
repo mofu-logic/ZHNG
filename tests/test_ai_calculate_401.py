@@ -398,3 +398,56 @@ def test_property_generated_disallowed_names_are_rejected(name):
         evaluate(f"{name} + 1")
     with pytest.raises(ValueError):
         evaluate(f"{name}(1)")
+
+
+# --------------------------------- 桁数上限と演算子範囲（レビュー要対応の回帰防止）
+
+@pytest.mark.parametrize("expression", [
+    "5%3",                        # 剰余は仕様範囲外
+    "5//2",                       # 切り捨て除算は仕様範囲外
+    "10%3",
+    "-7//2",
+])
+def test_evaluate_expression_rejects_modulo_and_floor_division(expression):
+    evaluate = _require_calculator()
+    with pytest.raises(ValueError):
+        evaluate(expression)
+
+
+def test_evaluate_expression_large_result_within_limit_is_returned():
+    # 上限の内側の大きな結果は、文字列化できて結果が返ること。
+    evaluate = _require_calculator()
+    assert evaluate("10**3999") == "1" + "0" * 3999
+
+
+@pytest.mark.parametrize("expression", [
+    "10**5000",                   # 自前上限超。内部上限（4300桁）にも当たる
+    "10**4300",
+    "9**9999",
+])
+def test_evaluate_expression_oversized_result_uses_own_reason(expression):
+    # 上限超過はモジュール自身の理由で拒否し、Python 内部の
+    # メッセージ（int_max_str_digits 等）を外に出さないこと。
+    evaluate = _require_calculator()
+    with pytest.raises(ValueError) as excinfo:
+        evaluate(expression)
+    message = str(excinfo.value)
+    assert "Exceeds the limit" not in message
+    assert "int_max_str_digits" not in message
+    assert "digits" not in message
+
+
+def test_execute_tool_calculate_oversized_result_has_no_internal_message(
+        captured_events):
+    _require_calculator()
+    out = ai_tools.execute_tool(
+        "calculate", {"expression": "10**5000"}, consultation_id=11)
+    assert "エラー" in out, out
+    assert "Exceeds the limit" not in out
+    assert "int_max_str_digits" not in out
+    events = _calculate_events(captured_events)
+    assert events, "失敗時も ai_tool.calculate イベントが必要です"
+    reason = str(events[-1]["attributes"].get("reason") or "")
+    assert reason.strip(), "失敗時のログに理由（reason）が必要です"
+    assert "Exceeds the limit" not in reason
+    assert "int_max_str_digits" not in reason
