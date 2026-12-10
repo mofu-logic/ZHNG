@@ -17,6 +17,7 @@ import httpx
 import trafilatura
 from ddgs import DDGS
 
+from app.core.ai_calculator import evaluate_expression
 from app.core.ai_tool_results import (
     format_card, format_chunk, get_result, save_result)
 from app.observability import emit_event
@@ -78,6 +79,26 @@ TOOL_DEFINITIONS = [
                         "description": "読み取り開始位置（0始まり）"},
                 },
                 "required": ["result_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate",
+            "description": (
+                "計算式を安全に計算し、結果を返す。四則演算・括弧・"
+                "べき乗と sqrt / abs / min / max / pow の数学関数が"
+                "使える。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string",
+                        "description": "計算式",
+                    },
+                },
+                "required": ["expression"],
             },
         },
     },
@@ -287,6 +308,22 @@ def _run_read_result(args, consultation_id):
     return result
 
 
+def _run_calculate(args, consultation_id):
+    """calculate を実行し、式・成否・理由・結果をイベントに記録する。"""
+    expression = args.get("expression", "")
+    try:
+        result = evaluate_expression(expression)
+    except Exception as e:
+        reason = f"{e.__class__.__name__}: {e}"
+        emit_event("ai_tool.calculate", severity="ERROR",
+                   consultation_id=consultation_id, success=False,
+                   reason=reason, expression=expression)
+        return f"エラー: calculate の実行に失敗しました: {reason}"
+    emit_event("ai_tool.calculate", consultation_id=consultation_id,
+               success=True, result=result, expression=expression)
+    return result
+
+
 def execute_tool(name, arguments, consultation_id=None):
     """ツールを実行し、結果文字列を返す。失敗も文字列でモデルへ返す。"""
     args = arguments or {}
@@ -308,6 +345,8 @@ def execute_tool(name, arguments, consultation_id=None):
         return _run_web_fetch_saved(args.get("url", ""), consultation_id)
     if name == "read_result":
         return _run_read_result(args, consultation_id)
+    if name == "calculate":
+        return _run_calculate(args, consultation_id)
     reason = f"不明なツールです: {name}"
     emit_event("ai_tool.unknown", severity="ERROR",
                consultation_id=consultation_id, success=False, reason=reason)

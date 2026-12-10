@@ -44,6 +44,8 @@ TOOL_CARD_GUIDANCE = (
     "result_id を指定して read_result ツールで本文を読み取ってください。"
     "回答に使う数値は、プレビューだけで判断せず、read_result で"
     "本文を確認してから使ってください。"
+    "計算が必要なときは、暗算に頼らず calculate ツールを使って"
+    "計算してください。"
 )
 
 FINAL_RETRY_INSTRUCTION = (
