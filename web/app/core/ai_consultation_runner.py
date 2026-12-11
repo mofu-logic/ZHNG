@@ -15,6 +15,7 @@ from app.core.ai_chat_client import (
     _message_of,
 )
 from app.core.ai_prompt import FINAL_RETRY_INSTRUCTION
+from app.core.ai_settings import DEFAULT_MAX_TOOL_ROUNDS
 from app.core.ai_tool_call_text import parse_text_tool_calls
 
 
@@ -23,8 +24,10 @@ FINAL_GENERATION_TOOL_CALL_ERROR = (
     "（ツール往復の上限到達後の最終生成）"
 )
 
-# 通常フェーズのツール往復上限（全ツールが使える）。
-MAX_TOOL_ROUNDS = 10
+# 通常フェーズのツール往復上限（全ツールが使える）の既定値。
+# 接続ごとに設定でき（Issue #424）、未設定の接続ではこの値を使う。
+# 既定値の正は ai_settings.DEFAULT_MAX_TOOL_ROUNDS。
+MAX_TOOL_ROUNDS = DEFAULT_MAX_TOOL_ROUNDS
 # 最終フェーズ（calculate のみ）の往復上限。calculate 自体は
 # ローカルで速いが、往復ごとにモデル生成の時間とコストがかかる
 # ため、通常フェーズと同じ上限で無限往復を止める。依存関係の

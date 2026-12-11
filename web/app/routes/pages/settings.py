@@ -4,7 +4,11 @@ from fastapi.responses import HTMLResponse
 
 from app import fetch_service
 from app.db import db
+from app.core.ai_prompt import BASE_INSTRUCTION
 from app.core.ai_settings import (
+    DEFAULT_MAX_TOOL_ROUNDS,
+    MAX_TOOL_ROUNDS_MAX,
+    MAX_TOOL_ROUNDS_MIN,
     TOP_K_MAX,
     connection_out,
     skill_out,
@@ -46,4 +50,10 @@ def settings_page(request: Request, tab: str | None = None):
         # top_k 入力欄の上限表示は検証と同じ定数を引く（固定文言に
         # しない）。
         view["top_k_max"] = TOP_K_MAX
+        # ベース指示の既定文と往復上限の既定・範囲も、検証・実行と
+        # 同じ定数を引く（固定文言にしない、Issue #424）。
+        view["default_base_instruction"] = BASE_INSTRUCTION
+        view["max_tool_rounds_default"] = DEFAULT_MAX_TOOL_ROUNDS
+        view["max_tool_rounds_min"] = MAX_TOOL_ROUNDS_MIN
+        view["max_tool_rounds_max"] = MAX_TOOL_ROUNDS_MAX
     return templates.TemplateResponse(request, "settings.html", view)
