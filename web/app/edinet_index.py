@@ -19,6 +19,7 @@ import argparse
 import asyncio
 import json
 import os
+from contextlib import suppress
 from datetime import date, datetime, time, timedelta
 from functools import partial
 
@@ -26,8 +27,8 @@ import httpx
 import psycopg
 from psycopg.rows import dict_row
 
-from app.config import JST
 from app.observability import emit_event, setup_stdout_observability
+from app.timezones import JST
 
 DOCUMENTS_URL = "https://api.edinet-fsa.go.jp/api/v2/documents.json"
 DEFAULT_INTERVAL_SECONDS = 1.0
@@ -262,6 +263,24 @@ def _skipped_missing_env(kind, to_date, name):
         kind, to_date, f"{name} が未設定のため取得をスキップしました")
 
 
+def _db_failed(kind, day, exc, fetched_days=0, stored_documents=0,
+               from_date=None, to_date=None):
+    """解析用DBの失敗を、例外文字列を出さずに失敗として記録する。
+
+    接続失敗の例外文字列には接続URL・パスワードが含まれ得るため、
+    理由には例外の型名だけを含める。
+    """
+    reason = (
+        "解析用DBへ接続できないか、蓄積に失敗しました"
+        f"（{type(exc).__name__}）。"
+        "解析用DBの作成と接続設定を確認してください")
+    emit_event("edinet_index.failed", severity="ERROR", kind=kind,
+               date=day.isoformat(), reason=reason)
+    return _summary("failed", fetched_days, stored_documents,
+                    from_date, to_date if to_date is not None else day,
+                    reason)
+
+
 def _ten_years_ago(today):
     try:
         return today.replace(year=today.year - 10)
@@ -300,8 +319,15 @@ async def _fetch_range(conn, kind, key, from_date, today,
                 return _summary("failed", fetched_days,
                                 stored_documents, from_date,
                                 today, reason)
-            _store_day(conn, documents, day)
-            conn.commit()
+            try:
+                _store_day(conn, documents, day)
+                conn.commit()
+            except Exception as e:
+                # 蓄積の失敗では進捗を進めず、その日を次回再試行する。
+                conn.rollback()
+                return _db_failed(
+                    kind, day, e, fetched_days, stored_documents,
+                    from_date, today)
             fetched_days += 1
             stored_documents += len(documents)
             day += timedelta(days=1)
@@ -323,10 +349,14 @@ async def _sync(kind, *, db, api_key, today, interval_seconds, sleep):
         if not url:
             return _skipped_missing_env(
                 kind, today, "ANALYSIS_DATABASE_URL")
-        factory = partial(psycopg.connect, url, row_factory=dict_row)
+        factory = partial(psycopg.connect, url, row_factory=dict_row,
+                          connect_timeout=5)
     sleep_fn = sleep if sleep is not None else asyncio.sleep
-    conn = factory()
+    # 失敗・スキップでも例外は投げない契約のため、接続・スキーマ
+    # 作成・ロック・蓄積・ロック解除の失敗はすべて失敗として返す。
+    conn = None
     try:
+        conn = factory()
         ensure_schema(conn)
         conn.commit()
         locked = conn.execute(
@@ -351,11 +381,24 @@ async def _sync(kind, *, db, api_key, today, interval_seconds, sleep):
                 conn, kind, key, from_date, today,
                 interval_seconds, sleep_fn)
         finally:
+            # 中断したトランザクションを戻してからロックを解除する
+            # （コミット済みの場合は何も起きない）。
+            with suppress(Exception):
+                conn.rollback()
             conn.execute("SELECT pg_advisory_unlock(%s)",
                          (ADVISORY_LOCK_KEY,))
             conn.commit()
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        if conn is not None:
+            with suppress(Exception):
+                conn.rollback()
+        return _db_failed(kind, today, e)
     finally:
-        conn.close()
+        if conn is not None:
+            with suppress(Exception):
+                conn.close()
 
 
 async def build_edinet_index(*, db=None, api_key=None, today=None,
@@ -387,25 +430,40 @@ async def serve(*, db=None, api_key=None,
                 interval_seconds=DEFAULT_INTERVAL_SECONDS,
                 sleep=None, now_fn=None, max_cycles=None):
     """常駐ループ。起動時に初期構築（再開含む）、以後は毎日01:00に
-    日次差分を実行する。1回の失敗・スキップでループを落とさない。"""
+    日次差分を実行する。1回の失敗・スキップでループを落とさない。
+
+    初期構築が完了していない間（進捗なしで失敗した場合を含む）は、
+    日次差分ではなく初期構築を翌周期に再試行する。日次差分は進捗が
+    無いとスキップするため、そのままでは再試行の経路が消えてしまう。
+    """
     sleep_fn = sleep if sleep is not None else asyncio.sleep
     now = now_fn if now_fn is not None else _now_jst
     summary = await build_edinet_index(
         db=db, api_key=api_key, today=now().date(),
         interval_seconds=interval_seconds, sleep=sleep_fn)
-    # 起動時の構築で当日分まで取得済みのため、初回の日次差分は
-    # 翌日の01:00に行う（構築が長引いて過ぎていた場合は次の01:00）。
-    target = max(
-        datetime.combine(summary["to_date"] + timedelta(days=1),
-                         time(1, 0), tzinfo=JST),
-        next_daily_sync_at(now()))
+    initial_done = summary["status"] == "ok"
+    if initial_done:
+        # 起動時の構築で当日分まで取得済みのため、初回の日次差分は
+        # 翌日の01:00に行う（構築が長引いて過ぎていた場合は次の01:00）。
+        target = max(
+            datetime.combine(summary["to_date"] + timedelta(days=1),
+                             time(1, 0), tzinfo=JST),
+            next_daily_sync_at(now()))
+    else:
+        target = next_daily_sync_at(now())
     cycles = 0
     while max_cycles is None or cycles < max_cycles:
         current = now()
         await sleep_fn((target - current).total_seconds())
-        await sync_edinet_index_daily(
-            db=db, api_key=api_key, today=now().date(),
-            interval_seconds=interval_seconds, sleep=sleep_fn)
+        if initial_done:
+            await sync_edinet_index_daily(
+                db=db, api_key=api_key, today=now().date(),
+                interval_seconds=interval_seconds, sleep=sleep_fn)
+        else:
+            summary = await build_edinet_index(
+                db=db, api_key=api_key, today=now().date(),
+                interval_seconds=interval_seconds, sleep=sleep_fn)
+            initial_done = summary["status"] == "ok"
         target = next_daily_sync_at(now())
         cycles += 1
 

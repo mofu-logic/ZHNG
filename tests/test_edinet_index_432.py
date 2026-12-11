@@ -167,6 +167,9 @@ Red の確認（想定）: 現行コードには edinet_index モジュールも
 """
 import asyncio
 import json
+import os
+import subprocess
+import sys
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -1263,3 +1266,122 @@ def test_adr_records_analysis_service_decision():
         assert keyword in text, f"ADRに「{keyword}」の記載がありません"
     readme = (adr_dir / "README.md").read_text(encoding="utf-8")
     assert candidates[0].name in readme
+
+
+# ------------------------------------------------- レビュー要対応の回帰防止
+
+
+def test_edinet_index_imports_without_main_database_url():
+    """compose の edinet-index の環境変数だけで import できること。
+
+    本体DBの DATABASE_URL は解析サービスへ渡さない（分離の趣旨）。
+    """
+    _require_edinet_module()
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "EDINET_API_KEY": TEST_KEY,
+        "ANALYSIS_DATABASE_URL":
+            "postgresql://stock:dummy@127.0.0.1:1/stock_analysis",
+    }
+    result = subprocess.run(
+        [sys.executable, "-c", "import app.edinet_index; print('ok')"],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "ok" in result.stdout
+    assert TEST_KEY not in result.stdout + result.stderr
+
+
+def test_serve_retries_initial_build_when_no_progress(
+        edinet_db, edinet_env):
+    """初期構築が進捗なしで失敗しても、翌周期に初期構築を再試行する。"""
+    module = _require_edinet_module()
+    from app.config import JST
+    # 初期構築の初日だけ一時的に失敗し、進捗は1日も進まない。
+    edinet_env.http.responses["2016-06-26"] = _FakeResponse(
+        status_code=500, text="Internal Server Error")
+    run = _serve_harness(
+        module, edinet_env, datetime(2026, 6, 26, 12, 0, tzinfo=JST))
+    run(max_cycles=1)
+    dates = edinet_env.http.requested_dates()
+    # 翌周期で初期構築を再試行し、当日まで完了する（開始日は
+    # 再試行日の10年前にずれる）。
+    assert dates[0] == "2016-06-26"
+    assert dates[1] == "2016-06-27"
+    assert dates[-1] == "2026-06-27"
+    assert _progress(edinet_db) == date(2026, 6, 27)
+    kinds = [e["attributes"]["kind"]
+             for e in _events(edinet_env, "edinet_index.started")]
+    assert kinds == ["initial", "initial"]
+    assert _events(edinet_env, "edinet_index.skipped") == []
+
+
+def test_build_unreachable_analysis_db_returns_failed(
+        edinet_env, monkeypatch):
+    """解析用DBへ接続できなくても例外を投げず、失敗として記録する。"""
+    module = _require_edinet_module()
+    monkeypatch.setenv(
+        "ANALYSIS_DATABASE_URL",
+        "postgresql://stock:secret-password@127.0.0.1:1/stock_analysis")
+    summary = asyncio.run(module.build_edinet_index(
+        api_key=TEST_KEY, today=TODAY, interval_seconds=0,
+        sleep=edinet_env.sleep))
+    assert summary["status"] == "failed"
+    assert summary["fetched_days"] == 0
+    assert summary["reason"]
+    assert "secret-password" not in summary["reason"]
+    assert "postgresql://" not in summary["reason"]
+    failed = _events(edinet_env, "edinet_index.failed")
+    assert failed and failed[0]["severity"] == "ERROR"
+    assert failed[0]["attributes"]["kind"] == "initial"
+    assert failed[0]["attributes"]["reason"] == summary["reason"]
+    assert "secret-password" not in str(failed)
+    _assert_no_key_leak(edinet_env, summary)
+
+
+def test_daily_store_failure_returns_failed_and_keeps_progress(
+        edinet_db, edinet_env):
+    """蓄積中のDBエラーも例外を投げず、進捗を進めずに失敗として返す。"""
+    module = _require_edinet_module()
+    _seed_progress(edinet_db, date(2026, 6, 25))
+    # 型不正な書類（提出者名がDBへ渡せない型）で蓄積時にエラーになる。
+    edinet_env.http.responses["2026-06-26"] = _FakeResponse(
+        payload=_payload([_doc(filerName=object())]), text="{}")
+    summary = _run_daily(module, edinet_env)
+    assert summary["status"] == "failed"
+    assert summary["reason"]
+    assert _progress(edinet_db) == date(2026, 6, 25)
+    assert _documents(edinet_db) == []
+    failed = _events(edinet_env, "edinet_index.failed")
+    assert failed and failed[0]["severity"] == "ERROR"
+    assert failed[0]["attributes"]["kind"] == "daily"
+    assert failed[0]["attributes"]["date"] == "2026-06-26"
+    _assert_no_key_leak(edinet_env, summary)
+    # ロックが残らず、次回実行で再試行して完了できる。
+    edinet_env.http.responses["2026-06-26"] = _FakeResponse(
+        payload=_payload([_doc()]))
+    summary = _run_daily(module, edinet_env)
+    assert summary["status"] == "ok"
+    assert _progress(edinet_db) == TODAY
+    assert len(_documents(edinet_db)) == 1
+
+
+def test_serve_survives_analysis_db_failure(edinet_env):
+    """解析用DBへ接続できない周期が続いても常駐ループは落ちない。"""
+    module = _require_edinet_module()
+    from app.config import JST
+
+    def failing_factory():
+        raise RuntimeError(
+            "connection failed: postgresql://stock:secret-password"
+            "@127.0.0.1:1/stock_analysis")
+
+    run = _serve_harness(
+        module, edinet_env, datetime(2026, 6, 26, 12, 0, tzinfo=JST))
+    run(db=failing_factory, max_cycles=2)
+    failed = _events(edinet_env, "edinet_index.failed")
+    # 起動時の初期構築と翌2周期の再試行が失敗として記録される。
+    assert len(failed) == 3
+    assert all(e["severity"] == "ERROR" for e in failed)
+    assert "secret-password" not in str(edinet_env.events)
+    assert "postgresql://" not in str(edinet_env.events)
+    _assert_no_key_leak(edinet_env)
