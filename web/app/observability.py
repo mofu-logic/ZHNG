@@ -196,18 +196,24 @@ _provider = None
 _otlp_processor = None
 
 
-def setup_observability(database_url):
-    """Install the LoggerProvider (stdout JSON + DB exporters) and a
-    TracerProvider. Returns the tracer used for request spans."""
+def _install_logger_provider(extra_exporters=()):
+    """Install the LoggerProvider (stdout JSON exporter plus any extra
+    exporters) and return the resource it was created with."""
     global _provider
     resource = Resource.create({"service.name": SERVICE_NAME})
     provider = LoggerProvider(resource=resource)
     provider.add_log_record_processor(SimpleLogRecordProcessor(JsonStdoutExporter()))
-    provider.add_log_record_processor(
-        SimpleLogRecordProcessor(DbLogExporter(database_url))
-    )
+    for exporter in extra_exporters:
+        provider.add_log_record_processor(SimpleLogRecordProcessor(exporter))
     set_logger_provider(provider)
     _provider = provider
+    return resource
+
+
+def setup_observability(database_url):
+    """Install the LoggerProvider (stdout JSON + DB exporters) and a
+    TracerProvider. Returns the tracer used for request spans."""
+    resource = _install_logger_provider([DbLogExporter(database_url)])
     trace.set_tracer_provider(TracerProvider(resource=resource))
     return trace.get_tracer(SERVICE_NAME)
 
@@ -219,15 +225,9 @@ def setup_stdout_observability():
     stdout (container logs) and are not written to the main app's
     app_logs table. No-op when a provider is already installed.
     """
-    global _provider
     if _provider is not None:
         return
-    resource = Resource.create({"service.name": SERVICE_NAME})
-    provider = LoggerProvider(resource=resource)
-    provider.add_log_record_processor(
-        SimpleLogRecordProcessor(JsonStdoutExporter()))
-    set_logger_provider(provider)
-    _provider = provider
+    _install_logger_provider()
 
 
 def configure_otlp(enabled, endpoint):

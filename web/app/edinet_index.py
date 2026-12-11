@@ -20,6 +20,7 @@ import asyncio
 import json
 import os
 from datetime import date, datetime, time, timedelta
+from functools import partial
 
 import httpx
 import psycopg
@@ -174,16 +175,17 @@ def search_edinet_documents(conn, stock_code, doc_type_codes=None):
     return [dict(row) for row in conn.execute(sql, params).fetchall()]
 
 
+def _unavailable(reason):
+    return {"status": "unavailable", "reason": reason, "documents": []}
+
+
 def search_edinet_documents_from_env(stock_code, doc_type_codes=None):
     """web側の読み取り経路。未設定・接続不可でも例外を投げない。"""
     url = os.environ.get("ANALYSIS_DATABASE_URL")
     if not url:
-        return {
-            "status": "unavailable",
-            "reason": "ANALYSIS_DATABASE_URL が未設定のため"
-                      "EDINETインデックスを検索できません",
-            "documents": [],
-        }
+        return _unavailable(
+            "ANALYSIS_DATABASE_URL が未設定のため"
+            "EDINETインデックスを検索できません")
     try:
         with psycopg.connect(
                 url, row_factory=dict_row, connect_timeout=5) as conn:
@@ -191,12 +193,9 @@ def search_edinet_documents_from_env(stock_code, doc_type_codes=None):
                 conn, stock_code, doc_type_codes)
     except Exception:
         # 接続URL・パスワードを含む例外文字列は出さない。
-        return {
-            "status": "unavailable",
-            "reason": "解析用DBへ接続できないか、EDINETインデックスが"
-                      "未作成のため検索できません",
-            "documents": [],
-        }
+        return _unavailable(
+            "解析用DBへ接続できないか、EDINETインデックスが"
+            "未作成のため検索できません")
     return {"status": "ok", "documents": documents}
 
 
@@ -258,6 +257,11 @@ def _skipped(kind, to_date, reason):
     return _summary("skipped", 0, 0, None, to_date, reason)
 
 
+def _skipped_missing_env(kind, to_date, name):
+    return _skipped(
+        kind, to_date, f"{name} が未設定のため取得をスキップしました")
+
+
 def _ten_years_ago(today):
     try:
         return today.replace(year=today.year - 10)
@@ -265,22 +269,61 @@ def _ten_years_ago(today):
         return today.replace(year=today.year - 10, month=2, day=28)
 
 
+def _last_fetched_date(conn):
+    row = conn.execute(
+        "SELECT last_fetched_date FROM edinet_index_progress"
+        " WHERE id = 1").fetchone()
+    return row["last_fetched_date"] if row else None
+
+
+async def _fetch_range(conn, kind, key, from_date, today,
+                       interval_seconds, sleep_fn):
+    """from_date から today まで1日ずつ取得・蓄積する。"""
+    emit_event("edinet_index.started", kind=kind,
+               from_date=from_date.isoformat(),
+               to_date=today.isoformat())
+    fetched_days = 0
+    stored_documents = 0
+    day = from_date
+    async with httpx.AsyncClient(timeout=25) as client:
+        while day <= today:
+            if fetched_days:
+                await sleep_fn(interval_seconds)
+            try:
+                documents = await _fetch_day(client, day, key)
+            except _FetchFailure as e:
+                conn.rollback()
+                reason = str(e)
+                emit_event("edinet_index.failed",
+                           severity="ERROR", kind=kind,
+                           date=day.isoformat(), reason=reason)
+                return _summary("failed", fetched_days,
+                                stored_documents, from_date,
+                                today, reason)
+            _store_day(conn, documents, day)
+            conn.commit()
+            fetched_days += 1
+            stored_documents += len(documents)
+            day += timedelta(days=1)
+    emit_event("edinet_index.finished", kind=kind,
+               fetched_days=fetched_days,
+               stored_documents=stored_documents)
+    return _summary("ok", fetched_days, stored_documents,
+                    from_date, today, None)
+
+
 async def _sync(kind, *, db, api_key, today, interval_seconds, sleep):
     today = today or _now_jst().date()
     key = os.environ.get("EDINET_API_KEY") if api_key is None else api_key
     if not key:
-        return _skipped(
-            kind, today,
-            "EDINET_API_KEY が未設定のため取得をスキップしました")
+        return _skipped_missing_env(kind, today, "EDINET_API_KEY")
     factory = db
     if factory is None:
         url = os.environ.get("ANALYSIS_DATABASE_URL")
         if not url:
-            return _skipped(
-                kind, today,
-                "ANALYSIS_DATABASE_URL が未設定のため"
-                "取得をスキップしました")
-        factory = lambda: psycopg.connect(url, row_factory=dict_row)  # noqa: E731
+            return _skipped_missing_env(
+                kind, today, "ANALYSIS_DATABASE_URL")
+        factory = partial(psycopg.connect, url, row_factory=dict_row)
     sleep_fn = sleep if sleep is not None else asyncio.sleep
     conn = factory()
     try:
@@ -295,10 +338,7 @@ async def _sync(kind, *, db, api_key, today, interval_seconds, sleep):
                 "別のEDINETインデックス取得が実行中のため"
                 "スキップしました")
         try:
-            row = conn.execute(
-                "SELECT last_fetched_date FROM edinet_index_progress"
-                " WHERE id = 1").fetchone()
-            progress = row["last_fetched_date"] if row else None
+            progress = _last_fetched_date(conn)
             if kind == "daily" and progress is None:
                 return _skipped(
                     kind, today,
@@ -307,37 +347,9 @@ async def _sync(kind, *, db, api_key, today, interval_seconds, sleep):
             # 翌日の再取得で拾うため。再取得は冪等）。
             from_date = progress if progress is not None \
                 else _ten_years_ago(today)
-            emit_event("edinet_index.started", kind=kind,
-                       from_date=from_date.isoformat(),
-                       to_date=today.isoformat())
-            fetched_days = 0
-            stored_documents = 0
-            day = from_date
-            async with httpx.AsyncClient(timeout=25) as client:
-                while day <= today:
-                    if fetched_days:
-                        await sleep_fn(interval_seconds)
-                    try:
-                        documents = await _fetch_day(client, day, key)
-                    except _FetchFailure as e:
-                        conn.rollback()
-                        reason = str(e)
-                        emit_event("edinet_index.failed",
-                                   severity="ERROR", kind=kind,
-                                   date=day.isoformat(), reason=reason)
-                        return _summary("failed", fetched_days,
-                                        stored_documents, from_date,
-                                        today, reason)
-                    _store_day(conn, documents, day)
-                    conn.commit()
-                    fetched_days += 1
-                    stored_documents += len(documents)
-                    day += timedelta(days=1)
-            emit_event("edinet_index.finished", kind=kind,
-                       fetched_days=fetched_days,
-                       stored_documents=stored_documents)
-            return _summary("ok", fetched_days, stored_documents,
-                            from_date, today, None)
+            return await _fetch_range(
+                conn, kind, key, from_date, today,
+                interval_seconds, sleep_fn)
         finally:
             conn.execute("SELECT pg_advisory_unlock(%s)",
                          (ADVISORY_LOCK_KEY,))
