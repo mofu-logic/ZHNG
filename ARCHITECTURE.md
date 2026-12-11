@@ -8,7 +8,7 @@
 - スプレッドシート管理の株式ポートフォリオを Web アプリ化する。
 - 保有銘柄の指標値（損益・配当利回り・優待込み利回り等）、購入日、検討内容（判断メモ）を一覧で参照できる。
 - 現在値を自動取得し、指標値を再計算する。
-- 運用場所：セルフホスト環境（Linux）上、docker compose で Web画面＋DBサーバ＋PDF変換サイドカーの3コンテナ。
+- 運用場所：セルフホスト環境（Linux）上、docker compose で Web画面＋DBサーバ＋PDF変換サイドカー＋EDINET取得サービスの4コンテナ。
 - SSL終端は上段のリバースプロキシが担当。アプリ側は HTTP のみ。
 - ローカルネットワークのみで運用。認証は v1 では実装しない（後回し）。
 - 対象外（v1）：出費計算、過去の支出、株処分検討。
@@ -29,10 +29,11 @@
 
 ## 3. システム構成
 
-- docker compose、3コンテナ：
+- docker compose、4コンテナ：
   - `web`：Python + FastAPI + Jinja2 テンプレート（画面とAPIを1コンテナに集約。個人用ダッシュボードには十分で、保守が簡単）
   - `db`：PostgreSQL 18、データは named volume に永続化（18 からはボリュームのマウント先が `/var/lib/postgresql` に変わり、実データはその下のバージョン別サブディレクトリに入る）
   - `pdf-converter`：AI相談の `web_fetch` で取得した PDF を Markdown へ変換する専用サイドカー（Python 3.12 系 + MarkItDown [pdf] のみ、メモリ・CPU上限付き）。取得済みバイト列の変換だけを行い、compose の internal ネットワークにだけ参加して外部アクセスせず、ポートも公開しない。失敗・停止時は従来の抽出経路へフォールバックし、web の起動はサイドカーに依存しない（判断の記録は `docs/adr/010-pdf-sidecar.md`）
+  - `edinet-index`：EDINET開示書類インデックスの取得サービス（webと同じイメージで command を切り替え、メモリ・CPU上限付き、ポート非公開）。初期構築（過去10年分の走査）の再開と毎日01:00 JSTの日次差分を担い、本体の夜間バッチには相乗りしない。蓄積先は同一DBサーバーの解析用DB `stock_analysis` で、スキーマは本体Alembicに入れずサービス側が冪等に作成する。EDINET APIキーはこのサービスだけが持ち、webには解析用DBへの読み取り接続（`ANALYSIS_DATABASE_URL`）だけを渡す。将来DBを跨いだJOINが必要になった場合は postgres_fdw で繋ぐ前提で、銘柄コードをキーに揃える（判断の記録は `docs/adr/011-edinet-analysis-service.md`）
 - ポートはホストに1つだけ公開。リバースプロキシの背後に置く前提。
 - 技術選定の理由：集計・計算中心のアプリでは Python の方が実装と保守が軽い。画面はサーバ描画で統一し、JSはフィルタ・ソート程度に留める。
 
@@ -42,6 +43,9 @@
   1. イメージをビルドする（`docker compose build`）。
   2. マイグレーションを適用する（`docker compose run --rm web alembic upgrade head`）。
   3. アプリを起動する（`docker compose up -d`）。
+- EDINET解析基盤（Issue #432）の初回デプロイ時のみ、解析用DBを作成し、`.env` に `EDINET_API_KEY` を設定してから起動する。解析用DBのスキーマは edinet-index サービスが起動時に冪等に作成し、初期構築（過去10年分）もサービス起動時に開始・再開される。
+  1. 解析用DBを作成する（`docker compose exec db createdb -U stock stock_analysis`）。
+  2. `.env` に `EDINET_API_KEY` を設定する（未設定でもサービスは起動し、取得をスキップして理由をログに残す）。
 - 既存DBへの初回適用時のみ、実スキーマが現行スキーマの到達状態（baseline）と一致していることを確認したうえで、先に `docker compose run --rm web alembic stamp head` を実行して baseline を適用済みとして記録する。以後のデプロイでは stamp は不要で、upgrade だけでよい。
 
 ## 4. データモデル
