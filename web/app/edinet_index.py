@@ -157,6 +157,10 @@ def ensure_schema(conn):
         " last_fetched_date date,"
         " updated_at timestamptz"
         ")")
+    # 財務系列のテーブルも同じ入口で作る（スキーマ作成の入口を
+    # 1つに保つ）。循環importを避けるため遅延importする。
+    from app.edinet_financials import ensure_financial_schema
+    ensure_financial_schema(conn)
 
 
 def search_edinet_documents(conn, stock_code, doc_type_codes=None):
@@ -426,9 +430,62 @@ def next_daily_sync_at(now):
     return candidate
 
 
+def _job_loop_report(summary):
+    """ジョブ処理の summary から記録すべきイベントを作る。
+
+    failed／skipped で理由がある場合だけ返す。個別ジョブの失敗
+    （理由なしの failed）は job_failed で記録済みのため重ねない。
+    理由は process_pending_jobs がキー等を含まない形に整えている。
+    """
+    status = summary["status"]
+    reason = summary.get("reason")
+    if status not in ("failed", "skipped") or not reason:
+        return None
+    return (f"edinet_financials.job_loop_{status}",
+            "ERROR" if status == "failed" else "WARNING",
+            reason,
+            {"status": status,
+             "processed": summary.get("processed", 0),
+             "succeeded": summary.get("succeeded", 0),
+             "failed": summary.get("failed", 0)})
+
+
+async def _job_loop(*, db, api_key, interval_seconds, sleep,
+                    job_poll_seconds, job_sleep):
+    """財務系列の抽出ジョブを常駐ループと並行して処理する。
+
+    ジョブ処理の失敗で常駐ループを落とさない。失敗・スキップは
+    理由付きで記録するが、短い間隔のポーリングで同じ理由を
+    繰り返し出さないよう、直前と同じ記録は抑制する（状態が
+    変われば再び記録する）。
+    """
+    from app.edinet_financials import process_pending_jobs
+    last_reported = None
+    while True:
+        report = None
+        try:
+            summary = await process_pending_jobs(
+                db=db, api_key=api_key,
+                interval_seconds=interval_seconds, sleep=sleep)
+            report = _job_loop_report(summary)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            report = ("edinet_financials.job_loop_failed", "ERROR",
+                      type(e).__name__, {"status": "failed"})
+        key = report[:3] if report is not None else None
+        if report is not None and key != last_reported:
+            event, severity, reason, attrs = report
+            emit_event(event, severity=severity, reason=reason,
+                       **attrs)
+        last_reported = key
+        await job_sleep(job_poll_seconds)
+
+
 async def serve(*, db=None, api_key=None,
                 interval_seconds=DEFAULT_INTERVAL_SECONDS,
-                sleep=None, now_fn=None, max_cycles=None):
+                sleep=None, now_fn=None, max_cycles=None,
+                job_poll_seconds=5, job_sleep=None):
     """常駐ループ。起動時に初期構築（再開含む）、以後は毎日01:00に
     日次差分を実行する。1回の失敗・スキップでループを落とさない。
 
@@ -438,6 +495,23 @@ async def serve(*, db=None, api_key=None,
     """
     sleep_fn = sleep if sleep is not None else asyncio.sleep
     now = now_fn if now_fn is not None else _now_jst
+    # 初期構築・日次差分の待ち時間にも抽出ジョブを処理する。
+    job_task = asyncio.create_task(_job_loop(
+        db=db, api_key=api_key, interval_seconds=interval_seconds,
+        sleep=sleep_fn, job_poll_seconds=job_poll_seconds,
+        job_sleep=job_sleep if job_sleep is not None else asyncio.sleep))
+    try:
+        await _serve_cycles(
+            db=db, api_key=api_key, interval_seconds=interval_seconds,
+            sleep_fn=sleep_fn, now=now, max_cycles=max_cycles)
+    finally:
+        job_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await job_task
+
+
+async def _serve_cycles(*, db, api_key, interval_seconds, sleep_fn,
+                        now, max_cycles):
     summary = await build_edinet_index(
         db=db, api_key=api_key, today=now().date(),
         interval_seconds=interval_seconds, sleep=sleep_fn)

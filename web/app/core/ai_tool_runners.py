@@ -9,6 +9,7 @@ import 時点の関数を捕捉すると、ファサード経由の差し替え�
 ログに含めない。
 """
 from app.core.ai_calculator import evaluate_expression
+from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_tool_results import format_chunk, get_result
 
@@ -117,3 +118,26 @@ def _run_jgb_yield(consultation_id, *, emit_event):
                source_url=result["source_url"],
                fallback=result["fallback"])
     return out
+
+
+def _run_edinet_financial_series(args, consultation_id, *, emit_event):
+    """開示書類の財務系列を取得し、成否を記録して文字列で返す。
+
+    準備中・更新中・IFRS未対応・対象書類なしは相談を失敗にしない
+    ため成功として記録し、取得不可・抽出失敗・銘柄コード不正は
+    ERRORとして記録する。本文（財務系列）はログに含めない。
+    """
+    result = fetch_financial_series(args.get("stock_code", ""))
+    text = result["text"]
+    attrs = {"consultation_id": consultation_id,
+             "stock_code": result["stock_code"],
+             "status": result["status"]}
+    if result["status"] in ("ok", "stale", "pending", "ifrs",
+                            "no_documents"):
+        emit_event("ai_tool.get_edinet_financial_series",
+                   success=True, result_chars=len(text), **attrs)
+    else:
+        emit_event("ai_tool.get_edinet_financial_series",
+                   severity="ERROR", success=False,
+                   reason=result["reason"], **attrs)
+    return text

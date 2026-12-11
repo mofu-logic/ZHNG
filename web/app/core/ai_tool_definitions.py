@@ -74,6 +74,28 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "get_edinet_financial_series",
+            "description": (
+                "EDINETの開示書類（有価証券報告書・半期報告書）から"
+                "抽出した財務系列（営業CF・投資CF・財務CF・設備投資・"
+                "減価償却費・売上高・営業利益・純利益・現金・純資産・"
+                "株主資本・配当金支払額・有利子負債の構成要素、"
+                "最大10年分＋直近の中間期、単位は百万円）を"
+                "銘柄コードで取得する。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stock_code": {
+                        "type": "string",
+                        "description": "銘柄コード（英数字4文字）"},
+                },
+                "required": ["stock_code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "calculate",
             "description": (
                 "計算式を安全に計算し、結果を返す。四則演算・括弧・"

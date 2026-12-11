@@ -60,7 +60,7 @@ RETRY_ANSWER = "## 結論（再送）\n\n集まった情報の範囲で回答し
 DETERMINED_ANSWER = "## 結論（確定生成）\n\nツールなしで回答します。\n"
 FINAL_EXPRESSION = "6*7"
 ALL_TOOL_NAMES = {"web_search", "web_fetch", "read_result", "calculate",
-                  "get_jgb_10y_yield"}
+                  "get_jgb_10y_yield", "get_edinet_financial_series"}
 
 
 # ------------------------------------------------------------ payloads
