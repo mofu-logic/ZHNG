@@ -514,7 +514,7 @@ def test_update_log_includes_before_and_after(client, db):
 
 def test_settings_page_has_param_inputs_and_guidance(client, db):
     seed_settings(db)
-    r = client.get("/settings")
+    r = client.get("/settings?tab=ai")
     assert r.status_code == 200, r.status_code
     for name in PARAMS:
         assert re.search(
@@ -530,7 +530,7 @@ def test_settings_page_has_param_inputs_and_guidance(client, db):
 
 def test_settings_page_top_k_input_has_max(client, db):
     seed_settings(db)
-    r = client.get("/settings")
+    r = client.get("/settings?tab=ai")
     assert r.status_code == 200, r.status_code
     m = re.search(r'<input[^>]*name="top_k"[^>]*>', r.text)
     assert m, "設定画面に top_k の入力欄がありません"
@@ -541,7 +541,7 @@ def test_settings_page_top_k_input_has_max(client, db):
 def test_settings_page_shows_existing_param_values(client, db):
     seed_settings(db)
     _create_ok(client, **DISTINCT)
-    r = client.get("/settings")
+    r = client.get("/settings?tab=ai")
     assert r.status_code == 200, r.status_code
     for name in PARAMS:
         assert str(DISTINCT[name]) in r.text, (
