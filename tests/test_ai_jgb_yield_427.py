@@ -323,6 +323,29 @@ def test_parse_accepts_negative_yield():
     assert result["yield_percent"] == pytest.approx(-0.123)
 
 
+@pytest.mark.parametrize("yield_text", [
+    "nan", "NaN", "inf", "-inf", "Infinity", "1_0",
+])
+def test_parse_rejects_non_finite_or_underscored_yield(yield_text):
+    # float() は nan / inf や下線区切り（1_0）も受理するが、CSVの
+    # 利回り表記ではない。有効行として成功返却せず、欠測と同じく
+    # その行を飛ばす（レビュー Y1 の回帰テスト）。
+    parse = _require_jgb_module().parse_latest_jgb_10y_yield
+    assert parse(_csv_bytes([_row("R8.12.10", yield_text)])) is None
+
+
+@pytest.mark.parametrize("yield_text", ["nan", "inf", "1_0"])
+def test_parse_skips_invalid_latest_yield_and_uses_previous(yield_text):
+    # 最新行の利回りが nan / inf / 1_0 なら、その行を飛ばして
+    # 直前の有効行を最新値とする。
+    parse = _require_jgb_module().parse_latest_jgb_10y_yield
+    result = parse(_csv_bytes([
+        _row("R8.12.9", "2.694"), _row("R8.12.10", yield_text)]))
+    assert result is not None
+    assert result["reference_date"] == date(2026, 12, 9)
+    assert result["yield_percent"] == pytest.approx(2.694)
+
+
 def test_parse_picks_max_date_even_if_rows_out_of_order():
     parse = _require_jgb_module().parse_latest_jgb_10y_yield
     result = parse(_csv_bytes([

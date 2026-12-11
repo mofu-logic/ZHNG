@@ -6,6 +6,7 @@
 """
 import csv
 import io
+import math
 import re
 from datetime import date
 
@@ -58,6 +59,10 @@ def parse_latest_jgb_10y_yield(content):
         try:
             yield_percent = float(yield_text)
         except ValueError:
+            continue
+        # float() は nan / inf や下線区切り（1_0）も受理するため、
+        # 有限値で下線を含まない表記だけを有効行とする。
+        if "_" in yield_text or not math.isfinite(yield_percent):
             continue
         era, year, month, day = match.groups()
         reference_date = date(
