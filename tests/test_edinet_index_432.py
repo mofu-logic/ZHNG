@@ -1183,7 +1183,10 @@ def test_sync_creates_schema_on_fresh_analysis_db(edinet_db, edinet_env):
             " WHERE table_schema = 'public'"
             " AND table_name LIKE 'edinet_%'").fetchall()
     }
-    assert tables == {"edinet_documents", "edinet_index_progress"}
+    assert tables == {"edinet_documents", "edinet_index_progress",
+                      "edinet_financial_series",
+                      "edinet_financial_extractions",
+                      "edinet_financial_jobs"}
 
 
 def test_main_database_and_migrations_have_no_edinet(db):

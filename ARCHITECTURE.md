@@ -33,7 +33,7 @@
   - `web`：Python + FastAPI + Jinja2 テンプレート（画面とAPIを1コンテナに集約。個人用ダッシュボードには十分で、保守が簡単）
   - `db`：PostgreSQL 18、データは named volume に永続化（18 からはボリュームのマウント先が `/var/lib/postgresql` に変わり、実データはその下のバージョン別サブディレクトリに入る）
   - `pdf-converter`：AI相談の `web_fetch` で取得した PDF を Markdown へ変換する専用サイドカー（Python 3.12 系 + MarkItDown [pdf] のみ、メモリ・CPU上限付き）。取得済みバイト列の変換だけを行い、compose の internal ネットワークにだけ参加して外部アクセスせず、ポートも公開しない。失敗・停止時は従来の抽出経路へフォールバックし、web の起動はサイドカーに依存しない（判断の記録は `docs/adr/010-pdf-sidecar.md`）
-  - `edinet-index`：EDINET開示書類インデックスの取得サービス（webと同じイメージで command を切り替え、メモリ・CPU上限付き、ポート非公開）。初期構築（過去10年分の走査）の再開と毎日01:00 JSTの日次差分を担い、本体の夜間バッチには相乗りしない。蓄積先は同一DBサーバーの解析用DB `stock_analysis` で、スキーマは本体Alembicに入れずサービス側が冪等に作成する。EDINET APIキーはこのサービスだけが持ち、webには解析用DBへの読み取り接続（`ANALYSIS_DATABASE_URL`）だけを渡す。将来DBを跨いだJOINが必要になった場合は postgres_fdw で繋ぐ前提で、銘柄コードをキーに揃える（判断の記録は `docs/adr/011-edinet-analysis-service.md`）
+  - `edinet-index`：EDINET開示書類インデックスの取得サービス（webと同じイメージで command を切り替え、メモリ・CPU上限付き、ポート非公開）。初期構築（過去10年分の走査）の再開と毎日01:00 JSTの日次差分に加え、AI相談ツールからの依頼（解析用DBのジョブ表経由）に応じた開示書類の財務系列の抽出・キャッシュを常駐ループと並行して担い、本体の夜間バッチには相乗りしない。蓄積先は同一DBサーバーの解析用DB `stock_analysis` で、スキーマは本体Alembicに入れずサービス側が冪等に作成する。EDINET APIキーはこのサービスだけが持ち、webには解析用DBへの接続（`ANALYSIS_DATABASE_URL`、キャッシュ参照と抽出依頼のみ）だけを渡す。将来DBを跨いだJOINが必要になった場合は postgres_fdw で繋ぐ前提で、銘柄コードをキーに揃える（判断の記録は `docs/adr/011-edinet-analysis-service.md`）
 - ポートはホストに1つだけ公開。リバースプロキシの背後に置く前提。
 - 技術選定の理由：集計・計算中心のアプリでは Python の方が実装と保守が軽い。画面はサーバ描画で統一し、JSはフィルタ・ソート程度に留める。
 

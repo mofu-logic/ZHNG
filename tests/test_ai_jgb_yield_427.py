@@ -415,7 +415,8 @@ def test_tool_definitions_are_existing_plus_jgb_yield():
     names = {(d.get("function") or {}).get("name")
              for d in ai_tools.TOOL_DEFINITIONS}
     assert names == {"web_search", "web_fetch", "read_result",
-                     "calculate", TOOL_NAME}
+                     "calculate", TOOL_NAME,
+                     "get_edinet_financial_series"}
 
 
 def test_jgb_yield_not_offered_in_final_phase():

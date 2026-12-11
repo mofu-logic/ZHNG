@@ -254,8 +254,9 @@ EXPECTED_ELEMENTS = {
     "current_portion_of_long_term_loans":
         "jppfs_cor:CurrentPortionOfLongTermLoansPayable",
     "long_term_loans": "jppfs_cor:LongTermLoansPayable",
-    "current_portion_of_bonds":
-        "jppfs_cor:CurrentPortionOfBondsPayable",
+    # 実物CSVで確認（2026-12-11）: 1年内償還予定社債の要素IDは
+    # CurrentPortionOfBonds（末尾に Payable は付かない）。
+    "current_portion_of_bonds": "jppfs_cor:CurrentPortionOfBonds",
     "bonds_payable": "jppfs_cor:BondsPayable",
 }
 
@@ -1747,3 +1748,105 @@ def test_compose_web_has_no_edinet_api_key():
     assert "ANALYSIS_DATABASE_URL" in web_section
     index_section = compose.split("\n  edinet-index:", 1)[1]
     assert "EDINET_API_KEY" in index_section
+
+
+# ------------------------------------------------- 実物確認で分かった形
+# 訂正書類（130/170）は一覧APIで対象期間が空で、親書類への参照
+# （parentDocID）だけを持つ（2026-12-11に実物で確認）。親から
+# 期間を引き継いで訂正を優先し、親の無い期間なし書類は除く。
+
+def test_select_correction_inherits_period_from_parent():
+    module = _require_financials_module()
+    original = _doc_dict("S100ORIG")
+    correction = _doc_dict(
+        "S100CORR", doc_type_code="130", parent_doc_id="S100ORIG",
+        period_start=None, period_end=None,
+        submit_datetime=datetime(2026, 8, 1, 15, 0))
+    orphan = _doc_dict(
+        "S100ORPH", doc_type_code="130", parent_doc_id="S100NONE",
+        period_start=None, period_end=None,
+        submit_datetime=datetime(2026, 9, 1, 15, 0))
+    selected = module.select_target_documents(
+        [original, correction, orphan])
+    assert len(selected["annual"]) == 1
+    assert selected["annual"][0]["document"]["doc_id"] == "S100CORR"
+    assert selected["annual"][0]["document"]["period_end"] == \
+        date(2026, 3, 31)
+    assert [d["doc_id"] for d in
+            selected["annual"][0]["fallback_documents"]] == ["S100ORIG"]
+
+
+def test_parse_skips_blank_and_unknown_context_rows():
+    module = _require_financials_module()
+    rows = _annual_rows(CURRENT_VALUES)
+    rows.append([""] * 9)
+    rows.append(_csv_row(
+        EXPECTED_ELEMENTS["net_sales"], "FilingDateInstant", 1))
+    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    assert result["current"]["net_sales"] == \
+        CURRENT_VALUES["net_sales"]
+    with pytest.raises(ValueError):
+        module.parse_financial_csv(_financial_csv_bytes([["x", "y"]]))
+
+
+def test_process_without_analysis_db_url_skips(financial_env):
+    module = _require_financials_module()
+    summary = asyncio.run(module.process_pending_jobs(
+        api_key=TEST_KEY, interval_seconds=0, sleep=financial_env.sleep))
+    assert summary["status"] == "skipped"
+    assert "ANALYSIS_DATABASE_URL" in summary["reason"]
+
+
+def test_process_db_failure_returns_failed_without_url(financial_env):
+    module = _require_financials_module()
+
+    def broken_factory():
+        raise RuntimeError(
+            "postgresql://stock:secret-password@db/stock_analysis")
+
+    summary = _process(module, financial_env, db=broken_factory)
+    assert summary["status"] == "failed"
+    assert "secret-password" not in summary["reason"]
+    assert "postgresql://" not in summary["reason"]
+
+
+def test_process_json_error_without_status(financial_env, analysis_db):
+    module = _require_financials_module()
+    _seed_document(analysis_db)
+    financial_env.http.responses["S100TEST1"] = _FakeResponse(
+        status_code=200, content=b"{}",
+        content_type="application/json")
+    summary = _request_and_process(module, financial_env, analysis_db)
+    assert summary["failed"] == 1
+    assert module.get_cached_series(
+        analysis_db, "9999")["job"]["reason"]
+
+
+def test_process_unknown_standard_and_missing_period_start(
+        analysis_db, financial_env):
+    module = _require_financials_module()
+    _seed_document(analysis_db, period_start=None)
+    rows = [_csv_row("jpcrp_cor:SomethingElse",
+                     "CurrentYearDuration", 1)]
+    financial_env.http.responses["S100TEST1"] = _FakeResponse(
+        content=_zip_bytes(_financial_csv_bytes(rows)))
+    summary = _request_and_process(module, financial_env, analysis_db)
+    assert summary["status"] == "ok"
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["annual"][0]["basis"] is None
+    assert result["annual"][0]["period_start"] is None
+
+
+def test_get_cached_series_without_documents_table(analysis_db):
+    module = _require_financials_module()
+    module.ensure_financial_schema(analysis_db)
+    analysis_db.execute("DROP TABLE IF EXISTS edinet_documents")
+    analysis_db.commit()
+    assert module.get_cached_series(
+        analysis_db, "9999")["status"] == "missing"
+
+
+def test_format_series_without_periods():
+    tool = _require_tool_module()
+    text = tool.format_financial_series(_series_result(annual=[]))
+    assert "データがありません" in text
