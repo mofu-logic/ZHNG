@@ -739,7 +739,8 @@ def test_settings_page_has_instruction_textarea_with_default(
     rows = re.search(r'rows="(\d+)"', m.group(0))
     assert rows and int(rows.group(1)) in (4, 5), (
         f"テキストエリアは4〜5行のはず: {m.group(0)}")
-    assert "ベース指示" in r.text, "ベース指示のラベルがありません"
+    # Issue #425 で利用者向け呼称は「プロンプト」に変更。
+    assert "プロンプト" in r.text, "プロンプトのラベルがありません"
     # 再編集時の初期値として既定文が画面に入っていること
     # （先頭と末尾の両方が出ていれば全文が入っているとみなす）。
     assert "あなたは株式の分析を支援するアシスタントです。" in r.text, (
