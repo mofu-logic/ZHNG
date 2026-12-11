@@ -415,3 +415,37 @@ def test_component_catalog_has_collapsible_sample(client, db):
         "見本の折りたたみは既定で畳んだ状態のはずです")
     assert "<summary" in m.group(2), (
         "見本の折りたたみに <summary> がありません")
+
+
+# --------------------------------------- 折りたたみ内の検証エラーの見せ方
+
+def test_validation_error_inside_collapsible_opens_it(client, db):
+    """畳んだ上級者向け設定内の範囲外の値は、保存時に見える形で止まる。
+
+    ブラウザの検証メッセージは畳んだ <details> 内の項目には
+    表示されず、保存が無言で止まってしまう（レビュー往復1回目の
+    所見、実機Chromiumで再現済み）。検証エラー（invalid）の時点で
+    その項目を含む折りたたみを開けば、メッセージが表示され、
+    利用者は理由を見て対処できる。invalid はバブリングしないため、
+    フォーム側で受けるならキャプチャ段階で受ける必要がある。
+    JSの振る舞い自体はブラウザ無しでは実行できないため、
+    テンプレートの契約として固定する。
+    """
+    seed_settings(db)
+    r = client.get("/settings?tab=ai")
+    assert r.status_code == 200, r.status_code
+    m = re.search(
+        r"addEventListener\(\s*['\"]invalid['\"]\s*,(.*?)"
+        r"\}\s*,\s*true\s*\)",
+        r.text, re.S)
+    assert m, (
+        "検証エラー（invalid）をキャプチャ段階で受ける処理が"
+        "ありません（畳んだ折りたたみ内の検証メッセージが見えず、"
+        "保存が無言で止まります）")
+    handler = m.group(1)
+    assert re.search(r"closest\(\s*['\"]details['\"]\s*\)", handler), (
+        "検証エラー時に、エラー項目を含む折りたたみ（details）を"
+        f"特定していません: {handler!r}")
+    assert re.search(r"\.open\s*=\s*true", handler), (
+        "検証エラー時に折りたたみを開く（open = true）処理が"
+        f"ありません: {handler!r}")

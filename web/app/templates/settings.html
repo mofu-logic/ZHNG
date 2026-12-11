@@ -383,6 +383,14 @@
       var v = connForm.querySelector('[name="' + n + '"]').value.trim();
       return v === '' ? null : Number(v);
     };
+    // 畳んだ上級者向け設定内の検証エラーは、ブラウザの
+    // メッセージが表示されず保存が無言で止まるため、エラー項目を
+    // 含む折りたたみを開いて理由を見せる。invalid はバブリング
+    // しないのでキャプチャ段階で受ける。
+    connForm.addEventListener('invalid', function (e) {
+      var details = e.target.closest('details');
+      if (details) details.open = true;
+    }, true);
     connForm.addEventListener('submit', async function (e) {
       e.preventDefault();
       var payload = {
