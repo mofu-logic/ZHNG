@@ -60,6 +60,20 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "get_jgb_10y_yield",
+            "description": (
+                "財務省「国債金利情報」から日本国債10年利回りの"
+                "最新値と基準日を取得する。引数はない。"),
+            "parameters": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "calculate",
             "description": (
                 "計算式を安全に計算し、結果を返す。四則演算・括弧・"
