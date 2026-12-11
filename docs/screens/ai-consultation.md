@@ -166,6 +166,29 @@ AIに分析を相談し、その結果をふりかえりと再判断の元ネタ
 - 相談を削除すると、紐づく保存結果も一緒に削除される
   （外部キー ON DELETE CASCADE）。
 
+## 自動取得を禁止するサイトへの取得拒否（Issue #429）
+
+- `web_fetch` は、利用規約でスクレイピング等の自動取得を禁止して
+  いるサイトへの取得を、取得を出さずに理由付きで拒否する。対象は
+  irbank.net、kabutan.jp、edinetdb.jp、edinetdb.com、
+  buffett-code.com、minkabu.jp、finance.yahoo.co.jp と、それぞれの
+  サブドメインである。類似ドメインや、finance.yahoo.co.jp の親・
+  兄弟ドメイン（yahoo.co.jp、news.yahoo.co.jp）は対象に含めない。
+  対象リストと各ドメインの根拠（規約の所在）の正典は
+  `web/app/core/ai_web_fetch_blocklist.py` の定数とし、対象を増やす
+  ときは規約を確認して根拠を添えてそこへ足す。
+- 拒否時は、利用規約で自動取得が禁止されている旨と、公式開示
+  （決算短信・適時開示・有価証券報告書など）や企業の公式IR資料と
+  いった代替の情報源へ向かえる案内を、ツール結果の文字列として
+  モデルへ返す。例外で相談は止めない。
+- リダイレクトで対象ドメインへ遷移する場合も、遷移先へ取得を
+  出さずに同じ理由で拒否する（取得前の検証は初回URLとリダイレクト
+  先の両方に適用する）。
+- 拒否した取得は保存しない（`ai_tool_results` に行を作らない）。
+  ログは既存の型に合わせ、`ai_tool.web_fetch` の失敗イベント
+  （severity=ERROR、success=False、url、consultation_id、reason に
+  拒否理由。本文は含めない）として記録する。
+
 ## PDF取得の変換（Issue #412）
 
 - モデル接続で「Webの情報を参照する」が有効な場合のみ働く。
