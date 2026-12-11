@@ -46,6 +46,11 @@ BLOCKED_FETCH_DOMAINS = {
     # 判断した。親の yahoo.co.jp や兄弟の news.yahoo.co.jp は
     # 対象に含めない。
     "finance.yahoo.co.jp": "Yahoo!ファイナンス ヘルプ・LINEヤフー共通利用規約",
+    # 日経コンテンツ利用規定 第3条禁止行為（2）（ウェブスクレイピング・
+    # クローリング・ボット等自動化された手段による取得の禁止）と
+    # （5）（生成AIの参照用目的での取得・保存の禁止）。
+    # https://www.nikkei.com/info/copyright.html
+    "nikkei.com": "日経コンテンツ利用規定第3条（2）・（5）",
 }
 
 

@@ -5,7 +5,8 @@
    サイトへの取得を理由付きで拒否する。
 2. 拒否対象ドメイン（サブドメイン含む）:
    irbank.net / kabutan.jp / edinetdb.jp / edinetdb.com /
-   buffett-code.com / minkabu.jp / finance.yahoo.co.jp
+   buffett-code.com / minkabu.jp / finance.yahoo.co.jp /
+   nikkei.com
 3. 拒否時は理由（利用規約で自動取得が禁止されている旨と、
    公式開示など代替へ向かえる案内）をモデルへ返す。
    拒否はツール結果の文字列として返り、例外で相談を止めない
@@ -74,6 +75,7 @@ BLOCKED_DOMAINS = [
     "buffett-code.com",
     "minkabu.jp",
     "finance.yahoo.co.jp",
+    "nikkei.com",
 ]
 
 # 代替へ向かえる案内（公式開示など）を示す語。文言そのものは

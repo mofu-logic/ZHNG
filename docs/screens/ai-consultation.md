@@ -172,9 +172,10 @@ AIに分析を相談し、その結果をふりかえりと再判断の元ネタ
 - `web_fetch` は、利用規約でスクレイピング等の自動取得を禁止して
   いるサイトへの取得を、取得を出さずに理由付きで拒否する。対象は
   irbank.net、kabutan.jp、edinetdb.jp、edinetdb.com、
-  buffett-code.com、minkabu.jp、finance.yahoo.co.jp と、それぞれの
-  サブドメインである。類似ドメインや、finance.yahoo.co.jp の親・
-  兄弟ドメイン（yahoo.co.jp、news.yahoo.co.jp）は対象に含めない。
+  buffett-code.com、minkabu.jp、finance.yahoo.co.jp、nikkei.com と、
+  それぞれのサブドメインである。類似ドメインや、
+  finance.yahoo.co.jp の親・兄弟ドメイン（yahoo.co.jp、
+  news.yahoo.co.jp）は対象に含めない。
   対象リストと各ドメインの根拠（規約の所在）の正典は
   `web/app/core/ai_web_fetch_blocklist.py` の定数とし、対象を増やす
   ときは規約を確認して根拠を添えてそこへ足す。
