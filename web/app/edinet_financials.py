@@ -1,4 +1,4 @@
-"""EDINET開示書類の財務系列の抽出（Issue #432 PR2）。
+"""EDINET開示書類の財務系列の抽出（Issue #432 PR2、#437）。
 
 解析サービス側（edinet-index）が書類CSV（type=5）を取得・抽出し、
 解析用DBへキャッシュする。web側（AI相談ツール）は解析用DBへ
@@ -7,7 +7,8 @@
 依頼を受け、常駐ループと並行して処理する。
 
 関心事ごとの実体は分割先モジュールに置く。
-- 書類CSVの解析と項目表: edinet_financial_csv.py
+- 項目キーと候補要素IDの対応表: edinet_financial_items.py
+- 書類CSVの解析: edinet_financial_csv.py
 - 対象書類の選定: edinet_financial_selection.py
 - スキーマ・キャッシュ・抽出依頼: edinet_financial_store.py
 - 期間系列の組み立て: edinet_financial_periods.py
@@ -23,10 +24,10 @@ import 経路を保つ。テストが差し替える境界（httpx／emit_event�
 import httpx
 
 from app.edinet_financial_csv import (
-    ITEM_ELEMENTS as ITEM_ELEMENTS,
     extract_main_csv as extract_main_csv,
     parse_financial_csv as parse_financial_csv,
 )
+from app.edinet_financial_items import ITEM_ELEMENTS as ITEM_ELEMENTS
 from app.edinet_financial_jobs import (
     DEFAULT_INTERVAL_SECONDS as DEFAULT_INTERVAL_SECONDS,
     DOCUMENT_URL as DOCUMENT_URL,

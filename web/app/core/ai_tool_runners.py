@@ -123,8 +123,8 @@ def _run_jgb_yield(consultation_id, *, emit_event):
 def _run_edinet_financial_series(args, consultation_id, *, emit_event):
     """開示書類の財務系列を取得し、成否を記録して文字列で返す。
 
-    準備中・更新中・IFRS未対応・対象書類なしは相談を失敗にしない
-    ため成功として記録し、取得不可・抽出失敗・銘柄コード不正は
+    準備中・更新中・対応できない会計基準・対象書類なしは、相談を
+    失敗にしないため成功として記録し、取得不可・抽出失敗・銘柄コード不正は
     ERRORとして記録する。本文（財務系列）はログに含めない。
     """
     result = fetch_financial_series(args.get("stock_code", ""))
@@ -132,7 +132,7 @@ def _run_edinet_financial_series(args, consultation_id, *, emit_event):
     attrs = {"consultation_id": consultation_id,
              "stock_code": result["stock_code"],
              "status": result["status"]}
-    if result["status"] in ("ok", "stale", "pending", "ifrs",
+    if result["status"] in ("ok", "stale", "pending", "unsupported",
                             "no_documents"):
         emit_event("ai_tool.get_edinet_financial_series",
                    success=True, result_chars=len(text), **attrs)

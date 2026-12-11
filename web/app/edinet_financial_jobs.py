@@ -1,4 +1,4 @@
-"""財務系列の抽出ジョブの処理（Issue #432）。
+"""財務系列の抽出ジョブの処理（Issue #432、#437）。
 
 解析サービス側で、ジョブ表の待機中依頼を取り、書類CSVを
 取得・抽出して解析用DBへ保存する。HTTPとイベント記録は
@@ -195,29 +195,50 @@ async def _extract_for_job(conn, client, key, job, interval_seconds,
                 parsed[doc["doc_id"]] = await _fetch_and_parse(
                     client, key, doc, interval_seconds, sleep_fn, state,
                     httpx_module)
-    # IFRS判定は最も新しい期間の書類で行う。中間期はentriesの
-    # 末尾に付くため、先頭（最新年度）だけ見ると中間期でIFRSへ
-    # 移行した企業を取りこぼす。
-    latest = max(entries,
-                 key=lambda e: e["document"]["period_end"])
-    if parsed[latest["document"]["doc_id"]][
-            "accounting_standard"] == "ifrs":
-        reason = ("IFRS適用企業のため、開示書類の財務系列は"
-                  "未対応です（日本基準のみ対応）")
-        _store_extraction(conn, code, "ifrs", reason,
-                          _selected_doc_ids(selected), [])
-        return "ifrs", 0
     annual = _build_annual_periods(selected["annual"], parsed)
     interim = None
     if selected["interim"] is not None:
         interim = _build_period(
             selected["interim"], parsed, "current")
+    annual, interim, unsupported_reason = _apply_standard_scope(
+        annual, interim)
+    if unsupported_reason is not None:
+        _store_extraction(conn, code, "unsupported",
+                          unsupported_reason,
+                          _selected_doc_ids(selected), [])
+        return "unsupported", 0
     periods = [("annual", period) for period in annual]
     if interim is not None:
         periods.append(("interim", interim))
     _store_extraction(conn, code, "ok", None,
                       _selected_doc_ids(selected), periods)
     return "ok", len(periods)
+
+
+def _apply_standard_scope(annual, interim):
+    """最新期間の会計基準に応じて表示する期間を絞る（Issue #437）。
+
+    最新がIFRSならIFRS期間だけを表示し、移行前（日本基準・
+    米国基準）の期間は欠損として期間自体を出さない。米国基準等で
+    連結が取れる期間が1つも無い場合は、単体で補わず基準名付きの
+    理由で unsupported にする。
+    """
+    periods = [*annual, *([interim] if interim is not None else [])]
+    latest = max(periods, key=lambda p: p["period_end"])
+    if latest["accounting_standard"] == "us_gaap" and not any(
+            period["basis"] is not None for period in periods):
+        reason = ("会計基準が米国基準（US GAAP）のため、"
+                  "開示書類の財務系列を"
+                  "取得できません（連結財務諸表の対象項目が"
+                  "ありません）")
+        return [], None, reason
+    if latest["accounting_standard"] == "ifrs":
+        annual = [p for p in annual
+                  if p["accounting_standard"] == "ifrs"]
+        if interim is not None and \
+                interim["accounting_standard"] != "ifrs":
+            interim = None
+    return annual, interim, None
 
 
 async def _fetch_and_parse(client, key, doc, interval_seconds,
@@ -264,11 +285,12 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods):
         conn.execute(
             "INSERT INTO edinet_financial_series"
             "(stock_code, period_kind, period_start, period_end, basis,"
-            " values, absent_items, source_doc_id,"
+            " accounting_standard, values, absent_items, source_doc_id,"
             " source_doc_description, source_submit_datetime)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (code, kind, period["period_start"], period["period_end"],
-             period["basis"], Jsonb(period["values"]),
+             period["basis"], period["accounting_standard"],
+             Jsonb(period["values"]),
              Jsonb(period["absent_items"]),
              period["source"]["doc_id"],
              period["source"]["doc_description"],

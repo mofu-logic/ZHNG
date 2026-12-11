@@ -1,48 +1,55 @@
-"""EDINET書類CSV（type=5）からの財務項目の抽出（Issue #432）。
+"""EDINET書類CSV（type=5）からの財務項目の抽出（Issue #432、#437）。
 
-純粋関数のみを置く。項目キー→要素IDの対応表もここが正で、
-期間の組み立て（edinet_financial_periods）と表示
-（core/ai_edinet_financials）が項目キーを共有する。
+純粋関数のみを置く。項目キーと候補要素IDの対応表は
+edinet_financial_items が正。
+
+会計基準の判定は書類CSV内のDEI行
+（jpdei_cor:AccountingStandardsDEI）を正とする。IFRS有報には
+単体（日本基準）の財務諸表が同居するため、DEIがIFRSの書類では
+jpigp_cor系の連結行だけを対象にし、単体行を拾わない。DEIが
+無い・未知の値のときだけタグ体系へフォールバックする。
 """
 
 import csv
 import io
 import zipfile
+from datetime import date
 
-# 項目キー→要素ID。1年内償還予定社債は実物CSVで
-# CurrentPortionOfBonds であることを確認済み（2026-12-11）。
-ITEM_ELEMENTS = {
-    "operating_cash_flow":
-        "jppfs_cor:NetCashProvidedByUsedInOperatingActivities",
-    "investing_cash_flow":
-        "jppfs_cor:NetCashProvidedByUsedInInvestmentActivities",
-    "financing_cash_flow":
-        "jppfs_cor:NetCashProvidedByUsedInFinancingActivities",
-    "capex_tangible":
-        "jppfs_cor:PurchaseOfPropertyPlantAndEquipmentInvCF",
-    "capex_intangible":
-        "jppfs_cor:PurchaseOfIntangibleAssetsInvCF",
-    "depreciation_amortization":
-        "jppfs_cor:DepreciationAndAmortizationOpeCF",
-    "net_sales": "jppfs_cor:NetSales",
-    "operating_income": "jppfs_cor:OperatingIncome",
-    "profit_attributable_to_owners":
-        "jppfs_cor:ProfitLossAttributableToOwnersOfParent",
-    "cash_and_cash_equivalents": "jppfs_cor:CashAndCashEquivalents",
-    "cash_and_deposits": "jppfs_cor:CashAndDeposits",
-    "net_assets": "jppfs_cor:NetAssets",
-    "shareholders_equity": "jppfs_cor:ShareholdersEquity",
-    "dividends_paid": "jppfs_cor:CashDividendsPaidFinCF",
-    "short_term_loans": "jppfs_cor:ShortTermLoansPayable",
-    "current_portion_of_long_term_loans":
-        "jppfs_cor:CurrentPortionOfLongTermLoansPayable",
-    "long_term_loans": "jppfs_cor:LongTermLoansPayable",
-    "current_portion_of_bonds": "jppfs_cor:CurrentPortionOfBonds",
-    "bonds_payable": "jppfs_cor:BondsPayable",
+from app.edinet_financial_items import (
+    IFRS_ELEMENTS,
+    IFRS_SALES_EXTENSION_LOCAL_NAMES,
+    ITEM_ELEMENTS,
+    ITEM_KEYS,
+)
+
+
+def _candidate_index(elements_by_item):
+    """要素ID→（項目キー, 候補の優先順位）の逆引きを作る。"""
+    index = {}
+    for item, elements in elements_by_item.items():
+        for rank, element in enumerate(elements):
+            index[element] = (item, rank)
+    return index
+
+
+_JAPANESE_CANDIDATES = _candidate_index(
+    {item: (element,) for item, element in ITEM_ELEMENTS.items()})
+_IFRS_CANDIDATES = _candidate_index(IFRS_ELEMENTS)
+
+# DEI行の要素ID→結果キー。期間の正はインデックスの対象期間
+# （半期報告書では通期範囲）ではなくDEIの実期間（Issue #437）。
+_DEI_DATE_KEYS = {
+    "jpdei_cor:CurrentFiscalYearStartDateDEI": "period_start",
+    "jpdei_cor:CurrentPeriodEndDateDEI": "period_end",
+    "jpdei_cor:PreviousFiscalYearStartDateDEI": "prior_period_start",
+    "jpdei_cor:ComparativePeriodEndDateDEI": "prior_period_end",
 }
 
-_ELEMENT_ITEMS = {element: key for key, element in ITEM_ELEMENTS.items()}
-
+_DEI_STANDARDS = {
+    "IFRS": "ifrs",
+    "Japan GAAP": "japanese",
+    "US GAAP": "us_gaap",
+}
 
 _CSV_HEADER = ["要素ID", "項目名", "コンテキストID", "相対年度",
                "連結・個別", "期間・時点", "ユニットID", "単位", "値"]
@@ -77,10 +84,34 @@ _CONTEXT_FAMILY = {
 def parse_financial_csv(content):
     """書類CSV（type=5の本体）から財務項目を抽出する純粋関数。
 
-    連結行があれば連結だけを使い、無ければ単体を使う（混ぜない）。
-    値「－」は行ありの None、行自体が無い項目は absent_items に
-    入れる（有利子負債の「行なし」を0や取得失敗と区別するため）。
+    会計基準はDEI行を正とし、基準ごとの候補タグ表で抽出する。
+    日本基準では連結行があれば連結だけを使い、無ければ単体を
+    使う（混ぜない）。IFRSでは連結行だけを使い、同居する単体
+    （日本基準）行は拾わない。米国基準等で連結が取れない書類は
+    単体で補わず全項目を行なしにする。値「－」は行ありの None、
+    行自体が無い項目は absent_items に入れる（有利子負債の
+    「行なし」を0や取得失敗と区別するため）。当期・前期の実期間
+    （DEI行、無ければ None）も併せて返す。
     """
+    rows = _read_rows(content)
+    dei_standard, dei_dates = _read_dei(rows)
+    japanese, ifrs = _collect_candidates(rows)
+    standard = dei_standard or _fallback_standard(japanese, ifrs)
+    candidates = {"japanese": japanese, "ifrs": ifrs}.get(standard, [])
+    family = _document_family(candidates)
+    found = _extract_values(candidates, family)
+    basis = _basis_of(standard, found)
+    result = {"accounting_standard": standard, "basis": basis,
+              **dei_dates}
+    for period in ("current", "prior"):
+        values, absent = _period_values(found, basis, period)
+        result[period] = values
+        result["absent_items" if period == "current"
+               else "prior_absent_items"] = absent
+    return result
+
+
+def _read_rows(content):
     try:
         text = content.decode("utf-16")
     except (UnicodeDecodeError, AttributeError) as e:
@@ -89,62 +120,135 @@ def parse_financial_csv(content):
     rows = list(csv.reader(io.StringIO(text), delimiter="\t"))
     if not rows or [cell.strip() for cell in rows[0]] != _CSV_HEADER:
         raise ValueError("書類CSVのヘッダが想定の形式ではありません")
-    # 対象行を集め、系統（年度／中間期）を決めてから抽出する。
-    candidates = []
-    has_ifrs = False
+    body = []
     for row in rows[1:]:
         if not row or not any(cell.strip() for cell in row):
             continue
         if len(row) < len(_CSV_HEADER):
             raise ValueError("書類CSVの行の列数が不足しています")
+        body.append(row)
+    return body
+
+
+def _read_dei(rows):
+    """DEI行から会計基準（未知の値は None）と実期間を読む。"""
+    standard = None
+    dates = {key: None for key in _DEI_DATE_KEYS.values()}
+    for row in rows:
+        element, value = row[0], row[8].strip()
+        if element == "jpdei_cor:AccountingStandardsDEI":
+            standard = _DEI_STANDARDS.get(value)
+        elif element in _DEI_DATE_KEYS:
+            dates[_DEI_DATE_KEYS[element]] = _parse_date(value)
+    return standard, dates
+
+
+def _parse_date(value):
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def _collect_candidates(rows):
+    """基準ごとの候補行を集める（要素ID, 項目, 順位, 連結・単体,
+    コンテキスト基底, 値）。セグメント別・非JPY行は除く。"""
+    japanese, ifrs = [], []
+    for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
-        if element.startswith("jpigp_cor:"):
-            has_ifrs = True
-        item = _ELEMENT_ITEMS.get(element)
-        if item is None or unit != "JPY":
+        if unit != "JPY":
             continue
         basis, base = _context_basis(context)
         if basis is None:
             continue
-        candidates.append((element, item, basis, base, value))
-    family = _document_family(candidates)
-    # (basis, period, item) -> 値。重複行は排除し、食い違う重複は失敗。
-    found = {}
-    for element, item, basis, base, value in candidates:
+        if element in _JAPANESE_CANDIDATES:
+            item, rank = _JAPANESE_CANDIDATES[element]
+            japanese.append((element, item, rank, basis, base, value))
+        elif element in _IFRS_CANDIDATES:
+            item, rank = _IFRS_CANDIDATES[element]
+            ifrs.append((element, item, rank, basis, base, value))
+        elif basis == "consolidated":
+            rank = _extension_rank(element)
+            if rank is not None:
+                ifrs.append((element, "net_sales", rank, basis,
+                             base, value))
+    return japanese, ifrs
+
+
+def _extension_rank(element):
+    """会社拡張タグの売上高候補なら標準タグの次の順位を返す。"""
+    _, _, local_name = element.partition(":")
+    if local_name in IFRS_SALES_EXTENSION_LOCAL_NAMES:
+        return len(IFRS_ELEMENTS["net_sales"]) + \
+            IFRS_SALES_EXTENSION_LOCAL_NAMES.index(local_name)
+    return None
+
+
+def _has_consolidated(candidates):
+    return any(basis == "consolidated"
+               for _, _, _, basis, _, _ in candidates)
+
+
+def _fallback_standard(japanese, ifrs):
+    """DEIが無い・未知のときのタグ体系による判定。
+
+    連結の日本基準行があれば日本基準、無くて連結のIFRS行が
+    あればIFRS（IFRS有報の単体日本基準行に引きずられない）。
+    連結がどちらも無ければ単体の日本基準、対象行が無ければ
+    unknown。
+    """
+    if _has_consolidated(japanese):
+        return "japanese"
+    if _has_consolidated(ifrs):
+        return "ifrs"
+    if japanese:
+        return "japanese"
+    return "unknown"
+
+
+def _extract_values(candidates, family):
+    """(連結・単体, 当期・前期, 項目) -> 値を候補の優先順で選ぶ。
+
+    同一候補内の重複行は排除し、値が食い違う重複は失敗させる。
+    候補同士の値の食い違いは優先順の高い候補を採用する。
+    """
+    by_candidate = {}
+    for element, item, rank, basis, base, value in candidates:
         if _CONTEXT_FAMILY[base] != family:
             continue
         period = _CONTEXT_FAMILIES[family][base]
         parsed = _parse_value(value)
-        key = (basis, period, item)
-        if key in found and found[key] != parsed:
+        key = (basis, period, item, rank)
+        if key in by_candidate and by_candidate[key] != parsed:
             raise ValueError(
                 f"書類CSVに値の食い違う重複行があります（{element}）")
-        found[key] = parsed
+        by_candidate[key] = parsed
+    found = {}
+    for (basis, period, item, rank), parsed in by_candidate.items():
+        key = (basis, period, item)
+        if key not in found or rank < found[key][0]:
+            found[key] = (rank, parsed)
+    return {key: parsed for key, (_, parsed) in found.items()}
+
+
+def _basis_of(standard, found):
     if any(basis == "consolidated" for basis, _, _ in found):
-        basis = "consolidated"
-    elif found:
-        basis = "non_consolidated"
-    else:
-        basis = None
-    result = {
-        "accounting_standard": (
-            "japanese" if found else "ifrs" if has_ifrs else "unknown"),
-        "basis": basis,
-    }
-    for period in ("current", "prior"):
-        values = {}
-        absent = []
-        for item in ITEM_ELEMENTS:
-            key = (basis, period, item)
-            if basis is not None and key in found:
-                values[item] = found[key]
-            else:
-                values[item] = None
-                absent.append(item)
-        result[period] = values
-        result["absent_items" if period == "current"
-               else "prior_absent_items"] = absent
-    return result
+        return "consolidated"
+    if standard == "japanese" and found:
+        return "non_consolidated"
+    return None
+
+
+def _period_values(found, basis, period):
+    values, absent = {}, []
+    for item in ITEM_KEYS:
+        key = (basis, period, item)
+        if basis is not None and key in found:
+            values[item] = found[key]
+        else:
+            values[item] = None
+            absent.append(item)
+    return values, absent
 
 
 def _context_basis(context):
@@ -173,10 +277,10 @@ def _document_family(candidates):
     決められないため失敗させる。対象行が無ければ None。
     """
     families = {_CONTEXT_FAMILY[base]
-                for _, _, _, base, _ in candidates}
+                for _, _, _, _, base, _ in candidates}
     current_families = {
         _CONTEXT_FAMILY[base]
-        for _, _, _, base, _ in candidates
+        for _, _, _, _, base, _ in candidates
         if _CONTEXT_FAMILIES[_CONTEXT_FAMILY[base]][base] == "current"}
     if len(current_families) == 1:
         return current_families.pop()
