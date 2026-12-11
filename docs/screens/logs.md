@@ -19,6 +19,7 @@
 - AI相談の計算ツール（`calculate`）の実行も記録する。記録するのは相談の識別子、計算式、実行フェーズ（通常／最終）、成否と失敗時の理由、成功時は計算結果とする。
 - EDINET開示書類インデックスの取得（edinet-index サービス、Issue #432）も自動処理として記録する。イベントは `edinet_index.started`（種別 initial／daily、取得範囲）・`edinet_index.finished`（取得日数・蓄積件数）・`edinet_index.skipped`（WARNING、理由）・`edinet_index.failed`（ERROR、失敗日と理由）とする。記録先はサービスの標準出力（コンテナログ）のみで、本体の `app_logs` には書かないため、この画面には表示されない。APIキー・Subscription-Key・クエリ付きURLは含めない。
 - AI相談の日本国債10年利回りの取得（`get_jgb_10y_yield`）の実行も記録する。記録するのは相談の識別子、成否と失敗時の理由、成功時はモデルへ返した結果の文字数・基準日・利回り・実際に取得したURL・全期間CSVへのフォールバックの有無とする。
+- AI相談の開示書類の財務系列の取得（`get_edinet_financial_series`、Issue #432）の実行も記録する。イベントは `ai_tool.get_edinet_financial_series` で、記録するのは相談の識別子、銘柄コード、状態（ok／stale／pending／ifrs／no_documents／unavailable／failed／invalid）、成否と失敗時の理由、成功時はモデルへ返した結果の文字数とする。財務系列の本文は含めない。抽出ジョブの開始・完了・失敗（`edinet_financials.job_started` / `job_finished` / `job_failed`）と、ジョブ処理全体の失敗・スキップ（`edinet_financials.job_loop_failed` はERROR、`edinet_financials.job_loop_skipped` はWARNING、いずれも理由付き。同じ理由の繰り返しは抑制する）は解析サービス（edinet-index）の標準出力のみに記録し、この画面には表示されない。APIキー・Subscription-Key・クエリ付きURLは含めない。
 
 レベルは、通常の操作と自動処理の記録は INFO、失敗は ERROR、失敗ではないが注意が必要な状態は WARNING とする。
 
