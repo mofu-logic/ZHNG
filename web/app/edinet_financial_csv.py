@@ -47,15 +47,30 @@ _ELEMENT_ITEMS = {element: key for key, element in ITEM_ELEMENTS.items()}
 _CSV_HEADER = ["要素ID", "項目名", "コンテキストID", "相対年度",
                "連結・個別", "期間・時点", "ユニットID", "単位", "値"]
 
-_CONTEXT_PERIODS = {
-    "CurrentYearDuration": "current",
-    "CurrentYearInstant": "current",
-    "Prior1YearDuration": "prior",
-    "Prior1YearInstant": "prior",
-    "InterimDuration": "current",
-    "InterimInstant": "current",
-    "Prior1InterimDuration": "prior",
-    "Prior1InterimInstant": "prior",
+# コンテキストIDは年度系（有報）と中間期系（半期）の2系統ある。
+# 半期CSVには貸借対照表の比較列として前期末（Prior1YearInstant）も
+# 現れるため、両系統を同じ prior に潰すと、前期末と前中間期末という
+# 別の時点の値が重複として衝突する（実物確認済み 2026-12-11）。
+# 当期コンテキストで系統を決め、prior は同じ系統だけから取る。
+_CONTEXT_FAMILIES = {
+    "annual": {
+        "CurrentYearDuration": "current",
+        "CurrentYearInstant": "current",
+        "Prior1YearDuration": "prior",
+        "Prior1YearInstant": "prior",
+    },
+    "interim": {
+        "InterimDuration": "current",
+        "InterimInstant": "current",
+        "Prior1InterimDuration": "prior",
+        "Prior1InterimInstant": "prior",
+    },
+}
+
+_CONTEXT_FAMILY = {
+    context: family
+    for family, periods in _CONTEXT_FAMILIES.items()
+    for context in periods
 }
 
 
@@ -74,8 +89,8 @@ def parse_financial_csv(content):
     rows = list(csv.reader(io.StringIO(text), delimiter="\t"))
     if not rows or [cell.strip() for cell in rows[0]] != _CSV_HEADER:
         raise ValueError("書類CSVのヘッダが想定の形式ではありません")
-    # (basis, period, item) -> 値。重複行は排除し、食い違う重複は失敗。
-    found = {}
+    # 対象行を集め、系統（年度／中間期）を決めてから抽出する。
+    candidates = []
     has_ifrs = False
     for row in rows[1:]:
         if not row or not any(cell.strip() for cell in row):
@@ -88,9 +103,17 @@ def parse_financial_csv(content):
         item = _ELEMENT_ITEMS.get(element)
         if item is None or unit != "JPY":
             continue
-        basis, period = _context_basis_period(context)
+        basis, base = _context_basis(context)
         if basis is None:
             continue
+        candidates.append((element, item, basis, base, value))
+    family = _document_family(candidates)
+    # (basis, period, item) -> 値。重複行は排除し、食い違う重複は失敗。
+    found = {}
+    for element, item, basis, base, value in candidates:
+        if _CONTEXT_FAMILY[base] != family:
+            continue
+        period = _CONTEXT_FAMILIES[family][base]
         parsed = _parse_value(value)
         key = (basis, period, item)
         if key in found and found[key] != parsed:
@@ -124,21 +147,43 @@ def parse_financial_csv(content):
     return result
 
 
-def _context_basis_period(context):
-    """コンテキストIDから（連結・単体, 当期・前期）を返す。
+def _context_basis(context):
+    """コンテキストIDから（連結・単体, 系統判定に使う基底）を返す。
 
     セグメント別（_...Member 接尾辞）は除く。ただし
-    NonConsolidatedMember は単体の印として扱う。
+    NonConsolidatedMember は単体の印として扱う。対象外の
+    コンテキスト（前々期末など）は基底を None にする。
     """
     base, _, suffix = context.partition("_")
-    period = _CONTEXT_PERIODS.get(base)
-    if period is None:
+    if base not in _CONTEXT_FAMILY:
         return None, None
     if not suffix:
-        return "consolidated", period
+        return "consolidated", base
     if suffix == "NonConsolidatedMember":
-        return "non_consolidated", period
+        return "non_consolidated", base
     return None, None
+
+
+def _document_family(candidates):
+    """対象行から書類の系統（annual／interim）を決める。
+
+    当期コンテキストのある系統を正とし、別系統の行（半期CSVの
+    前期末など）は抽出に使わない。当期の両系統が混在する場合や、
+    当期が無く両系統の前期だけがある場合は、どちらを正とするか
+    決められないため失敗させる。対象行が無ければ None。
+    """
+    families = {_CONTEXT_FAMILY[base]
+                for _, _, _, base, _ in candidates}
+    current_families = {
+        _CONTEXT_FAMILY[base]
+        for _, _, _, base, _ in candidates
+        if _CONTEXT_FAMILIES[_CONTEXT_FAMILY[base]][base] == "current"}
+    if len(current_families) == 1:
+        return current_families.pop()
+    if len(families) <= 1:
+        return families.pop() if families else None
+    raise ValueError(
+        "書類CSVに年度と中間期のコンテキストが混在しています")
 
 
 def _parse_value(value):
