@@ -87,11 +87,9 @@ def fetch_latest_jgb_10y_yield():
     返却: reference_date（date）・yield_percent（float）・
     source_url（実際に取得したURL）・fallback（全期間CSVか）。
     """
-    parsed = parse_latest_jgb_10y_yield(_fetch_csv(CURRENT_MONTH_URL))
-    if parsed is not None:
-        return {**parsed, "source_url": CURRENT_MONTH_URL,
-                "fallback": False}
-    parsed = parse_latest_jgb_10y_yield(_fetch_csv(ALL_PERIOD_URL))
-    if parsed is None:
-        raise RuntimeError("有効な国債金利情報のデータがありません")
-    return {**parsed, "source_url": ALL_PERIOD_URL, "fallback": True}
+    for url, fallback in ((CURRENT_MONTH_URL, False),
+                          (ALL_PERIOD_URL, True)):
+        parsed = parse_latest_jgb_10y_yield(_fetch_csv(url))
+        if parsed is not None:
+            return {**parsed, "source_url": url, "fallback": fallback}
+    raise RuntimeError("有効な国債金利情報のデータがありません")
