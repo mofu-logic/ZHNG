@@ -89,8 +89,10 @@ REQUEST_TEXT = "要望マーカー最新情報を調べてください"
 FINAL_ANSWER = "## 結論\n\n**調査完了**です。\n"
 
 QUERY = "1301 極洋 減価償却費 30億円"
-FETCH_URL = "https://irbank.net/E00012/financials/csv"
-FETCH_HOST = "irbank.net"
+# 取得先は対象外ホストにする（irbank.net は Issue #429 で
+# web_fetch の拒否対象になったため、成功経路の確認に使えない）
+FETCH_URL = "https://allowed.example.test/E00012/financials/csv"
+FETCH_HOST = "allowed.example.test"
 SEARCH_TITLE = "検索結果タイトルマーカー"
 SNIPPET_MARKER = "スニペット本文マーカー"
 FETCH_MARKER = "取得本文マーカー株式分析"

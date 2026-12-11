@@ -9,6 +9,7 @@ calculate）。
 - 実行ランナーと成否ログ: core/ai_tool_runners.py
 - 取得結果の保存: core/ai_tool_results.py
 - PDF変換サイドカー: core/ai_pdf_sidecar.py
+- 自動取得禁止サイトの拒否リスト: core/ai_web_fetch_blocklist.py
 - 日本国債10年利回りの取得: core/ai_jgb_yield.py
 
 このモジュールは web_fetch の取得経路（SSRF対策・リダイレクト・
@@ -24,7 +25,9 @@ evaluate_expression／format_chunk／get_result）は名前の
 再エクスポートのみで、このモジュール経由の差し替えは
 分割先の内部には効かない。web_fetch は SSRF 対策
 として http/https のみを許可し、名前解決後の IP を取得前と
-リダイレクト先で判定する。本文・検索結果の内容はログに含めない。
+リダイレクト先で判定する。あわせて、利用規約で自動取得を
+禁止するサイトへの取得を同じ検証ゲートで拒否する（Issue #429、
+拒否リストの正典は ai_web_fetch_blocklist）。本文・検索結果の内容はログに含めない。
 """
 import ipaddress
 import json
@@ -68,6 +71,7 @@ from app.core.ai_tool_runners import (
     _run_tool as _run_tool_impl,
     _to_int as _to_int,
 )
+from app.core.ai_web_fetch_blocklist import validate_fetch_not_blocked
 from app.core.ai_web_search import (
     MAX_SEARCH_RESULTS as MAX_SEARCH_RESULTS,
     SEARCH_MAX_ATTEMPTS as SEARCH_MAX_ATTEMPTS,
@@ -142,6 +146,10 @@ def _validate_public_url(url):
     host = parsed.hostname
     if not host:
         raise ValueError("取得が拒否されました: URLにホストがありません")
+    # 利用規約で自動取得を禁止するサイトは、名前解決・取得の前に
+    # 拒否する（Issue #429）。この検証は初回URLとリダイレクト先の
+    # 両方を通るため、遷移先が対象でも取得を出さずに止まる。
+    validate_fetch_not_blocked(host)
     try:
         ips = [str(ipaddress.ip_address(host))]
     except ValueError:
