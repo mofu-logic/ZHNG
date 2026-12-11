@@ -16,6 +16,11 @@ BASE_INSTRUCTION = (
     "中途半端な推測で断定しないこと。"
 )
 
+def effective_base_instruction(value):
+    """実際に使うベース指示。空欄・空白のみなら既定文を返す。"""
+    return value if value and value.strip() else BASE_INSTRUCTION
+
+
 TOOL_CARD_GUIDANCE = (
     "Webの情報を参照するツールについて: web_fetch で取得した大きな"
     "結果はアプリ側に保存され、モデルには本文の代わりに参照カードが"
@@ -43,8 +48,13 @@ REQUEST_BRIDGE = (
 )
 
 
-def build_messages(skill_markdown, context, request):
-    """ベース指示 → スキル本文 → 文脈 → 要望 の順に組み立てる。"""
+def build_messages(skill_markdown, context, request,
+                   base_instruction=None):
+    """ベース指示 → スキル本文 → 文脈 → 要望 の順に組み立てる。
+
+    base_instruction は接続ごとの編集値（Issue #424）。空欄なら
+    既定文を使う。
+    """
     user_parts = [skill_markdown, context]
     if request and request.strip():
         body = request.strip()
@@ -52,6 +62,7 @@ def build_messages(skill_markdown, context, request):
             body = f"{REQUEST_BRIDGE}\n{body}"
         user_parts.append(f"## 要望\n{body}")
     return [
-        {"role": "system", "content": BASE_INSTRUCTION},
+        {"role": "system",
+         "content": effective_base_instruction(base_instruction)},
         {"role": "user", "content": "\n\n".join(user_parts)},
     ]

@@ -25,6 +25,25 @@ SAMPLING_PARAM_NAMES = (
 # ならず入力検証で拒否される。
 TOP_K_MAX = 1000
 
+# 通常フェーズのツール往復上限（Issue #424）。接続ごとに任意設定し、
+# 空欄（NULL）は既定値を使う。既定値・入力範囲の正はここに置き、
+# 入力検証・設定画面の入力欄（min／max とヒント文）・実行時の
+# フォールバックはこの定数を引く（固定文言で複写しない）。
+# 最終フェーズ（calculate のみ）の上限は別物で、ここでは扱わない。
+DEFAULT_MAX_TOOL_ROUNDS = 10
+MAX_TOOL_ROUNDS_MIN = 1
+MAX_TOOL_ROUNDS_MAX = 50
+
+
+def normalize_base_instruction(value):
+    """接続に保存するベース指示を決める。空欄・空白のみは未設定。"""
+    return value if value and value.strip() else None
+
+
+def effective_max_tool_rounds(value, default=DEFAULT_MAX_TOOL_ROUNDS):
+    """実際に使う往復上限。未設定なら既定値を返す。"""
+    return value if value is not None else default
+
 
 def sampling_params(row):
     """接続行／相談行から生成パラメータ4項目を dict で引く。
@@ -87,6 +106,10 @@ def connection_out(row):
             timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS
         ),
         "tools_enabled": bool(row.get("tools_enabled")),
+        # 空欄（未設定）は null で返す。実効値（既定文・既定上限）は
+        # 相談の実行時に決める（Issue #424）。
+        "base_instruction": row.get("base_instruction"),
+        "max_tool_rounds": row.get("max_tool_rounds"),
         **sampling_params(row),
     }
 

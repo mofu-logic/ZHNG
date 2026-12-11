@@ -62,7 +62,8 @@ from app.core.ai_consultation_runner import (
     run_with_tools as _run_with_tools_impl,
 )
 from app.core.ai_prompt import (
-    BASE_INSTRUCTION,
+    BASE_INSTRUCTION as BASE_INSTRUCTION,
+    effective_base_instruction,
     FINAL_RETRY_INSTRUCTION as FINAL_RETRY_INSTRUCTION,
     REQUEST_BRIDGE as REQUEST_BRIDGE,
     TOOL_CARD_GUIDANCE,
@@ -70,6 +71,7 @@ from app.core.ai_prompt import (
 )
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS as DEFAULT_TIMEOUT_SECONDS,
+    effective_max_tool_rounds,
     parse_skill_frontmatter as parse_skill_frontmatter,
     request_template_out as request_template_out,
     sampling_params,
@@ -172,18 +174,24 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
 
 
 def _run_with_tools(connection, messages, consultation_id, started,
-                    counter=None, stats=None):
+                    counter=None, stats=None, max_tool_rounds=None):
     """実行ループの差し替え境界。
 
     実体は ai_consultation_runner.run_with_tools で、API呼び出し・
     ツール実行・イベント記録・単調時計はこのモジュールの名前
-    （差し替え境界）を呼び出し時点で渡す。
+    （差し替え境界）を呼び出し時点で渡す。通常フェーズの往復上限は
+    接続ごとの設定（Issue #424）を使い、未設定の接続ではこの
+    モジュールの MAX_TOOL_ROUNDS（既定値の差し替え境界）に倒す。
+    最終フェーズの上限は接続設定の影響を受けない。
     """
+    if max_tool_rounds is None:
+        max_tool_rounds = effective_max_tool_rounds(
+            connection.get("max_tool_rounds"), default=MAX_TOOL_ROUNDS)
     return _run_with_tools_impl(
         connection, messages, consultation_id, started, counter, stats,
         timed_post_chat=_timed_post_chat, execute_tool=execute_tool,
         emit_event=emit_event, monotonic=time.monotonic,
-        max_tool_rounds=MAX_TOOL_ROUNDS,
+        max_tool_rounds=max_tool_rounds,
         max_final_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
         tool_definitions=TOOL_DEFINITIONS,
         calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS)
@@ -224,20 +232,24 @@ def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
                 " consultation_id=%s", consultation_id)
 
 
-def _snapshot_sampling_params(conn, consultation_id, connection):
-    """実際に使う生成パラメータの控えを相談レコードへ確定させる。
+def _snapshot_used_settings(conn, consultation_id, connection,
+                            instruction, max_tool_rounds):
+    """実際に使う設定の控えを相談レコードへ確定させる。
 
-    送信前に書くので、接続を後から変えても書き換わらず、
-    APIが失敗した相談にも残る。
+    生成パラメータに加え、使ったベース指示と往復上限（空欄接続
+    では既定文・既定上限）を残す（Issue #424）。送信前に書くので、
+    接続を後から変えても書き換わらず、APIが失敗した相談にも残る。
+    控えはユーザー表示しない。
     """
     params = sampling_params(connection)
     conn.execute(
         "UPDATE ai_consultations SET temperature=%s,"
-        " top_p=%s, top_k=%s, repeat_penalty=%s"
+        " top_p=%s, top_k=%s, repeat_penalty=%s,"
+        " base_instruction=%s, max_tool_rounds=%s"
         " WHERE id=%s",
         (params["temperature"], params["top_p"],
          params["top_k"], params["repeat_penalty"],
-         consultation_id),
+         instruction, max_tool_rounds, consultation_id),
     )
     conn.commit()
 
@@ -259,24 +271,35 @@ def run_consultation(consultation_id):
                 "SELECT * FROM ai_connections WHERE id = %s",
                 (row["connection_id"],),
             ).fetchone()
+            instruction = None
+            max_tool_rounds = None
             if connection is not None:
-                _snapshot_sampling_params(conn, consultation_id, connection)
+                instruction = effective_base_instruction(
+                    connection.get("base_instruction"))
+                max_tool_rounds = effective_max_tool_rounds(
+                    connection.get("max_tool_rounds"),
+                    default=MAX_TOOL_ROUNDS)
+                _snapshot_used_settings(
+                    conn, consultation_id, connection,
+                    instruction, max_tool_rounds)
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
-            row["skill_markdown"], row["context"], row["request"])
+            row["skill_markdown"], row["context"], row["request"],
+            base_instruction=instruction)
         tools_enabled = False
         try:
             tools_enabled = bool(connection.get("tools_enabled"))
         except Exception:
             tools_enabled = False
         if tools_enabled:
-            messages[0]["content"] = BASE_INSTRUCTION + TOOL_CARD_GUIDANCE
+            # ツール案内は固定で、編集対象のベース指示の後ろに付く。
+            messages[0]["content"] = instruction + TOOL_CARD_GUIDANCE
             counter = [0]
             try:
                 answer, tool_calls_count = _run_with_tools(
                     connection, messages, consultation_id, started,
-                    counter, stats)
+                    counter, stats, max_tool_rounds=max_tool_rounds)
             except Exception:
                 tool_calls_count = counter[0]
                 raise
