@@ -27,8 +27,10 @@
 ホスト判定の細部（ここで固定する契約）:
 - 大文字ホスト（IRBANK.NET）、末尾ドット（irbank.net.）、
   ポート付き、userinfo 付き（https://example@irbank.net/）でも
-  対象ドメインとして拒否する。逆に userinfo にだけ対象名が
-  現れる URL（https://irbank.net@allowed.example.test/）は
+  対象ドメインとして拒否する。IDNAのラベル区切り文字
+  （U+3002／U+FF0E／U+FF61）でドットを置き換えた表記も、
+  取得側で通常のドメインに正規化されるため同じく拒否する。
+  逆に userinfo にだけ対象名が現れる URL（https://irbank.net@allowed.example.test/）は
   実ホストが対象外なので拒否しない。
 - 拒否時は対象サイトへの HTTP 取得を一切出さない
   （フェイククライアントの呼び出しが空であることで確認する）。
@@ -235,6 +237,12 @@ def test_blocked_subdomain_is_rejected_with_reason(fetch_env, domain):
     "http://kabutan.jp/stock/",
     "https://example@irbank.net/page",
     "https://user:pass@finance.yahoo.co.jp/quote/9999",
+    # IDNAのラベル区切り文字（U+3002／U+FF0E／U+FF61）は
+    # httpx・実DNSで "." と同じに扱われるため、通常表記と
+    # 同じく拒否する（サブドメイン含む、レビューR1）
+    "https://irbank\u3002net/page",
+    "https://www\uff0ekabutan\uff0ejp/page",
+    "https://finance\uff61yahoo\uff61co\uff61jp/quote/9999",
 ])
 def test_blocked_host_notation_variants_are_rejected(fetch_env, url):
     result = _fetch(url)

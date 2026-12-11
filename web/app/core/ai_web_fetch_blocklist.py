@@ -36,22 +36,37 @@ BLOCKED_FETCH_DOMAINS = {
     # 認められない旨が明記されている。
     # https://www.buffett-code.com/secondary_use_guideline.html
     "buffett-code.com": "バフェットコード二次利用ガイドライン",
-    # みんかぶ利用規約（運営は株探と同じミンカブ・ジ・インフォノイド）。
+    # みんかぶ利用規約 第7条（18）（スクレイピング等により機械的に
+    # 取得する行為の禁止。運営は株探と同じミンカブ・ジ・インフォノイド）。
     # Issue #429の規約確認で対象と判断した。
-    "minkabu.jp": "みんかぶ利用規約",
-    # LINEヤフー共通利用規約（BOT等の技術的手段によるサービスの
-    # 不正な操作の禁止）。Issue #429の規約確認で対象と判断した。
-    # 親の yahoo.co.jp や兄弟の news.yahoo.co.jp は対象に含めない。
-    "finance.yahoo.co.jp": "LINEヤフー共通利用規約",
+    "minkabu.jp": "みんかぶ利用規約第7条（18）",
+    # Yahoo!ファイナンス ヘルプ「掲載情報の自動取得（スクレイピング）
+    # は禁止」と、LINEヤフー共通利用規約（BOT等の技術的手段による
+    # サービスの不正な操作の禁止）。Issue #429の規約確認で対象と
+    # 判断した。親の yahoo.co.jp や兄弟の news.yahoo.co.jp は
+    # 対象に含めない。
+    "finance.yahoo.co.jp": "Yahoo!ファイナンス ヘルプ・LINEヤフー共通利用規約",
 }
+
+
+# IDNAのラベル区切り文字。httpx・実DNSはこれらを "." と同じに
+# 扱って本来のドメインへ接続するため、照合前に "." へ寄せる
+# （寄せないと区切り文字の置き換えで拒否を迂回できる）。
+_IDNA_LABEL_SEPARATORS = str.maketrans({
+    "\u3002": ".",  # 。
+    "\uff0e": ".",  # ．
+    "\uff61": ".",  # ｡
+})
 
 
 def _blocked_domain(host):
     """ホストが拒否対象なら該当ドメインを、そうでなければ None を返す。
 
-    大文字・末尾ドットの表記揺れを吸収する。
+    大文字・末尾ドット・IDNAのラベル区切り文字（U+3002／
+    U+FF0E／U+FF61）の表記揺れを吸収する。
     """
-    normalized = host.lower().rstrip(".")
+    normalized = host.lower().translate(
+        _IDNA_LABEL_SEPARATORS).rstrip(".")
     for domain in BLOCKED_FETCH_DOMAINS:
         if normalized == domain or normalized.endswith("." + domain):
             return domain
