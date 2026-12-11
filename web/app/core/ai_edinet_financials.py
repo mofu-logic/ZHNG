@@ -1,4 +1,4 @@
-"""開示書類の財務系列を返すAI相談ツール側の入口（Issue #432 PR2）。
+"""開示書類の財務系列を返すAI相談ツール側の入口（#432 PR2、#437）。
 
 web側は解析用DBへ銘柄コードで問い合わせるだけとし、APIキーは
 持たない。キャッシュが無い／古い場合はジョブ表へ抽出を依頼し、
@@ -25,28 +25,47 @@ DEFAULT_POLL_INTERVAL_SECONDS = 1.0
 _CODE_RE = re.compile(r"^[0-9A-Z]{4}$")
 _MISSING_NOTE = "この情報は不足として明示し、推測で補わないでください。"
 
+# (項目キー, ラベル, 表示する会計基準)。"japanese" は日本基準
+# （基準不明の旧キャッシュ含む）期間、"ifrs" はIFRS期間、
+# "both" は両方で出す行。IFRS期間では現金及び預金と日本基準の
+# 有利子負債5区分を出さず、合算・集約・リース負債の行を出す。
 _ITEM_LABELS = [
-    ("operating_cash_flow", "営業CF"),
-    ("investing_cash_flow", "投資CF"),
-    ("financing_cash_flow", "財務CF"),
-    ("capex_tangible", "設備投資（有形固定資産の取得）"),
-    ("capex_intangible", "設備投資（無形固定資産の取得）"),
-    ("depreciation_amortization", "減価償却費"),
-    ("net_sales", "売上高"),
-    ("operating_income", "営業利益"),
-    ("profit_attributable_to_owners", "親会社株主に帰属する純利益"),
-    ("cash_and_cash_equivalents", "現金及び現金同等物残高"),
-    ("cash_and_deposits", "現金及び預金"),
-    ("net_assets", "純資産"),
-    ("shareholders_equity", "株主資本"),
-    ("dividends_paid", "配当金支払額"),
-    ("short_term_loans", "有利子負債：短期借入金"),
+    ("operating_cash_flow", "営業CF", "both"),
+    ("investing_cash_flow", "投資CF", "both"),
+    ("financing_cash_flow", "財務CF", "both"),
+    ("capex_tangible", "設備投資（有形固定資産の取得）", "both"),
+    ("capex_intangible", "設備投資（無形固定資産の取得）", "both"),
+    ("capex_combined", "設備投資（有形・無形合算）", "ifrs"),
+    ("depreciation_amortization", "減価償却費", "both"),
+    ("net_sales", "売上高", "both"),
+    ("operating_income", "営業利益", "both"),
+    ("profit_attributable_to_owners", "親会社株主に帰属する純利益",
+     "both"),
+    ("cash_and_cash_equivalents", "現金及び現金同等物残高", "both"),
+    ("cash_and_deposits", "現金及び預金", "japanese"),
+    ("net_assets", "純資産", "both"),
+    ("shareholders_equity", "株主資本", "both"),
+    ("dividends_paid", "配当金支払額", "both"),
+    ("short_term_loans", "有利子負債：短期借入金", "japanese"),
     ("current_portion_of_long_term_loans",
-     "有利子負債：1年内返済予定長期借入金"),
-    ("long_term_loans", "有利子負債：長期借入金"),
-    ("current_portion_of_bonds", "有利子負債：1年内償還予定社債"),
-    ("bonds_payable", "有利子負債：社債"),
+     "有利子負債：1年内返済予定長期借入金", "japanese"),
+    ("long_term_loans", "有利子負債：長期借入金", "japanese"),
+    ("current_portion_of_bonds", "有利子負債：1年内償還予定社債",
+     "japanese"),
+    ("bonds_payable", "有利子負債：社債", "japanese"),
+    ("interest_bearing_liabilities_current", "有利子負債（流動）",
+     "ifrs"),
+    ("interest_bearing_liabilities_noncurrent", "有利子負債（非流動）",
+     "ifrs"),
+    ("lease_liabilities_current", "リース負債（流動）", "ifrs"),
+    ("lease_liabilities_noncurrent", "リース負債（非流動）", "ifrs"),
 ]
+
+_STANDARD_LABELS = {
+    "japanese": "日本基準",
+    "ifrs": "IFRS",
+    "us_gaap": "米国基準",
+}
 
 
 def format_financial_series(result):
@@ -65,10 +84,15 @@ def format_financial_series(result):
         "示されていない場合は横棒で示します（0と断定しません）。",
     ]
     annual = result.get("annual") or []
+    interim = result.get("interim")
+    periods = [*annual, *([interim] if interim else [])]
+    if any(p.get("accounting_standard") == "ifrs" for p in periods):
+        lines.append(
+            "注記: IFRS採用企業ではIFRS期間のみを表示し、"
+            "移行前の期間は欠損として表示しません。")
     if annual:
         lines += ["", "## 年度系列（最大10年分）", ""]
         lines += _period_table(annual)
-    interim = result.get("interim")
     if interim is not None:
         lines += ["", "## 直近の中間期", ""]
         lines += _period_table([interim])
@@ -95,14 +119,41 @@ def _period_table(periods):
         for p in periods]
     lines = ["| " + " | ".join(headers) + " |",
              "|" + "---|" * len(headers)]
-    for key, label in _ITEM_LABELS:
-        cells = [label] + [_value_text(p, key) for p in periods]
+    for key, label, scope in _ITEM_LABELS:
+        if not _row_shown(scope, periods):
+            continue
+        cells = [_row_label(key, label, periods)] + [
+            _value_text(p, key) for p in periods]
         lines.append("| " + " | ".join(cells) + " |")
     return lines
 
 
+def _row_shown(scope, periods):
+    standards = {p.get("accounting_standard") for p in periods}
+    if scope == "ifrs":
+        return "ifrs" in standards
+    if scope == "japanese":
+        return bool(standards - {"ifrs"})
+    return True
+
+
+def _row_label(key, label, periods):
+    """株主資本行はIFRS期間ではIFRSの概念のラベルに切り替える。"""
+    if key != "shareholders_equity":
+        return label
+    standards = {p.get("accounting_standard") for p in periods}
+    if standards == {"ifrs"}:
+        return "親会社所有者帰属持分"
+    if "ifrs" in standards:
+        return "株主資本（IFRS期間は親会社所有者帰属持分）"
+    return label
+
+
 def _basis_label(period):
-    return "単体" if period.get("basis") == "non_consolidated" else "連結"
+    basis = "単体" if period.get("basis") == "non_consolidated" \
+        else "連結"
+    standard = _STANDARD_LABELS.get(period.get("accounting_standard"))
+    return f"{basis}・{standard}" if standard else basis
 
 
 def _date_text(value):
@@ -208,7 +259,7 @@ def _settled_result(cached, code):
     status = cached["status"]
     if status == "ok":
         return _result("ok", code, format_financial_series(cached), None)
-    if status in ("ifrs", "no_documents"):
+    if status in ("unsupported", "no_documents"):
         reason = cached["reason"] or "開示書類の財務系列を取得できません"
         return _result(status, code, f"{reason}。{_MISSING_NOTE}", reason)
     return None
