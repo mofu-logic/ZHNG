@@ -1,0 +1,89 @@
+"""AI相談の内蔵ツールの定義（OpenAI 標準 tools 形式）。
+
+Issue #420 で ai_tools から分割。定義の正はここ1か所に置き、
+実行側（ai_tools）とテキスト形式ツールコールの解釈
+（ai_tool_call_text）はここから引く。
+"""
+
+TOOL_DEFINITIONS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "web_search",
+            "description": "Webを検索し、タイトル・URL・スニペットのリストを返す。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "検索クエリ"},
+                },
+                "required": ["query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "web_fetch",
+            "description": (
+                "WebページやPDFを取得し、本文テキストを返す"
+                "（PDFはMarkdownへ変換される）。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "url": {"type": "string", "description": "取得するURL"},
+                },
+                "required": ["url"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "read_result",
+            "description": (
+                "web_fetch で保存された取得結果の本文を、"
+                "読み取り位置を指定して分割して読み取る。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "result_id": {
+                        "type": "integer",
+                        "description": "参照カードに示された結果ID"},
+                    "offset": {
+                        "type": "integer",
+                        "description": "読み取り開始位置（0始まり）"},
+                },
+                "required": ["result_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate",
+            "description": (
+                "計算式を安全に計算し、結果を返す。四則演算・括弧・"
+                "べき乗と sqrt / abs / min / max / pow の数学関数が"
+                "使える。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string",
+                        "description": "計算式",
+                    },
+                },
+                "required": ["expression"],
+            },
+        },
+    },
+]
+
+# 最終フェーズ（通常のツール往復上限の到達後）に渡す定義。
+# 定義の正は TOOL_DEFINITIONS の1か所だけに保ち、ここでは
+# calculate の定義だけを選び出す。
+CALCULATE_TOOL_DEFINITIONS = [
+    definition for definition in TOOL_DEFINITIONS
+    if definition["function"]["name"] == "calculate"
+]
+
