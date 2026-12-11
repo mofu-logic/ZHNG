@@ -329,7 +329,9 @@ def _assert_snapshot(db, cid, instruction, rounds):
         "相談レコードに控え用の新しい列がありません"
         "（使った指示文と往復上限の DB 保存が未実装）")
     blob = json.dumps(values, ensure_ascii=False, default=str)
-    assert instruction in blob, (
+    # Issue #425 で既定文に改行が入ったため、JSON化した文字列への
+    # 部分一致（改行はエスケープされる）ではなく値そのもので見る。
+    assert any(instruction in str(v) for v in values.values()), (
         f"相談レコードの控えに使った指示文がありません: {blob}")
     numbers = _numbers_in(values)
     assert _has_number(numbers, rounds), (

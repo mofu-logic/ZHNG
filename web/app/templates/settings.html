@@ -189,9 +189,10 @@
 </div>
 
 <div class="dlg-overlay" id="ai-conn-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-conn-title">
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ai-conn-title" style="width:min(640px, 92vw); max-width:640px">
     <div class="dlg-title" id="ai-conn-title">モデル接続</div>
     <form class="addform" id="ai-conn-form" style="display:grid; gap:10px">
+      <div class="dlg-section-title">接続</div>
       <label>接続名 <input type="text" name="conn_name"></label>
       <label>エンドポイントURL <input type="text" name="endpoint"></label>
       <label>APIキー <input type="password" name="api_key" placeholder="設定済みの場合は空欄で変更なし">
@@ -200,30 +201,35 @@
         <button type="button" id="ai-models-fetch">モデル一覧を取得</button>
         <span class="note" id="ai-models-note"></span>
       </div>
-      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600">
-        <span class="hint">10〜3600秒（最大1時間）</span></label>
-      <label>Webの情報を参照する <input type="checkbox" name="tools_enabled">
-        <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span></label>
-      <label>ベース指示
-        <textarea name="base_instruction" rows="5" style="width:100%">{{ default_base_instruction }}</textarea>
-        <span class="hint">空欄（または既定文のまま）なら既定文を使います。Web参照の案内は固定で、ベース指示の後ろに付きます</span></label>
-      <label>往復上限 <input type="number" name="max_tool_rounds" min="{{ max_tool_rounds_min }}" max="{{ max_tool_rounds_max }}" step="1" placeholder="未設定">
-        <span class="hint">{{ max_tool_rounds_min }}〜{{ max_tool_rounds_max }}の整数。空欄なら既定の{{ max_tool_rounds_default }}回です</span></label>
-      <div class="note">生成パラメータ（任意設定）です。空欄の項目は送らず、サーバ側の既定値のままになります。top_k と repeat_penalty はローカルLLM（llama.cpp系）向けの項目で、クラウド接続では空欄が無難です。</div>
-      <label>temperature（ランダムさ） <input type="number" name="temperature" min="0" max="2" step="any" placeholder="未設定">
-        <span class="hint">0〜2。低いほど回答のブレが小さくなります。空欄で未設定</span></label>
-      <label>top_p（候補の累積確率） <input type="number" name="top_p" min="0" max="1" step="any" placeholder="未設定">
-        <span class="hint">0〜1。空欄で未設定</span></label>
-      <label>top_k（候補の数） <input type="number" name="top_k" min="0" max="{{ top_k_max }}" step="1" placeholder="未設定">
-        <span class="hint">0〜{{ top_k_max }}の整数（0はローカルLLMで無効化）。空欄で未設定</span></label>
-      <label>repeat_penalty（繰り返しのペナルティ） <input type="number" name="repeat_penalty" min="0" max="2" step="any" placeholder="未設定">
-        <span class="hint">0より大きく2以下。1が中立です。空欄で未設定</span></label>
       <label>使用モデル
         <select name="model" id="ai-model-select" disabled>
           <option value="">未設定</option>
         </select>
         <span class="hint">「モデル一覧を取得」すると選択できるようになります</span>
       </label>
+      <div class="dlg-section-title">実行</div>
+      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600">
+        <span class="hint">10〜3600秒（最大1時間）</span></label>
+      <div>
+        <label class="nowrap">Webの情報を参照する <input type="checkbox" name="tools_enabled"></label>
+        <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span>
+      </div>
+      <label>往復上限 <input type="number" name="max_tool_rounds" min="{{ max_tool_rounds_min }}" max="{{ max_tool_rounds_max }}" step="1" placeholder="未設定">
+        <span class="hint">{{ max_tool_rounds_min }}〜{{ max_tool_rounds_max }}の整数。空欄なら既定の{{ max_tool_rounds_default }}回です</span></label>
+      <div class="dlg-section-title">指示</div>
+      <label>プロンプト
+        <textarea name="base_instruction" rows="5" style="width:100%">{{ default_base_instruction }}</textarea>
+        <span class="hint">空欄（または既定文のまま）なら既定文を使います。Web参照の案内は固定で、プロンプトの後ろに付きます</span></label>
+      <details class="collapsible">
+        <summary>上級者向け設定</summary>
+        <div class="collapsible-body">
+          <div class="note">生成パラメータ（任意設定）です。空欄の項目は送らず、サーバ側の既定値のままになります。top_k と repeat_penalty はローカルLLM（llama.cpp系）向けの項目で、クラウド接続では空欄が無難です。</div>
+          <label>temperature（ランダムさ） <input type="number" name="temperature" min="0" max="2" step="any" placeholder="未設定"></label>
+          <label>top_p（候補の累積確率） <input type="number" name="top_p" min="0" max="1" step="any" placeholder="未設定"></label>
+          <label>top_k（候補の数） <input type="number" name="top_k" min="0" max="{{ top_k_max }}" step="1" placeholder="未設定"></label>
+          <label>repeat_penalty（繰り返しのペナルティ） <input type="number" name="repeat_penalty" min="0" max="2" step="any" placeholder="未設定"></label>
+        </div>
+      </details>
       <div class="dlg-btns">
         <button type="button" class="dlg-cancel" data-ai-close>キャンセル</button>
         <button type="submit" id="ai-conn-save" disabled>保存する</button>
