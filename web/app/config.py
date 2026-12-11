@@ -8,11 +8,10 @@ app.main（経由でこのモジュール）を import するため、前提は�
 """
 
 import os
-from zoneinfo import ZoneInfo
+
+from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
 DATABASE_URL = os.environ["DATABASE_URL"]
-
-JST = ZoneInfo("Asia/Tokyo")
 
 # 約定状態の語彙は「注文中／一部約定／約定済」の3つに統一する。
 TRADE_STATUSES = ("注文中", "一部約定", "約定済")
