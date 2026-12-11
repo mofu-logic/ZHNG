@@ -16,9 +16,15 @@ BASE_INSTRUCTION = (
     "中途半端な推測で断定しないこと。"
 )
 
+
+def normalize_base_instruction(value):
+    """接続に保存するベース指示を決める。空欄・空白のみは未設定。"""
+    return value if value and value.strip() else None
+
+
 def effective_base_instruction(value):
     """実際に使うベース指示。空欄・空白のみなら既定文を返す。"""
-    return value if value and value.strip() else BASE_INSTRUCTION
+    return normalize_base_instruction(value) or BASE_INSTRUCTION
 
 
 TOOL_CARD_GUIDANCE = (

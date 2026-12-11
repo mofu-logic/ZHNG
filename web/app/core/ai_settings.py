@@ -1,7 +1,8 @@
 """AI設定のドメインロジック（Issue #75 第1段）。
 
-スキルのフロントマター解析と、API応答への変換（APIキーを含めない）
-だけを置く。HTTP・DB の扱いは routes/ai_settings.py 側にある。
+接続設定の定数と実効値、スキルのフロントマター解析、API応答への
+変換（APIキーを含めない）を置く。HTTP・DB の扱いは
+routes/ai_settings.py 側にある。
 """
 
 # AIモデル接続のタイムアウト（秒）の既定値。入力の範囲（10〜3600）と
@@ -33,11 +34,6 @@ TOP_K_MAX = 1000
 DEFAULT_MAX_TOOL_ROUNDS = 10
 MAX_TOOL_ROUNDS_MIN = 1
 MAX_TOOL_ROUNDS_MAX = 50
-
-
-def normalize_base_instruction(value):
-    """接続に保存するベース指示を決める。空欄・空白のみは未設定。"""
-    return value if value and value.strip() else None
 
 
 def effective_max_tool_rounds(value, default=DEFAULT_MAX_TOOL_ROUNDS):

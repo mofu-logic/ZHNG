@@ -301,12 +301,12 @@
       connForm.querySelector('[name="timeout_seconds"]').value = timeout || 600;
       connForm.querySelector('[name="tools_enabled"]').checked = (tools === 'true' || tools === true);
       params = params || {};
-      ['temperature', 'top_p', 'top_k', 'repeat_penalty'].forEach(function (n) {
+      // 任意設定の数値欄（生成パラメータと往復上限）は未設定なら空欄。
+      ['temperature', 'top_p', 'top_k', 'repeat_penalty', 'max_tool_rounds'].forEach(function (n) {
         connForm.querySelector('[name="' + n + '"]').value = (params[n] === undefined || params[n] === null) ? '' : params[n];
       });
       // 空欄の接続では既定文を初期値として入れる（再編集の土台）。
       connForm.querySelector('[name="base_instruction"]').value = params.base_instruction || defaultBaseInstruction;
-      connForm.querySelector('[name="max_tool_rounds"]').value = (params.max_tool_rounds === undefined || params.max_tool_rounds === null) ? '' : params.max_tool_rounds;
       connForm.querySelector('[name="api_key"]').value = '';
       resetConnGate();
       openFormDialog(connOverlay);

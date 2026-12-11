@@ -7,6 +7,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.core.ai_prompt import normalize_base_instruction
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     MAX_TOOL_ROUNDS_MAX,
@@ -14,7 +15,6 @@ from app.core.ai_settings import (
     SAMPLING_PARAM_NAMES,
     TOP_K_MAX,
     connection_out,
-    normalize_base_instruction,
     parse_skill_frontmatter,
     sampling_params,
     skill_out,
@@ -96,6 +96,12 @@ def _merged_optional(payload, existing, names):
                else existing.get(name))
         for name in names
     }
+
+
+def _instruction_chars(row):
+    """ログ用のベース指示の文字数。未設定は None（本文は残さない）。"""
+    value = row.get("base_instruction")
+    return len(value) if value else None
 
 
 def _get_connection_row(conn, conn_id):
@@ -272,9 +278,9 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         tools_enabled = (
             existing["tools_enabled"] if payload.tools_enabled is None
             else payload.tools_enabled)
-        params = _merged_optional(payload, existing, SAMPLING_PARAM_NAMES)
         merged = _merged_optional(
-            payload, existing, ("base_instruction", "max_tool_rounds"))
+            payload, existing,
+            SAMPLING_PARAM_NAMES + ("base_instruction", "max_tool_rounds"))
         base_instruction = normalize_base_instruction(
             merged["base_instruction"])
         row = conn.execute(
@@ -285,8 +291,8 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
             " WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
              payload.model.strip(), payload.timeout_seconds,
-             tools_enabled, params["temperature"], params["top_p"],
-             params["top_k"], params["repeat_penalty"],
+             tools_enabled, merged["temperature"], merged["top_p"],
+             merged["top_k"], merged["repeat_penalty"],
              base_instruction, merged["max_tool_rounds"], conn_id),
         ).fetchone()
         conn.commit()
@@ -301,12 +307,8 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
            for name in SAMPLING_PARAM_NAMES},
         **{f"{name}_after": after[name]
            for name in SAMPLING_PARAM_NAMES},
-        base_instruction_before_chars=(
-            len(existing["base_instruction"])
-            if existing.get("base_instruction") else None),
-        base_instruction_after_chars=(
-            len(row["base_instruction"])
-            if row.get("base_instruction") else None),
+        base_instruction_before_chars=_instruction_chars(existing),
+        base_instruction_after_chars=_instruction_chars(row),
         max_tool_rounds_before=existing.get("max_tool_rounds"),
         max_tool_rounds_after=row.get("max_tool_rounds"),
     )
