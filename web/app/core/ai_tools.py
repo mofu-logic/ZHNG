@@ -1,162 +1,128 @@
 """AI相談のアプリ内蔵ツール
 （web_search / web_fetch / read_result / calculate）。
 
-OpenAI 標準 tools 形式でモデルに提供するツールの実装を置く。
-検索は ddgs、本文抽出は trafilatura に任せ、自作のパーサは持たない。
-web_fetch は SSRF 対策として http/https のみを許可し、名前解決後の
-IP を取得前とリダイレクト先で判定する。取得結果が PDF の場合は、
-取得済みバイト列だけを変換専用サイドカー（ai_pdf_sidecar）へ渡して
-Markdown 化し、失敗・空結果時は trafilatura の従来経路へ
-フォールバックする。本文・検索結果の内容はログに含めない。
+関心事ごとの実体は分割先モジュールに置く（Issue #420）。
+- ツール定義: core/ai_tool_definitions.py
+- web_search の実装: core/ai_web_search.py
+- HTML／Markdown からの抽出: core/ai_html_extract.py
+- 実行ランナーと成否ログ: core/ai_tool_runners.py
+- 取得結果の保存: core/ai_tool_results.py
+- PDF変換サイドカー: core/ai_pdf_sidecar.py
+
+このモジュールは web_fetch の取得経路（SSRF対策・リダイレクト・
+PDFフォールバック・保存付き実行）と execute_tool のディスパッチを
+持ち、分割先の名前を再エクスポートして従来の import 経路を保つ。
+テストが差し替える境界（DDGS／httpx／getaddrinfo／emit_event／
+_fetch_text_and_title／_extract_text／_trafilatura_result／
+_convert_pdf_via_sidecar と、検索上限などの定数）はここに置き、
+分割先へは呼び出し時点でこのモジュールの名前を渡す。注入が
+必要な分割先の関数は、分割前の署名のラッパーをここに置いて
+旧来の呼び方を保つ。他モジュールが正の import 名（re／
+evaluate_expression／format_chunk／get_result）は名前の
+再エクスポートのみで、このモジュール経由の差し替えは
+分割先の内部には効かない。web_fetch は SSRF 対策
+として http/https のみを許可し、名前解決後の IP を取得前と
+リダイレクト先で判定する。本文・検索結果の内容はログに含めない。
 """
 import ipaddress
 import json
-import re
+import re as re
 import socket
-import time
+import time as time
 from urllib.parse import urljoin, urlparse
 
 import httpx
-import trafilatura
+import trafilatura as trafilatura
 from ddgs import DDGS
 
-from app.core.ai_calculator import evaluate_expression
+from app.core.ai_calculator import (
+    evaluate_expression as evaluate_expression,
+)
+from app.core.ai_html_extract import (
+    _extract_text,
+    _extract_title,
+    _markdown_title as _markdown_title,
+)
 from app.core.ai_pdf_sidecar import (
     ROUTE_DEDUPED, ROUTE_PDF_FALLBACK, ROUTE_PDF_SIDECAR,
     ROUTE_TRAFILATURA,
     convert_pdf_via_sidecar as _convert_pdf_via_sidecar,
     is_pdf_response)
+from app.core.ai_tool_definitions import (
+    CALCULATE_TOOL_DEFINITIONS as CALCULATE_TOOL_DEFINITIONS,
+    TOOL_DEFINITIONS as TOOL_DEFINITIONS,
+)
 from app.core.ai_tool_results import (
-    find_result_by_url, format_card, format_chunk, get_result,
-    save_result)
+    find_result_by_url,
+    format_card,
+    format_chunk as format_chunk,
+    get_result as get_result,
+    save_result,
+)
+from app.core.ai_tool_runners import (
+    _run_calculate as _run_calculate_impl,
+    _run_read_result as _run_read_result_impl,
+    _run_tool as _run_tool_impl,
+    _to_int as _to_int,
+)
+from app.core.ai_web_search import (
+    MAX_SEARCH_RESULTS as MAX_SEARCH_RESULTS,
+    SEARCH_MAX_ATTEMPTS as SEARCH_MAX_ATTEMPTS,
+    SEARCH_RETRY_DELAY_SECONDS as SEARCH_RETRY_DELAY_SECONDS,
+    _format_search_results as _format_search_results_impl,
+    _web_search_impl as _web_search_impl_impl,
+)
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
 
 getaddrinfo = socket.getaddrinfo
 
 TOOL_TIMEOUT_SECONDS = 30
-MAX_SEARCH_RESULTS = 8
-SEARCH_RETRY_DELAY_SECONDS = 1
-SEARCH_MAX_ATTEMPTS = 2
 MAX_FETCH_CHARS = 20000
 MAX_REDIRECTS = 5
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
-TOOL_DEFINITIONS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "web_search",
-            "description": "Webを検索し、タイトル・URL・スニペットのリストを返す。",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string", "description": "検索クエリ"},
-                },
-                "required": ["query"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "web_fetch",
-            "description": (
-                "WebページやPDFを取得し、本文テキストを返す"
-                "（PDFはMarkdownへ変換される）。"),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "url": {"type": "string", "description": "取得するURL"},
-                },
-                "required": ["url"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "read_result",
-            "description": (
-                "web_fetch で保存された取得結果の本文を、"
-                "読み取り位置を指定して分割して読み取る。"),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "result_id": {
-                        "type": "integer",
-                        "description": "参照カードに示された結果ID"},
-                    "offset": {
-                        "type": "integer",
-                        "description": "読み取り開始位置（0始まり）"},
-                },
-                "required": ["result_id"],
-            },
-        },
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate",
-            "description": (
-                "計算式を安全に計算し、結果を返す。四則演算・括弧・"
-                "べき乗と sqrt / abs / min / max / pow の数学関数が"
-                "使える。"),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "expression": {
-                        "type": "string",
-                        "description": "計算式",
-                    },
-                },
-                "required": ["expression"],
-            },
-        },
-    },
-]
 
-# 最終フェーズ（通常のツール往復上限の到達後）に渡す定義。
-# 定義の正は TOOL_DEFINITIONS の1か所だけに保ち、ここでは
-# calculate の定義だけを選び出す。
-CALCULATE_TOOL_DEFINITIONS = [
-    definition for definition in TOOL_DEFINITIONS
-    if definition["function"]["name"] == "calculate"
-]
+# 以下は分割前の署名を保つラッパー。実体は ai_web_search /
+# ai_tool_runners にあり、差し替え境界（DDGS／emit_event と
+# 検索上限などの定数）は呼び出し時点でこのモジュールの
+# 名前を渡す。
 
 
 def _format_search_results(results):
-    lines = []
-    for i, item in enumerate(list(results or [])[:MAX_SEARCH_RESULTS], 1):
-        if not isinstance(item, dict):
-            lines.append(f"{i}. {item}")
-            continue
-        title = item.get("title") or ""
-        url = item.get("href") or item.get("url") or item.get("link") or ""
-        body = item.get("body") or item.get("snippet") or item.get("description") or ""
-        lines.append(f"{i}. {title}\nURL: {url}\n{body}")
-    return "\n\n".join(lines) if lines else "検索結果がありませんでした"
+    return _format_search_results_impl(
+        results, max_results=MAX_SEARCH_RESULTS)
 
 
 def _web_search_impl(query, attempts=None):
-    if not query or not str(query).strip():
-        raise ValueError("検索クエリが空です")
-    for attempt in range(1, SEARCH_MAX_ATTEMPTS + 1):
-        if attempts is not None:
-            attempts["count"] = attempt
-        try:
-            with DDGS(timeout=TOOL_TIMEOUT_SECONDS) as ddgs:
-                results = ddgs.text(
-                    str(query), max_results=MAX_SEARCH_RESULTS,
-                    region="jp-jp")
-            return _format_search_results(results)
-        except Exception:
-            if attempt >= SEARCH_MAX_ATTEMPTS:
-                raise
-            time.sleep(SEARCH_RETRY_DELAY_SECONDS)
+    return _web_search_impl_impl(
+        query, attempts, ddgs_cls=DDGS,
+        timeout_seconds=TOOL_TIMEOUT_SECONDS,
+        max_results=MAX_SEARCH_RESULTS,
+        max_attempts=SEARCH_MAX_ATTEMPTS,
+        retry_delay_seconds=SEARCH_RETRY_DELAY_SECONDS)
+
+
+def _run_tool(name, arg_key, arg_value, func, consultation_id,
+              attempts=None, extra_attrs=None):
+    return _run_tool_impl(
+        name, arg_key, arg_value, func, consultation_id,
+        attempts=attempts, extra_attrs=extra_attrs,
+        emit_event=emit_event)
+
+
+def _run_read_result(args, consultation_id):
+    return _run_read_result_impl(
+        args, consultation_id, emit_event=emit_event)
+
+
+def _run_calculate(args, consultation_id, phase=None):
+    return _run_calculate_impl(
+        args, consultation_id, phase=phase, emit_event=emit_event)
 
 
 def web_search(query):
+    """web_search の入口。DDGS はこのモジュールの差し替え境界を使う。"""
     return _web_search_impl(query)
 
 
@@ -191,33 +157,6 @@ def _validate_public_url(url):
     return str(url)
 
 
-def _extract_text(html, url):
-    text = trafilatura.extract(html, url=url)
-    if text:
-        return text
-    # 抽出できない場合はタグを取り除いたテキストで代替する
-    try:
-        from bs4 import BeautifulSoup
-
-        return BeautifulSoup(html, "html.parser").get_text("\n").strip()
-    except Exception:
-        return ""
-
-
-def _extract_title(html, url):
-    """trafilatura のメタデータ／HTML の title からタイトルを引く。"""
-    try:
-        metadata = trafilatura.extract_metadata(html)
-        title = str(getattr(metadata, "title", "") or "").strip()
-        if metadata and title:
-            return title
-    except Exception:
-        pass
-    match = re.search(r"<title[^>]*>(.*?)</title>", html or "",
-                      re.IGNORECASE | re.DOTALL)
-    return match.group(1).strip() if match else ""
-
-
 class _FetchResult(tuple):
     """(本文, タイトル) に変換経路を添えた取得結果。
 
@@ -247,15 +186,6 @@ def _trafilatura_result(html, url, conversion_route):
         raise RuntimeError("取得できませんでした: 本文を抽出できませんでした")
     return _FetchResult(
         text, _extract_title(html, url), conversion_route)
-
-
-def _markdown_title(markdown):
-    """変換した Markdown の先頭行からタイトル候補を引く。"""
-    for line in markdown.splitlines():
-        title = line.strip().lstrip("#").strip()
-        if title and not title.startswith("|"):
-            return title
-    return ""
 
 
 def _convert_pdf_or_fallback(content, html, url):
@@ -334,34 +264,6 @@ def _web_fetch_with_route(url, extra_attrs):
     return _truncate_fetch_text(fetched[0])
 
 
-def _run_tool(name, arg_key, arg_value, func, consultation_id,
-              attempts=None, extra_attrs=None):
-    """1ツールを実行し、成否をイベントに記録して結果文字列を返す。"""
-
-    def _extra():
-        # attempts / extra_attrs は実行中に更新されるため、
-        # 記録する時点で読み直す
-        extra = {}
-        if attempts is not None:
-            extra["attempts"] = attempts["count"]
-        if extra_attrs:
-            extra.update(extra_attrs)
-        return extra
-
-    try:
-        result = func(arg_value)
-    except Exception as e:
-        reason = f"{e.__class__.__name__}: {e}"
-        emit_event(f"ai_tool.{name}", severity="ERROR",
-                   consultation_id=consultation_id, success=False,
-                   reason=reason, **_extra(), **{arg_key: arg_value})
-        return f"エラー: {name} の実行に失敗しました: {reason}"
-    emit_event(f"ai_tool.{name}", consultation_id=consultation_id,
-               success=True, result_chars=len(result), **_extra(),
-               **{arg_key: arg_value})
-    return result
-
-
 def _run_web_fetch_saved(url, consultation_id):
     """web_fetch を実行し、本文を保存して参照カードだけを返す。
 
@@ -403,57 +305,6 @@ def _run_web_fetch_saved(url, consultation_id):
                result_id=result_id, deduped=deduped,
                conversion_route=conversion_route)
     return card
-
-
-def _to_int(value, default=None):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _run_read_result(args, consultation_id):
-    """保存済み結果を相談スコープ内で分割読み取りする。"""
-    result_id = _to_int(args.get("result_id"))
-    offset = _to_int(args.get("offset"), 0)
-    row = (get_result(consultation_id, result_id)
-           if result_id is not None else None)
-    if row is None:
-        reason = "指定された結果が見つかりません"
-        emit_event("ai_tool.read_result", severity="ERROR",
-                   consultation_id=consultation_id, success=False,
-                   reason=reason, result_id=result_id, offset=offset,
-                   result_chars=0)
-        return (f"エラー: read_result の実行に失敗しました: {reason}"
-                f"（result_id: {result_id}）")
-    result = format_chunk(row, offset)
-    emit_event("ai_tool.read_result", consultation_id=consultation_id,
-               success=True, result_id=int(row["id"]), offset=offset,
-               result_chars=len(result))
-    return result
-
-
-def _run_calculate(args, consultation_id, phase=None):
-    """calculate を実行し、式・成否・理由・結果をイベントに記録する。
-
-    phase が渡された場合はログ属性 phase（"normal"／"final"）に
-    記録し、最終フェーズの呼び出しかを判別できるようにする。
-    既存属性はそのまま保つ。
-    """
-    expression = args.get("expression", "")
-    phase_attrs = {"phase": phase} if phase is not None else {}
-    try:
-        result = evaluate_expression(expression)
-    except Exception as e:
-        reason = f"{e.__class__.__name__}: {e}"
-        emit_event("ai_tool.calculate", severity="ERROR",
-                   consultation_id=consultation_id, success=False,
-                   reason=reason, expression=expression, **phase_attrs)
-        return f"エラー: calculate の実行に失敗しました: {reason}"
-    emit_event("ai_tool.calculate", consultation_id=consultation_id,
-               success=True, result=result, expression=expression,
-               **phase_attrs)
-    return result
 
 
 def execute_tool(name, arguments, consultation_id=None, phase=None):

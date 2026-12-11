@@ -4,11 +4,11 @@
 （<tool_call>…</tool_call>）でツール呼び出しを返す場合に、それを
 解釈する軽量パーサを置く。対象はこの形式だけで、汎用修復や
 XML 以外の形式への対応はしない。ホワイトリストと必須パラメータの
-正は app.core.ai_tools.TOOL_DEFINITIONS から引く。
+正は app.core.ai_tool_definitions.TOOL_DEFINITIONS から引く。
 """
 import re
 
-from app.core.ai_tools import TOOL_DEFINITIONS
+from app.core.ai_tool_definitions import TOOL_DEFINITIONS
 
 _BLOCK_RE = re.compile(
     r"<tool_call>\s*<function=([^>\s]+)>\s*(.*?)\s*</function>"
