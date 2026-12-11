@@ -52,6 +52,7 @@ TABLES = [
     "holdings",
     "holding_events",
     "stocks",
+    "brokers",
     "settings",
 ]
 
@@ -266,6 +267,9 @@ def _seed(conn):
         " ('3333', 'モデル銀行', '東証'),"
         " ('4444', 'ノート工業', '東証')"
     )
+    # 証券会社: 買い・売りフォームで broker が必須（#256）のため、
+    # シードに1件入れておく（テスト側はこれを選択する）。
+    conn.execute("INSERT INTO brokers(name) VALUES ('テスト証券')")
     conn.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES"
