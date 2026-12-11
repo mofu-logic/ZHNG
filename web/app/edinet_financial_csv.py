@@ -18,9 +18,10 @@ from datetime import date
 from app.edinet_financial_items import (
     IFRS_ELEMENTS,
     IFRS_SALES_EXTENSION_LOCAL_NAMES,
-    ITEM_ELEMENTS as ITEM_ELEMENTS,
+    ITEM_ELEMENTS,
     ITEM_KEYS,
 )
+
 
 def _candidate_index(elements_by_item):
     """要素ID→（項目キー, 候補の優先順位）の逆引きを作る。"""
@@ -183,6 +184,11 @@ def _extension_rank(element):
     return None
 
 
+def _has_consolidated(candidates):
+    return any(basis == "consolidated"
+               for _, _, _, basis, _, _ in candidates)
+
+
 def _fallback_standard(japanese, ifrs):
     """DEIが無い・未知のときのタグ体系による判定。
 
@@ -191,10 +197,9 @@ def _fallback_standard(japanese, ifrs):
     連結がどちらも無ければ単体の日本基準、対象行が無ければ
     unknown。
     """
-    if any(basis == "consolidated"
-           for _, _, _, basis, _, _ in japanese):
+    if _has_consolidated(japanese):
         return "japanese"
-    if any(basis == "consolidated" for _, _, _, basis, _, _ in ifrs):
+    if _has_consolidated(ifrs):
         return "ifrs"
     if japanese:
         return "japanese"

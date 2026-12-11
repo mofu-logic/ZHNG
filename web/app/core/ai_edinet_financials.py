@@ -99,7 +99,7 @@ def format_financial_series(result):
     if not annual and interim is None:
         lines += ["", "財務系列のデータがありません。"]
     lines += ["", "出典（EDINET）:"]
-    for period in [*annual, *([interim] if interim else [])]:
+    for period in periods:
         source = period["source"]
         submit = source.get("submit_datetime")
         submit_text = submit.date().isoformat() if submit else "不明"
@@ -119,17 +119,17 @@ def _period_table(periods):
         for p in periods]
     lines = ["| " + " | ".join(headers) + " |",
              "|" + "---|" * len(headers)]
+    standards = {p.get("accounting_standard") for p in periods}
     for key, label, scope in _ITEM_LABELS:
-        if not _row_shown(scope, periods):
+        if not _row_shown(scope, standards):
             continue
-        cells = [_row_label(key, label, periods)] + [
+        cells = [_row_label(key, label, standards)] + [
             _value_text(p, key) for p in periods]
         lines.append("| " + " | ".join(cells) + " |")
     return lines
 
 
-def _row_shown(scope, periods):
-    standards = {p.get("accounting_standard") for p in periods}
+def _row_shown(scope, standards):
     if scope == "ifrs":
         return "ifrs" in standards
     if scope == "japanese":
@@ -137,11 +137,10 @@ def _row_shown(scope, periods):
     return True
 
 
-def _row_label(key, label, periods):
+def _row_label(key, label, standards):
     """株主資本行はIFRS期間ではIFRSの概念のラベルに切り替える。"""
     if key != "shareholders_equity":
         return label
-    standards = {p.get("accounting_standard") for p in periods}
     if standards == {"ifrs"}:
         return "親会社所有者帰属持分"
     if "ifrs" in standards:

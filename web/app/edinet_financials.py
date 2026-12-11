@@ -24,10 +24,10 @@ import 経路を保つ。テストが差し替える境界（httpx／emit_event�
 import httpx
 
 from app.edinet_financial_csv import (
-    ITEM_ELEMENTS as ITEM_ELEMENTS,
     extract_main_csv as extract_main_csv,
     parse_financial_csv as parse_financial_csv,
 )
+from app.edinet_financial_items import ITEM_ELEMENTS as ITEM_ELEMENTS
 from app.edinet_financial_jobs import (
     DEFAULT_INTERVAL_SECONDS as DEFAULT_INTERVAL_SECONDS,
     DOCUMENT_URL as DOCUMENT_URL,

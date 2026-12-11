@@ -131,5 +131,3 @@ IFRS_SALES_EXTENSION_LOCAL_NAMES = (
     "TotalNetRevenuesIFRS",
     "OperatingRevenuesIFRS",
 )
-
-

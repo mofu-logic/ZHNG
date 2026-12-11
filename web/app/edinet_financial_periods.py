@@ -28,9 +28,14 @@ def _first_present_values(sources):
     return values, absent
 
 
+def _entry_documents(entry):
+    """訂正書類→親書類の順の書類列。"""
+    return [entry["document"], *entry["fallback_documents"]]
+
+
 def _merged_values(entry, parsed, period):
     """訂正書類に無い項目を親書類で補いながら1期間分を組み立てる。"""
-    docs = [entry["document"], *entry["fallback_documents"]]
+    docs = _entry_documents(entry)
     absent_key = ("absent_items" if period == "current"
                   else "prior_absent_items")
     values, absent = _first_present_values([
@@ -49,9 +54,9 @@ def _merged_values(entry, parsed, period):
 
 def _dei_date(entry, parsed, key):
     """訂正書類→親書類の順にDEIの実期間を探す。無ければ None。"""
-    docs = [entry["document"], *entry["fallback_documents"]]
     return next(
-        (parsed[doc["doc_id"]].get(key) for doc in docs
+        (parsed[doc["doc_id"]].get(key)
+         for doc in _entry_documents(entry)
          if parsed[doc["doc_id"]].get(key) is not None), None)
 
 
