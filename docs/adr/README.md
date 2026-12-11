@@ -23,3 +23,4 @@
 | 008 | [絞り込み・検索・並べ替えはサーバ側で行い、部分更新で差し替える](008-server-side-filter-search-sort.md) | Accepted | 2026-12-05 |
 | 009 | [AI相談のツールはアプリが標準 tools 形式で提供する](009-ai-builtin-tools.md) | Accepted | 2026-12-10 |
 | 010 | [PDF変換は外部アクセスしない専用サイドカーに分離する](010-pdf-sidecar.md) | Accepted | 2026-12-11 |
+| 011 | [EDINET解析基盤は別サービスと解析用DBに分離する](011-edinet-analysis-service.md) | Accepted | 2026-12-11 |

@@ -212,6 +212,24 @@ def setup_observability(database_url):
     return trace.get_tracer(SERVICE_NAME)
 
 
+def setup_stdout_observability():
+    """Install the LoggerProvider with the stdout exporter only.
+
+    For the edinet-index service (Issue #432): structured logs go to
+    stdout (container logs) and are not written to the main app's
+    app_logs table. No-op when a provider is already installed.
+    """
+    global _provider
+    if _provider is not None:
+        return
+    resource = Resource.create({"service.name": SERVICE_NAME})
+    provider = LoggerProvider(resource=resource)
+    provider.add_log_record_processor(
+        SimpleLogRecordProcessor(JsonStdoutExporter()))
+    set_logger_provider(provider)
+    _provider = provider
+
+
 def configure_otlp(enabled, endpoint):
     """Attach (or detach) the OTLP/HTTP log exporter at runtime.
 

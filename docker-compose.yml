@@ -19,6 +19,9 @@ services:
     environment:
       DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock
       PDF_CONVERTER_URL: http://pdf-converter:8000
+      # 解析用DB（stock_analysis）への読み取り接続だけを持つ。
+      # EDINET APIキーは edinet-index 側だけに渡す（ADR 011）。
+      ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
     ports:
       - "8080:8000"
     depends_on:
@@ -41,6 +44,31 @@ services:
     networks:
       - pdf-internal
     mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # EDINET開示書類インデックスの取得サービス（Issue #432、ADR 011）。
+  # web と同じイメージで command を切り替える。初期構築（過去10年分
+  # の走査）の再開と日次差分を担い、本体の夜間バッチには相乗り
+  # しない。APIキーはこのサービスだけが持つ。ポートは公開しない。
+  edinet-index:
+    build: ./web
+    command: ["python", "-m", "app.edinet_index", "serve"]
+    environment:
+      EDINET_API_KEY: ${EDINET_API_KEY:-}
+      ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
     cpus: 1.0
     pids_limit: 128
     read_only: true
