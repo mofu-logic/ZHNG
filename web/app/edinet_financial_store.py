@@ -1,0 +1,197 @@
+"""解析用DBの財務系列キャッシュと抽出依頼（Issue #432）。
+
+スキーマ作成（冪等）、ジョブ表への抽出依頼、キャッシュと
+インデックスの対象書類の突き合わせを置く。抽出そのもの
+（取得・組み立て・保存）は edinet_financial_jobs が担う。
+"""
+
+import psycopg
+
+from app.edinet_financial_selection import (
+    ANNUAL_DOC_TYPES,
+    INTERIM_DOC_TYPES,
+    select_target_documents,
+    selected_entries,
+)
+from app.edinet_index import normalize_stock_code, search_edinet_documents
+
+_JOB_COLUMNS = ("id", "stock_code", "status", "reason",
+                "requested_at", "updated_at")
+
+
+_SCHEMA_STATEMENTS = (
+    (
+        "CREATE TABLE IF NOT EXISTS edinet_financial_series ("
+        " stock_code text NOT NULL,"
+        " period_kind text NOT NULL,"
+        " period_start date,"
+        " period_end date NOT NULL,"
+        " basis text,"
+        " values jsonb NOT NULL,"
+        " absent_items jsonb NOT NULL,"
+        " source_doc_id text,"
+        " source_doc_description text,"
+        " source_submit_datetime timestamptz,"
+        " extracted_at timestamptz NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (stock_code, period_kind, period_end)"
+        ")"
+    ),
+    (
+        "CREATE TABLE IF NOT EXISTS edinet_financial_extractions ("
+        " stock_code text PRIMARY KEY,"
+        " status text NOT NULL,"
+        " reason text,"
+        " source_doc_ids jsonb NOT NULL,"
+        " extracted_at timestamptz NOT NULL DEFAULT now()"
+        ")"
+    ),
+    (
+        "CREATE TABLE IF NOT EXISTS edinet_financial_jobs ("
+        " id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
+        " stock_code text NOT NULL,"
+        " status text NOT NULL,"
+        " reason text,"
+        " requested_at timestamptz NOT NULL DEFAULT now(),"
+        " updated_at timestamptz NOT NULL DEFAULT now()"
+        ")"
+    ),
+    (
+        "CREATE UNIQUE INDEX IF NOT EXISTS"
+        " edinet_financial_jobs_active_idx"
+        " ON edinet_financial_jobs(stock_code)"
+        " WHERE status IN ('pending', 'running')"
+    ),
+)
+
+
+def ensure_financial_schema(conn):
+    """解析用DBの財務系列テーブルを冪等に作成する。
+
+    本体Alembicには入れない。既に揃っていれば何もしない
+    （ポーリング中の参照でDDLのロックを取りに行かないため）。
+    """
+    existing = {
+        row["table_name"] for row in conn.execute(
+            "SELECT table_name FROM information_schema.tables"
+            " WHERE table_schema = 'public' AND table_name IN"
+            " ('edinet_financial_series',"
+            "  'edinet_financial_extractions',"
+            "  'edinet_financial_jobs')").fetchall()
+    }
+    if len(existing) == 3:
+        return
+    for statement in _SCHEMA_STATEMENTS:
+        conn.execute(statement)
+
+
+def _latest_job(conn, stock_code):
+    row = conn.execute(
+        f"SELECT {', '.join(_JOB_COLUMNS)} FROM edinet_financial_jobs"
+        " WHERE stock_code = %s ORDER BY id DESC LIMIT 1",
+        (stock_code,)).fetchone()
+    return dict(row) if row else None
+
+
+def request_extraction(conn, stock_code):
+    """ジョブ表へ抽出依頼を入れる。実行中ならそれを返し重複を作らない。"""
+    code = normalize_stock_code(stock_code)
+    ensure_financial_schema(conn)
+    job = _latest_job(conn, code)
+    if job is not None and job["status"] in ("pending", "running"):
+        return job
+    if job is not None:
+        row = conn.execute(
+            "UPDATE edinet_financial_jobs SET status = 'pending',"
+            " reason = NULL, requested_at = now(), updated_at = now()"
+            f" WHERE id = %s RETURNING {', '.join(_JOB_COLUMNS)}",
+            (job["id"],)).fetchone()
+        return dict(row)
+    try:
+        with conn.transaction():
+            row = conn.execute(
+                "INSERT INTO edinet_financial_jobs(stock_code, status)"
+                " VALUES (%s, 'pending')"
+                f" RETURNING {', '.join(_JOB_COLUMNS)}",
+                (code,)).fetchone()
+    except psycopg.errors.UniqueViolation:
+        return _latest_job(conn, code)
+    return dict(row)
+
+
+def _target_documents(conn, code):
+    exists = conn.execute(
+        "SELECT to_regclass('edinet_documents') AS name"
+    ).fetchone()["name"]
+    if exists is None:
+        return select_target_documents([])
+    documents = search_edinet_documents(
+        conn, code, list(ANNUAL_DOC_TYPES + INTERIM_DOC_TYPES))
+    return select_target_documents(documents)
+
+
+def _selected_doc_ids(selected):
+    entries = selected_entries(selected)
+    ids = []
+    for entry in entries:
+        ids.append(entry["document"]["doc_id"])
+        ids += [d["doc_id"] for d in entry["fallback_documents"]]
+    return sorted(ids)
+
+
+def get_cached_series(conn, stock_code):
+    """キャッシュとインデックスの対象書類を突き合わせて返す。"""
+    code = normalize_stock_code(stock_code)
+    ensure_financial_schema(conn)
+    selected = _target_documents(conn, code)
+    target_ids = _selected_doc_ids(selected)
+    extraction = conn.execute(
+        "SELECT status, reason, source_doc_ids"
+        " FROM edinet_financial_extractions WHERE stock_code = %s",
+        (code,)).fetchone()
+    rows = conn.execute(
+        "SELECT period_kind, period_start, period_end, basis, values,"
+        " absent_items, source_doc_id, source_doc_description,"
+        " source_submit_datetime FROM edinet_financial_series"
+        " WHERE stock_code = %s ORDER BY period_end",
+        (code,)).fetchall()
+    annual = [_period_dict(row) for row in rows
+              if row["period_kind"] == "annual"][-10:]
+    interim_rows = [_period_dict(row) for row in rows
+                    if row["period_kind"] == "interim"]
+    job = _latest_job(conn, code)
+    status, reason = _cache_status(
+        extraction, target_ids, bool(annual or interim_rows), job)
+    return {
+        "status": status,
+        "reason": reason,
+        "stock_code": code,
+        "annual": annual,
+        "interim": interim_rows[-1] if interim_rows else None,
+        "job": job,
+    }
+
+
+def _period_dict(row):
+    return {
+        "period_start": row["period_start"],
+        "period_end": row["period_end"],
+        "basis": row["basis"],
+        "values": row["values"],
+        "absent_items": row["absent_items"],
+        "source": {
+            "doc_id": row["source_doc_id"],
+            "doc_description": row["source_doc_description"],
+            "submit_datetime": row["source_submit_datetime"],
+        },
+    }
+
+
+def _cache_status(extraction, target_ids, has_cache, job):
+    if extraction is not None and \
+            sorted(extraction["source_doc_ids"]) == target_ids:
+        return extraction["status"], extraction["reason"]
+    if extraction is not None or has_cache:
+        return "stale", "対象書類が更新されているため再抽出が必要です"
+    if job is not None and job["status"] == "failed":
+        return "failed", job["reason"]
+    return "missing", None
