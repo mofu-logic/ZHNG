@@ -4,26 +4,41 @@
 置く。実行や永続化は持たない。
 """
 
+# 利用者向け呼称は「プロンプト」（Issue #425）。内部名は
+# base_instruction のまま。既定文は文ごとに改行を入れる（文言は
+# 改行追加前と同一）。
 BASE_INSTRUCTION = (
-    "あなたは株式の分析を支援するアシスタントです。"
-    "回答はMarkdownで記述すること。"
+    "あなたは株式の分析を支援するアシスタントです。\n"
+    "回答はMarkdownで記述すること。\n"
     "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて回答し、"
-    "文脈に無い事実を創作しないこと。"
+    "文脈に無い事実を創作しないこと。\n"
     "必要な情報が不足し、取得を試みても得られない場合は、その旨と"
-    "不足している情報を明示すること。"
+    "不足している情報を明示すること。\n"
     "その上で、手元の情報で言える範囲の暫定判断か、判断不能かを"
-    "述べて回答を終えること。"
+    "述べて回答を終えること。\n"
     "中途半端な推測で断定しないこと。"
 )
 
+# Issue #425 以前の既定文（改行なし）。この文で保存された既存接続を
+# 「編集済み」と誤判定しないよう、未設定と同等に扱う。
+_OLD_BASE_INSTRUCTION = BASE_INSTRUCTION.replace("\n", "")
+
 
 def normalize_base_instruction(value):
-    """接続に保存するベース指示を決める。空欄・空白のみは未設定。"""
-    return value if value and value.strip() else None
+    """接続に保存するプロンプトを決める。
+
+    空欄・空白のみと、既定文（旧既定文を含む）のままの文は
+    未設定（None）とする。既定文の更新に追従させるため。
+    """
+    stripped = value.strip() if value else ""
+    if not stripped or stripped in (
+            BASE_INSTRUCTION, _OLD_BASE_INSTRUCTION):
+        return None
+    return value
 
 
 def effective_base_instruction(value):
-    """実際に使うベース指示。空欄・空白のみなら既定文を返す。"""
+    """実際に使うプロンプト。未設定なら既定文を返す。"""
     return normalize_base_instruction(value) or BASE_INSTRUCTION
 
 

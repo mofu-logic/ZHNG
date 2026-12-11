@@ -329,7 +329,9 @@ def _assert_snapshot(db, cid, instruction, rounds):
         "相談レコードに控え用の新しい列がありません"
         "（使った指示文と往復上限の DB 保存が未実装）")
     blob = json.dumps(values, ensure_ascii=False, default=str)
-    assert instruction in blob, (
+    # Issue #425 で既定文に改行が入ったため、JSON化した文字列への
+    # 部分一致（改行はエスケープされる）ではなく値そのもので見る。
+    assert any(instruction in str(v) for v in values.values()), (
         f"相談レコードの控えに使った指示文がありません: {blob}")
     numbers = _numbers_in(values)
     assert _has_number(numbers, rounds), (
@@ -739,7 +741,8 @@ def test_settings_page_has_instruction_textarea_with_default(
     rows = re.search(r'rows="(\d+)"', m.group(0))
     assert rows and int(rows.group(1)) in (4, 5), (
         f"テキストエリアは4〜5行のはず: {m.group(0)}")
-    assert "ベース指示" in r.text, "ベース指示のラベルがありません"
+    # Issue #425 で利用者向け呼称は「プロンプト」に変更。
+    assert "プロンプト" in r.text, "プロンプトのラベルがありません"
     # 再編集時の初期値として既定文が画面に入っていること
     # （先頭と末尾の両方が出ていれば全文が入っているとみなす）。
     assert "あなたは株式の分析を支援するアシスタントです。" in r.text, (

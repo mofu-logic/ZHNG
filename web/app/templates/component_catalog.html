@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の34項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の35項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -256,6 +256,17 @@
   <p>
     <button type="button" class="subbtn" id="catalog-open-form">フォーム用ダイアログを開く</button>
   </p>
+</div>
+
+<h2>折りたたみ</h2>
+<div class="section-body">
+  {{ spec("普段は見せなくてよい項目・本文を見出しだけ出して畳んでおく。既定は畳んだ状態とし、開閉はブラウザ標準の動きに任せる", "details＋summary（.collapsible、open 属性なし）／中身は .collapsible-body の縦並び") }}
+  <details class="collapsible">
+    <summary>折りたたみの見本</summary>
+    <div class="collapsible-body">
+      <p class="note">見出しを押すと開きます。中身はこのように縦に並べます。</p>
+    </div>
+  </details>
 </div>
 
 <h2>ツールチップ</h2>
