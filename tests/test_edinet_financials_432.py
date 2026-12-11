@@ -27,8 +27,10 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
    排除する。単位は円で保持し、ツール返却は百万円＋単位明示。
    有利子負債は「行なし」と取得失敗を区別する（行が無い構成要素は
    0と断定せず「行なし」と示す）。
-5. IFRS企業（jpigp_cor系）は今回未対応とし、ツールがその旨を
-   理由付きで返す。
+5. IFRS企業（jpigp_cor系）は当初未対応だったが、Issue #437で
+   対応する。IFRSまわりの仕様は
+   tests/test_edinet_financials_ifrs_437.py が正で、本ファイルの
+   IFRS前提のテストもそちらに合わせて更新済み。
 6. AI相談ツールは用途を細かく区切った専用ツール（銘柄コード引数）。
    既存トグル「Webの情報を参照する」に相乗りし、OFF時は従来と同一。
    最終フェーズには提供しない。ガイダンス（TOOL_CARD_GUIDANCE）に
@@ -282,7 +284,7 @@ def _require_financials_module():
         raise AssertionError(
             "app.edinet_financials モジュールがありません"
             f"（実体の置き場所の契約）: {e}")
-    for name in ("ITEM_ELEMENTS", "parse_financial_csv",
+    for name in ("parse_financial_csv",
                  "extract_main_csv", "select_target_documents",
                  "ensure_financial_schema", "get_cached_series",
                  "request_extraction", "process_pending_jobs",
@@ -336,7 +338,7 @@ def _annual_rows(current, prior=None, *, basis="連結",
             (prior or {}, "前期", "Prior1YearDuration",
              "Prior1YearInstant")):
         for key, value in values.items():
-            if key in omit:
+            if key in omit or key not in EXPECTED_ELEMENTS:
                 continue
             duration = key in DURATION_ITEMS
             rows.append(_csv_row(
@@ -357,7 +359,7 @@ def _interim_rows(current, prior=None, *, basis="連結", omit=()):
             (prior or {}, "前中間期", "Prior1InterimDuration",
              "Prior1InterimInstant")):
         for key, value in values.items():
-            if key in omit:
+            if key in omit or key not in EXPECTED_ELEMENTS:
                 continue
             duration = key in DURATION_ITEMS
             rows.append(_csv_row(
@@ -404,9 +406,23 @@ CURRENT_VALUES = {
     "long_term_loans": 9_000_000_000,
     "current_portion_of_bonds": 2_000_000_000,
     "bonds_payable": 8_000_000_000,
+    # Issue #437の新項目。日本基準期間では行なし（None）。
+    "capex_combined": None,
+    "interest_bearing_liabilities_current": None,
+    "interest_bearing_liabilities_noncurrent": None,
+    "lease_liabilities_current": None,
+    "lease_liabilities_noncurrent": None,
 }
-PRIOR_VALUES = {key: value - 1_000_000_000
-                for key, value in CURRENT_VALUES.items()}
+PRIOR_VALUES = {
+    key: (None if value is None else value - 1_000_000_000)
+    for key, value in CURRENT_VALUES.items()}
+
+# 日本基準期間で行なしになる新項目キー（Issue #437）。
+NEW_ITEM_KEYS = [
+    "capex_combined", "interest_bearing_liabilities_current",
+    "interest_bearing_liabilities_noncurrent",
+    "lease_liabilities_current", "lease_liabilities_noncurrent",
+]
 
 
 # ------------------------------------------------------------- 解析用テストDB
@@ -608,9 +624,18 @@ def _request_and_process(module, env, conn, stock_code="9999"):
 
 # ------------------------------------------------------------- 純粋関数: 抽出
 
-def test_item_elements_mapping():
+def test_japanese_element_mapping_by_extraction():
+    """日本基準の要素ID→項目キーの対応は抽出の振る舞いで固定する。
+
+    対応表の内部の形（候補タプル化等、Issue #437）は固定しない。
+    """
     module = _require_financials_module()
-    assert module.ITEM_ELEMENTS == EXPECTED_ELEMENTS
+    for key, element in EXPECTED_ELEMENTS.items():
+        context = ("CurrentYearDuration" if key in DURATION_ITEMS
+                   else "CurrentYearInstant")
+        rows = [_csv_row(element, context, 123_000_000)]
+        result = module.parse_financial_csv(_financial_csv_bytes(rows))
+        assert result["current"][key] == 123_000_000, key
 
 
 def test_parse_annual_consolidated_current_and_prior():
@@ -622,8 +647,9 @@ def test_parse_annual_consolidated_current_and_prior():
     assert result["basis"] == "consolidated"
     assert result["current"] == CURRENT_VALUES
     assert result["prior"] == PRIOR_VALUES
-    assert result["absent_items"] == []
-    assert result["prior_absent_items"] == []
+    assert sorted(result["absent_items"]) == sorted(NEW_ITEM_KEYS)
+    assert sorted(result["prior_absent_items"]) == \
+        sorted(NEW_ITEM_KEYS)
 
 
 def test_parse_interim_contexts():
@@ -802,16 +828,20 @@ def test_parse_ignores_non_jpy_rows():
 
 
 def test_parse_ifrs_only():
+    """Issue #437: IFRSタグだけのCSVからも値を抽出する。"""
     module = _require_financials_module()
     rows = [
         _csv_row("jpigp_cor:RevenueIFRS", "CurrentYearDuration",
                  98_765_000_000),
-        _csv_row("jpigp_cor:CashFlowsFromUsedInOperatingActivitiesIFRS",
-                 "CurrentYearDuration", 12_345_000_000),
+        _csv_row(
+            "jpigp_cor:NetCashProvidedByUsedInOperatingActivitiesIFRS",
+            "CurrentYearDuration", 12_345_000_000),
     ]
     result = module.parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "ifrs"
-    assert result["current"]["net_sales"] is None
+    assert result["basis"] == "consolidated"
+    assert result["current"]["net_sales"] == 98_765_000_000
+    assert result["current"]["operating_cash_flow"] == 12_345_000_000
 
 
 def test_parse_unknown_when_no_target_rows():
@@ -1158,8 +1188,9 @@ def test_process_job_non_consolidated_basis_recorded(
                for p in result["annual"])
 
 
-def test_process_job_ifrs_is_recorded_as_unsupported(
+def test_process_job_ifrs_series_is_cached(
         analysis_db, financial_env):
+    """Issue #437: IFRS企業も系列を抽出して ok で確定する。"""
     module = _require_financials_module()
     _seed_document(analysis_db)
     rows = [_csv_row("jpigp_cor:RevenueIFRS",
@@ -1169,16 +1200,17 @@ def test_process_job_ifrs_is_recorded_as_unsupported(
     summary = _request_and_process(module, financial_env, analysis_db)
     assert summary["status"] == "ok"
     result = module.get_cached_series(analysis_db, "9999")
-    assert result["status"] == "ifrs"
-    assert result["reason"] and "IFRS" in result["reason"]
-    assert result["annual"] == []
+    assert result["status"] == "ok"
+    assert result["annual"][-1]["accounting_standard"] == "ifrs"
+    assert result["annual"][-1]["values"]["net_sales"] == \
+        98_765_000_000
     assert result["job"]["status"] == "done"
 
 
-def test_process_job_interim_ifrs_is_recorded_as_unsupported(
+def test_process_job_interim_ifrs_shows_only_ifrs_periods(
         analysis_db, financial_env):
-    """最新年度が日本基準でも、それより新しい中間期がIFRSなら
-    IFRS移行として理由付きで確定し、系列を保存しない（要対応1）。"""
+    """Issue #437: 中間期でIFRSへ移行したら、移行前の日本基準の
+    年度期間は欠損として出さず、IFRSの中間期だけを返す。"""
     module = _require_financials_module()
     _seed_annual_with_csv(financial_env, analysis_db)
     _seed_document(
@@ -1193,10 +1225,10 @@ def test_process_job_interim_ifrs_is_recorded_as_unsupported(
     summary = _request_and_process(module, financial_env, analysis_db)
     assert summary["status"] == "ok"
     result = module.get_cached_series(analysis_db, "9999")
-    assert result["status"] == "ifrs"
-    assert result["reason"] and "IFRS" in result["reason"]
+    assert result["status"] == "ok"
     assert result["annual"] == []
-    assert result["interim"] is None
+    assert result["interim"]["accounting_standard"] == "ifrs"
+    assert result["interim"]["values"]["net_sales"] == 50_000_000_000
     assert result["job"]["status"] == "done"
 
 
@@ -1378,7 +1410,8 @@ def _series_result(**overrides):
         "annual": [{
             "period_start": date(2025, 4, 1),
             "period_end": date(2026, 3, 31),
-            "basis": "consolidated", "values": dict(CURRENT_VALUES),
+            "basis": "consolidated", "accounting_standard": "japanese",
+            "values": dict(CURRENT_VALUES),
             "absent_items": [],
             "source": {
                 "doc_id": "S100TEST1",
@@ -1451,7 +1484,7 @@ def test_format_series_includes_interim_section():
     result = _series_result(interim={
         "period_start": date(2026, 4, 1),
         "period_end": date(2026, 9, 30),
-        "basis": "consolidated",
+        "basis": "consolidated", "accounting_standard": "japanese",
         "values": {**CURRENT_VALUES,
                    "operating_cash_flow": -1_026_000_000},
         "absent_items": [],
@@ -1584,8 +1617,7 @@ def test_fetch_failed_job_returns_reason(
     _assert_no_key_leak(financial_env, result)
 
 
-def test_fetch_ifrs_returns_unsupported_reason(
-        analysis_db, financial_env):
+def test_fetch_ifrs_returns_series(analysis_db, financial_env):
     module = _require_financials_module()
     tool = _require_tool_module()
     _seed_document(analysis_db)
@@ -1595,10 +1627,10 @@ def test_fetch_ifrs_returns_unsupported_reason(
         content=_zip_bytes(_financial_csv_bytes(rows)))
     _request_and_process(module, financial_env, analysis_db)
     result = _fetch(tool, _FakeClock())
-    assert result["status"] == "ifrs"
+    assert result["status"] == "ok"
     assert "IFRS" in result["text"]
-    assert "未対応" in result["text"]
-    assert "不足" in result["text"]
+    assert "未対応" not in result["text"]
+    assert "98,765" in result["text"]
 
 
 def test_fetch_no_documents_returns_reason(
@@ -1905,7 +1937,8 @@ def test_docs_describe_financial_series_tool():
            ).read_text(encoding="utf-8")
     assert TOOL_NAME in doc
     assert "開示書類の財務系列" in doc
-    assert "IFRS" in doc and "未対応" in doc
+    assert "IFRS" in doc and "IFRS未対応" not in doc
+    assert "日本基準のみ" not in doc
     assert "準備中" in doc
     assert "EDINET" in doc
 
