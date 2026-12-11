@@ -30,9 +30,9 @@ def normalize_base_instruction(value):
     空欄・空白のみと、既定文（旧既定文を含む）のままの文は
     未設定（None）とする。既定文の更新に追従させるため。
     """
-    if not value or not value.strip():
-        return None
-    if value.strip() in (BASE_INSTRUCTION, _OLD_BASE_INSTRUCTION):
+    stripped = value.strip() if value else ""
+    if not stripped or stripped in (
+            BASE_INSTRUCTION, _OLD_BASE_INSTRUCTION):
         return None
     return value
 
