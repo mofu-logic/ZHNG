@@ -2,7 +2,7 @@
 # MarkItDown は Python <3.15 が必要なため、web（3.15）とは別に
 # 3.12 系で動かす。依存は MarkItDown [pdf] のみとし、サーバは
 # 標準ライブラリだけで実装する。
-FROM python:3.12-slim
+FROM python:3.13-slim
 WORKDIR /srv
 # ORT_DISABLE_TELEMETRY: MarkItDown の依存 magika が使う
 # onnxruntime のテレメトリ（公式ビルドでは既定で有効）を、
