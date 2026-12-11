@@ -640,6 +640,75 @@ def test_parse_interim_contexts():
         CURRENT_VALUES["net_assets"]
 
 
+def test_parse_interim_ignores_prior_year_end_rows():
+    """半期CSVの前期末（Prior1YearInstant）行を前中間期と混ぜない。
+
+    実物の半期報告書では、貸借対照表の比較列は前期末
+    （Prior1YearInstant）、キャッシュ・フロー計算書の比較列は
+    前中間期末（Prior1InterimInstant）で、現金及び現金同等物は
+    両方の行を持つ。どちらも「prior」に潰すと値の食い違う重複
+    として失敗する（Issue #432 本番確認で発生）。前中間期は
+    Prior1Interim 系だけから取り、前期末の行は使わない。
+    """
+    module = _require_financials_module()
+    rows = _interim_rows(CURRENT_VALUES, PRIOR_VALUES)
+    rows += [
+        _csv_row(EXPECTED_ELEMENTS["cash_and_cash_equivalents"],
+                 "Prior1YearInstant",
+                 PRIOR_VALUES["cash_and_cash_equivalents"] + 7_000_000_000,
+                 relative="前期末", kind="時点"),
+        _csv_row(EXPECTED_ELEMENTS["net_assets"],
+                 "Prior1YearInstant",
+                 PRIOR_VALUES["net_assets"] + 7_000_000_000,
+                 relative="前期末", kind="時点"),
+        _csv_row(EXPECTED_ELEMENTS["net_sales"],
+                 "Prior1YearDuration",
+                 PRIOR_VALUES["net_sales"] + 7_000_000_000,
+                 relative="前期", kind="期間"),
+    ]
+    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    assert result["current"] == CURRENT_VALUES
+    assert result["prior"] == PRIOR_VALUES
+
+
+def test_parse_interim_prior_absent_without_prior_interim_rows():
+    """前中間期の行が無い項目は、前期末の値で埋めず行なしにする。"""
+    module = _require_financials_module()
+    prior = {key: value for key, value in PRIOR_VALUES.items()
+             if key != "net_assets"}
+    rows = _interim_rows(CURRENT_VALUES, prior)
+    rows.append(_csv_row(
+        EXPECTED_ELEMENTS["net_assets"], "Prior1YearInstant",
+        PRIOR_VALUES["net_assets"], relative="前期末", kind="時点"))
+    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    assert result["prior"]["net_assets"] is None
+    assert "net_assets" in result["prior_absent_items"]
+
+
+def test_parse_annual_ignores_prior_interim_rows():
+    """有報CSVに前中間期の行があっても前期（Prior1Year系）と混ぜない。"""
+    module = _require_financials_module()
+    rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
+    rows.append(_csv_row(
+        EXPECTED_ELEMENTS["cash_and_cash_equivalents"],
+        "Prior1InterimInstant",
+        PRIOR_VALUES["cash_and_cash_equivalents"] + 7_000_000_000,
+        relative="前中間期末", kind="時点"))
+    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    assert result["current"] == CURRENT_VALUES
+    assert result["prior"] == PRIOR_VALUES
+
+
+def test_parse_mixed_current_context_families_rejected():
+    """当期と当中間期の行が混在するCSVは、どちらか決められず失敗する。"""
+    module = _require_financials_module()
+    rows = _annual_rows(CURRENT_VALUES)
+    rows += _interim_rows(CURRENT_VALUES)
+    with pytest.raises(ValueError) as excinfo:
+        module.parse_financial_csv(_financial_csv_bytes(rows))
+    assert str(excinfo.value)
+
+
 def test_parse_non_consolidated_only():
     module = _require_financials_module()
     content = _financial_csv_bytes(_annual_rows(
