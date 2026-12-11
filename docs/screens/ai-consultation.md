@@ -315,4 +315,9 @@ AIに分析を相談し、その結果をふりかえりと再判断の元ネタ
   失敗時は理由を含める。財務系列の本文は含めない。抽出ジョブの
   開始・完了・失敗は解析サービスの標準出力に
   `edinet_financials.job_started` / `job_finished` / `job_failed`
-  として記録する。
+  として記録する。ジョブ処理全体の失敗・スキップ（キー未設定、
+  解析用DBへ接続できない等）も理由付きで
+  `edinet_financials.job_loop_failed`（ERROR）／
+  `job_loop_skipped`（WARNING）として記録し、同じ理由の
+  繰り返しは抑制する。IFRS判定は最も新しい期間の書類
+  （中間期が年度より新しい場合は中間期）で行う。

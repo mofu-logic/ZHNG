@@ -1106,6 +1106,31 @@ def test_process_job_ifrs_is_recorded_as_unsupported(
     assert result["job"]["status"] == "done"
 
 
+def test_process_job_interim_ifrs_is_recorded_as_unsupported(
+        analysis_db, financial_env):
+    """最新年度が日本基準でも、それより新しい中間期がIFRSなら
+    IFRS移行として理由付きで確定し、系列を保存しない（要対応1）。"""
+    module = _require_financials_module()
+    _seed_annual_with_csv(financial_env, analysis_db)
+    _seed_document(
+        analysis_db, "S100INTE", doc_type_code="160",
+        period_start=date(2026, 4, 1), period_end=date(2026, 9, 30),
+        submit_datetime=datetime(2026, 11, 13, 15, 0),
+        doc_description="半期報告書－第101期中(2026/04/01－2026/09/30)")
+    rows = [_csv_row("jpigp_cor:RevenueIFRS",
+                     "InterimDuration", 50_000_000_000)]
+    financial_env.http.responses["S100INTE"] = _FakeResponse(
+        content=_zip_bytes(_financial_csv_bytes(rows)))
+    summary = _request_and_process(module, financial_env, analysis_db)
+    assert summary["status"] == "ok"
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "ifrs"
+    assert result["reason"] and "IFRS" in result["reason"]
+    assert result["annual"] == []
+    assert result["interim"] is None
+    assert result["job"]["status"] == "done"
+
+
 def test_process_job_no_documents(analysis_db, financial_env):
     module = _require_financials_module()
     module.ensure_financial_schema(analysis_db)
@@ -1708,6 +1733,91 @@ def test_serve_processes_jobs_while_waiting(
     result = module.get_cached_series(analysis_db, "9999")
     assert result["status"] == "ok"
     assert result["job"]["status"] == "done"
+
+
+def _run_job_loop(monkeypatch, outcomes):
+    """_job_loop を outcomes の件数だけ回してイベントを集める。"""
+    from app import edinet_financials, edinet_index
+    events = []
+    monkeypatch.setattr(
+        edinet_index, "emit_event",
+        lambda event, severity="INFO", **attrs: events.append(
+            {"event": event, "severity": severity,
+             "attributes": dict(attrs)}))
+    remaining = list(outcomes)
+
+    async def fake_process(**kwargs):
+        outcome = remaining.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(
+        edinet_financials, "process_pending_jobs", fake_process)
+    sleeps = {"count": 0}
+
+    async def fake_job_sleep(seconds):
+        sleeps["count"] += 1
+        if sleeps["count"] >= len(outcomes):
+            raise asyncio.CancelledError
+
+    async def no_sleep(seconds):
+        return None
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(edinet_index._job_loop(
+            db=None, api_key=TEST_KEY, interval_seconds=0,
+            sleep=no_sleep, job_poll_seconds=5,
+            job_sleep=fake_job_sleep))
+    return events
+
+
+def _job_summary(status, reason=None, failed=0):
+    return {"status": status, "processed": failed,
+            "succeeded": 0, "failed": failed, "reason": reason}
+
+
+def test_job_loop_logs_failed_and_skipped_summary_with_reason(
+        monkeypatch):
+    """ジョブループは summary の failed／skipped を理由付きで
+    記録し、同じ理由の繰り返しは抑制する（要対応2）。"""
+    db_reason = "解析用DBへ接続できないか、抽出に失敗しました（RuntimeError）"
+    key_reason = "EDINET_API_KEY が未設定のため抽出をスキップしました"
+    lock_reason = "別の財務系列の抽出が実行中のためスキップしました"
+    events = _run_job_loop(monkeypatch, [
+        _job_summary("failed", db_reason),
+        _job_summary("failed", db_reason),      # 同じ理由は抑制
+        _job_summary("skipped", key_reason),
+        _job_summary("skipped", key_reason),    # 同じ理由は抑制
+        _job_summary("ok"),
+        _job_summary("failed", db_reason),      # 回復後は再び記録
+        # 個別ジョブの失敗は job_failed で記録済みのため重ねない。
+        _job_summary("failed", None, failed=1),
+        _job_summary("skipped", lock_reason),
+    ])
+    assert [(e["event"], e["severity"],
+             e["attributes"]["reason"]) for e in events] == [
+        ("edinet_financials.job_loop_failed", "ERROR", db_reason),
+        ("edinet_financials.job_loop_skipped", "WARNING", key_reason),
+        ("edinet_financials.job_loop_failed", "ERROR", db_reason),
+        ("edinet_financials.job_loop_skipped", "WARNING", lock_reason),
+    ]
+    assert all(TEST_KEY not in str(e) for e in events)
+
+
+def test_job_loop_logs_exception_once_until_recovery(monkeypatch):
+    """例外も理由（型名）付きで記録し、繰り返しは抑制する。"""
+    events = _run_job_loop(monkeypatch, [
+        RuntimeError("boom"),
+        RuntimeError("boom"),
+        _job_summary("ok"),
+        RuntimeError("boom"),
+    ])
+    assert [(e["event"], e["severity"],
+             e["attributes"]["reason"]) for e in events] == [
+        ("edinet_financials.job_loop_failed", "ERROR", "RuntimeError"),
+        ("edinet_financials.job_loop_failed", "ERROR", "RuntimeError"),
+    ]
 
 
 # ------------------------------------------------------------- 文言・docs・構成

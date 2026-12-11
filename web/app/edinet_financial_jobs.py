@@ -195,7 +195,11 @@ async def _extract_for_job(conn, client, key, job, interval_seconds,
                 parsed[doc["doc_id"]] = await _fetch_and_parse(
                     client, key, doc, interval_seconds, sleep_fn, state,
                     httpx_module)
-    latest = entries[0]
+    # IFRS判定は最も新しい期間の書類で行う。中間期はentriesの
+    # 末尾に付くため、先頭（最新年度）だけ見ると中間期でIFRSへ
+    # 移行した企業を取りこぼす。
+    latest = max(entries,
+                 key=lambda e: e["document"]["period_end"])
     if parsed[latest["document"]["doc_id"]][
             "accounting_standard"] == "ifrs":
         reason = ("IFRS適用企業のため、開示書類の財務系列は"
