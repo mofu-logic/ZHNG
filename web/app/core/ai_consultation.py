@@ -11,12 +11,20 @@
 オーケストレーション（run_consultation）と永続化の確定処理を持ち、
 分割先の名前を再エクスポートして従来の import 経路を保つ。
 テストが差し替える境界（db／emit_event／time／execute_tool／
-_post_chat／_timed_post_chat／_run_with_tools）はここに置き、
-分割先へは呼び出し時点でこのモジュールの名前を渡す。回答本文・文脈・
-APIキーはログに出さない。
+_post_chat／_timed_post_chat／_run_with_tools と、往復上限・
+ツール定義の定数）はここに置き、分割先へは呼び出し時点で
+このモジュールの名前を渡す。注入が必要な分割先の関数は、
+分割前の署名のラッパーをここに置いて旧来の呼び方を保つ。
+他モジュールが正の import 名（httpx／json／parse_text_tool_calls／
+DEFAULT_TIMEOUT_SECONDS 等）は名前の再エクスポートのみで、
+このモジュール経由の差し替えは分割先の内部には効かない。
+回答本文・文脈・APIキーはログに出さない。
 """
+import json as json
 import logging
 import time
+
+import httpx as httpx
 
 from app.core.ai_chat_client import (
     _accumulate_usage,
@@ -39,7 +47,18 @@ from app.core.ai_consultation_runner import (
     FINAL_GENERATION_TOOL_CALL_ERROR as FINAL_GENERATION_TOOL_CALL_ERROR,
     MAX_FINAL_CALCULATE_ROUNDS as MAX_FINAL_CALCULATE_ROUNDS,
     MAX_TOOL_ROUNDS as MAX_TOOL_ROUNDS,
-    _emit_round,
+    _FinalRetryNeeded as _FinalRetryNeeded,
+    _emit_final_retry as _emit_final_retry_impl,
+    _emit_round as _emit_round_impl,
+    _emit_unparseable_round as _emit_unparseable_round_impl,
+    _execute_tool_calls as _execute_tool_calls_impl,
+    _format_kind as _format_kind,
+    _healed_assistant_message as _healed_assistant_message,
+    _parse_text_tool_calls_or_raise as _parse_text_tool_calls_or_raise_impl,
+    _raise_if_disallowed_tool_calls as _raise_if_disallowed_tool_calls,
+    _remaining_or_raise as _remaining_or_raise_impl,
+    _retry_final_generation as _retry_final_generation_impl,
+    _run_generation_phase as _run_generation_phase_impl,
     run_with_tools as _run_with_tools_impl,
 )
 from app.core.ai_prompt import (
@@ -49,7 +68,19 @@ from app.core.ai_prompt import (
     TOOL_CARD_GUIDANCE,
     build_messages as build_messages,
 )
-from app.core.ai_settings import sampling_params
+from app.core.ai_settings import (
+    DEFAULT_TIMEOUT_SECONDS as DEFAULT_TIMEOUT_SECONDS,
+    parse_skill_frontmatter as parse_skill_frontmatter,
+    request_template_out as request_template_out,
+    sampling_params,
+)
+from app.core.ai_tool_call_text import (
+    parse_text_tool_calls as parse_text_tool_calls,
+)
+from app.core.ai_tool_definitions import (
+    CALCULATE_TOOL_DEFINITIONS as CALCULATE_TOOL_DEFINITIONS,
+    TOOL_DEFINITIONS as TOOL_DEFINITIONS,
+)
 from app.core.ai_tools import execute_tool
 from app.db import db
 from app.observability import emit_event
@@ -78,6 +109,68 @@ def _call_chat_completions(connection, messages):
     return _extract_answer(_post_chat(connection, messages))
 
 
+# 以下は分割前の署名を保つラッパー。実体は
+# ai_consultation_runner にあり、差し替え境界（emit_event／
+# execute_tool／_timed_post_chat／time）は呼び出し時点で
+# このモジュールの名前を渡す。
+
+
+def _emit_round(consultation_id, round_no, source, tool_calls_count,
+                content, elapsed, stats=None):
+    return _emit_round_impl(
+        consultation_id, round_no, source, tool_calls_count, content,
+        elapsed, stats, emit_event=emit_event)
+
+
+def _remaining_or_raise(deadline):
+    return _remaining_or_raise_impl(deadline, time.monotonic)
+
+
+def _parse_text_tool_calls_or_raise(content, consultation_id=None,
+                                    round_no=None):
+    return _parse_text_tool_calls_or_raise_impl(
+        content, consultation_id, round_no, emit_event=emit_event)
+
+
+def _emit_unparseable_round(consultation_id, round_no, content, elapsed,
+                            stats):
+    return _emit_unparseable_round_impl(
+        consultation_id, round_no, content, elapsed, stats,
+        emit_event=emit_event)
+
+
+def _execute_tool_calls(current, tool_calls, consultation_id, count,
+                        counter=None, phase=None):
+    return _execute_tool_calls_impl(
+        current, tool_calls, consultation_id, count, counter,
+        phase=phase, execute_tool=execute_tool)
+
+
+def _emit_final_retry(consultation_id, succeeded):
+    return _emit_final_retry_impl(
+        consultation_id, succeeded, emit_event=emit_event)
+
+
+def _retry_final_generation(connection, current, consultation_id,
+                            deadline, stats, count, original_error):
+    return _retry_final_generation_impl(
+        connection, current, consultation_id, deadline, stats, count,
+        original_error, timed_post_chat=_timed_post_chat,
+        emit_event=emit_event, monotonic=time.monotonic)
+
+
+def _run_generation_phase(connection, current, consultation_id, deadline,
+                          stats, count, counter, *, tools, allowed_names,
+                          max_rounds, first_round_no, phase):
+    return _run_generation_phase_impl(
+        connection, current, consultation_id, deadline, stats, count,
+        counter, tools=tools, allowed_names=allowed_names,
+        max_rounds=max_rounds, first_round_no=first_round_no,
+        phase=phase, timed_post_chat=_timed_post_chat,
+        execute_tool=execute_tool, emit_event=emit_event,
+        monotonic=time.monotonic)
+
+
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None):
     """実行ループの差し替え境界。
@@ -89,7 +182,11 @@ def _run_with_tools(connection, messages, consultation_id, started,
     return _run_with_tools_impl(
         connection, messages, consultation_id, started, counter, stats,
         timed_post_chat=_timed_post_chat, execute_tool=execute_tool,
-        emit_event=emit_event, monotonic=time.monotonic)
+        emit_event=emit_event, monotonic=time.monotonic,
+        max_tool_rounds=MAX_TOOL_ROUNDS,
+        max_final_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
+        tool_definitions=TOOL_DEFINITIONS,
+        calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS)
 
 
 def _finish(conn, consultation_id, status, answer, error, elapsed,
@@ -190,7 +287,7 @@ def run_consultation(consultation_id):
             content = _message_of(body).get("content")
             _emit_round(consultation_id, 1, "structured", 0,
                         content if isinstance(content, str) else answer,
-                        round_elapsed, stats, emit_event=emit_event)
+                        round_elapsed, stats)
         elapsed = time.monotonic() - started
         with db() as conn:
             _finish(conn, consultation_id, "succeeded", answer, None,

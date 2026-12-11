@@ -2,8 +2,9 @@
 
 Issue #420 で ai_consultation から分割。通常／最終／確定フェーズの
 切り替え、テキスト形式ツールコールのヒーリング、最終生成の再送救済、
-ラウンド記録を置く。API呼び出し・ツール実行・イベント記録・単調時計は呼び出し側から
-受け取る（差し替え境界は ai_consultation 側に残すため）。
+ラウンド記録を置く。API呼び出し・ツール実行・イベント記録・単調時計と、往復上限・
+ツール定義は呼び出し側から受け取る（差し替え境界は ai_consultation
+側に残し、ファサード経由の定数差し替えを静かに無効にしないため）。
 回答本文はログに出さない。
 """
 import json
@@ -15,7 +16,6 @@ from app.core.ai_chat_client import (
 )
 from app.core.ai_prompt import FINAL_RETRY_INSTRUCTION
 from app.core.ai_tool_call_text import parse_text_tool_calls
-from app.core.ai_tools import CALCULATE_TOOL_DEFINITIONS, TOOL_DEFINITIONS
 
 
 FINAL_GENERATION_TOOL_CALL_ERROR = (
@@ -264,7 +264,9 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
 
 def run_with_tools(connection, messages, consultation_id, started,
                    counter=None, stats=None, *, timed_post_chat,
-                   execute_tool, emit_event, monotonic):
+                   execute_tool, emit_event, monotonic, max_tool_rounds,
+                   max_final_calculate_rounds, tool_definitions,
+                   calculate_tool_definitions):
     """ツール往復付きで実行し (回答, ツール実行回数) を返す。
 
     フェーズは許可ツール集合と往復上限で切り替わる。通常
@@ -291,15 +293,15 @@ def run_with_tools(connection, messages, consultation_id, started,
             emit_event=emit_event, monotonic=monotonic)
 
     answer, count, round_no = run_phase(
-        count, 1, tools=TOOL_DEFINITIONS, allowed_names=None,
-        max_rounds=MAX_TOOL_ROUNDS, phase="normal")
+        count, 1, tools=tool_definitions, allowed_names=None,
+        max_rounds=max_tool_rounds, phase="normal")
     if answer is not None:
         return answer, count
     try:
         answer, count, round_no = run_phase(
-            count, round_no, tools=CALCULATE_TOOL_DEFINITIONS,
+            count, round_no, tools=calculate_tool_definitions,
             allowed_names={"calculate"},
-            max_rounds=MAX_FINAL_CALCULATE_ROUNDS, phase="final")
+            max_rounds=max_final_calculate_rounds, phase="final")
         if answer is not None:
             return answer, count
         answer, count, _round_no = run_phase(

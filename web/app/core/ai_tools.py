@@ -14,12 +14,19 @@ PDFフォールバック・保存付き実行）と execute_tool のディスパ
 持ち、分割先の名前を再エクスポートして従来の import 経路を保つ。
 テストが差し替える境界（DDGS／httpx／getaddrinfo／emit_event／
 _fetch_text_and_title／_extract_text／_trafilatura_result／
-_convert_pdf_via_sidecar）はここに置く。web_fetch は SSRF 対策
+_convert_pdf_via_sidecar と、検索上限などの定数）はここに置き、
+分割先へは呼び出し時点でこのモジュールの名前を渡す。注入が
+必要な分割先の関数は、分割前の署名のラッパーをここに置いて
+旧来の呼び方を保つ。他モジュールが正の import 名（re／
+evaluate_expression／format_chunk／get_result）は名前の
+再エクスポートのみで、このモジュール経由の差し替えは
+分割先の内部には効かない。web_fetch は SSRF 対策
 として http/https のみを許可し、名前解決後の IP を取得前と
 リダイレクト先で判定する。本文・検索結果の内容はログに含めない。
 """
 import ipaddress
 import json
+import re as re
 import socket
 import time as time
 from urllib.parse import urljoin, urlparse
@@ -28,6 +35,9 @@ import httpx
 import trafilatura as trafilatura
 from ddgs import DDGS
 
+from app.core.ai_calculator import (
+    evaluate_expression as evaluate_expression,
+)
 from app.core.ai_html_extract import (
     _extract_text,
     _extract_title,
@@ -45,19 +55,22 @@ from app.core.ai_tool_definitions import (
 from app.core.ai_tool_results import (
     find_result_by_url,
     format_card,
+    format_chunk as format_chunk,
+    get_result as get_result,
     save_result,
 )
 from app.core.ai_tool_runners import (
-    _run_calculate as _run_calculate,
-    _run_read_result as _run_read_result,
-    _run_tool,
+    _run_calculate as _run_calculate_impl,
+    _run_read_result as _run_read_result_impl,
+    _run_tool as _run_tool_impl,
+    _to_int as _to_int,
 )
 from app.core.ai_web_search import (
     MAX_SEARCH_RESULTS as MAX_SEARCH_RESULTS,
     SEARCH_MAX_ATTEMPTS as SEARCH_MAX_ATTEMPTS,
     SEARCH_RETRY_DELAY_SECONDS as SEARCH_RETRY_DELAY_SECONDS,
-    _format_search_results as _format_search_results,
-    _web_search_impl,
+    _format_search_results as _format_search_results_impl,
+    _web_search_impl as _web_search_impl_impl,
 )
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
@@ -70,10 +83,47 @@ MAX_REDIRECTS = 5
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
 
 
+# 以下は分割前の署名を保つラッパー。実体は ai_web_search /
+# ai_tool_runners にあり、差し替え境界（DDGS／emit_event と
+# 検索上限などの定数）は呼び出し時点でこのモジュールの
+# 名前を渡す。
+
+
+def _format_search_results(results):
+    return _format_search_results_impl(
+        results, max_results=MAX_SEARCH_RESULTS)
+
+
+def _web_search_impl(query, attempts=None):
+    return _web_search_impl_impl(
+        query, attempts, ddgs_cls=DDGS,
+        timeout_seconds=TOOL_TIMEOUT_SECONDS,
+        max_results=MAX_SEARCH_RESULTS,
+        max_attempts=SEARCH_MAX_ATTEMPTS,
+        retry_delay_seconds=SEARCH_RETRY_DELAY_SECONDS)
+
+
+def _run_tool(name, arg_key, arg_value, func, consultation_id,
+              attempts=None, extra_attrs=None):
+    return _run_tool_impl(
+        name, arg_key, arg_value, func, consultation_id,
+        attempts=attempts, extra_attrs=extra_attrs,
+        emit_event=emit_event)
+
+
+def _run_read_result(args, consultation_id):
+    return _run_read_result_impl(
+        args, consultation_id, emit_event=emit_event)
+
+
+def _run_calculate(args, consultation_id, phase=None):
+    return _run_calculate_impl(
+        args, consultation_id, phase=phase, emit_event=emit_event)
+
+
 def web_search(query):
     """web_search の入口。DDGS はこのモジュールの差し替え境界を使う。"""
-    return _web_search_impl(
-        query, ddgs_cls=DDGS, timeout_seconds=TOOL_TIMEOUT_SECONDS)
+    return _web_search_impl(query)
 
 
 def _validate_public_url(url):
@@ -273,27 +323,20 @@ def execute_tool(name, arguments, consultation_id=None, phase=None):
         attempts = {"count": 1}
         return _run_tool(
             name, "query", args.get("query", ""),
-            lambda q: _web_search_impl(
-                q, attempts, ddgs_cls=DDGS,
-                timeout_seconds=TOOL_TIMEOUT_SECONDS),
-            consultation_id, attempts=attempts,
-            emit_event=emit_event)
+            lambda q: _web_search_impl(q, attempts),
+            consultation_id, attempts=attempts)
     if name == "web_fetch":
         if consultation_id is None:
             extra_attrs = {}
             return _run_tool(
                 name, "url", args.get("url", ""),
                 lambda u: _web_fetch_with_route(u, extra_attrs),
-                consultation_id, extra_attrs=extra_attrs,
-                emit_event=emit_event)
+                consultation_id, extra_attrs=extra_attrs)
         return _run_web_fetch_saved(args.get("url", ""), consultation_id)
     if name == "read_result":
-        return _run_read_result(
-            args, consultation_id, emit_event=emit_event)
+        return _run_read_result(args, consultation_id)
     if name == "calculate":
-        return _run_calculate(
-            args, consultation_id, phase=phase,
-            emit_event=emit_event)
+        return _run_calculate(args, consultation_id, phase=phase)
     reason = f"不明なツールです: {name}"
     emit_event("ai_tool.unknown", severity="ERROR",
                consultation_id=consultation_id, success=False, reason=reason)
