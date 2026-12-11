@@ -1,7 +1,7 @@
 """抽出結果から年度・中間期の期間系列を組み立てる（Issue #432、#437）。
 
-訂正書類に無い項目は親書類で補い、当期を前期より優先して
-最大10年分を古い順に並べる純粋関数のみを置く。期間の正は
+訂正書類に無い項目は同じ会計基準の親書類で補い、当期を前期より
+優先して最大10年分を古い順に並べる純粋関数のみを置く。期間の正は
 インデックスの対象期間ではなく書類CSVのDEI行の実期間とし
 （半期報告書のインデックス期間は通期範囲のため）、DEIが無い
 書類ではインデックスの期間へフォールバックする。期間ごとに
@@ -34,21 +34,30 @@ def _entry_documents(entry):
 
 
 def _merged_values(entry, parsed, period):
-    """訂正書類に無い項目を親書類で補いながら1期間分を組み立てる。"""
+    """訂正書類に無い項目を親書類で補いながら1期間分を組み立てる。
+
+    補完元は採用した会計基準と同じ基準の書類に限る。基準が食い違う
+    親書類の値を混ぜると、移行前の基準の値が採用基準の期間の値と
+    して保存されてしまうため（Issue #437）。訂正書類にDEIが無く
+    基準が unknown の場合は親書類の基準を使い、その親書類で補う
+    （unknown の書類は全項目行なし）。
+    """
     docs = _entry_documents(entry)
     absent_key = ("absent_items" if period == "current"
                   else "prior_absent_items")
-    values, absent = _first_present_values([
-        (parsed[doc["doc_id"]][absent_key], parsed[doc["doc_id"]][period])
-        for doc in docs])
-    basis = next(
-        (parsed[doc["doc_id"]]["basis"] for doc in docs
-         if parsed[doc["doc_id"]]["basis"] is not None), None)
-    # 訂正書類にDEIが無く基準が unknown の場合は親書類の基準を使う。
     standard = next(
         (parsed[doc["doc_id"]]["accounting_standard"] for doc in docs
          if parsed[doc["doc_id"]]["accounting_standard"] != "unknown"),
         "unknown")
+    same_standard = [
+        doc for doc in docs
+        if parsed[doc["doc_id"]]["accounting_standard"] == standard]
+    values, absent = _first_present_values([
+        (parsed[doc["doc_id"]][absent_key], parsed[doc["doc_id"]][period])
+        for doc in same_standard])
+    basis = next(
+        (parsed[doc["doc_id"]]["basis"] for doc in same_standard
+         if parsed[doc["doc_id"]]["basis"] is not None), None)
     return values, absent, basis, standard
 
 
@@ -132,17 +141,24 @@ def _merge_periods(candidates, preferred_standard=None):
     """優先順の候補から項目ごとに最初の行ありの値を取る。
 
     最新年度の基準に合う候補があればそれを先頭に寄せる（移行期に
-    組み替えられた前期列を正とするため）。
+    組み替えられた前期列を正とするため）。補完元は先頭候補と同じ
+    会計基準の候補に限る。移行前の基準の当期列で欠けた項目を補う
+    と、表示しないはずの値（営業利益を表示しない企業の行なし等）が
+    採用基準の期間の値として出てしまうため（Issue #437）。
     """
     if preferred_standard is not None:
         candidates = sorted(
             candidates,
             key=lambda c: c["accounting_standard"] != preferred_standard)
     merged = dict(candidates[0])
+    same_standard = [
+        candidate for candidate in candidates
+        if candidate["accounting_standard"]
+        == merged["accounting_standard"]]
     merged["values"], merged["absent_items"] = _first_present_values([
         (candidate["absent_items"], candidate["values"])
-        for candidate in candidates])
+        for candidate in same_standard])
     if merged["basis"] is None:
         merged["basis"] = next(
-            (c["basis"] for c in candidates if c["basis"]), None)
+            (c["basis"] for c in same_standard if c["basis"]), None)
     return merged

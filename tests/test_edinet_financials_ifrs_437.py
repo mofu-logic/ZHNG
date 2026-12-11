@@ -694,6 +694,77 @@ def test_process_job_transition_shows_only_ifrs_periods(
         ["ifrs", "ifrs"]
 
 
+def test_process_job_transition_ifrs_prior_absent_not_filled_from_japanese(
+        analysis_db, financial_env):
+    """回帰（PR #440レビュー要対応1）: 日本基準→IFRS移行期に、IFRS
+    前期列で欠けた項目を日本基準の当期列から補わない。
+
+    営業利益を表示しない企業のIFRS前期列は行なしのままにし、日本
+    基準期の営業利益・現金及び預金・有利子負債5区分をIFRS期間の
+    値として保存しない（確定判断4・5・6）。
+    """
+    module = _require_financials_module()
+    _seed_csv(
+        financial_env, analysis_db, "S100JP25",
+        _annual_rows(
+            {**CURRENT_VALUES, "net_sales": 80_000_000_000,
+             "operating_income": 111_000_000},
+            {**PRIOR_VALUES, "net_sales": 79_000_000_000})
+        + _dei_rows(
+            "Japan GAAP", start="2024-04-01", period_end="2025-03-31",
+            fiscal_year_end="2025-03-31", previous_start="2023-04-01",
+            comparative_end="2024-03-31"),
+        period_start=date(2024, 4, 1), period_end=date(2025, 3, 31),
+        submit_datetime=datetime(2025, 6, 25, 15, 0))
+    ifrs_prior = {
+        key: value for key, value in IFRS_PRIOR_VALUES.items()
+        if key != "operating_income"}
+    _seed_csv(
+        financial_env, analysis_db, "S100IF26",
+        _ifrs_rows(IFRS_VALUES, ifrs_prior))
+    _request_and_process(module, financial_env, analysis_db)
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "ok"
+    assert [p["period_end"] for p in result["annual"]] == [
+        date(2025, 3, 31), date(2026, 3, 31)]
+    assert [p["accounting_standard"] for p in result["annual"]] == \
+        ["ifrs", "ifrs"]
+    prior = result["annual"][0]
+    assert prior["values"]["net_sales"] == \
+        IFRS_PRIOR_VALUES["net_sales"]
+    for key in ["operating_income"] + IFRS_ABSENT_KEYS:
+        assert prior["values"][key] is None, key
+        assert key in prior["absent_items"], key
+
+
+def test_process_job_correction_standard_differs_from_parent_not_filled(
+        analysis_db, financial_env):
+    """回帰（PR #440レビュー要対応1）: 訂正書類と親書類で会計基準が
+    食い違う場合、親書類の値で訂正書類の欠けた項目を補わない。"""
+    module = _require_financials_module()
+    _seed_csv(
+        financial_env, analysis_db, "S100ORIG",
+        _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
+        + _dei_rows("Japan GAAP"))
+    _seed_csv(
+        financial_env, analysis_db, "S100CORR",
+        _ifrs_rows({"net_sales": 99_999_000_000}),
+        doc_type_code="130", parent_doc_id="S100ORIG",
+        period_start=None, period_end=None,
+        submit_datetime=datetime(2026, 8, 1, 15, 0),
+        doc_description="有価証券報告書の訂正報告書")
+    _request_and_process(module, financial_env, analysis_db)
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "ok"
+    latest = result["annual"][-1]
+    assert latest["period_end"] == date(2026, 3, 31)
+    assert latest["accounting_standard"] == "ifrs"
+    assert latest["values"]["net_sales"] == 99_999_000_000
+    assert latest["values"]["operating_income"] is None
+    assert "operating_income" in latest["absent_items"]
+    assert latest["source"]["doc_id"] == "S100CORR"
+
+
 def test_process_job_us_gaap_only_is_unsupported_with_reason(
         analysis_db, financial_env):
     module = _require_financials_module()
