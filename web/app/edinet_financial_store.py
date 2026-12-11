@@ -1,4 +1,4 @@
-"""解析用DBの財務系列キャッシュと抽出依頼（Issue #432）。
+"""解析用DBの財務系列キャッシュと抽出依頼（Issue #432、#437）。
 
 スキーマ作成（冪等）、ジョブ表への抽出依頼、キャッシュと
 インデックスの対象書類の突き合わせを置く。抽出そのもの
@@ -27,6 +27,7 @@ _SCHEMA_STATEMENTS = (
         " period_start date,"
         " period_end date NOT NULL,"
         " basis text,"
+        " accounting_standard text,"
         " values jsonb NOT NULL,"
         " absent_items jsonb NOT NULL,"
         " source_doc_id text,"
@@ -78,10 +79,20 @@ def ensure_financial_schema(conn):
             "  'edinet_financial_extractions',"
             "  'edinet_financial_jobs')").fetchall()
     }
-    if len(existing) == 3:
+    has_standard_column = conn.execute(
+        "SELECT 1 FROM information_schema.columns"
+        " WHERE table_schema = 'public'"
+        "  AND table_name = 'edinet_financial_series'"
+        "  AND column_name = 'accounting_standard'").fetchone()
+    if len(existing) == 3 and has_standard_column:
         return
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
+    # 旧スキーマの系列テーブルへ会計基準の列を足す（Issue #437）。
+    # 旧行はNULLのまま残し、旧キャッシュの判別に使う。
+    conn.execute(
+        "ALTER TABLE edinet_financial_series"
+        " ADD COLUMN IF NOT EXISTS accounting_standard text")
 
 
 def _latest_job(conn, stock_code):
@@ -149,7 +160,8 @@ def get_cached_series(conn, stock_code):
         " FROM edinet_financial_extractions WHERE stock_code = %s",
         (code,)).fetchone()
     rows = conn.execute(
-        "SELECT period_kind, period_start, period_end, basis, values,"
+        "SELECT period_kind, period_start, period_end, basis,"
+        " accounting_standard, values,"
         " absent_items, source_doc_id, source_doc_description,"
         " source_submit_datetime FROM edinet_financial_series"
         " WHERE stock_code = %s ORDER BY period_end",
@@ -160,7 +172,7 @@ def get_cached_series(conn, stock_code):
                     if row["period_kind"] == "interim"]
     job = _latest_job(conn, code)
     status, reason = _cache_status(
-        extraction, target_ids, bool(annual or interim_rows), job)
+        extraction, target_ids, annual, interim_rows, job)
     return {
         "status": status,
         "reason": reason,
@@ -176,6 +188,7 @@ def _period_dict(row):
         "period_start": row["period_start"],
         "period_end": row["period_end"],
         "basis": row["basis"],
+        "accounting_standard": row["accounting_standard"],
         "values": row["values"],
         "absent_items": row["absent_items"],
         "source": {
@@ -186,12 +199,29 @@ def _period_dict(row):
     }
 
 
-def _cache_status(extraction, target_ids, has_cache, job):
+def _cache_status(extraction, target_ids, annual, interim_rows, job):
     if extraction is not None and \
             sorted(extraction["source_doc_ids"]) == target_ids:
+        if _is_legacy_cache(extraction, annual, interim_rows):
+            return "stale", \
+                "会計基準の対応範囲が変わったため再抽出が必要です"
         return extraction["status"], extraction["reason"]
-    if extraction is not None or has_cache:
+    if extraction is not None or annual or interim_rows:
         return "stale", "対象書類が更新されているため再抽出が必要です"
     if job is not None and job["status"] == "failed":
         return "failed", job["reason"]
     return "missing", None
+
+
+def _is_legacy_cache(extraction, annual, interim_rows):
+    """IFRS対応前（Issue #437）の確定キャッシュかどうか。
+
+    status "ifrs" で確定した分と、accounting_standard がNULLの
+    旧系列行（単体で確定した ok 分、中間期が通期範囲で保存された
+    分を含む）は、対象書類が一致していても再抽出が必要。
+    新しく抽出した系列は単体でも基準が入るため ok のままになる。
+    """
+    if extraction["status"] == "ifrs":
+        return True
+    periods = [*annual, *interim_rows]
+    return any(p["accounting_standard"] is None for p in periods)
