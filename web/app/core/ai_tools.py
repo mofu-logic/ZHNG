@@ -45,7 +45,6 @@ from app.core.ai_html_extract import (
     _extract_title,
     _markdown_title as _markdown_title,
 )
-from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_pdf_sidecar import (
     ROUTE_DEDUPED, ROUTE_PDF_FALLBACK, ROUTE_PDF_SIDECAR,
     ROUTE_TRAFILATURA,
@@ -64,6 +63,7 @@ from app.core.ai_tool_results import (
 )
 from app.core.ai_tool_runners import (
     _run_calculate as _run_calculate_impl,
+    _run_jgb_yield as _run_jgb_yield_impl,
     _run_read_result as _run_read_result_impl,
     _run_tool as _run_tool_impl,
     _to_int as _to_int,
@@ -122,6 +122,11 @@ def _run_read_result(args, consultation_id):
 def _run_calculate(args, consultation_id, phase=None):
     return _run_calculate_impl(
         args, consultation_id, phase=phase, emit_event=emit_event)
+
+
+def _run_jgb_yield(consultation_id):
+    return _run_jgb_yield_impl(
+        consultation_id, emit_event=emit_event)
 
 
 def web_search(query):
@@ -308,33 +313,6 @@ def _run_web_fetch_saved(url, consultation_id):
                result_id=result_id, deduped=deduped,
                conversion_route=conversion_route)
     return card
-
-
-def _run_jgb_yield(consultation_id):
-    """日本国債10年利回りを取得し、成否を記録して文字列で返す。"""
-    try:
-        result = fetch_latest_jgb_10y_yield()
-    except Exception as e:
-        reason = f"{e.__class__.__name__}: {e}"
-        emit_event("ai_tool.get_jgb_10y_yield", severity="ERROR",
-                   consultation_id=consultation_id, success=False,
-                   reason=reason)
-        return (
-            "日本国債10年利回りを取得できませんでした。"
-            f"理由: {reason}。"
-            "この情報は不足として明示し、推測で補わないでください。")
-    reference_date = result["reference_date"].isoformat()
-    out = (
-        f"日本国債10年利回り: {result['yield_percent']:.3f}%"
-        f"（基準日: {reference_date}、"
-        f"出典: 財務省「国債金利情報」 {result['source_url']}）")
-    emit_event("ai_tool.get_jgb_10y_yield",
-               consultation_id=consultation_id, success=True,
-               result_chars=len(out), reference_date=reference_date,
-               yield_percent=result["yield_percent"],
-               source_url=result["source_url"],
-               fallback=result["fallback"])
-    return out
 
 
 def execute_tool(name, arguments, consultation_id=None, phase=None):
