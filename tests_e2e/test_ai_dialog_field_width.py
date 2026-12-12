@@ -44,18 +44,18 @@ from playwright.sync_api import expect
 DIALOG_WIDTH = 640
 TOLERANCE_PX = 2
 
-# (呼び名, 追加ボタン id, overlay id, 期待する入力欄の name 列)
+# (呼び名, 追加ボタン id, dialog id, 期待する入力欄の name 列)
 TEXTAREA_DIALOGS = [
-    ("AIスキル編集ダイアログ", "ai-skill-add", "ai-skill-overlay",
+    ("AIスキル編集ダイアログ", "ai-skill-add", "ai-skill-dialog",
      ["skill_md"]),
-    ("要望テンプレート編集ダイアログ", "ai-req-add", "ai-req-overlay",
+    ("要望テンプレート編集ダイアログ", "ai-req-add", "ai-req-dialog",
      ["req_name", "req_body"]),
 ]
 CONNECTION_DIALOG = (
-    "AIモデル接続編集ダイアログ", "ai-conn-add", "ai-conn-overlay")
+    "AIモデル接続編集ダイアログ", "ai-conn-add", "ai-conn-dialog")
 
-_MEASURE_JS = """(overlay) => {
-  const dlg = document.querySelector(overlay + ' .dlg');
+_MEASURE_JS = """(selector) => {
+  const dlg = document.querySelector(selector);
   const r = dlg.getBoundingClientRect();
   const cs = getComputedStyle(dlg);
   const padLeft = parseFloat(cs.paddingLeft);
@@ -78,14 +78,14 @@ _MEASURE_JS = """(overlay) => {
 }"""
 
 
-def _open_and_measure(page, app_server, add_button_id, overlay_id):
+def _open_and_measure(page, app_server, add_button_id, dialog_id):
     page.goto(app_server + "/settings?tab=ai")
     page.click(f"#{add_button_id}")
-    dlg = page.locator(f"#{overlay_id} .dlg")
+    dlg = page.locator(f"#{dialog_id}")
     expect(dlg).to_be_visible()
     # 開くときの遷移 (transform) が終わってから測る。
     page.wait_for_timeout(500)
-    return page.evaluate(_MEASURE_JS, f"#{overlay_id}")
+    return page.evaluate(_MEASURE_JS, f"#{dialog_id}")
 
 
 def _assert_fields_fill_content_width(label, measured):
@@ -109,14 +109,14 @@ def _assert_fields_fill_content_width(label, measured):
 
 
 @pytest.mark.parametrize(
-    "label,add_button_id,overlay_id,expected_names",
+    "label,add_button_id,dialog_id,expected_names",
     TEXTAREA_DIALOGS,
     ids=["skill", "request-template"])
 def test_textarea_dialog_fields_fill_content_width(
-        page, app_server, label, add_button_id, overlay_id,
+        page, app_server, label, add_button_id, dialog_id,
         expected_names):
     measured = _open_and_measure(
-        page, app_server, add_button_id, overlay_id)
+        page, app_server, add_button_id, dialog_id)
     names = [f["name"] for f in measured["fields"]]
     assert names == expected_names, (
         f"{label}で測れた入力欄が想定と違います: {names} "
@@ -127,9 +127,9 @@ def test_textarea_dialog_fields_fill_content_width(
 def test_connection_dialog_fields_still_fill_content_width(
         page, app_server):
     """回帰防止：接続ダイアログの入力欄は内容幅いっぱいのまま。"""
-    label, add_button_id, overlay_id = CONNECTION_DIALOG
+    label, add_button_id, dialog_id = CONNECTION_DIALOG
     measured = _open_and_measure(
-        page, app_server, add_button_id, overlay_id)
+        page, app_server, add_button_id, dialog_id)
     names = [f["name"] for f in measured["fields"]]
     assert "conn_name" in names and "base_instruction" in names, (
         f"{label}で測れた入力欄が想定と違います: {names}")

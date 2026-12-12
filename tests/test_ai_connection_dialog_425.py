@@ -89,8 +89,9 @@ def _dialog(client, db):
     seed_settings(db)
     r = client.get("/settings?tab=ai")
     assert r.status_code == 200, r.status_code
-    start = r.text.index('id="ai-conn-overlay"')
-    end = r.text.index('id="ai-skill-overlay"', start)
+    start = r.text.index('id="ai-conn-dialog"')
+    start = r.text.rfind("<dialog", 0, start)
+    end = r.text.index('id="ai-skill-dialog"', start)
     return r.text[start:end]
 
 
@@ -343,7 +344,7 @@ def test_sampling_param_per_item_hints_removed(client, db):
 
 def test_dialog_is_wider_than_default(client, db):
     dialog = _dialog(client, db)
-    m = re.search(r'<div class="dlg([^"]*)"[^>]*>', dialog)
+    m = re.search(r'<dialog class="dlg([^"]*)"[^>]*>', dialog)
     assert m, "ダイアログ本体（.dlg）がありません"
     tag = m.group(0)
     widths = [int(n) for n in re.findall(

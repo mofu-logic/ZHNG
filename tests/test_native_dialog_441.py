@@ -91,6 +91,9 @@ MIGRATED_SCREENS = {
         "correct-dialog", "baseline-choice-dialog",
         "stock-event-add-dialog", "stock-event-delete-dialog",
     ],
+    "settings.html": [
+        "ai-conn-dialog", "ai-skill-dialog", "ai-req-dialog",
+    ],
 }
 
 
