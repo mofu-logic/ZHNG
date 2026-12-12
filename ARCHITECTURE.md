@@ -32,7 +32,7 @@
 - docker compose、4コンテナ：
   - `web`：Python + FastAPI + Jinja2 テンプレート（画面とAPIを1コンテナに集約。個人用ダッシュボードには十分で、保守が簡単）
   - `db`：PostgreSQL 18、データは named volume に永続化（18 からはボリュームのマウント先が `/var/lib/postgresql` に変わり、実データはその下のバージョン別サブディレクトリに入る）
-  - `pdf-converter`：AI相談の `web_fetch` で取得した PDF を Markdown へ変換する専用サイドカー（Python 3.12 系 + MarkItDown [pdf] のみ、メモリ・CPU上限付き）。取得済みバイト列の変換だけを行い、compose の internal ネットワークにだけ参加して外部アクセスせず、ポートも公開しない。失敗・停止時は従来の抽出経路へフォールバックし、web の起動はサイドカーに依存しない（判断の記録は `docs/adr/010-pdf-sidecar.md`）
+  - `pdf-converter`：AI相談の `web_fetch` で取得した PDF を Markdown へ変換する専用サイドカー（Python 3.13 系 + MarkItDown [pdf] のみ、メモリ・CPU上限付き）。取得済みバイト列の変換だけを行い、compose の internal ネットワークにだけ参加して外部アクセスせず、ポートも公開しない。失敗・停止時は従来の抽出経路へフォールバックし、web の起動はサイドカーに依存しない（判断の記録は `docs/adr/010-pdf-sidecar.md`）
   - `edinet-index`：EDINET開示書類インデックスの取得サービス（webと同じイメージで command を切り替え、メモリ・CPU上限付き、ポート非公開）。初期構築（過去10年分の走査）の再開と毎日01:00 JSTの日次差分に加え、AI相談ツールからの依頼（解析用DBのジョブ表経由）に応じた開示書類の財務系列の抽出・キャッシュを常駐ループと並行して担い、本体の夜間バッチには相乗りしない。蓄積先は同一DBサーバーの解析用DB `stock_analysis` で、スキーマは本体Alembicに入れずサービス側が冪等に作成する。EDINET APIキーはこのサービスだけが持ち、webには解析用DBへの接続（`ANALYSIS_DATABASE_URL`、キャッシュ参照と抽出依頼のみ）だけを渡す。将来DBを跨いだJOINが必要になった場合は postgres_fdw で繋ぐ前提で、銘柄コードをキーに揃える（判断の記録は `docs/adr/011-edinet-analysis-service.md`）
 - ポートはホストに1つだけ公開。リバースプロキシの背後に置く前提。
 - 技術選定の理由：集計・計算中心のアプリでは Python の方が実装と保守が軽い。画面はサーバ描画で統一し、JSはフィルタ・ソート程度に留める。
@@ -49,6 +49,13 @@
 - 既存DBへの初回適用時のみ、実スキーマが現行スキーマの到達状態（baseline）と一致していることを確認したうえで、先に `docker compose run --rm web alembic stamp head` を実行して baseline を適用済みとして記録する。以後のデプロイでは stamp は不要で、upgrade だけでよい。
 
 ## 4. データモデル
+
+> 注記（2026-12-12）：本節は現行スキーマと食い違う箇所がある
+> （分離・廃止済みのテーブルや列、後から追加されたテーブル・列の
+> 欠落など）。是正はドキュメント整理エピック #298（データ辞書を
+> 含む）で行うため、それまでは本節を現行スキーマの正として
+> 読まないこと。スキーマの正はマイグレーション
+> （web/migrations/）である。
 
 - `stocks`（銘柄マスタ）：code（PK、英数字コード）、name、market（東証・名証など）、industry（業種。Yahoo!ファイナンスの企業情報ページの「業種分類」から取得。変わりにくい情報なので、未取得または約6か月経過した銘柄だけ夜間バッチで取り直す）、industry_fetched_on（業種の最終取得日）
 - `holdings`（保有）：id、code（FK）、account_type（口座区分。許可リスト＝特定/NISA/普通のいずれかで、NULL不可）、avg_price（平均取得単価）、shares
