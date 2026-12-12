@@ -245,8 +245,8 @@ def test_migrated_template_uses_shared_shell(name):
 #
 MIGRATED_REGION_ANCHORS = {
     "dashboard.html": [
-        ("document.getElementById('holding-add-overlay')", True),
-        ("document.getElementById('holding-import-overlay')", True),
+        ("document.getElementById('holding-add-dialog')", True),
+        ("document.getElementById('holding-import-dialog')", True),
     ],
     "orders.html": [
         ("document.getElementById('baseline-choice-overlay')", False),
@@ -323,8 +323,8 @@ def test_migrated_template_has_no_duplicated_open_close_code(name):
 def test_dashboard_static_dialogs_kept_and_use_shell():
     text = _template("dashboard.html")
     for overlay_id in (
-        "holding-add-overlay",
-        "holding-import-overlay",
+        "holding-add-dialog",
+        "holding-import-dialog",
     ):
         assert f'id="{overlay_id}"' in text, (
             f"dashboard.html から #{overlay_id} が無くなっています"

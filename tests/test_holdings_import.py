@@ -1031,7 +1031,7 @@ def test_dashboard_import_controls(client, db):
 
 
 def _import_modal(page):
-    start = page.index('id="holding-import-overlay"')
+    start = page.index('id="holding-import-dialog"')
     end = page.index("</script>", start)
     return page[start:end]
 

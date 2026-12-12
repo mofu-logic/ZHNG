@@ -136,6 +136,7 @@
      overlay / display in the transition (allow-discrete) keep
      the dialog in the top layer while it fades out on close. */
   dialog.dlg { border: none; color: inherit; position: fixed; inset: 0; margin: auto; height: fit-content; opacity: 0; overscroll-behavior: contain; transition: opacity var(--motion-fast), transform var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
+  dialog.dlg:not([open]) { display: none; }
   dialog.dlg[open] { opacity: 1; transform: none; }
   dialog.dlg::backdrop { background: var(--color-overlay); opacity: 0; transition: opacity var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
   dialog.dlg[open]::backdrop { opacity: 1; }
