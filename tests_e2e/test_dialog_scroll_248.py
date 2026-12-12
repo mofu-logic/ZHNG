@@ -309,7 +309,7 @@ def _memo_textarea(page, app_server, db_url):
     page.goto(app_server + "/candidates")
     row = page.locator("#candidates tbody tr").filter(has_text="1111")
     row.locator("button[data-edit-candidate]").click()
-    dlg = page.locator("body > .dlg-overlay .dlg").last
+    dlg = page.locator("body > dialog.dlg").last
     expect(dlg.locator(".dlg-title")).to_contain_text("1111")
     area = dlg.locator("textarea")
     expect(area).to_be_visible()

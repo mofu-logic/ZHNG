@@ -242,14 +242,12 @@
   function openCandidateEditor(code, name) {
     const cur = EDITOR[code] || {};
     return new Promise(resolve => {
-      const overlay = document.createElement('div');
-      overlay.className = 'dlg-overlay';
-      const dlg = document.createElement('div');
+      const dlg = document.createElement('dialog');
       dlg.className = 'dlg';
-      dlg.setAttribute('role', 'dialog');
-      dlg.setAttribute('aria-modal', 'true');
+      dlg.setAttribute('aria-labelledby', 'candidates-edit-title');
       const t = document.createElement('div');
       t.className = 'dlg-title';
+      t.id = 'candidates-edit-title';
       t.textContent = code + ' ' + (name || '') + ' の編集';
       const form = document.createElement('div');
       form.className = 'addform';
@@ -265,6 +263,7 @@
       policyBox.style.alignItems = 'center';
       policyBox.style.gap = '20px';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
+      policyChecks[0].autofocus = true;
       policyLabel.appendChild(policyBox);
       const priorityLabel = document.createElement('label');
       priorityLabel.textContent = '優先度';
@@ -319,10 +318,10 @@
       save.type = 'button';
       save.textContent = '保存';
       const close = (val) => {
-        closeFormDialog(overlay);
+        closeFormDialog(dlg);
         resolve(val);
       };
-      overlay._formDialogCancel = () => close(null);
+      dlg._formDialogCancel = () => close(null);
       cancel.addEventListener('click', () => close(null));
       save.addEventListener('click', () => {
         const tv = targetInput.value.trim();
@@ -337,9 +336,8 @@
       });
       btns.append(cancel, save);
       dlg.append(t, form, btns);
-      overlay.appendChild(dlg);
-      document.body.appendChild(overlay);
-      openFormDialog(overlay);
+      document.body.appendChild(dlg);
+      openFormDialog(dlg);
     });
   }
 
