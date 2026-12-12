@@ -13,12 +13,12 @@
 現行の幅指定（main e4adae0 時点）:
 - 共通 .dlg（web/app/static/app.css）: max-width: 420px、
   width: calc(100% - 40px)。
-- モデル接続（#ai-conn-overlay 内）: インライン
+- モデル接続（#ai-conn-dialog）: インライン
   style="width:min(640px, 92vw); max-width:640px" → 実効 640px。
-- スキル（#ai-skill-overlay 内）: インライン
+- スキル（#ai-skill-dialog）: インライン
   style="width:min(860px, 92vw)" のみ。max-width の上書きが無いため
   共通 .dlg の 420px に頭打ちされ、実効は 420px。
-- 要望テンプレート（#ai-req-overlay 内）: 幅指定なし → 実効 420px。
+- 要望テンプレート（#ai-req-dialog）: 幅指定なし → 実効 420px。
 
 本テストで固定する契約:
 - 判定は「実効の上限幅」で行う。width と max-width の両方を見て、
@@ -55,9 +55,9 @@ CONNECTION_WIDTH = 640
 DEFAULT_WIDTH = 420
 
 # (overlay id, 利用者向けの呼び名)
-CONNECTION = ("ai-conn-overlay", "AIモデル接続編集ダイアログ")
-SKILL = ("ai-skill-overlay", "AIスキル編集ダイアログ")
-REQUEST_TEMPLATE = ("ai-req-overlay", "要望テンプレート編集ダイアログ")
+CONNECTION = ("ai-conn-dialog", "AIモデル接続編集ダイアログ")
+SKILL = ("ai-skill-dialog", "AIスキル編集ダイアログ")
+REQUEST_TEMPLATE = ("ai-req-dialog", "要望テンプレート編集ダイアログ")
 
 
 # ---------------------------------------------------------------- helpers
@@ -210,10 +210,12 @@ def _effective_width(tag, ancestor_ids=(), ancestor_classes=()):
     return min(caps)
 
 
-def _dialog_tag(page_html, overlay_id, label):
-    start = page_html.find(f'id="{overlay_id}"')
-    assert start >= 0, f"{label}（#{overlay_id}）が設定画面にありません"
-    m = re.search(r'<div class="dlg(?=[\s"])[^>]*>', page_html[start:])
+def _dialog_tag(page_html, dialog_id, label):
+    start = page_html.find(f'id="{dialog_id}"')
+    assert start >= 0, f"{label}（#{dialog_id}）が設定画面にありません"
+    tag_start = page_html.rfind("<dialog", 0, start)
+    m = re.search(r'<dialog class="dlg(?=[\s"])[^>]*>',
+                  page_html[tag_start:])
     assert m, f"{label}のダイアログ本体（.dlg）がありません"
     return m.group(0)
 
@@ -226,13 +228,8 @@ def _settings_page(client, db):
 
 
 def _width_of(page_html, dialog):
-    overlay_id, _label = dialog
-    # overlay は開くと .show が付く（openFormDialog）前提で見る。
-    return _effective_width(
-        _dialog_tag(page_html, overlay_id, dialog[1]),
-        ancestor_ids={overlay_id},
-        ancestor_classes={"dlg-overlay", "show"},
-    )
+    dialog_id, _label = dialog
+    return _effective_width(_dialog_tag(page_html, dialog_id, dialog[1]))
 
 
 # ---------------------------------------------------------------- tests
