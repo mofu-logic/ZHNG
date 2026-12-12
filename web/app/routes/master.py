@@ -67,6 +67,7 @@ from app.services import (
 from app.settings import (
     prune_app_logs,
     settings_full_view,
+    settings_log_values,
     update_settings,
 )
 from app.yahoo import fetch_one_quote
@@ -257,12 +258,20 @@ def api_settings_update(payload: SettingsIn):
                     "データ取得中のため開始時刻を変更できませんでした"
                 ),
             )
+        before = settings_log_values(conn)
         values = update_settings(conn, **payload.model_dump())
         # A shorter retention applies immediately, not at next startup.
         prune_app_logs(conn, payload.log_retention_days)
         conn.commit()
         view = settings_full_view(conn)
-    emit_event("settings.updated", **values)
+    # 変更前後の値を残す（docs/screens/logs.md「記録の対象」）。
+    # 従来のキー（変更後の値）は互換のためそのまま残し、
+    # *_before / *_after を足す。秘密・接続先は含めない。
+    emit_event(
+        "settings.updated", **values,
+        **{f"{key}_before": before.get(key) for key in values},
+        **{f"{key}_after": values[key] for key in values},
+    )
     # Toggling the OTel integration takes effect without a restart.
     configure_otlp(payload.otel_enabled, payload.otel_endpoint)
     return view

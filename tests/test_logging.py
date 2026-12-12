@@ -225,6 +225,30 @@ def test_settings_update_event(client, db):
     assert len(rows) == 1
     assert rows[0]["attributes"]["target_dividend_total"] == 1200000.0
 
+    # 2回目の更新では変更前後の値が残る（#360 残件）。
+    client.put(
+        "/api/v1/settings",
+        json={
+            "tax_rate_pct": 20.315,
+            "target_dividend_total": 1500000,
+            "target_yield_buy_pct": 3.0,
+            "target_yield_now_pct": 3.5,
+            "target_yield_portfolio_pct": 4.0,
+            "otel_endpoint": "https://example.invalid/v1/logs",
+        },
+    )
+    rows = _rows(db, "settings.updated")
+    assert len(rows) == 2
+    attrs = rows[1]["attributes"]
+    assert attrs["target_dividend_total_before"] == 1200000.0
+    assert attrs["target_dividend_total_after"] == 1500000.0
+    assert attrs["target_dividend_total"] == 1500000.0
+    assert attrs["tax_rate_before"] == attrs["tax_rate_after"]
+    assert attrs["fetch_start_time_before"] == attrs["fetch_start_time_after"]
+    # 接続先（OTel エンドポイント）はログに含めない。
+    assert "otel_endpoint" not in attrs
+    assert not any("example.invalid" in str(v) for v in attrs.values())
+
 
 def test_configure_otlp_never_raises(db):
     from app import observability

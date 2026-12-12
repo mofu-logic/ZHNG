@@ -145,6 +145,30 @@ def app_config(conn):
     )
 
 
+# 設定変更ログに残す項目。update_settings の戻り（変更後）と
+# settings_log_values（変更前）で同じ形にそろえる。OTel の
+# エンドポイントは接続先情報のためログに含めない。
+_LOG_NUMERIC_KEYS = (
+    "tax_rate", "target_dividend_total", "target_yield_buy",
+    "target_yield_now", "target_yield_portfolio",
+    "log_retention_days", "benefit_deadline_alert_days",
+)
+
+
+def settings_log_values(conn):
+    """現在の設定値を、変更ログの「変更前」として残す形で返す。
+
+    数値項目は保存値（未設定は None）、真偽・開始時刻は実効値。
+    """
+    st = get_settings(conn)
+    config = app_config(conn)
+    values = {key: st.get(key) for key in _LOG_NUMERIC_KEYS}
+    values["otel_enabled"] = config["otel_enabled"]
+    values["swagger_enabled"] = config["swagger_enabled"]
+    values["fetch_start_time"] = config["fetch_start_time"]
+    return values
+
+
 def settings_full_view(conn):
     """Everything the settings page / API exposes: KPI view + app config."""
     view = settings_view(get_settings(conn))
