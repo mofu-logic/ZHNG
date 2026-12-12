@@ -95,6 +95,7 @@ MIGRATED_SCREENS = {
         "ai-conn-dialog", "ai-skill-dialog", "ai-req-dialog",
     ],
     "master.html": [],
+    "candidates.html": [],
 }
 
 
@@ -115,7 +116,7 @@ def test_migrated_screens_use_native_dialog():
 
 
 def test_migrated_dynamic_editors_create_native_dialog():
-    for template in ("settings.html", "master.html"):
+    for template in ("settings.html", "master.html", "candidates.html"):
         text = _template(template)
         assert "createElement('dialog')" in text, (
             f"{template} の動的ダイアログがネイティブ <dialog> "
