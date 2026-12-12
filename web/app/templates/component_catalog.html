@@ -252,7 +252,7 @@
 
 <h2>フォーム用ダイアログ</h2>
 <div class="section-body">
-  {{ spec("追加・編集フォームを持つダイアログ。殻（開閉・Esc・背面クリック）は共通スクリプトの openFormDialog／closeFormDialog に集約する", "見本のダイアログ（.dlg-overlay）には確定（.dlg-cancel 以外）と取消（.dlg-cancel）のボタンがある") }}
+  {{ spec("追加・編集フォームを持つダイアログ。殻（開閉・Esc・背面クリック）は共通スクリプトの openFormDialog／closeFormDialog に集約する", "見本のダイアログ（dialog.dlg）には確定（.dlg-cancel 以外）と取消（.dlg-cancel）のボタンがある") }}
   <p>
     <button type="button" class="subbtn" id="catalog-open-form">フォーム用ダイアログを開く</button>
   </p>
@@ -375,35 +375,31 @@
   <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
 </div>
 
-<div class="dlg-overlay" id="catalog-form-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-form-title">
-    <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
-    <form class="addform" style="display:grid; gap:10px">
-      <label>見本の入力欄 <input type="text" placeholder="例：見本の文字"></label>
-      <label><input type="checkbox"> 見本のチェックボックス</label>
-    </form>
-    <div class="dlg-btns">
-      <button type="button" class="dlg-cancel" id="catalog-form-cancel">キャンセル</button>
-      <button type="button" id="catalog-form-save">保存</button>
-    </div>
+<dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">
+  <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
+  <form class="addform" style="display:grid; gap:10px">
+    <label>見本の入力欄 <input type="text" placeholder="例：見本の文字" autofocus></label>
+    <label><input type="checkbox"> 見本のチェックボックス</label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="catalog-form-cancel">キャンセル</button>
+    <button type="button" id="catalog-form-save">保存</button>
   </div>
-</div>
+</dialog>
 
-<div class="dlg-overlay" id="catalog-tall-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="catalog-tall-title">
-    <div class="dlg-title" id="catalog-tall-title">背の高いダイアログの見本</div>
-    <form class="addform" style="display:grid; gap:10px">
-      {% for i in range(1, 13) %}
-      <label>見本の入力欄{{ i }} <input type="text" placeholder="例：見本の文字{{ i }}"></label>
-      {% endfor %}
-      <label>メモ入力欄の見本 <textarea rows="3" style="width:100%"></textarea></label>
-    </form>
-    <div class="dlg-btns">
-      <button type="button" class="dlg-cancel" id="catalog-tall-cancel">キャンセル</button>
-      <button type="button" id="catalog-tall-save">保存</button>
-    </div>
+<dialog class="dlg" id="catalog-tall-dialog" aria-labelledby="catalog-tall-title" closedby="any">
+  <div class="dlg-title" id="catalog-tall-title">背の高いダイアログの見本</div>
+  <form class="addform" style="display:grid; gap:10px">
+    {% for i in range(1, 13) %}
+    <label>見本の入力欄{{ i }} <input type="text" placeholder="例：見本の文字{{ i }}"{% if i == 1 %} autofocus{% endif %}></label>
+    {% endfor %}
+    <label>メモ入力欄の見本 <textarea rows="3" style="width:100%"></textarea></label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="catalog-tall-cancel">キャンセル</button>
+    <button type="button" id="catalog-tall-save">保存</button>
   </div>
-</div>
+</dialog>
 
 <script>
   // 方針チェックボックスは共通スクリプト buildPolicyChecks で生成
@@ -427,25 +423,25 @@
       await new Promise(resolve => setTimeout(resolve, 600));
     }, '処理中…');
   });
-  const catalogFormOverlay = document.getElementById('catalog-form-overlay');
+  const catalogFormDialog = document.getElementById('catalog-form-dialog');
   document.getElementById('catalog-open-form').addEventListener('click', () => {
-    openFormDialog(catalogFormOverlay);
+    openFormDialog(catalogFormDialog);
   });
   document.getElementById('catalog-form-cancel').addEventListener('click', () => {
-    closeFormDialog(catalogFormOverlay);
+    closeFormDialog(catalogFormDialog);
   });
   document.getElementById('catalog-form-save').addEventListener('click', () => {
-    closeFormDialog(catalogFormOverlay);
+    closeFormDialog(catalogFormDialog);
   });
-  const catalogTallOverlay = document.getElementById('catalog-tall-overlay');
+  const catalogTallDialog = document.getElementById('catalog-tall-dialog');
   document.getElementById('catalog-open-tall').addEventListener('click', () => {
-    openFormDialog(catalogTallOverlay);
+    openFormDialog(catalogTallDialog);
   });
   document.getElementById('catalog-tall-cancel').addEventListener('click', () => {
-    closeFormDialog(catalogTallOverlay);
+    closeFormDialog(catalogTallDialog);
   });
   document.getElementById('catalog-tall-save').addEventListener('click', () => {
-    closeFormDialog(catalogTallOverlay);
+    closeFormDialog(catalogTallDialog);
   });
   document.getElementById('catalog-delete-flow').addEventListener('click', async (e) => {
     await withBusy(e.currentTarget, () => runDeleteFlow({
