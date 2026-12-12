@@ -238,7 +238,7 @@ def test_buy_dialog_status_controls_executed_shares(
 
     # 約定済で登録すると、約定株数＝注文株数で登録される。
     form.locator("input[name='code']").fill("4444")
-    overlay = page.locator("#buy-add-overlay")
+    overlay = page.locator("#buy-add-dialog")
     expect(overlay).to_contain_text("ノート工業")
     submit = form.locator("button[type='submit']")
     expect(submit).to_be_enabled()
@@ -340,7 +340,7 @@ def test_exec_dialog_shows_order_info_and_default_price(page, app_server):
     expect(row).to_have_count(1)
     row.locator("button[data-exec]").click()
 
-    overlay = page.locator("#exec-add-overlay")
+    overlay = page.locator("#exec-add-dialog")
     expect(overlay).to_be_visible()
     # 対象の注文の情報（注文株数 100 と既に約定した株数 30）が出る。
     expect(overlay).to_contain_text("注文株数")
@@ -365,7 +365,7 @@ def test_sale_correction_preview_shows_profit_and_apply_label(
     expect(row).to_have_count(1)
     row.locator("button[data-correct]").click()
 
-    overlay = page.locator("#correct-overlay")
+    overlay = page.locator("#correct-dialog")
     expect(overlay).to_be_visible()
     # 訂正の役割の線引き（注文自体が違う場合は削除して登録し直す）。
     expect(overlay).to_contain_text("削除")
@@ -416,7 +416,7 @@ def test_name_resolution_buy_and_sale_dialogs(page, app_server):
     buy_submit = buy_form.locator("button[type='submit']")
     expect(buy_submit).to_be_disabled()
     buy_form.locator("input[name='code']").fill("1111")
-    expect(page.locator("#buy-add-overlay")).to_contain_text("テスト電気")
+    expect(page.locator("#buy-add-dialog")).to_contain_text("テスト電気")
     expect(buy_submit).to_be_enabled()
     # 引けないコードに変えると、確定ボタンは無効に戻る。
     buy_form.locator("input[name='code']").fill("12")
@@ -429,7 +429,7 @@ def test_name_resolution_buy_and_sale_dialogs(page, app_server):
     sell_submit = sell_form.locator("button[type='submit']")
     expect(sell_submit).to_be_disabled()
     sell_form.locator("input[name='code']").fill("2222")
-    expect(page.locator("#sell-add-overlay")).to_contain_text("サンプル食品")
+    expect(page.locator("#sell-add-dialog")).to_contain_text("サンプル食品")
     expect(sell_submit).to_be_enabled()
 
 
@@ -442,7 +442,7 @@ def test_name_resolution_stock_event_and_new_code(page, app_server):
     submit = form.locator("button[type='submit']")
     expect(submit).to_be_disabled()
     form.locator("input[name='code']").fill("3333")
-    expect(page.locator("#stock-event-add-overlay")).to_contain_text(
+    expect(page.locator("#stock-event-add-dialog")).to_contain_text(
         "モデル銀行")
     expect(submit).to_be_enabled()
 
@@ -451,6 +451,6 @@ def test_name_resolution_stock_event_and_new_code(page, app_server):
     form.locator("input[name='new_code']").fill("12")
     expect(submit).to_be_disabled()
     form.locator("input[name='new_code']").fill("1111")
-    expect(page.locator("#stock-event-add-overlay")).to_contain_text(
+    expect(page.locator("#stock-event-add-dialog")).to_contain_text(
         "テスト電気")
     expect(submit).to_be_enabled()

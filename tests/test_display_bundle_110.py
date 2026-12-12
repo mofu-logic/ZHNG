@@ -134,7 +134,7 @@ def _enable_swagger(client):
 
 def _stock_event_form(page_text):
     start = page_text.index('id="stock-event-form"')
-    end = page_text.index('id="stock-event-delete-overlay"')
+    end = page_text.index('id="stock-event-delete-dialog"')
     return page_text[start:end]
 
 

@@ -560,8 +560,8 @@ def test_master_page_editor_has_status_field(client, db):
 
 def test_history_page_buy_dialog_has_status_field(client, db):
     page = client.get("/orders-and-stock-events").text
-    buy_dialog = page.split('id="buy-add-overlay"')[1].split(
-        'id="sell-add-overlay"'
+    buy_dialog = page.split('id="buy-add-dialog"')[1].split(
+        'id="sell-add-dialog"'
     )[0]
     assert "benefit_status" in buy_dialog
 
