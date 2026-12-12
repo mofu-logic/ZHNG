@@ -736,10 +736,10 @@ def test_history_has_execution_dialog_with_date_shares_price(client, db):
     html = client.get("/orders-and-stock-events").text
     # 約定追加ダイアログ（部品目録のダイアログ）が存在し、約定日・
     # 約定株数・約定単価の入力欄を持ち、約定追加 API へ送信する。
-    assert 'role="dialog"' in html
+    assert '<dialog class="dlg"' in html
     dialog = None
     for chunk in re.findall(
-            r'<div class="dlg-overlay".*?</form>\s*</div>\s*</div>',
+            r'<dialog class="dlg".*?</form>\s*</dialog>',
             html, re.S):
         if 'name="price"' in chunk:
             dialog = chunk

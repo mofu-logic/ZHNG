@@ -1036,7 +1036,7 @@ def test_history_has_correction_dialog_and_preview(client, db):
     # 訂正ダイアログ: 約定日・約定株数・単価の入力欄を持つ。
     dialog = None
     for chunk in re.findall(
-            r'<div class="dlg-overlay".*?</form>\s*</div>\s*</div>',
+            r'<dialog class="dlg".*?</form>\s*</dialog>',
             html, re.S):
         if "訂正" in chunk and 'name="price"' in chunk:
             dialog = chunk

@@ -96,7 +96,7 @@ def test_buys_exec_button_works_after_sort(page, app_server, db_url):
     row.locator("button[data-exec]").click()
     expect(page.locator("#exec-add-title")).to_contain_text(
         "約定を追加")
-    expect(page.locator("#exec-add-overlay")).to_be_visible()
+    expect(page.locator("#exec-add-dialog")).to_be_visible()
 
 
 def _add_sales(db_url):

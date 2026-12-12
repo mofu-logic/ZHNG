@@ -3,7 +3,7 @@
 Owner decisions behind this PR:
 - The buy/sell add forms leave the top of the page and become modal
   dialogs in the same shell as the holdings add form (dashboard):
-  a .dlg-overlay wrapping a .dlg with role="dialog", opened by
+  a native <dialog class="dlg">, opened by
   "買い注文を追加" / "売り注文を追加" buttons. The fields move to a vertical
   layout and each field carries a short hint saying what it is for.
   Field names and the JSON payloads stay exactly as they were.
@@ -172,8 +172,7 @@ def test_add_forms_live_in_modal_dialogs(client, db):
         chain = list(_ancestors(form))
         dlg = next((a for a in chain if _has_class(a, "dlg")), None)
         assert dlg is not None, form_id
-        assert dlg.attrs.get("role") == "dialog", form_id
-        assert any(_has_class(a, "dlg-overlay") for a in chain), form_id
+        assert dlg.tag == "dialog", form_id
         titles = [el for el in _walk(dlg) if _has_class(el, "dlg-title")]
         assert titles and title_word in _text(titles[0]), form_id
 

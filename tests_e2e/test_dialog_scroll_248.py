@@ -36,9 +36,9 @@ from playwright.sync_api import expect
 
 VIEWPORT_HEIGHT = 500
 
-EVENT_DIALOG = "#stock-event-add-overlay .dlg"
+EVENT_DIALOG = "#stock-event-add-dialog"
 EVENT_SUBMIT = "#stock-event-form button[type='submit']"
-BUY_DIALOG = "#buy-add-overlay .dlg"
+BUY_DIALOG = "#buy-add-dialog"
 BUY_SUBMIT = "#buy-form button[type='submit']"
 
 

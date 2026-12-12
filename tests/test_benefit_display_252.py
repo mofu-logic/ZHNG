@@ -378,7 +378,7 @@ def _benefit_select_options(segment):
 
 
 @pytest.mark.parametrize("page_path,start,end", [
-    ("/orders-and-stock-events", 'id="buy-add-overlay"', 'id="sell-add-overlay"'),
+    ("/orders-and-stock-events", 'id="buy-add-dialog"', 'id="sell-add-dialog"'),
 ])
 def test_entry_dialogs_options_have_no_unchanged(
         client, db, page_path, start, end):
