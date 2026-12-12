@@ -60,7 +60,7 @@ def test_toast_does_not_block_other_controls(page, app_server):
     # クリックできること（ダイアログ見本ボタンが開くこと）で確認する。
     page.click("#catalog-show-dialog")
     expect(
-        page.locator("body > .dlg-overlay").last.locator(".dlg-title")
+        page.locator("body > dialog.dlg").last.locator(".dlg-title")
     ).to_have_text("ダイアログの見本")
 
 
