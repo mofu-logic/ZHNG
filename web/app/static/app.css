@@ -167,3 +167,10 @@
 /* AI answer math (KaTeX, #391): wide display formulas scroll
    horizontally instead of breaking the layout. */
 .ai-answer .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+/* prefers-reduced-motion: 空間的な動き（サイドバー幅・ダイアログの
+   変形・スイッチのつまみ移動）は止める。色・不透明度の遷移は
+   「動き」ではないため止めない（DESIGN.md 第8節）。 */
+@media (prefers-reduced-motion: reduce) {
+  #sidebar, .dlg, .switch::after { transition: none; }
+}
