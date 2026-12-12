@@ -1,7 +1,7 @@
 """AIモデル接続ダイアログ: 長いモデル名でセレクトがダイアログを押し広げないこと。
 
 ろじさん報告（2026-12-09）:
-設定画面のAIモデル接続ダイアログ（#ai-conn-overlay 内 .dlg、
+設定画面のAIモデル接続ダイアログ（#ai-conn-dialog、
 #ai-model-select）で「モデル一覧を取得」すると、セレクトボックスが
 最長のモデル名の幅まで広がり、フォーム全体を押し広げてラベルや
 入力欄がダイアログの左端から切れる。
@@ -24,7 +24,7 @@ disabled を外し、対象を選択状態にする）。
 
 from playwright.sync_api import expect
 
-DIALOG = "#ai-conn-overlay .dlg"
+DIALOG = "#ai-conn-dialog"
 SELECT = "#ai-model-select"
 LONG_MODEL = (
     "unsloth/DeepSeek-V4-Pro-Qwen3.5-9B-UNCENSORED-heretic"
@@ -43,7 +43,7 @@ FORM_CONTROLS = [
 
 def _open_dialog(page, app_server):
     """設定画面からAIモデル接続ダイアログ（追加）を開く。"""
-    page.goto(app_server + "/settings")
+    page.goto(app_server + "/settings?tab=ai")
     page.click("#ai-conn-add")
     dlg = page.locator(DIALOG)
     expect(dlg).to_be_visible()
