@@ -8,7 +8,7 @@ from app.config import ACCOUNT_TYPES
 from app.db import db
 from app.formatting import fnum
 from app.routes.pages.common import _dividend_value
-from app.settings import app_config, get_settings, settings_view
+from app.settings import DEFAULT_TAX_RATE, app_config, get_settings, settings_view
 from app.templating import templates
 
 router = APIRouter()
@@ -219,7 +219,7 @@ def dashboard(request: Request):
     n = len(items)
     total_value = sum(i["value"] for i in items if i["value"] is not None)
     total_div = sum(i["div_amt"] for i in items)
-    tax = st.get("tax_rate", 0.20315)
+    tax = st.get("tax_rate", DEFAULT_TAX_RATE)
     monthly = total_div * (1 - tax) / 12
     avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
         i["y_buy"] for i in items)

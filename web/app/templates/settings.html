@@ -208,8 +208,8 @@
         <span class="hint">「モデル一覧を取得」すると選択できるようになります</span>
       </label>
       <div class="dlg-section-title">実行</div>
-      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="10" max="3600" step="1" value="600">
-        <span class="hint">10〜3600秒（最大1時間）</span></label>
+      <label>タイムアウト（秒） <input type="number" name="timeout_seconds" min="{{ timeout_min }}" max="{{ timeout_max }}" step="1" value="{{ timeout_default }}">
+        <span class="hint">{{ timeout_min }}〜{{ timeout_max }}秒（最大{{ timeout_max // 3600 }}時間）</span></label>
       <div>
         <label class="nowrap">Webの情報を参照する <input type="checkbox" name="tools_enabled"></label>
         <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span>
@@ -304,7 +304,7 @@
       editingConnId = id || null;
       connForm.querySelector('[name="conn_name"]').value = name || '';
       connForm.querySelector('[name="endpoint"]').value = endpoint || '';
-      connForm.querySelector('[name="timeout_seconds"]').value = timeout || 600;
+      connForm.querySelector('[name="timeout_seconds"]').value = timeout || {{ timeout_default }};
       connForm.querySelector('[name="tools_enabled"]').checked = (tools === 'true' || tools === true);
       params = params || {};
       // 任意設定の数値欄（生成パラメータと往復上限）は未設定なら空欄。
@@ -398,7 +398,7 @@
         endpoint: connForm.querySelector('[name="endpoint"]').value.trim(),
         api_key: connForm.querySelector('[name="api_key"]').value || undefined,
         model: connSel.value,
-        timeout_seconds: (function () { var v = connForm.querySelector('[name="timeout_seconds"]').value.trim(); return v === '' ? 600 : Number(v); })(),
+        timeout_seconds: (function () { var v = connForm.querySelector('[name="timeout_seconds"]').value.trim(); return v === '' ? {{ timeout_default }} : Number(v); })(),
         tools_enabled: connForm.querySelector('[name="tools_enabled"]').checked,
         temperature: optNum('temperature'),
         top_p: optNum('top_p'),

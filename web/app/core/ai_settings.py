@@ -6,10 +6,13 @@ routes/ai_settings.py 側にある。
 """
 from app.core.ai_prompt import normalize_base_instruction
 
-# AIモデル接続のタイムアウト（秒）の既定値。入力の範囲（10〜3600）と
-# DB列の既定値はそれぞれ検証・マイグレーション側で持ち、Python側の
-# 既定値はこの定数を正とする。
+# AIモデル接続のタイムアウト（秒）の既定値と入力範囲。入力検証・
+# 設定画面の入力欄（min／max／初期値とヒント文）・実行時の
+# フォールバックはこの定数を引く（固定文言で複写しない）。
+# DB列の既定値はマイグレーション側で持つ。
 DEFAULT_TIMEOUT_SECONDS = 600
+TIMEOUT_SECONDS_MIN = 10
+TIMEOUT_SECONDS_MAX = 3600
 
 # サンプリングパラメータ（生成パラメータ、Issue #416）の項目名。
 # 接続ごとに任意設定し、未設定（NULL）の項目は相談リクエストに
