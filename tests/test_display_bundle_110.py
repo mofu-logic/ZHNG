@@ -228,7 +228,7 @@ def test_stock_event_kind_options_kept(client, db):
     page = client.get("/orders-and-stock-events").text
     form = _stock_event_form(page)
     select = re.search(
-        r'<select name="kind" id="stock-event-kind">(.*?)</select>',
+        r'<select name="kind" id="stock-event-kind"[^>]*>(.*?)</select>',
         form, re.DOTALL,
     )
     assert select, "the stock-event kind select must exist"
