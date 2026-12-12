@@ -94,6 +94,7 @@ MIGRATED_SCREENS = {
     "settings.html": [
         "ai-conn-dialog", "ai-skill-dialog", "ai-req-dialog",
     ],
+    "master.html": [],
 }
 
 
@@ -110,4 +111,13 @@ def test_migrated_screens_use_native_dialog():
         )
         assert 'role="dialog"' not in text, (
             f"{template} に role=dialog の手付けが残っています"
+        )
+
+
+def test_migrated_dynamic_editors_create_native_dialog():
+    for template in ("settings.html", "master.html"):
+        text = _template(template)
+        assert "createElement('dialog')" in text, (
+            f"{template} の動的ダイアログがネイティブ <dialog> "
+            "になっていません"
         )
