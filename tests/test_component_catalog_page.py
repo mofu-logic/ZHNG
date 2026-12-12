@@ -184,9 +184,9 @@ def test_catalog_button_categories_are_distinguishable(client):
 def test_catalog_dialog_sample_has_confirm_and_cancel(client):
     page = _page(client)
     m = re.search(
-        r'<div class="dlg-overlay".*?</div>\s*</div>', page, re.S
+        r'<dialog class="dlg".*?</dialog>', page, re.S
     )
-    assert m, "ダイアログの見本（.dlg-overlay）がありません"
+    assert m, "ダイアログの見本（dialog.dlg）がありません"
     dialog = m.group(0)
     assert 'class="dlg"' in dialog or " dlg" in dialog
     buttons = _buttons(dialog)

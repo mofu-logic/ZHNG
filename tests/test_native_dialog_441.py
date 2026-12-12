@@ -97,6 +97,7 @@ MIGRATED_SCREENS = {
     "master.html": [],
     "candidates.html": [],
     "benefit_memos.html": [],
+    "component_catalog.html": ["catalog-form-dialog", "catalog-tall-dialog"],
 }
 
 

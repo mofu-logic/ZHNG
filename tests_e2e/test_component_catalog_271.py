@@ -158,6 +158,7 @@ EXPECTED_CATALOG_H2 = [
     "トースト",
     "処理中表示",
     "フォーム用ダイアログ",
+    "折りたたみ",
     "ツールチップ",
     "追加フォーム",
     "フォームのヒント",
@@ -208,7 +209,7 @@ def test_catalog_form_dialog_opens_and_closes(page, app_server):
     page.goto(app_server + "/component-catalog")
     section = _catalog_section(page, "フォーム用ダイアログ")
     opener = section.locator("button").first
-    dialog = page.locator(".dlg-overlay:visible .dlg")
+    dialog = page.locator("dialog.dlg[open]")
 
     opener.click()
     expect(dialog).to_have_count(1)
@@ -239,7 +240,7 @@ def test_catalog_tall_dialog_confirm_button_reachable(page, app_server):
     opener = page.get_by_role("button").filter(has_text="背の高い").first
     expect(opener).to_have_count(1)
     opener.click()
-    dialog = page.locator(".dlg-overlay:visible .dlg")
+    dialog = page.locator("dialog.dlg[open]")
     expect(dialog).to_have_count(1)
     confirm = dialog.locator(".dlg-btns button:not(.dlg-cancel)")
     expect(confirm).to_have_count(1)
