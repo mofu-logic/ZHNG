@@ -7,6 +7,9 @@ from app.db import db
 from app.core.ai_prompt import BASE_INSTRUCTION
 from app.core.ai_settings import (
     DEFAULT_MAX_TOOL_ROUNDS,
+    DEFAULT_TIMEOUT_SECONDS,
+    TIMEOUT_SECONDS_MAX,
+    TIMEOUT_SECONDS_MIN,
     MAX_TOOL_ROUNDS_MAX,
     MAX_TOOL_ROUNDS_MIN,
     TOP_K_MAX,
@@ -56,4 +59,8 @@ def settings_page(request: Request, tab: str | None = None):
         view["max_tool_rounds_default"] = DEFAULT_MAX_TOOL_ROUNDS
         view["max_tool_rounds_min"] = MAX_TOOL_ROUNDS_MIN
         view["max_tool_rounds_max"] = MAX_TOOL_ROUNDS_MAX
+        # タイムアウトの既定・範囲も検証と同じ定数を引く。
+        view["timeout_default"] = DEFAULT_TIMEOUT_SECONDS
+        view["timeout_min"] = TIMEOUT_SECONDS_MIN
+        view["timeout_max"] = TIMEOUT_SECONDS_MAX
     return templates.TemplateResponse(request, "settings.html", view)

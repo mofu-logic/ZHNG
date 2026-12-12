@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.config import ACCOUNT_TYPES, JST
+from app.config import ACCOUNT_TYPES, JST, TRADE_STATUSES
 from app.db import db
 from app.services import (
     correction_dialog_defaults,
@@ -238,6 +238,7 @@ def orders(request: Request):
     return templates.TemplateResponse(
         request, "orders.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,
+             trade_statuses=TRADE_STATUSES,
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
              today=datetime.now(JST).date(),

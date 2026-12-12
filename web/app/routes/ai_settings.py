@@ -10,6 +10,8 @@ from pydantic import BaseModel, Field
 from app.core.ai_prompt import normalize_base_instruction
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
+    TIMEOUT_SECONDS_MAX,
+    TIMEOUT_SECONDS_MIN,
     MAX_TOOL_ROUNDS_MAX,
     MAX_TOOL_ROUNDS_MIN,
     SAMPLING_PARAM_NAMES,
@@ -36,7 +38,8 @@ class ConnectionIn(BaseModel):
     api_key: str | None = None
     model: str | None = None
     timeout_seconds: int = Field(
-        default=DEFAULT_TIMEOUT_SECONDS, ge=10, le=3600)
+        default=DEFAULT_TIMEOUT_SECONDS,
+        ge=TIMEOUT_SECONDS_MIN, le=TIMEOUT_SECONDS_MAX)
     tools_enabled: bool | None = None
     # 生成パラメータ（任意設定、Issue #416）。空欄（null・省略）は
     # 未設定で、相談リクエストに含めない。範囲の根拠は PR 説明に残す:

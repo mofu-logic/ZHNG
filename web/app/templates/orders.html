@@ -83,7 +83,7 @@
       <label>メモ<input type="text" name="note">
         <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
       <label>約定状態
-        <select name="status"><option>注文中</option><option>一部約定</option><option>約定済</option></select>
+        <select name="status">{% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}</select>
         <span class="hint">注文の状態です。約定済みの買いだけが保有に反映されます</span></label>
       <label>優待
         <select name="benefit_status"><option>なし</option><option>あり</option></select>
@@ -126,7 +126,7 @@
         <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
       <label>約定状態
         <select name="status">
-          <option>注文中</option><option>一部約定</option><option>約定済</option>
+          {% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}
         </select>
         <span class="hint">注文の状態です。約定株数は約定状態に応じて決まります</span></label>
       <label>メモ<input type="text" name="memo">

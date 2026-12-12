@@ -18,6 +18,9 @@ _FETCH_START_TIME_RE = re.compile(FETCH_START_TIME_PATTERN)
 
 DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS = 30
 
+# 源泉徴収税率の既定値。設定が無いときの表示・計算はこの定数を引く。
+DEFAULT_TAX_RATE = 0.20315
+
 
 def is_valid_fetch_start_time(value):
     """True when value is a valid "HH:MM" fetch start time."""
@@ -40,7 +43,7 @@ def settings_view(st):
     """The settings as the UI/API present them (percent units, with the
     derived monthly target)."""
     total = st.get("target_dividend_total", 0)
-    tax = st.get("tax_rate", 0.20315)
+    tax = st.get("tax_rate", DEFAULT_TAX_RATE)
     return dict(
         tax_rate_pct=(tax * 100),
         target_dividend_total=total,
