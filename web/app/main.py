@@ -9,20 +9,11 @@ Indicators are computed on read, reproducing the View sheet formulas.
 """
 import asyncio
 import logging
-import os
-import time
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 
 import httpx
-from fastapi import (
-    BackgroundTasks,
-    FastAPI,
-    HTTPException,
-    Request,
-)
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi import FastAPI
 
 from app import fetch_service
 from app.config import DATABASE_URL
@@ -138,7 +129,9 @@ from app.routes.master import router as _master_router
 from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
-from app.templating import templates
+from app.routes.pages.data import make_router as _make_data_router
+from app.routes.system import install_request_logging, mount_static
+from app.routes.system import router as _system_router
 
 # formatting.py / yahoo.py / config.py / db.py / settings.py /
 # fetch_service.py へ移したもののうち、main.py 内のコードでは直接
@@ -315,34 +308,13 @@ app = FastAPI(
 )
 
 
-class NoCacheStaticFiles(StaticFiles):
-    """Static files that browsers must revalidate on every load.
+mount_static(app)
 
-    Without Cache-Control, a browser may keep serving a stale copy of
-    app.css after a deploy (Issue #100). no-cache forces
-    revalidation, and the etag StaticFiles already sends makes that
-    cheap: an unchanged file answers 304 instead of the full body.
-    """
-
-    def file_response(self, full_path, stat_result, scope, status_code=200):
-        response = super().file_response(
-            full_path, stat_result, scope, status_code=status_code
-        )
-        response.headers["Cache-Control"] = "no-cache"
-        return response
-
-
-# Shared stylesheet (web/app/static/app.css, DESIGN.md section 9):
-# the common CSS lives in one static file instead of an inline
-# <style> block in base.html, and pages link it at /static/app.css.
-app.mount(
-    "/static",
-    NoCacheStaticFiles(
-        directory=os.path.join(os.path.dirname(__file__), "static")
-    ),
-    name="static",
-)
-
+# /api/v1 is the single interface for trades, the dividend/benefit
+# master and the settings: the web UI uses it, and future external
+# integrations use the same paths and shapes. Writes go through the
+# service layer, so derivations and log events are identical
+# no matter which client calls.
 app.include_router(_pages_router)
 app.include_router(_trades_router)
 app.include_router(_holdings_router)
@@ -351,256 +323,14 @@ app.include_router(_master_router)
 app.include_router(_ai_router)
 app.include_router(_ai_tpl_router)
 app.include_router(_ai_consult_router)
-
-
-def _swagger_enabled():
-    with db() as conn:
-        return app_config(conn)["swagger_enabled"]
-
-
-@app.get("/docs", include_in_schema=False)
-def swagger_ui():
-    """Swagger UI, served only while the developer switch
-    (settings: swagger_enabled) is on. /openapi.json itself stays
-    available: it is the machine-readable spec for integrations."""
-    if not _swagger_enabled():
-        raise HTTPException(status_code=404, detail="Not Found")
-    from fastapi.openapi.docs import get_swagger_ui_html
-
-    return get_swagger_ui_html(
-        openapi_url="/openapi.json", title=f"{app.title} - Swagger UI"
+app.include_router(_system_router)
+# データ更新画面は取得ロックと fetch_all の現在の実体を引く必要が
+# あるため、getter を注入して組み立てる（routes/pages/data.py）。
+app.include_router(
+    _make_data_router(
+        get_fetch_lock=lambda: _fetch_lock,
+        get_fetch_all=lambda: fetch_all,
     )
+)
 
-
-@app.get("/redoc", include_in_schema=False)
-def redoc_ui():
-    if not _swagger_enabled():
-        raise HTTPException(status_code=404, detail="Not Found")
-    from fastapi.openapi.docs import get_redoc_html
-
-    return get_redoc_html(
-        openapi_url="/openapi.json", title=f"{app.title} - ReDoc"
-    )
-
-
-@app.middleware("http")
-async def request_logging(request: Request, call_next):
-    path = request.url.path
-    if path in ("/healthz", "/api/fetch-status"):
-        # Health checks and the data page's polling would flood the log.
-        return await call_next(request)
-    start = time.perf_counter()
-    with tracer.start_as_current_span(f"{request.method} {path}"):
-        response = await call_next(request)
-        emit_event(
-            "http.request",
-            method=request.method,
-            path=path,
-            status=response.status_code,
-            duration_ms=round((time.perf_counter() - start) * 1000, 1),
-        )
-        return response
-
-
-# ---------------------------------------------------------------- JSON API
-# /api/v1 is the single interface for trades, the dividend/benefit
-# master and the settings: the web UI uses it, and future external
-# integrations use the same paths and shapes. Writes go through the
-# service layer above, so derivations and log events are identical
-# no matter which client calls.
-
-
-
-
-@app.get("/data", response_class=HTMLResponse)
-def data_page(request: Request):
-    with db() as conn:
-        runs = conn.execute(
-            "SELECT * FROM fetch_runs ORDER BY id DESC LIMIT 3"
-        ).fetchall()
-        prices = _latest_prices(conn, None, None)
-        daily = conn.execute(
-            """
-            SELECT snap_date, count(*) AS codes FROM daily_snapshots
-            GROUP BY snap_date ORDER BY snap_date DESC LIMIT 3
-            """
-        ).fetchall()
-        fetch_start_time = app_config(conn)["fetch_start_time"]
-    fetch_refusal = None
-    if runs:
-        fetch_refusal = fetch_service.refusal_reason_from_note(
-            runs[0]["note"]
-        )
-    runs_out = []
-    for r in runs:
-        d = dict(r)
-        note = d.get("note") or ""
-        d["kind"] = "自動取得" if note.startswith("batch") else "手動取得"
-        if d.get("ok_count") is not None:
-            d["result"] = f"成功 {d['ok_count']}件 ／ 失敗 {d['ng_count'] or 0}件"
-        elif d.get("finished_at") is not None:
-            d["result"] = "中断"
-        else:
-            d["result"] = "―"
-        runs_out.append(d)
-    return templates.TemplateResponse(
-        request,
-        "data.html",
-        dict(
-            runs=runs_out, prices=prices, daily=daily,
-            fetching=_fetch_lock.locked(), fetch_start_time=fetch_start_time,
-            fetch_refusal=fetch_refusal,
-        ),
-    )
-
-
-_DATA_SELECT_SQL = """
-    SELECT p.code, s.name, p.price, p.captured_at,
-           ds.dividend_forecast, ds.dividend_yield
-    FROM (SELECT DISTINCT ON (code) code, price, captured_at
-          FROM price_points ORDER BY code, captured_at DESC) p
-    LEFT JOIN stocks s ON s.code = p.code
-    LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
-                      dividend_yield
-               FROM daily_snapshots ORDER BY code, snap_date DESC) ds
-      ON ds.code = p.code
-"""
-
-# ソート列キー -> ORDER BY 式（ホワイトリスト方式、配当マスタの
-# _SORT_SQL と同じ型）。文字列列は C 照合でコードポイント順に合わせる。
-# 配当・利回りが無い銘柄の並び位置は NULL の既定の扱いに任せる。
-_DATA_SORT_SQL = {
-    "code": 'p.code COLLATE "C"',
-    "name": 'COALESCE(s.name, \'\') COLLATE "C"',
-    "price": "p.price",
-    "dividend": "ds.dividend_forecast",
-    "dividend_yield": "ds.dividend_yield",
-    "captured_at": "p.captured_at",
-}
-
-
-def _data_order_sql(sort_key, sort_dir):
-    expr = _DATA_SORT_SQL.get(sort_key or "")
-    if expr is None:
-        return " ORDER BY p.code"
-    direction = "DESC" if sort_dir == "desc" else "ASC"
-    return f" ORDER BY {expr} {direction}, p.code"
-
-
-def _latest_prices(conn, sort_key, sort_dir):
-    """最新の取得値（銘柄ごとの直近の価格と、直近スナップショットの
-    配当・利回り）を取得する。既定の並びは銘柄コード順。"""
-    return conn.execute(
-        _DATA_SELECT_SQL + _data_order_sql(sort_key, sort_dir)
-    ).fetchall()
-
-
-@app.get("/data/rows", response_class=HTMLResponse)
-def data_rows(request: Request):
-    """ソート条件でサーバ側（DB）を並べ替えた行フラグメント。"""
-    qp = request.query_params
-    with db() as conn:
-        prices = _latest_prices(
-            conn, qp.get("sort") or "", qp.get("dir") or "")
-    return templates.TemplateResponse(
-        request, "data_rows.html", dict(prices=prices),
-    )
-
-
-@app.get("/api/fetch-status")
-def fetch_status():
-    with db() as conn:
-        run = conn.execute(
-            "SELECT id, done_count, total_count, ok_count, ng_count, finished_at"
-            " FROM fetch_runs ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-    if run is None:
-        return {"running": False}
-    return {
-        "running": _fetch_lock.locked(),
-        "done": run["done_count"] or 0,
-        "total": run["total_count"] or 0,
-        "ok": run["ok_count"],
-        "ng": run["ng_count"],
-        "finished": run["finished_at"] is not None,
-    }
-
-
-@app.post("/fetch")
-def fetch_now(background: BackgroundTasks):
-    background.add_task(fetch_all, "manual")
-    return RedirectResponse("/data", status_code=303)
-
-
-_SEVERITY_NUMBERS = {"DEBUG": 5, "INFO": 9, "WARNING": 13, "ERROR": 17}
-
-
-def _log_rows(conn, severity, q):
-    """条件に合う直近200件のログを表示行にして返す。
-
-    検索条件の意味と検索範囲（全ログから条件に合う直近200件、
-    発生順＝id 降順）は従来の /logs 画面全体の検索と同じ。
-    ページ本体の初期表示と行フラグメント（/logs/rows）で共用する。
-    """
-    clauses, params = [], []
-    if severity in _SEVERITY_NUMBERS:
-        clauses.append("severity_number >= %s")
-        params.append(_SEVERITY_NUMBERS[severity])
-    if q:
-        clauses.append("(body ILIKE %s OR attributes::text ILIKE %s)")
-        params += [f"%{q}%", f"%{q}%"]
-    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
-    rows = conn.execute(
-        f"SELECT * FROM app_logs{where} ORDER BY id DESC LIMIT 200",
-        params,
-    ).fetchall()
-    out = []
-    for r in rows:
-        d = dict(r)
-        attrs = d.get("attributes") or {}
-        if d.get("severity") == "WARN":
-            d["severity"] = "WARNING"
-        d["attrs_text"] = ", ".join(f"{k}={v}" for k, v in attrs.items())
-        d["ts_text"] = r["ts"].strftime("%m-%d %H:%M:%S") if r["ts"] else ""
-        out.append(d)
-    return out
-
-
-@app.get("/logs", response_class=HTMLResponse)
-def logs_page(request: Request, severity: str = "", q: str = ""):
-    with db() as conn:
-        out = _log_rows(conn, severity, q)
-        log_retention_days = app_config(conn)["log_retention_days"]
-    return templates.TemplateResponse(
-        request,
-        "logs.html",
-        dict(
-            rows=out,
-            severity=severity,
-            q=q,
-            log_retention_days=log_retention_days,
-        ),
-    )
-
-
-@app.get("/logs/rows", response_class=HTMLResponse)
-def logs_rows(request: Request):
-    """フィルタ条件でサーバ側（DB）を絞り込んだ行フラグメント。
-
-    Issue #262 単位H: 条件（severity／q）をクエリで受け取り、
-    表の行部分（<tr> 群）の HTML だけを返す。ログの表には
-    ソートを付けない（発生順が意味を持つため）。
-    """
-    qp = request.query_params
-    with db() as conn:
-        rows = _log_rows(conn, qp.get("severity") or "", qp.get("q") or "")
-    return templates.TemplateResponse(
-        request, "logs_rows.html", dict(rows=rows),
-    )
-
-
-@app.get("/healthz")
-def healthz():
-    with db() as conn:
-        conn.execute("SELECT 1")
-    return {"ok": True}
+install_request_logging(app, tracer)
