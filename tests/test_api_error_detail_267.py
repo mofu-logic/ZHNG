@@ -196,7 +196,7 @@ MIGRATED_REGIONS = [
      "history の postWithBaselineChoice"),
     # dashboard: 保有株の追加 (次の「実績に合わせる」配線まで).
     ("dashboard.html", "fetch('/api/v1/holdings', {",
-     "holding-import-overlay", "dashboard の保有株の追加"),
+     "holding-import-dialog", "dashboard の保有株の追加"),
     # dashboard: インポート (次の定数定義まで).
     ("dashboard.html", "fetch('/api/v1/holdings/import'",
      "</script>", "dashboard のインポート"),
