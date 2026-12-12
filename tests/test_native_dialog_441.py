@@ -86,6 +86,11 @@ def test_css_reduced_motion_keeps_opacity_transition():
 # 画面ごとの移行済み一覧（画面ごとの PR で足していく）。
 MIGRATED_SCREENS = {
     "dashboard.html": ["holding-add-dialog", "holding-import-dialog"],
+    "orders.html": [
+        "buy-add-dialog", "sell-add-dialog", "exec-add-dialog",
+        "correct-dialog", "baseline-choice-dialog",
+        "stock-event-add-dialog", "stock-event-delete-dialog",
+    ],
 }
 
 

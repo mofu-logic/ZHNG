@@ -47,151 +47,141 @@
 <div class="note" style="margin-top:10px">約定状態は買い・売りとも「注文中／一部約定／約定済」で統一しています。</div>
 </div>
 
-<div class="dlg-overlay" id="buy-add-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="buy-add-title">
-    <div class="dlg-title" id="buy-add-title">買い注文を追加</div>
-    <form class="addform" id="buy-form" style="display:grid; gap:10px">
-      <label>銘柄コード<input type="text" name="code" required>
-        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="buy-code-preview"></span></label>
-      <label>口座
-        <select name="account_type" required>
-          <option value="">選択してください</option>
-          {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-        </select>
-        <span class="hint">保有と紐づける口座です。約定済みの買いはこの口座の保有に反映されます</span></label>
-      <label>証券会社
-        <select name="broker" required>
-          <option value="">選択してください</option>
-          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
-        </select>
-        <span class="hint">保有と紐づける証券会社です</span></label>
-      <label>買い単価<input type="number" name="avg_price" step="any" min="0">
-        <span class="hint">1株あたりの買い単価（円）です</span></label>
-      <label>注文株数<input type="number" name="shares" min="0">
-        <span class="hint">注文した株数です</span></label>
-      <label>約定株数<input type="number" name="executed_shares" min="0">
-        <span class="hint">実際に約定した株数です</span></label>
-      <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
-        <span class="hint">注文を出した日です</span></label>
-      <label>約定日<input type="date" name="executed_date">
-        <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
-      <div role="group" aria-label="方針" style="font-size:13px; color:var(--color-ink-sub); display:flex; flex-direction:column; gap:2px">方針
-        <span id="buy-policy-checks" style="display:flex; align-items:center; gap:20px"></span>
-        <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></div>
-      <label>買い契機<input type="text" name="trigger_note">
-        <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
-      <label>メモ<input type="text" name="note">
-        <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
-      <label>約定状態
-        <select name="status">{% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}</select>
-        <span class="hint">注文の状態です。約定済みの買いだけが保有に反映されます</span></label>
-      <label>優待
-        <select name="benefit_status"><option>なし</option><option>あり</option></select>
-        <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
-      <div class="dlg-btns">
-        <button type="button" class="dlg-cancel" id="buy-add-cancel">キャンセル</button>
-        <button type="submit" disabled>買い注文を追加</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div class="dlg-overlay" id="sell-add-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sell-add-title">
-    <div class="dlg-title" id="sell-add-title">売り注文を追加</div>
-    <form class="addform" id="sell-form" style="display:grid; gap:10px">
-      <label>銘柄コード<input type="text" name="code" required>
-        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="sell-code-preview"></span></label>
-      <label>口座
-        <select name="account_type" required>
-          <option value="">選択してください</option>
-          {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-        </select>
-        <span class="hint">保有と紐づける口座です。約定した株数はこの口座の保有から差し引かれます</span></label>
-      <label>証券会社
-        <select name="broker" required>
-          <option value="">選択してください</option>
-          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
-        </select>
-        <span class="hint">保有と紐づける証券会社です</span></label>
-      <label>売り単価<input type="number" name="sell_price" step="any" min="0">
-        <span class="hint">1株あたりの売り単価（円）です</span></label>
-      <label>注文株数<input type="number" name="sell_shares" min="0">
-        <span class="hint">注文した株数です</span></label>
-      <label>約定株数<input type="number" name="executed_shares" min="0">
-        <span class="hint">実際に約定した株数。取得単価は保有の平均取得単価から自動で入り、損益は自動計算します</span></label>
-      <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
-        <span class="hint">注文を出した日です</span></label>
-      <label>約定日<input type="date" name="executed_date">
-        <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
-      <label>約定状態
-        <select name="status">
-          {% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}
-        </select>
-        <span class="hint">注文の状態です。約定株数は約定状態に応じて決まります</span></label>
-      <label>メモ<input type="text" name="memo">
-        <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
-      <div class="dlg-btns">
-        <button type="button" class="dlg-cancel" id="sell-add-cancel">キャンセル</button>
-        <button type="submit" disabled>売り注文を追加</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div class="dlg-overlay" id="exec-add-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="exec-add-title">
-    <div class="dlg-title" id="exec-add-title">約定を追加</div>
-    <form class="addform" id="exec-form" style="display:grid; gap:10px">
-      <div class="note">対象の注文：注文株数 <span id="exec-order-shares"></span>株／既に約定した株数 <span id="exec-executed-shares"></span>株（残り <span id="exec-remaining-shares"></span>株まで追加できます）</div>
-      <label>約定日<input type="date" name="executed_date" required>
-        <span class="hint">約定した日です</span></label>
-      <label>約定株数<input type="number" name="executed_shares" min="0" required>
-        <span class="hint">今回約定した株数です</span></label>
-      <label>約定単価<input type="number" name="price" step="any" min="0" required>
-        <span class="hint">1株あたりの約定単価（円）です</span></label>
-      <div class="dlg-btns">
-        <button type="button" class="dlg-cancel" id="exec-add-cancel">キャンセル</button>
-        <button type="submit">約定を追加</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div class="dlg-overlay" id="correct-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="correct-title">
-    <div class="dlg-title" id="correct-title">訂正</div>
-    <form class="addform" id="correct-form" style="display:grid; gap:10px">
-      <p class="note">訂正は、正しい注文に対して誤った約定（約定日・約定株数・単価）を直すためのものです。注文自体（銘柄・口座・注文株数など）が違う場合は訂正の対象ではないため、この注文を削除して登録し直す必要があります。</p>
-      <label>約定日<input type="date" name="executed_date" required>
-        <span class="hint">訂正後の約定日です</span></label>
-      <label>約定株数<input type="number" name="executed_shares" min="0" required>
-        <span class="hint">訂正後の約定株数の合計です</span></label>
-      <label>単価<input type="number" name="price" step="any" min="0" required>
-        <span class="hint">訂正後の1株あたりの単価（円）です</span></label>
-      <div id="correct-preview" style="display:none"></div>
-      <div class="dlg-btns">
-        <button type="button" class="dlg-cancel" id="correct-cancel">キャンセル</button>
-        <button type="button" id="correct-apply" style="display:none">この内容で訂正する</button>
-        <button type="submit">影響を確認</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div class="dlg-overlay" id="baseline-choice-overlay" style="display:none">
-  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="baseline-choice-title">
-    <div class="dlg-title" id="baseline-choice-title">この取引は保有株一覧に含まれていますか</div>
-    <p>この取引の約定日以降に、<span id="baseline_date"></span> 時点の保有株一覧があります。一覧時点の株数は <span id="baseline_shares"></span> 株です。この取引がその一覧に含まれているかを、証券会社の現在の表示と合うほうから選んでください。</p>
-    <p>一覧に含まれている場合の現在の株数：<span id="shares_if_included"></span> 株<br>
-    一覧に含まれていない場合の現在の株数：<span id="shares_if_not_included"></span> 株</p>
+<dialog class="dlg" id="buy-add-dialog" aria-labelledby="buy-add-title" closedby="any">
+  <div class="dlg-title" id="buy-add-title">買い注文を追加</div>
+  <form class="addform" id="buy-form" style="display:grid; gap:10px">
+    <label>銘柄コード<input type="text" name="code" required autofocus>
+      <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="buy-code-preview"></span></label>
+    <label>口座
+      <select name="account_type" required>
+        <option value="">選択してください</option>
+        {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+      </select>
+      <span class="hint">保有と紐づける口座です。約定済みの買いはこの口座の保有に反映されます</span></label>
+    <label>証券会社
+      <select name="broker" required>
+        <option value="">選択してください</option>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+      <span class="hint">保有と紐づける証券会社です</span></label>
+    <label>買い単価<input type="number" name="avg_price" step="any" min="0">
+      <span class="hint">1株あたりの買い単価（円）です</span></label>
+    <label>注文株数<input type="number" name="shares" min="0">
+      <span class="hint">注文した株数です</span></label>
+    <label>約定株数<input type="number" name="executed_shares" min="0">
+      <span class="hint">実際に約定した株数です</span></label>
+    <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
+      <span class="hint">注文を出した日です</span></label>
+    <label>約定日<input type="date" name="executed_date">
+      <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
+    <div role="group" aria-label="方針" style="font-size:13px; color:var(--color-ink-sub); display:flex; flex-direction:column; gap:2px">方針
+      <span id="buy-policy-checks" style="display:flex; align-items:center; gap:20px"></span>
+      <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></div>
+    <label>買い契機<input type="text" name="trigger_note">
+      <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
+    <label>メモ<input type="text" name="note">
+      <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
+    <label>約定状態
+      <select name="status">{% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}</select>
+      <span class="hint">注文の状態です。約定済みの買いだけが保有に反映されます</span></label>
+    <label>優待
+      <select name="benefit_status"><option>なし</option><option>あり</option></select>
+      <span class="hint">選択した内容が配当・優待マスタに反映されます</span></label>
     <div class="dlg-btns">
-      <button type="button" class="dlg-cancel" id="baseline-choice-cancel">キャンセル</button>
-      <button type="button" id="baseline-choice-not-included">含まれていない</button>
-      <button type="button" id="baseline-choice-included">含まれている</button>
+      <button type="button" class="dlg-cancel" id="buy-add-cancel">キャンセル</button>
+      <button type="submit" disabled>買い注文を追加</button>
     </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="sell-add-dialog" aria-labelledby="sell-add-title" closedby="any">
+  <div class="dlg-title" id="sell-add-title">売り注文を追加</div>
+  <form class="addform" id="sell-form" style="display:grid; gap:10px">
+    <label>銘柄コード<input type="text" name="code" required autofocus>
+      <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="sell-code-preview"></span></label>
+    <label>口座
+      <select name="account_type" required>
+        <option value="">選択してください</option>
+        {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+      </select>
+      <span class="hint">保有と紐づける口座です。約定した株数はこの口座の保有から差し引かれます</span></label>
+    <label>証券会社
+      <select name="broker" required>
+        <option value="">選択してください</option>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+      <span class="hint">保有と紐づける証券会社です</span></label>
+    <label>売り単価<input type="number" name="sell_price" step="any" min="0">
+      <span class="hint">1株あたりの売り単価（円）です</span></label>
+    <label>注文株数<input type="number" name="sell_shares" min="0">
+      <span class="hint">注文した株数です</span></label>
+    <label>約定株数<input type="number" name="executed_shares" min="0">
+      <span class="hint">実際に約定した株数。取得単価は保有の平均取得単価から自動で入り、損益は自動計算します</span></label>
+    <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
+      <span class="hint">注文を出した日です</span></label>
+    <label>約定日<input type="date" name="executed_date">
+      <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
+    <label>約定状態
+      <select name="status">
+        {% for s in trade_statuses %}<option>{{ s }}</option>{% endfor %}
+      </select>
+      <span class="hint">注文の状態です。約定株数は約定状態に応じて決まります</span></label>
+    <label>メモ<input type="text" name="memo">
+      <span class="hint">判断の理由など、あとで振り返るための記録です</span></label>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="sell-add-cancel">キャンセル</button>
+      <button type="submit" disabled>売り注文を追加</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="exec-add-dialog" aria-labelledby="exec-add-title" closedby="any">
+  <div class="dlg-title" id="exec-add-title">約定を追加</div>
+  <form class="addform" id="exec-form" style="display:grid; gap:10px">
+    <div class="note">対象の注文：注文株数 <span id="exec-order-shares"></span>株／既に約定した株数 <span id="exec-executed-shares"></span>株（残り <span id="exec-remaining-shares"></span>株まで追加できます）</div>
+    <label>約定日<input type="date" name="executed_date" required autofocus>
+      <span class="hint">約定した日です</span></label>
+    <label>約定株数<input type="number" name="executed_shares" min="0" required>
+      <span class="hint">今回約定した株数です</span></label>
+    <label>約定単価<input type="number" name="price" step="any" min="0" required>
+      <span class="hint">1株あたりの約定単価（円）です</span></label>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="exec-add-cancel">キャンセル</button>
+      <button type="submit">約定を追加</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="correct-dialog" aria-labelledby="correct-title" closedby="any">
+  <div class="dlg-title" id="correct-title">訂正</div>
+  <form class="addform" id="correct-form" style="display:grid; gap:10px">
+    <p class="note">訂正は、正しい注文に対して誤った約定（約定日・約定株数・単価）を直すためのものです。注文自体（銘柄・口座・注文株数など）が違う場合は訂正の対象ではないため、この注文を削除して登録し直す必要があります。</p>
+    <label>約定日<input type="date" name="executed_date" required autofocus>
+      <span class="hint">訂正後の約定日です</span></label>
+    <label>約定株数<input type="number" name="executed_shares" min="0" required>
+      <span class="hint">訂正後の約定株数の合計です</span></label>
+    <label>単価<input type="number" name="price" step="any" min="0" required>
+      <span class="hint">訂正後の1株あたりの単価（円）です</span></label>
+    <div id="correct-preview" style="display:none"></div>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="correct-cancel">キャンセル</button>
+      <button type="button" id="correct-apply" style="display:none">この内容で訂正する</button>
+      <button type="submit">影響を確認</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="baseline-choice-dialog" aria-labelledby="baseline-choice-title" closedby="any">
+  <div class="dlg-title" id="baseline-choice-title">この取引は保有株一覧に含まれていますか</div>
+  <p>この取引の約定日以降に、<span id="baseline_date"></span> 時点の保有株一覧があります。一覧時点の株数は <span id="baseline_shares"></span> 株です。この取引がその一覧に含まれているかを、証券会社の現在の表示と合うほうから選んでください。</p>
+  <p>一覧に含まれている場合の現在の株数：<span id="shares_if_included"></span> 株<br>
+  一覧に含まれていない場合の現在の株数：<span id="shares_if_not_included"></span> 株</p>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="baseline-choice-cancel" autofocus>キャンセル</button>
+    <button type="button" id="baseline-choice-not-included">含まれていない</button>
+    <button type="button" id="baseline-choice-included">含まれている</button>
   </div>
-</div>
+</dialog>
 
 <div id="panel-stock-events" style="display:none">
   <div style="margin:6px 0 12px">
@@ -211,105 +201,101 @@
   </div>
   {% if not stock_events %}<div class="note" style="margin-top:10px">株式イベントはまだありません。株式分割・併合、移管などの記録がここに入ります。</div>{% endif %}
 
-  <div class="dlg-overlay" id="stock-event-add-overlay" style="display:none">
-    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="stock-event-add-title">
-      <div class="dlg-title" id="stock-event-add-title">株式イベントの追加</div>
-      <form class="addform" id="stock-event-form" style="display:grid; gap:10px">
-        <label>種別{{ help_tip("分割・併合：株式の分割や併合があったとき\n移管：別の証券会社や口座へ、取得単価を引き継いで移すとき\n単価付け替え：NISA口座から課税口座へ払い出すときなど、移した先で取得単価を時価に付け替えるとき\n銘柄変更：銘柄コードの変更があったとき\nその他の取得：相続や贈与など、購入以外の方法で手に入れたとき") }}
-          <select name="kind" id="stock-event-kind">
-            <option value="ratio" selected>分割・併合</option>
-            <option value="transfer">移管</option>
-            <option value="reprice">単価付け替え</option>
-            <option value="code_change">銘柄変更</option>
-            <option value="other_acquisition">その他の取得</option>
-          </select>
-          <span class="hint" id="stock-event-kind-hint">株式分割・併合の記録です</span></label>
-        <label>銘柄コード<input type="text" name="code" required>
-          <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-code-preview"></span></label>
-        <div id="se-single-key-fields" style="display:grid; gap:10px">
-        <label><span>口座</span>
-          <select name="account_type" required>
-            <option value="">選択してください</option>
-            {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-          </select>
-          <span class="hint">保有と紐づける口座です</span></label>
-        <label>証券会社
-          <select name="broker" required>
-            <option value="">選択してください</option>
-            {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
-          </select>
-          <span class="hint">保有と紐づける証券会社です</span></label>
-        </div>
-        <div id="se-transfer-fields" style="display:none; gap:10px">
-        <label><span>移管元の口座</span>
-          <select name="from_account_type">
-            <option value="">選択してください</option>
-            {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-          </select>
-          <span class="hint">移管元の保有と紐づける口座です</span></label>
-        <label>移管元の証券会社
-          <select name="from_broker" required>
-            <option value="">選択してください</option>
-            {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
-          </select>
-          <span class="hint">移管元の保有と紐づける証券会社です</span></label>
-        <label><span>移管先の口座</span>
-          <select name="to_account_type">
-            <option value="">選択してください</option>
-            {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-          </select>
-          <span class="hint">移管先の保有と紐づける口座です</span></label>
-        <label>移管先の証券会社
-          <select name="to_broker" required>
-            <option value="">選択してください</option>
-            {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
-          </select>
-          <span class="hint">移管先の保有と紐づける証券会社です</span></label>
-        <label>株数<input type="number" name="shares" min="0" step="1">
-          <span class="hint">移す株数です</span></label>
-        </div>
-        <div id="se-code-change-fields" style="display:none; gap:10px">
-        <label>新しい銘柄コード<input type="text" name="new_code">
-          <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-new-code-preview"></span></label>
-        <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
-          <span class="hint">銘柄変更で割り当てられた株数です</span></label>
-        </div>
-        <div id="se-other-acquisition-fields" style="display:none; gap:10px">
-        <label>株数<input type="number" name="shares" min="0" step="1">
-          <span class="hint">取得した株数です</span></label>
-        <label>引き継いだ単価<input type="number" name="price" step="any" min="0">
-          <span class="hint">引き継いだ1株あたりの単価（円）です</span></label>
-        </div>
-        <label>効力発生日<input type="date" name="event_date" required>
-          <span class="hint">効力発生日です。効力発生日当日の売買は、換算後の単位で入力してください</span></label>
-        <div id="se-ratio-fields" style="display:grid; gap:10px">
-        <label>比率
-          <span style="display:flex; align-items:center; gap:6px">
-            <input type="number" name="ratio_from" min="1" step="1" required style="width:5em"> 株を
-            <input type="number" name="ratio_to" min="1" step="1" required style="width:5em"> 株に
-          </span>
-          <span class="hint">分割・併合の比率です（例：1株を3株に）</span></label>
-        <label>端数の売却単価<input type="number" name="fraction_price" step="any" min="0">
-          <span class="hint">併合で端数が出る場合に入力してください。1株あたりの売却単価（円）です</span></label>
-        </div>
-        <div class="dlg-btns">
-          <button type="button" class="dlg-cancel" id="stock-event-add-cancel">キャンセル</button>
-          <button type="submit" disabled>株式イベントを追加</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <div class="dlg-overlay" id="stock-event-delete-overlay" style="display:none">
-    <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="stock-event-delete-title">
-      <div class="dlg-title" id="stock-event-delete-title">株式イベントの削除</div>
-      <div id="stock-event-delete-preview" style="display:grid; gap:10px"></div>
-      <div class="dlg-btns">
-        <button type="button" class="dlg-cancel" id="stock-event-delete-cancel">キャンセル</button>
-        <button type="button" id="stock-event-delete-apply">削除する</button>
+  <dialog class="dlg" id="stock-event-add-dialog" aria-labelledby="stock-event-add-title" closedby="any">
+    <div class="dlg-title" id="stock-event-add-title">株式イベントの追加</div>
+    <form class="addform" id="stock-event-form" style="display:grid; gap:10px">
+      <label>種別{{ help_tip("分割・併合：株式の分割や併合があったとき\n移管：別の証券会社や口座へ、取得単価を引き継いで移すとき\n単価付け替え：NISA口座から課税口座へ払い出すときなど、移した先で取得単価を時価に付け替えるとき\n銘柄変更：銘柄コードの変更があったとき\nその他の取得：相続や贈与など、購入以外の方法で手に入れたとき") }}
+        <select name="kind" id="stock-event-kind" autofocus>
+          <option value="ratio" selected>分割・併合</option>
+          <option value="transfer">移管</option>
+          <option value="reprice">単価付け替え</option>
+          <option value="code_change">銘柄変更</option>
+          <option value="other_acquisition">その他の取得</option>
+        </select>
+        <span class="hint" id="stock-event-kind-hint">株式分割・併合の記録です</span></label>
+      <label>銘柄コード<input type="text" name="code" required>
+        <span class="hint">銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-code-preview"></span></label>
+      <div id="se-single-key-fields" style="display:grid; gap:10px">
+      <label><span>口座</span>
+        <select name="account_type" required>
+          <option value="">選択してください</option>
+          {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+        </select>
+        <span class="hint">保有と紐づける口座です</span></label>
+      <label>証券会社
+        <select name="broker" required>
+          <option value="">選択してください</option>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <span class="hint">保有と紐づける証券会社です</span></label>
       </div>
+      <div id="se-transfer-fields" style="display:none; gap:10px">
+      <label><span>移管元の口座</span>
+        <select name="from_account_type">
+          <option value="">選択してください</option>
+          {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+        </select>
+        <span class="hint">移管元の保有と紐づける口座です</span></label>
+      <label>移管元の証券会社
+        <select name="from_broker" required>
+          <option value="">選択してください</option>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <span class="hint">移管元の保有と紐づける証券会社です</span></label>
+      <label><span>移管先の口座</span>
+        <select name="to_account_type">
+          <option value="">選択してください</option>
+          {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+        </select>
+        <span class="hint">移管先の保有と紐づける口座です</span></label>
+      <label>移管先の証券会社
+        <select name="to_broker" required>
+          <option value="">選択してください</option>
+          {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+        </select>
+        <span class="hint">移管先の保有と紐づける証券会社です</span></label>
+      <label>株数<input type="number" name="shares" min="0" step="1">
+        <span class="hint">移す株数です</span></label>
+      </div>
+      <div id="se-code-change-fields" style="display:none; gap:10px">
+      <label>新しい銘柄コード<input type="text" name="new_code">
+        <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-new-code-preview"></span></label>
+      <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
+        <span class="hint">銘柄変更で割り当てられた株数です</span></label>
+      </div>
+      <div id="se-other-acquisition-fields" style="display:none; gap:10px">
+      <label>株数<input type="number" name="shares" min="0" step="1">
+        <span class="hint">取得した株数です</span></label>
+      <label>引き継いだ単価<input type="number" name="price" step="any" min="0">
+        <span class="hint">引き継いだ1株あたりの単価（円）です</span></label>
+      </div>
+      <label>効力発生日<input type="date" name="event_date" required>
+        <span class="hint">効力発生日です。効力発生日当日の売買は、換算後の単位で入力してください</span></label>
+      <div id="se-ratio-fields" style="display:grid; gap:10px">
+      <label>比率
+        <span style="display:flex; align-items:center; gap:6px">
+          <input type="number" name="ratio_from" min="1" step="1" required style="width:5em"> 株を
+          <input type="number" name="ratio_to" min="1" step="1" required style="width:5em"> 株に
+        </span>
+        <span class="hint">分割・併合の比率です（例：1株を3株に）</span></label>
+      <label>端数の売却単価<input type="number" name="fraction_price" step="any" min="0">
+        <span class="hint">併合で端数が出る場合に入力してください。1株あたりの売却単価（円）です</span></label>
+      </div>
+      <div class="dlg-btns">
+        <button type="button" class="dlg-cancel" id="stock-event-add-cancel">キャンセル</button>
+        <button type="submit" disabled>株式イベントを追加</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="stock-event-delete-dialog" aria-labelledby="stock-event-delete-title" closedby="any">
+    <div class="dlg-title" id="stock-event-delete-title">株式イベントの削除</div>
+    <div id="stock-event-delete-preview" style="display:grid; gap:10px"></div>
+    <div class="dlg-btns">
+      <button type="button" class="dlg-cancel" id="stock-event-delete-cancel" autofocus>キャンセル</button>
+      <button type="button" id="stock-event-delete-apply">削除する</button>
     </div>
-  </div>
+  </dialog>
 </div>
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
@@ -407,20 +393,20 @@
   // figures in the baseline choice dialog, let the user pick, and
   // resend with baseline_included (true/false). Cancelling the
   // dialog aborts the registration.
-  const baselineOverlay = document.getElementById('baseline-choice-overlay');
+  const baselineDialog = document.getElementById('baseline-choice-dialog');
   let baselineChoiceResolve = null;
   function closeBaselineChoice(value) {
-    closeFormDialog(baselineOverlay);
+    closeFormDialog(baselineDialog);
     if (baselineChoiceResolve) baselineChoiceResolve(value);
     baselineChoiceResolve = null;
   }
-  baselineOverlay._formDialogCancel = () => closeBaselineChoice(null);
+  baselineDialog._formDialogCancel = () => closeBaselineChoice(null);
   function showBaselineChoice(choice) {
     document.getElementById('baseline_date').textContent = choice.baseline_date;
     document.getElementById('baseline_shares').textContent = choice.baseline_shares;
     document.getElementById('shares_if_included').textContent = choice.shares_if_included;
     document.getElementById('shares_if_not_included').textContent = choice.shares_if_not_included;
-    openFormDialog(baselineOverlay);
+    openFormDialog(baselineDialog);
     return new Promise(resolve => { baselineChoiceResolve = resolve; });
   }
   document.getElementById('baseline-choice-included').addEventListener('click', () => closeBaselineChoice(true));
@@ -706,10 +692,10 @@
   // Execution additions share one dialog: the row button picks the
   // target order, the form posts to that order's executions endpoint.
   let execTarget = null;
-  const execOverlay = document.getElementById('exec-add-overlay');
+  const execDialog = document.getElementById('exec-add-dialog');
   const execForm = document.querySelector('#exec-form');
-  function openExecDialog() { openFormDialog(execOverlay); }
-  function closeExecDialog() { closeFormDialog(execOverlay); }
+  function openExecDialog() { openFormDialog(execDialog); }
+  function closeExecDialog() { closeFormDialog(execDialog); }
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-exec]');
     if (!btn) return;
@@ -748,12 +734,12 @@
   // the apply button then posts to corrections.
   let correctTarget = null;
   let correctPayload = null;
-  const correctOverlay = document.getElementById('correct-overlay');
+  const correctDialog = document.getElementById('correct-dialog');
   const correctForm = document.getElementById('correct-form');
   const correctPreview = document.getElementById('correct-preview');
   const correctApply = document.getElementById('correct-apply');
-  function openCorrectDialog() { openFormDialog(correctOverlay); }
-  function closeCorrectDialog() { closeFormDialog(correctOverlay); }
+  function openCorrectDialog() { openFormDialog(correctDialog); }
+  function closeCorrectDialog() { closeFormDialog(correctDialog); }
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-correct]');
     if (!btn) return;
@@ -818,19 +804,19 @@
 
   // Add forms live in modal dialogs, same shell as the holdings add
   // form on the dashboard: open button, cancel button, backdrop click.
-  function wireDialog(openId, overlayId, cancelId, onOpen) {
-    const overlay = document.getElementById(overlayId);
+  function wireDialog(openId, dialogId, cancelId, onOpen) {
+    const dialog = document.getElementById(dialogId);
     const open = () => {
       if (onOpen) onOpen();
-      openFormDialog(overlay);
+      openFormDialog(dialog);
     };
-    const close = () => { closeFormDialog(overlay); };
+    const close = () => { closeFormDialog(dialog); };
     document.getElementById(openId).addEventListener('click', open);
     document.getElementById(cancelId).addEventListener('click', close);
   }
-  wireDialog('buy-add-open', 'buy-add-overlay', 'buy-add-cancel', ensureBuyPolicyChecks);
-  wireDialog('sell-add-open', 'sell-add-overlay', 'sell-add-cancel');
-  wireDialog('stock-event-add-open', 'stock-event-add-overlay', 'stock-event-add-cancel');
+  wireDialog('buy-add-open', 'buy-add-dialog', 'buy-add-cancel', ensureBuyPolicyChecks);
+  wireDialog('sell-add-open', 'sell-add-dialog', 'sell-add-cancel');
+  wireDialog('stock-event-add-open', 'stock-event-add-dialog', 'stock-event-add-cancel');
   const seKindSelect = document.getElementById('stock-event-kind');
   const STOCK_EVENT_KIND_HINTS = {
     'ratio': '株式分割・併合の記録です',
@@ -927,17 +913,17 @@
   let stockEventDeleteId = null;
   let stockEventDeleteBtn = null;
   let stockEventDeleteResolve = null;
-  const seDeleteOverlay = document.getElementById('stock-event-delete-overlay');
+  const seDeleteDialog = document.getElementById('stock-event-delete-dialog');
   const seDeletePreview = document.getElementById('stock-event-delete-preview');
   function settleStockEventDelete(confirmed) {
-    closeFormDialog(seDeleteOverlay);
+    closeFormDialog(seDeleteDialog);
     if (stockEventDeleteResolve) stockEventDeleteResolve(confirmed);
     stockEventDeleteResolve = null;
   }
   function closeStockEventDelete() {
     settleStockEventDelete(false);
   }
-  seDeleteOverlay._formDialogCancel = () => closeStockEventDelete();
+  seDeleteDialog._formDialogCancel = () => closeStockEventDelete();
   // While a delete preview is being fetched or shown, or the
   // deletion itself is running, the target must not change: block
   // re-entry and disable the delete buttons so a second click
@@ -973,7 +959,7 @@
             } else {
               seDeletePreview.textContent = '現在の保有への影響はありません。';
             }
-            openFormDialog(seDeleteOverlay);
+            openFormDialog(seDeleteDialog);
             return new Promise(resolve => { stockEventDeleteResolve = resolve; });
           },
           action: () => apiJson('DELETE', '/api/v1/stock-events/' + stockEventDeleteId, undefined, '削除できませんでした'),

@@ -249,11 +249,11 @@ MIGRATED_REGION_ANCHORS = {
         ("document.getElementById('holding-import-dialog')", True),
     ],
     "orders.html": [
-        ("document.getElementById('baseline-choice-overlay')", False),
-        ("document.getElementById('exec-add-overlay')", True),
-        ("document.getElementById('correct-overlay')", True),
+        ("document.getElementById('baseline-choice-dialog')", False),
+        ("document.getElementById('exec-add-dialog')", True),
+        ("document.getElementById('correct-dialog')", True),
         ("function wireDialog", True),
-        ("document.getElementById('stock-event-delete-overlay')", False),
+        ("document.getElementById('stock-event-delete-dialog')", False),
     ],
 }
 
@@ -335,11 +335,11 @@ def test_dashboard_static_dialogs_kept_and_use_shell():
 def test_history_static_form_dialogs_kept_and_use_shell():
     text = _template("orders.html")
     for overlay_id in (
-        "buy-add-overlay",
-        "sell-add-overlay",
-        "exec-add-overlay",
-        "correct-overlay",
-        "stock-event-add-overlay",
+        "buy-add-dialog",
+        "sell-add-dialog",
+        "exec-add-dialog",
+        "correct-dialog",
+        "stock-event-add-dialog",
     ):
         assert f'id="{overlay_id}"' in text, (
             f"orders.html から #{overlay_id} が無くなっています"

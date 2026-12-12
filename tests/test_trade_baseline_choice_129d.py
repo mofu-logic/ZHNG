@@ -654,9 +654,9 @@ def test_history_has_baseline_choice_dialog_with_numbers_and_resend(
     # 選択ダイアログ（部品目録のダイアログ）が存在し、409 の応答の
     # 数字（基点の日付・一覧時点の株数・反映した場合／しない場合の
     # 現在の株数）を表示する欄を持つ。
-    assert 'role="dialog"' in html
-    overlays = html.split('class="dlg-overlay"')[1:]
-    assert any("baseline" in seg[:4000] for seg in overlays), (
+    assert '<dialog class="dlg"' in html
+    dialogs = html.split('<dialog class="dlg"')[1:]
+    assert any("baseline" in seg[:4000] for seg in dialogs), (
         "基点の選択ダイアログがありません")
     for field in ("baseline_date", "baseline_shares",
                   "shares_if_included", "shares_if_not_included"):

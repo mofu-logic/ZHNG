@@ -148,7 +148,7 @@ def test_candidates_no_empty_state_when_present(client, db):
 def _stock_events_panel(page):
     start = page.find('id="panel-stock-events"')
     assert start != -1, "株式イベントタブのパネルが見つかりません"
-    end = page.find('id="stock-event-add-overlay"', start)
+    end = page.find('id="stock-event-add-dialog"', start)
     assert end != -1
     return page[start:end]
 

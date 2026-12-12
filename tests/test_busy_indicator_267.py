@@ -158,7 +158,7 @@ def _holding_add_region(text):
     return _region(
         text,
         "getElementById('holding-add-save')",
-        "const importOverlay",
+        "const importDialog",
     )
 
 

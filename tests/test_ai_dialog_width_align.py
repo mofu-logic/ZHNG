@@ -111,7 +111,7 @@ def _compound_matches(compound, classes, element_id, attrs):
         if value and attrs[name] != value:
             return False
     tag = re.match(r"^([a-zA-Z][\w-]*)", compound)
-    if tag and tag.group(1).lower() != "div":
+    if tag and tag.group(1).lower() != "dialog":
         return False
     # :hover 等の状態疑似クラス付きは通常時の幅指定ではない。
     if ":" in compound:
@@ -262,10 +262,9 @@ def test_textarea_dialog_same_width_as_connection(client, db, dialog):
 def test_other_dialogs_keep_default_width(template):
     """回帰防止：対象外のダイアログまで広げない（現行 420px）。"""
     html = (TEMPLATES / template).read_text(encoding="utf-8")
-    m = re.search(r'<div class="dlg(?=[\s"])[^>]*>', html)
+    m = re.search(r'<dialog class="dlg(?=[\s"])[^>]*>', html)
     assert m, f"{template} にダイアログ本体（.dlg）がありません"
-    width = _effective_width(m.group(0),
-                             ancestor_classes={"dlg-overlay", "show"})
+    width = _effective_width(m.group(0))
     assert width == DEFAULT_WIDTH, (
         f"{template} の対象外ダイアログの実効幅が "
         f"{DEFAULT_WIDTH}px ではなく {width:g}px です")

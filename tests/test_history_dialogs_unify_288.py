@@ -6,8 +6,8 @@
     ダイアログが, 共通の openFormDialog／closeFormDialog 経由で
     開閉し, 画面側の自前の開閉・背面クリック実装が無くなること.
     - 基点選択は選択ダイアログとして残るので, 開くときは
-      openFormDialog(baselineOverlay), 閉じるときは
-      closeFormDialog(baselineOverlay) を使うこと.
+      openFormDialog(baselineDialog), 閉じるときは
+      closeFormDialog(baselineDialog) を使うこと.
     - 基点選択は Promise を返すダイアログであり, Esc・背面
       クリックで閉じたときも「キャンセル（null）」として
       Promise が解決しなければならない. 共通殻は
@@ -135,7 +135,7 @@ def _assert_no_self_open_close(region, label):
 def test_baseline_choice_dialog_markup_kept():
     # ガード（現行で合格）: 選択ダイアログ自体と選択肢ボタンは残る.
     text = _template("orders.html")
-    assert 'id="baseline-choice-overlay"' in text
+    assert 'id="baseline-choice-dialog"' in text
     for btn_id in (
         "baseline-choice-included",
         "baseline-choice-not-included",
@@ -146,16 +146,16 @@ def test_baseline_choice_dialog_markup_kept():
 
 def test_baseline_choice_opens_via_open_form_dialog():
     region = _baseline_region(_template("orders.html"))
-    assert re.search(r"openFormDialog\(\s*baselineOverlay\s*\)", region), (
-        "基点選択ダイアログが共通殻 openFormDialog(baselineOverlay) "
+    assert re.search(r"openFormDialog\(\s*baselineDialog\s*\)", region), (
+        "基点選択ダイアログが共通殻 openFormDialog(baselineDialog) "
         "で開かれていません"
     )
 
 
 def test_baseline_choice_closes_via_close_form_dialog():
     region = _baseline_region(_template("orders.html"))
-    assert re.search(r"closeFormDialog\(\s*baselineOverlay\s*\)", region), (
-        "基点選択ダイアログが共通殻 closeFormDialog(baselineOverlay) "
+    assert re.search(r"closeFormDialog\(\s*baselineDialog\s*\)", region), (
+        "基点選択ダイアログが共通殻 closeFormDialog(baselineDialog) "
         "で閉じられていません"
     )
 
@@ -170,10 +170,10 @@ def test_baseline_choice_registers_shell_cancel_hook():
     # overlay._formDialogCancel 経由で Promise を null 解決する
     # 決まり（base.html の closeFormDialogAsCancel）.
     region = _baseline_region(_template("orders.html"))
-    hook = re.search(r"baselineOverlay\._formDialogCancel\s*=", region)
+    hook = re.search(r"baselineDialog\._formDialogCancel\s*=", region)
     assert hook, (
         "基点選択ダイアログが共通殻のキャンセルフック "
-        "baselineOverlay._formDialogCancel を登録していません"
+        "baselineDialog._formDialogCancel を登録していません"
         "（Esc・背面クリックで閉じても Promise が解決せず, "
         "登録処理が止まったままになります）"
     )
@@ -211,14 +211,14 @@ def test_stock_event_delete_dialog_if_present_uses_shell():
     # confirm（showDialog 等）へ寄せる形でもよい（その場合は
     # このテストは対象なしで合格し, 17 のテストが期待を固定する）.
     text = _template("orders.html")
-    if 'id="stock-event-delete-overlay"' not in text:
+    if 'id="stock-event-delete-dialog"' not in text:
         return
     region = _stock_event_delete_region(text)
-    assert re.search(r"openFormDialog\(\s*seDeleteOverlay\s*\)", region), (
+    assert re.search(r"openFormDialog\(\s*seDeleteDialog\s*\)", region), (
         "株式イベント削除ダイアログが残っていますが, 共通殻 "
         "openFormDialog で開かれていません"
     )
-    assert re.search(r"closeFormDialog\(\s*seDeleteOverlay\s*\)", region), (
+    assert re.search(r"closeFormDialog\(\s*seDeleteDialog\s*\)", region), (
         "株式イベント削除ダイアログが残っていますが, 共通殻 "
         "closeFormDialog で閉じられていません"
     )
@@ -232,10 +232,10 @@ def test_stock_event_delete_registers_shell_cancel_hook():
     # フックが無いと共通殻が直接 closeFormDialog を呼び,
     # 確認 Promise が解決せず busy ガードが解放されない.
     region = _stock_event_delete_region(_template("orders.html"))
-    hook = re.search(r"seDeleteOverlay\._formDialogCancel\s*=", region)
+    hook = re.search(r"seDeleteDialog\._formDialogCancel\s*=", region)
     assert hook, (
         "株式イベント削除ダイアログが共通殻のキャンセルフック "
-        "seDeleteOverlay._formDialogCancel を登録していません"
+        "seDeleteDialog._formDialogCancel を登録していません"
         "（Esc・背面クリックで閉じても確認 Promise が解決せず, "
         "削除処理が止まったままになります）"
     )

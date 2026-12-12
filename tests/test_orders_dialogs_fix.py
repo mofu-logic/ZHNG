@@ -147,10 +147,10 @@ def _element_text_by_id(page, element_id):
 
 
 def _block_by_id(page, element_id):
-    """id を持つ要素（ダイアログの overlay）の中身を抜き出す。"""
+    """id を持つ要素（ダイアログ）の中身を抜き出す。"""
     m = re.search(
-        rf'<div[^>]*\bid="{re.escape(element_id)}"[^>]*>(.*?)'
-        rf'\n</div>\n',
+        rf'<dialog[^>]*\bid="{re.escape(element_id)}"[^>]*>(.*?)'
+        rf'\n</dialog>\n',
         page, re.S,
     )
     assert m, f"block id={element_id!r} not found"
@@ -352,7 +352,7 @@ def test_sale_add_dialog_title_and_submit_name_the_order(client, db):
 
 
 def test_exec_dialog_shows_target_order_info(client, db):
-    block = _block_by_id(_page(client), "exec-add-overlay")
+    block = _block_by_id(_page(client), "exec-add-dialog")
     text = _strip_tags(block)
     # 対象の注文の情報（注文株数と既に約定した株数）を編集不可で出す。
     assert "注文株数" in text
@@ -366,7 +366,7 @@ def test_exec_dialog_shows_target_order_info(client, db):
 
 
 def test_correct_dialog_states_its_role(client, db):
-    block = _block_by_id(_page(client), "correct-overlay")
+    block = _block_by_id(_page(client), "correct-dialog")
     text = _strip_tags(block)
     # 線引き: 訂正は誤った約定を是正するもの。注文自体が違う場合は
     # 削除して登録し直す、とダイアログ内に明記する。
