@@ -17,7 +17,7 @@ def _transitions(browser, app_server, reduced_motion):
         return page.evaluate(
             """() => {
               const probe = (cls, pseudo) => {
-                const el = document.createElement('div');
+                const el = document.createElement(cls === 'dlg' ? 'dialog' : 'div');
                 el.className = cls;
                 document.body.appendChild(el);
                 const cs = getComputedStyle(el, pseudo || null);
@@ -48,8 +48,12 @@ def _transitions(browser, app_server, reduced_motion):
 def test_reduced_motion_stops_spatial_transitions(
         browser, seeded, app_server):
     reduced = _transitions(browser, app_server, "reduce")
-    for name in ("sidebar", "dlg", "switchKnob"):
+    for name in ("sidebar", "switchKnob"):
         assert reduced[name]["duration"] in ("0s", ""), (name, reduced)
+    # ネイティブ dialog は変形（空間的な動き）だけ止め、
+    # 不透明度の遷移は残す。
+    assert "transform" not in reduced["dlg"]["property"], reduced
+    assert "opacity" in reduced["dlg"]["property"], reduced
     # 不透明度の遷移は「動き」ではないため止めない。
     assert reduced["toast"]["property"] == "opacity"
     assert reduced["toast"]["duration"] != "0s"
@@ -57,3 +61,4 @@ def test_reduced_motion_stops_spatial_transitions(
     normal = _transitions(browser, app_server, "no-preference")
     assert normal["sidebar"]["duration"] != "0s"
     assert normal["dlg"]["duration"] != "0s"
+    assert "transform" in normal["dlg"]["property"], normal
