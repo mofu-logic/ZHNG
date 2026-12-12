@@ -214,14 +214,11 @@
   // dialog element itself: a native <dialog class="dlg"> opened
   // with showModal() (Esc / backdrop click are the browser's,
   // via cancel and closedby="any", with a click fallback for
-  // browsers without closedby). Screens not yet migrated pass
-  // their legacy overlay element and keep the old behaviour
-  // until their own migration. A dialog that must settle a
+  // browsers without closedby). A dialog that must settle a
   // Promise on cancel (dynamic editors) registers
   // el._formDialogCancel; the shell calls it for Esc / backdrop
   // closes so the Promise resolves as a cancel (null).
   // Dynamically created dialogs (no id) are removed on close.
-  const formDialogStack = [];
   // Dialog scroll shell (#248): the dialog never exceeds the
   // viewport height. Title and button row stay fixed and only the
   // middle content scrolls (no visible scrollbar; soft inset
@@ -319,7 +316,7 @@
   });
   document.addEventListener('change', () => {
     requestAnimationFrame(() => {
-      document.querySelectorAll('.dlg-overlay.show .dlg, dialog.dlg[open]')
+      document.querySelectorAll('dialog.dlg[open]')
         .forEach(refreshDialogContents);
     });
   });
@@ -344,69 +341,25 @@
       }
     });
   }
-  function openFormDialog(el) {
-    if (!el) return;
-    if (el.tagName === 'DIALOG') {
-      wireNativeDialog(el);
-      setupDialogScroll(el);
-      if (!el.open) el.showModal();
-      requestAnimationFrame(() => refreshDialogContents(el));
-      return;
-    }
-    const overlay = el;
-    if (!formDialogStack.includes(overlay)) formDialogStack.push(overlay);
-    const dlg = overlay.querySelector('.dlg');
-    if (dlg) setupDialogScroll(dlg);
-    overlay.style.display = 'flex';
-    requestAnimationFrame(() => {
-      overlay.classList.add('show');
-      if (dlg) refreshDialogContents(dlg);
-    });
+  function openFormDialog(dlg) {
+    if (!dlg) return;
+    wireNativeDialog(dlg);
+    setupDialogScroll(dlg);
+    if (!dlg.open) dlg.showModal();
+    requestAnimationFrame(() => refreshDialogContents(dlg));
   }
-  function closeFormDialog(el) {
-    if (!el) return;
-    if (el.tagName === 'DIALOG') {
-      if (el.open) el.close();
-      if (!el.id) setTimeout(() => el.remove(), 150);
-      return;
-    }
-    const overlay = el;
-    const idx = formDialogStack.indexOf(overlay);
-    if (idx !== -1) formDialogStack.splice(idx, 1);
-    overlay.classList.remove('show');
-    const dynamic = !overlay.id;
-    setTimeout(() => {
-      if (overlay.classList.contains('show')) return;
-      if (dynamic) overlay.remove();
-      else overlay.style.display = 'none';
-    }, 150);
+  function closeFormDialog(dlg) {
+    if (!dlg) return;
+    if (dlg.open) dlg.close();
+    if (!dlg.id) setTimeout(() => dlg.remove(), 150);
   }
-  function closeFormDialogAsCancel(el) {
-    if (el && typeof el._formDialogCancel === 'function') {
-      el._formDialogCancel();
+  function closeFormDialogAsCancel(dlg) {
+    if (dlg && typeof dlg._formDialogCancel === 'function') {
+      dlg._formDialogCancel();
     } else {
-      closeFormDialog(el);
+      closeFormDialog(dlg);
     }
   }
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    // A native modal dialog on top handles Esc itself; the
-    // legacy shell below must not also close what is under it.
-    if (document.querySelector('dialog[open]')) return;
-    const allOpen = Array.from(document.querySelectorAll('.dlg-overlay.show'));
-    const open = allOpen.filter(o => formDialogStack.includes(o));
-    if (!open.length) return;
-    const topmost = open[open.length - 1];
-    if (allOpen[allOpen.length - 1] !== topmost) return;
-    closeFormDialogAsCancel(topmost);
-  });
-  document.addEventListener('click', (e) => {
-    const overlay = e.target;
-    if (!overlay || !overlay.classList) return;
-    if (!overlay.classList.contains('dlg-overlay')) return;
-    if (!formDialogStack.includes(overlay)) return;
-    closeFormDialogAsCancel(overlay);
-  });
 
   // Hover tooltip for truncated texts (.memo-tip). Rendered as a
   // fixed-position box on <body>: an in-table tooltip would overflow
