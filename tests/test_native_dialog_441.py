@@ -124,3 +124,11 @@ def test_migrated_dynamic_editors_create_native_dialog():
             f"{template} の動的ダイアログがネイティブ <dialog> "
             "になっていません"
         )
+
+
+def test_no_legacy_overlay_remains():
+    # 全画面移行後は手作り overlay の殻・CSS を残さない。
+    assert "dlg-overlay" not in _template("base.html")
+    assert "dlg-overlay" not in _css()
+    for template in MIGRATED_SCREENS:
+        assert "dlg-overlay" not in _template(template), template

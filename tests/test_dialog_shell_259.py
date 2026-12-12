@@ -9,21 +9,17 @@
   複製を残さない.
 - 殻の名前は base.html の既存の共通部品 (showDialog /
   buildPolicyChecks 等) に倣い, 次の2つとする:
-  - openFormDialog(overlay): ダイアログを開く (.show を付ける.
-    静的 overlay の display 切替も殻側で行う)
-  - closeFormDialog(overlay): ダイアログを閉じる (.show を外し,
-    静的 overlay は隠し, 動的生成 overlay は取り除く)
-- base.html の共通スクリプトは content ブロックより後 (末尾) で
-  定義されるため, ページ側スクリプトのトップレベルからは呼べ
-  ない. そのため Esc と背面クリックは, 殻側が document への
-  イベント委譲 (addEventListener) で受け, 動的に生成された
-  ダイアログや, 開いた後に作られたダイアログでも効く形にする.
-  ページ側は openFormDialog / closeFormDialog をイベント
-  ハンドラの中からのみ呼ぶ.
-- Esc / 背面クリックで閉じる対象は, 開いているフォーム用
-  ダイアログのうち最前面 (最後に開いたもの) 1つだけとする
-  (保有状態の訂正のようにダイアログの上にもう1つ開く場合に,
-  下のダイアログまで一緒に閉じないため).
+  - openFormDialog(dialog): ネイティブ <dialog> を showModal()
+    で開く
+  - closeFormDialog(dialog): ダイアログを閉じる (動的生成
+    ダイアログは取り除く)
+- Esc / 背面クリックはブラウザ標準 (cancel イベントと
+  closedby="any") に任せ, 殻は cancel を取消として扱う配線と,
+  closedby 未対応ブラウザ向けの背面クリックのフォールバック
+  だけを持つ. 最前面だけが閉じるのはトップレイヤーの標準
+  動作による (ダイアログの上にもう1つ開く場合に, 下の
+  ダイアログまで一緒に閉じない).
+- ネイティブ <dialog> への移行は #441 で全画面完了した.
 
 移行対象 (追加・編集フォームを持つダイアログ, 全13件):
 - dashboard.html (保有株一覧): 保有株の追加 / インポート
@@ -88,7 +84,9 @@ def _base():
 def _shell_region():
     """base.html の殻の定義域 (openFormDialog から次の共通部品まで)."""
     base = _base()
-    start = base.find("function openFormDialog")
+    start = base.find("function wireNativeDialog")
+    if start == -1:
+        start = base.find("function openFormDialog")
     assert start != -1, (
         "base.html の共通スクリプトに openFormDialog がありません"
         "(フォーム用ダイアログの殻が集約されていません)"
@@ -138,71 +136,60 @@ def test_design_catalog_says_no_page_side_duplication():
 def test_base_defines_open_and_close_form_dialog():
     base = _base()
     assert "function openFormDialog(" in base, (
-        "base.html に openFormDialog(overlay) がありません"
+        "base.html に openFormDialog(dialog) がありません"
     )
     assert "function closeFormDialog(" in base, (
-        "base.html に closeFormDialog(overlay) がありません"
+        "base.html に closeFormDialog(dialog) がありません"
     )
 
 
-def test_shell_open_and_close_toggle_show_class():
+
+def test_shell_opens_and_closes_native_dialog():
     region = _shell_region()
-    assert "classList.add('show')" in region or \
-        'classList.add("show")' in region, (
-        "openFormDialog が .show を付けて開いていません"
+    assert "showModal()" in region, (
+        "openFormDialog が showModal() で開いていません"
     )
-    assert "classList.remove('show')" in region or \
-        'classList.remove("show")' in region, (
-        "closeFormDialog が .show を外して閉じていません"
+    assert ".close()" in region, (
+        "closeFormDialog が dialog を閉じていません"
     )
 
 
-def test_shell_esc_closes_via_document_delegation():
+def test_shell_esc_is_cancel_event():
     region = _shell_region()
-    # ページ側のトップレベルから共通関数を呼べない制約と矛盾
-    # しないよう, Esc は document への委譲で受けること.
-    assert re.search(r"document\.addEventListener\('keydown'", region) or \
-        re.search(r'document\.addEventListener\("keydown"', region), (
-        "殻が document の keydown 委譲で Esc を受けていません"
+    # Esc はネイティブ dialog の cancel イベントで受け, 取消
+    # として扱う (自作 keydown ハンドラは持たない)。
+    assert "addEventListener('cancel'" in region or \
+        'addEventListener("cancel"' in region, (
+        "殻が cancel イベントで Esc を受けていません"
     )
-    assert "Escape" in region, "殻に Escape キーの判定がありません"
-    assert "closeFormDialog" in region[region.find("Escape"):], (
-        "Escape のときに closeFormDialog で閉じていません"
+    assert "_formDialogCancel" in region, (
+        "cancel のときに取消の約束 (_formDialogCancel) を"
+        "呼んでいません"
     )
 
 
-def test_shell_backdrop_click_closes_via_delegation_or_open():
+def test_shell_backdrop_click_closes():
     region = _shell_region()
+    assert "closedby" in region, (
+        "背面クリックで閉じる closedby が殻にありません"
+    )
     assert "addEventListener('click'" in region or \
         'addEventListener("click"' in region, (
-        "殻に背面クリックのリスナがありません"
+        "closedby 未対応ブラウザ向けの背面クリックの"
+        "フォールバックが殻にありません"
     )
-    assert re.search(r"\.target\s*===\s*\w*[Oo]verlay", region) or \
-        "classList.contains('dlg-overlay')" in region or \
-        'classList.contains("dlg-overlay")' in region, (
-        "背面クリックの判定 (クリック対象が overlay 自体である"
-        "こと) が殻にありません"
-    )
-    assert "closeFormDialog" in region, (
-        "背面クリックのときに closeFormDialog で閉じていません"
+    assert "closeFormDialogAsCancel" in region, (
+        "背面クリックのときに取消として閉じていません"
     )
 
 
-def test_shell_esc_targets_only_topmost_open_dialog():
+def test_shell_has_no_legacy_overlay():
     region = _shell_region()
-    keydown_at = region.find("keydown")
-    assert keydown_at != -1, "殻に keydown リスナがありません"
-    handler = region[keydown_at:]
-    assert "dlg-overlay" in handler, (
-        "Esc の対象を開いているフォーム用ダイアログ "
-        "(.dlg-overlay) から選んでいません"
+    assert "dlg-overlay" not in region, (
+        "殻に手作り overlay の経路が残っています"
     )
-    # 最前面 (最後に開いたもの) だけを閉じる: 開いている
-    # overlay の集合から最後の1つを取る形であること.
-    assert re.search(r"\[\s*\w+\.length\s*-\s*1\s*\]|\.at\(-1\)|\.pop\(\)", handler), (
-        "Esc が最前面のダイアログ1つだけを閉じる形に"
-        "なっていません (開いているものを全て閉じると, "
-        "ダイアログの上に開いた訂正ダイアログで下まで閉じます)"
+    assert "classList.add('show')" not in region, (
+        "殻に .show の付け外しが残っています"
     )
 
 
@@ -218,7 +205,7 @@ DUPLICATION_PATTERNS = [
                r"\{\s*if\s*\(e\.target\s*==="),
     # 閉じた後の後片付け (非表示化 / 要素の除去) の個別実装.
     re.compile(r"setTimeout\(\(\)\s*=>\s*\{?\s*\w*[Oo]verlay\w*\."),
-    # Esc の個別実装 (殻の委譲に一本化する).
+    # Esc の個別実装 (ネイティブ dialog の cancel に一本化する).
     re.compile(r"Escape"),
 ]
 
