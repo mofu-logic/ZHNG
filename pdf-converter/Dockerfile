@@ -1,6 +1,6 @@
 # PDF変換サイドカー（Issue #412）。
 # MarkItDown は Python <3.15 が必要なため、web（3.15）とは別に
-# 3.12 系で動かす。依存は MarkItDown [pdf] のみとし、サーバは
+# 3.13 系で動かす。依存は MarkItDown [pdf] のみとし、サーバは
 # 標準ライブラリだけで実装する。
 FROM python:3.13-slim
 WORKDIR /srv
