@@ -96,6 +96,7 @@ MIGRATED_SCREENS = {
     ],
     "master.html": [],
     "candidates.html": [],
+    "benefit_memos.html": [],
 }
 
 
@@ -116,7 +117,7 @@ def test_migrated_screens_use_native_dialog():
 
 
 def test_migrated_dynamic_editors_create_native_dialog():
-    for template in ("settings.html", "master.html", "candidates.html"):
+    for template in ("settings.html", "master.html", "candidates.html", "benefit_memos.html"):
         text = _template(template)
         assert "createElement('dialog')" in text, (
             f"{template} の動的ダイアログがネイティブ <dialog> "
