@@ -7,14 +7,15 @@ def _dialog(page):
     各画面の入力ダイアログは <main> 内に静的に置かれ、開いている
     間も .dlg が見えるため、body 直下という位置で区別する。さらに
     確認ダイアログの除去（150ms 後）と結果ダイアログの表示が重なる
-    瞬間があるため、DOM で最後＝最前面の1つに絞る。
+    瞬間があるため、DOM で最後＝最前面の1つに絞る。showDialog は
+    ネイティブ <dialog> を body 直下に生成する（#441）。
     """
-    return page.locator("body > .dlg-overlay").last.locator(".dlg")
+    return page.locator("body > dialog.dlg").last
 
 
 def visible_dialog(page):
     """body 直下に動的生成されたダイアログすべて（件数確認用）。"""
-    return page.locator("body > .dlg-overlay .dlg")
+    return page.locator("body > dialog.dlg")
 
 
 def dialog_title(page):
