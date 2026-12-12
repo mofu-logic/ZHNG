@@ -17,7 +17,7 @@ AI相談の `web_fetch` で取得した PDF を Markdown へ変換する
   非 root ユーザーで動く。変換は直列化し、メモリ・CPU・
   プロセス数の上限は compose 側で付ける。
 - MarkItDown の対応 Python が web より古い範囲に限られるため、
-  Python 3.12 系のイメージで動かす。
+  Python 3.13 系のイメージで動かす。
 
 ## 内部API
 

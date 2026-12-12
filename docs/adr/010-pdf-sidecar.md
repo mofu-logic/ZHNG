@@ -24,7 +24,7 @@ web プロセス内で行うと、解析の失敗や資源消費が相談や画�
 ## Decision
 
 1. **PDF の Markdown 変換は、変換専用のサイドカーコンテナ
-   （Python 3.12 系 + MarkItDown [pdf] のみ）で行う。**
+   （Python 3.13 系 + MarkItDown [pdf] のみ）で行う。**
    web 側は PDF と判定した取得結果のバイト列だけを渡し、
    Markdown を受け取る。
 2. **サイドカーは外部アクセスしない。** URL の取得と SSRF 対策は

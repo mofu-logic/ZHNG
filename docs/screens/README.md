@@ -45,4 +45,5 @@
 | 設定 | /settings | [settings.md](settings.md) |
 | データ更新 | /data | [data-update.md](data-update.md) |
 | ログ | /logs | [logs.md](logs.md) |
+| AI相談ページ | /consultations/{相談ID} | [ai-consultation.md](ai-consultation.md) |
 | 部品見本 | /component-catalog | [component-catalog.md](component-catalog.md) |
