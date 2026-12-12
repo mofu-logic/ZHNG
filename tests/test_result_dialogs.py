@@ -45,7 +45,7 @@ from test_holdings_crud import _add, _buy, _seed_stock_only
 
 def _holding_add_handler(page):
     start = page.index("getElementById('holding-add-save')")
-    end = page.index("holding-import-overlay", start)
+    end = page.index("holding-import-dialog", start)
     return page[start:end]
 
 

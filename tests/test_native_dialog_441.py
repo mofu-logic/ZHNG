@@ -57,6 +57,10 @@ def test_css_dialog_backdrop_and_entry_animation():
     assert "dialog.dlg::backdrop" in css, \
         "::backdrop の型（背面色）がありません"
     assert "var(--color-overlay)" in css.split("dialog.dlg::backdrop")[1][:300]
+    assert "dialog.dlg:not([open])" in css, (
+        "閉じた dialog を隠す型がありません"
+        "（.dlg の display:flex が UA の非表示に勝つため）"
+    )
     assert "@starting-style" in css, \
         "表示開始時のアニメーション（@starting-style）がありません"
     assert "allow-discrete" in css, \
@@ -77,3 +81,25 @@ def test_css_reduced_motion_keeps_opacity_transition():
     # （DESIGN.md 第8節）。
     assert "dialog.dlg" in region
     assert "opacity" in region
+
+
+# 画面ごとの移行済み一覧（画面ごとの PR で足していく）。
+MIGRATED_SCREENS = {
+    "dashboard.html": ["holding-add-dialog", "holding-import-dialog"],
+}
+
+
+def test_migrated_screens_use_native_dialog():
+    for template, ids in MIGRATED_SCREENS.items():
+        text = _template(template)
+        for dialog_id in ids:
+            assert f'<dialog class="dlg" id="{dialog_id}"' in text, (
+                f"{template} の {dialog_id} がネイティブ <dialog> "
+                "になっていません"
+            )
+        assert "dlg-overlay" not in text, (
+            f"{template} に手作り overlay が残っています"
+        )
+        assert 'role="dialog"' not in text, (
+            f"{template} に role=dialog の手付けが残っています"
+        )

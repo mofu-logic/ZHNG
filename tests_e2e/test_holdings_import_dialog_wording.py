@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 def _open_import_dialog(page, app_server):
     page.goto(app_server + "/")
     page.click("#holding-import-open")
-    overlay = page.locator("#holding-import-overlay")
+    overlay = page.locator("#holding-import-dialog")
     expect(overlay).to_be_visible()
     return overlay
 
