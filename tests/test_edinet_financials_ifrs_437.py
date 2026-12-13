@@ -1089,3 +1089,228 @@ def test_wording_no_longer_says_ifrs_unsupported():
     assert "IFRS" in definitions
     doc = targets[3].read_text(encoding="utf-8")
     assert "IFRS" in doc
+
+
+# --------------------------------- 会社拡張タグ対応表（#437残件、2026-12-14決定）
+
+_EXT_PREFIX = "jpcrp030000-asr_E99999-000"
+
+
+def _ext_row(local_name, context, value, **kwargs):
+    kwargs.setdefault("basis", "その他")
+    return _csv_row(f"{_EXT_PREFIX}:{local_name}", context, value,
+                    **kwargs)
+
+
+def test_parse_ifrs_borrowings_noncurrent_standard_tag():
+    """標準タグ BorrowingsNCLIFRS は有利子負債（非流動）の候補。"""
+    extra = [_csv_row(
+        "jpigp_cor:BorrowingsNCLIFRS", "CurrentYearInstant",
+        15_000_000_000, basis="その他", kind="時点")]
+    result = _parse_ifrs_with_extra(
+        extra, omit=("interest_bearing_liabilities_noncurrent",))
+    assert result["current"][
+        "interest_bearing_liabilities_noncurrent"] == 15_000_000_000
+    assert "interest_bearing_liabilities_noncurrent" not in \
+        result["absent_items"]
+
+
+def test_parse_ifrs_borrowings_noncurrent_priority():
+    """InterestBearing > BondsAndBorrowings > Borrowings（非流動）。"""
+    extra = [
+        _csv_row("jpigp_cor:BondsAndBorrowingsNCLIFRS",
+                 "CurrentYearInstant", 16_000_000_000,
+                 basis="その他", kind="時点"),
+        _csv_row("jpigp_cor:BorrowingsNCLIFRS",
+                 "CurrentYearInstant", 15_000_000_000,
+                 basis="その他", kind="時点"),
+    ]
+    result = _parse_ifrs_with_extra(
+        extra, omit=("interest_bearing_liabilities_noncurrent",))
+    assert result["current"][
+        "interest_bearing_liabilities_noncurrent"] == 16_000_000_000
+    result = _parse_ifrs_with_extra(extra)
+    assert result["current"][
+        "interest_bearing_liabilities_noncurrent"] == \
+        IFRS_VALUES["interest_bearing_liabilities_noncurrent"]
+
+
+@pytest.mark.parametrize("local_name,key,context", [
+    ("ShortTermDebtCLIFRS",
+     "interest_bearing_liabilities_current", "CurrentYearInstant"),
+    ("LongTermDebtIFRSNCLIFRS",
+     "interest_bearing_liabilities_noncurrent", "CurrentYearInstant"),
+    ("PurchaseOfPropertyPlantAndEquipmentIntangibleAssets"
+     "AndInvestmentPropertyInvCFIFRS",
+     "capex_combined", "CurrentYearDuration"),
+])
+def test_parse_ifrs_extension_local_name_exact(local_name, key, context):
+    """会社拡張タグはローカル名完全一致で拾う（標準タグが無い場合）。"""
+    kind = "時点" if context.endswith("Instant") else "期間"
+    result = _parse_ifrs_with_extra(
+        [_ext_row(local_name, context, 7_000_000_000, kind=kind)],
+        omit=(key,))
+    assert result["current"][key] == 7_000_000_000
+    assert key not in result["absent_items"]
+
+
+def test_parse_ifrs_extension_is_last_resort():
+    """拡張タグは標準タグより優先しない。"""
+    extra = [
+        _ext_row("ShortTermDebtCLIFRS", "CurrentYearInstant",
+                 1_000_000_000, kind="時点"),
+        _ext_row("PurchaseOfPropertyPlantAndEquipmentIntangibleAssets"
+                 "AndInvestmentPropertyInvCFIFRS",
+                 "CurrentYearDuration", -1_000_000_000),
+    ]
+    result = _parse_ifrs_with_extra(extra)
+    assert result["current"][
+        "interest_bearing_liabilities_current"] == \
+        IFRS_VALUES["interest_bearing_liabilities_current"]
+    assert result["current"]["capex_combined"] == \
+        IFRS_VALUES["capex_combined"]
+
+
+def test_parse_ifrs_extension_scoped_and_exact_only():
+    """セグメント別・単体・部分一致の拡張タグ行は拾わない。"""
+    scoped_out = [
+        _ext_row("ShortTermDebtCLIFRS",
+                 "CurrentYearInstant_SegmentMember",
+                 1_000_000_000, kind="時点"),
+        _ext_row("LongTermDebtIFRSNCLIFRS",
+                 "CurrentYearInstant_NonConsolidatedMember",
+                 2_000_000_000, basis="個別", kind="時点"),
+        _ext_row("ShortTermDebtCLIFRSWithLease",
+                 "CurrentYearInstant", 3_000_000_000, kind="時点"),
+        _ext_row("XLongTermDebtIFRSNCLIFRS",
+                 "CurrentYearInstant", 4_000_000_000, kind="時点"),
+    ]
+    result = _parse_ifrs_with_extra(scoped_out, omit=(
+        "interest_bearing_liabilities_current",
+        "interest_bearing_liabilities_noncurrent"))
+    for key in ("interest_bearing_liabilities_current",
+                "interest_bearing_liabilities_noncurrent"):
+        assert result["current"][key] is None
+        assert key in result["absent_items"]
+
+
+def test_parse_ifrs_lease_included_aggregate_is_absent():
+    """リース込み集約行しかない場合は有利子負債を欠損として明示する。"""
+    extra = [
+        _csv_row("jpigp_cor:BondsBorrowingsAndLeaseObligationsCLIFRS",
+                 "CurrentYearInstant", 5_000_000_000,
+                 basis="その他", kind="時点"),
+        _csv_row("jpigp_cor:BondsBorrowingsAndLeaseObligationsNCLIFRS",
+                 "CurrentYearInstant", 15_000_000_000,
+                 basis="その他", kind="時点"),
+    ]
+    result = _parse_ifrs_with_extra(extra, omit=(
+        "interest_bearing_liabilities_current",
+        "interest_bearing_liabilities_noncurrent"))
+    for key in ("interest_bearing_liabilities_current",
+                "interest_bearing_liabilities_noncurrent"):
+        assert result["current"][key] is None
+        assert key in result["absent_items"]
+    # リース負債の別行は従来どおり。
+    assert result["current"]["lease_liabilities_current"] == \
+        IFRS_VALUES["lease_liabilities_current"]
+
+
+def test_parse_ifrs_unconfirmed_scope_tags_not_picked():
+    """範囲未確認・範囲違いのタグは拾わず欠損のままにする。
+
+    FinancingLiabilities（金融事業の負債を含むか未確認）、
+    FinancialLiabilitiesNCLIFRS、InsuranceRevenueIFRS（保険収益）。
+    金融業の合計のみ表示も同様に欠損のまま。
+    """
+    extra = [
+        _ext_row("FinancingLiabilitiesCLIFRS", "CurrentYearInstant",
+                 5_000_000_000, kind="時点"),
+        _ext_row("FinancingLiabilitiesNCLIFRS", "CurrentYearInstant",
+                 15_000_000_000, kind="時点"),
+        _csv_row("jpigp_cor:FinancialLiabilitiesNCLIFRS",
+                 "CurrentYearInstant", 16_000_000_000,
+                 basis="その他", kind="時点"),
+        _ext_row("InsuranceRevenueIFRS", "CurrentYearDuration",
+                 90_000_000_000),
+    ]
+    result = _parse_ifrs_with_extra(extra, omit=(
+        "interest_bearing_liabilities_current",
+        "interest_bearing_liabilities_noncurrent", "net_sales"))
+    for key in ("interest_bearing_liabilities_current",
+                "interest_bearing_liabilities_noncurrent", "net_sales"):
+        assert result["current"][key] is None, key
+        assert key in result["absent_items"], key
+
+
+def test_format_capex_combined_notes_investment_property():
+    """合算設備投資は投資不動産を含む場合がある旨を注記する。"""
+    tool = _require_tool_module()
+    text = tool.format_financial_series(_ifrs_series_result())
+    notes = [line for line in text.splitlines()
+             if "投資不動産" in line]
+    assert len(notes) == 1
+    assert "設備投資" in notes[0] and "含む" in notes[0]
+    # 日本基準期間だけの系列には付けない。
+    japanese = tool.format_financial_series(_series_result())
+    assert "投資不動産" not in japanese
+
+
+def _seed_series_with_standard(conn, standard, values):
+    conn.execute(
+        "INSERT INTO edinet_financial_series"
+        "(stock_code, period_kind, period_start, period_end, basis,"
+        " accounting_standard, values, absent_items, source_doc_id,"
+        " source_doc_description, source_submit_datetime)"
+        " VALUES (%s, 'annual', %s, %s, 'consolidated', %s, %s, %s,"
+        " 'S100TEST1', '有価証券報告書－第100期', %s)",
+        ("9999", date(2025, 4, 1), date(2026, 3, 31), standard,
+         Jsonb(values), Jsonb([]), datetime(2026, 6, 25, 15, 0)))
+    conn.commit()
+
+
+def test_ifrs_cache_before_extension_mapping_is_stale(
+        analysis_db, financial_env):
+    """対応表追加前のIFRSキャッシュは再抽出され、拡張タグで埋まる。"""
+    module = _require_financials_module()
+    extra = [
+        _ext_row("ShortTermDebtCLIFRS", "CurrentYearInstant",
+                 5_000_000_000, kind="時点"),
+        _csv_row("jpigp_cor:BorrowingsNCLIFRS", "CurrentYearInstant",
+                 15_000_000_000, basis="その他", kind="時点"),
+    ]
+    rows = _ifrs_rows(
+        IFRS_VALUES, omit=(
+            "interest_bearing_liabilities_current",
+            "interest_bearing_liabilities_noncurrent"),
+        extra_rows=extra)
+    _seed_csv(financial_env, analysis_db, "S100TEST1", rows)
+    module.ensure_financial_schema(analysis_db)
+    _seed_series_with_standard(
+        analysis_db, "ifrs", _expected_ifrs_values({
+            **IFRS_VALUES,
+            "interest_bearing_liabilities_current": None,
+            "interest_bearing_liabilities_noncurrent": None}))
+    _seed_legacy_extraction(analysis_db, "ok", ["S100TEST1"])
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "stale"
+    _request_and_process(module, financial_env, analysis_db)
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "ok"
+    values = result["annual"][-1]["values"]
+    assert values["interest_bearing_liabilities_current"] == \
+        5_000_000_000
+    assert values["interest_bearing_liabilities_noncurrent"] == \
+        15_000_000_000
+
+
+def test_japanese_cache_before_extension_mapping_stays_ok(analysis_db):
+    """日本基準だけの旧キャッシュは対応表追加で無効化しない。"""
+    module = _require_financials_module()
+    _seed_document(analysis_db)
+    module.ensure_financial_schema(analysis_db)
+    _seed_series_with_standard(
+        analysis_db, "japanese", dict(CURRENT_VALUES))
+    _seed_legacy_extraction(analysis_db, "ok", ["S100TEST1"])
+    result = module.get_cached_series(analysis_db, "9999")
+    assert result["status"] == "ok"

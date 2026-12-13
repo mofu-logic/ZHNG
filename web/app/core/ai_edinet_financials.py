@@ -90,6 +90,12 @@ def format_financial_series(result):
         lines.append(
             "注記: IFRS採用企業ではIFRS期間のみを表示し、"
             "移行前の期間は欠損として表示しません。")
+        if any(p.get("accounting_standard") == "ifrs"
+               and "capex_combined" not in (p.get("absent_items") or [])
+               for p in periods):
+            lines.append(
+                "注記: 設備投資（有形・無形合算）は、企業によって"
+                "投資不動産の取得を含む場合があります。")
     if annual:
         lines += ["", "## 年度系列（最大10年分）", ""]
         lines += _period_table(annual)
