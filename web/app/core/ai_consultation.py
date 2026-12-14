@@ -98,17 +98,20 @@ from app.text_sanitize import strip_control_chars
 logger = logging.getLogger(__name__)
 
 
-def _post_chat(connection, messages, tools=None, timeout=None):
+def _post_chat(connection, messages, tools=None, timeout=None,
+               is_cancelled=None):
     """API呼び出しの差し替え境界。実体は ai_chat_client.post_chat。"""
     return _post_chat_impl(
-        connection, messages, tools=tools, timeout=timeout)
+        connection, messages, tools=tools, timeout=timeout,
+        is_cancelled=is_cancelled)
 
 
 def _timed_post_chat(connection, messages, stats, tools=None,
-                     timeout=None):
+                     timeout=None, is_cancelled=None):
     """API呼び出しを行い (応答, 所要秒) を返し、usage を stats に足す。"""
     started = time.monotonic()
-    body = _post_chat(connection, messages, tools=tools, timeout=timeout)
+    body = _post_chat(connection, messages, tools=tools, timeout=timeout,
+                      is_cancelled=is_cancelled)
     elapsed = time.monotonic() - started
     _accumulate_usage(stats, body)
     return body, elapsed
@@ -428,7 +431,8 @@ def run_consultation(consultation_id):
         else:
             _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
             body, round_elapsed = _timed_post_chat(
-                connection, messages, stats)
+                connection, messages, stats,
+                is_cancelled=lambda: _is_cancelled(consultation_id))
             _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
             answer = _extract_answer(body)
             content = _message_of(body).get("content")

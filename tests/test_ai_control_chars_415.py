@@ -144,7 +144,7 @@ def test_answer_with_control_chars_is_saved_stripped(db, monkeypatch):
     answer = "結論\x00です。\x01\x07\n- 根拠\t表\x0cのとおり\x7f。"
     monkeypatch.setattr(
         ac, "_post_chat",
-        lambda connection, messages, tools=None, timeout=None: {
+        lambda connection, messages, tools=None, timeout=None, is_cancelled=None: {
             "choices": [{"message": {"content": answer}}]})
     ac.run_consultation(cid)
     done = _stored_consultation(db, cid)
@@ -157,7 +157,8 @@ def test_failure_reason_with_control_chars_is_saved_stripped(
         db, monkeypatch):
     cid = _make_runnable_consultation(db)
 
-    def _boom(connection, messages, tools=None, timeout=None):
+    def _boom(connection, messages, tools=None, timeout=None,
+              is_cancelled=None):
         raise RuntimeError("外部エラー\x00の理由\x01\x1bです")
 
     monkeypatch.setattr(ac, "_post_chat", _boom)

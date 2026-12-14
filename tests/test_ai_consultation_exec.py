@@ -122,8 +122,22 @@ FAILED = {"failed", "failure", "error", "失敗", "エラー"}
 class _FakeResponse:
     def __init__(self, status_code=200, payload=None, text=""):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload
         self.text = text or (json.dumps(payload) if payload is not None else "")
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         if self._payload is not None:
@@ -181,6 +195,13 @@ class FakeAI:
 
             def post(self, url, json=None, headers=None, **k):
                 return fake._handle(url, headers, json)
+
+            def stream(self, method, url, json=None, headers=None, **k):
+                # ストリーミング化（#470）: JSON 応答の接続先として返す
+                return self.post(url, json=json, headers=headers)
+
+            def close(self):
+                pass
 
             def get(self, url, headers=None, **k):
                 return _FakeResponse(200, {"data": [{"id": MODEL}]})
