@@ -7,6 +7,7 @@
 
 import psycopg
 
+from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
 from app.edinet_financial_selection import (
     ANNUAL_DOC_TYPES,
     INTERIM_DOC_TYPES,
@@ -43,6 +44,7 @@ _SCHEMA_STATEMENTS = (
         " status text NOT NULL,"
         " reason text,"
         " source_doc_ids jsonb NOT NULL,"
+        " mapping_version integer,"
         " extracted_at timestamptz NOT NULL DEFAULT now()"
         ")"
     ),
@@ -79,20 +81,29 @@ def ensure_financial_schema(conn):
             "  'edinet_financial_extractions',"
             "  'edinet_financial_jobs')").fetchall()
     }
-    has_standard_column = conn.execute(
-        "SELECT 1 FROM information_schema.columns"
-        " WHERE table_schema = 'public'"
-        "  AND table_name = 'edinet_financial_series'"
-        "  AND column_name = 'accounting_standard'").fetchone()
-    if len(existing) == 3 and has_standard_column:
+    columns = {
+        (row["table_name"], row["column_name"])
+        for row in conn.execute(
+            "SELECT table_name, column_name"
+            " FROM information_schema.columns"
+            " WHERE table_schema = 'public'"
+            "  AND (table_name, column_name) IN"
+            "  (('edinet_financial_series', 'accounting_standard'),"
+            "   ('edinet_financial_extractions',"
+            "    'mapping_version'))").fetchall()
+    }
+    if len(existing) == 3 and len(columns) == 2:
         return
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
-    # 旧スキーマの系列テーブルへ会計基準の列を足す（Issue #437）。
+    # 旧スキーマへ会計基準と対応表の版の列を足す（Issue #437）。
     # 旧行はNULLのまま残し、旧キャッシュの判別に使う。
     conn.execute(
         "ALTER TABLE edinet_financial_series"
         " ADD COLUMN IF NOT EXISTS accounting_standard text")
+    conn.execute(
+        "ALTER TABLE edinet_financial_extractions"
+        " ADD COLUMN IF NOT EXISTS mapping_version integer")
 
 
 def _latest_job(conn, stock_code):
@@ -156,7 +167,7 @@ def get_cached_series(conn, stock_code):
     selected = _target_documents(conn, code)
     target_ids = _selected_doc_ids(selected)
     extraction = conn.execute(
-        "SELECT status, reason, source_doc_ids"
+        "SELECT status, reason, source_doc_ids, mapping_version"
         " FROM edinet_financial_extractions WHERE stock_code = %s",
         (code,)).fetchone()
     rows = conn.execute(
@@ -205,6 +216,9 @@ def _cache_status(extraction, target_ids, annual, interim_rows, job):
         if _is_legacy_cache(extraction, annual, interim_rows):
             return "stale", \
                 "会計基準の対応範囲が変わったため再抽出が必要です"
+        if _is_outdated_mapping(extraction, annual, interim_rows):
+            return "stale", \
+                "財務項目の対応表が変わったため再抽出が必要です"
         return extraction["status"], extraction["reason"]
     if extraction is not None or annual or interim_rows:
         return "stale", "対象書類が更新されているため再抽出が必要です"
@@ -225,3 +239,16 @@ def _is_legacy_cache(extraction, annual, interim_rows):
         return True
     periods = [*annual, *interim_rows]
     return any(p["accounting_standard"] is None for p in periods)
+
+
+def _is_outdated_mapping(extraction, annual, interim_rows):
+    """対応表の版が古いIFRSキャッシュかどうか。
+
+    版を持たない旧キャッシュは版1として扱う。日本基準のみの
+    系列はIFRS対応表の変更の影響を受けないため対象にしない。
+    """
+    version = extraction.get("mapping_version") or 1
+    if version >= EXTRACTION_MAPPING_VERSION:
+        return False
+    periods = [*annual, *interim_rows]
+    return any(p["accounting_standard"] == "ifrs" for p in periods)

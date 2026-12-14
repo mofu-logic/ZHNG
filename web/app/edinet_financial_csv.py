@@ -17,7 +17,7 @@ from datetime import date
 
 from app.edinet_financial_items import (
     IFRS_ELEMENTS,
-    IFRS_SALES_EXTENSION_LOCAL_NAMES,
+    IFRS_EXTENSION_LOCAL_NAMES,
     ITEM_ELEMENTS,
     ITEM_KEYS,
 )
@@ -168,19 +168,24 @@ def _collect_candidates(rows):
             item, rank = _IFRS_CANDIDATES[element]
             ifrs.append((element, item, rank, basis, base, value))
         elif basis == "consolidated":
-            rank = _extension_rank(element)
-            if rank is not None:
-                ifrs.append((element, "net_sales", rank, basis,
-                             base, value))
+            candidate = _extension_candidate(element)
+            if candidate is not None:
+                item, rank = candidate
+                ifrs.append((element, item, rank, basis, base, value))
     return japanese, ifrs
 
 
-def _extension_rank(element):
-    """会社拡張タグの売上高候補なら標準タグの次の順位を返す。"""
+def _extension_candidate(element):
+    """会社拡張タグ候補なら（項目, 標準タグの次の順位）を返す。
+
+    照合はローカル名の完全一致に限る（部分一致はしない）。
+    """
     _, _, local_name = element.partition(":")
-    if local_name in IFRS_SALES_EXTENSION_LOCAL_NAMES:
-        return len(IFRS_ELEMENTS["net_sales"]) + \
-            IFRS_SALES_EXTENSION_LOCAL_NAMES.index(local_name)
+    for item, local_names in IFRS_EXTENSION_LOCAL_NAMES.items():
+        if local_name in local_names:
+            rank = len(IFRS_ELEMENTS[item]) + \
+                local_names.index(local_name)
+            return item, rank
     return None
 
 
