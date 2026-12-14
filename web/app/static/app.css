@@ -126,6 +126,10 @@
   .addform input, .addform select { font-size: 14px; padding: 5px 7px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
   .delbtn, .cancelbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
   .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .running-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--color-border-input); border-top-color: var(--color-navy-mid); animation: spinner-rotate 0.8s linear infinite; }
+  @keyframes spinner-rotate { to { transform: rotate(360deg); } }
+  .elapsed-clock { font-size: 13px; color: var(--color-ink-sub); font-variant-numeric: tabular-nums; }
   .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(6px) scale(.98); transition: transform var(--motion-fast); display: flex; flex-direction: column; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
   /* Native <dialog> form of the same type: the box is .dlg as
      before, the backdrop takes the old overlay colour, and the
@@ -184,6 +188,7 @@
    「動き」ではないため止めない（DESIGN.md 第8節）。 */
 @media (prefers-reduced-motion: reduce) {
   #sidebar, .dlg, .switch::after { transition: none; }
+  .spinner { animation: none; }
   /* Native dialog: the spatial motion stops, the opacity fade
      (not a movement) stays, as with the old overlay. */
   dialog.dlg { transform: none; transition: opacity var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
