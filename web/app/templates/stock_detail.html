@@ -383,6 +383,41 @@
         refreshHistory();
       });
     }
+    // 停止ボタンも履歴フラグメント内にあるため、同じく委譲で受ける。
+    if (wrap) {
+      wrap.addEventListener('click', async function (e) {
+        var stopBtn = e.target.closest('[data-cancel-consultation]');
+        if (!stopBtn) return;
+        var consultationId = stopBtn.dataset.cancelConsultation;
+        var done = await withBusy(stopBtn, function () {
+          return runDeleteFlow({
+            enabled: true,
+            confirm: function () {
+              return showDialog({
+                title: 'AI相談を停止しますか？',
+                message: '実行中の相談を取り消し、結果は保存されません。',
+                okText: '停止する',
+                cancelText: 'キャンセル',
+                danger: true,
+              });
+            },
+            action: async function () {
+              var r = await fetch('/api/v1/ai-consultations/' + encodeURIComponent(consultationId) + '/cancel', {method: 'POST'});
+              if (r.ok) return true;
+              var d = await r.json().catch(function () { return {}; });
+              await showDialog({
+                title: '取り消しできませんでした',
+                message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+              });
+              return false;
+            },
+            resultTitle: '取り消しました',
+            resultMessage: '相談を取り消しました。',
+          });
+        });
+        if (done) refreshHistory();
+      });
+    }
     // 削除ボタンは履歴フラグメント内にあるため、wrap への委譲で
     // 受け、フラグメント差し替え後も効くようにする。確認・結果の
     // 文言は相談ページの削除に揃える。

@@ -13,6 +13,13 @@
    candidates and benefit-memos tables (#252). #}
 {% macro benefit_cell(status) %}{% if status == '廃止' %}<span class="tag">廃止</span>{% else %}{{ status or '未設定' }}{% endif %}{% endmacro %}
 
+{# Running status: spinner + status label + elapsed clock that
+   counts up (the shared script in base.html updates elements with
+   data-elapsed-start every second). started_epoch_ms may be empty
+   for a static sample; elapsed_text is the server-rendered initial
+   value so the clock does not flash before the first tick. #}
+{% macro running_status(label, started_epoch_ms, elapsed_text) %}<span class="running-status"><span class="spinner" aria-hidden="true"></span>{{ label }} <span class="elapsed-clock"{% if started_epoch_ms %} data-elapsed-start="{{ started_epoch_ms }}"{% endif %}>経過 {{ elapsed_text }}</span></span>{% endmacro %}
+
 {# Help tooltip ("?"): the tip text goes in data-tip; pass
    tip_right=true for the right-aligned variant (.tip-right). #}
 {% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}">?</span>{% endmacro %}
