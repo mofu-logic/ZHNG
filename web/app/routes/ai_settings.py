@@ -41,6 +41,9 @@ class ConnectionIn(BaseModel):
         default=DEFAULT_TIMEOUT_SECONDS,
         ge=TIMEOUT_SECONDS_MIN, le=TIMEOUT_SECONDS_MAX)
     tools_enabled: bool | None = None
+    # フェーズ分離（Issue #407）。省略時は既存値を保持し、
+    # 新規作成時は既定OFF。
+    phase_separation_enabled: bool | None = None
     # 生成パラメータ（任意設定、Issue #416）。空欄（null・省略）は
     # 未設定で、相談リクエストに含めない。範囲の根拠は PR 説明に残す:
     # temperature は OpenAI 互換APIの一般的な範囲 0〜2、top_p は
@@ -240,8 +243,10 @@ def api_ai_connections_create(payload: ConnectionIn):
             "INSERT INTO ai_connections"
             "(name, endpoint, api_key, model, timeout_seconds,"
             " tools_enabled, temperature, top_p, top_k,"
-            " repeat_penalty, base_instruction, max_tool_rounds)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " repeat_penalty, base_instruction, max_tool_rounds,"
+            " phase_separation_enabled)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " %s)"
             " RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
              payload.api_key or None, payload.model.strip(),
@@ -249,7 +254,8 @@ def api_ai_connections_create(payload: ConnectionIn):
              payload.temperature, payload.top_p, payload.top_k,
              payload.repeat_penalty,
              normalize_base_instruction(payload.base_instruction),
-             payload.max_tool_rounds),
+             payload.max_tool_rounds,
+             bool(payload.phase_separation_enabled)),
         ).fetchone()
         conn.commit()
     emit_event(
@@ -281,6 +287,10 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         tools_enabled = (
             existing["tools_enabled"] if payload.tools_enabled is None
             else payload.tools_enabled)
+        phase_separation_enabled = (
+            existing.get("phase_separation_enabled")
+            if payload.phase_separation_enabled is None
+            else payload.phase_separation_enabled)
         merged = _merged_optional(
             payload, existing,
             SAMPLING_PARAM_NAMES + ("base_instruction", "max_tool_rounds"))
@@ -290,13 +300,15 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
             " model=%s, timeout_seconds=%s, tools_enabled=%s,"
             " temperature=%s, top_p=%s, top_k=%s, repeat_penalty=%s,"
-            " base_instruction=%s, max_tool_rounds=%s"
+            " base_instruction=%s, max_tool_rounds=%s,"
+            " phase_separation_enabled=%s"
             " WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
              payload.model.strip(), payload.timeout_seconds,
              tools_enabled, merged["temperature"], merged["top_p"],
              merged["top_k"], merged["repeat_penalty"],
-             base_instruction, merged["max_tool_rounds"], conn_id),
+             base_instruction, merged["max_tool_rounds"],
+             bool(phase_separation_enabled), conn_id),
         ).fetchone()
         conn.commit()
     # 変更前後の生成パラメータ・ベース指示・往復上限を残す
@@ -314,6 +326,10 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         base_instruction_after_chars=_instruction_chars(row),
         max_tool_rounds_before=existing.get("max_tool_rounds"),
         max_tool_rounds_after=row.get("max_tool_rounds"),
+        phase_separation_enabled_before=bool(
+            existing.get("phase_separation_enabled")),
+        phase_separation_enabled_after=bool(
+            row.get("phase_separation_enabled")),
     )
     return connection_out(row)
 
