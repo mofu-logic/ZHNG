@@ -10,6 +10,7 @@ Issue #420 で ai_consultation から分割。通常／最終／確定フェー�
 import json
 
 from app.core.ai_chat_client import (
+    ConsultationCancelled as ConsultationCancelled,
     _connection_timeout,
     _extract_answer,
     _message_of,
@@ -34,15 +35,6 @@ MAX_TOOL_ROUNDS = DEFAULT_MAX_TOOL_ROUNDS
 # ある計算を順に行う用途にはこの回数で足りる想定で、上限に
 # 達したらツールなしの確定生成へ移る。
 MAX_FINAL_CALCULATE_ROUNDS = 10
-
-
-class ConsultationCancelled(Exception):
-    """利用者が相談を取り消したため、実行を止めることを表す内部例外。
-
-    取消の確定（status=cancelled）は停止操作の時点で済んでおり、
-    実行側はフェーズ・ラウンドの境目でこれを検知して止まり、
-    結果を捨てる（Issue #466）。
-    """
 
 
 def _raise_if_cancelled(is_cancelled):
@@ -186,7 +178,8 @@ def _retry_final_generation(connection, current, consultation_id,
         {"role": "user", "content": FINAL_RETRY_INSTRUCTION}]
     try:
         body, _elapsed = timed_post_chat(
-            connection, retry_messages, stats, timeout=remaining)
+            connection, retry_messages, stats, timeout=remaining,
+            is_cancelled=is_cancelled)
         message = _message_of(body)
         if message.get("tool_calls") or _parse_text_tool_calls_or_raise(
                 message.get("content"), emit_event=emit_event) is not None:
@@ -250,7 +243,8 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
         _raise_if_cancelled(is_cancelled)
         remaining = _remaining_or_raise(deadline, monotonic)
         body, round_elapsed = timed_post_chat(
-            connection, current, stats, tools=tools, timeout=remaining)
+            connection, current, stats, tools=tools, timeout=remaining,
+            is_cancelled=is_cancelled)
         message = _message_of(body)
         content = message.get("content")
         tool_calls = message.get("tool_calls")

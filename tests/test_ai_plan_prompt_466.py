@@ -54,7 +54,7 @@ def run_phased(monkeypatch):
         answers = [PLAN_TEXT, COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
 
         def fake_timed(connection, messages, stats, tools=None,
-                       timeout=None):
+                       timeout=None, is_cancelled=None):
             calls.append({"tools": tools, "messages": list(messages)})
             return _answer_payload(answers[len(calls) - 1]), 0.1
 
@@ -124,7 +124,7 @@ def test_plan_phase_without_system_message(monkeypatch):
     calls = []
     answers = [PLAN_TEXT, COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
 
-    def fake_timed(connection, messages, stats, tools=None, timeout=None):
+    def fake_timed(connection, messages, stats, tools=None, timeout=None, is_cancelled=None):
         calls.append(list(messages))
         return _answer_payload(answers[len(calls) - 1]), 0.1
 

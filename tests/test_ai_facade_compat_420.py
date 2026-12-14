@@ -96,7 +96,7 @@ def test_run_generation_phase_old_style_call(monkeypatch):
     monkeypatch.setattr(ac, "emit_event", lambda name, **kw: None)
     monkeypatch.setattr(
         ac, "_timed_post_chat",
-        lambda conn, msgs, stats, tools=None, timeout=None: (
+        lambda conn, msgs, stats, tools=None, timeout=None, is_cancelled=None: (
             {"choices": [{"message": {"content": "回答"}}]}, 0.1))
     answer, count, round_no = ac._run_generation_phase(
         {"timeout_seconds": 600}, [], 1,
@@ -112,7 +112,7 @@ def test_retry_final_generation_old_style_call(monkeypatch):
                         lambda name, **kw: events.append(name))
     monkeypatch.setattr(
         ac, "_timed_post_chat",
-        lambda conn, msgs, stats, tools=None, timeout=None: (
+        lambda conn, msgs, stats, tools=None, timeout=None, is_cancelled=None: (
             {"choices": [{"message": {"content": "再送回答"}}]}, 0.1))
     answer, count = ac._retry_final_generation(
         {"timeout_seconds": 600}, [], 1, ac.time.monotonic() + 60,
@@ -131,7 +131,7 @@ def test_patched_max_tool_rounds_limits_run_with_tools(monkeypatch):
         lambda name, args, consultation_id=None, phase=None: "結果")
     calls = {"n": 0}
 
-    def fake_timed_post_chat(conn, msgs, stats, tools=None, timeout=None):
+    def fake_timed_post_chat(conn, msgs, stats, tools=None, timeout=None, is_cancelled=None):
         calls["n"] += 1
         if tools:
             body = {"choices": [{"message": {

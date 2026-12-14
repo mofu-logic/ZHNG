@@ -154,7 +154,7 @@ def _run_with(runner_env, responder, *, is_cancelled, phased=False):
     mod = runner_env.mod
     calls = []
 
-    def fake_timed(connection, messages, stats, tools=None, timeout=None):
+    def fake_timed(connection, messages, stats, tools=None, timeout=None, is_cancelled=None):
         calls.append(list(messages))
         return responder(len(calls)), 0.1
 
@@ -252,7 +252,7 @@ def test_run_consultation_does_not_overwrite_cancelled(
         mod, "emit_event",
         lambda name, **kw: events.append((name, kw)))
 
-    def fake_timed(connection, messages, stats, tools=None, timeout=None):
+    def fake_timed(connection, messages, stats, tools=None, timeout=None, is_cancelled=None):
         # 生成中に利用者が停止ボタンを押した状況を再現する
         with mod.db() as conn:
             conn.execute(

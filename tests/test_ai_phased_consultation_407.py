@@ -103,7 +103,7 @@ def run_phased(monkeypatch):
         calculations = []
 
         def fake_timed(connection, messages, stats, tools=None,
-                       timeout=None):
+                       timeout=None, is_cancelled=None):
             calls.append({"tools": tools, "messages": list(messages)})
             return responder(len(calls), tools, list(messages)), 0.1
 
@@ -257,8 +257,22 @@ def test_phased_phase_events_have_no_body(run_phased):
 class _FakeResponse:
     def __init__(self, payload):
         self.status_code = 200
+        self.headers = {"content-type": "application/json"}
         self._payload = payload
         self.text = json.dumps(payload)
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         return self._payload
@@ -290,6 +304,13 @@ def scripted_ai(monkeypatch):
         def post(self, url, json=None, headers=None, **k):
             requests.append(json)
             return _FakeResponse(script[len(requests) - 1])
+
+        def stream(self, method, url, json=None, headers=None, **k):
+            # ストリーミング化（#470）: JSON 応答の接続先として返す
+            return self.post(url, json=json, headers=headers)
+
+        def close(self):
+            pass
 
         def get(self, url, headers=None, **k):
             return _FakeResponse({"data": [{"id": MODEL}]})

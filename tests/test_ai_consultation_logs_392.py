@@ -141,8 +141,22 @@ OTHER_LIKE_CALL = f"tool_call: web_search query={QUERY}"
 class _ChatResponse:
     def __init__(self, status_code=200, payload=None):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload or {}
         self.text = json.dumps(self._payload)
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         return self._payload
@@ -355,6 +369,13 @@ def tool_env(client, db, monkeypatch):
 
         def post(self, url, json=None, headers=None, **k):
             return dispatch("POST", url, json)
+
+        def stream(self, method, url, json=None, headers=None, **k):
+            # ストリーミング化（#470）: JSON 応答の接続先として返す
+            return self.post(url, json=json, headers=headers)
+
+        def close(self):
+            pass
 
         def get(self, url, headers=None, **k):
             return dispatch("GET", url)

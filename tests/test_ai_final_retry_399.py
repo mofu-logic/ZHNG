@@ -113,8 +113,22 @@ BROKEN_XML = (
 class _ChatResponse:
     def __init__(self, status_code=200, payload=None):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload or {}
         self.text = json.dumps(self._payload)
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         return self._payload
@@ -307,6 +321,13 @@ def tool_env(client, db, monkeypatch):
 
         def post(self, url, json=None, headers=None, **k):
             return dispatch("POST", url, json)
+
+        def stream(self, method, url, json=None, headers=None, **k):
+            # ストリーミング化（#470）: JSON 応答の接続先として返す
+            return self.post(url, json=json, headers=headers)
+
+        def close(self):
+            pass
 
         def get(self, url, headers=None, **k):
             return dispatch("GET", url)
@@ -611,7 +632,7 @@ def test_final_retry_skipped_when_deadline_exhausted(monkeypatch):
     calls = []
 
     def fake_timed(connection, messages, stats, tools=None,
-                   timeout=None):
+                   timeout=None, is_cancelled=None):
         calls.append({"tools": tools, "messages": list(messages)})
         names = {(t.get("function") or {}).get("name")
                  for t in tools or []}
