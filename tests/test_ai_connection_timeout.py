@@ -397,10 +397,24 @@ def test_api_key_value_never_appears_with_timeout_in_responses(ai_client, db):
 class _ChatResp:
     def __init__(self, status_code=200, payload=None):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload or {
             "choices": [{"message": {"role": "assistant",
                                       "content": "ok-answer"}}],
         }
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         return self._payload
@@ -447,6 +461,13 @@ def _install_capturing_chat_client(monkeypatch):
             if "timeout" in kwargs:
                 captured["post_timeout"] = kwargs["timeout"]
             return _ChatResp()
+
+        def stream(self, method, url, json=None, headers=None, **k):
+            # ストリーミング化（#470）: JSON 応答の接続先として返す
+            return self.post(url, json=json, headers=headers)
+
+        def close(self):
+            pass
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
     return captured

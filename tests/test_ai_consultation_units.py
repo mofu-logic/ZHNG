@@ -117,8 +117,22 @@ _CONN = {"endpoint": "https://ai.example.test/v1", "api_key": None,
 class _Resp:
     def __init__(self, status_code=200, payload=None, bad_json=False):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload
         self._bad_json = bad_json
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         if self._bad_json:
@@ -141,6 +155,13 @@ def _install_client(monkeypatch, resp=None, exc=None):
             if exc is not None:
                 raise exc
             return resp
+
+        def stream(self, method, url, json=None, headers=None, **k):
+            # ストリーミング化（#470）: JSON 応答の接続先として返す
+            return self.post(url, json=json, headers=headers)
+
+        def close(self):
+            pass
 
     monkeypatch.setattr(httpx, "Client", FakeClient)
 

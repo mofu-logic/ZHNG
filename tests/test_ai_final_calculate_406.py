@@ -160,7 +160,7 @@ def run_tools(monkeypatch):
         calls = []
 
         def fake_timed(connection, messages, stats, tools=None,
-                       timeout=None):
+                       timeout=None, is_cancelled=None):
             calls.append({"tools": tools, "messages": list(messages)})
             n = len(calls)
             if n <= 10:

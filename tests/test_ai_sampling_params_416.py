@@ -91,8 +91,22 @@ SKILL_MD = (
 class _FakeResponse:
     def __init__(self, status_code=200, payload=None):
         self.status_code = status_code
+        self.headers = {"content-type": "application/json"}
         self._payload = payload
         self.text = json.dumps(payload) if payload is not None else ""
+
+    # ストリーミング化（#470）: JSON を返す接続先の形。
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        return b""
+
+    def close(self):
+        pass
 
     def json(self):
         return self._payload
@@ -127,6 +141,13 @@ class FakeAI:
                     "choices": [{"message": {
                         "role": "assistant", "content": "回答本文"}}],
                 })
+
+            def stream(self, method, url, json=None, headers=None, **k):
+                # ストリーミング化（#470）: JSON 応答の接続先として返す
+                return self.post(url, json=json, headers=headers)
+
+            def close(self):
+                pass
 
             def get(self, url, headers=None, **k):
                 return _FakeResponse(200, {"data": [{"id": MODEL}]})
@@ -413,12 +434,18 @@ def test_request_includes_all_set_params(client, db, fake_ai):
 
 
 def test_request_without_params_is_current_shape(client, db, fake_ai):
-    """全項目空欄では現行どおり model と messages だけ（回帰防止）。"""
+    """全項目空欄では model・messages とストリーミング指定だけ。
+
+    生成パラメータは送らず、stream 系は #470 で常時送る形。
+    """
     conn, skill = _seed_consultation(client, db)
     _cid, done = _start_and_wait(client, conn, skill)
     assert done["status"] == "succeeded", done
     payload = fake_ai.requests[0]["json"]
-    assert set(payload) == {"model", "messages"}, payload
+    assert set(payload) == {
+        "model", "messages", "stream", "stream_options"}, payload
+    assert payload["stream"] is True
+    assert payload["stream_options"] == {"include_usage": True}
 
 
 def test_request_includes_temperature_zero(client, db, fake_ai):
