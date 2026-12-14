@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip %}
+{% from "_macros.html" import code_link, help_tip, running_status %}
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の35項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の36項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -250,6 +250,12 @@
   </p>
 </div>
 
+<h2>実行中表示</h2>
+<div class="section-body">
+  {{ spec("非同期に実行中の処理の状態表示。回転スピナーと状態文言と経過時間（カウントアップ）を横並びで出す。prefers-reduced-motion のときはスピナーの回転を止める", "共通マクロ running_status（_macros.html）／経過時間の更新は共通スクリプト。見本の経過時間は12秒前から数える") }}
+  <p>{{ running_status("回答作成中", "", "0:12") }}</p>
+</div>
+
 <h2>フォーム用ダイアログ</h2>
 <div class="section-body">
   {{ spec("追加・編集フォームを持つダイアログ。殻（開閉・Esc・背面クリック）は共通スクリプトの openFormDialog／closeFormDialog に集約する", "見本のダイアログ（dialog.dlg）には確定（.dlg-cancel 以外）と取消（.dlg-cancel）のボタンがある") }}
@@ -417,6 +423,9 @@
     await withBusy(e.currentTarget, async () => {
       await showDialog({title: 'ダイアログの見本', message: 'showDialog の見本です。実データには触れていません。', okText: '閉じる', cancelText: 'キャンセル'});
     });
+  });
+  document.querySelectorAll('.running-status .elapsed-clock').forEach(el => {
+    el.dataset.elapsedStart = String(Date.now() - 12000);
   });
   document.getElementById('catalog-busy').addEventListener('click', async (e) => {
     await withBusy(e.currentTarget, async () => {

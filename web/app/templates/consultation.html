@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_macros.html" import running_status %}
 {% block title %}AI相談（{{ consultation.stock_name }}）{% endblock %}
 {% block content %}
-{% if consultation.status == 'running' %}<meta http-equiv="refresh" content="5">{% endif %}
+{% if consultation.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
 <link rel="stylesheet" href="/static/katex/katex.min.css">
 <h1>AI相談：{{ consultation.stock_name }} <span class="code">{{ consultation.code }}</span></h1>
 <div class="section-body">
@@ -10,7 +11,7 @@
   <tbody>
     <tr><th style="width:160px">銘柄</th><td>{{ consultation.stock_name }}（{{ consultation.code }}）</td></tr>
     <tr><th>日時</th><td class="date">{{ consultation.created_at_text }}</td></tr>
-    <tr><th>状態</th><td>{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}</td></tr>
+    <tr><th>状態</th><td>{% if consultation.status == 'running' %}{{ running_status(consultation.status_label, consultation.started_epoch_ms, consultation.elapsed_clock_text) }} <button type="button" class="cancelbtn" id="consultation-stop">停止する</button>{% else %}{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}{% endif %}</td></tr>
     <tr><th>スキル</th><td>{{ consultation.skill_name }}</td></tr>
     <tr><th>接続／モデル</th><td>{{ consultation.connection_name }}／{{ consultation.model }}</td></tr>
     <tr><th>要望</th><td>{{ consultation.request or '（要望なし）' }}</td></tr>
@@ -59,9 +60,38 @@
 </div>
 
 <div class="section-body">
-<button type="button" id="consultation-delete">この相談を削除する</button>
+<button type="button" id="consultation-delete"{% if consultation.status == 'running' %} disabled{% endif %}>この相談を削除する</button>
 </div>
 <script>
+  var stopBtn = document.getElementById('consultation-stop');
+  if (stopBtn) {
+    stopBtn.addEventListener('click', async function (e) {
+      var btn = e.currentTarget;
+      var done = await withBusy(btn, () => runDeleteFlow({
+        enabled: true,
+        confirm: () => showDialog({
+          title: 'AI相談を停止しますか？',
+          message: '実行中の相談を取り消し、結果は保存されません。',
+          okText: '停止する',
+          cancelText: 'キャンセル',
+          danger: true,
+        }),
+        action: async () => {
+          var r = await fetch('/api/v1/ai-consultations/{{ consultation.id }}/cancel', {method: 'POST'});
+          if (r.ok) return true;
+          var d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: '取り消しできませんでした',
+            message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+          });
+          return false;
+        },
+        resultTitle: '取り消しました',
+        resultMessage: '相談を取り消しました。',
+      }));
+      if (done) location.reload();
+    });
+  }
   document.getElementById('consultation-delete').addEventListener('click', async function (e) {
     var btn = e.currentTarget;
     var done = await withBusy(btn, () => runDeleteFlow({

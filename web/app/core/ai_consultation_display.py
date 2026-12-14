@@ -3,6 +3,8 @@
 相談レコードの API 応答変換と、銘柄詳細・相談ページに渡す
 表示用データの組み立てを置く。実行は持たない。
 """
+from datetime import datetime, timezone
+
 from app.core.ai_settings import (
     parse_skill_frontmatter,
     request_template_out,
@@ -55,6 +57,17 @@ def consultation_out(row):
     }
 
 
+def format_elapsed_clock(total_seconds):
+    """経過秒を「m:ss」（1時間以上は「h:mm:ss」）にする。"""
+    seconds = max(0, int(total_seconds))
+    sec = seconds % 60
+    minutes = (seconds // 60) % 60
+    hours = seconds // 3600
+    if hours:
+        return f"{hours}:{minutes:02d}:{sec:02d}"
+    return f"{minutes}:{sec:02d}"
+
+
 def _display_row(row):
     d = dict(row)
     created = row["created_at"]
@@ -65,6 +78,17 @@ def _display_row(row):
             "phase_separation_enabled"):
         d["status_label"] = PHASE_LABELS.get(
             row.get("current_phase"), d["status_label"])
+    # 実行中表示（スピナー＋経過時間）の初期値と開始時刻。
+    # カウントアップは画面側の共通スクリプトが引き継ぐ。
+    if created is not None:
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        d["started_epoch_ms"] = int(created.timestamp() * 1000)
+        d["elapsed_clock_text"] = format_elapsed_clock(
+            (datetime.now(timezone.utc) - created).total_seconds())
+    else:
+        d["started_epoch_ms"] = None
+        d["elapsed_clock_text"] = format_elapsed_clock(0)
     elapsed = row["elapsed_seconds"]
     d["elapsed_text"] = f"{elapsed:.1f}秒" if elapsed is not None else "―"
     try:

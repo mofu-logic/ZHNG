@@ -1,3 +1,4 @@
+{% from "_macros.html" import running_status %}
 {% if ai_consultations %}
 <div class="tblwrap" id="ai-history-inner"{% if ai_has_running %} data-running="true"{% endif %}>
 <table id="ai-consult-history">
@@ -8,8 +9,8 @@
       <td class="date">{{ c.created_at_text }}</td>
       <td>{{ c.skill_name }}</td>
       <td>{{ c.model }}</td>
-      <td>{{ c.status_label }}{% if c.status == 'failed' and c.error %}<div class="note">{{ c.error }}</div>{% endif %}</td>
-      <td class="nowrap">{% if c.status == 'succeeded' %}<a href="/consultations/{{ c.id }}" target="_blank" rel="noopener">回答を見る</a>{% else %}<span class="note">回答を見る</span>{% endif %}{% if c.status in ('succeeded', 'failed', 'cancelled') %} <button type="button" class="delbtn" data-del-consultation="{{ c.id }}">削除</button>{% endif %}</td>
+      <td>{% if c.status == 'running' %}{{ running_status(c.status_label, c.started_epoch_ms, c.elapsed_clock_text) }}{% else %}{{ c.status_label }}{% if c.status == 'failed' and c.error %}<div class="note">{{ c.error }}</div>{% endif %}{% endif %}</td>
+      <td class="nowrap">{% if c.status == 'running' %}<button type="button" class="cancelbtn" data-cancel-consultation="{{ c.id }}">停止する</button>{% elif c.status == 'succeeded' %}<a class="rowbtn" href="/consultations/{{ c.id }}" target="_blank" rel="noopener">回答を見る</a> <button type="button" class="delbtn" data-del-consultation="{{ c.id }}">削除</button>{% else %}<button type="button" class="rowbtn" disabled>回答を見る</button> <button type="button" class="delbtn" data-del-consultation="{{ c.id }}">削除</button>{% endif %}</td>
     </tr>
   {% endfor %}
   </tbody>
