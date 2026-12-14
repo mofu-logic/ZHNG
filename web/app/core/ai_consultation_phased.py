@@ -8,6 +8,7 @@
 from app.core.ai_chat_client import _connection_timeout
 from app.core.ai_consultation_runner import (
     _FinalRetryNeeded,
+    _raise_if_cancelled,
     _retry_final_generation,
     _run_generation_phase,
 )
@@ -34,7 +35,8 @@ def run_phased(connection, messages, consultation_id, started,
                execute_tool, emit_event, monotonic, max_tool_rounds,
                max_final_calculate_rounds, tool_definitions,
                calculate_tool_definitions, tools_enabled=True,
-               on_phase=None, on_plan=None, on_calculations=None):
+               on_phase=None, on_plan=None, on_calculations=None,
+               is_cancelled=None):
     """計画→収集→計算→執筆の段階に分けて実行する（Issue #407）。
 
     計画と執筆はツールなし、収集は全ツール（Web参照が無効な
@@ -74,9 +76,10 @@ def run_phased(connection, messages, consultation_id, started,
             max_rounds=max_rounds, first_round_no=round_no, phase=phase,
             timed_post_chat=timed_post_chat,
             execute_tool=recording_execute_tool, emit_event=emit_event,
-            monotonic=monotonic)
+            monotonic=monotonic, is_cancelled=is_cancelled)
 
     def begin_phase(phase):
+        _raise_if_cancelled(is_cancelled)
         emit_event(
             "ai_consultation.phase", consultation_id=consultation_id,
             phase=phase)
@@ -173,4 +176,5 @@ def run_phased(connection, messages, consultation_id, started,
         return _retry_final_generation(
             connection, current, consultation_id, deadline, stats,
             e.count, e.original_error, timed_post_chat=timed_post_chat,
-            emit_event=emit_event, monotonic=monotonic)
+            emit_event=emit_event, monotonic=monotonic,
+            is_cancelled=is_cancelled)

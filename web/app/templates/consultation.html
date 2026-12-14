@@ -27,6 +27,8 @@
 <div class="ai-answer">{{ answer_html|safe }}</div>
 {% elif consultation.status == 'failed' %}
 <div class="note">相談に失敗しました。{% if consultation.error %}{{ consultation.error }}{% endif %}</div>
+{% elif consultation.status == 'cancelled' %}
+<div class="note">相談は取り消されました。</div>
 {% else %}
 <div class="note">{{ consultation.status_label }}です。</div>
 {% endif %}

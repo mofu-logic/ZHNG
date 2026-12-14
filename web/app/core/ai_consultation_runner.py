@@ -36,6 +36,21 @@ MAX_TOOL_ROUNDS = DEFAULT_MAX_TOOL_ROUNDS
 MAX_FINAL_CALCULATE_ROUNDS = 10
 
 
+class ConsultationCancelled(Exception):
+    """利用者が相談を取り消したため、実行を止めることを表す内部例外。
+
+    取消の確定（status=cancelled）は停止操作の時点で済んでおり、
+    実行側はフェーズ・ラウンドの境目でこれを検知して止まり、
+    結果を捨てる（Issue #466）。
+    """
+
+
+def _raise_if_cancelled(is_cancelled):
+    """取消されていれば ConsultationCancelled を送出する。"""
+    if is_cancelled is not None and is_cancelled():
+        raise ConsultationCancelled("相談が取り消されました")
+
+
 def _emit_round(consultation_id, round_no, source, tool_calls_count,
                 content, elapsed, stats=None, *, emit_event):
     if stats is not None:
@@ -118,9 +133,11 @@ def _healed_assistant_message(content, parsed, base):
 
 
 def _execute_tool_calls(current, tool_calls, consultation_id, count,
-                        counter=None, phase=None, *, execute_tool):
+                        counter=None, phase=None, *, execute_tool,
+                        is_cancelled=None):
     """tool_calls を実行して結果を会話へ追加し、実行数を返す。"""
     for call in tool_calls:
+        _raise_if_cancelled(is_cancelled)
         func = (call or {}).get("function") or {}
         try:
             arguments = json.loads(func.get("arguments") or "{}")
@@ -151,7 +168,8 @@ def _emit_final_retry(consultation_id, succeeded, *, emit_event):
 
 def _retry_final_generation(connection, current, consultation_id,
                             deadline, stats, count, original_error, *,
-                            timed_post_chat, emit_event, monotonic):
+                            timed_post_chat, emit_event, monotonic,
+                            is_cancelled=None):
     """最終生成の失敗を、明示指示を末尾に足した再送1回で救済する。
 
     再送も全体の deadline の対象とし、残り時間がなければ再送せず
@@ -159,6 +177,7 @@ def _retry_final_generation(connection, current, consultation_id,
     ツール呼び出し等が返れば失敗で確定させる。再送はラウンドとして
     数えず、結果は ai_consultation.final_retry にのみ記録する。
     """
+    _raise_if_cancelled(is_cancelled)
     try:
         remaining = _remaining_or_raise(deadline, monotonic)
     except RuntimeError:
@@ -216,7 +235,7 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
                           stats, count, counter, *, tools, allowed_names,
                           max_rounds, first_round_no, phase,
                           timed_post_chat, execute_tool, emit_event,
-                          monotonic):
+                          monotonic, is_cancelled=None):
     """許可ツール集合と往復上限で定義される1フェーズを実行する。
 
     文章回答が返れば (回答, 実行回数, 次のラウンド番号) を返し、
@@ -228,6 +247,7 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
     実行せず _FinalRetryNeeded を送出して再送へ進む。
     """
     for round_no in range(first_round_no, first_round_no + max_rounds):
+        _raise_if_cancelled(is_cancelled)
         remaining = _remaining_or_raise(deadline, monotonic)
         body, round_elapsed = timed_post_chat(
             connection, current, stats, tools=tools, timeout=remaining)
@@ -251,17 +271,20 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
                 _emit_round(consultation_id, round_no, "structured", 0,
                             content, round_elapsed, stats,
                             emit_event=emit_event)
+                _raise_if_cancelled(is_cancelled)
                 return _extract_answer(body), count, round_no + 1
             source = "text_healing"
             message = _healed_assistant_message(content, parsed, count)
             tool_calls = message["tool_calls"]
         _emit_round(consultation_id, round_no, source, len(tool_calls),
                     content, round_elapsed, stats, emit_event=emit_event)
+        _raise_if_cancelled(is_cancelled)
         _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count)
         current.append(message)
         count = _execute_tool_calls(
             current, tool_calls, consultation_id, count, counter,
-            phase=phase, execute_tool=execute_tool)
+            phase=phase, execute_tool=execute_tool,
+            is_cancelled=is_cancelled)
     return None, count, first_round_no + max_rounds
 
 
@@ -269,7 +292,7 @@ def run_with_tools(connection, messages, consultation_id, started,
                    counter=None, stats=None, *, timed_post_chat,
                    execute_tool, emit_event, monotonic, max_tool_rounds,
                    max_final_calculate_rounds, tool_definitions,
-                   calculate_tool_definitions):
+                   calculate_tool_definitions, is_cancelled=None):
     """ツール往復付きで実行し (回答, ツール実行回数) を返す。
 
     フェーズは許可ツール集合と往復上限で切り替わる。通常
@@ -293,7 +316,8 @@ def run_with_tools(connection, messages, consultation_id, started,
             counter, tools=tools, allowed_names=allowed_names,
             max_rounds=max_rounds, first_round_no=round_no, phase=phase,
             timed_post_chat=timed_post_chat, execute_tool=execute_tool,
-            emit_event=emit_event, monotonic=monotonic)
+            emit_event=emit_event, monotonic=monotonic,
+            is_cancelled=is_cancelled)
 
     answer, count, round_no = run_phase(
         count, 1, tools=tool_definitions, allowed_names=None,
@@ -315,4 +339,5 @@ def run_with_tools(connection, messages, consultation_id, started,
         return _retry_final_generation(
             connection, current, consultation_id, deadline, stats,
             e.count, e.original_error, timed_post_chat=timed_post_chat,
-            emit_event=emit_event, monotonic=monotonic)
+            emit_event=emit_event, monotonic=monotonic,
+            is_cancelled=is_cancelled)
