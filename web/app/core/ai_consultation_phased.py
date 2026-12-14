@@ -13,6 +13,7 @@ from app.core.ai_consultation_runner import (
 )
 from app.core.ai_prompt import (
     PLAN_INSTRUCTION,
+    PLAN_SYSTEM_INSTRUCTION,
     calculate_instruction,
     collect_instruction,
     write_instruction,
@@ -89,12 +90,29 @@ def run_phased(connection, messages, consultation_id, started,
         except _FinalRetryNeeded as e:
             raise e.original_error from e
 
-    # フェーズ0（計画）：ツールなしで1回生成する。
+    # フェーズ0（計画）：ツールなしで1回生成する。system は
+    # 計画専用に差し替え、ツール案内と最終回答の指示を外す
+    # （Issue #466）。収集以降では元の system に戻す。
     begin_phase("planning")
+    original_system = (
+        current[0] if current and current[0].get("role") == "system"
+        else None)
+    plan_system = {"role": "system",
+                   "content": PLAN_SYSTEM_INSTRUCTION}
+    if original_system is not None:
+        current[0] = plan_system
+    else:
+        current.insert(0, plan_system)
     current.append({"role": "user", "content": PLAN_INSTRUCTION})
-    plan, count, round_no = run_early_phase(
-        count, 1, tools=None, allowed_names=set(), max_rounds=1,
-        phase="planning")
+    try:
+        plan, count, round_no = run_early_phase(
+            count, 1, tools=None, allowed_names=set(), max_rounds=1,
+            phase="planning")
+    finally:
+        if original_system is not None:
+            current[0] = original_system
+        else:
+            current.pop(0)
     current.append({"role": "assistant", "content": plan})
     if on_plan is not None:
         on_plan(plan)
