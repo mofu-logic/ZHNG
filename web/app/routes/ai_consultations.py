@@ -115,6 +115,41 @@ def api_ai_consultations_get(consultation_id: int):
     return consultation_out(row)
 
 
+@router.post(
+    "/api/v1/ai-consultations/{consultation_id}/cancel",
+    tags=["ai-consultations"])
+def api_ai_consultations_cancel(consultation_id: int):
+    """実行中の相談を取り消す（Issue #466）。
+
+    押した時点で「取消」として確定し、回答は捨てる。実行側は
+    フェーズ・ラウンドの境目で取消を検知して止まり、結果で
+    上書きしない。所要時間は取消までの時間とする。
+    """
+    with db() as conn:
+        row = conn.execute(
+            "UPDATE ai_consultations SET status = 'cancelled',"
+            " answer = NULL, error = NULL,"
+            " elapsed_seconds ="
+            " EXTRACT(EPOCH FROM now() - created_at)"
+            " WHERE id = %s AND status = 'running' RETURNING *",
+            (consultation_id,),
+        ).fetchone()
+        if row is None:
+            existing = _fetch_consultation(conn, consultation_id)
+            if existing is None:
+                raise HTTPException(
+                    status_code=404, detail="consultation not found")
+            raise HTTPException(
+                status_code=409,
+                detail="実行中ではないため、取り消しできませんでした")
+        conn.commit()
+    emit_event(
+        "ai_consultation.cancelled",
+        consultation_id=consultation_id, code=row["code"],
+    )
+    return consultation_out(row)
+
+
 @router.delete(
     "/api/v1/ai-consultations/{consultation_id}", status_code=204,
     tags=["ai-consultations"])
