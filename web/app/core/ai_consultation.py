@@ -45,6 +45,7 @@ from app.core.ai_consultation_display import (
     load_consultation_display as load_consultation_display,
 )
 from app.core.ai_consultation_runner import (
+    ConsultationCancelled as ConsultationCancelled,
     FINAL_GENERATION_TOOL_CALL_ERROR as FINAL_GENERATION_TOOL_CALL_ERROR,
     MAX_FINAL_CALCULATE_ROUNDS as MAX_FINAL_CALCULATE_ROUNDS,
     MAX_TOOL_ROUNDS as MAX_TOOL_ROUNDS,
@@ -56,6 +57,7 @@ from app.core.ai_consultation_runner import (
     _format_kind as _format_kind,
     _healed_assistant_message as _healed_assistant_message,
     _parse_text_tool_calls_or_raise as _parse_text_tool_calls_or_raise_impl,
+    _raise_if_cancelled,
     _raise_if_disallowed_tool_calls as _raise_if_disallowed_tool_calls,
     _remaining_or_raise as _remaining_or_raise_impl,
     _retry_final_generation as _retry_final_generation_impl,
@@ -159,29 +161,33 @@ def _emit_final_retry(consultation_id, succeeded):
 
 
 def _retry_final_generation(connection, current, consultation_id,
-                            deadline, stats, count, original_error):
+                            deadline, stats, count, original_error,
+                            is_cancelled=None):
     return _retry_final_generation_impl(
         connection, current, consultation_id, deadline, stats, count,
         original_error, timed_post_chat=_timed_post_chat,
-        emit_event=emit_event, monotonic=time.monotonic)
+        emit_event=emit_event, monotonic=time.monotonic,
+        is_cancelled=is_cancelled)
 
 
 def _run_generation_phase(connection, current, consultation_id, deadline,
                           stats, count, counter, *, tools, allowed_names,
-                          max_rounds, first_round_no, phase):
+                          max_rounds, first_round_no, phase,
+                          is_cancelled=None):
     return _run_generation_phase_impl(
         connection, current, consultation_id, deadline, stats, count,
         counter, tools=tools, allowed_names=allowed_names,
         max_rounds=max_rounds, first_round_no=first_round_no,
         phase=phase, timed_post_chat=_timed_post_chat,
         execute_tool=execute_tool, emit_event=emit_event,
-        monotonic=time.monotonic)
+        monotonic=time.monotonic, is_cancelled=is_cancelled)
 
 
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None, max_tool_rounds=None,
                     phased=False, tools_enabled=True, on_phase=None,
-                    on_plan=None, on_calculations=None):
+                    on_plan=None, on_calculations=None,
+                    is_cancelled=None):
     """実行ループの差し替え境界。
 
     実体は ai_consultation_runner.run_with_tools で、API呼び出し・
@@ -205,7 +211,8 @@ def _run_with_tools(connection, messages, consultation_id, started,
             tool_definitions=TOOL_DEFINITIONS,
             calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
             tools_enabled=tools_enabled, on_phase=on_phase,
-            on_plan=on_plan, on_calculations=on_calculations)
+            on_plan=on_plan, on_calculations=on_calculations,
+            is_cancelled=is_cancelled)
     return _run_with_tools_impl(
         connection, messages, consultation_id, started, counter, stats,
         timed_post_chat=_timed_post_chat, execute_tool=execute_tool,
@@ -213,21 +220,29 @@ def _run_with_tools(connection, messages, consultation_id, started,
         max_tool_rounds=max_tool_rounds,
         max_final_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
         tool_definitions=TOOL_DEFINITIONS,
-        calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS)
+        calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
+        is_cancelled=is_cancelled)
 
 
 def _finish(conn, consultation_id, status, answer, error, elapsed,
             tool_calls_count=0):
+    """完了・失敗を確定する。実行中の行だけを更新し、件数を返す。
+
+    取消済みの行は上書きしない（Issue #466）。0件なら、実行中に
+    取り消されていたことを表す。
+    """
     # 回答本文・失敗理由は外部由来のため、保存前に制御文字を
     # 除去する（ツールON/OFFどちらの経路もここを通る。#415）。
-    conn.execute(
+    cur = conn.execute(
         "UPDATE ai_consultations SET status=%s, answer=%s, error=%s,"
-        " elapsed_seconds=%s, tool_calls_count=%s WHERE id=%s",
+        " elapsed_seconds=%s, tool_calls_count=%s"
+        " WHERE id=%s AND status='running'",
         (status, strip_control_chars(answer),
          strip_control_chars(error), elapsed, tool_calls_count,
          consultation_id),
     )
     conn.commit()
+    return cur.rowcount
 
 
 def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
@@ -236,8 +251,9 @@ def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
     まま残ることを防ぐ）。"""
     try:
         with db() as conn:
-            _finish(conn, consultation_id, "failed", None, reason, elapsed,
-                    tool_calls_count)
+            return _finish(
+                conn, consultation_id, "failed", None, reason, elapsed,
+                tool_calls_count)
     except Exception as e:
         try:
             emit_event(
@@ -249,6 +265,7 @@ def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
             logger.exception(
                 "AI相談の失敗確定に失敗し、ログ記録もできませんでした"
                 " consultation_id=%s", consultation_id)
+    return 0
 
 
 def _snapshot_used_settings(conn, consultation_id, connection,
@@ -268,7 +285,7 @@ def _snapshot_used_settings(conn, consultation_id, connection,
         " top_p=%s, top_k=%s, repeat_penalty=%s,"
         " base_instruction=%s, max_tool_rounds=%s,"
         " phase_separation_enabled=%s"
-        " WHERE id=%s",
+        " WHERE id=%s AND status='running'",
         (params["temperature"], params["top_p"],
          params["top_k"], params["repeat_penalty"],
          instruction, max_tool_rounds, phase_separation_enabled,
@@ -286,12 +303,14 @@ def _progress_writer(consultation_id, column):
     """
     sql = {
         "current_phase":
-            "UPDATE ai_consultations SET current_phase=%s WHERE id=%s",
+            "UPDATE ai_consultations SET current_phase=%s"
+            " WHERE id=%s AND status='running'",
         "plan_text":
-            "UPDATE ai_consultations SET plan_text=%s WHERE id=%s",
+            "UPDATE ai_consultations SET plan_text=%s"
+            " WHERE id=%s AND status='running'",
         "calculation_text":
             "UPDATE ai_consultations SET calculation_text=%s"
-            " WHERE id=%s",
+            " WHERE id=%s AND status='running'",
     }[column]
 
     def write(value):
@@ -311,6 +330,30 @@ def _progress_writer(consultation_id, column):
     return write
 
 
+def _is_cancelled(consultation_id):
+    """相談が実行中でなくなっていたら真（取消・削除の検知）。"""
+    with db() as conn:
+        row = conn.execute(
+            "SELECT status FROM ai_consultations WHERE id = %s",
+            (consultation_id,),
+        ).fetchone()
+    return row is None or row["status"] != "running"
+
+
+def _emit_stop_detected(consultation_id, elapsed):
+    """実行側が取消を検知して止まったことを記録する。
+
+    取消の確定自体は停止操作の時点で ai_consultation.cancelled
+    として記録済みで、ここでは実際に止まった時点だけを残す
+    （境目までの遅れを測れるようにするため。回答本文は含めない）。
+    """
+    emit_event(
+        "ai_consultation.stop_detected",
+        consultation_id=consultation_id,
+        elapsed_seconds=round(elapsed, 3),
+    )
+
+
 def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
@@ -323,6 +366,11 @@ def run_consultation(consultation_id):
                 (consultation_id,),
             ).fetchone()
             if row is None:
+                return
+            if row["status"] != "running":
+                # 開始前に取り消されていたら実行しない
+                _emit_stop_detected(
+                    consultation_id, time.monotonic() - started)
                 return
             connection = conn.execute(
                 "SELECT * FROM ai_connections WHERE id = %s",
@@ -372,13 +420,16 @@ def run_consultation(consultation_id):
                     on_plan=_progress_writer(
                         consultation_id, "plan_text"),
                     on_calculations=_progress_writer(
-                        consultation_id, "calculation_text"))
+                        consultation_id, "calculation_text"),
+                    is_cancelled=lambda: _is_cancelled(consultation_id))
             except Exception:
                 tool_calls_count = counter[0]
                 raise
         else:
+            _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
             body, round_elapsed = _timed_post_chat(
                 connection, messages, stats)
+            _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
             answer = _extract_answer(body)
             content = _message_of(body).get("content")
             _emit_round(consultation_id, 1, "structured", 0,
@@ -386,20 +437,36 @@ def run_consultation(consultation_id):
                         round_elapsed, stats)
         elapsed = time.monotonic() - started
         with db() as conn:
-            _finish(conn, consultation_id, "succeeded", answer, None,
-                    elapsed, tool_calls_count)
+            finished = _finish(
+                conn, consultation_id, "succeeded", answer, None,
+                elapsed, tool_calls_count)
+        if not finished:
+            _emit_stop_detected(consultation_id, elapsed)
+            return
         emit_event(
             "ai_consultation.completed",
             consultation_id=consultation_id, code=row["code"],
             elapsed_seconds=round(elapsed, 3),
             **_summary_attrs(stats),
         )
+    except ConsultationCancelled:
+        _emit_stop_detected(
+            consultation_id, time.monotonic() - started)
     except Exception as e:
         elapsed = time.monotonic() - started
         # 失敗理由は保存とログ（app_logs）の両方へ行くため、
         # 生成時点で制御文字を除去する（#415）。
         reason = strip_control_chars(str(e)) or e.__class__.__name__
-        _finish_failed(consultation_id, reason, elapsed, tool_calls_count)
+        finished = _finish_failed(
+            consultation_id, reason, elapsed, tool_calls_count)
+        if not finished:
+            try:
+                cancelled = _is_cancelled(consultation_id)
+            except Exception:
+                cancelled = False
+            if cancelled:
+                _emit_stop_detected(consultation_id, elapsed)
+                return
         emit_event(
             "ai_consultation.failed", severity="ERROR",
             consultation_id=consultation_id, reason=reason,

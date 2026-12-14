@@ -14,6 +14,7 @@ STATUS_LABELS = {
     "running": "回答作成中",
     "succeeded": "完了",
     "failed": "失敗",
+    "cancelled": "取消",
 }
 
 # フェーズ分離（Issue #407）の実行中の段階表示。
