@@ -22,6 +22,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.edinet_financial_csv import extract_main_csv, parse_financial_csv
+from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
 from app.edinet_financial_periods import (
     _build_annual_periods,
     _build_period,
@@ -297,10 +298,12 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods):
              period["source"]["submit_datetime"]))
     conn.execute(
         "INSERT INTO edinet_financial_extractions"
-        "(stock_code, status, reason, source_doc_ids)"
-        " VALUES (%s, %s, %s, %s)"
+        "(stock_code, status, reason, source_doc_ids, mapping_version)"
+        " VALUES (%s, %s, %s, %s, %s)"
         " ON CONFLICT(stock_code) DO UPDATE SET"
         " status = EXCLUDED.status, reason = EXCLUDED.reason,"
         " source_doc_ids = EXCLUDED.source_doc_ids,"
+        " mapping_version = EXCLUDED.mapping_version,"
         " extracted_at = now()",
-        (code, status, reason, Jsonb(doc_ids)))
+        (code, status, reason, Jsonb(doc_ids),
+         EXTRACTION_MAPPING_VERSION))

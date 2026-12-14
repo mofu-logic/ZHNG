@@ -116,6 +116,7 @@ IFRS_ELEMENTS = {
     "interest_bearing_liabilities_noncurrent": (
         "jpigp_cor:InterestBearingLiabilitiesNCLIFRS",
         "jpigp_cor:BondsAndBorrowingsNCLIFRS",
+        "jpigp_cor:BorrowingsNCLIFRS",
         "jpigp_cor:LongTermDebtNCLIFRS",
     ),
     "lease_liabilities_current": (
@@ -124,10 +125,35 @@ IFRS_ELEMENTS = {
         "jpigp_cor:LeaseLiabilitiesNCLIFRS",),
 }
 
-# 売上高が会社拡張タグのみの企業向け。接頭辞は書類ごとに変わる
-# ためローカル名（接頭辞を除いた部分）で照合し、標準タグが無い
-# 場合の最終候補に限る。実物確認できた名前だけを置く（#437）。
-IFRS_SALES_EXTENSION_LOCAL_NAMES = (
-    "TotalNetRevenuesIFRS",
-    "OperatingRevenuesIFRS",
-)
+# 会社拡張タグのみで表示する企業向け。接頭辞は書類ごとに変わる
+# ためローカル名（接頭辞を除いた部分）の完全一致で照合し、標準
+# タグが無い場合の最終候補に限る（部分一致はしない）。実物確認
+# できた名前だけを置く（#437、2026-12-14のサンプリング決定）。
+# リース込み集約行（BondsBorrowingsAndLeaseObligationsCLIFRS／
+# NCLIFRS）と、範囲が未確認・範囲の違うタグ
+# （FinancingLiabilitiesCLIFRS／NCLIFRS、
+# FinancialLiabilitiesNCLIFRS、InsuranceRevenueIFRS等）は入れず、
+# 該当する企業では欠損として明示する。設備投資合算の拡張タグは
+# 投資不動産の取得を含むため、表示側でその旨を注記する。
+IFRS_EXTENSION_LOCAL_NAMES = {
+    "net_sales": (
+        "TotalNetRevenuesIFRS",
+        "OperatingRevenuesIFRS",
+    ),
+    "interest_bearing_liabilities_current": (
+        "ShortTermDebtCLIFRS",
+    ),
+    "interest_bearing_liabilities_noncurrent": (
+        "LongTermDebtIFRSNCLIFRS",
+    ),
+    "capex_combined": (
+        "PurchaseOfPropertyPlantAndEquipmentIntangibleAssets"
+        "AndInvestmentPropertyInvCFIFRS",
+    ),
+}
+
+# 対応表の版。候補の追加・変更で既存キャッシュの再抽出が要る
+# ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱い、
+# IFRS期間を含むものだけ stale にする（日本基準のみの系列は
+# IFRS対応表の変更で無効化しない）。
+EXTRACTION_MAPPING_VERSION = 2
