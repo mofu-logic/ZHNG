@@ -16,6 +16,14 @@ STATUS_LABELS = {
     "failed": "失敗",
 }
 
+# フェーズ分離（Issue #407）の実行中の段階表示。
+PHASE_LABELS = {
+    "planning": "計画中",
+    "collecting": "収集中",
+    "calculating": "計算中",
+    "writing": "執筆中",
+}
+
 
 def consultation_out(row):
     created = row["created_at"]
@@ -35,6 +43,11 @@ def consultation_out(row):
         "elapsed_seconds": row["elapsed_seconds"],
         "status": row["status"],
         "tool_calls_count": row.get("tool_calls_count") or 0,
+        "phase_separation_enabled": bool(
+            row.get("phase_separation_enabled")),
+        "current_phase": row.get("current_phase"),
+        "plan_text": row.get("plan_text"),
+        "calculation_text": row.get("calculation_text"),
         **sampling_params(row),
         "error": row["error"],
         "failure_reason": row["error"],
@@ -47,6 +60,10 @@ def _display_row(row):
     d["created_at_text"] = (
         created.strftime("%Y-%m-%d %H:%M") if created else "―")
     d["status_label"] = STATUS_LABELS.get(row["status"], row["status"])
+    if row["status"] == "running" and row.get(
+            "phase_separation_enabled"):
+        d["status_label"] = PHASE_LABELS.get(
+            row.get("current_phase"), d["status_label"])
     elapsed = row["elapsed_seconds"]
     d["elapsed_text"] = f"{elapsed:.1f}秒" if elapsed is not None else "―"
     try:
