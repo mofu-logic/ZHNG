@@ -150,7 +150,7 @@ def runner_env(monkeypatch):
                                  monkeypatch=monkeypatch)
 
 
-def _run_with(runner_env, responder, *, is_cancelled, phased=False):
+def _run_with(runner_env, responder, *, is_cancelled):
     mod = runner_env.mod
     calls = []
 
@@ -170,7 +170,7 @@ def _run_with(runner_env, responder, *, is_cancelled, phased=False):
     ]
     return calls, lambda: mod._run_with_tools(
         connection, messages, 466, 1000.0, [0], mod._new_stats(),
-        phased=phased, tools_enabled=True, is_cancelled=is_cancelled)
+        is_cancelled=is_cancelled)
 
 
 def test_runner_stops_before_first_generation_when_cancelled(runner_env):
@@ -214,21 +214,6 @@ def test_runner_discards_answer_when_cancelled_during_generation(
     assert len(calls) == 1
 
 
-def test_phased_runner_stops_between_phases(runner_env):
-    state = {"cancelled": False}
-
-    def responder(n):
-        state["cancelled"] = True
-        return _answer_payload("収集マーカー")
-
-    calls, run = _run_with(
-        runner_env, responder, phased=True,
-        is_cancelled=lambda: state["cancelled"])
-    with pytest.raises(runner_env.mod.ConsultationCancelled):
-        run()
-    assert len(calls) == 1
-
-
 # ------------------------------------------- run_consultation の確定
 
 def test_run_consultation_does_not_overwrite_cancelled(
@@ -239,10 +224,10 @@ def test_run_consultation_does_not_overwrite_cancelled(
     seed_stock_holding(db)
     conn_row = db.execute(
         "INSERT INTO ai_connections(name, endpoint, api_key, model,"
-        " tools_enabled, phase_separation_enabled)"
-        " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+        " tools_enabled)"
+        " VALUES (%s, %s, %s, %s, %s) RETURNING id",
         ("テスト接続", "https://ai.example.test/v1",
-         "test-only-key-466", "fake-model-1", False, False),
+         "test-only-key-466", "fake-model-1", False),
     ).fetchone()
     db.commit()
     cid = _insert_consultation(

@@ -1,10 +1,13 @@
 ---
 id: "014"
-status: Accepted
+status: Superseded by ADR-015
 date: "2026-12-15"
 ---
 
 # ADR 014: AI相談の段階分離から計画フェーズを外し、収集・計算・執筆とする
+
+> 本 ADR は ADR-015 により置き換えられた（Superseded）。
+> 決定の内容は書き換えず、履歴として残す。
 
 ## Context
 

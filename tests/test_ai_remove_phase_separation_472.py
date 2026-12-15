@@ -398,7 +398,10 @@ def test_migration_drops_phase_columns_and_keeps_rows(scratch_db):
     assert consultation["answer"] == ANSWER_TEXT
     assert consultation["status"] == "succeeded"
 
-    # downgrade では列だけが空で戻る（値は復元しない）
+    # downgrade では列だけが空で戻る（値は復元しない）。
+    # 直前の SELECT のトランザクションが共有ロックを保持した
+    # ままだと ALTER TABLE が待たされるため、先に確定する。
+    scratch_db.commit()
     _run_alembic(scratch_db.info.dbname, "downgrade",
                  "0017_ai_collection_text")
     assert CONNECTION_PHASE_COLUMNS <= _columns(

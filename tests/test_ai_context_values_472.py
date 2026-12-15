@@ -11,8 +11,8 @@
 3. プロンプトで「文脈にある数値はそれを使い、探し直さないこと。
    不足しているものだけを調べること」と伝える。Web検索は定性情報
    と不足分に絞る。
-4. フェーズ分離ON／OFFの両方に効かせる。ツール自体は残す
-   （不足分や最新値の再確認に使えるままにする）。
+4. ツール自体は残す（不足分や最新値の再確認に使えるままに
+   する）。
 5. 文脈の組み立て失敗で相談を落とさない。取得に時間がかかる場合は
    上限を設け、不足として明示する。
 
@@ -35,9 +35,8 @@
   が上限付近で返ること）。片方の失敗・時間切れで、もう片方の
   取得結果は捨てない。
 - 「文脈の数値を使う」指示は、ツール有効時のガイダンスだけに
-  置かない。フェーズ分離OFF（``build_messages`` の system）と
-  ON（各フェーズ。収集はツール無効時も、執筆も）の両方に効く
-  場所に置く。ツール案内側の旧来の無条件な取得指示
+  置かず、``build_messages`` の system にも置く。ツール案内側の
+  旧来の無条件な取得指示
   （「必要なときは…ツールで取得」）は、文脈に無い不足分だけを
   調べる形に改める。
 
@@ -58,11 +57,7 @@ from datetime import date
 import pytest
 
 from app.core import ai_context
-from app.core.ai_prompt import (
-    TOOL_CARD_GUIDANCE,
-    build_messages,
-    build_phase_messages,
-)
+from app.core.ai_prompt import TOOL_CARD_GUIDANCE, build_messages
 from app.core.ai_tool_definitions import TOOL_DEFINITIONS
 from conftest import seed_settings, seed_stock_holding
 
@@ -253,7 +248,7 @@ def _assert_use_context_instruction(text):
     assert "不足" in text, text
 
 
-def test_non_phased_prompt_tells_to_use_context_values():
+def test_prompt_tells_to_use_context_values():
     msgs = build_messages("スキルマーカー", "文脈マーカー", "要望マーカー")
     _assert_use_context_instruction(msgs[0]["content"])
 
@@ -269,20 +264,6 @@ def test_tool_guidance_limits_search_to_missing_and_qualitative():
         not in TOOL_CARD_GUIDANCE
     assert "必要なときは、推測せず get_edinet_financial_series" \
         not in TOOL_CARD_GUIDANCE
-
-
-@pytest.mark.parametrize("phase,kwargs", [
-    ("collecting", {}),
-    ("collecting", {"tools_enabled": False}),
-    ("calculating", {"collected": "収集マーカー"}),
-    ("writing", {"collected": "収集マーカー",
-                 "calculation_text": "計算マーカー"}),
-])
-def test_phased_prompt_tells_to_use_context_values(phase, kwargs):
-    msgs = build_phase_messages(
-        phase, "スキルマーカー", "文脈マーカー", "要望マーカー", **kwargs)
-    whole = msgs[0]["content"] + "\n" + msgs[1]["content"]
-    _assert_use_context_instruction(whole)
 
 
 def test_tools_remain_available():

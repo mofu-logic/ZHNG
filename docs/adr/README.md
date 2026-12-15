@@ -24,6 +24,7 @@
 | 009 | [AI相談のツールはアプリが標準 tools 形式で提供する](009-ai-builtin-tools.md) | Accepted | 2026-12-10 |
 | 010 | [PDF変換は外部アクセスしない専用サイドカーに分離する](010-pdf-sidecar.md) | Accepted | 2026-12-11 |
 | 011 | [EDINET解析基盤は別サービスと解析用DBに分離する](011-edinet-analysis-service.md) | Accepted | 2026-12-11 |
-| 012 | [AI相談の実行は接続ごとに計画・収集・計算・執筆の段階へ分けられるようにする](012-ai-phased-consultation.md) | Accepted | 2026-12-14 |
+| 012 | [AI相談の実行は接続ごとに計画・収集・計算・執筆の段階へ分けられるようにする](012-ai-phased-consultation.md) | Superseded | 2026-12-14 |
 | 013 | [AI相談の system はアプリ固定とし、フェーズごとに組み替える](013-ai-fixed-system.md) | Accepted | 2026-12-15 |
-| 014 | [AI相談の段階分離から計画フェーズを外し、収集・計算・執筆とする](014-ai-phased-consultation-without-planning.md) | Accepted | 2026-12-15 |
+| 014 | [AI相談の段階分離から計画フェーズを外し、収集・計算・執筆とする](014-ai-phased-consultation-without-planning.md) | Superseded | 2026-12-15 |
+| 015 | [AI相談のフェーズ分離を廃止し、単一フローに統一する](015-remove-ai-phase-separation.md) | Accepted | 2026-12-15 |

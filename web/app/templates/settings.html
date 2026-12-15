@@ -130,7 +130,7 @@
   {% for c in ai_connections %}
     <tr>
       <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td><td>{{ c.timeout_seconds }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}" data-ai-conn-phase-separation="{{ "true" if c.phase_separation_enabled else "false" }}" data-ai-conn-temperature="{{ c.temperature if c.temperature is not none else '' }}" data-ai-conn-top-p="{{ c.top_p if c.top_p is not none else '' }}" data-ai-conn-top-k="{{ c.top_k if c.top_k is not none else '' }}" data-ai-conn-repeat-penalty="{{ c.repeat_penalty if c.repeat_penalty is not none else '' }}" data-ai-conn-max-tool-rounds="{{ c.max_tool_rounds if c.max_tool_rounds is not none else '' }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}" data-ai-conn-temperature="{{ c.temperature if c.temperature is not none else '' }}" data-ai-conn-top-p="{{ c.top_p if c.top_p is not none else '' }}" data-ai-conn-top-k="{{ c.top_k if c.top_k is not none else '' }}" data-ai-conn-repeat-penalty="{{ c.repeat_penalty if c.repeat_penalty is not none else '' }}" data-ai-conn-max-tool-rounds="{{ c.max_tool_rounds if c.max_tool_rounds is not none else '' }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -212,10 +212,6 @@
     <div>
       <label class="nowrap">Webの情報を参照する <input type="checkbox" name="tools_enabled"></label>
       <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span>
-    </div>
-    <div>
-      <label class="nowrap">収集・計算の段階を分ける <input type="checkbox" name="phase_separation_enabled"></label>
-      <span class="hint">計算を確実に行わせたいときに使います。有効にすると、相談を収集・計算・執筆の段階に分けて実行し、収集結果と計算の一覧を相談ページで確認できます</span>
     </div>
     <label>往復上限 <input type="number" name="max_tool_rounds" min="{{ max_tool_rounds_min }}" max="{{ max_tool_rounds_max }}" step="1" placeholder="未設定">
       <span class="hint">{{ max_tool_rounds_min }}〜{{ max_tool_rounds_max }}の整数。空欄なら既定の{{ max_tool_rounds_default }}回です</span></label>
@@ -300,7 +296,6 @@
       connForm.querySelector('[name="timeout_seconds"]').value = timeout || {{ timeout_default }};
       connForm.querySelector('[name="tools_enabled"]').checked = (tools === 'true' || tools === true);
       params = params || {};
-      connForm.querySelector('[name="phase_separation_enabled"]').checked = (params.phase_separation_enabled === 'true' || params.phase_separation_enabled === true);
       // 任意設定の数値欄（生成パラメータと往復上限）は未設定なら空欄。
       ['temperature', 'top_p', 'top_k', 'repeat_penalty', 'max_tool_rounds'].forEach(function (n) {
         connForm.querySelector('[name="' + n + '"]').value = (params[n] === undefined || params[n] === null) ? '' : params[n];
@@ -311,7 +306,7 @@
     };
     document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
     document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
-      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools, {temperature: b.dataset.aiConnTemperature, top_p: b.dataset.aiConnTopP, top_k: b.dataset.aiConnTopK, repeat_penalty: b.dataset.aiConnRepeatPenalty, max_tool_rounds: b.dataset.aiConnMaxToolRounds, phase_separation_enabled: b.dataset.aiConnPhaseSeparation}); });
+      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools, {temperature: b.dataset.aiConnTemperature, top_p: b.dataset.aiConnTopP, top_k: b.dataset.aiConnTopK, repeat_penalty: b.dataset.aiConnRepeatPenalty, max_tool_rounds: b.dataset.aiConnMaxToolRounds}); });
     });
     document.getElementById('ai-req-add').addEventListener('click', function () {
       editingReqId = null; reqName.value = ''; reqBody.value = ''; openFormDialog(reqDialog);
@@ -392,7 +387,6 @@
         model: connSel.value,
         timeout_seconds: (function () { var v = connForm.querySelector('[name="timeout_seconds"]').value.trim(); return v === '' ? {{ timeout_default }} : Number(v); })(),
         tools_enabled: connForm.querySelector('[name="tools_enabled"]').checked,
-        phase_separation_enabled: connForm.querySelector('[name="phase_separation_enabled"]').checked,
         temperature: optNum('temperature'),
         top_p: optNum('top_p'),
         top_k: optNum('top_k'),
