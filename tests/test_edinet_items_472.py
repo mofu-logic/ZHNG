@@ -258,6 +258,37 @@ def test_parse_new_items_wrong_unit_rows_ignored():
         assert key in result["absent_items"], key
 
 
+@pytest.mark.parametrize("duplicate", [
+    CURRENT_VALUES["issued_shares"] + 2_000_000,
+    "－",
+])
+def test_parse_issued_shares_conflicting_duplicate_rejected(duplicate):
+    """回帰（PRレビュー要対応）: 発行済株式総数も他項目と同じく、
+    同一要素・同一コンテキストで値が食い違う重複行（「－」との
+    食い違い含む）は行順で先勝ちにせず抽出を失敗させる。"""
+    rows = _annual_rows(CURRENT_VALUES)
+    rows.append(_csv_row(
+        SUMMARY_ELEMENTS["issued_shares"],
+        "CurrentYearInstant_NonConsolidatedMember", duplicate,
+        basis="個別", kind="時点", unit="shares"))
+    with pytest.raises(ValueError) as excinfo:
+        _parse(rows)
+    assert "重複" in str(excinfo.value)
+
+
+def test_parse_issued_shares_identical_duplicate_deduped():
+    """同一値の重複行は従来どおり排除して抽出できる。"""
+    rows = _annual_rows(CURRENT_VALUES)
+    rows.append(_csv_row(
+        SUMMARY_ELEMENTS["issued_shares"],
+        "CurrentYearInstant_NonConsolidatedMember",
+        CURRENT_VALUES["issued_shares"],
+        basis="個別", kind="時点", unit="shares"))
+    result = _parse(rows)
+    assert result["current"]["issued_shares"] == \
+        CURRENT_VALUES["issued_shares"]
+
+
 def test_parse_interim_new_items():
     result = _parse(_interim_rows(CURRENT_VALUES, PRIOR_VALUES))
     for key in NEW_KEYS:

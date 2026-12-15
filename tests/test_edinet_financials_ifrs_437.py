@@ -294,10 +294,13 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
 
 def _non_consolidated_trap_rows(net_sales=1_000_000_000):
     """IFRS有報に同居する単体（日本基準）行。拾ってはいけない。"""
+    # 発行済株式総数は提出会社の表1つだけの行なので、IFRS側と
+    # 値を揃える（食い違う重複は抽出失敗になる、#472）。
     values = {**CURRENT_VALUES, "net_sales": net_sales,
               "operating_income": 111_000_000,
               "cash_and_deposits": 222_000_000,
-              "shareholders_equity": 333_000_000}
+              "shareholders_equity": 333_000_000,
+              "issued_shares": IFRS_VALUES["issued_shares"]}
     return _annual_rows(values, basis="個別")
 
 
@@ -397,8 +400,11 @@ def test_parse_japan_gaap_dei_ignores_ifrs_rows():
     """DEIがJapan GAAPなら、jpigp_cor行があっても日本基準で取る。"""
     module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
+    # 発行済株式総数は提出会社の表1つだけの行なので片方だけ出す
+    # （食い違う重複は抽出失敗になる、#472）。
     rows += _ifrs_rows(
-        {**IFRS_VALUES, "net_sales": 1_000_000}, dei=False)
+        {**IFRS_VALUES, "net_sales": 1_000_000}, dei=False,
+        omit=("issued_shares",))
     rows += _dei_rows("Japan GAAP")
     result = module.parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "japanese"

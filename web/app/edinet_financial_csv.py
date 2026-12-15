@@ -223,11 +223,11 @@ def _fallback_standard(japanese, ifrs):
 def _extract_values(candidates, family):
     """(連結・単体, 当期・前期, 項目) -> 値を候補の優先順で選ぶ。
 
-    同一候補内の重複行は排除し、値が食い違う重複は失敗させる。
+    同一候補内の重複行は排除し、値が食い違う重複は失敗させる
+    （発行済株式総数も例外にしない。提出会社の表は1つだけ
+    なので、同一コンテキストで値が食い違う重複は書類側の
+    不整合として抽出を失敗させる）。
     候補同士の値の食い違いは優先順の高い候補を採用する。
-    発行済株式総数だけは両基準で共通の要素のため、同一
-    コンテキストの重複は最初の行を正とし、食い違いで抽出
-    全体を落とさない（#472）。
     """
     by_candidate = {}
     for element, item, rank, basis, base, value in candidates:
@@ -237,8 +237,7 @@ def _extract_values(candidates, family):
         parsed = _parse_value(value, item)
         key = (basis, period, item, rank)
         if key in by_candidate:
-            if by_candidate[key] != parsed \
-                    and item != "issued_shares":
+            if by_candidate[key] != parsed:
                 raise ValueError(
                     "書類CSVに値の食い違う重複行があります"
                     f"（{element}）")
