@@ -104,6 +104,7 @@ from test_edinet_financials_432 import (
     _request_and_process,
     _require_financials_module,
     _require_tool_module,
+    SUMMARY_ELEMENTS,
     _seed_document,
     _series_result,
     _zip_bytes,
@@ -119,7 +120,10 @@ NEW_ITEM_KEYS = [
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
 ]
-ALL_ITEM_KEYS = list(EXPECTED_ELEMENTS) + NEW_ITEM_KEYS
+# Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）。
+SUMMARY_ITEM_KEYS = ["basic_eps", "diluted_eps", "issued_shares"]
+ALL_ITEM_KEYS = (list(EXPECTED_ELEMENTS) + NEW_ITEM_KEYS
+                 + SUMMARY_ITEM_KEYS)
 JAPANESE_DEBT_KEYS = [
     "short_term_loans", "current_portion_of_long_term_loans",
     "long_term_loans", "current_portion_of_bonds", "bonds_payable",
@@ -160,6 +164,17 @@ IFRS_ELEMENTS = {
         "jpigp_cor:LeaseLiabilitiesCLIFRS",
     "lease_liabilities_noncurrent":
         "jpigp_cor:LeaseLiabilitiesNCLIFRS",
+    # Issue #472: 総資産（財政状態計算書の資産合計）。
+    "total_assets": "jpigp_cor:AssetsIFRS",
+}
+
+# Issue #472: IFRSの経営指標等（jpcrp_cor）の1株当たり項目。
+# 発行済株式総数は日本基準と同じ提出会社（単体）の表の行を使う。
+IFRS_SUMMARY_ELEMENTS = {
+    "basic_eps": "jpcrp_cor:BasicEarningsLossPerShareIFRS"
+                 "SummaryOfBusinessResults",
+    "diluted_eps": "jpcrp_cor:DilutedEarningsLossPerShareIFRS"
+                   "SummaryOfBusinessResults",
 }
 IFRS_DURATION_ITEMS = {
     "operating_cash_flow", "investing_cash_flow",
@@ -179,9 +194,20 @@ IFRS_VALUES = {
     "lease_liabilities_current": 800_000_000,
     "lease_liabilities_noncurrent": 2_400_000_000,
 }
+# Issue #472: IFRSの総資産・EPS・発行済株式総数（単体の
+# 日本基準行と読み分けられる値にする）。
+IFRS_VALUES.update({
+    "total_assets": 180_000_000_000,
+    "basic_eps": 654.32,
+    "diluted_eps": 640.10,
+    "issued_shares": 12_000_000,
+})
 IFRS_PRIOR_VALUES = {
     key: value - 1_000_000_000 for key, value in IFRS_VALUES.items()
 }
+IFRS_PRIOR_VALUES.update({
+    "basic_eps": 554.32, "diluted_eps": 540.10,
+    "issued_shares": 11_800_000})
 # IFRS期間で値が無い（行なし）項目。
 IFRS_ABSENT_KEYS = ["cash_and_deposits"] + JAPANESE_DEBT_KEYS
 
@@ -243,6 +269,23 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
                 "－" if value is None else value,
                 basis="その他", relative=rel,
                 kind="期間" if duration else "時点"))
+        for key, element in IFRS_SUMMARY_ELEMENTS.items():
+            if key in omit or key not in values:
+                continue
+            value = values[key]
+            rows.append(_csv_row(
+                element, dur_ctx,
+                "－" if value is None else value,
+                basis="その他", relative=rel, kind="期間",
+                unit="JPYPerShares"))
+        if "issued_shares" not in omit and "issued_shares" in values:
+            value = values["issued_shares"]
+            rows.append(_csv_row(
+                SUMMARY_ELEMENTS["issued_shares"],
+                inst_ctx + "_NonConsolidatedMember",
+                "－" if value is None else value,
+                basis="個別", relative=rel, kind="時点",
+                unit="shares"))
     rows += list(extra_rows)
     if dei:
         rows += _dei_rows(**(dei_kwargs or {}))
@@ -1304,13 +1347,21 @@ def test_ifrs_cache_before_extension_mapping_is_stale(
         15_000_000_000
 
 
-def test_japanese_cache_before_extension_mapping_stays_ok(analysis_db):
-    """日本基準だけの旧キャッシュは対応表追加で無効化しない。"""
+def test_japanese_cache_before_new_items_mapping_is_stale(analysis_db):
+    """新項目（#472）追加前の日本基準キャッシュも再抽出が必要。
+
+    拡張タグ対応（#437）のときは日本基準だけの旧キャッシュを
+    無効化しなかったが、#472の新項目は日本基準・IFRSの両方に
+    及ぶため、版の古いキャッシュは基準によらず stale にする。
+    """
     module = _require_financials_module()
     _seed_document(analysis_db)
     module.ensure_financial_schema(analysis_db)
-    _seed_series_with_standard(
-        analysis_db, "japanese", dict(CURRENT_VALUES))
+    old_values = {key: value for key, value in CURRENT_VALUES.items()
+                  if key not in ("total_assets", "basic_eps",
+                                 "diluted_eps", "issued_shares")}
+    _seed_series_with_standard(analysis_db, "japanese", old_values)
     _seed_legacy_extraction(analysis_db, "ok", ["S100TEST1"])
     result = module.get_cached_series(analysis_db, "9999")
-    assert result["status"] == "ok"
+    assert result["status"] == "stale"
+    assert result["reason"]

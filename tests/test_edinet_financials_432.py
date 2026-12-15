@@ -260,6 +260,27 @@ EXPECTED_ELEMENTS = {
     # CurrentPortionOfBonds（末尾に Payable は付かない）。
     "current_portion_of_bonds": "jppfs_cor:CurrentPortionOfBonds",
     "bonds_payable": "jppfs_cor:BondsPayable",
+    # Issue #472: 総資産（貸借対照表の資産合計）。
+    "total_assets": "jppfs_cor:Assets",
+}
+
+# Issue #472: 経営指標等（jpcrp_cor）の1株当たり項目と発行済
+# 株式総数。EPSは連結行（接尾辞なし）／単体行
+# （_NonConsolidatedMember）、発行済株式総数は提出会社（単体）
+# の表にだけあるため常に _NonConsolidatedMember。
+# 単位はEPSが JPYPerShares、株式数が shares。
+SUMMARY_ELEMENTS = {
+    "basic_eps":
+        "jpcrp_cor:BasicEarningsLossPerShareSummaryOfBusinessResults",
+    "diluted_eps":
+        "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
+    "issued_shares":
+        "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
+}
+SUMMARY_UNITS = {
+    "basic_eps": "JPYPerShares",
+    "diluted_eps": "JPYPerShares",
+    "issued_shares": "shares",
 }
 
 # 期間（フロー）項目と時点（ストック）項目。
@@ -273,7 +294,7 @@ INSTANT_ITEMS = [
     "cash_and_cash_equivalents", "cash_and_deposits", "net_assets",
     "shareholders_equity", "short_term_loans",
     "current_portion_of_long_term_loans", "long_term_loans",
-    "current_portion_of_bonds", "bonds_payable",
+    "current_portion_of_bonds", "bonds_payable", "total_assets",
 ]
 
 
@@ -347,6 +368,21 @@ def _annual_rows(current, prior=None, *, basis="連結",
                 "－" if value is None else value,
                 basis=basis, relative=rel,
                 kind="期間" if duration else "時点"))
+        for key, element in SUMMARY_ELEMENTS.items():
+            if key in omit or key not in values:
+                continue
+            value = values[key]
+            if key == "issued_shares":
+                context = inst_ctx + "_NonConsolidatedMember"
+                row_basis, kind = "個別", "時点"
+            else:
+                context = dur_ctx + suffix
+                row_basis, kind = basis, "期間"
+            rows.append(_csv_row(
+                element, context,
+                "－" if value is None else value,
+                basis=row_basis, relative=rel, kind=kind,
+                unit=SUMMARY_UNITS[key]))
     rows += list(extra_rows)
     return rows
 
@@ -368,6 +404,21 @@ def _interim_rows(current, prior=None, *, basis="連結", omit=()):
                 "－" if value is None else value,
                 basis=basis, relative=rel,
                 kind="期間" if duration else "時点"))
+        for key, element in SUMMARY_ELEMENTS.items():
+            if key in omit or key not in values:
+                continue
+            value = values[key]
+            if key == "issued_shares":
+                context = inst_ctx + "_NonConsolidatedMember"
+                row_basis, kind = "個別", "時点"
+            else:
+                context = dur_ctx + suffix
+                row_basis, kind = basis, "期間"
+            rows.append(_csv_row(
+                element, context,
+                "－" if value is None else value,
+                basis=row_basis, relative=rel, kind=kind,
+                unit=SUMMARY_UNITS[key]))
     return rows
 
 
@@ -406,6 +457,11 @@ CURRENT_VALUES = {
     "long_term_loans": 9_000_000_000,
     "current_portion_of_bonds": 2_000_000_000,
     "bonds_payable": 8_000_000_000,
+    # Issue #472: 総資産（円）と経営指標（EPSは円、株式数は株）。
+    "total_assets": 150_000_000_000,
+    "basic_eps": 543.21,
+    "diluted_eps": 530.12,
+    "issued_shares": 10_000_000,
     # Issue #437の新項目。日本基準期間では行なし（None）。
     "capex_combined": None,
     "interest_bearing_liabilities_current": None,
@@ -416,6 +472,10 @@ CURRENT_VALUES = {
 PRIOR_VALUES = {
     key: (None if value is None else value - 1_000_000_000)
     for key, value in CURRENT_VALUES.items()}
+# 1株当たり・株式数は円の項目と同じ差し引きにしない（#472）。
+PRIOR_VALUES.update({
+    "basic_eps": 443.21, "diluted_eps": 430.12,
+    "issued_shares": 9_800_000})
 
 # 日本基準期間で行なしになる新項目キー（Issue #437）。
 NEW_ITEM_KEYS = [
