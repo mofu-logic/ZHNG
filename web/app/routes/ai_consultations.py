@@ -9,7 +9,11 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 
 from app.core.ai_consultation import consultation_out, run_consultation
-from app.core.ai_context import build_context, stock_exists
+from app.core.ai_context import (
+    append_context_values,
+    build_context,
+    stock_exists,
+)
 from app.core.ai_settings import parse_skill_frontmatter
 from app.db import db
 from app.observability import emit_event
@@ -73,6 +77,11 @@ def api_ai_consultations_create(
             conn, payload.skill_id, connection_id)
         skill_name, _desc = parse_skill_frontmatter(skill["markdown"])
         context = build_context(conn, code)
+    # 決定論的に取れる数値を文脈へ足して控えに残す（Issue #472）。
+    # 取得に時間がかかるためDB接続を保持せずに行い、失敗・時間切れ
+    # でも不足として明示して相談作成は落とさない。
+    context = append_context_values(context, code)
+    with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_consultations(code, skill_id, skill_name,"
             " skill_markdown, connection_id, connection_name, model,"

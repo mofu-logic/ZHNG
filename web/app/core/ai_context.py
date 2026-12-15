@@ -4,7 +4,13 @@
 既存の判断・直近の売買履歴を、相談レコードの控えとして保存する
 文に組み立てる。過去の相談は含めない。
 """
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+from app.core.ai_edinet_financials import fetch_financial_series
+from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.formatting import fnum, fmt_price
+from app.observability import emit_event
 
 
 # ---------------------------------------------------------------- 文脈
@@ -195,3 +201,111 @@ def stock_exists(conn, code):
     ).fetchone() is not None
 
 
+# ------------------------------------------------- 文脈への数値追加
+
+# 相談開始時に決定論的に取れる数値（日本国債10年利回り・EDINET
+# 財務系列）を文脈へ足す（Issue #472）。取得は並行に行い、1件
+# あたり上限時間を設ける。失敗・時間切れ・準備中などは不足として
+# 明示し、片方の失敗でもう片方を捨てず、相談自体は落とさない。
+# 数値の内容はログに出さず、失敗の理由だけを記録する。
+
+_MISSING_NOTE = "この情報は不足として明示し、推測で補わないでください。"
+_JGB_LABEL = "日本国債10年利回り"
+_JGB_SOURCE = "jgb_10y_yield"
+_EDINET_LABEL = "開示書類の財務系列"
+_EDINET_SOURCE = "edinet_financial_series"
+
+
+def _log_fetch_failure(source, code, reason):
+    emit_event("ai_context.context_values_failed", severity="ERROR",
+               source=source, code=code, reason=reason)
+
+
+def _missing_section(label, reason):
+    return (f"## {label}\n"
+            f"{label}を取得できませんでした。理由: {reason}。"
+            f"{_MISSING_NOTE}")
+
+
+def _error_reason(error):
+    return f"{error.__class__.__name__}: {error}"
+
+
+def _failure_reason(error, timeout_seconds):
+    if isinstance(error, TimeoutError):
+        return f"取得が上限時間（{timeout_seconds}秒）を超えました"
+    return _error_reason(error)
+
+
+def _failed_section(label, source, code, error, timeout_seconds):
+    reason = _failure_reason(error, timeout_seconds)
+    _log_fetch_failure(source, code, reason)
+    return _missing_section(label, reason)
+
+
+def _jgb_section(result, error, code, timeout_seconds):
+    if error is not None:
+        return _failed_section(_JGB_LABEL, _JGB_SOURCE, code, error,
+                               timeout_seconds)
+    return (
+        f"## {_JGB_LABEL}\n"
+        f"{_JGB_LABEL}: {result['yield_percent']:.3f}%"
+        f"（基準日: {result['reference_date'].isoformat()}、"
+        f"出典: 財務省「国債金利情報」 {result['source_url']}）")
+
+
+def _edinet_section(result, error, code, timeout_seconds):
+    if error is not None:
+        return _failed_section(_EDINET_LABEL, _EDINET_SOURCE, code,
+                               error, timeout_seconds)
+    if result["status"] in ("unavailable", "failed", "invalid"):
+        _log_fetch_failure(_EDINET_SOURCE, code,
+                           result.get("reason") or result["status"])
+    return f"## {_EDINET_LABEL}\n" + result["text"]
+
+
+def _safe_section(label, source, code, build):
+    """組み立て自体の失敗でも相談を落とさず、不足として明示する。"""
+    try:
+        return build()
+    except Exception as e:
+        reason = _error_reason(e)
+        _log_fetch_failure(source, code, reason)
+        return _missing_section(label, reason)
+
+
+def append_context_values(context, code, *, jgb_fetcher=None,
+                          edinet_fetcher=None, timeout_seconds=10.0):
+    """文脈の後ろへ国債利回りとEDINET財務系列を足して返す。"""
+    jgb = jgb_fetcher if jgb_fetcher is not None \
+        else fetch_latest_jgb_10y_yield
+    edinet = edinet_fetcher if edinet_fetcher is not None \
+        else fetch_financial_series
+    executor = ThreadPoolExecutor(max_workers=2)
+    futures = {"jgb": executor.submit(jgb),
+               "edinet": executor.submit(edinet, code)}
+    deadline = time.monotonic() + timeout_seconds
+    outcomes = {}
+    for name, future in futures.items():
+        try:
+            outcomes[name] = (
+                future.result(
+                    timeout=max(0.0, deadline - time.monotonic())),
+                None)
+        except Exception as e:
+            outcomes[name] = (None, e)
+    # 上限を超えた取得は待たない（取得側は自身の上限で終わる）。
+    executor.shutdown(wait=False, cancel_futures=True)
+    jgb_result, jgb_error = outcomes["jgb"]
+    edinet_result, edinet_error = outcomes["edinet"]
+    sections = [
+        _safe_section(
+            _JGB_LABEL, _JGB_SOURCE, code,
+            lambda: _jgb_section(jgb_result, jgb_error, code,
+                                 timeout_seconds)),
+        _safe_section(
+            _EDINET_LABEL, _EDINET_SOURCE, code,
+            lambda: _edinet_section(edinet_result, edinet_error, code,
+                                    timeout_seconds)),
+    ]
+    return context + "\n\n" + "\n\n".join(sections)
