@@ -1,10 +1,12 @@
-"""Issue #466: 計画フェーズのプロンプト見直し。
+"""Issue #466 の計画プロンプト見直しは、Issue #472「計画フェーズを
+抜く」で置き換えられた。ここでは計画が無くなった後の契約を固定する:
 
-固定する契約:
-1. 計画フェーズの system は共通の基本姿勢だけで、ツール案内
+1. フェーズ分離ONは収集から始まる。最初の生成に計画の指示
+   （調べること・計算すること・ゴールの列挙と項目数・分量の
+   上限）は含まれない。
+2. 各フェーズの system は共通の基本姿勢だけで、ツール案内
    （web_fetch・read_result・calculate 等）と最終回答の指示
    （暫定判断か判断不能かを述べて回答を終える旨）を含まない。
-2. 計画指示に項目数と分量の上限が入る。
 3. ツール案内は使うフェーズの「今やる作業」に置く。
 """
 
@@ -14,12 +16,6 @@ import pytest
 
 ENDPOINT = "https://ai.example.test/v1"
 MODEL = "fake-model-1"
-ORIGINAL_SYSTEM = (
-    "指示マーカー 暫定判断か判断不能かを述べて回答を終えること。"
-    "web_fetch read_result calculate get_jgb_10y_yield "
-    "get_edinet_financial_series"
-)
-PLAN_TEXT = "調べること: 配当。計算すること: 利回り。ゴール: 判断材料"
 COLLECT_TEXT = "収集マーカー"
 ANSWER_TEXT = "執筆マーカー"
 
@@ -50,7 +46,7 @@ def run_phased(monkeypatch):
 
     def _run(*, tools_enabled=True):
         calls = []
-        answers = [PLAN_TEXT, COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
+        answers = [COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
 
         def fake_timed(connection, messages, stats, tools=None,
                        timeout=None, is_cancelled=None):
@@ -73,47 +69,45 @@ def run_phased(monkeypatch):
 
 
 @pytest.mark.parametrize("tools_enabled", [True, False])
-def test_plan_phase_system_is_plan_only(run_phased, tools_enabled):
+def test_first_phase_is_collecting_with_common_system(
+        run_phased, tools_enabled):
     run = run_phased(tools_enabled=tools_enabled)
     assert run.answer == ANSWER_TEXT
-    plan_system = _system_of(run.calls[0]["messages"])
-    # 元の system（プロンプト＋ツール案内）は計画フェーズに残らない
-    assert "指示マーカー" not in plan_system
+    assert len(run.calls) == 3
+    first_system = _system_of(run.calls[0]["messages"])
     for forbidden in ("暫定判断", "判断不能", "web_fetch",
                       "read_result", "calculate", "get_jgb_10y_yield",
                       "get_edinet_financial_series"):
-        assert forbidden not in plan_system, forbidden
-    # system は共通の基本姿勢だけ。計画の前提は user 側にある
-    assert "今は計画の段階です" in _text_of(run.calls[0]["messages"])
+        assert forbidden not in first_system, forbidden
+    # 最初から収集の段階で、計画の段階は無い
+    first_text = _text_of(run.calls[0]["messages"])
+    assert "今は収集の段階です" in first_text
+    assert "計画" not in first_text
 
 
-def test_plan_instruction_has_item_and_volume_limits(run_phased):
+def test_no_plan_instruction_in_any_phase(run_phased):
     run = run_phased()
-    plan_req = _text_of(run.calls[0]["messages"])
-    assert "調べること" in plan_req
-    assert "計算すること" in plan_req
-    assert "ゴール" in plan_req
-    # 項目数の上限（調べる・計算する・ゴールの各区分）
-    assert "最大8件" in plan_req
-    assert "最大5件" in plan_req
-    # 分量の上限（1項目と全体）
-    assert "60字以内" in plan_req
-    assert "1,000字以内" in plan_req
+    for call in run.calls:
+        text = _text_of(call["messages"])
+        assert "計画だけを列挙" not in text
+        assert "調べること（最大8件）" not in text
+        assert "計算すること（最大8件）" not in text
+        assert "ゴールとする条件" not in text
+        assert "計画" not in text
 
 
-def test_system_restored_after_plan_phase(run_phased):
-    # Issue #472 続き: system は共通、ツール案内は作業側に置く
+def test_system_common_and_guidance_in_task(run_phased):
     run = run_phased()
-    assert len(run.calls) == 4
+    assert len(run.calls) == 3
     systems = [_system_of(c["messages"]) for c in run.calls]
     assert len(set(systems)) == 1
-    assert "web_fetch" in _text_of(run.calls[1]["messages"])
-    assert "calculate" in _text_of(run.calls[2]["messages"])
-    assert "追加の要望" in _text_of(run.calls[3]["messages"])
+    assert "web_fetch" in _text_of(run.calls[0]["messages"])
+    assert "calculate" in _text_of(run.calls[1]["messages"])
+    assert "追加の要望" in _text_of(run.calls[2]["messages"])
 
 
-def test_plan_phase_without_system_message(monkeypatch):
-    """system が無い入力でも計画専用 system を先頭に足して実行する。"""
+def test_phases_without_system_message(monkeypatch):
+    """system が無い入力でも共通 system を先頭に足して実行する。"""
     import app.core.ai_consultation as mod
     import app.core.ai_tools as ai_tools
 
@@ -123,7 +117,7 @@ def test_plan_phase_without_system_message(monkeypatch):
     monkeypatch.setattr(
         ai_tools, "emit_event", lambda name, **kw: None)
     calls = []
-    answers = [PLAN_TEXT, COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
+    answers = [COLLECT_TEXT, "計算マーカー", ANSWER_TEXT]
 
     def fake_timed(connection, messages, stats, tools=None, timeout=None, is_cancelled=None):
         calls.append(list(messages))
@@ -140,7 +134,7 @@ def test_plan_phase_without_system_message(monkeypatch):
         inputs={"skill_markdown": "", "context": "文脈マーカー",
                 "request": ""})
     assert answer == ANSWER_TEXT
-    assert calls[0][0]["role"] == "system"
-    assert "今は計画の段階です" in _text_of(calls[0])
+    assert len(calls) == 3
+    assert "今は収集の段階です" in _text_of(calls[0])
     # 各フェーズに共通 system が付く（Issue #472 続き）
     assert all(c[0]["role"] == "system" for c in calls)

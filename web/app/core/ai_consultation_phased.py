@@ -1,14 +1,14 @@
-"""AI相談のフェーズ分離実行（計画→収集→計算→執筆、Issue #407）。
+"""AI相談のフェーズ分離実行（収集→計算→執筆、Issue #407）。
 
 従来の実行形（通常→最終→再送）は ai_consultation_runner に
 残し、段階分離の制御だけをここに置く。1フェーズの生成・再送
 救済・ラウンド記録は runner の部品を再利用する。回答本文・
-計画・収集結果・計算結果はログに出さず、段階の遷移だけを
+収集結果・計算結果はログに出さず、段階の遷移だけを
 記録する。
 
-フェーズごとに文脈を新しくし、成果物（計画・収集結果・
+フェーズごとに文脈を新しくし、成果物（収集結果・
 計算結果）は必要なフェーズにだけ見せる（Issue #472）。
-system はフェーズごとに組み替える。スキルは全文を渡す。
+system は共通の基本姿勢だけとする。スキルは全文を渡す。
 """
 from app.core.ai_chat_client import _connection_timeout
 from app.core.ai_consultation_runner import (
@@ -34,16 +34,16 @@ def run_phased(connection, inputs, consultation_id, started,
                execute_tool, emit_event, monotonic, max_tool_rounds,
                max_final_calculate_rounds, tool_definitions,
                calculate_tool_definitions, tools_enabled=True,
-               on_phase=None, on_plan=None, on_collected=None,
+               on_phase=None, on_collected=None,
                on_calculations=None, is_cancelled=None):
-    """計画→収集→計算→執筆の段階に分けて実行する（Issue #407）。
+    """収集→計算→執筆の段階に分けて実行する（Issue #407）。
 
     inputs は skill_markdown／context／request を持つ辞書。
-    計画と執筆はツールなし、収集は全ツール（Web参照が無効な
-    接続ではツールなし）、計算は calculate のみ。各フェーズの
+    収集はスキルの手順に沿って集め、全ツールを使う（Web参照が
+    無効な接続ではツールなし）。計算は収集結果から必要な計算を
+    拾い、calculate のみで行う。執筆はツールなし。各フェーズの
     文脈は新しく組み立て、成果物は必要な分だけ見せる
-    （Issue #472）。ゲートは計画項目との照合と不足の明示を
-    指示で求め、アプリ側では機械的に分かる不足（往復上限
+    （Issue #472）。アプリ側では機械的に分かる不足（往復上限
     到達・計算未実行）を不足として記録し、執筆の文脈にも
     明示して次へ進む。執筆で許可外のツール呼び出し等が
     返れば従来の再送救済へ進み、それより前のフェーズでは
@@ -102,29 +102,21 @@ def run_phased(connection, inputs, consultation_id, started,
             phase, skill, context, request,
             tools_enabled=tools_enabled, **artifacts)
 
-    # フェーズ0（計画）：ツールなしで1回生成する。
-    begin_phase("planning")
-    plan, count, round_no = run_early_phase(
-        messages_for("planning"), count, 1, tools=None,
-        allowed_names=set(), max_rounds=1, phase="planning")
-    if on_plan is not None:
-        on_plan(plan)
-
     # 収集：全ツール（Web参照が無効ならツールなしで1回）。
     begin_phase("collecting")
     if tools_enabled:
         collected, count, round_no = run_early_phase(
-            messages_for("collecting", plan=plan), count, round_no,
+            messages_for("collecting"), count, 1,
             tools=tool_definitions, allowed_names=None,
             max_rounds=max_tool_rounds, phase="collecting")
     else:
         collected, count, round_no = run_early_phase(
-            messages_for("collecting", plan=plan), count, round_no,
+            messages_for("collecting"), count, 1,
             tools=None, allowed_names=set(), max_rounds=1,
             phase="collecting")
     if collected is None:
-        collected = ("不足：収集の往復上限に達したため、計画の"
-                     "調査項目をすべて確認できていません。")
+        collected = ("不足：収集の往復上限に達したため、必要な情報を"
+                     "すべて確認できていません。")
         notes.append(collected)
     if on_collected is not None:
         on_collected(collected)
@@ -133,13 +125,13 @@ def run_phased(connection, inputs, consultation_id, started,
     begin_phase("calculating")
     before = len(calculations)
     summary, count, round_no = run_early_phase(
-        messages_for("calculating", plan=plan, collected=collected),
+        messages_for("calculating", collected=collected),
         count, round_no, tools=calculate_tool_definitions,
         allowed_names={"calculate"},
         max_rounds=max_final_calculate_rounds, phase="calculating")
     if summary is None:
         notes.append(
-            "不足：計算の往復上限に達したため、計画の計算項目を"
+            "不足：計算の往復上限に達したため、必要な計算を"
             "すべて終えられていません。")
     if len(calculations) == before:
         notes.append(
@@ -153,7 +145,7 @@ def run_phased(connection, inputs, consultation_id, started,
     # 執筆：ツールなし。許可外の応答は再送救済へ進む。
     begin_phase("writing")
     write_messages = messages_for(
-        "writing", plan=plan, collected=collected,
+        "writing", collected=collected,
         calculation_text=calculation_text)
     try:
         answer, count, _round_no = run_phase(
