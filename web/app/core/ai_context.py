@@ -28,7 +28,13 @@ def _as_of_text(value):
     return value.isoformat()
 
 
-def _price_lines(conn, code):
+def _latest_price(conn, code):
+    """現在値の事実（値・時点・出所）と前日終値を返す。
+
+    優先順の正はここ1つ：price_points 最新 → daily_snapshots 終値。
+    文脈の現在値表示と計算済み指標の入力で共用し、どちらも同じ
+    現在値を見る。取れない場合は現在値を None とする（#472）。
+    """
     row = conn.execute(
         "SELECT price, captured_at FROM price_points WHERE code = %s"
         " ORDER BY captured_at DESC LIMIT 1", (code,),
@@ -38,17 +44,47 @@ def _price_lines(conn, code):
         " FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1", (code,),
     ).fetchone()
-    price = fnum(row["price"]) if row else None
-    as_of = row["captured_at"] if price is not None else None
-    if price is None and snap is not None:
-        price = fnum(snap["close_price"])
-        as_of = snap["snap_date"] if price is not None else None
     prev = fnum(snap["prev_close"]) if snap is not None else None
+    value = fnum(row["price"]) if row else None
+    if value is not None:
+        captured_at = row["captured_at"]
+        if getattr(captured_at, "tzinfo", None) is not None:
+            captured_at = captured_at.astimezone(JST)
+        return ({"value": value, "as_of": captured_at,
+                 "source": "現在値（夜間取得）"}, prev)
+    value = fnum(snap["close_price"]) if snap else None
+    if value is not None:
+        return ({"value": value, "as_of": snap["snap_date"],
+                 "source": "終値（日次スナップショット）"}, prev)
+    return None, prev
+
+
+def _select_dividend(row):
+    """1株配当の選択（dividend_auto 優先）と出所。無ければ None。
+
+    文脈の配当表示と計算済み指標の入力で共用する（#472）。
+    """
+    if row is None:
+        return None
+    auto = fnum(row["dividend_auto"])
+    if auto is not None:
+        return {"value": auto,
+                "source": "配当マスタ（自動取得の1株配当・会社予想）"}
+    forecast = fnum(row["dividend_forecast"])
+    if forecast is not None:
+        return {"value": forecast,
+                "source": "配当マスタ（会社予想の1株配当）"}
+    return None
+
+
+def _price_lines(conn, code):
+    latest, prev = _latest_price(conn, code)
+    price = latest["value"] if latest is not None else None
     lines = []
     if price is not None:
         lines.append(
             f"現在値: {fmt_price(price)}円"
-            f"（時点（取得日時）: {_as_of_text(as_of)}）")
+            f"（時点（取得日時）: {_as_of_text(latest['as_of'])}）")
     if prev is not None:
         lines.append(f"前日終値: {fmt_price(prev)}円")
         if price is not None:
@@ -107,10 +143,8 @@ def _benefit_lines(conn, code, price=None):
         ).fetchone()
     if row is None:
         return ["配当・優待の情報は未登録"]
-    dividend = row["dividend_auto"]
-    if dividend is None:
-        dividend = row["dividend_forecast"]
-    dividend = fnum(dividend)
+    selected = _select_dividend(row)
+    dividend = selected["value"] if selected is not None else None
     benefit_value = fnum(row["benefit_value"])
     lines = []
     if dividend is not None:
@@ -215,35 +249,12 @@ def build_context(conn, code):
 def collect_indicator_inputs(conn, code):
     """計算済み指標の入力（現在値・1株配当）をDBの事実から集める。
 
-    現在値は build_context と同じ優先順（price_points 最新 →
-    daily_snapshots 終値）で、時点と出所を付ける。1株配当は
-    dividend_auto 優先、無ければ dividend_forecast で、どちらを
-    使ったか出所に明示する。無いものは None（#472）。
+    現在値・1株配当とも文脈表示と共用の選択（_latest_price／
+    _select_dividend）で集め、時点と出所を付ける。無いものは
+    None（#472）。
     """
-    return {"price": _collect_price(conn, code),
+    return {"price": _latest_price(conn, code)[0],
             "dividend": _collect_dividend(conn, code)}
-
-
-def _collect_price(conn, code):
-    row = conn.execute(
-        "SELECT price, captured_at FROM price_points WHERE code = %s"
-        " ORDER BY captured_at DESC LIMIT 1", (code,),
-    ).fetchone()
-    if row is not None and fnum(row["price"]) is not None:
-        captured_at = row["captured_at"]
-        if getattr(captured_at, "tzinfo", None) is not None:
-            captured_at = captured_at.astimezone(JST)
-        return {"value": fnum(row["price"]), "as_of": captured_at,
-                "source": "現在値（夜間取得）"}
-    snap = conn.execute(
-        "SELECT close_price, snap_date FROM daily_snapshots"
-        " WHERE code = %s ORDER BY snap_date DESC LIMIT 1", (code,),
-    ).fetchone()
-    if snap is not None and fnum(snap["close_price"]) is not None:
-        return {"value": fnum(snap["close_price"]),
-                "as_of": snap["snap_date"],
-                "source": "終値（日次スナップショット）"}
-    return None
 
 
 def _collect_dividend(conn, code):
@@ -251,15 +262,7 @@ def _collect_dividend(conn, code):
         "SELECT dividend_auto, dividend_forecast"
         " FROM dividend_benefits WHERE code = %s", (code,),
     ).fetchone()
-    if row is None:
-        return None
-    if fnum(row["dividend_auto"]) is not None:
-        return {"value": fnum(row["dividend_auto"]),
-                "source": "配当マスタ（自動取得の1株配当・会社予想）"}
-    if fnum(row["dividend_forecast"]) is not None:
-        return {"value": fnum(row["dividend_forecast"]),
-                "source": "配当マスタ（会社予想の1株配当）"}
-    return None
+    return _select_dividend(row)
 
 
 def stock_exists(conn, code):
