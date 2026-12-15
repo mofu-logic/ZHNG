@@ -210,6 +210,10 @@ def stock_exists(conn, code):
 # 数値の内容はログに出さず、失敗の理由だけを記録する。
 
 _MISSING_NOTE = "この情報は不足として明示し、推測で補わないでください。"
+_JGB_LABEL = "日本国債10年利回り"
+_JGB_SOURCE = "jgb_10y_yield"
+_EDINET_LABEL = "開示書類の財務系列"
+_EDINET_SOURCE = "edinet_financial_series"
 
 
 def _log_fetch_failure(source, code, reason):
@@ -223,33 +227,41 @@ def _missing_section(label, reason):
             f"{_MISSING_NOTE}")
 
 
+def _error_reason(error):
+    return f"{error.__class__.__name__}: {error}"
+
+
 def _failure_reason(error, timeout_seconds):
     if isinstance(error, TimeoutError):
         return f"取得が上限時間（{timeout_seconds}秒）を超えました"
-    return f"{error.__class__.__name__}: {error}"
+    return _error_reason(error)
+
+
+def _failed_section(label, source, code, error, timeout_seconds):
+    reason = _failure_reason(error, timeout_seconds)
+    _log_fetch_failure(source, code, reason)
+    return _missing_section(label, reason)
 
 
 def _jgb_section(result, error, code, timeout_seconds):
     if error is not None:
-        reason = _failure_reason(error, timeout_seconds)
-        _log_fetch_failure("jgb_10y_yield", code, reason)
-        return _missing_section("日本国債10年利回り", reason)
+        return _failed_section(_JGB_LABEL, _JGB_SOURCE, code, error,
+                               timeout_seconds)
     return (
-        "## 日本国債10年利回り\n"
-        f"日本国債10年利回り: {result['yield_percent']:.3f}%"
+        f"## {_JGB_LABEL}\n"
+        f"{_JGB_LABEL}: {result['yield_percent']:.3f}%"
         f"（基準日: {result['reference_date'].isoformat()}、"
         f"出典: 財務省「国債金利情報」 {result['source_url']}）")
 
 
 def _edinet_section(result, error, code, timeout_seconds):
     if error is not None:
-        reason = _failure_reason(error, timeout_seconds)
-        _log_fetch_failure("edinet_financial_series", code, reason)
-        return _missing_section("開示書類の財務系列", reason)
+        return _failed_section(_EDINET_LABEL, _EDINET_SOURCE, code,
+                               error, timeout_seconds)
     if result["status"] in ("unavailable", "failed", "invalid"):
-        _log_fetch_failure("edinet_financial_series", code,
+        _log_fetch_failure(_EDINET_SOURCE, code,
                            result.get("reason") or result["status"])
-    return "## 開示書類の財務系列\n" + result["text"]
+    return f"## {_EDINET_LABEL}\n" + result["text"]
 
 
 def _safe_section(label, source, code, build):
@@ -257,7 +269,7 @@ def _safe_section(label, source, code, build):
     try:
         return build()
     except Exception as e:
-        reason = f"{e.__class__.__name__}: {e}"
+        reason = _error_reason(e)
         _log_fetch_failure(source, code, reason)
         return _missing_section(label, reason)
 
@@ -288,11 +300,11 @@ def append_context_values(context, code, *, jgb_fetcher=None,
     edinet_result, edinet_error = outcomes["edinet"]
     sections = [
         _safe_section(
-            "日本国債10年利回り", "jgb_10y_yield", code,
+            _JGB_LABEL, _JGB_SOURCE, code,
             lambda: _jgb_section(jgb_result, jgb_error, code,
                                  timeout_seconds)),
         _safe_section(
-            "開示書類の財務系列", "edinet_financial_series", code,
+            _EDINET_LABEL, _EDINET_SOURCE, code,
             lambda: _edinet_section(edinet_result, edinet_error, code,
                                     timeout_seconds)),
     ]
