@@ -4,7 +4,6 @@
 変換（APIキーを含めない）を置く。HTTP・DB の扱いは
 routes/ai_settings.py 側にある。
 """
-from app.core.ai_prompt import normalize_base_instruction
 
 # AIモデル接続のタイムアウト（秒）の既定値と入力範囲。入力検証・
 # 設定画面の入力欄（min／max／初期値とヒント文）・実行時の
@@ -111,8 +110,6 @@ def connection_out(row):
         # 空欄（未設定）は null で返す。実効値（既定文・既定上限）は
         # 相談の実行時に決める（Issue #424）。旧既定文で保存された
         # 既存接続も未設定として返す（Issue #425）。
-        "base_instruction": normalize_base_instruction(
-            row.get("base_instruction")),
         "max_tool_rounds": row.get("max_tool_rounds"),
         **sampling_params(row),
     }
