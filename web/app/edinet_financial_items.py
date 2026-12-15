@@ -5,7 +5,8 @@
 （core/ai_edinet_financials）が項目キーを共有する。
 """
 
-# 全項目キー（日本基準19項目＋IFRS向け新設5項目、Issue #437）。
+# 全項目キー（日本基準19項目＋IFRS向け新設5項目（#437）＋
+# 総資産・EPS・発行済株式総数の4項目（#472））。
 # values / absent_items は会計基準によらず常に全キーを対象にする。
 ITEM_KEYS = (
     "operating_cash_flow",
@@ -32,7 +33,20 @@ ITEM_KEYS = (
     "interest_bearing_liabilities_noncurrent",
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
+    "total_assets",
+    "basic_eps",
+    "diluted_eps",
+    "issued_shares",
 )
+
+# 項目キー→期待するユニットID。円の項目以外（EPSは円／株、
+# 発行済株式総数は株）は単位の合わない行を拾わない（#472）。
+ITEM_UNITS = {
+    "basic_eps": "JPYPerShares",
+    "diluted_eps": "JPYPerShares",
+    "issued_shares": "shares",
+}
+DEFAULT_ITEM_UNIT = "JPY"
 
 # 日本基準の項目キー→要素ID。1年内償還予定社債は実物CSVで
 # CurrentPortionOfBonds であることを確認済み（2026-12-11）。
@@ -64,6 +78,16 @@ ITEM_ELEMENTS = {
     "long_term_loans": "jppfs_cor:LongTermLoansPayable",
     "current_portion_of_bonds": "jppfs_cor:CurrentPortionOfBonds",
     "bonds_payable": "jppfs_cor:BondsPayable",
+    "total_assets": "jppfs_cor:Assets",
+    # 経営指標等（#472）。EPSは連結行（接尾辞なし）を優先し、
+    # 単体しか無い会社では単体行を使う。発行済株式総数は提出会社
+    # （単体）の表にだけあり、自己株式を含む総数。
+    "basic_eps":
+        "jpcrp_cor:BasicEarningsLossPerShareSummaryOfBusinessResults",
+    "diluted_eps":
+        "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
+    "issued_shares":
+        "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
 }
 
 # IFRSの項目キー→候補要素ID（優先順、Issue #437着手前検証）。
@@ -123,6 +147,18 @@ IFRS_ELEMENTS = {
         "jpigp_cor:LeaseLiabilitiesCLIFRS",),
     "lease_liabilities_noncurrent": (
         "jpigp_cor:LeaseLiabilitiesNCLIFRS",),
+    "total_assets": ("jpigp_cor:AssetsIFRS",),
+    # IFRSの経営指標等（#472）。単体（日本基準）のEPS行では
+    # 補わない。発行済株式総数は日本基準と同じ提出会社（単体）の
+    # 表の行が正（連結・単体の区別がないため）。
+    "basic_eps": (
+        "jpcrp_cor:BasicEarningsLossPerShareIFRS"
+        "SummaryOfBusinessResults",),
+    "diluted_eps": (
+        "jpcrp_cor:DilutedEarningsLossPerShareIFRS"
+        "SummaryOfBusinessResults",),
+    "issued_shares": (
+        "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",),
 }
 
 # 会社拡張タグのみで表示する企業向け。接頭辞は書類ごとに変わる
@@ -153,7 +189,7 @@ IFRS_EXTENSION_LOCAL_NAMES = {
 }
 
 # 対応表の版。候補の追加・変更で既存キャッシュの再抽出が要る
-# ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱い、
-# IFRS期間を含むものだけ stale にする（日本基準のみの系列は
-# IFRS対応表の変更で無効化しない）。
-EXTRACTION_MAPPING_VERSION = 2
+# ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱う。
+# 版3（#472）の新項目は日本基準・IFRSの両方に及ぶため、版2以下の
+# キャッシュは基準によらず stale にして再抽出する。
+EXTRACTION_MAPPING_VERSION = 3
