@@ -221,7 +221,7 @@ def setup_observability(database_url):
 def setup_stdout_observability():
     """Install the LoggerProvider with the stdout exporter only.
 
-    For the edinet-index service (Issue #432): structured logs go to
+    For the analysis-index service (Issue #432): structured logs go to
     stdout (container logs) and are not written to the main app's
     app_logs table. No-op when a provider is already installed.
     """

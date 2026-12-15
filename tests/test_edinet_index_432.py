@@ -1225,11 +1225,11 @@ def _compose_service_section(name):
 
 
 def test_compose_edinet_index_service():
-    section = _compose_service_section("edinet-index")
-    assert section, "docker-compose.yml に edinet-index サービスがありません"
+    section = _compose_service_section("analysis-index")
+    assert section, "docker-compose.yml に analysis-index サービスがありません"
     # web と同じイメージで、常駐コマンドで切り替える。
     assert "build: ./web" in section or "image:" in section
-    assert "app.edinet_index" in section
+    assert "app.analysis_index" in section
     assert "serve" in section
     # キーと解析用DB接続はサービス側に渡す。
     assert "EDINET_API_KEY" in section
@@ -1275,7 +1275,7 @@ def test_adr_records_analysis_service_decision():
 
 
 def test_edinet_index_imports_without_main_database_url():
-    """compose の edinet-index の環境変数だけで import できること。
+    """compose の analysis-index の環境変数だけで import できること。
 
     本体DBの DATABASE_URL は解析サービスへ渡さない（分離の趣旨）。
     """

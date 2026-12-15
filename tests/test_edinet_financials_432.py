@@ -2013,7 +2013,7 @@ def test_compose_web_has_no_edinet_api_key():
         "\n  pdf-converter:", 1)[0]
     assert "EDINET_API_KEY" not in web_section
     assert "ANALYSIS_DATABASE_URL" in web_section
-    index_section = compose.split("\n  edinet-index:", 1)[1]
+    index_section = compose.split("\n  analysis-index:", 1)[1]
     assert "EDINET_API_KEY" in index_section
 
 

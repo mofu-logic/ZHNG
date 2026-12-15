@@ -1,6 +1,6 @@
 """EDINET開示書類の財務系列の抽出（Issue #432 PR2、#437）。
 
-解析サービス側（edinet-index）が書類CSV（type=5）を取得・抽出し、
+解析サービス側（analysis-index）が書類CSV（type=5）を取得・抽出し、
 解析用DBへキャッシュする。web側（AI相談ツール）は解析用DBへ
 銘柄コードで問い合わせるだけとし、APIキーをwebに渡さない。
 抽出はオンデマンドで、ジョブ表（edinet_financial_jobs）経由で
