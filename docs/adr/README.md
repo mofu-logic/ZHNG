@@ -28,3 +28,4 @@
 | 013 | [AI相談の system はアプリ固定とし、フェーズごとに組み替える](013-ai-fixed-system.md) | Accepted | 2026-12-15 |
 | 014 | [AI相談の段階分離から計画フェーズを外し、収集・計算・執筆とする](014-ai-phased-consultation-without-planning.md) | Superseded | 2026-12-15 |
 | 015 | [AI相談のフェーズ分離を廃止し、単一フローに統一する](015-remove-ai-phase-separation.md) | Accepted | 2026-12-15 |
+| 016 | [J-Quants予想は解析コンテナに蓄積し、コンテナを analysis-index に改名する](016-jquants-forecast-accumulation.md) | Accepted | 2026-12-16 |

@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from app.core.ai_context_indicators import build_indicator_section
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
+from app.core.ai_jquants_forecast import fetch_latest_forecast
 from app.formatting import fnum, fmt_price
 from app.observability import emit_event
 from app.timezones import JST
@@ -278,7 +279,8 @@ def stock_exists(conn, code):
 # ------------------------------------------------- 文脈への数値追加
 
 # 相談開始時に決定論的に取れる数値（日本国債10年利回り・EDINET
-# 財務系列）を文脈へ足す（Issue #472）。取得は並行に行い、1件
+# 財務系列・J-Quants最新予想）を文脈へ足す（Issue #472、#487）。
+# 取得は並行に行い、1件
 # あたり上限時間を設ける。失敗・時間切れ・準備中などは不足として
 # 明示し、片方の失敗でもう片方を捨てず、相談自体は落とさない。
 # 数値の内容はログに出さず、失敗の理由だけを記録する。
@@ -288,6 +290,8 @@ _JGB_LABEL = "日本国債10年利回り"
 _JGB_SOURCE = "jgb_10y_yield"
 _EDINET_LABEL = "開示書類の財務系列"
 _EDINET_SOURCE = "edinet_financial_series"
+_JQUANTS_LABEL = "業績予想（J-Quants）"
+_JQUANTS_SOURCE = "jquants_forecast"
 _INDICATORS_LABEL = "計算済み指標"
 _INDICATORS_SOURCE = "ai_context_indicators"
 
@@ -340,6 +344,16 @@ def _edinet_section(result, error, code, timeout_seconds):
     return f"## {_EDINET_LABEL}\n" + result["text"]
 
 
+def _jquants_section(result, error, code, timeout_seconds):
+    if error is not None:
+        return _failed_section(_JQUANTS_LABEL, _JQUANTS_SOURCE, code,
+                               error, timeout_seconds)
+    # 未蓄積・未設定は通常起こり得る状態のため、不足は文脈に
+    # 明示するだけとし、エラーとしては記録しない（取得側の
+    # 失敗は analysis-index のログに理由付きで残る）。
+    return f"## {_JQUANTS_LABEL}\n" + result["text"]
+
+
 def _safe_section(label, source, code, build):
     """組み立て自体の失敗でも相談を落とさず、不足として明示する。"""
     try:
@@ -364,16 +378,21 @@ def _indicator_section(edinet_result, indicator_inputs):
 
 
 def append_context_values(context, code, *, jgb_fetcher=None,
-                          edinet_fetcher=None, timeout_seconds=10.0,
+                          edinet_fetcher=None, jquants_fetcher=None,
+                          timeout_seconds=10.0,
                           indicator_inputs=None):
-    """文脈の後ろへ国債利回り・EDINET財務系列・計算済み指標を足す。"""
+    """文脈の後ろへ国債利回り・EDINET財務系列・業績予想・
+    計算済み指標を足す。"""
     jgb = jgb_fetcher if jgb_fetcher is not None \
         else fetch_latest_jgb_10y_yield
     edinet = edinet_fetcher if edinet_fetcher is not None \
         else fetch_financial_series
-    executor = ThreadPoolExecutor(max_workers=2)
+    jquants = jquants_fetcher if jquants_fetcher is not None \
+        else fetch_latest_forecast
+    executor = ThreadPoolExecutor(max_workers=3)
     futures = {"jgb": executor.submit(jgb),
-               "edinet": executor.submit(edinet, code)}
+               "edinet": executor.submit(edinet, code),
+               "jquants": executor.submit(jquants, code)}
     deadline = time.monotonic() + timeout_seconds
     outcomes = {}
     for name, future in futures.items():
@@ -388,6 +407,7 @@ def append_context_values(context, code, *, jgb_fetcher=None,
     executor.shutdown(wait=False, cancel_futures=True)
     jgb_result, jgb_error = outcomes["jgb"]
     edinet_result, edinet_error = outcomes["edinet"]
+    jquants_result, jquants_error = outcomes["jquants"]
     sections = [
         _safe_section(
             _JGB_LABEL, _JGB_SOURCE, code,
@@ -397,6 +417,10 @@ def append_context_values(context, code, *, jgb_fetcher=None,
             _EDINET_LABEL, _EDINET_SOURCE, code,
             lambda: _edinet_section(edinet_result, edinet_error, code,
                                     timeout_seconds)),
+        _safe_section(
+            _JQUANTS_LABEL, _JQUANTS_SOURCE, code,
+            lambda: _jquants_section(jquants_result, jquants_error,
+                                     code, timeout_seconds)),
         _safe_section(
             _INDICATORS_LABEL, _INDICATORS_SOURCE, code,
             lambda: _indicator_section(edinet_result,

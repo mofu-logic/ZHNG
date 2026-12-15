@@ -20,7 +20,8 @@ services:
       DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock
       PDF_CONVERTER_URL: http://pdf-converter:8000
       # 解析用DB（stock_analysis）への読み取り接続だけを持つ。
-      # EDINET APIキーは edinet-index 側だけに渡す（ADR 011）。
+      # EDINET／J-Quants APIキーは analysis-index 側だけに渡す
+      # （ADR 011、016）。
       ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
     ports:
       - "8080:8000"
@@ -60,15 +61,19 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
-  # EDINET開示書類インデックスの取得サービス（Issue #432、ADR 011）。
-  # web と同じイメージで command を切り替える。初期構築（過去10年分
-  # の走査）の再開と日次差分を担い、本体の夜間バッチには相乗り
-  # しない。APIキーはこのサービスだけが持つ。ポートは公開しない。
-  edinet-index:
+  # 解析データの取得と蓄積を担うサービス（Issue #432、#487、
+  # ADR 011、016）。EDINET開示書類インデックス・財務系列の抽出と
+  # J-Quants財務サマリーの蓄積を別タスクで並行に動かし、失敗を
+  # 隔離する。web と同じイメージで command を切り替える。本体の
+  # 夜間バッチには相乗りしない（将来このコンテナへ寄せる方向だが
+  # 今回は移さない）。APIキーはこのサービスだけが持つ。
+  # ポートは公開しない。
+  analysis-index:
     build: ./web
-    command: ["python", "-m", "app.edinet_index", "serve"]
+    command: ["python", "-m", "app.analysis_index", "serve"]
     environment:
       EDINET_API_KEY: ${EDINET_API_KEY:-}
+      JQUANTS_API_KEY: ${JQUANTS_API_KEY:-}
       ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
     depends_on:
       db:

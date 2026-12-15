@@ -133,6 +133,9 @@ def ensure_schema(conn):
     # 1つに保つ）。循環importを避けるため遅延importする。
     from app.edinet_financials import ensure_financial_schema
     ensure_financial_schema(conn)
+    # J-Quants蓄積のテーブルも同じ入口で作る（Issue #487）。
+    from app.jquants_fins import ensure_jquants_schema
+    ensure_jquants_schema(conn)
 
 
 def search_edinet_documents(conn, stock_code, doc_type_codes=None):
