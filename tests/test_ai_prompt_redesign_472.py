@@ -58,15 +58,17 @@ def test_phase_systems_and_fresh_context(monkeypatch):
     calls, collected, answer = _run(monkeypatch)
     assert answer == ANSWER
     systems = [c[0]["content"] for c in calls]
-    # 計画: web案内・calculate案内・最終回答指示を含まない
-    assert "計画" in systems[0]
+    # system は全フェーズ共通の基本姿勢だけ（Issue #472 続き）
+    assert len(set(systems)) == 1
     assert "web_fetch" not in systems[0]
     assert "calculate" not in systems[0]
-    # 収集: web案内あり。計算: calculate案内のみでweb案内なし
-    assert "web_fetch" in systems[1]
-    assert "calculate" in systems[2] and "web_fetch" not in systems[2]
-    # 執筆: 要望への見解と暫定判断
-    assert "追加の要望" in systems[4]
+    # ツール案内は使うフェーズの「今やる作業」に置く
+    assert "web_fetch" not in _text(calls[0])
+    assert "web_fetch" in _text(calls[1])
+    assert "calculate" in _text(calls[2])
+    assert "web_fetch" not in _text(calls[2])
+    # 執筆の前提: 執筆した結果をもとに追加の要望への見解
+    assert "執筆した結果をもとに、追加の要望への見解" in _text(calls[4])
     # 文脈新調: 収集に要望なし、計算に文脈・要望なし
     assert "要望マーカー" in _text(calls[0])
     assert "要望マーカー" not in _text(calls[1])
