@@ -18,6 +18,8 @@ from app.core.ai_chat_client import (
 from app.core.ai_prompt import FINAL_RETRY_INSTRUCTION
 from app.core.ai_settings import DEFAULT_MAX_TOOL_ROUNDS
 from app.core.ai_tool_call_text import parse_text_tool_calls
+# 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。
+from app.core.ai_trace_debug import call_with_trace_label
 
 
 FINAL_GENERATION_TOOL_CALL_ERROR = (
@@ -177,9 +179,11 @@ def _retry_final_generation(connection, current, consultation_id,
     retry_messages = list(current) + [
         {"role": "user", "content": FINAL_RETRY_INSTRUCTION}]
     try:
-        body, _elapsed = timed_post_chat(
-            connection, retry_messages, stats, timeout=remaining,
-            is_cancelled=is_cancelled)
+        # 一時デバッグ（Issue #472）: 再送の生成もトレースする。
+        body, _elapsed = call_with_trace_label(
+            timed_post_chat, connection, retry_messages, stats,
+            timeout=remaining, is_cancelled=is_cancelled,
+            trace_label=f"consultation-{consultation_id}-retry")
         message = _message_of(body)
         if message.get("tool_calls") or _parse_text_tool_calls_or_raise(
                 message.get("content"), emit_event=emit_event) is not None:
@@ -242,9 +246,14 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
     for round_no in range(first_round_no, first_round_no + max_rounds):
         _raise_if_cancelled(is_cancelled)
         remaining = _remaining_or_raise(deadline, monotonic)
-        body, round_elapsed = timed_post_chat(
-            connection, current, stats, tools=tools, timeout=remaining,
-            is_cancelled=is_cancelled)
+        # 一時デバッグ（Issue #472）: フェーズ・ラウンドごとに
+        # トレースファイルを分ける。
+        body, round_elapsed = call_with_trace_label(
+            timed_post_chat, connection, current, stats, tools=tools,
+            timeout=remaining, is_cancelled=is_cancelled,
+            trace_label=(
+                f"consultation-{consultation_id}-{phase}"
+                f"-round-{round_no}"))
         message = _message_of(body)
         content = message.get("content")
         tool_calls = message.get("tool_calls")
