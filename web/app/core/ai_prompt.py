@@ -1,12 +1,11 @@
 """AI相談のプロンプト組み立て（Issue #420 で ai_consultation から分割）。
 
-ベース指示・ツール案内・要望の橋渡し文と、メッセージ列の組み立てを
+固定system・ツール案内・要望の橋渡し文と、メッセージ列の組み立てを
 置く。実行や永続化は持たない。
 """
 
-# 利用者向け呼称は「プロンプト」（Issue #425）。内部名は
-# base_instruction のまま。既定文は文ごとに改行を入れる（文言は
-# 改行追加前と同一）。
+# system の基本姿勢はアプリ固定（Issue #472）。接続ごとの
+# プロンプトは廃止した。既存の列は残すが使わない。
 BASE_INSTRUCTION = (
     "あなたは株式の分析を支援するアシスタントです。\n"
     "回答はMarkdownで記述すること。\n"
@@ -18,29 +17,6 @@ BASE_INSTRUCTION = (
     "述べて回答を終えること。\n"
     "中途半端な推測で断定しないこと。"
 )
-
-# Issue #425 以前の既定文（改行なし）。この文で保存された既存接続を
-# 「編集済み」と誤判定しないよう、未設定と同等に扱う。
-_OLD_BASE_INSTRUCTION = BASE_INSTRUCTION.replace("\n", "")
-
-
-def normalize_base_instruction(value):
-    """接続に保存するプロンプトを決める。
-
-    空欄・空白のみと、既定文（旧既定文を含む）のままの文は
-    未設定（None）とする。既定文の更新に追従させるため。
-    """
-    stripped = value.strip() if value else ""
-    if not stripped or stripped in (
-            BASE_INSTRUCTION, _OLD_BASE_INSTRUCTION):
-        return None
-    return value
-
-
-def effective_base_instruction(value):
-    """実際に使うプロンプト。未設定なら既定文を返す。"""
-    return normalize_base_instruction(value) or BASE_INSTRUCTION
-
 
 _WEB_TOOL_GUIDANCE = (
     "Webの情報を参照するツールについて: web_fetch で取得した大きな"
@@ -87,13 +63,8 @@ REQUEST_BRIDGE = (
 )
 
 
-def build_messages(skill_markdown, context, request,
-                   base_instruction=None):
-    """ベース指示 → スキル本文 → 文脈 → 要望 の順に組み立てる。
-
-    base_instruction は接続ごとの編集値（Issue #424）。空欄なら
-    既定文を使う。
-    """
+def build_messages(skill_markdown, context, request):
+    """固定system → スキル本文 → 文脈 → 要望 の順に組み立てる。"""
     user_parts = [skill_markdown, context]
     if request and request.strip():
         body = request.strip()
@@ -102,7 +73,7 @@ def build_messages(skill_markdown, context, request,
         user_parts.append(f"## 要望\n{body}")
     return [
         {"role": "system",
-         "content": effective_base_instruction(base_instruction)},
+         "content": BASE_INSTRUCTION},
         {"role": "user", "content": "\n\n".join(user_parts)},
     ]
 
