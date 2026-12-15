@@ -237,7 +237,8 @@ def _extract_values(candidates, family):
         parsed = _parse_value(value, item)
         key = (basis, period, item, rank)
         if key in by_candidate:
-            if by_candidate[key] != parsed                     and item != "issued_shares":
+            if by_candidate[key] != parsed \
+                    and item != "issued_shares":
                 raise ValueError(
                     "書類CSVに値の食い違う重複行があります"
                     f"（{element}）")
@@ -314,7 +315,7 @@ def _document_family(candidates):
         "書類CSVに年度と中間期のコンテキストが混在しています")
 
 
-def _parse_value(value, item=None):
+def _parse_value(value, item):
     text = value.strip()
     if text in ("－", "-", ""):
         return None

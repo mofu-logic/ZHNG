@@ -348,6 +348,27 @@ def _financial_csv_bytes(rows):
     return ("\r\n".join(lines) + "\r\n").encode("utf-16")
 
 
+def _summary_rows(values, omit, basis, suffix, rel, dur_ctx, inst_ctx):
+    """経営指標等（EPS・発行済株式総数）のCSV行（#472）。"""
+    rows = []
+    for key, element in SUMMARY_ELEMENTS.items():
+        if key in omit or key not in values:
+            continue
+        value = values[key]
+        if key == "issued_shares":
+            context = inst_ctx + "_NonConsolidatedMember"
+            row_basis, kind = "個別", "時点"
+        else:
+            context = dur_ctx + suffix
+            row_basis, kind = basis, "期間"
+        rows.append(_csv_row(
+            element, context,
+            "－" if value is None else value,
+            basis=row_basis, relative=rel, kind=kind,
+            unit=SUMMARY_UNITS[key]))
+    return rows
+
+
 def _annual_rows(current, prior=None, *, basis="連結",
                  omit=(), extra_rows=()):
     """有報CSVの行。current／prior は項目キー→円のdict。"""
@@ -368,21 +389,8 @@ def _annual_rows(current, prior=None, *, basis="連結",
                 "－" if value is None else value,
                 basis=basis, relative=rel,
                 kind="期間" if duration else "時点"))
-        for key, element in SUMMARY_ELEMENTS.items():
-            if key in omit or key not in values:
-                continue
-            value = values[key]
-            if key == "issued_shares":
-                context = inst_ctx + "_NonConsolidatedMember"
-                row_basis, kind = "個別", "時点"
-            else:
-                context = dur_ctx + suffix
-                row_basis, kind = basis, "期間"
-            rows.append(_csv_row(
-                element, context,
-                "－" if value is None else value,
-                basis=row_basis, relative=rel, kind=kind,
-                unit=SUMMARY_UNITS[key]))
+        rows += _summary_rows(values, omit, basis, suffix, rel,
+                              dur_ctx, inst_ctx)
     rows += list(extra_rows)
     return rows
 
@@ -404,21 +412,8 @@ def _interim_rows(current, prior=None, *, basis="連結", omit=()):
                 "－" if value is None else value,
                 basis=basis, relative=rel,
                 kind="期間" if duration else "時点"))
-        for key, element in SUMMARY_ELEMENTS.items():
-            if key in omit or key not in values:
-                continue
-            value = values[key]
-            if key == "issued_shares":
-                context = inst_ctx + "_NonConsolidatedMember"
-                row_basis, kind = "個別", "時点"
-            else:
-                context = dur_ctx + suffix
-                row_basis, kind = basis, "期間"
-            rows.append(_csv_row(
-                element, context,
-                "－" if value is None else value,
-                basis=row_basis, relative=rel, kind=kind,
-                unit=SUMMARY_UNITS[key]))
+        rows += _summary_rows(values, omit, basis, suffix, rel,
+                              dur_ctx, inst_ctx)
     return rows
 
 

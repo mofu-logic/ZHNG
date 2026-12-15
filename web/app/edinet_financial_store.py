@@ -216,7 +216,7 @@ def _cache_status(extraction, target_ids, annual, interim_rows, job):
         if _is_legacy_cache(extraction, annual, interim_rows):
             return "stale", \
                 "会計基準の対応範囲が変わったため再抽出が必要です"
-        if _is_outdated_mapping(extraction, annual, interim_rows):
+        if _is_outdated_mapping(extraction):
             return "stale", \
                 "財務項目の対応表が変わったため再抽出が必要です"
         return extraction["status"], extraction["reason"]
@@ -241,7 +241,7 @@ def _is_legacy_cache(extraction, annual, interim_rows):
     return any(p["accounting_standard"] is None for p in periods)
 
 
-def _is_outdated_mapping(extraction, annual, interim_rows):
+def _is_outdated_mapping(extraction):
     """対応表の版が古いキャッシュかどうか。
 
     版を持たない旧キャッシュは版1として扱う。版3（#472）の
