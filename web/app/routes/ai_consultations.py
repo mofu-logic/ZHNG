@@ -5,6 +5,8 @@ BackgroundTasks で非同期に行う（既存の /fetch と同じ仕組み）�
 回答本文・文脈・APIキーは応答の一部（保存項目）以外では出さず、
 ログにも含めない。
 """
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 
@@ -67,6 +69,11 @@ def _request_text(payload):
     "/api/v1/ai-consultations", status_code=201, tags=["ai-consultations"])
 def api_ai_consultations_create(
         payload: ConsultationIn, background: BackgroundTasks):
+    # 経過秒数の起点は開始ボタンを押した時点（Issue #472）。
+    # 相談作成中の文脈取得の待ちも経過に含めるため、押した時点を
+    # 作成時刻として残す。表示・取消・完了の所要時間はすべて
+    # この時刻を起点にする。
+    pressed_at = datetime.now(timezone.utc)
     code = (payload.code or "").strip().upper()
     connection_id = payload.connection_id or payload.model_connection_id
     with db() as conn:
@@ -87,11 +94,13 @@ def api_ai_consultations_create(
         context, code, indicator_inputs=indicator_inputs)
     with db() as conn:
         row = conn.execute(
-            "INSERT INTO ai_consultations(code, skill_id, skill_name,"
-            " skill_markdown, connection_id, connection_name, model,"
-            " context, request, status) VALUES (%s, %s, %s, %s, %s, %s,"
-            " %s, %s, %s, 'running') RETURNING *",
-            (code, skill["id"], skill_name, skill["markdown"],
+            "INSERT INTO ai_consultations(created_at, code, skill_id,"
+            " skill_name, skill_markdown, connection_id,"
+            " connection_name, model, context, request, status)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " 'running') RETURNING *",
+            (pressed_at, code, skill["id"], skill_name,
+             skill["markdown"],
              connection["id"], connection["name"], connection["model"],
              context, _request_text(payload)),
         ).fetchone()

@@ -23,6 +23,7 @@ DEFAULT_TIMEOUT_SECONDS 等）は名前の再エクスポートのみで、
 import json as json
 import logging
 import time
+from datetime import datetime, timezone
 
 import httpx as httpx
 
@@ -309,6 +310,13 @@ def _emit_stop_detected(consultation_id, elapsed):
 def run_consultation(consultation_id):
     """相談を非同期に実行し、成功・失敗いずれかに必ず確定させる。"""
     started = time.monotonic()
+    elapsed_offset = 0.0
+
+    def elapsed_now():
+        # 開始ボタンを押した時点（created_at）からの経過秒数。
+        # elapsed_offset はレコード読み取り後に確定する。
+        return time.monotonic() - started + elapsed_offset
+
     tool_calls_count = 0
     stats = _new_stats()
     try:
@@ -319,10 +327,19 @@ def run_consultation(consultation_id):
             ).fetchone()
             if row is None:
                 return
+            # 経過秒数の起点は開始ボタンを押した時点（created_at、
+            # Issue #472）。実行開始までに過ぎた時間（相談作成中の
+            # 文脈取得の待ち等）を所要時間に足す。生成の期限は実行
+            # 開始からのまま変えないため started はずらさず、
+            # started からの経過分は二重に数えない。
+            elapsed_offset = max(
+                0.0,
+                (datetime.now(timezone.utc)
+                 - row["created_at"]).total_seconds()
+                - (time.monotonic() - started))
             if row["status"] != "running":
                 # 開始前に取り消されていたら実行しない
-                _emit_stop_detected(
-                    consultation_id, time.monotonic() - started)
+                _emit_stop_detected(consultation_id, elapsed_now())
                 return
             connection = conn.execute(
                 "SELECT * FROM ai_connections WHERE id = %s",
@@ -374,7 +391,7 @@ def run_consultation(consultation_id):
             _emit_round(consultation_id, 1, "structured", 0,
                         content if isinstance(content, str) else answer,
                         round_elapsed, stats)
-        elapsed = time.monotonic() - started
+        elapsed = elapsed_now()
         with db() as conn:
             finished = _finish(
                 conn, consultation_id, "succeeded", answer, None,
@@ -389,10 +406,9 @@ def run_consultation(consultation_id):
             **_summary_attrs(stats),
         )
     except ConsultationCancelled:
-        _emit_stop_detected(
-            consultation_id, time.monotonic() - started)
+        _emit_stop_detected(consultation_id, elapsed_now())
     except Exception as e:
-        elapsed = time.monotonic() - started
+        elapsed = elapsed_now()
         # 失敗理由は保存とログ（app_logs）の両方へ行くため、
         # 生成時点で制御文字を除去する（#415）。
         reason = strip_control_chars(str(e)) or e.__class__.__name__
