@@ -12,6 +12,9 @@
   そこまでに届いた断片がファイルに残る。
 - 非ストリーミングJSON応答（body）の場合も、本文と思考があれば
   同じく見出し付きで追記する。
+- 孤立サロゲートを含む断片・応答でも例外を外へ出さず、生成結果は
+  通常どおり返り、後続の断片もトレースに残る。トレースの
+  ディレクトリとファイルは所有者のみ（0700 / 0600）にする。
 - トレース先が書けない（ディレクトリ作成失敗等）場合も例外を
   外へ出さず、生成結果は通常どおり返る。トレースの失敗で相談を
   落とさない。
@@ -40,6 +43,7 @@
 """
 import json
 import re
+import stat
 import threading
 import time
 
@@ -520,3 +524,62 @@ def test_post_chat_facade_passes_trace_label_to_impl(monkeypatch):
 
     ac._post_chat(CONN, MESSAGES)
     assert seen["trace_label"] is None
+
+
+# ------------------------------------------------- 孤立サロゲート・権限
+
+def test_trace_lone_surrogate_stream_does_not_break_generation(
+        monkeypatch, tmp_path):
+    """孤立サロゲートの断片で生成を落とさず、後続も残すこと。"""
+    trace_dir = tmp_path / "traces"
+    monkeypatch.setenv("AI_CONSULTATION_TRACE_DIR", str(trace_dir))
+    lines = [
+        'data: {"choices": [{"index": 0, "delta": '
+        '{"reasoning_content": "\\ud83dTHINK-SURROGATE"}, '
+        '"finish_reason": null}]}',
+        _chunk({"content": "BODY-AFTER-SURROGATE"}),
+        _chunk({}, finish_reason="stop"),
+        "data: [DONE]",
+    ]
+    fake = _FakeStreamClient(_StreamResponse(lines))
+    body = _post(monkeypatch, fake, trace_label=LABEL)
+    message = body["choices"][0]["message"]
+    assert message["reasoning_content"] == (
+        json.loads('"\\ud83d"') + "THINK-SURROGATE")
+    assert message["content"] == "BODY-AFTER-SURROGATE"
+    _path, text = _only_trace_text(trace_dir)
+    assert r"\ud83d" in text
+    assert "THINK-SURROGATE" in text
+    assert "BODY-AFTER-SURROGATE" in text
+
+
+def test_trace_lone_surrogate_json_body_does_not_break_generation(
+        monkeypatch, tmp_path):
+    """非ストリーミングJSON応答の孤立サロゲートでも落とさないこと。"""
+    trace_dir = tmp_path / "traces"
+    monkeypatch.setenv("AI_CONSULTATION_TRACE_DIR", str(trace_dir))
+    payload = {"choices": [{"message": {
+        "role": "assistant", "content": "BODY-JSON-AFTER-SURROGATE",
+        "reasoning_content": (
+            json.loads('"\\ud83d"') + "THINK-JSON-SURROGATE")}}]}
+    response = _StreamResponse(
+        payload=payload, content_type="application/json")
+    fake = _FakeStreamClient(response)
+    body = _post(monkeypatch, fake, trace_label=LABEL)
+    assert body == payload
+    _path, text = _only_trace_text(trace_dir)
+    assert r"\ud83d" in text
+    assert "THINK-JSON-SURROGATE" in text
+    assert "BODY-JSON-AFTER-SURROGATE" in text
+
+
+def test_trace_dir_and_file_are_owner_only(monkeypatch, tmp_path):
+    """思考・本文が反響しうるため、所有者のみ読める権限にすること。"""
+    trace_dir = tmp_path / "traces"
+    monkeypatch.setenv("AI_CONSULTATION_TRACE_DIR", str(trace_dir))
+    lines = [_chunk({"content": "BODY-OWNER-ONLY"}), "data: [DONE]"]
+    fake = _FakeStreamClient(_StreamResponse(lines))
+    _post(monkeypatch, fake, trace_label=LABEL)
+    path, _text = _only_trace_text(trace_dir)
+    assert stat.S_IMODE(trace_dir.stat().st_mode) == 0o700
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600

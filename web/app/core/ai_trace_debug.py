@@ -12,6 +12,7 @@
   受け渡し（call_with_trace_label 経由の呼び出し）を戻す
 - docker-compose.yml の debug-traces volume と .gitignore の
   debug-traces/ を削除する
+- 蓄積したトレースファイル（debug-traces/ 配下）を削除する
 
 置き場は環境変数 AI_CONSULTATION_TRACE_DIR（未設定時は
 カレントディレクトリの debug-traces）。トレースの失敗で
@@ -45,11 +46,27 @@ class TraceWriter:
         try:
             directory = Path(
                 os.environ.get(_TRACE_DIR_ENV) or _DEFAULT_TRACE_DIR)
-            directory.mkdir(parents=True, exist_ok=True)
+            # 思考・本文には保有状況等の文脈が反響しうるため、
+            # ディレクトリとファイルとも所有者のみにする。
+            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+            with suppress(OSError):
+                directory.chmod(0o700)
             path = directory / (
                 f"{safe_label}-{started:%Y%m%d-%H%M%S-%f}.log")
-            self._file = path.open("a", encoding="utf-8")
-        except OSError:
+            fd = os.open(
+                path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+            try:
+                with suppress(OSError):
+                    os.fchmod(fd, 0o600)
+                # 孤立サロゲートを含む断片でも書ける形
+                # （\ud83d のような表記）にして残し、生成を落とさない。
+                self._file = os.fdopen(
+                    fd, "a", encoding="utf-8",
+                    errors="backslashreplace")
+            except BaseException:
+                os.close(fd)
+                raise
+        except (OSError, UnicodeError):
             self._file = None
             return
         self._write(
@@ -62,7 +79,7 @@ class TraceWriter:
         try:
             self._file.write(text)
             self._file.flush()
-        except OSError:
+        except (OSError, UnicodeError):
             self.close()
 
     def write_fragment(self, field, fragment):
@@ -83,7 +100,7 @@ class TraceWriter:
 
     def close(self):
         if self._file is not None:
-            with suppress(OSError):
+            with suppress(OSError, UnicodeError):
                 self._file.close()
             self._file = None
 
