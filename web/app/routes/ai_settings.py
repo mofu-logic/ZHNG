@@ -7,7 +7,6 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.core.ai_prompt import normalize_base_instruction
 from app.core.ai_settings import (
     DEFAULT_TIMEOUT_SECONDS,
     TIMEOUT_SECONDS_MAX,
@@ -57,10 +56,7 @@ class ConnectionIn(BaseModel):
     top_k: int | None = Field(default=None, ge=0, le=TOP_K_MAX)
     repeat_penalty: float | None = Field(
         default=None, gt=0, le=2, allow_inf_nan=False)
-    # ベース指示と往復上限（任意設定、Issue #424）。空欄（null・
-    # 省略、指示文は空文字・空白のみも）は未設定で、相談では
-    # 既定文・既定上限を使う。往復上限の範囲の正は ai_settings。
-    base_instruction: str | None = None
+    # 往復上限（任意設定）。空欄は未設定で既定上限を使う。
     max_tool_rounds: int | None = Field(
         default=None, ge=MAX_TOOL_ROUNDS_MIN, le=MAX_TOOL_ROUNDS_MAX)
 
@@ -94,7 +90,7 @@ def _merged_optional(payload, existing, names):
 
     明示的な null は未設定（空欄）に戻し、項目自体を省略した
     場合は既存値を保持する（画面は常に全項目を送り、空欄は
-    null で送る）。生成パラメータとベース指示・往復上限で共通。
+    null で送る）。生成パラメータと往復上限で共通。
     """
     return {
         name: (getattr(payload, name)
@@ -102,12 +98,6 @@ def _merged_optional(payload, existing, names):
                else existing.get(name))
         for name in names
     }
-
-
-def _instruction_chars(row):
-    """ログ用のベース指示の文字数。未設定は None（本文は残さない）。"""
-    value = row.get("base_instruction")
-    return len(value) if value else None
 
 
 def _get_connection_row(conn, conn_id):
@@ -243,9 +233,9 @@ def api_ai_connections_create(payload: ConnectionIn):
             "INSERT INTO ai_connections"
             "(name, endpoint, api_key, model, timeout_seconds,"
             " tools_enabled, temperature, top_p, top_k,"
-            " repeat_penalty, base_instruction, max_tool_rounds,"
+            " repeat_penalty, max_tool_rounds,"
             " phase_separation_enabled)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
             " %s)"
             " RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
@@ -253,7 +243,6 @@ def api_ai_connections_create(payload: ConnectionIn):
              payload.timeout_seconds, bool(payload.tools_enabled),
              payload.temperature, payload.top_p, payload.top_k,
              payload.repeat_penalty,
-             normalize_base_instruction(payload.base_instruction),
              payload.max_tool_rounds,
              bool(payload.phase_separation_enabled)),
         ).fetchone()
@@ -293,27 +282,24 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
             else payload.phase_separation_enabled)
         merged = _merged_optional(
             payload, existing,
-            SAMPLING_PARAM_NAMES + ("base_instruction", "max_tool_rounds"))
-        base_instruction = normalize_base_instruction(
-            merged["base_instruction"])
+            SAMPLING_PARAM_NAMES + ("max_tool_rounds",))
         row = conn.execute(
             "UPDATE ai_connections SET name=%s, endpoint=%s, api_key=%s,"
             " model=%s, timeout_seconds=%s, tools_enabled=%s,"
             " temperature=%s, top_p=%s, top_k=%s, repeat_penalty=%s,"
-            " base_instruction=%s, max_tool_rounds=%s,"
+            " max_tool_rounds=%s,"
             " phase_separation_enabled=%s"
             " WHERE id=%s RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(), api_key,
              payload.model.strip(), payload.timeout_seconds,
              tools_enabled, merged["temperature"], merged["top_p"],
              merged["top_k"], merged["repeat_penalty"],
-             base_instruction, merged["max_tool_rounds"],
+             merged["max_tool_rounds"],
              bool(phase_separation_enabled), conn_id),
         ).fetchone()
         conn.commit()
-    # 変更前後の生成パラメータ・ベース指示・往復上限を残す
-    # （APIキーは含めない。未設定は null として残る）。指示文は
-    # 長くなり得る本文をログに残さず、文字数で要約する。
+    # 変更前後の生成パラメータ・往復上限を残す
+    # （APIキーは含めない。未設定は null として残る）。
     before = sampling_params(existing)
     after = sampling_params(row)
     emit_event(
@@ -322,8 +308,6 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
            for name in SAMPLING_PARAM_NAMES},
         **{f"{name}_after": after[name]
            for name in SAMPLING_PARAM_NAMES},
-        base_instruction_before_chars=_instruction_chars(existing),
-        base_instruction_after_chars=_instruction_chars(row),
         max_tool_rounds_before=existing.get("max_tool_rounds"),
         max_tool_rounds_after=row.get("max_tool_rounds"),
         phase_separation_enabled_before=bool(

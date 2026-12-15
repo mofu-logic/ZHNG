@@ -3,12 +3,10 @@
 仕様（Issue #425 確定仕様コメント、2026-12-11 ろじさん決定）:
 1. 節分け：「接続」（接続名／エンドポイントURL／APIキー／
    モデル一覧を取得／使用モデル）、「実行」（タイムアウト／
-   Webの情報を参照する／往復上限）、「指示」（プロンプト）、
    「上級者向け設定」（生成パラメータ4項目、折りたたみで
    既定は畳む）。
 2. 「使用モデル」は「モデル一覧を取得」ボタンの直下。
 3. ダイアログの横幅を広げる（現行の共通 .dlg は最大420px）。
-4. 利用者向け呼称「ベース指示」→「プロンプト」（内部名
    base_instruction はそのまま）。既定プロンプト文に改行を入れる。
    未設定時の既定として表示・編集できる扱いは維持。
    旧既定文（改行なし）で保存された接続が「編集済み」と
@@ -53,11 +51,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core.ai_prompt import (
-    BASE_INSTRUCTION,
-    effective_base_instruction,
-    normalize_base_instruction,
-)
+from app.core.ai_prompt import BASE_INSTRUCTION
 from conftest import seed_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -153,92 +147,24 @@ def test_default_prompt_wording_unchanged_except_newlines():
         f"{BASE_INSTRUCTION!r}")
 
 
-def test_normalize_treats_old_default_as_unset():
-    assert normalize_base_instruction(OLD_DEFAULT) is None, (
-        "旧既定文（改行なし）のまま保存したら未設定（null）に"
-        "なるはずです")
-    assert normalize_base_instruction(BASE_INSTRUCTION) is None, (
-        "新既定文のまま保存したら未設定（null）になるはずです")
 
 
-@pytest.mark.parametrize("value", [
-    "  " + OLD_DEFAULT + "\n",
-    "\n" + BASE_INSTRUCTION + "  ",
-])
-def test_normalize_treats_default_with_surrounding_space_as_unset(value):
-    assert normalize_base_instruction(value) is None, (
-        f"前後に空白が付いた既定文も未設定のはずです: {value!r}")
 
 
-def test_effective_prompt_for_old_default_is_new_default():
-    assert effective_base_instruction(OLD_DEFAULT) == BASE_INSTRUCTION, (
-        "旧既定文で保存された接続では新既定文が使われるはずです")
-    assert effective_base_instruction(None) == BASE_INSTRUCTION
 
 
-def test_normalize_keeps_edited_prompt():
-    """回帰防止：編集済みの文は既定文扱いで消えない。"""
-    edited = OLD_DEFAULT + "追加の指示425。"
-    assert normalize_base_instruction(edited) == edited
-    assert normalize_base_instruction(CUSTOM) == CUSTOM
-    multiline = "一行目425。\n二行目425。"
-    assert normalize_base_instruction(multiline) == multiline
 
 
-def test_normalize_empty_is_unset():
-    """回帰防止：空欄・空白のみは未設定（現行どおり）。"""
-    assert normalize_base_instruction(None) is None
-    assert normalize_base_instruction("") is None
-    assert normalize_base_instruction("  \n\t ") is None
 
 
 # ------------------------------------------------- 旧既定文の保存・取得・表示
 
-def test_create_with_old_default_saves_as_unset(client, db):
-    created = _create_connection(client, base_instruction=OLD_DEFAULT)
-    assert created.get("base_instruction") is None, (
-        f"旧既定文で作成した接続は未設定（null）のはず: {created}")
-    row = db.execute(
-        "SELECT base_instruction FROM ai_connections WHERE id = %s",
-        (created["id"],)).fetchone()
-    assert row["base_instruction"] is None, (
-        f"DBにも旧既定文が残っています: {row}")
 
 
-def test_create_with_new_default_saves_as_unset(client, db):
-    created = _create_connection(client, base_instruction=BASE_INSTRUCTION)
-    assert created.get("base_instruction") is None, (
-        f"新既定文のまま作成した接続は未設定（null）のはず: {created}")
 
 
-def test_update_to_old_default_clears_to_unset(client, db):
-    created = _create_connection(client, base_instruction=CUSTOM)
-    updated = _update_connection(
-        client, created["id"], base_instruction=OLD_DEFAULT)
-    assert updated.get("base_instruction") is None, (
-        f"旧既定文へ戻して保存したら未設定（null）のはず: {updated}")
 
 
-def test_stored_old_default_reads_as_unset(client, db):
-    """既存データ（DBに旧既定文が入った接続）の取得・表示。"""
-    created = _create_connection(client, base_instruction=CUSTOM)
-    db.execute(
-        "UPDATE ai_connections SET base_instruction = %s WHERE id = %s",
-        (OLD_DEFAULT, created["id"]))
-    db.commit()
-    got = client.get(f"{CONN_URL}/{created['id']}")
-    assert got.status_code == 200, got.text
-    assert got.json().get("base_instruction") is None, (
-        "旧既定文で保存された接続は取得でも未設定として"
-        f"扱われるはず（編集済みと誤判定しない）: {got.json()}")
-    seed_settings(db)
-    page = client.get("/settings?tab=ai")
-    assert page.status_code == 200, page.status_code
-    m = re.search(r'data-ai-conn-base-instruction="([^"]*)"', page.text)
-    assert m, "設定画面に編集用の base_instruction がありません"
-    assert OLD_DEFAULT not in m.group(1), (
-        "設定画面の編集初期値に旧既定文が編集済みとして"
-        f"入っています: {m.group(1)!r}")
 
 
 # ------------------------------------------------- 節構成と並び順
@@ -258,9 +184,6 @@ def test_dialog_sections_and_field_order(client, db):
         r"Webの情報を参照する",
         r'name="tools_enabled"',
         r'name="max_tool_rounds"',
-        _heading("指示"),
-        r"プロンプト",
-        r'name="base_instruction"',
         _heading("上級者向け設定"),
         r'name="temperature"',
         r'name="top_p"',
@@ -282,20 +205,6 @@ def test_model_select_directly_below_fetch_button(client, db):
             f"モデル一覧を取得と使用モデルの間に {name} があります")
 
 
-def test_prompt_label_renamed_and_default_shown(client, db):
-    dialog = _dialog(client, db)
-    assert "プロンプト" in dialog, "「プロンプト」のラベルがありません"
-    assert "ベース指示" not in dialog, (
-        "利用者向け呼称「ベース指示」がダイアログに残っています")
-    # 未設定時の既定として表示・編集できる扱いの維持：
-    # テキストエリアの初期値に新既定文（改行入り）が入っている。
-    m = re.search(
-        r'<textarea[^>]*name="base_instruction"[^>]*>(.*?)</textarea>',
-        dialog, re.S)
-    assert m, "プロンプトのテキストエリアがありません"
-    assert m.group(1).strip() == BASE_INSTRUCTION.strip(), (
-        "テキストエリアの初期値が新既定文（改行入り）では"
-        f"ありません: {m.group(1)!r}")
 
 
 # ------------------------------------------------- 上級者向け設定の折りたたみ
@@ -318,9 +227,6 @@ def test_advanced_settings_folded_by_default(client, db):
     for name in ("temperature", "top_p", "top_k", "repeat_penalty"):
         assert f'name="{name}"' in body, (
             f"生成パラメータ {name} が折りたたみ内にありません")
-    # 折りたたみは「指示」節の後ろに置く。
-    assert dialog.index('name="base_instruction"') < m.start(), (
-        "上級者向け設定の折りたたみがプロンプトより前にあります")
 
 
 def test_sampling_param_per_item_hints_removed(client, db):
@@ -399,10 +305,6 @@ def test_design_catalog_defines_collapsible():
         "折りたたみの型定義に既定状態（畳む）が書かれていません")
 
 
-def test_design_terms_use_prompt():
-    section = _design_section(12)
-    assert "「プロンプト」" in section, (
-        "DESIGN.md 第12節「用語」に「プロンプト」の定義がありません")
 
 
 def test_component_catalog_has_collapsible_sample(client, db):

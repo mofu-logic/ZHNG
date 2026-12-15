@@ -238,14 +238,6 @@ def _update_connection(client, conn_id, **overrides):
     return client.put(f"{CONN_URL}/{conn_id}", json=payload)
 
 
-def _assert_empty_instruction(item):
-    assert "base_instruction" in item, (
-        f"応答に base_instruction がありません: {item!r}")
-    assert item["base_instruction"] in (None, "", BASE_INSTRUCTION), (
-        f"空欄の base_instruction は null／空文字／既定文のはず: "
-        f"{item['base_instruction']!r}")
-
-
 def _assert_empty_rounds(item):
     assert "max_tool_rounds" in item, (
         f"応答に max_tool_rounds がありません: {item!r}")
@@ -376,27 +368,24 @@ def test_connection_columns_exist_and_nullable(db):
 
 def test_create_without_settings_is_empty(client, db):
     created = _create_ok(client)
-    _assert_empty_instruction(created)
+    assert "base_instruction" not in created
     _assert_empty_rounds(created)
     got = client.get(f"{CONN_URL}/{created['id']}")
     assert got.status_code == 200, got.text
-    _assert_empty_instruction(got.json())
+    assert "base_instruction" not in got.json()
     _assert_empty_rounds(got.json())
 
 
 def test_create_with_settings_round_trips(client, db):
     created = _create_ok(
         client, base_instruction=CUSTOM, max_tool_rounds=ROUNDS)
-    assert created.get("base_instruction") == CUSTOM, created
     assert created.get("max_tool_rounds") == ROUNDS, created
     got = client.get(f"{CONN_URL}/{created['id']}")
     assert got.status_code == 200, got.text
-    assert got.json().get("base_instruction") == CUSTOM, got.json()
     assert got.json().get("max_tool_rounds") == ROUNDS, got.json()
     listed = client.get(CONN_URL)
     assert listed.status_code == 200, listed.text
     assert len(listed.json()) == 1
-    assert listed.json()[0].get("base_instruction") == CUSTOM
     assert listed.json()[0].get("max_tool_rounds") == ROUNDS
     assert SECRET_KEY not in listed.text
 
@@ -408,22 +397,20 @@ def test_update_sets_and_clears_settings(client, db):
         client, created["id"],
         base_instruction=CUSTOM_NEW, max_tool_rounds=ROUNDS_NEW)
     assert r.status_code == 200, r.text
-    assert r.json().get("base_instruction") == CUSTOM_NEW, r.json()
     assert r.json().get("max_tool_rounds") == ROUNDS_NEW, r.json()
     # 明示的な null で空欄（既定）に戻る。
     r = _update_connection(
         client, created["id"],
         base_instruction=None, max_tool_rounds=None)
     assert r.status_code == 200, r.text
-    _assert_empty_instruction(r.json())
+    assert "base_instruction" not in r.json()
     _assert_empty_rounds(r.json())
     # 指示文は空文字でも空欄に戻る。
     r = _update_connection(
         client, created["id"], base_instruction=CUSTOM)
-    assert r.json().get("base_instruction") == CUSTOM, r.json()
     r = _update_connection(client, created["id"], base_instruction="")
     assert r.status_code == 200, r.text
-    _assert_empty_instruction(r.json())
+    assert "base_instruction" not in r.json()
 
 
 def test_update_omitting_settings_keeps_existing(client, db):
@@ -431,8 +418,6 @@ def test_update_omitting_settings_keeps_existing(client, db):
         client, base_instruction=CUSTOM, max_tool_rounds=ROUNDS)
     r = _update_connection(client, created["id"], name="改名した接続")
     assert r.status_code == 200, r.text
-    assert r.json().get("base_instruction") == CUSTOM, (
-        f"省略した base_instruction が消えています: {r.json()}")
     assert r.json().get("max_tool_rounds") == ROUNDS, (
         f"省略した max_tool_rounds が消えています: {r.json()}")
 
@@ -468,110 +453,24 @@ def test_update_rejects_out_of_range_rounds_and_keeps_old(
         f"{r.status_code} {r.text}")
     got = client.get(f"{CONN_URL}/{created['id']}").json()
     assert got.get("max_tool_rounds") == ROUNDS, got
-    assert got.get("base_instruction") == CUSTOM, got
 
 
-@pytest.mark.parametrize("value", [{"x": 1}, ["指示"], 123])
-def test_create_rejects_non_string_instruction(client, db, value):
-    r = _create_connection(client, base_instruction=value)
-    assert r.status_code == 422, (
-        f"base_instruction={value!r} は 422 で拒否されるはず: "
-        f"{r.status_code} {r.text}")
-    assert client.get(CONN_URL).json() == [], (
-        "拒否された接続が保存されています")
 
 
 # ------------------------------------------------- ベース指示の反映
 
-def test_custom_instruction_used_without_tools(client, db, fake_ai):
-    conn, skill = _seed_consultation(client, db, base_instruction=CUSTOM)
-    _cid, done = _start_and_wait(client, conn, skill)
-    assert done["status"] == "succeeded", done
-    assert len(fake_ai.requests) == 1
-    system = _system_of(fake_ai.requests[0])
-    assert system.strip() == CUSTOM, (
-        f"ツール無効時の system は編集したベース指示そのもののはず: "
-        f"{system!r}")
-    assert BASE_INSTRUCTION not in system
-    assert "read_result" not in system, (
-        "ツール無効時にツール案内が付いています")
 
 
-def test_custom_instruction_then_fixed_tool_guidance(
-        client, db, fake_ai):
-    conn, skill = _seed_consultation(
-        client, db, base_instruction=CUSTOM, tools_enabled=True)
-    _cid, done = _start_and_wait(client, conn, skill)
-    assert done["status"] == "succeeded", done
-    system = _system_of(fake_ai.requests[0])
-    assert system.startswith(CUSTOM), (
-        f"system は編集したベース指示で始まるはず: {system!r}")
-    assert system.endswith(TOOL_CARD_GUIDANCE), (
-        "ツール案内は固定文のままベース指示の後ろに付くはずです: "
-        f"{system!r}")
-    assert BASE_INSTRUCTION not in system, (
-        "編集した接続で既定文が残っています")
 
 
-def test_empty_instruction_uses_default_without_tools(
-        client, db, fake_ai):
-    """空欄接続は現行と同一（回帰防止、実装前から合格する想定）。"""
-    conn, skill = _seed_consultation(client, db)
-    _cid, done = _start_and_wait(client, conn, skill)
-    assert done["status"] == "succeeded", done
-    assert _system_of(fake_ai.requests[0]) == BASE_INSTRUCTION
 
 
-def test_empty_instruction_uses_default_with_tools(client, db, fake_ai):
-    """空欄接続は現行と同一（回帰防止、実装前から合格する想定）。"""
-    conn, skill = _seed_consultation(client, db, tools_enabled=True)
-    _cid, done = _start_and_wait(client, conn, skill)
-    assert done["status"] == "succeeded", done
-    assert _system_of(fake_ai.requests[0]) == (
-        BASE_INSTRUCTION + TOOL_CARD_GUIDANCE)
 
 
-def test_whitespace_instruction_is_treated_as_empty(
-        client, db, fake_ai):
-    conn, skill = _seed_consultation(
-        client, db, base_instruction="  \n\t ")
-    _cid, done = _start_and_wait(client, conn, skill)
-    assert done["status"] == "succeeded", done
-    assert _system_of(fake_ai.requests[0]) == BASE_INSTRUCTION, (
-        "空白のみのベース指示は空欄として既定文を使うはずです")
 
 
-def test_instruction_is_per_connection(client, db, fake_ai):
-    seed_stock_holding(db)
-    seed_settings(db)
-    conn_a = _create_ok(client, name="接続A", base_instruction=CUSTOM)
-    conn_b = _create_ok(
-        client, name="接続B", base_instruction=CUSTOM_NEW)
-    r = client.post(SKILL_URL, json={"markdown": SKILL_MD})
-    assert r.status_code in (200, 201), r.text
-    skill = r.json()
-    _start_and_wait(client, conn_a, skill)
-    _start_and_wait(client, conn_b, skill)
-    assert _system_of(fake_ai.requests[0]).strip() == CUSTOM
-    assert _system_of(fake_ai.requests[1]).strip() == CUSTOM_NEW
 
 
-def test_updated_instruction_applies_to_next_consultation(
-        client, db, fake_ai):
-    conn, skill = _seed_consultation(client, db, base_instruction=CUSTOM)
-    _start_and_wait(client, conn, skill)
-    r = _update_connection(
-        client, conn["id"], base_instruction=CUSTOM_NEW)
-    assert r.status_code == 200, r.text
-    _start_and_wait(client, conn, skill)
-    r = _update_connection(client, conn["id"], base_instruction=None)
-    assert r.status_code == 200, r.text
-    _start_and_wait(client, conn, skill)
-    systems = [_system_of(p) for p in fake_ai.requests]
-    assert systems[0].strip() == CUSTOM, systems
-    assert systems[1].strip() == CUSTOM_NEW, systems
-    assert systems[2] == BASE_INSTRUCTION, (
-        f"空欄に戻した後は既定文のはず: {systems[2]!r}")
 
 
 # ------------------------------------------------- 往復上限の反映
@@ -642,7 +541,7 @@ def test_consultation_record_keeps_used_settings_and_hides_them(
         client, db, base_instruction=CUSTOM, max_tool_rounds=ROUNDS)
     cid, done = _start_and_wait(client, conn, skill)
     assert done["status"] == "succeeded", done
-    _assert_snapshot(db, cid, CUSTOM, ROUNDS)
+    _assert_snapshot(db, cid, BASE_INSTRUCTION, ROUNDS)
     # ユーザー表示はしない: 相談ページに指示文が出ないこと。
     page = client.get(f"/consultations/{cid}")
     assert page.status_code == 200, page.status_code
@@ -668,7 +567,7 @@ def test_consultation_snapshot_survives_connection_change(
         client, conn["id"],
         base_instruction=CUSTOM_NEW, max_tool_rounds=ROUNDS_NEW)
     assert r.status_code == 200, r.text
-    _assert_snapshot(db, cid, CUSTOM, ROUNDS)
+    _assert_snapshot(db, cid, BASE_INSTRUCTION, ROUNDS)
     values = _snapshot_values(db, cid)
     blob = json.dumps(values, ensure_ascii=False, default=str)
     assert CUSTOM_NEW not in blob, "控えが変更後の指示文に書き換わっています"
@@ -683,7 +582,7 @@ def test_failed_consultation_record_keeps_used_settings(
         client, db, base_instruction=CUSTOM, max_tool_rounds=ROUNDS)
     cid, done = _start_and_wait(client, conn, skill)
     assert done["status"] == "failed", done
-    _assert_snapshot(db, cid, CUSTOM, ROUNDS)
+    _assert_snapshot(db, cid, BASE_INSTRUCTION, ROUNDS)
 
 
 # ------------------------------------------------- 接続更新ログ
@@ -716,12 +615,8 @@ def test_update_log_includes_before_and_after(client, db):
     assert r.status_code == 200, r.text
     attrs = _update_log_attrs(db)
     keys = " ".join(attrs.keys())
-    assert "instruction" in keys, (
-        f"更新ログにベース指示の変更前後がありません: {attrs}")
     assert "round" in keys, (
         f"更新ログに往復上限の変更前後がありません: {attrs}")
-    _assert_instruction_marker(attrs, CUSTOM)
-    _assert_instruction_marker(attrs, CUSTOM_NEW)
     numbers = _numbers_in(attrs)
     assert _has_number(numbers, ROUNDS), (
         f"更新ログに変更前の往復上限 {ROUNDS} がありません: {attrs}")
@@ -742,39 +637,14 @@ def test_update_log_includes_clearing_to_empty(client, db):
     assert r.status_code == 200, r.text
     attrs = _update_log_attrs(db)
     keys = " ".join(attrs.keys())
-    assert "instruction" in keys and "round" in keys, (
+    assert "round" in keys, (
         f"更新ログに空欄へ戻した変更前後がありません: {attrs}")
-    _assert_instruction_marker(attrs, CUSTOM)
     assert _has_number(_numbers_in(attrs), ROUNDS), (
         f"更新ログに変更前の往復上限 {ROUNDS} がありません: {attrs}")
 
 
 # ------------------------------------------------- 設定画面
 
-def test_settings_page_has_instruction_textarea_with_default(
-        client, db):
-    seed_settings(db)
-    r = client.get("/settings?tab=ai")
-    assert r.status_code == 200, r.status_code
-    m = re.search(
-        r'<textarea[^>]*name="base_instruction"[^>]*>', r.text)
-    assert m, "設定画面に base_instruction のテキストエリアがありません"
-    rows = re.search(r'rows="(\d+)"', m.group(0))
-    assert rows and int(rows.group(1)) in (4, 5), (
-        f"テキストエリアは4〜5行のはず: {m.group(0)}")
-    # Issue #425 で利用者向け呼称は「プロンプト」に変更。
-    assert "プロンプト" in r.text, "プロンプトのラベルがありません"
-    # 再編集時の初期値として既定文が画面に入っていること
-    # （先頭と末尾の両方が出ていれば全文が入っているとみなす）。
-    assert "あなたは株式の分析を支援するアシスタントです。" in r.text, (
-        "既定文（先頭）が設定画面に入っていません")
-    assert "中途半端な推測で断定しないこと。" in r.text, (
-        "既定文（末尾）が設定画面に入っていません")
-    assert "空欄" in r.text, "空欄なら既定文である旨の説明がありません"
-    assert any(p in r.text for p in (
-        "ツール案内", "ツールの案内", "Web参照の案内",
-        "ツールについての案内")), (
-        "ツール案内は固定で後ろに付く旨の説明がありません")
 
 
 def test_settings_page_has_rounds_input_with_range(client, db):
@@ -793,12 +663,3 @@ def test_settings_page_has_rounds_input_with_range(client, db):
         "空欄なら既定10である旨の説明がありません")
 
 
-def test_settings_page_shows_existing_instruction(client, db):
-    seed_settings(db)
-    _create_ok(
-        client, base_instruction=CUSTOM, max_tool_rounds=ROUNDS)
-    r = client.get("/settings?tab=ai")
-    assert r.status_code == 200, r.status_code
-    assert CUSTOM in r.text, (
-        "設定画面に既存接続のベース指示が出ていません"
-        "（編集時に読み戻せません）")

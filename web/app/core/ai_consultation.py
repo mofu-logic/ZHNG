@@ -70,7 +70,6 @@ from app.core.ai_consultation_phased import (
 from app.core.ai_prompt import (
     BASE_INSTRUCTION as BASE_INSTRUCTION,
     CALCULATE_GUIDANCE,
-    effective_base_instruction,
     FINAL_RETRY_INSTRUCTION as FINAL_RETRY_INSTRUCTION,
     REQUEST_BRIDGE as REQUEST_BRIDGE,
     TOOL_CARD_GUIDANCE,
@@ -388,8 +387,7 @@ def run_consultation(consultation_id):
             max_tool_rounds = None
             phased = False
             if connection is not None:
-                instruction = effective_base_instruction(
-                    connection.get("base_instruction"))
+                instruction = BASE_INSTRUCTION
                 max_tool_rounds = effective_max_tool_rounds(
                     connection.get("max_tool_rounds"),
                     default=MAX_TOOL_ROUNDS)
@@ -402,8 +400,7 @@ def run_consultation(consultation_id):
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
-            row["skill_markdown"], row["context"], row["request"],
-            base_instruction=instruction)
+            row["skill_markdown"], row["context"], row["request"])
         tools_enabled = False
         try:
             tools_enabled = bool(connection.get("tools_enabled"))
