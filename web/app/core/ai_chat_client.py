@@ -18,6 +18,8 @@ import time
 import httpx
 
 from app.core.ai_settings import DEFAULT_TIMEOUT_SECONDS, sampling_params
+# 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。
+from app.core.ai_trace_debug import open_trace
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +103,7 @@ def _apply_tool_call_delta(state, call):
                 slot["function"][key] += fragment
 
 
-def _apply_stream_chunk(state, chunk):
+def _apply_stream_chunk(state, chunk, trace):
     if not isinstance(chunk, dict):
         raise RuntimeError(_INVALID_MESSAGE)
     if chunk.get("error") is not None:
@@ -123,15 +125,18 @@ def _apply_stream_chunk(state, chunk):
         return
     if delta.get("role"):
         state["role"] = delta["role"]
-    for key in ("content", "reasoning_content"):
+    # 思考→本文の順に処理し、トレースにも届いた順で残す
+    # （一時デバッグ、Issue #472）。
+    for key in ("reasoning_content", "content"):
         fragment = delta.get(key)
         if isinstance(fragment, str):
             state[key].append(fragment)
+            trace.write_fragment(key, fragment)
     for call in delta.get("tool_calls") or []:
         _apply_tool_call_delta(state, call)
 
 
-def _apply_stream_line(state, line):
+def _apply_stream_line(state, line, trace):
     text = line.strip() if isinstance(line, str) else ""
     if not text or text.startswith(":") or not text.startswith("data:"):
         return
@@ -142,7 +147,7 @@ def _apply_stream_line(state, line):
         chunk = json.loads(data)
     except Exception:
         raise RuntimeError(_INVALID_MESSAGE)
-    _apply_stream_chunk(state, chunk)
+    _apply_stream_chunk(state, chunk, trace)
 
 
 def _stream_body(state):
@@ -226,14 +231,16 @@ def _map_stream_error(error):
 
 
 def post_chat(connection, messages, tools=None, timeout=None,
-              is_cancelled=None):
+              is_cancelled=None, trace_label=None):
     """生成をストリーミングで受け取り、従来形式の応答 dict を返す。
 
     取消（is_cancelled が真）を検知したら接続を閉じて
     ConsultationCancelled を送出する。チャンクが来ない間も
     検知できるよう、読み取りは別スレッドで行い、ここでは
     間隔を置いて確認しながら組み立てる。timeout は従来どおり
-    生成全体の制限時間として効かせる。
+    生成全体の制限時間として効かせる。trace_label が与えられた
+    ときは、生成の断片をファイルへ逐次追記する（一時デバッグ、
+    Issue #472。外し方は ai_trace_debug 参照）。
     """
     url = connection["endpoint"].rstrip("/") + "/chat/completions"
     headers = {}
@@ -258,6 +265,9 @@ def post_chat(connection, messages, tools=None, timeout=None,
             payload[name] = value
     if tools:
         payload["tools"] = tools
+    # 一時デバッグ（Issue #472）: 開始時点でファイルを作り、
+    # 断片を逐次追記する。書けなくても生成は止めない。
+    trace = open_trace(trace_label)
     events = queue.Queue()
     holder = {}
     reader = threading.Thread(
@@ -285,8 +295,9 @@ def post_chat(connection, messages, tools=None, timeout=None,
             if kind is None:
                 continue
             if kind == "line":
-                _apply_stream_line(state, value)
+                _apply_stream_line(state, value, trace)
             elif kind == "body":
+                trace.write_body(value)
                 return value
             elif kind == "done":
                 return _stream_body(state)
@@ -295,6 +306,8 @@ def post_chat(connection, messages, tools=None, timeout=None,
     except BaseException:
         _close_stream(holder)
         raise
+    finally:
+        trace.close()
 
 
 def _connection_timeout(connection):

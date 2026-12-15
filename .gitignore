@@ -18,6 +18,9 @@ __pycache__/
 *.log
 .DS_Store
 
+# 一時デバッグ（Issue #472）: AI相談の生成トレース
+debug-traces/
+
 # test / coverage artifacts
 .coverage
 htmlcov/
