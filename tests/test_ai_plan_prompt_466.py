@@ -1,12 +1,11 @@
 """Issue #466: 計画フェーズのプロンプト見直し。
 
 固定する契約:
-1. 計画フェーズの system は計画専用に差し替えられ、ツール案内
+1. 計画フェーズの system は共通の基本姿勢だけで、ツール案内
    （web_fetch・read_result・calculate 等）と最終回答の指示
    （暫定判断か判断不能かを述べて回答を終える旨）を含まない。
 2. 計画指示に項目数と分量の上限が入る。
-3. 収集以降のフェーズでは元の system（プロンプト＋ツール案内）
-   に戻る。
+3. ツール案内は使うフェーズの「今やる作業」に置く。
 """
 
 import types
@@ -84,8 +83,8 @@ def test_plan_phase_system_is_plan_only(run_phased, tools_enabled):
                       "read_result", "calculate", "get_jgb_10y_yield",
                       "get_edinet_financial_series"):
         assert forbidden not in plan_system, forbidden
-    # 計画専用であることが分かる
-    assert "計画" in plan_system
+    # system は共通の基本姿勢だけ。計画の前提は user 側にある
+    assert "今は計画の段階です" in _text_of(run.calls[0]["messages"])
 
 
 def test_plan_instruction_has_item_and_volume_limits(run_phased):
@@ -103,13 +102,14 @@ def test_plan_instruction_has_item_and_volume_limits(run_phased):
 
 
 def test_system_restored_after_plan_phase(run_phased):
-    # Issue #472: system はフェーズごとに組み替える
+    # Issue #472 続き: system は共通、ツール案内は作業側に置く
     run = run_phased()
     assert len(run.calls) == 4
     systems = [_system_of(c["messages"]) for c in run.calls]
-    assert "web_fetch" in systems[1]
-    assert "calculate" in systems[2]
-    assert "追加の要望" in systems[3]
+    assert len(set(systems)) == 1
+    assert "web_fetch" in _text_of(run.calls[1]["messages"])
+    assert "calculate" in _text_of(run.calls[2]["messages"])
+    assert "追加の要望" in _text_of(run.calls[3]["messages"])
 
 
 def test_plan_phase_without_system_message(monkeypatch):
@@ -141,6 +141,6 @@ def test_plan_phase_without_system_message(monkeypatch):
                 "request": ""})
     assert answer == ANSWER_TEXT
     assert calls[0][0]["role"] == "system"
-    assert "計画" in calls[0][0]["content"]
-    # 各フェーズに system が付く（Issue #472）
+    assert "今は計画の段階です" in _text_of(calls[0])
+    # 各フェーズに共通 system が付く（Issue #472 続き）
     assert all(c[0]["role"] == "system" for c in calls)

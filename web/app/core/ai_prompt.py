@@ -79,28 +79,50 @@ def build_messages(skill_markdown, context, request):
 
 
 # フェーズ分離（Issue #407）の固定指示。設定画面では編集できない。
-# スキルは全フェーズに効き、これらはその後ろに付く。プロンプトと
-# ツール案内は計画フェーズでは計画専用の system に差し替える
-# （Issue #466）。計画フェーズではツールを使えず、最終回答も
-# 書かないため、「暫定判断か判断不能かを述べて回答を終える」
-# 「計算は必ず calculate ツールで」のような指示と衝突し、生成が
-# 長引く原因になるためである。収集以降では元の system に戻す。
+# 各フェーズの user 入力は「前提＋今やる作業＋作業に必要な情報」
+# の順に分ける（Issue #472 続き）。前提は目的を先に置き、次に
+# 段階の進め方と今の段階を示す。system は共通の基本姿勢だけとし、
+# フェーズ役割の文は「今やる作業」に置いて重複をなくす。ツール
+# 案内は使うフェーズの「今やる作業」に置く。スキルは全文を
+# 「作業に必要な情報」に置く。
 
-PLAN_SYSTEM_INSTRUCTION = (
+COMMON_SYSTEM = (
     "あなたは株式の分析を支援するアシスタントです。\n"
-    "今は分析の計画を立てる段階です。"
-    "渡されたスキル（分析の方法）と文脈（銘柄の事実）と要望に基づいて、"
-    "計画だけを列挙してください。\n"
-    "文脈に無い事実を創作しないでください。\n"
-    "情報を調べたり、計算したり、判断や結論を述べたり"
-    "しないでください。"
+    "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて"
+    "作業し、文脈に無い事実を創作しないこと。\n"
+    "中途半端な推測で断定しないこと。"
 )
 
+_PHASE_PREMISES = {
+    "planning": (
+        "目的は、スキルから分析の目的を抽出して、後の収集・計算・"
+        "執筆が迷わず進められる計画を作ることです。分析は、計画・"
+        "収集・計算・執筆の段階に分けて進め、今は計画の段階です。"
+    ),
+    "collecting": (
+        "目的は、計画の「調べること」に沿って、判断に必要な事実を"
+        "出典付きで集めることです。分析は、計画・収集・計算・執筆"
+        "の段階に分けて進め、今は収集の段階です。"
+    ),
+    "calculating": (
+        "目的は、計画の「計算すること」に沿って、必要な計算を"
+        "すべて calculate ツールで行い、結果を列挙することです。"
+        "分析は、計画・収集・計算・執筆の段階に分けて進め、今は"
+        "計算の段階です。"
+    ),
+    "writing": (
+        "目的は、スキルの手順で分析を執筆し、執筆した結果をもとに、"
+        "追加の要望への見解を述べることです。分析は、計画・収集・"
+        "計算・執筆の段階に分けて進め、今は執筆の段階です。"
+    ),
+}
+
 PLAN_INSTRUCTION = (
-    "これから相談を、計画・収集・計算・執筆の段階に分けて進めます。"
-    "今は計画の段階です。まだ情報を調べたり、最終回答を書いたり"
-    "しないでください。スキル（分析の方法）と文脈と要望に基づいて、"
-    "次の3つを見出しごとに箇条書きで列挙してください。"
+    "計画だけを列挙してください。情報を調べたり、計算したり、"
+    "判断や結論を述べたりしないでください。後ろに示すスキル"
+    "（分析の方法）と文脈と追加の要望に基づいて、まずスキルの"
+    "目的を1行で示し、次に次の3つを見出しごとに箇条書きで"
+    "列挙してください。"
     "（1）調べること（最大8件）：判断に必要な事実と、その入手先の見当。"
     "（2）計算すること（最大8件）：必要な計算と、使う数値。"
     "（3）ゴールとする条件（最大5件）：何が揃えば判断でき、"
@@ -109,98 +131,52 @@ PLAN_INSTRUCTION = (
     "各項目は1行で60字以内とし、計画全体で1,000字以内に"
     "収めてください。上限を超えそうな場合は、判断への影響が"
     "大きいものだけに絞ってください。"
-    "前置き・説明・結論は書かず、見出しと箇条書きだけに"
-    "してください。"
+    "前置き・説明・結論は書かず、目的の1行と見出しと箇条書き"
+    "だけにしてください。"
+)
+
+_COLLECT_INSTRUCTION = (
+    "計画の「調べること」に沿って、必要な情報を集めてください。"
+    "最終回答は書かないでください。"
+    "集め終わったら、計画の調査項目ごとに、得られた事実と"
+    "出典を列挙してください。得られなかった項目は、不足として"
+    "明示してください。推測で補わないでください。"
+)
+
+_CALCULATE_INSTRUCTION = (
+    "計画の「計算すること」と、これまでに集めた数値を使って、"
+    "必要な計算をすべて calculate ツールで行い、結果を列挙して"
+    "ください。暗算や筆算はしないでください。最終回答は書かない"
+    "でください。"
+    "計画の計算項目ごとに結果を示し、計算できなかった項目は"
+    "理由を明示してください。計算が不要な項目は、その理由を"
+    "明示してください。"
+)
+
+_WRITE_INSTRUCTION = (
+    "計画と収集結果と計算結果を踏まえて、最終回答を書いて"
+    "ください。ツールはもう使えません。回答はMarkdownで記述し、"
+    "スキルの出力形式に沿って書いてください。"
+    "書く前に、計画のゴールとする条件が揃っているかを確認"
+    "してください。揃っていない条件がある場合は、不足して"
+    "いる情報を明示した上で、手元の情報で言える範囲の"
+    "暫定判断か、判断不能かを述べてください。"
+    "計算結果の数値は、列挙された結果のとおりに使ってください。"
 )
 
 
-def collect_instruction(plan=None):
-    """収集フェーズの指示。計画の調査項目がゲートになる。"""
-    return (
-        "次は収集の段階です。計画の「調べること」に沿って、"
-        "必要な情報を集めてください。まだ最終回答は書かないで"
-        "ください。" + (f"\n\n## 計画\n{plan}\n\n" if plan else "")
-        + "集め終わったら、計画の調査項目ごとに、得られた事実と"
-        "出典を列挙してください。得られなかった項目は、不足として"
-        "明示してください。推測で補わないでください。"
-    )
-
-
-def calculate_instruction(plan=None):
-    """計算フェーズの指示。計画の計算項目がゲートになる。"""
-    return (
-        "次は計算の段階です。次の計画の「計算すること」と、これまで"
-        "に集めた数値を使って、必要な計算をすべて calculate "
-        "ツールで行い、結果を列挙してください。暗算や筆算は"
-        "しないでください。まだ最終回答は書かないでください。"
-        + (f"\n\n## 計画\n{plan}\n\n" if plan else "")
-        + "計画の計算項目ごとに結果を示し、計算できなかった項目は"
-        "理由を明示してください。計算が不要な項目は、その理由を"
-        "明示してください。"
-    )
-
-
-def write_instruction(plan=None, calculation_text=None):
-    """執筆フェーズの指示。計画のゴール条件がゲートになる。"""
-    return (
-        "最後は執筆の段階です。計画と収集結果と計算結果を"
-        "踏まえて、最終回答を書いてください。ツールはもう"
-        "使えません。"
-        + (f"\n\n## 計画\n{plan}" if plan else "")
-        + (f"\n\n## 計算結果\n{calculation_text}"
-           if calculation_text else "") + "\n\n"
-        + "書く前に、計画のゴールとする条件が揃っているかを確認"
-        "してください。揃っていない条件がある場合は、不足して"
-        "いる情報を明示した上で、手元の情報で言える範囲の"
-        "暫定判断か、判断不能かを述べてください。"
-        "計算結果の数値は、列挙された結果のとおりに使ってください。"
-    )
-
-
-# フェーズ別 system（Issue #472）。共通の基本姿勢にフェーズの
-# 役割を重ね、ツール案内は必要なフェーズだけに付ける。
-_COMMON_SYSTEM = (
-    "あなたは株式の分析を支援するアシスタントです。\n"
-    "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて"
-    "作業し、文脈に無い事実を創作しないこと。\n"
-    "中途半端な推測で断定しないこと。"
-)
-
-_PHASE_ROLES = {
-    "planning": (
-        "今は分析の計画を立てる段階です。計画だけを列挙して"
-        "ください。情報を調べたり、計算したり、判断や結論を"
-        "述べたりしないでください。"
-    ),
-    "collecting": (
-        "今は情報を集める段階です。計画に沿って集め、得られた"
-        "事実には出典を付け、得られなかった項目は不足として"
-        "明示してください。最終回答は書かないでください。"
-    ),
-    "calculating": (
-        "今は計算の段階です。必要な計算をすべて calculate "
-        "ツールで行い、結果を列挙してください。暗算や筆算は"
-        "しないでください。最終回答は書かないでください。"
-    ),
-    "writing": (
-        "今は最終回答を書く段階です。回答はMarkdownで記述し、"
-        "スキル分析の結果と計算結果をもとに、スキルの出力形式に"
-        "沿って書き、追加の要望への見解を述べてください。"
-        "必要な情報が不足する場合は、その旨と不足している情報を"
-        "明示した上で、手元の情報で言える範囲の暫定判断か、"
-        "判断不能かを述べて回答を終えてください。"
-    ),
-}
-
-
-def phase_system(phase, tools_enabled=True):
-    """フェーズ別の system 文を返す（Issue #472）。"""
-    parts = [_COMMON_SYSTEM, _PHASE_ROLES[phase]]
+def _phase_task(phase, tools_enabled=True):
+    task = {
+        "planning": PLAN_INSTRUCTION,
+        "collecting": _COLLECT_INSTRUCTION,
+        "calculating": _CALCULATE_INSTRUCTION,
+        "writing": _WRITE_INSTRUCTION,
+    }[phase]
     if phase == "collecting" and tools_enabled:
-        parts.append(TOOL_CARD_GUIDANCE)
+        task += "\n\n" + TOOL_CARD_GUIDANCE
     elif phase == "calculating":
-        parts.append(CALCULATE_GUIDANCE)
-    return "\n".join(parts)
+        task += "\n\n" + CALCULATE_GUIDANCE
+    return task
 
 
 def build_phase_messages(phase, skill_markdown, context, request,
@@ -209,32 +185,27 @@ def build_phase_messages(phase, skill_markdown, context, request,
     """フェーズごとに文脈を新しく組み立てる（Issue #472）。
 
     会話履歴は積まず、成果物（計画・収集結果・計算結果）は
-    必要なフェーズにだけ見せる。スキルは全文を渡す。
+    必要なフェーズにだけ見せる。スキルは全文を渡す。user 入力は
+    「前提＋今やる作業＋作業に必要な情報」の順とし、system は
+    共通の基本姿勢だけとする。
     """
-    parts = [skill_markdown]
+    info = [f"#### スキル\n\n{skill_markdown}"]
     if phase in ("planning", "collecting", "writing"):
-        parts.append(context)
+        info.append(f"#### 文脈\n\n{context}")
     if phase in ("planning", "writing") and request and request.strip():
-        body = request.strip()
-        if skill_markdown:
-            body = f"{REQUEST_BRIDGE}\n{body}"
-        parts.append(f"## 要望\n{body}")
+        info.append(f"#### 追加の要望\n\n{request.strip()}")
     if plan is not None:
-        parts.append(f"## 計画\n{plan}")
+        info.append(f"#### 計画\n\n{plan}")
     if collected is not None:
-        parts.append(f"## 収集結果\n{collected}")
+        info.append(f"#### 収集結果\n\n{collected}")
     if calculation_text is not None:
-        parts.append(f"## 計算結果\n{calculation_text}")
-    instruction = {
-        "planning": PLAN_INSTRUCTION,
-        "collecting": collect_instruction(),
-        "calculating": calculate_instruction(),
-        "writing": write_instruction(),
-    }[phase]
-    parts.append(instruction)
+        info.append(f"#### 計算結果\n\n{calculation_text}")
+    user = "\n\n".join([
+        f"### 前提\n\n{_PHASE_PREMISES[phase]}",
+        f"### 今やる作業\n\n{_phase_task(phase, tools_enabled)}",
+        "### 作業に必要な情報\n\n" + "\n\n".join(p for p in info if p),
+    ])
     return [
-        {"role": "system",
-         "content": phase_system(phase, tools_enabled)},
-        {"role": "user",
-         "content": "\n\n".join(p for p in parts if p)},
+        {"role": "system", "content": COMMON_SYSTEM},
+        {"role": "user", "content": user},
     ]
