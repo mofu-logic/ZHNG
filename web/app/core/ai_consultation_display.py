@@ -19,13 +19,6 @@ STATUS_LABELS = {
     "cancelled": "取消",
 }
 
-# フェーズ分離（Issue #407）の実行中の段階表示。
-PHASE_LABELS = {
-    "collecting": "収集中",
-    "calculating": "計算中",
-    "writing": "執筆中",
-}
-
 
 def consultation_out(row):
     created = row["created_at"]
@@ -45,12 +38,6 @@ def consultation_out(row):
         "elapsed_seconds": row["elapsed_seconds"],
         "status": row["status"],
         "tool_calls_count": row.get("tool_calls_count") or 0,
-        "phase_separation_enabled": bool(
-            row.get("phase_separation_enabled")),
-        "current_phase": row.get("current_phase"),
-        "plan_text": row.get("plan_text"),
-        "collection_text": row.get("collection_text"),
-        "calculation_text": row.get("calculation_text"),
         **sampling_params(row),
         "error": row["error"],
         "failure_reason": row["error"],
@@ -74,10 +61,6 @@ def _display_row(row):
     d["created_at_text"] = (
         created.strftime("%Y-%m-%d %H:%M") if created else "―")
     d["status_label"] = STATUS_LABELS.get(row["status"], row["status"])
-    if row["status"] == "running" and row.get(
-            "phase_separation_enabled"):
-        d["status_label"] = PHASE_LABELS.get(
-            row.get("current_phase"), d["status_label"])
     # 実行中表示（スピナー＋経過時間）の初期値と開始時刻。
     # カウントアップは画面側の共通スクリプトが引き継ぐ。
     if created is not None:

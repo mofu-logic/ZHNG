@@ -8,8 +8,7 @@
 # プロンプトは廃止した。既存の列は残すが使わない。
 # 文脈へ相談開始時に数値を足す（Issue #472）ため、文脈にある
 # 数値は探し直さず、不足しているものだけを調べるよう伝える。
-# フェーズ分離ON／OFFの両方に効くよう、固定systemの両方と
-# ツール案内に置く。
+# 固定systemとツール案内の両方に置く。
 CONTEXT_VALUES_INSTRUCTION = (
     "文脈にある数値はそれを使い、探し直さないこと。"
     "不足している情報だけを調べること。"
@@ -54,9 +53,7 @@ _WEB_TOOL_GUIDANCE = (
     "不足として明示し、推測で補わないでください。"
 )
 
-# calculate の案内だけを切り出したもの。フェーズ分離で Web 参照が
-# 無効でも計算フェーズでは calculate を使うため、その場合は
-# Web 参照の案内を含めずにこれだけを付ける（Issue #407）。
+# calculate の案内。ツール案内の一部として付ける。
 CALCULATE_GUIDANCE = (
     "数値の計算は必ず calculate ツールを使って行ってください。"
     "暗算せず、式を立てて calculate に渡してください。"
@@ -92,111 +89,4 @@ def build_messages(skill_markdown, context, request):
         {"role": "system",
          "content": BASE_INSTRUCTION},
         {"role": "user", "content": "\n\n".join(user_parts)},
-    ]
-
-
-# フェーズ分離（Issue #407）の固定指示。設定画面では編集できない。
-# 各フェーズの user 入力は「前提＋今やる作業＋作業に必要な情報」
-# の順に分ける（Issue #472 続き）。前提は目的を先に置き、次に
-# 段階の進め方と今の段階を示す。system は共通の基本姿勢だけとし、
-# フェーズ役割の文は「今やる作業」に置いて重複をなくす。ツール
-# 案内は使うフェーズの「今やる作業」に置く。スキルは全文を
-# 「作業に必要な情報」に置く。
-
-COMMON_SYSTEM = (
-    "あなたは株式の分析を支援するアシスタントです。\n"
-    "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて"
-    "作業し、文脈に無い事実を創作しないこと。\n"
-    + CONTEXT_VALUES_INSTRUCTION + "\n"
-    "中途半端な推測で断定しないこと。"
-)
-
-_PHASE_PREMISES = {
-    "collecting": (
-        "目的は、スキルの手順に沿って、判断に必要な事実を"
-        "出典付きで集めることです。分析は、収集・計算・執筆"
-        "の段階に分けて進め、今は収集の段階です。"
-    ),
-    "calculating": (
-        "目的は、収集結果から必要な計算を拾い、すべて"
-        " calculate ツールで行い、結果を並べるだけにすることです。"
-        "分析は、収集・計算・執筆の段階に分けて進め、今は"
-        "計算の段階です。"
-    ),
-    "writing": (
-        "目的は、スキルの手順で分析を執筆し、執筆した結果をもとに、"
-        "追加の要望への見解を述べることです。分析は、収集・"
-        "計算・執筆の段階に分けて進め、今は執筆の段階です。"
-    ),
-}
-
-_COLLECT_INSTRUCTION = (
-    "スキルの手順に沿って、必要な情報を集めてください。"
-    "最終回答は書かないでください。"
-    "集め終わったら、得られた事実と出典を列挙してください。"
-    "得られなかった情報は、不足として明示してください。"
-    "推測で補わないでください。"
-)
-
-_CALCULATE_INSTRUCTION = (
-    "収集結果から必要な計算を拾い、集めた数値を使って、"
-    "必要な計算をすべて calculate ツールだけで行い、結果を"
-    "並べるだけにしてください。暗算や筆算はしないでください。"
-    "最終回答は書かないでください。"
-    "計算ごとに結果を示し、計算できなかったものは理由を"
-    "明示してください。計算が不要な場合は、その理由を"
-    "明示してください。"
-)
-
-_WRITE_INSTRUCTION = (
-    "収集結果と計算結果を踏まえて、最終回答を書いてください。"
-    "ツールはもう使えません。回答はMarkdownで記述し、"
-    "スキルの出力形式に沿って書いてください。"
-    "不足している情報がある場合は、その旨を明示した上で、"
-    "手元の情報で言える範囲の暫定判断か、判断不能かを"
-    "述べてください。"
-    "計算結果の数値は、列挙された結果のとおりに使ってください。"
-)
-
-
-def _phase_task(phase, tools_enabled=True):
-    task = {
-        "collecting": _COLLECT_INSTRUCTION,
-        "calculating": _CALCULATE_INSTRUCTION,
-        "writing": _WRITE_INSTRUCTION,
-    }[phase]
-    if phase == "collecting" and tools_enabled:
-        task += "\n\n" + TOOL_CARD_GUIDANCE
-    elif phase == "calculating":
-        task += "\n\n" + CALCULATE_GUIDANCE
-    return task
-
-
-def build_phase_messages(phase, skill_markdown, context, request,
-                         *, collected=None,
-                         calculation_text=None, tools_enabled=True):
-    """フェーズごとに文脈を新しく組み立てる（Issue #472）。
-
-    会話履歴は積まず、成果物（収集結果・計算結果）は
-    必要なフェーズにだけ見せる。スキルは全文を渡す。user 入力は
-    「前提＋今やる作業＋作業に必要な情報」の順とし、system は
-    共通の基本姿勢だけとする。追加の要望は執筆でだけ見せる。
-    """
-    info = [f"#### スキル\n\n{skill_markdown}"]
-    if phase in ("collecting", "writing"):
-        info.append(f"#### 文脈\n\n{context}")
-    if phase == "writing" and request and request.strip():
-        info.append(f"#### 追加の要望\n\n{request.strip()}")
-    if collected is not None:
-        info.append(f"#### 収集結果\n\n{collected}")
-    if calculation_text is not None:
-        info.append(f"#### 計算結果\n\n{calculation_text}")
-    user = "\n\n".join([
-        f"### 前提\n\n{_PHASE_PREMISES[phase]}",
-        f"### 今やる作業\n\n{_phase_task(phase, tools_enabled)}",
-        "### 作業に必要な情報\n\n" + "\n\n".join(p for p in info if p),
-    ])
-    return [
-        {"role": "system", "content": COMMON_SYSTEM},
-        {"role": "user", "content": user},
     ]

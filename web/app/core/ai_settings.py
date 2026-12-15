@@ -105,8 +105,6 @@ def connection_out(row):
             timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS
         ),
         "tools_enabled": bool(row.get("tools_enabled")),
-        "phase_separation_enabled": bool(
-            row.get("phase_separation_enabled")),
         # 空欄（未設定）は null で返す。実効値（既定文・既定上限）は
         # 相談の実行時に決める（Issue #424）。旧既定文で保存された
         # 既存接続も未設定として返す（Issue #425）。

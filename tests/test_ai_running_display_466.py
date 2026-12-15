@@ -1,8 +1,8 @@
 """Issue #466: AI相談の実行中表示（スピナー＋経過時間）と停止ボタン。
 
 固定する契約:
-1. 実行中表示はフェーズ分離トグルの状態にかかわらず、回転
-   スピナー＋状態文言＋経過時間（カウントアップ）で統一する。
+1. 実行中表示は回転スピナー＋状態文言（「回答作成中」）＋
+   経過時間（カウントアップ）で統一する。
    スピナーは新規部品として DESIGN.md 部品目録と部品見本にあり、
    prefers-reduced-motion で止まる。
 2. 履歴一覧の実行中の行では、押せない「回答を見る」の代わりに
@@ -28,17 +28,15 @@ CODE = "9999"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _insert_consultation(db, status, skill_name, phase=None,
-                         phased=False):
+def _insert_consultation(db, status, skill_name):
     row = db.execute(
         "INSERT INTO ai_consultations(code, skill_name, skill_markdown,"
         " connection_name, model, context, request, answer,"
-        " elapsed_seconds, status, error, phase_separation_enabled,"
-        " current_phase)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " elapsed_seconds, status, error)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " RETURNING id",
         (CODE, skill_name, "スキル本文", "テスト接続", "fake-model-1",
-         "文脈", "要望", "回答本文", 1.5, status, None, phased, phase),
+         "文脈", "要望", "回答本文", 1.5, status, None),
     ).fetchone()
     db.commit()
     return row["id"]
@@ -57,19 +55,12 @@ def _history(client):
     return r.text
 
 
-@pytest.mark.parametrize("phased,phase,label", [
-    (False, None, "回答作成中"),
-    (True, "collecting", "収集中"),
-    (True, "writing", "執筆中"),
-])
-def test_history_running_row_shows_spinner_elapsed_and_stop(
-        client, db, phased, phase, label):
+def test_history_running_row_shows_spinner_elapsed_and_stop(client, db):
     seed_stock_holding(db)
-    cid = _insert_consultation(
-        db, "running", "実行中スキル", phase=phase, phased=phased)
+    cid = _insert_consultation(db, "running", "実行中スキル")
     row = _row_for(_history(client), "実行中スキル")
     assert 'class="spinner"' in row
-    assert label in row
+    assert "回答作成中" in row
     assert "経過" in row
     assert "data-elapsed-start" in row
     assert re.search(

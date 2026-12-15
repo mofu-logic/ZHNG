@@ -1,73 +1,27 @@
-"""Issue #472 続き: 計算フェーズの指示を絞る。
+"""Issue #472 続き: 最終フェーズの calculate 指示。
 
-背景: 相談97の計算フェーズは約5分・生成3回で calculate は
-2回だけ呼ばれ、大半は暗算・検算に時間を使っていた。
+背景: 計算の場面でモデルが暗算・検算に時間を使っていた。
+最終フェーズ（calculate のみ）の生成に実際に渡るメッセージに、
+「暗算せず、式を立てて calculate に渡す」旨が入ることを固定
+する。文言の完全一致は求めず、要素の組み合わせで判定する。
 
-仕様（本テストで固定する文面の向き）:
-1. フェーズ分離ONの計算フェーズの指示（前提＋今やる作業）に、
-   次の3点が入ること。文言の完全一致は求めず、要素の
-   組み合わせで判定する。
-   - 暗算をしないこと（暗算禁止）。
-   - 式を立てて calculate に渡すこと（式と calculate が
-     同じ文にあり、立てる／渡す等の動詞を伴う）。
-   - 結果を並べるだけにすること（結果を並べる／列挙する／
-     示すことに「だけ」で絞る）。
-2. 計算の一覧の形式や保存の扱いは変えない。既存の要点
-   （収集結果から必要な計算を拾う／最終回答は書かない／
-   計算できなかった理由・計算不要の理由を明示する）と、
-   入力構成（前提＋今やる作業＋作業に必要な情報）は保つ。
-   文面は長くしない（前提＋今やる作業の合計に緩い上限）。
-3. フェーズ分離OFF側の最終フェーズ（calculate のみ）にも
-   同じ向きのうち「暗算せず、式を立てて calculate に渡す」
-   は効くため揃える。OFF側はその後に最終回答を書く段階
-   なので、「結果を並べるだけ」は求めない。揃え方は実装
-   判断とする（共通の calculate 案内を強める／最終フェーズ
-   入口で指示を足す、のどちらでもよい）。本テストは最終
-   フェーズの生成に実際に渡るメッセージ全体で判定する。
+組み立て経路（既存）: ``run_consultation`` が system を
+``BASE_INSTRUCTION + TOOL_CARD_GUIDANCE`` とし、
+``_run_with_tools`` が通常フェーズの後に最終フェーズ
+（calculate のみ）へ移る。本テストはその組み立てを再現し、
+API呼び出しだけをフェイクに差し替える。通常ラウンドは
+calculate だけを返させ、実ネットワークを避ける。
 
-組み立て経路（既存）:
-    - 計算フェーズ: ``build_phase_messages("calculating", ...)``
-      の user 入力が「前提＋今やる作業＋作業に必要な情報」。
-      要点はスキル等の情報側ではなく前提・作業側に入ること。
-    - OFF側: ``run_consultation`` が system を
-      ``BASE_INSTRUCTION + TOOL_CARD_GUIDANCE`` とし、
-      ``_run_with_tools`` が通常フェーズの後に最終フェーズ
-      （calculate のみ）へ移る。本テストはその組み立てを
-      再現し、API呼び出しだけをフェイクに差し替える
-      （test_ai_final_calculate_406.py の流儀）。通常ラウンド
-      は calculate だけを返させ、実ネットワークを避ける。
-
-Red の確認（想定）: 現行の計算フェーズ指示には「式」への
-言及が無く、「結果を列挙してください」に「だけ」の絞りも
-無いため、式・結果の2テストとOFF側の1テストが文面の
-向きの不一致で失敗する。暗算禁止と既存要点の保持は現行
-でも合格する回帰ガードである。セットアップ由来のエラー
-では失敗しないこと。
-
-いずれも DB は不要で、実ネットワーク・実時刻にも依存しない。
+DB は不要で、実ネットワーク・実時刻にも依存しない。
 """
 
 import json
 import re
 import types
 
-from app.core.ai_prompt import build_phase_messages
-
 SKILL = "スキルマーカー"
 CONTEXT = "文脈マーカー"
 REQUEST = "要望マーカー"
-COLLECTED = "収集マーカー"
-
-
-def _calculating_user():
-    msgs = build_phase_messages(
-        "calculating", SKILL, CONTEXT, REQUEST, collected=COLLECTED)
-    return msgs[1]["content"]
-
-
-def _premise_and_task(user):
-    """前提＋今やる作業（情報側のスキル等は含めない）。"""
-    return user[:user.index("### 作業に必要な情報")]
 
 
 def _sentences(text):
@@ -102,52 +56,7 @@ def _assert_formula_to_calculate(text):
         f"{text!r}")
 
 
-# ------------------------------------------------- 1. 計算フェーズの向き
-
-def test_calculating_instruction_forbids_mental_arithmetic():
-    _assert_no_mental_arithmetic(_premise_and_task(_calculating_user()))
-
-
-def test_calculating_instruction_hands_formula_to_calculate():
-    _assert_formula_to_calculate(_premise_and_task(_calculating_user()))
-
-
-def test_calculating_instruction_only_lists_results():
-    # 「結果を並べるだけ」に絞ること。「結果を列挙してください」
-    # のような絞りの無い列挙指示だけでは合格としない。
-    text = _premise_and_task(_calculating_user())
-    patterns = (
-        r"結果[^。]{0,20}(並べ|列挙|示)[^。]{0,10}だけ",
-        r"結果だけ[^。]{0,15}(並べ|列挙|示)",
-        r"(並べ|列挙)[^。]{0,10}結果だけ",
-    )
-    assert any(re.search(p, text) for p in patterns), (
-        "「結果を並べるだけにすること」旨の指示がありません: "
-        f"{text!r}")
-
-
-# ------------------------------------------- 2. 既存の要点・構成の保持
-
-def test_calculating_instruction_keeps_existing_points_and_structure():
-    user = _calculating_user()
-    premise = user.index("### 前提")
-    task = user.index("### 今やる作業")
-    info = user.index("### 作業に必要な情報")
-    assert premise < task < info
-    text = _premise_and_task(user)
-    # 収集結果から必要な計算を拾うこと
-    assert "収集結果" in text and "calculate" in text
-    # 最終回答は書かないこと
-    assert re.search(r"最終回答[^。]{0,15}書かない", text), text
-    # 計算できなかった理由・計算不要の理由を明示すること
-    assert "理由" in text and "明示" in text, text
-    # 文面を長くしないこと（現行の前提＋作業は約330字。
-    # 要点を足しても1.5倍程度に収まる緩い上限とする）
-    assert len(text) <= 500, (
-        f"計算フェーズの指示が長くなっています: {len(text)}字")
-
-
-# --------------------------------- 3. OFF側の最終フェーズにも揃える
+# --------------------------------- 最終フェーズの指示
 
 def _answer_payload(text):
     return {"choices": [{"message": {"role": "assistant",
@@ -167,7 +76,7 @@ def _calculate_payload(call_id):
 
 
 def test_final_phase_messages_carry_formula_instruction(monkeypatch):
-    """OFF側の最終フェーズ（calculate のみ）の生成に渡る
+    """最終フェーズ（calculate のみ）の生成に渡る
     メッセージに、暗算禁止と「式を立てて calculate に渡す」
     が入ること（共通案内の強化でも、最終フェーズ入口での
     指示追加でもよい）。"""
