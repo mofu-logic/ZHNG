@@ -242,13 +242,11 @@ def _is_legacy_cache(extraction, annual, interim_rows):
 
 
 def _is_outdated_mapping(extraction, annual, interim_rows):
-    """対応表の版が古いIFRSキャッシュかどうか。
+    """対応表の版が古いキャッシュかどうか。
 
-    版を持たない旧キャッシュは版1として扱う。日本基準のみの
-    系列はIFRS対応表の変更の影響を受けないため対象にしない。
+    版を持たない旧キャッシュは版1として扱う。版3（#472）の
+    新項目は日本基準・IFRSの両方に及ぶため、版が古いものは
+    基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
-    if version >= EXTRACTION_MAPPING_VERSION:
-        return False
-    periods = [*annual, *interim_rows]
-    return any(p["accounting_standard"] == "ifrs" for p in periods)
+    return version < EXTRACTION_MAPPING_VERSION

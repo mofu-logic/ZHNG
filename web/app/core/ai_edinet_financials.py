@@ -59,6 +59,12 @@ _ITEM_LABELS = [
      "ifrs"),
     ("lease_liabilities_current", "リース負債（流動）", "ifrs"),
     ("lease_liabilities_noncurrent", "リース負債（非流動）", "ifrs"),
+    # Issue #472: 総資産は百万円、EPSは円、発行済株式総数は株
+    # （自己株式を含む総数）で、ラベルに単位を明示する。
+    ("total_assets", "総資産", "both"),
+    ("basic_eps", "1株当たり当期純利益（EPS、円）", "both"),
+    ("diluted_eps", "希薄化後1株当たり当期純利益（円）", "both"),
+    ("issued_shares", "発行済株式総数（自己株式を含む、株）", "both"),
 ]
 
 _STANDARD_LABELS = {
@@ -71,14 +77,16 @@ _STANDARD_LABELS = {
 def format_financial_series(result):
     """get_cached_series の結果をモデル向け文字列にする純粋関数。
 
-    単位は百万円と明示し、項目×期間の表で年度系列と直近の
-    中間期を示す。単体の期間はその旨を明示し、行なしの
-    有利子負債構成要素は「行なし」、値が「－」の項目は「－」と
-    示す（0と断定しない）。
+    単位は百万円と明示し（EPSは円、発行済株式総数は株で
+    ラベルに明示）、項目×期間の表で年度系列と直近の中間期を
+    示す。単体の期間はその旨を明示し、行が無い項目は「行なし」、
+    値が「－」の項目は「－」と示す（0と断定しない）。新項目を
+    持たない古い形式の values でも、新項目は「行なし」と示す。
     """
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
-        "（出典: EDINET、単位: 百万円）",
+        "（出典: EDINET、単位: 百万円。ただしEPSは円、"
+        "発行済株式総数は株）",
         "連結を優先し、単体しか無い期間は「単体」と明示しています。"
         "書類に項目の行が無い場合はその旨を、行があって値が"
         "示されていない場合は横棒で示します（0と断定しません）。",
@@ -166,11 +174,18 @@ def _date_text(value):
 
 
 def _value_text(period, key):
-    if key in (period.get("absent_items") or []):
+    values = period.get("values") or {}
+    # 古い形式の values にキー自体が無い項目も「行なし」と明示する
+    # （欠けたまま黙って渡さない、#472）。
+    if key in (period.get("absent_items") or []) or key not in values:
         return "行なし"
-    value = (period.get("values") or {}).get(key)
+    value = values.get(key)
     if value is None:
         return "－"
+    if key in ("basic_eps", "diluted_eps"):
+        return f"{Decimal(str(value)).normalize():,f}"
+    if key == "issued_shares":
+        return f"{int(value):,}"
     millions = (Decimal(value) / Decimal(1_000_000)).normalize()
     return f"{millions:,f}"
 

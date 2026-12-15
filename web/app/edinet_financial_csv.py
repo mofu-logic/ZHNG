@@ -16,10 +16,12 @@ import zipfile
 from datetime import date
 
 from app.edinet_financial_items import (
+    DEFAULT_ITEM_UNIT,
     IFRS_ELEMENTS,
     IFRS_EXTENSION_LOCAL_NAMES,
     ITEM_ELEMENTS,
     ITEM_KEYS,
+    ITEM_UNITS,
 )
 
 
@@ -87,7 +89,9 @@ def parse_financial_csv(content):
     会計基準はDEI行を正とし、基準ごとの候補タグ表で抽出する。
     日本基準では連結行があれば連結だけを使い、無ければ単体を
     使う（混ぜない）。IFRSでは連結行だけを使い、同居する単体
-    （日本基準）行は拾わない。米国基準等で連結が取れない書類は
+    （日本基準）行は拾わない。発行済株式総数だけは例外で、提出会社
+    （単体）の表の行を連結期間でも拾う（#472。連結・単体の区別が
+    ないため）。米国基準等で連結が取れない書類は
     単体で補わず全項目を行なしにする。値「－」は行ありの None、
     行自体が無い項目は absent_items に入れる（有利子負債の
     「行なし」を0や取得失敗と区別するため）。当期・前期の実期間
@@ -152,22 +156,27 @@ def _parse_date(value):
 
 def _collect_candidates(rows):
     """基準ごとの候補行を集める（要素ID, 項目, 順位, 連結・単体,
-    コンテキスト基底, 値）。セグメント別・非JPY行は除く。"""
+    コンテキスト基底, 値）。セグメント別行と、項目の期待単位
+    （円／円・株／株）に合わない行は除く。発行済株式総数は
+    両基準で同じ要素IDのため両方の候補に入れる（#472）。"""
     japanese, ifrs = [], []
     for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
-        if unit != "JPY":
-            continue
         basis, base = _context_basis(context)
         if basis is None:
             continue
-        if element in _JAPANESE_CANDIDATES:
-            item, rank = _JAPANESE_CANDIDATES[element]
-            japanese.append((element, item, rank, basis, base, value))
-        elif element in _IFRS_CANDIDATES:
-            item, rank = _IFRS_CANDIDATES[element]
-            ifrs.append((element, item, rank, basis, base, value))
-        elif basis == "consolidated":
+        matched = False
+        for candidates, target in ((_JAPANESE_CANDIDATES, japanese),
+                                   (_IFRS_CANDIDATES, ifrs)):
+            if element not in candidates:
+                continue
+            item, rank = candidates[element]
+            if unit != ITEM_UNITS.get(item, DEFAULT_ITEM_UNIT):
+                continue
+            target.append((element, item, rank, basis, base, value))
+            matched = True
+        if not matched and basis == "consolidated" \
+                and unit == DEFAULT_ITEM_UNIT:
             candidate = _extension_candidate(element)
             if candidate is not None:
                 item, rank = candidate
@@ -216,17 +225,23 @@ def _extract_values(candidates, family):
 
     同一候補内の重複行は排除し、値が食い違う重複は失敗させる。
     候補同士の値の食い違いは優先順の高い候補を採用する。
+    発行済株式総数だけは両基準で共通の要素のため、同一
+    コンテキストの重複は最初の行を正とし、食い違いで抽出
+    全体を落とさない（#472）。
     """
     by_candidate = {}
     for element, item, rank, basis, base, value in candidates:
         if _CONTEXT_FAMILY[base] != family:
             continue
         period = _CONTEXT_FAMILIES[family][base]
-        parsed = _parse_value(value)
+        parsed = _parse_value(value, item)
         key = (basis, period, item, rank)
-        if key in by_candidate and by_candidate[key] != parsed:
-            raise ValueError(
-                f"書類CSVに値の食い違う重複行があります（{element}）")
+        if key in by_candidate:
+            if by_candidate[key] != parsed                     and item != "issued_shares":
+                raise ValueError(
+                    "書類CSVに値の食い違う重複行があります"
+                    f"（{element}）")
+            continue
         by_candidate[key] = parsed
     found = {}
     for (basis, period, item, rank), parsed in by_candidate.items():
@@ -247,7 +262,11 @@ def _basis_of(standard, found):
 def _period_values(found, basis, period):
     values, absent = {}, []
     for item in ITEM_KEYS:
-        key = (basis, period, item)
+        # 発行済株式総数は単体の表にしか無いため、連結期間でも
+        # 単体行を拾う（この項目だけの例外、#472）。
+        item_basis = "non_consolidated" if item == "issued_shares" \
+            and basis is not None else basis
+        key = (item_basis, period, item)
         if basis is not None and key in found:
             values[item] = found[key]
         else:
@@ -295,11 +314,15 @@ def _document_family(candidates):
         "書類CSVに年度と中間期のコンテキストが混在しています")
 
 
-def _parse_value(value):
+def _parse_value(value, item=None):
     text = value.strip()
     if text in ("－", "-", ""):
         return None
     try:
+        if item in ("basic_eps", "diluted_eps"):
+            # EPSは円銭の小数（#472）。JSONへそのまま保存できる
+            # float で保持する。
+            return float(text.replace(",", ""))
         return int(text.replace(",", ""))
     except ValueError as e:
         raise ValueError("書類CSVの値が数値ではありません") from e
