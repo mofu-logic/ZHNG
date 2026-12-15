@@ -50,6 +50,7 @@ def consultation_out(row):
             row.get("phase_separation_enabled")),
         "current_phase": row.get("current_phase"),
         "plan_text": row.get("plan_text"),
+        "collection_text": row.get("collection_text"),
         "calculation_text": row.get("calculation_text"),
         **sampling_params(row),
         "error": row["error"],

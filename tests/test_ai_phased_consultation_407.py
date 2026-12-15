@@ -112,12 +112,10 @@ def run_phased(monkeypatch):
             "endpoint": ENDPOINT, "api_key": "test-only-key-407",
             "model": MODEL, "timeout_seconds": 600,
         }
-        messages = [
-            {"role": "system", "content": "指示マーカー"},
-            {"role": "user", "content": "文脈マーカー"},
-        ]
         answer, count = mod._run_with_tools(
-            connection, messages, 407, 1000.0, [0], mod._new_stats(),
+            connection, [], 407, 1000.0, [0], mod._new_stats(),
+            inputs={"skill_markdown": "スキルマーカー",
+                    "context": "文脈マーカー", "request": ""},
             max_tool_rounds=max_tool_rounds, phased=True,
             tools_enabled=tools_enabled,
             on_phase=phases.append, on_plan=plans.append,
