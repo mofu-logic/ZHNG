@@ -1,8 +1,11 @@
-"""Issue #472 第1段: フェーズ別system・文脈新調・収集結果の保存。"""
+"""Issue #472 第1段: フェーズ別system・文脈新調・収集結果の保存。
+
+計画フェーズを抜いた後は収集→計算→執筆の3段階で、計画は
+作られず、計算・執筆の入力にも計画は含まれない。
+"""
 import json
 import types
 
-PLAN = "計画マーカー"
 COLLECT = "収集マーカー 配当40円"
 CALC = "計算マーカー"
 ANSWER = "回答マーカー"
@@ -33,7 +36,7 @@ def _run(monkeypatch):
     collected = []
 
     def responder(n):
-        return [_payload(PLAN), _payload(COLLECT),
+        return [_payload(COLLECT),
                 _tool("calculate", {"expression": "40/1000*100"}),
                 _payload(CALC), _payload(ANSWER)][n - 1]
 
@@ -57,31 +60,33 @@ def _run(monkeypatch):
 def test_phase_systems_and_fresh_context(monkeypatch):
     calls, collected, answer = _run(monkeypatch)
     assert answer == ANSWER
+    # 収集から始まり、計画の生成は無い（全4回）
+    assert len(calls) == 4
     systems = [c[0]["content"] for c in calls]
     # system は全フェーズ共通の基本姿勢だけ（Issue #472 続き）
     assert len(set(systems)) == 1
     assert "web_fetch" not in systems[0]
     assert "calculate" not in systems[0]
     # ツール案内は使うフェーズの「今やる作業」に置く
-    assert "web_fetch" not in _text(calls[0])
-    assert "web_fetch" in _text(calls[1])
-    assert "calculate" in _text(calls[2])
-    assert "web_fetch" not in _text(calls[2])
+    assert "web_fetch" in _text(calls[0])
+    assert "calculate" in _text(calls[1])
+    assert "web_fetch" not in _text(calls[1])
+    # どのフェーズの入力にも計画は含まれない
+    for call in calls:
+        assert "#### 計画" not in _text(call)
+        assert "計画" not in _text(call)
     # 執筆の前提: 執筆した結果をもとに追加の要望への見解
-    assert "執筆した結果をもとに、追加の要望への見解" in _text(calls[4])
-    # 文脈新調: 収集に要望なし、計算に文脈・要望なし
-    assert "要望マーカー" in _text(calls[0])
+    assert "執筆した結果をもとに、追加の要望への見解" in _text(calls[3])
+    # 文脈新調: 計算に文脈・要望なし、収集結果は入る
+    assert "文脈マーカー" not in _text(calls[1])
     assert "要望マーカー" not in _text(calls[1])
-    assert PLAN in _text(calls[1])
-    assert "文脈マーカー" not in _text(calls[2])
-    assert "要望マーカー" not in _text(calls[2])
-    assert COLLECT in _text(calls[2])
-    # 執筆: 計画・収集・計算・要望が揃う。前フェーズの会話履歴はない
-    write = _text(calls[4])
-    for marker in (PLAN, COLLECT, "40/1000*100", "要望マーカー",
+    assert COLLECT in _text(calls[1])
+    # 執筆: 収集・計算・要望が揃う。前フェーズの会話履歴はない
+    write = _text(calls[3])
+    for marker in (COLLECT, "40/1000*100", "要望マーカー",
                    "スキルマーカー", "文脈マーカー"):
         assert marker in write
-    assert all(m["role"] != "assistant" for m in calls[4])
+    assert all(m["role"] != "assistant" for m in calls[3])
     assert collected == [COLLECT]
 
 
@@ -91,8 +96,3 @@ def test_bridge_wording():
     assert "重点的に扱" not in REQUEST_BRIDGE
     msgs = build_messages("スキル", "文脈", "要望")
     assert "結果をもとに" in _text(msgs)
-
-
-def test_plan_goal_includes_request():
-    from app.core.ai_prompt import PLAN_INSTRUCTION
-    assert "要望に答え" in PLAN_INSTRUCTION

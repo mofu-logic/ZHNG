@@ -219,7 +219,7 @@ def test_phased_runner_stops_between_phases(runner_env):
 
     def responder(n):
         state["cancelled"] = True
-        return _answer_payload("計画マーカー")
+        return _answer_payload("収集マーカー")
 
     calls, run = _run_with(
         runner_env, responder, phased=True,

@@ -214,8 +214,8 @@
       <span class="hint">有効にすると、AIがWebの情報を参照して回答します</span>
     </div>
     <div>
-      <label class="nowrap">計画・計算の段階を分ける <input type="checkbox" name="phase_separation_enabled"></label>
-      <span class="hint">計算を確実に行わせたいときに使います。有効にすると、相談を計画・収集・計算・執筆の段階に分けて実行し、計画と計算の一覧を相談ページで確認できます</span>
+      <label class="nowrap">収集・計算の段階を分ける <input type="checkbox" name="phase_separation_enabled"></label>
+      <span class="hint">計算を確実に行わせたいときに使います。有効にすると、相談を収集・計算・執筆の段階に分けて実行し、収集結果と計算の一覧を相談ページで確認できます</span>
     </div>
     <label>往復上限 <input type="number" name="max_tool_rounds" min="{{ max_tool_rounds_min }}" max="{{ max_tool_rounds_max }}" step="1" placeholder="未設定">
       <span class="hint">{{ max_tool_rounds_min }}〜{{ max_tool_rounds_max }}の整数。空欄なら既定の{{ max_tool_rounds_default }}回です</span></label>

@@ -4,7 +4,7 @@
 - プロンプト組み立て: core/ai_prompt.py
 - API呼び出しと応答解釈: core/ai_chat_client.py
 - ツール往復の実行ループ／フェーズ制御: core/ai_consultation_runner.py
-- フェーズ分離（計画→収集→計算→執筆）の制御: core/ai_consultation_phased.py
+- フェーズ分離（収集→計算→執筆）の制御: core/ai_consultation_phased.py
 - 応答変換と画面用データ: core/ai_consultation_display.py
 - 文脈の組み立て: core/ai_context.py
 
@@ -198,7 +198,7 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None, max_tool_rounds=None,
                     phased=False, tools_enabled=True, on_phase=None,
-                    on_plan=None, on_collected=None,
+                    on_collected=None,
                     on_calculations=None, is_cancelled=None,
                     inputs=None):
     """実行ループの差し替え境界。
@@ -224,7 +224,7 @@ def _run_with_tools(connection, messages, consultation_id, started,
             tool_definitions=TOOL_DEFINITIONS,
             calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
             tools_enabled=tools_enabled, on_phase=on_phase,
-            on_plan=on_plan, on_collected=on_collected,
+            on_collected=on_collected,
             on_calculations=on_calculations,
             is_cancelled=is_cancelled)
     return _run_with_tools_impl(
@@ -309,18 +309,15 @@ def _snapshot_used_settings(conn, consultation_id, connection,
 
 
 def _progress_writer(consultation_id, column):
-    """実行中の段階・計画・計算一覧を相談レコードへ保存する関数。
+    """実行中の段階・収集結果・計算一覧を相談レコードへ保存する関数。
 
-    計画と計算一覧はモデル由来のため、保存前に制御文字を除去
+    収集結果と計算一覧はモデル由来のため、保存前に制御文字を除去
     する（#415）。保存の失敗で相談自体を止めないが、痕跡なく
     消えないよう ERROR ログに残す（本文は含めない）。
     """
     sql = {
         "current_phase":
             "UPDATE ai_consultations SET current_phase=%s"
-            " WHERE id=%s AND status='running'",
-        "plan_text":
-            "UPDATE ai_consultations SET plan_text=%s"
             " WHERE id=%s AND status='running'",
         "calculation_text":
             "UPDATE ai_consultations SET calculation_text=%s"
@@ -432,8 +429,6 @@ def run_consultation(consultation_id):
                     phased=phased, tools_enabled=tools_enabled,
                     on_phase=_progress_writer(
                         consultation_id, "current_phase"),
-                    on_plan=_progress_writer(
-                        consultation_id, "plan_text"),
                     on_collected=_progress_writer(
                         consultation_id, "collection_text"),
                     on_calculations=_progress_writer(
