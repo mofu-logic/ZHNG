@@ -90,4 +90,3 @@ def build_messages(skill_markdown, context, request):
          "content": BASE_INSTRUCTION},
         {"role": "user", "content": "\n\n".join(user_parts)},
     ]
-
