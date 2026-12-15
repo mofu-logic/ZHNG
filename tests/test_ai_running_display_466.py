@@ -11,6 +11,10 @@
 3. 「回答を見る」は行内ボタン（通常）.rowbtn の形に揃え、
    削除は .delbtn のまま。取消した行は「取消」と表示し削除できる。
 4. 相談ページは実行中だけ自動更新する。
+5. 履歴一覧の部分更新では、行を差し替えた直後にブラウザ側で
+   経過時間を再計算する（サーバ初期値のまま次のtickを待つと
+   時計ずれの分だけ表示が戻って見える）。相談ページは
+   読み込み直後に共通スクリプトが再計算する現行を保つ。
 """
 
 import re
@@ -169,3 +173,154 @@ def test_elapsed_clock_format():
     assert format_elapsed_clock(754) == "12:34"
     assert format_elapsed_clock(3723) == "1:02:03"
     assert format_elapsed_clock(-5) == "0:00"
+
+
+# --- 経過秒数が差し替えのたびに戻る不具合の回帰テスト ---
+#
+# 履歴一覧は2秒ごとにサーバ行を innerHTML で差し替える。差し替え
+# 直後の行はサーバ計算の初期値で描かれ、次の1秒tickでブラウザ
+# 計算の値に戻るため、時計ずれの分だけ表示が戻って見える。
+# 契約: 部分更新で差し替えた直後に、次のtickを待たずブラウザ側で
+# 経過時間を再計算して表示する（サーバ初期値は残してよい）。
+# 相談ページは meta refresh の全画面更新で、共通スクリプトが
+# 読み込み直後に再計算する現行を壊さない。
+#
+# 実装方式は固定しない。差し替え直後の再計算呼び出し、再計算を
+# 含む共通ヘルパーの呼び出し、インライン再計算、再計算する
+# MutationObserver、再計算を起こすイベント通知のいずれでもよい。
+
+
+def _template_text(name):
+    return (REPO_ROOT / "web/app/templates" / name).read_text(
+        encoding="utf-8")
+
+
+def _strip_js_comments(src):
+    src = re.sub(r"/\*.*?\*/", "", src, flags=re.DOTALL)
+    return re.sub(r"//[^\n]*", "", src)
+
+
+def _brace_body(src, open_brace):
+    """src[open_brace] == '{' から対応する '}' までの本文を返す。"""
+    depth = 0
+    for i in range(open_brace, len(src)):
+        if src[i] == "{":
+            depth += 1
+        elif src[i] == "}":
+            depth -= 1
+            if depth == 0:
+                return src[open_brace + 1:i]
+    return src[open_brace + 1:]
+
+
+def _function_bodies(src):
+    """関数名 -> 本文。宣言・代入・アロー関数の素朴な収集。"""
+    bodies = {}
+    patterns = [
+        r"function\s+([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{",
+        r"(?:window\.)?([A-Za-z_$][\w$]*)\s*=\s*"
+        r"(?:async\s+)?function\s*\([^)]*\)\s*\{",
+        r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*"
+        r"(?:async\s*)?\([^)]*\)\s*=>\s*\{",
+    ]
+    for pattern in patterns:
+        for m in re.finditer(pattern, src):
+            bodies.setdefault(
+                m.group(1), _brace_body(src, m.end() - 1))
+    return bodies
+
+
+def _recalculates_elapsed(body, bodies, depth=0):
+    """本文がブラウザ時刻で経過時間を再計算するか（間接呼び出し含む）。"""
+    if body is None or depth > 3:
+        return False
+    direct = (
+        ("elapsedStart" in body or "data-elapsed-start" in body)
+        and "Date.now" in body)
+    if direct:
+        return True
+    for name in re.findall(r"([A-Za-z_$][\w$]*)\s*\(", body):
+        if "elapsed" in name.lower() and name in bodies:
+            return True
+        if name in bodies and _recalculates_elapsed(
+                bodies[name], bodies, depth + 1):
+            return True
+    return False
+
+
+def test_history_partial_update_recalculates_elapsed_immediately():
+    base = _strip_js_comments(_template_text("base.html"))
+    stock = _strip_js_comments(_template_text("stock_detail.html"))
+    bodies = _function_bodies(base + "\n" + stock)
+
+    # MutationObserver で差し替えを検知して再計算する方式も可。
+    for src in (base, stock):
+        for m in re.finditer(r"MutationObserver", src):
+            window = src[m.start():m.start() + 2000]
+            if _recalculates_elapsed(window, bodies):
+                return
+
+    refresh = bodies.get("refreshHistory")
+    assert refresh is not None, "履歴の部分更新（refreshHistory）がありません"
+
+    swap = re.search(r"\.innerHTML\s*=", refresh)
+    if swap is None:
+        # 差し替え自体を共通ヘルパーへ移す方式: そのヘルパーの中で
+        # innerHTML の直後に再計算していれば契約を満たす。
+        for name in re.findall(r"([A-Za-z_$][\w$]*)\s*\(", refresh):
+            body = bodies.get(name, "")
+            inner = re.search(r"\.innerHTML\s*=", body)
+            if inner and _recalculates_elapsed(
+                    body[inner.end():], bodies):
+                return
+        raise AssertionError(
+            "履歴の部分更新で innerHTML 差し替えが見つかりません")
+
+    after_swap = refresh[swap.end():]
+    # インラインで再計算する方式も可。
+    if _recalculates_elapsed(after_swap, bodies):
+        return
+    # 再計算を起こすイベント通知も可（受け側が再計算すること）。
+    event = re.search(
+        r"dispatchEvent\(\s*new\s+\w+\(\s*['\"]([^'\"]+)['\"]",
+        after_swap)
+    if event:
+        listener = re.search(
+            r"addEventListener\(\s*['\"]" + re.escape(event.group(1))
+            + r"['\"]", base + stock)
+        if listener and _recalculates_elapsed(
+                (base + stock)[listener.start():listener.start() + 2000],
+                bodies):
+            return
+    raise AssertionError(
+        "履歴の部分更新で innerHTML を差し替えた直後に、ブラウザ側で"
+        "経過時間を再計算していません。差し替え直後はサーバ計算の"
+        "初期値が表示され、次の1秒tickでブラウザ計算の値に戻るため、"
+        "時計ずれの分だけ経過秒数が戻って見えます。差し替えの直後"
+        "（次のtickを待たず）に再計算してください")
+
+
+def test_common_script_recalculates_elapsed_on_load():
+    # 相談ページ（meta refresh の全画面更新）の現行を壊さない:
+    # 共通スクリプトは読み込み直後に再計算し、以後1秒ごとに更新する。
+    base = _strip_js_comments(_template_text("base.html"))
+    bodies = _function_bodies(base)
+    recalc_names = [
+        name for name, body in bodies.items()
+        if _recalculates_elapsed(body, bodies)
+        and "elapsedStart" in body and "Date.now" in body]
+    assert recalc_names, (
+        "共通スクリプトに、開始時刻（data-elapsed-start）から"
+        "ブラウザ時刻で経過時間を再計算する処理がありません")
+    for name in recalc_names:
+        assert re.search(r"Date\.now\(\)\s*-", bodies[name]), (
+            "経過時間は開始 epoch ms からブラウザ時刻で計算してください")
+        # 定義と setInterval 登録以外の参照 = 読み込み直後の実行。
+        uses = [
+            line for line in base.splitlines()
+            if re.search(r"\b" + re.escape(name) + r"\b", line)
+            and "function " + name not in line
+            and "setInterval" not in line]
+        assert uses, (
+            "共通スクリプトが読み込み直後に経過時間を再計算して"
+            "いません（1秒tick待ちになっています）")
