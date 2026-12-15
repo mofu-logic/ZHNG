@@ -43,6 +43,12 @@
   <pre style="white-space:pre-wrap">{{ consultation.plan_text }}</pre>
 </details>
 {% endif %}
+{% if consultation.collection_text %}
+<details>
+  <summary>収集結果</summary>
+  <pre style="white-space:pre-wrap">{{ consultation.collection_text }}</pre>
+</details>
+{% endif %}
 {% if consultation.calculation_text %}
 <details>
   <summary>計算の一覧</summary>
