@@ -56,7 +56,7 @@ def _row(disc_no="202607310001", code="99990", disc_date="2026-07-31",
         "EPS": "70.00",
         "FSales": "5000000000", "FOP": "600000000", "FNP": "400000000",
         "FEPS": "400.00", "FDivAnn": "50", "FDivFY": "25",
-        "NxFSales": "", "NxFOP": "", "NxFNP": "", "NxFEPS": "",
+        "NxFSales": "", "NxFOP": "", "NxFNp": "", "NxFEPS": "",
         "NxFDivAnn": "", "NxFDivFY": "",
     }
     row.update(overrides)
@@ -120,13 +120,56 @@ def test_format_forecast_text_next_year_and_missing_fields():
     from app.jquants_fins import format_forecast_text, parse_fins_payload
     row = parse_fins_payload({"data": [_row(
         FSales="", FOP="", FNP="", FEPS="", FDivAnn="", FDivFY="",
-        NxFSales="6000000000", NxFOP="", NxFNP="", NxFEPS="",
+        NxFSales="6000000000", NxFOP="", NxFNp="", NxFEPS="",
         NxFDivAnn="55", NxtFYSt="2027-04-01", NxtFYEn="2028-03-31")]})[0]
     text = format_forecast_text(row)
     assert "翌期" in text
     assert "6,000百万円" in text
     assert "2027-04-01" in text and "2028-03-31" in text
     assert "未開示" in text  # 欠けた予想項目は不足として明示
+
+
+def test_parse_fins_payload_accepts_official_nx_f_np_name():
+    # J-Quants公式仕様の翌期純利益は NxFNp（当期 FNP と不規則）。
+    # 旧表記 NxFNP のみのペイロードも受け入れる。
+    from app.jquants_fins import format_forecast_text, parse_fins_payload
+    base = dict(FSales="", FOP="", FNP="", FEPS="",
+                FDivAnn="", FDivFY="", NxFSales="6000000000",
+                NxtFYSt="2027-04-01", NxtFYEn="2028-03-31")
+    row = parse_fins_payload({"data": [_row(NxFNp="450000000", **base)]})[0]
+    assert row["nx_f_np"] == Decimal("450000000")
+    text = format_forecast_text(row)
+    assert "純利益予想: 450百万円" in text
+    legacy = _row(**base)
+    del legacy["NxFNp"]
+    legacy["NxFNP"] = "450000000"
+    row = parse_fins_payload({"data": [legacy]})[0]
+    assert row["nx_f_np"] == Decimal("450000000")
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+def test_parse_fins_payload_rejects_non_finite_numbers(value):
+    from app.jquants_fins import parse_fins_payload
+    with pytest.raises(ValueError):
+        parse_fins_payload({"data": [_row(FSales=value)]})
+
+
+def test_format_forecast_text_dividend_only_uses_its_period():
+    # 業績予想が無く当期の配当予想だけある開示は、当期として出す。
+    from app.jquants_fins import format_forecast_text, parse_fins_payload
+    row = parse_fins_payload({"data": [_row(
+        FSales="", FOP="", FNP="", FEPS="",
+        FDivAnn="60", FDivFY="30")]})[0]
+    text = format_forecast_text(row)
+    assert "当期予想" in text
+    assert "年間配当予想（参考）: 60円" in text
+    row = parse_fins_payload({"data": [_row(
+        FSales="", FOP="", FNP="", FEPS="",
+        FDivAnn="", FDivFY="", NxFDivAnn="55", NxFDivFY="27",
+        NxtFYSt="2027-04-01", NxtFYEn="2028-03-31")]})[0]
+    text = format_forecast_text(row)
+    assert "翌期予想" in text
+    assert "年間配当予想（参考）: 55円" in text
 
 
 # ------------------------------------------------------------ fixtures
@@ -423,6 +466,72 @@ def test_latest_forecast_merges_newer_dividend_revision(jq_db):
     assert "2026-08-20" in text  # 配当予想の開示日も明示する
 
 
+def _insert_next_year_earnings(conn):
+    # 本決算（2026-05-15）: 翌期 2026-04-01〜2027-03-31 の業績予想と
+    # 同期間の配当予想55円。当期（〜2026-03-31）の予想列は空。
+    _insert(conn, disc_no="EARN", disc_date="2026-05-15",
+            CurFYSt="2025-04-01", CurFYEn="2026-03-31",
+            NxtFYSt="2026-04-01", NxtFYEn="2027-03-31",
+            FSales="", FOP="", FNP="", FEPS="",
+            FDivAnn="", FDivFY="",
+            NxFSales="6000000000", NxFDivAnn="55", NxFDivFY="27")
+
+
+def test_latest_forecast_merges_dividend_by_fiscal_period(jq_db):
+    from app.jquants_fins import format_forecast_text, latest_forecast
+    _insert_next_year_earnings(jq_db)
+    # 配当修正のみ（2026-08-20）: 対象期間は当期として
+    # 2026-04-01〜2027-03-31（業績予想側では翌期に当たる）。
+    _insert(jq_db, disc_no="DIV", disc_date="2026-08-20",
+            CurFYSt="2026-04-01", CurFYEn="2027-03-31",
+            FSales="", FOP="", FNP="", FEPS="",
+            FDivAnn="60", FDivFY="30")
+    row = latest_forecast(jq_db, "9999")
+    assert row["disc_no"] == "EARN"
+    assert row["nx_f_div_ann"] == Decimal("60")
+    text = format_forecast_text(row)
+    assert "年間配当予想（参考）: 60円" in text
+    assert "2026-08-20" in text  # 配当予想の開示日
+
+
+def test_latest_forecast_ignores_dividend_for_other_period(jq_db):
+    from app.jquants_fins import format_forecast_text, latest_forecast
+    _insert_next_year_earnings(jq_db)
+    # 期間違い（翌々期）の配当修正は表示中の期間へ混ぜない。
+    _insert(jq_db, disc_no="DIV", disc_date="2026-08-20",
+            CurFYSt="2027-04-01", CurFYEn="2028-03-31",
+            FSales="", FOP="", FNP="", FEPS="",
+            FDivAnn="99", FDivFY="49")
+    row = latest_forecast(jq_db, "9999")
+    assert row["nx_f_div_ann"] == Decimal("55")
+    assert row["dividend_disc_date"] == date(2026, 5, 15)
+    text = format_forecast_text(row)
+    assert "年間配当予想（参考）: 55円" in text
+    assert "99円" not in text
+
+
+def test_latest_forecast_dividend_merge_without_period_dates(jq_db):
+    # 業績予想側に期間の日付が無い開示では対応付けできないため、
+    # 従来どおり同じ側（当期）の配当列だけを新しい開示から取る。
+    from app.jquants_fins import latest_forecast
+    _insert(jq_db, disc_no="EARN", disc_date="2026-07-31",
+            CurFYSt="", CurFYEn="")
+    _insert(jq_db, disc_no="DIV", disc_date="2026-08-20",
+            FSales="", FOP="", FNP="", FEPS="",
+            FDivAnn="60", FDivFY="30")
+    row = latest_forecast(jq_db, "9999")
+    assert row["f_div_ann"] == Decimal("60")
+    # 同じ側に値が無い新しい配当開示では差し替えない。
+    _insert(jq_db, disc_no="EARN2", code="130A0", disc_date="2026-07-31",
+            CurFYSt="", CurFYEn="")
+    _insert(jq_db, disc_no="DIV2", code="130A0", disc_date="2026-08-20",
+            FSales="", FOP="", FNP="", FEPS="",
+            FDivAnn="", FDivFY="", NxFDivAnn="99", NxFDivFY="49")
+    row = latest_forecast(jq_db, "130A")
+    assert row["f_div_ann"] == Decimal("50")
+    assert row["dividend_disc_date"] == date(2026, 7, 31)
+
+
 # ------------------------------------------------------------ 常駐ループ
 
 def test_jquants_loop_survives_failure_and_paces_by_state(jq_env,
@@ -646,6 +755,9 @@ def test_docs_describe_analysis_index_role_and_rename():
         assert "edinet-index" not in text
     assert "解析データの取得と蓄積" in arch
     assert "JQUANTS_API_KEY" in runbook
+    setup = runbook.split("### 初回セットアップ時のみ", 1)[1]
+    setup = setup.split("\n## ", 1)[0]
+    assert "JQUANTS_API_KEY" in setup
     # 将来夜間バッチも寄せる方向を記録し、今回は移さない
     assert "夜間バッチ" in arch
 

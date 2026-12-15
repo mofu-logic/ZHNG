@@ -11,6 +11,9 @@ EDINETを正とし、ここでは予想（当期予想・翌期予想）だけ�
 出す。配当予想は当面Yahoo取得値を正とし、J-Quantsの値は開示日
 付きの参考として明示する。
 
+切り出す予想項目は連結の予想列のみで、単体のみ開示（FNCSales等）
+の扱いは判断待ちのため対象外とする（記録のみ、未対応）。
+
 保存は開示単位（DiscNo）で冪等にし、修正開示も別行として残す。
 応答の全項目は payload（jsonb）にそのまま保持し、予想の主要項目
 だけを列に切り出す（将来の利用で項目が増えても再取得が要らない
@@ -34,9 +37,13 @@ _FORECAST_FIELDS = (
     ("f_sales", "FSales"), ("f_op", "FOP"), ("f_np", "FNP"),
     ("f_eps", "FEPS"), ("f_div_ann", "FDivAnn"), ("f_div_fy", "FDivFY"),
     ("nx_f_sales", "NxFSales"), ("nx_f_op", "NxFOP"),
-    ("nx_f_np", "NxFNP"), ("nx_f_eps", "NxFEPS"),
+    ("nx_f_np", "NxFNp"), ("nx_f_eps", "NxFEPS"),
     ("nx_f_div_ann", "NxFDivAnn"), ("nx_f_div_fy", "NxFDivFY"),
 )
+
+# 公式仕様の翌期純利益だけ NxFNp と不規則（当期は FNP）。旧表記
+# NxFNP のみのペイロードも受け入れるため、別名として読む。
+_FIELD_ALIASES = {"NxFNp": ("NxFNP",)}
 
 _COLUMNS = (
     "disc_no", "code", "stock_code", "disc_date", "disc_time",
@@ -82,9 +89,12 @@ def _parse_number(value, field):
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value))
+        number = Decimal(str(value))
     except InvalidOperation:
         raise ValueError(f"{field} が数値ではありません")
+    if not number.is_finite():
+        raise ValueError(f"{field} が数値ではありません")
+    return number
 
 
 def parse_fins_payload(payload):
@@ -123,7 +133,13 @@ def parse_fins_payload(payload):
         if row["disc_date"] is None:
             raise ValueError("DiscDateのない開示が含まれています")
         for column, field in _FORECAST_FIELDS:
-            row[column] = _parse_number(item.get(field), field)
+            value = item.get(field)
+            if value is None or value == "":
+                for alias in _FIELD_ALIASES.get(field, ()):
+                    value = item.get(alias)
+                    if value is not None and value != "":
+                        break
+            row[column] = _parse_number(value, field)
         rows.append(row)
     return rows
 
@@ -187,12 +203,68 @@ def _latest_row(conn, stock_code, columns):
         (stock_code,)).fetchone()
 
 
+def _display_prefix(row):
+    """表示する予想の列接頭辞（当期 f／翌期 nx_f）を決める。
+
+    業績予想がある側を優先し、配当予想だけの開示では配当がある側を
+    その期間として出す。
+    """
+    if any(row.get(c) is not None for c in
+           ("f_sales", "f_op", "f_np", "f_eps")):
+        return "f"
+    if any(row.get(c) is not None for c in
+           ("nx_f_sales", "nx_f_op", "nx_f_np", "nx_f_eps")):
+        return "nx_f"
+    if row.get("f_div_ann") is not None or row.get("f_div_fy") is not None:
+        return "f"
+    return "nx_f"
+
+
+def _period(row, prefix):
+    """列接頭辞に対応する会計期間（開始日, 終了日）。"""
+    if prefix == "f":
+        return row.get("cur_fy_start"), row.get("cur_fy_end")
+    return row.get("nxt_fy_start"), row.get("nxt_fy_end")
+
+
+def _latest_dividend_for_period(conn, stock_code, period, after):
+    """表示期間と会計期間が一致する最新の配当予想開示を返す。
+
+    配当修正開示では同じ期間が「当期」として現れることがあるため、
+    当期列・翌期列のどちらにあっても期間の日付で対応付ける。
+    after（業績予想開示の (disc_date, disc_no)）より新しいものだけ。
+    """
+    return conn.execute(
+        f"SELECT {', '.join(_COLUMNS[:-1])} FROM jquants_fins_summary"
+        " WHERE stock_code = %s AND (disc_date, disc_no) > (%s, %s)"
+        " AND ((cur_fy_start = %s AND cur_fy_end = %s"
+        "       AND (f_div_ann IS NOT NULL OR f_div_fy IS NOT NULL))"
+        "      OR (nxt_fy_start = %s AND nxt_fy_end = %s"
+        "       AND (nx_f_div_ann IS NOT NULL"
+        "            OR nx_f_div_fy IS NOT NULL)))"
+        " ORDER BY disc_date DESC, disc_time DESC NULLS LAST,"
+        " disc_no DESC LIMIT 1",
+        (stock_code, after[0], after[1],
+         period[0], period[1], period[0], period[1])).fetchone()
+
+
+def _dividend_source_prefix(dividend, period):
+    """配当開示の中で表示期間に一致し値のある側の接頭辞。"""
+    for prefix in ("f", "nx_f"):
+        if _period(dividend, prefix) == period and (
+                dividend.get(prefix + "_div_ann") is not None
+                or dividend.get(prefix + "_div_fy") is not None):
+            return prefix
+    return None
+
+
 def latest_forecast(conn, code):
     """銘柄の最新予想を返す。無ければ None。
 
     業績予想を持つ開示のうち開示日が最も新しいものを正とする。
-    配当だけの修正開示がそれより新しい場合は、配当予想だけを
-    その開示の値に差し替え、配当予想の開示日を併せて返す。
+    表示する業績予想と同じ会計期間の配当予想を持つ開示がそれより
+    新しい場合は、配当予想だけをその開示の値に差し替え、配当予想
+    の開示日を併せて返す。期間の違う配当予想は混ぜない。
     """
     stock_code = normalize_stock_code(code)
     row = _latest_row(conn, stock_code, _EARNINGS_COLUMNS)
@@ -205,12 +277,27 @@ def latest_forecast(conn, code):
         return result
     result = dict(row)
     result["dividend_disc_date"] = result["disc_date"]
-    dividend = _latest_row(conn, stock_code, _DIVIDEND_COLUMNS)
-    if dividend is not None and (
-            dividend["disc_date"], dividend["disc_no"]) > (
-            result["disc_date"], result["disc_no"]):
-        for column in _DIVIDEND_COLUMNS:
-            result[column] = dividend[column]
+    prefix = _display_prefix(result)
+    period = _period(result, prefix)
+    after = (result["disc_date"], result["disc_no"])
+    if period[0] is not None and period[1] is not None:
+        dividend = _latest_dividend_for_period(
+            conn, stock_code, period, after)
+        source = (_dividend_source_prefix(dividend, period)
+                  if dividend is not None else None)
+    else:
+        # 期間の日付が欠ける開示では対応付けできないため、従来どおり
+        # 同じ側（当期／翌期）の配当列だけを新しい開示から取る。
+        dividend = _latest_row(conn, stock_code, _DIVIDEND_COLUMNS)
+        if dividend is not None and (
+                dividend["disc_date"], dividend["disc_no"]) <= after:
+            dividend = None
+        source = prefix if dividend is not None and (
+            dividend.get(prefix + "_div_ann") is not None
+            or dividend.get(prefix + "_div_fy") is not None) else None
+    if dividend is not None and source is not None:
+        result[prefix + "_div_ann"] = dividend[source + "_div_ann"]
+        result[prefix + "_div_fy"] = dividend[source + "_div_fy"]
         result["dividend_disc_date"] = dividend["disc_date"]
     return result
 
@@ -241,18 +328,12 @@ def format_forecast_text(row):
     予想であること、開示日、12週間遅延、配当予想はYahoo取得値が
     正でこちらは参考であることを明示し、過去の事実（実績）と
     混同しない形にする。当期予想が無く翌期予想だけがある開示
-    （本決算など）では翌期予想として出す。
+    （本決算など）では翌期予想として出す。配当予想の列は表示する
+    期間の側から選ぶ（latest_forecast が期間で対応付けて差し替え済み）。
     """
-    has_current = any(row.get(c) is not None for c in
-                      ("f_sales", "f_op", "f_np", "f_eps"))
-    if has_current:
-        label, prefix = "当期予想", "f"
-        period = _period_text(row.get("cur_fy_start"),
-                              row.get("cur_fy_end"))
-    else:
-        label, prefix = "翌期予想", "nx_f"
-        period = _period_text(row.get("nxt_fy_start"),
-                              row.get("nxt_fy_end"))
+    prefix = _display_prefix(row)
+    label = "当期予想" if prefix == "f" else "翌期予想"
+    period = _period_text(*_period(row, prefix))
     dividend_date = row.get("dividend_disc_date") or row["disc_date"]
     lines = [
         f"会社予想（{label}、対象期間: {period}、"

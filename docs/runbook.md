@@ -70,8 +70,9 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
 
 - `.env` を `.env.example` から作り、`DB_PASSWORD` を設定
   する。
-- 解析用DBを作成し、`.env` に `EDINET_API_KEY` を設定して
-  から起動する。解析用DBのスキーマは `analysis-index` が
+- 解析用DBを作成し、`.env` に `EDINET_API_KEY` と
+  `JQUANTS_API_KEY` を設定してから起動する。解析用DBの
+  スキーマは `analysis-index` が
   起動時に冪等に作成し、初期構築（過去10年分の走査）も
   起動時に開始・再開される。
 
