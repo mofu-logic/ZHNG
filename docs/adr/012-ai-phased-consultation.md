@@ -1,10 +1,13 @@
 ---
 id: "012"
-status: Accepted
+status: Superseded by ADR-015
 date: "2026-12-14"
 ---
 
 # ADR 012: AI相談の実行は接続ごとに計画・収集・計算・執筆の段階へ分けられるようにする
+
+> 本 ADR は ADR-015 により置き換えられた（Superseded）。
+> 決定の内容は書き換えず、履歴として残す。
 
 ## Context
 

@@ -3,8 +3,7 @@
 関心事ごとの実体は分割先モジュールに置く。
 - プロンプト組み立て: core/ai_prompt.py
 - API呼び出しと応答解釈: core/ai_chat_client.py
-- ツール往復の実行ループ／フェーズ制御: core/ai_consultation_runner.py
-- フェーズ分離（収集→計算→執筆）の制御: core/ai_consultation_phased.py
+- ツール往復の実行ループ: core/ai_consultation_runner.py
 - 応答変換と画面用データ: core/ai_consultation_display.py
 - 文脈の組み立て: core/ai_context.py
 
@@ -64,12 +63,8 @@ from app.core.ai_consultation_runner import (
     _run_generation_phase as _run_generation_phase_impl,
     run_with_tools as _run_with_tools_impl,
 )
-from app.core.ai_consultation_phased import (
-    run_phased as _run_phased_impl,
-)
 from app.core.ai_prompt import (
     BASE_INSTRUCTION as BASE_INSTRUCTION,
-    CALCULATE_GUIDANCE,
     FINAL_RETRY_INSTRUCTION as FINAL_RETRY_INSTRUCTION,
     REQUEST_BRIDGE as REQUEST_BRIDGE,
     TOOL_CARD_GUIDANCE,
@@ -197,10 +192,7 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
 
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None, max_tool_rounds=None,
-                    phased=False, tools_enabled=True, on_phase=None,
-                    on_collected=None,
-                    on_calculations=None, is_cancelled=None,
-                    inputs=None):
+                    is_cancelled=None):
     """実行ループの差し替え境界。
 
     実体は ai_consultation_runner.run_with_tools で、API呼び出し・
@@ -213,20 +205,6 @@ def _run_with_tools(connection, messages, consultation_id, started,
     if max_tool_rounds is None:
         max_tool_rounds = effective_max_tool_rounds(
             connection.get("max_tool_rounds"), default=MAX_TOOL_ROUNDS)
-    if phased:
-        return _run_phased_impl(
-            connection, inputs or {}, consultation_id, started, counter,
-            stats, timed_post_chat=_timed_post_chat,
-            execute_tool=execute_tool, emit_event=emit_event,
-            monotonic=time.monotonic,
-            max_tool_rounds=max_tool_rounds,
-            max_final_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
-            tool_definitions=TOOL_DEFINITIONS,
-            calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
-            tools_enabled=tools_enabled, on_phase=on_phase,
-            on_collected=on_collected,
-            on_calculations=on_calculations,
-            is_cancelled=is_cancelled)
     return _run_with_tools_impl(
         connection, messages, consultation_id, started, counter, stats,
         timed_post_chat=_timed_post_chat, execute_tool=execute_tool,
@@ -283,13 +261,11 @@ def _finish_failed(consultation_id, reason, elapsed, tool_calls_count=0):
 
 
 def _snapshot_used_settings(conn, consultation_id, connection,
-                            instruction, max_tool_rounds,
-                            phase_separation_enabled=False):
+                            instruction, max_tool_rounds):
     """実際に使う設定の控えを相談レコードへ確定させる。
 
     生成パラメータに加え、使ったベース指示と往復上限（空欄接続
-    では既定文・既定上限）を残す（Issue #424）。フェーズ分離の
-    有効／無効も同じく残す（Issue #407）。送信前に書くので、
+    では既定文・既定上限）を残す（Issue #424）。送信前に書くので、
     接続を後から変えても書き換わらず、APIが失敗した相談にも残る。
     ベース指示と往復上限の控えはユーザー表示しない。
     """
@@ -297,51 +273,13 @@ def _snapshot_used_settings(conn, consultation_id, connection,
     conn.execute(
         "UPDATE ai_consultations SET temperature=%s,"
         " top_p=%s, top_k=%s, repeat_penalty=%s,"
-        " base_instruction=%s, max_tool_rounds=%s,"
-        " phase_separation_enabled=%s"
+        " base_instruction=%s, max_tool_rounds=%s"
         " WHERE id=%s AND status='running'",
         (params["temperature"], params["top_p"],
          params["top_k"], params["repeat_penalty"],
-         instruction, max_tool_rounds, phase_separation_enabled,
-         consultation_id),
+         instruction, max_tool_rounds, consultation_id),
     )
     conn.commit()
-
-
-def _progress_writer(consultation_id, column):
-    """実行中の段階・収集結果・計算一覧を相談レコードへ保存する関数。
-
-    収集結果と計算一覧はモデル由来のため、保存前に制御文字を除去
-    する（#415）。保存の失敗で相談自体を止めないが、痕跡なく
-    消えないよう ERROR ログに残す（本文は含めない）。
-    """
-    sql = {
-        "current_phase":
-            "UPDATE ai_consultations SET current_phase=%s"
-            " WHERE id=%s AND status='running'",
-        "calculation_text":
-            "UPDATE ai_consultations SET calculation_text=%s"
-            " WHERE id=%s AND status='running'",
-        "collection_text":
-            "UPDATE ai_consultations SET collection_text=%s"
-            " WHERE id=%s AND status='running'",
-    }[column]
-
-    def write(value):
-        try:
-            with db() as conn:
-                conn.execute(
-                    sql,
-                    (strip_control_chars(value), consultation_id),
-                )
-                conn.commit()
-        except Exception as e:
-            emit_event(
-                "ai_consultation.progress_failed", severity="ERROR",
-                consultation_id=consultation_id, column=column,
-                error=f"{e.__class__.__name__}: {e}",
-            )
-    return write
 
 
 def _is_cancelled(consultation_id):
@@ -392,18 +330,14 @@ def run_consultation(consultation_id):
             ).fetchone()
             instruction = None
             max_tool_rounds = None
-            phased = False
             if connection is not None:
                 instruction = BASE_INSTRUCTION
                 max_tool_rounds = effective_max_tool_rounds(
                     connection.get("max_tool_rounds"),
                     default=MAX_TOOL_ROUNDS)
-                phased = bool(
-                    connection.get("phase_separation_enabled"))
                 _snapshot_used_settings(
                     conn, consultation_id, connection,
-                    instruction, max_tool_rounds,
-                    phase_separation_enabled=phased)
+                    instruction, max_tool_rounds)
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
         messages = build_messages(
@@ -413,39 +347,22 @@ def run_consultation(consultation_id):
             tools_enabled = bool(connection.get("tools_enabled"))
         except Exception:
             tools_enabled = False
-        if tools_enabled or phased:
-            # ツール案内は固定で、編集対象のベース指示の後ろに付く。
-            # フェーズ分離で Web 参照が無効な場合は、計算の案内
-            # だけを付ける（Issue #407）。
-            guidance = (
-                TOOL_CARD_GUIDANCE if tools_enabled
-                else CALCULATE_GUIDANCE)
-            messages[0]["content"] = instruction + guidance
+        if tools_enabled:
+            # ツール案内は固定で、ベース指示の後ろに付く。
+            messages[0]["content"] = instruction + TOOL_CARD_GUIDANCE
             counter = [0]
             try:
                 answer, tool_calls_count = _run_with_tools(
                     connection, messages, consultation_id, started,
                     counter, stats, max_tool_rounds=max_tool_rounds,
-                    phased=phased, tools_enabled=tools_enabled,
-                    on_phase=_progress_writer(
-                        consultation_id, "current_phase"),
-                    on_collected=_progress_writer(
-                        consultation_id, "collection_text"),
-                    on_calculations=_progress_writer(
-                        consultation_id, "calculation_text"),
-                    is_cancelled=lambda: _is_cancelled(consultation_id),
-                    inputs={
-                        "skill_markdown": row["skill_markdown"],
-                        "context": row["context"],
-                        "request": row["request"],
-                    })
+                    is_cancelled=lambda: _is_cancelled(consultation_id))
             except Exception:
                 tool_calls_count = counter[0]
                 raise
         else:
             _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
-            # 一時デバッグ（Issue #472）: ツールなし・非フェーズの
-            # 生成もトレース対象にする。
+            # 一時デバッグ（Issue #472）: ツールなしの生成も
+            # トレース対象にする。
             body, round_elapsed = call_with_trace_label(
                 _timed_post_chat, connection, messages, stats,
                 is_cancelled=lambda: _is_cancelled(consultation_id),

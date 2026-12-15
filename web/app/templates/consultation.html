@@ -37,24 +37,6 @@
 
 <h2>相談の詳細</h2>
 <div class="section-body">
-{% if consultation.plan_text %}
-<details>
-  <summary>計画</summary>
-  <pre style="white-space:pre-wrap">{{ consultation.plan_text }}</pre>
-</details>
-{% endif %}
-{% if consultation.collection_text %}
-<details>
-  <summary>収集結果</summary>
-  <pre style="white-space:pre-wrap">{{ consultation.collection_text }}</pre>
-</details>
-{% endif %}
-{% if consultation.calculation_text %}
-<details>
-  <summary>計算の一覧</summary>
-  <pre style="white-space:pre-wrap">{{ consultation.calculation_text }}</pre>
-</details>
-{% endif %}
 <details>
   <summary>スキル本文</summary>
   <pre style="white-space:pre-wrap">{{ consultation.skill_markdown }}</pre>
