@@ -63,13 +63,11 @@ def run_phased(monkeypatch):
             "endpoint": ENDPOINT, "api_key": "test-only-key-466",
             "model": MODEL, "timeout_seconds": 600,
         }
-        messages = [
-            {"role": "system", "content": ORIGINAL_SYSTEM},
-            {"role": "user", "content": "文脈マーカー"},
-        ]
         answer, _count = mod._run_with_tools(
-            connection, messages, 466, 1000.0, [0], mod._new_stats(),
-            phased=True, tools_enabled=tools_enabled)
+            connection, [], 466, 1000.0, [0], mod._new_stats(),
+            phased=True, tools_enabled=tools_enabled,
+            inputs={"skill_markdown": "スキルマーカー",
+                    "context": "文脈マーカー", "request": ""})
         return types.SimpleNamespace(calls=calls, answer=answer)
 
     return _run
@@ -105,10 +103,13 @@ def test_plan_instruction_has_item_and_volume_limits(run_phased):
 
 
 def test_system_restored_after_plan_phase(run_phased):
+    # Issue #472: system はフェーズごとに組み替える
     run = run_phased()
     assert len(run.calls) == 4
-    for call in run.calls[1:]:
-        assert _system_of(call["messages"]) == ORIGINAL_SYSTEM
+    systems = [_system_of(c["messages"]) for c in run.calls]
+    assert "web_fetch" in systems[1]
+    assert "calculate" in systems[2]
+    assert "追加の要望" in systems[3]
 
 
 def test_plan_phase_without_system_message(monkeypatch):
@@ -134,11 +135,12 @@ def test_plan_phase_without_system_message(monkeypatch):
         "model": MODEL, "timeout_seconds": 600,
     }
     answer, _count = mod._run_with_tools(
-        connection, [{"role": "user", "content": "文脈マーカー"}],
-        466, 1000.0, [0], mod._new_stats(), phased=True,
-        tools_enabled=True)
+        connection, [], 466, 1000.0, [0], mod._new_stats(),
+        phased=True, tools_enabled=True,
+        inputs={"skill_markdown": "", "context": "文脈マーカー",
+                "request": ""})
     assert answer == ANSWER_TEXT
     assert calls[0][0]["role"] == "system"
     assert "計画" in calls[0][0]["content"]
-    # 収集以降は足した system を外し、元の並びに戻る
-    assert all(m["role"] != "system" for m in calls[1])
+    # 各フェーズに system が付く（Issue #472）
+    assert all(c[0]["role"] == "system" for c in calls)

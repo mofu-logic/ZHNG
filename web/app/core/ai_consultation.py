@@ -189,8 +189,9 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
 def _run_with_tools(connection, messages, consultation_id, started,
                     counter=None, stats=None, max_tool_rounds=None,
                     phased=False, tools_enabled=True, on_phase=None,
-                    on_plan=None, on_calculations=None,
-                    is_cancelled=None):
+                    on_plan=None, on_collected=None,
+                    on_calculations=None, is_cancelled=None,
+                    inputs=None):
     """実行ループの差し替え境界。
 
     実体は ai_consultation_runner.run_with_tools で、API呼び出し・
@@ -205,7 +206,7 @@ def _run_with_tools(connection, messages, consultation_id, started,
             connection.get("max_tool_rounds"), default=MAX_TOOL_ROUNDS)
     if phased:
         return _run_phased_impl(
-            connection, messages, consultation_id, started, counter,
+            connection, inputs or {}, consultation_id, started, counter,
             stats, timed_post_chat=_timed_post_chat,
             execute_tool=execute_tool, emit_event=emit_event,
             monotonic=time.monotonic,
@@ -214,7 +215,8 @@ def _run_with_tools(connection, messages, consultation_id, started,
             tool_definitions=TOOL_DEFINITIONS,
             calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
             tools_enabled=tools_enabled, on_phase=on_phase,
-            on_plan=on_plan, on_calculations=on_calculations,
+            on_plan=on_plan, on_collected=on_collected,
+            on_calculations=on_calculations,
             is_cancelled=is_cancelled)
     return _run_with_tools_impl(
         connection, messages, consultation_id, started, counter, stats,
@@ -313,6 +315,9 @@ def _progress_writer(consultation_id, column):
             " WHERE id=%s AND status='running'",
         "calculation_text":
             "UPDATE ai_consultations SET calculation_text=%s"
+            " WHERE id=%s AND status='running'",
+        "collection_text":
+            "UPDATE ai_consultations SET collection_text=%s"
             " WHERE id=%s AND status='running'",
     }[column]
 
@@ -422,9 +427,16 @@ def run_consultation(consultation_id):
                         consultation_id, "current_phase"),
                     on_plan=_progress_writer(
                         consultation_id, "plan_text"),
+                    on_collected=_progress_writer(
+                        consultation_id, "collection_text"),
                     on_calculations=_progress_writer(
                         consultation_id, "calculation_text"),
-                    is_cancelled=lambda: _is_cancelled(consultation_id))
+                    is_cancelled=lambda: _is_cancelled(consultation_id),
+                    inputs={
+                        "skill_markdown": row["skill_markdown"],
+                        "context": row["context"],
+                        "request": row["request"],
+                    })
             except Exception:
                 tool_calls_count = counter[0]
                 raise
