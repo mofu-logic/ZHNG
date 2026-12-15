@@ -57,7 +57,7 @@ import time
 import httpx
 import pytest
 
-from app.core.ai_consultation import BASE_INSTRUCTION, TOOL_CARD_GUIDANCE
+from app.core.ai_consultation import BASE_INSTRUCTION
 from conftest import seed_settings, seed_stock_holding
 
 CONN_URL = "/api/v1/ai-connections"

@@ -49,7 +49,6 @@ DESIGN.md・見本ページに無いため、新規観点のテストは失敗�
 import re
 from pathlib import Path
 
-import pytest
 
 from app.core.ai_prompt import BASE_INSTRUCTION
 from conftest import seed_settings
