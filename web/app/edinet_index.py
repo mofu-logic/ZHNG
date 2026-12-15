@@ -2,7 +2,7 @@
 
 EDINET API v2 の書類一覧を日付単位で取得し、解析用DB
 （stock_analysis）の edinet_documents へ蓄積する。取得は web 本体
-とは別の compose サービス（edinet-index）が担い、APIキーはその
+とは別の compose サービス（analysis-index）が担い、APIキーはその
 サービス側だけが持つ。web 側は解析用DBへの読み取り経路
 （search_edinet_documents_from_env）だけを持つ。
 

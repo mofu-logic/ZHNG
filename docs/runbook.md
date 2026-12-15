@@ -22,8 +22,9 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
 
 | 対象 | 置き場 | 扱い |
 | --- | --- | --- |
-| DBパスワード（`DB_PASSWORD`） | ホスト側リポジトリ直下の `.env` | gitignore 済み。雛形は `.env.example`（実値なし）。compose が `db`／`web`／`edinet-index` へ渡す |
-| EDINET APIキー（`EDINET_API_KEY`） | 同じ `.env` | compose が `edinet-index` にだけ渡す。web には渡さない。未設定でもサービスは起動し、取得をスキップして理由をログに残す |
+| DBパスワード（`DB_PASSWORD`） | ホスト側リポジトリ直下の `.env` | gitignore 済み。雛形は `.env.example`（実値なし）。compose が `db`／`web`／`analysis-index` へ渡す |
+| EDINET APIキー（`EDINET_API_KEY`） | 同じ `.env` | compose が `analysis-index` にだけ渡す。web には渡さない。未設定でもサービスは起動し、取得をスキップして理由をログに残す |
+| J-Quants APIキー（`JQUANTS_API_KEY`） | 同じ `.env` | compose が `analysis-index` にだけ渡す。web には渡さない。未設定でもサービスは起動し、取得をスキップして理由をログに残す |
 | AIモデル接続の APIキー | 本体DB（設定画面から登録） | 画面・API応答には値を出さない（設定済みかどうかだけ）。ログにも含めない |
 | SonarQube 解析用トークン | リポジトリ外の専用ディレクトリの `sonar.env`（権限600） | 解析スクリプト側で渡す。リポジトリには置かない |
 | GitHub アクセス用 PAT | 作業環境側の認証情報 | 対象リポジトリ1つ・権限を絞り・有効期限付きを機械的な境界とする |
@@ -55,7 +56,7 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
 
 6. 確認する。
    - `docker compose ps` で4サービス（`web`／`db`／
-     `pdf-converter`／`edinet-index`）が起動していること。
+     `pdf-converter`／`analysis-index`）が起動していること。
    - `/healthz` が `{"ok": true}` を返すこと（DB疎通を含む）。
    - 主要画面（`/`、`/summary`、`/orders-and-stock-events`、
      `/master`、`/settings`、`/data`）が200を返すこと。
@@ -70,7 +71,7 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
 - `.env` を `.env.example` から作り、`DB_PASSWORD` を設定
   する。
 - 解析用DBを作成し、`.env` に `EDINET_API_KEY` を設定して
-  から起動する。解析用DBのスキーマは `edinet-index` が
+  から起動する。解析用DBのスキーマは `analysis-index` が
   起動時に冪等に作成し、初期構築（過去10年分の走査）も
   起動時に開始・再開される。
 
@@ -98,7 +99,7 @@ docker compose run --rm web alembic upgrade head
   取る（次節）。マイグレーションの downgrade は用意して
   いないものがあり、巻き戻しはバックアップからの復元で
   行う。
-- 解析用DBのスキーマは Alembic の対象外で、`edinet-index`
+- 解析用DBのスキーマは Alembic の対象外で、`analysis-index`
   が起動時に冪等に作成する。手作業は不要。
 
 ## 夜間バッチ
@@ -110,8 +111,14 @@ docker compose run --rm web alembic upgrade head
   数十分かかる。結果は銘柄ごとに逐次コミットされる。
 - スケジューラ自体が例外で落ちた場合は30分後に1回だけ
   再試行する。個別銘柄の失敗で終わったランは再試行しない。
-- EDINET の日次差分は `edinet-index` が毎日01:00 JST に
+- EDINET の日次差分は `analysis-index` が毎日01:00 JST に
   別途実行する。本体の夜間バッチとは独立している。
+- J-Quants 財務サマリーの蓄積も `analysis-index` が担う。
+  無料枠は過去2年・12週間遅延のため、初回は境界から新しい
+  日をさかのぼって埋め（進捗を保存し再開可能）、以後は
+  毎日01:00 JST に差分だけ取る。状態は
+  `docker compose logs analysis-index` の `jquants_fins.*`
+  イベント（取得日数・蓄積件数・初回埋めの残り日数）で見る。
 
 ### 失敗・異常時の確認
 
@@ -158,10 +165,10 @@ docker compose exec -T db pg_dump -U stock stock_analysis \
 ### 復旧
 
 1. 実行中の夜間バッチ・AI相談が無いことを確認し、web と
-   `edinet-index` を止める（`db` は止めない）。
+   `analysis-index` を止める（`db` は止めない）。
 
    ```sh
-   docker compose stop web edinet-index
+   docker compose stop web analysis-index
    ```
 
 2. 対象DBを空にしてからダンプを流し込む。既存データを
@@ -235,7 +242,8 @@ docker compose logs --tail=100 web
 | `/healthz` が失敗する | DB疎通を含むため、`db` の状態と `.env` の `DB_PASSWORD` の整合を確認する |
 | 夜間バッチが終わらない・失敗する | 「夜間バッチ」節の確認手順（サマリー→データ更新→ログ） |
 | AI相談が失敗・中断する | 相談ページの失敗理由とログ画面を見る。接続先エンドポイントと APIキー（設定画面で設定済みか）、タイムアウト設定を確認する。再起動で中断された相談は「失敗」として確定済みであり、必要なら再実行する |
-| 財務系列が「準備中」のまま | `docker compose logs edinet-index` で初期構築・抽出ジョブの状態と、EDINET APIキーの設定有無を見る。解析用DBへの接続失敗もここに出る |
+| 財務系列が「準備中」のまま | `docker compose logs analysis-index` で初期構築・抽出ジョブの状態と、EDINET APIキーの設定有無を見る。解析用DBへの接続失敗もここに出る |
+| 業績予想（J-Quants）が不足のまま | `docker compose logs analysis-index` で `jquants_fins.*` イベントとJQUANTS_API_KEY の設定有無を見る。無料枠は12週間遅延のため、直近の開示は反映されない。初回埋めの途中でも最新分から使える |
 | PDF取得の変換が効かない | `pdf-converter` が停止していても web は動作し、従来経路へフォールバックする。`docker compose ps` とログの `conversion_route` で変換経路を確認する |
 | ディスクが逼迫する | named volume（DB）とコンテナログの蓄積を確認する。動作ログの DB 保存分は保持期間設定で自動削除される |
 
