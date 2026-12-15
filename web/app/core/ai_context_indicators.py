@@ -274,6 +274,18 @@ def _comparable(ctx):
     gap_days = (latest_end - prior_end).days
     if not 300 <= gap_days <= 430:
         return "1つ前の期間が前年度ではないため前年比は算出できません"
+    latest_start = latest.get("period_start")
+    prior_start = prior.get("period_start")
+    if not isinstance(latest_start, date) or not isinstance(
+            prior_start, date):
+        return "期間の長さを確認できないため前年比は算出できません"
+    # 決算期変更で9か月決算など期間の長さが違う年度同士は比べない。
+    # うるう年や週単位の期末調整による数日の差は許容する。
+    latest_days = (latest_end - latest_start).days
+    prior_days = (prior_end - prior_start).days
+    if abs(latest_days - prior_days) > 7:
+        return ("直近年度の期間の長さが前年度と異なるため"
+                "前年比は算出できません")
     return None
 
 

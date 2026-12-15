@@ -355,6 +355,28 @@ def test_basis_or_standard_change_marks_growth_missing(prior_kwargs):
         _assert_missing(section, label)
 
 
+def test_different_period_length_marks_growth_missing():
+    # 決算期変更で直近年度が9か月（前年度は12か月）なら、
+    # 期末の隔たりが約1年でも前年比とは言えない
+    annual = _annual()
+    annual[-1]["period_start"] = date(2025, 7, 1)
+    section = _require_section(annual=annual)
+    for label in ("売上高成長率", "営業利益成長率", "純利益成長率"):
+        line = _assert_missing(section, label, "期間の長さ")
+        assert "%" not in line, line
+    # 成長率以外の指標は通常どおり計算する
+    assert "20.00" in _line(section, "PER（実績）")
+
+
+def test_unknown_period_length_marks_growth_missing():
+    # 期間の開始が取れず長さを確認できない場合も前年比は出さない
+    annual = _annual()
+    annual[-1]["period_start"] = None
+    section = _require_section(annual=annual)
+    for label in ("売上高成長率", "営業利益成長率", "純利益成長率"):
+        _assert_missing(section, label, "期間の長さ")
+
+
 # ------------------------------------------- DB からの入力収集
 
 def _require_collect():
