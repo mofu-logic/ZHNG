@@ -331,7 +331,13 @@
     async function refreshHistory() {
       try {
         var r = await fetch('/stocks/' + encodeURIComponent(code) + '/ai-consultations/rows');
-        if (r.ok) { wrap.innerHTML = await r.text(); schedule(); }
+        if (r.ok) {
+          wrap.innerHTML = await r.text();
+          // 差し替え直後の行はサーバ計算の初期値で描かれるため、
+          // 次の1秒tickを待たずブラウザ時刻で再計算する（表示の戻り防止）。
+          updateElapsedClocks();
+          schedule();
+        }
       } catch (err) { /* 次の自動更新で再試行する */ }
     }
     {% if ai_request_templates %}
