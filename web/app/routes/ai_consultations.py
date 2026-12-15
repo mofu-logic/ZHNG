@@ -12,6 +12,7 @@ from app.core.ai_consultation import consultation_out, run_consultation
 from app.core.ai_context import (
     append_context_values,
     build_context,
+    collect_indicator_inputs,
     stock_exists,
 )
 from app.core.ai_settings import parse_skill_frontmatter
@@ -77,10 +78,13 @@ def api_ai_consultations_create(
             conn, payload.skill_id, connection_id)
         skill_name, _desc = parse_skill_frontmatter(skill["markdown"])
         context = build_context(conn, code)
+        # 計算済み指標の入力はDB接続のある間に集める（Issue #472）。
+        indicator_inputs = collect_indicator_inputs(conn, code)
     # 決定論的に取れる数値を文脈へ足して控えに残す（Issue #472）。
     # 取得に時間がかかるためDB接続を保持せずに行い、失敗・時間切れ
     # でも不足として明示して相談作成は落とさない。
-    context = append_context_values(context, code)
+    context = append_context_values(
+        context, code, indicator_inputs=indicator_inputs)
     with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_consultations(code, skill_id, skill_name,"
