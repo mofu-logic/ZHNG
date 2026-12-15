@@ -90,6 +90,8 @@ from app.core.ai_tool_definitions import (
     TOOL_DEFINITIONS as TOOL_DEFINITIONS,
 )
 from app.core.ai_tools import execute_tool
+# 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。
+from app.core.ai_trace_debug import call_with_trace_label
 from app.db import db
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
@@ -98,19 +100,27 @@ logger = logging.getLogger(__name__)
 
 
 def _post_chat(connection, messages, tools=None, timeout=None,
-               is_cancelled=None):
-    """API呼び出しの差し替え境界。実体は ai_chat_client.post_chat。"""
+               is_cancelled=None, trace_label=None):
+    """API呼び出しの差し替え境界。実体は ai_chat_client.post_chat。
+
+    trace_label は生成トレース（一時デバッグ、Issue #472）用。
+    """
     return _post_chat_impl(
         connection, messages, tools=tools, timeout=timeout,
-        is_cancelled=is_cancelled)
+        is_cancelled=is_cancelled, trace_label=trace_label)
 
 
 def _timed_post_chat(connection, messages, stats, tools=None,
-                     timeout=None, is_cancelled=None):
-    """API呼び出しを行い (応答, 所要秒) を返し、usage を stats に足す。"""
+                     timeout=None, is_cancelled=None, trace_label=None):
+    """API呼び出しを行い (応答, 所要秒) を返し、usage を stats に足す。
+
+    trace_label は生成トレース（一時デバッグ、Issue #472）用で、
+    受け付けない差し替え先（既存テストのフェイク）には渡さない。
+    """
     started = time.monotonic()
-    body = _post_chat(connection, messages, tools=tools, timeout=timeout,
-                      is_cancelled=is_cancelled)
+    body = call_with_trace_label(
+        _post_chat, connection, messages, tools=tools, timeout=timeout,
+        is_cancelled=is_cancelled, trace_label=trace_label)
     elapsed = time.monotonic() - started
     _accumulate_usage(stats, body)
     return body, elapsed
@@ -439,9 +449,13 @@ def run_consultation(consultation_id):
                 raise
         else:
             _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
-            body, round_elapsed = _timed_post_chat(
-                connection, messages, stats,
-                is_cancelled=lambda: _is_cancelled(consultation_id))
+            # 一時デバッグ（Issue #472）: ツールなし・非フェーズの
+            # 生成もトレース対象にする。
+            body, round_elapsed = call_with_trace_label(
+                _timed_post_chat, connection, messages, stats,
+                is_cancelled=lambda: _is_cancelled(consultation_id),
+                trace_label=(
+                    f"consultation-{consultation_id}-normal-round-1"))
             _raise_if_cancelled(lambda: _is_cancelled(consultation_id))
             answer = _extract_answer(body)
             content = _message_of(body).get("content")

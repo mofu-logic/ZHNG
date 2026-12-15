@@ -24,6 +24,11 @@ services:
       ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
     ports:
       - "8080:8000"
+    volumes:
+      # 一時デバッグ（Issue #472）: AI相談の生成トレースを
+      # ホスト側から見えるようにする。調査終了時にこの volume と
+      # web/app/core/ai_trace_debug.py 等をまとめて外すこと。
+      - ./debug-traces:/srv/debug-traces
     depends_on:
       db:
         condition: service_healthy
