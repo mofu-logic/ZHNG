@@ -50,7 +50,10 @@ import re
 from pathlib import Path
 
 
-from app.core.ai_prompt import BASE_INSTRUCTION
+from app.core.ai_prompt import (
+    BASE_INSTRUCTION,
+    CONTEXT_VALUES_INSTRUCTION,
+)
 from conftest import seed_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -141,9 +144,15 @@ def test_default_prompt_has_newlines():
 
 
 def test_default_prompt_wording_unchanged_except_newlines():
-    assert BASE_INSTRUCTION.replace("\n", "") == OLD_DEFAULT, (
-        "既定プロンプト文は改行の追加だけで文言は変えないはずです: "
-        f"{BASE_INSTRUCTION!r}")
+    # Issue #472 で「文脈の数値を使う」指示を1文足した分だけが
+    # 旧既定文との差分で、それ以外は改行の追加だけであること。
+    assert BASE_INSTRUCTION.replace("\n", "") == (
+        OLD_DEFAULT.replace(
+            "文脈に無い事実を創作しないこと。",
+            "文脈に無い事実を創作しないこと。"
+            + CONTEXT_VALUES_INSTRUCTION)), (
+        "既定プロンプト文は改行と #472 の指示文の追加だけで"
+        f"文言は変えないはずです: {BASE_INSTRUCTION!r}")
 
 
 

@@ -11,7 +11,7 @@ Local run (against the dev stack on ubuntu):
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import quote
 
@@ -185,6 +185,28 @@ def client(db):
     from fastapi.testclient import TestClient
 
     return TestClient(main.app)
+
+
+@pytest.fixture(autouse=True)
+def _fake_context_values(monkeypatch):
+    """相談作成時の文脈への数値追加（Issue #472）を実ネットワーク・
+    解析用DBから切り離す。既定は架空値の成功とし、失敗・時間切れを
+    確かめるテストは ai_context の取得関数を個別に差し替える。"""
+    from app.core import ai_context
+
+    monkeypatch.setattr(
+        ai_context, "fetch_latest_jgb_10y_yield",
+        lambda: {"reference_date": date(2026, 12, 10),
+                 "yield_percent": 1.234,
+                 "source_url": "https://www.mof.go.jp/jgbs/reference/"
+                               "interest_rate/jgbcm.csv",
+                 "fallback": False})
+    monkeypatch.setattr(
+        ai_context, "fetch_financial_series",
+        lambda code: {"status": "ok", "stock_code": code,
+                      "text": f"銘柄コード {code} の開示書類の財務系列"
+                              "（出典: EDINET、単位: 百万円）",
+                      "reason": None})
 
 
 def seed_settings(conn, **overrides):
