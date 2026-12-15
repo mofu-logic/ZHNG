@@ -1,30 +1,38 @@
-"""Issue #407: 相談フローのフェーズ分離（計画→収集→計算→執筆）。
+"""Issue #407: 相談フローのフェーズ分離。Issue #472 で計画を抜いた。
 
-仕様の正典は Issue #407 のコメント（2026-12-14 の確定設計）。
+仕様の正典は Issue #407 のコメント（2026-12-14 の確定設計）と
+Issue #472「計画フェーズを抜く」（会話で決定）。
 本テストで固定する契約:
 
 1. 接続ごとのトグル ``phase_separation_enabled``（既定OFF）。
    作成・更新・取得APIで往復し、更新で省略した場合は既存値を
-   保持する。設定画面の接続ダイアログに「計画・計算の段階を
-   分ける」と説明文が出る。
-2. トグルONの実行は計画（ツールなし）→収集（全ツール、往復
-   上限は接続設定）→計算（calculate のみ）→執筆（ツールなし）
-   の順でアプリが制御する。計画は後続フェーズの文脈に入り、
-   計算結果（式と結果）は執筆の文脈に入る。
+   保持する。設定画面の接続ダイアログにトグルが出て、計画を
+   前提にした旧ラベルは出ない。
+2. トグルONの実行は収集（全ツール、往復上限は接続設定）→
+   計算（calculate のみ）→執筆（ツールなし）の順でアプリが
+   制御する。計画フェーズは無く、計画は作られない。収集は
+   スキルの手順に沿って集め、計算は収集結果から必要な計算を
+   拾い、執筆は収集結果と計算結果（式と結果）をもとに
+   スキルの手順で分析を執筆し、執筆した結果をもとに追加の
+   要望への見解を述べる。計算・執筆の入力に計画は含まれない。
 3. ゲート: 収集・計算の往復上限到達や、計算が1件も実行され
-   なかった場合は、不足を明示して次へ進む（相談は失敗にしない）。
+   なかった場合は、不足を明示して次へ進む（相談は失敗に
+   しない）。計画項目との照合ゲートは無い。
 4. 執筆でツール呼び出しが返れば再送救済（ツールなし・明示
-   指示付き1回）へ進む。計画でツール呼び出しが返れば失敗する。
+   指示付き1回）へ進む。
 5. 「Webの情報を参照する」OFFでもトグルONなら段階を分け、
    収集はツールなし、計算は calculate のみ使える。
-6. 相談記録にフェーズ分離の有効／無効・計画・計算一覧の控えが
-   残り、接続を後から変えても書き換わらない。相談ページでは
-   計画と計算の一覧を折りたたみで表示する。
-7. 実行中の段階表示（計画中／収集中／計算中／執筆中）が銘柄
-   詳細の履歴と相談ページの両方に出る。段階分離でない実行中は
+6. 相談記録にフェーズ分離の有効／無効・収集結果・計算一覧の
+   控えが残り、接続を後から変えても書き換わらない。新規相談
+   では計画の控え（plan_text）は作られず、相談ページにも
+   計画は出ない。既存相談に残る計画の控えは従来どおり
+   折りたたみで表示され、APIでも返る。
+7. 実行中の段階表示（収集中／計算中／執筆中）が銘柄詳細の
+   履歴と相談ページの両方に出る。段階分離でない実行中は
    従来どおり「回答作成中」。
-8. ログには段階の遷移（IDと段階のみ）を残し、計画・回答の
-   本文は含めない。
+8. ログには段階の遷移（IDと段階のみ）を残し、収集結果・
+   回答の本文は含めない。
+9. フェーズ分離OFFは従来の単一フローで、段階の遷移は無い。
 """
 
 import json
@@ -43,7 +51,7 @@ ENDPOINT = "https://ai.example.test/v1"
 MODEL = "fake-model-1"
 CODE = "9999"
 
-PLAN_TEXT = "計画マーカー 調べること: 配当。計算すること: 利回り。ゴール: 判断材料が揃うこと"
+LEGACY_PLAN_TEXT = "既存計画マーカー 調べること: 配当。計算すること: 利回り"
 COLLECT_TEXT = "収集マーカー 配当は40円と分かった"
 CALC_SUMMARY = "計算マーカー 利回りは4%です"
 ANSWER_TEXT = "## 結論\n\n執筆マーカー 保有継続が妥当です。\n"
@@ -96,10 +104,11 @@ def run_phased(monkeypatch):
     monkeypatch.setattr(
         ai_tools, "emit_event", lambda name, **kw: None)
 
-    def _run(responder, *, tools_enabled=True, max_tool_rounds=None):
+    def _run(responder, *, tools_enabled=True, max_tool_rounds=None,
+             phased=True):
         calls = []
         phases = []
-        plans = []
+        collected = []
         calculations = []
 
         def fake_timed(connection, messages, stats, tools=None,
@@ -115,13 +124,13 @@ def run_phased(monkeypatch):
         answer, count = mod._run_with_tools(
             connection, [], 407, 1000.0, [0], mod._new_stats(),
             inputs={"skill_markdown": "スキルマーカー",
-                    "context": "文脈マーカー", "request": ""},
-            max_tool_rounds=max_tool_rounds, phased=True,
+                    "context": "文脈マーカー", "request": "要望マーカー"},
+            max_tool_rounds=max_tool_rounds, phased=phased,
             tools_enabled=tools_enabled,
-            on_phase=phases.append, on_plan=plans.append,
+            on_phase=phases.append, on_collected=collected.append,
             on_calculations=calculations.append)
         return types.SimpleNamespace(
-            calls=calls, events=events, phases=phases, plans=plans,
+            calls=calls, events=events, phases=phases, collected=collected,
             calculations=calculations, answer=answer, count=count)
 
     return _run
@@ -129,14 +138,12 @@ def run_phased(monkeypatch):
 
 def _happy_responder(n, tools, messages):
     if n == 1:
-        return _answer_payload(PLAN_TEXT)
-    if n == 2:
         return _answer_payload(COLLECT_TEXT)
-    if n == 3:
+    if n == 2:
         return _tool_payload(
             "calculate", {"expression": "40/1000*100"},
             call_id="call_calc")
-    if n == 4:
+    if n == 3:
         return _answer_payload(CALC_SUMMARY)
     return _answer_payload(ANSWER_TEXT)
 
@@ -144,28 +151,30 @@ def _happy_responder(n, tools, messages):
 def test_phased_flow_order_tools_and_context(run_phased):
     run = run_phased(_happy_responder)
     assert run.answer == ANSWER_TEXT
-    assert len(run.calls) == 5, len(run.calls)
-    # 計画: ツールなし。指示に調べる・計算する・ゴールが含まれる
-    assert not run.calls[0]["tools"]
-    plan_req = _messages_text(run.calls[0]["messages"])
-    assert "調べる" in plan_req and "計算" in plan_req
-    assert "ゴール" in plan_req
-    # 収集: 全ツール。計画が文脈に入る
-    assert set(_tool_names(run.calls[1]["tools"])) == ALL_TOOL_NAMES
-    assert PLAN_TEXT in _messages_text(run.calls[1]["messages"])
-    # 計算: calculate のみ。計画が文脈に入る
+    assert len(run.calls) == 4, len(run.calls)
+    # 収集から始まる。計画の生成は無く、どの入力にも計画は無い
+    for call in run.calls:
+        assert "計画" not in _messages_text(call["messages"])
+    # 収集: 全ツール。スキルの手順に沿って集める指示が入る
+    assert set(_tool_names(run.calls[0]["tools"])) == ALL_TOOL_NAMES
+    collect_req = _messages_text(run.calls[0]["messages"])
+    assert "今は収集の段階です" in collect_req
+    assert "スキルの手順" in collect_req
+    assert "スキルマーカー" in collect_req
+    # 計算: calculate のみ。収集結果が文脈に入る
+    assert _tool_names(run.calls[1]["tools"]) == ["calculate"]
     assert _tool_names(run.calls[2]["tools"]) == ["calculate"]
-    assert _tool_names(run.calls[3]["tools"]) == ["calculate"]
-    assert PLAN_TEXT in _messages_text(run.calls[2]["messages"])
-    # 執筆: ツールなし。計画と計算結果（式と結果）が文脈に入る
-    assert not run.calls[4]["tools"]
-    write_req = _messages_text(run.calls[4]["messages"])
-    assert PLAN_TEXT in write_req
+    assert COLLECT_TEXT in _messages_text(run.calls[1]["messages"])
+    # 執筆: ツールなし。収集結果と計算結果（式と結果）と要望が入る
+    assert not run.calls[3]["tools"]
+    write_req = _messages_text(run.calls[3]["messages"])
+    assert COLLECT_TEXT in write_req
     assert "40/1000*100" in write_req and "4" in write_req
-    # 段階・計画・計算一覧のコールバック
-    assert run.phases == ["planning", "collecting", "calculating",
-                          "writing"]
-    assert run.plans == [PLAN_TEXT]
+    assert "要望マーカー" in write_req
+    assert "執筆した結果をもとに、追加の要望への見解" in write_req
+    # 段階・収集結果・計算一覧のコールバック
+    assert run.phases == ["collecting", "calculating", "writing"]
+    assert run.collected == [COLLECT_TEXT]
     assert run.calculations
     assert "40/1000*100 = 4" in run.calculations[-1]
     assert run.count == 1
@@ -174,11 +183,9 @@ def test_phased_flow_order_tools_and_context(run_phased):
 def test_phased_collect_limit_notes_shortage_and_continues(run_phased):
     def responder(n, tools, messages):
         if n == 1:
-            return _answer_payload(PLAN_TEXT)
-        if n == 2:
             return _tool_payload(
                 "calculate", {"expression": "1+1"}, call_id="call_c")
-        if n == 3:
+        if n == 2:
             return _answer_payload(CALC_SUMMARY)
         return _answer_payload(ANSWER_TEXT)
 
@@ -186,15 +193,15 @@ def test_phased_collect_limit_notes_shortage_and_continues(run_phased):
     assert run.answer == ANSWER_TEXT
     write_req = _messages_text(run.calls[-1]["messages"])
     assert "不足" in write_req and "収集" in write_req
+    # 不足の明示は計画項目との照合ではない
+    assert "計画" not in write_req
 
 
 def test_phased_no_calculation_notes_shortage_and_continues(run_phased):
     def responder(n, tools, messages):
         if n == 1:
-            return _answer_payload(PLAN_TEXT)
-        if n == 2:
             return _answer_payload(COLLECT_TEXT)
-        if n == 3:
+        if n == 2:
             return _answer_payload("計算は不要と判断しました")
         return _answer_payload(ANSWER_TEXT)
 
@@ -208,35 +215,40 @@ def test_phased_no_calculation_notes_shortage_and_continues(run_phased):
 
 def test_phased_writing_tool_call_uses_final_retry(run_phased):
     def responder(n, tools, messages):
-        if n == 5:
+        if n == 4:
             return _tool_payload(
                 "web_search", {"query": "配当"}, call_id="call_w")
-        if n == 6:
+        if n == 5:
             return _answer_payload(ANSWER_TEXT)
         return _happy_responder(n, tools, messages)
 
     run = run_phased(responder)
     assert run.answer == ANSWER_TEXT
-    assert len(run.calls) == 6
-    assert not run.calls[5]["tools"]
-    retry_req = _messages_text(run.calls[5]["messages"])
+    assert len(run.calls) == 5
+    assert not run.calls[4]["tools"]
+    retry_req = _messages_text(run.calls[4]["messages"])
     assert "ツールはもう使えません" in retry_req
 
 
-def test_phased_plan_tool_call_fails(run_phased):
+def test_non_phased_flow_unchanged(run_phased):
+    """フェーズ分離OFFは従来の単一フローで、段階遷移は無い。"""
     def responder(n, tools, messages):
-        return _tool_payload(
-            "web_search", {"query": "配当"}, call_id="call_p")
+        return _answer_payload(ANSWER_TEXT)
 
-    with pytest.raises(RuntimeError):
-        run_phased(responder)
+    run = run_phased(responder, phased=False)
+    assert run.answer == ANSWER_TEXT
+    assert len(run.calls) == 1
+    assert run.phases == []
+    phase_events = [kw for name, kw in run.events
+                    if name == "ai_consultation.phase"]
+    assert phase_events == []
 
 
 def test_phased_without_web_tools_still_calculates(run_phased):
     run = run_phased(_happy_responder, tools_enabled=False)
     assert run.answer == ANSWER_TEXT
-    assert not run.calls[1]["tools"]  # 収集はツールなし
-    assert _tool_names(run.calls[2]["tools"]) == ["calculate"]
+    assert not run.calls[0]["tools"]  # 収集はツールなし
+    assert _tool_names(run.calls[1]["tools"]) == ["calculate"]
 
 
 def test_phased_phase_events_have_no_body(run_phased):
@@ -244,10 +256,11 @@ def test_phased_phase_events_have_no_body(run_phased):
     phase_events = [kw for name, kw in run.events
                     if name == "ai_consultation.phase"]
     assert [kw["phase"] for kw in phase_events] == [
-        "planning", "collecting", "calculating", "writing"]
+        "collecting", "calculating", "writing"]
     dump = json.dumps(run.events, ensure_ascii=False, default=str)
-    assert PLAN_TEXT not in dump
+    assert COLLECT_TEXT not in dump
     assert ANSWER_TEXT not in dump
+
 
 
 # ------------------------------------------------------------ integration
@@ -278,10 +291,9 @@ class _FakeResponse:
 
 @pytest.fixture()
 def scripted_ai(monkeypatch):
-    """計画→収集→計算→計算まとめ→執筆の脚本で応答するフェイクAPI。"""
+    """収集→計算→計算まとめ→執筆の脚本で応答するフェイクAPI。"""
     requests = []
     script = [
-        _answer_payload(PLAN_TEXT),
         _answer_payload(COLLECT_TEXT),
         _tool_payload("calculate", {"expression": "40/1000*100"},
                       call_id="call_calc"),
@@ -358,8 +370,9 @@ def test_settings_dialog_shows_toggle(client, db):
     seed_settings(db)
     r = client.get("/settings?tab=ai")
     assert r.status_code == 200, r.text
-    assert "計画・計算の段階を分ける" in r.text
     assert 'name="phase_separation_enabled"' in r.text
+    # 計画を前提にした旧ラベルは出ない（新ラベルの文言は固定しない）
+    assert "計画・計算の段階を分ける" not in r.text
 
 
 def test_phased_consultation_end_to_end(client, db, scripted_ai):
@@ -377,14 +390,16 @@ def test_phased_consultation_end_to_end(client, db, scripted_ai):
     assert done["status"] == "succeeded", done
     assert "執筆マーカー" in done["answer"]
     assert done["phase_separation_enabled"] is True
-    assert done["plan_text"] == PLAN_TEXT
+    assert not done["plan_text"]
+    assert done["collection_text"] == COLLECT_TEXT
     assert "40/1000*100 = 4" in done["calculation_text"]
-    assert len(scripted_ai) == 5
-    # 相談ページに計画と計算一覧が折りたたみで出る
+    assert len(scripted_ai) == 4
+    # 相談ページに収集結果と計算一覧が折りたたみで出て、計画は出ない
     page = client.get(f"/consultations/{done['id']}")
     assert page.status_code == 200
-    assert "<summary>計画</summary>" in page.text
-    assert PLAN_TEXT in page.text
+    assert "<summary>計画</summary>" not in page.text
+    assert "<summary>収集結果</summary>" in page.text
+    assert COLLECT_TEXT in page.text
     assert "<summary>計算の一覧</summary>" in page.text
     assert "40/1000*100 = 4" in page.text
     # 接続を後からOFFにしても控えは書き換わらない
@@ -393,13 +408,13 @@ def test_phased_consultation_end_to_end(client, db, scripted_ai):
         "phase_separation_enabled": False})
     again = client.get(f"{CONSULT_URL}/{done['id']}").json()
     assert again["phase_separation_enabled"] is True
-    # ログに計画・回答本文が含まれない
+    # ログに収集結果・回答本文が含まれない
     rows = db.execute("SELECT * FROM app_logs").fetchall()
     dump = json.dumps(
         [{"body": r["body"], "attributes": r["attributes"]}
          for r in rows], ensure_ascii=False, default=str)
     assert "ai_consultation.phase" in dump
-    assert PLAN_TEXT not in dump
+    assert COLLECT_TEXT not in dump
     assert "執筆マーカー" not in dump
 
 
@@ -448,10 +463,8 @@ def test_phased_calculate_limit_notes_shortage(run_phased, monkeypatch):
 
     def responder(n, tools, messages):
         if n == 1:
-            return _answer_payload(PLAN_TEXT)
-        if n == 2:
             return _answer_payload(COLLECT_TEXT)
-        if n == 3:
+        if n == 2:
             return _tool_payload(
                 "calculate", {"expression": "1+1"}, call_id="call_c")
         return _answer_payload(ANSWER_TEXT)
@@ -460,3 +473,31 @@ def test_phased_calculate_limit_notes_shortage(run_phased, monkeypatch):
     assert run.answer == ANSWER_TEXT
     assert "不足" in run.calculations[-1]
     assert "計算の往復上限" in run.calculations[-1]
+    assert "計画" not in run.calculations[-1]
+
+
+def test_existing_consultation_plan_still_displayed(client, db):
+    """計画フェーズ廃止前に作られた相談の計画の控えは表示が壊れない。"""
+    seed_stock_holding(db, code=CODE)
+    row = db.execute(
+        "INSERT INTO ai_consultations"
+        "(code, skill_name, skill_markdown, connection_name, model,"
+        " context, request, answer, elapsed_seconds, status,"
+        " phase_separation_enabled, plan_text, collection_text,"
+        " calculation_text)"
+        " VALUES (%s, 'phased-skill', %s, '接続', %s, '文脈', '', %s,"
+        " 1.5, 'succeeded', %s, %s, %s, %s) RETURNING id",
+        (CODE, SKILL_MD, MODEL, ANSWER_TEXT, True,
+         LEGACY_PLAN_TEXT, COLLECT_TEXT, "40/1000*100 = 4"),
+    ).fetchone()
+    db.commit()
+    cid = row["id"]
+    got = client.get(f"{CONSULT_URL}/{cid}")
+    assert got.status_code == 200, got.text
+    assert got.json()["plan_text"] == LEGACY_PLAN_TEXT
+    page = client.get(f"/consultations/{cid}")
+    assert page.status_code == 200
+    assert "<summary>計画</summary>" in page.text
+    assert LEGACY_PLAN_TEXT in page.text
+    assert "<summary>収集結果</summary>" in page.text
+    assert "<summary>計算の一覧</summary>" in page.text

@@ -26,3 +26,4 @@
 | 011 | [EDINET解析基盤は別サービスと解析用DBに分離する](011-edinet-analysis-service.md) | Accepted | 2026-12-11 |
 | 012 | [AI相談の実行は接続ごとに計画・収集・計算・執筆の段階へ分けられるようにする](012-ai-phased-consultation.md) | Accepted | 2026-12-14 |
 | 013 | [AI相談の system はアプリ固定とし、フェーズごとに組み替える](013-ai-fixed-system.md) | Accepted | 2026-12-15 |
+| 014 | [AI相談の段階分離から計画フェーズを外し、収集・計算・執筆とする](014-ai-phased-consultation-without-planning.md) | Accepted | 2026-12-15 |

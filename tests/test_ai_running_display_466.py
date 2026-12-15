@@ -59,7 +59,7 @@ def _history(client):
 
 @pytest.mark.parametrize("phased,phase,label", [
     (False, None, "回答作成中"),
-    (True, "planning", "計画中"),
+    (True, "collecting", "収集中"),
     (True, "writing", "執筆中"),
 ])
 def test_history_running_row_shows_spinner_elapsed_and_stop(

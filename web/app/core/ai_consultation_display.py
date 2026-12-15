@@ -21,7 +21,6 @@ STATUS_LABELS = {
 
 # フェーズ分離（Issue #407）の実行中の段階表示。
 PHASE_LABELS = {
-    "planning": "計画中",
     "collecting": "収集中",
     "calculating": "計算中",
     "writing": "執筆中",
