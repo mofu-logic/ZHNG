@@ -329,7 +329,7 @@ def test_consultation_creation_stores_context_with_values(
     assert r.status_code in (200, 201), r.text
     ctx = r.json()["context"]
     # 既存の文脈（現在値・配当）に加えて数値が控えに残る
-    assert "現在値" in ctx and "1株配当" in ctx
+    assert "現在値" in ctx and "1株配当（会社予想）" in ctx
     assert "日本国債10年利回り" in ctx and "1.234" in ctx
     assert "2026-12-10" in ctx and "財務省" in ctx
     assert EDINET_TEXT in ctx

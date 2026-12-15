@@ -7,30 +7,48 @@
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from app.core.ai_context_indicators import build_indicator_section
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.formatting import fnum, fmt_price
 from app.observability import emit_event
+from app.timezones import JST
 
 
 # ---------------------------------------------------------------- 文脈
 
+def _as_of_text(value):
+    """現在値の時点。取れない場合はその旨を明示する。"""
+    if value is None:
+        return "不明（取得日時が取れていません）"
+    if getattr(value, "tzinfo", None) is not None:
+        value = value.astimezone(JST)
+    if hasattr(value, "hour"):
+        return value.isoformat(sep=" ", timespec="seconds")
+    return value.isoformat()
+
+
 def _price_lines(conn, code):
     row = conn.execute(
-        "SELECT price FROM price_points WHERE code = %s"
+        "SELECT price, captured_at FROM price_points WHERE code = %s"
         " ORDER BY captured_at DESC LIMIT 1", (code,),
     ).fetchone()
     snap = conn.execute(
-        "SELECT close_price, prev_close FROM daily_snapshots"
+        "SELECT close_price, prev_close, snap_date"
+        " FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1", (code,),
     ).fetchone()
     price = fnum(row["price"]) if row else None
+    as_of = row["captured_at"] if price is not None else None
     if price is None and snap is not None:
         price = fnum(snap["close_price"])
+        as_of = snap["snap_date"] if price is not None else None
     prev = fnum(snap["prev_close"]) if snap is not None else None
     lines = []
     if price is not None:
-        lines.append(f"現在値: {fmt_price(price)}円")
+        lines.append(
+            f"現在値: {fmt_price(price)}円"
+            f"（時点（取得日時）: {_as_of_text(as_of)}）")
     if prev is not None:
         lines.append(f"前日終値: {fmt_price(prev)}円")
         if price is not None:
@@ -96,9 +114,12 @@ def _benefit_lines(conn, code, price=None):
     benefit_value = fnum(row["benefit_value"])
     lines = []
     if dividend is not None:
-        lines.append(f"1株配当: {fmt_price(dividend)}円")
+        lines.append(
+            f"1株配当（会社予想）: {fmt_price(dividend)}円")
         if price:
-            lines.append(f"配当利回り: {dividend / price * 100:.2f}%")
+            lines.append(
+                f"配当利回り: {dividend / price * 100:.2f}%"
+                "（会社予想配当で計算）")
     # 優待込み利回りは詳細画面（Issue #327 の統一式）に合わせ、配当が
     # 無い優待のみの銘柄でも配当0として現在値があれば出す。
     if price and (dividend is not None or benefit_value is not None):
@@ -191,6 +212,56 @@ def build_context(conn, code):
     return "\n\n".join(sections)
 
 
+def collect_indicator_inputs(conn, code):
+    """計算済み指標の入力（現在値・1株配当）をDBの事実から集める。
+
+    現在値は build_context と同じ優先順（price_points 最新 →
+    daily_snapshots 終値）で、時点と出所を付ける。1株配当は
+    dividend_auto 優先、無ければ dividend_forecast で、どちらを
+    使ったか出所に明示する。無いものは None（#472）。
+    """
+    return {"price": _collect_price(conn, code),
+            "dividend": _collect_dividend(conn, code)}
+
+
+def _collect_price(conn, code):
+    row = conn.execute(
+        "SELECT price, captured_at FROM price_points WHERE code = %s"
+        " ORDER BY captured_at DESC LIMIT 1", (code,),
+    ).fetchone()
+    if row is not None and fnum(row["price"]) is not None:
+        captured_at = row["captured_at"]
+        if getattr(captured_at, "tzinfo", None) is not None:
+            captured_at = captured_at.astimezone(JST)
+        return {"value": fnum(row["price"]), "as_of": captured_at,
+                "source": "現在値（夜間取得）"}
+    snap = conn.execute(
+        "SELECT close_price, snap_date FROM daily_snapshots"
+        " WHERE code = %s ORDER BY snap_date DESC LIMIT 1", (code,),
+    ).fetchone()
+    if snap is not None and fnum(snap["close_price"]) is not None:
+        return {"value": fnum(snap["close_price"]),
+                "as_of": snap["snap_date"],
+                "source": "終値（日次スナップショット）"}
+    return None
+
+
+def _collect_dividend(conn, code):
+    row = conn.execute(
+        "SELECT dividend_auto, dividend_forecast"
+        " FROM dividend_benefits WHERE code = %s", (code,),
+    ).fetchone()
+    if row is None:
+        return None
+    if fnum(row["dividend_auto"]) is not None:
+        return {"value": fnum(row["dividend_auto"]),
+                "source": "配当マスタ（自動取得の1株配当・会社予想）"}
+    if fnum(row["dividend_forecast"]) is not None:
+        return {"value": fnum(row["dividend_forecast"]),
+                "source": "配当マスタ（会社予想の1株配当）"}
+    return None
+
+
 def stock_exists(conn, code):
     return conn.execute(
         "SELECT 1 FROM stocks WHERE code = %s"
@@ -214,6 +285,8 @@ _JGB_LABEL = "日本国債10年利回り"
 _JGB_SOURCE = "jgb_10y_yield"
 _EDINET_LABEL = "開示書類の財務系列"
 _EDINET_SOURCE = "edinet_financial_series"
+_INDICATORS_LABEL = "計算済み指標"
+_INDICATORS_SOURCE = "ai_context_indicators"
 
 
 def _log_fetch_failure(source, code, reason):
@@ -274,9 +347,23 @@ def _safe_section(label, source, code, build):
         return _missing_section(label, reason)
 
 
+def _indicator_section(edinet_result, indicator_inputs):
+    """EDINETの構造化データと入力から計算済み指標の節を作る。
+
+    EDINETが取れなくても、現在値と配当だけで作れる指標は計算し、
+    残りは不足として明示する（#472）。
+    """
+    series = (edinet_result or {}).get("series") or {}
+    inputs = indicator_inputs or {}
+    return build_indicator_section(
+        inputs.get("price"), inputs.get("dividend"),
+        series.get("annual"))
+
+
 def append_context_values(context, code, *, jgb_fetcher=None,
-                          edinet_fetcher=None, timeout_seconds=10.0):
-    """文脈の後ろへ国債利回りとEDINET財務系列を足して返す。"""
+                          edinet_fetcher=None, timeout_seconds=10.0,
+                          indicator_inputs=None):
+    """文脈の後ろへ国債利回り・EDINET財務系列・計算済み指標を足す。"""
     jgb = jgb_fetcher if jgb_fetcher is not None \
         else fetch_latest_jgb_10y_yield
     edinet = edinet_fetcher if edinet_fetcher is not None \
@@ -307,5 +394,9 @@ def append_context_values(context, code, *, jgb_fetcher=None,
             _EDINET_LABEL, _EDINET_SOURCE, code,
             lambda: _edinet_section(edinet_result, edinet_error, code,
                                     timeout_seconds)),
+        _safe_section(
+            _INDICATORS_LABEL, _INDICATORS_SOURCE, code,
+            lambda: _indicator_section(edinet_result,
+                                       indicator_inputs)),
     ]
     return context + "\n\n" + "\n\n".join(sections)

@@ -134,7 +134,11 @@ def _annual():
     return [prior, latest]
 
 
-def _require_section(price=PRICE, dividend=DIVIDEND, annual=None):
+_ANNUAL_DEFAULT = object()
+
+
+def _require_section(price=PRICE, dividend=DIVIDEND,
+                     annual=_ANNUAL_DEFAULT):
     try:
         module = importlib.import_module("app.core.ai_context_indicators")
     except ModuleNotFoundError:
@@ -143,7 +147,8 @@ def _require_section(price=PRICE, dividend=DIVIDEND, annual=None):
             "（計算済み指標の組み立て）")
     func = getattr(module, "build_indicator_section", None)
     assert callable(func), "build_indicator_section がありません"
-    return func(price, dividend, _annual() if annual is None else annual)
+    return func(price, dividend,
+                _annual() if annual is _ANNUAL_DEFAULT else annual)
 
 
 def _line(section, label):
