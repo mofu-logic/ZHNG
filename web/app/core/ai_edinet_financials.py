@@ -230,9 +230,17 @@ def fetch_financial_series(stock_code, *, db=None,
             conn.close()
 
 
-def _result(status, code, text, reason):
+def _result(status, code, text, reason, series=None):
+    # series は計算済み指標（#472）へ渡す構造化データ。取得できた
+    # 場合（ok／stale）だけ {"annual": [...], "interim": ...} で、
+    # 取れなかった場合は None。テキストを解析し直させない。
     return {"status": status, "stock_code": code, "text": text,
-            "reason": reason}
+            "reason": reason, "series": series}
+
+
+def _series(cached):
+    return {"annual": cached.get("annual") or [],
+            "interim": cached.get("interim")}
 
 
 def _poll(conn, code, timeout_seconds, poll_interval_seconds,
@@ -269,7 +277,8 @@ def _poll(conn, code, timeout_seconds, poll_interval_seconds,
             "キャッシュです。最新分は不足として明示し、"
             "推測で補わないでください。\n\n"
             + format_financial_series(cached),
-            "抽出が完了する前に待ち時間が切れました")
+            "抽出が完了する前に待ち時間が切れました",
+            series=_series(cached))
     reason = "開示書類の財務系列は準備中です（抽出を依頼済み）"
     return _result("pending", code, f"{reason}。{_MISSING_NOTE}", reason)
 
@@ -278,7 +287,8 @@ def _settled_result(cached, code):
     """確定状態なら返却dict、未確定（missing／stale／failed）ならNone。"""
     status = cached["status"]
     if status == "ok":
-        return _result("ok", code, format_financial_series(cached), None)
+        return _result("ok", code, format_financial_series(cached),
+                       None, series=_series(cached))
     if status in ("unsupported", "no_documents"):
         reason = cached["reason"] or "開示書類の財務系列を取得できません"
         return _result(status, code, f"{reason}。{_MISSING_NOTE}", reason)
