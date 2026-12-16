@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import fetch_service, trading_calendar
+from app.core.ai_ir_check import latest_ir_check
 from app.config import JST
 from app.db import db
 from app.formatting import fnum
@@ -304,6 +305,7 @@ def summary(request: Request):
         )
         industry_rows = industry_breakdown(conn)
         priceless_count = _priceless_count(conn)
+        ir_check = latest_ir_check(conn)
     industry_chart = _industry_chart(industry_rows)
     movers = _top_movers(snaps, prev_snaps, prev_date, holding_codes, names)
     counts = _mover_counts(movers)
@@ -326,6 +328,7 @@ def summary(request: Request):
             deadline_alerts=deadline_alerts,
             fetch_notice=fetch_notice,
             holiday_failed=holiday_failed,
+            ir_check=ir_check,
             latest_date=latest_date,
             prev_date=_prev_trading_date(latest_date, prev_date) if latest_date else None,
         ),

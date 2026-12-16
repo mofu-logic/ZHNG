@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link %}
+{% from "_macros.html" import code_link, running_status %}
 {% block content %}
 <h1 class="visually-hidden">サマリー</h1>
 <h2>バッチ取得結果</h2>
@@ -86,6 +86,50 @@
 {% endif %}
 </div>
 
+<h2>インパクトのあるIR発表</h2>
+<div class="section-body">
+<div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
+<div style="margin:8px 0">
+  <button type="button" id="ir-check-btn" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>IR発表を取得する</button>
+  <span id="ir-check-status">
+  {% if ir_check and ir_check.status == 'running' %}
+  {{ running_status('IR発表を取得中です', ir_check.started_epoch_ms, ir_check.elapsed_clock_text) }}
+  <span id="ir-check-progress">{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄 完了</span>
+  {% endif %}
+  </span>
+</div>
+<div class="note" id="ir-check-error">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
+{% if ir_check %}
+<div class="note">前回の実行：{{ ir_check.started_at_text }}（{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄）</div>
+{% if ir_check["items"] %}
+<div class="tblwrap" style="margin-top:8px">
+<table>
+  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>インパクト</th><th>サマリ</th><th>内容</th><th>開示PDF</th></tr></thead>
+  <tbody>
+  {% for item in ir_check["items"] %}
+    <tr>
+      <td class="code">{{ code_link(item.code) }}</td>
+      <td><a href="/stocks/{{ item.code }}"><span class="name">{{ item.name }}</span></a></td>
+      <td>{% if item.impact == '高' %}<span class="tag attention">高</span>{% else %}<span class="tag">{{ item.impact }}</span>{% endif %}</td>
+      <td>{{ item.summary }}</td>
+      <td>{{ item.content or '―' }}</td>
+      <td>{% if item.pdf_url %}<a href="{{ item.pdf_url }}" target="_blank" rel="noopener noreferrer">PDFを開く</a>{% else %}―{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif ir_check.status != 'running' %}
+<div class="note">インパクトのあるIR発表はありませんでした。</div>
+{% endif %}
+{% if ir_check.failures %}
+<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ f.code }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
+{% endif %}
+{% else %}
+<div class="note">IR発表の取得はまだ実行されていません。</div>
+{% endif %}
+</div>
+
 <h2>希望購入価格に到達した購入候補</h2>
 <div class="section-body">
 {% if target_hits %}
@@ -147,6 +191,44 @@
 <div class="note">価格未取得のため、このグラフに反映されていない銘柄が{{ priceless_count }}件あります。</div>
 {% endif %}
 </div>
+<script>
+  const irBtn = document.getElementById('ir-check-btn');
+  const irStatus = document.getElementById('ir-check-status');
+  const irError = document.getElementById('ir-check-error');
+  async function pollIrCheck() {
+    try {
+      const r = await fetch('/api/v1/ir-checks/latest');
+      const s = await r.json();
+      if (s.status === 'running') {
+        const progress = document.getElementById('ir-check-progress');
+        if (progress) {
+          progress.textContent = s.done_count + '／' + s.total_count + '銘柄 完了';
+        }
+        setTimeout(pollIrCheck, 10000);
+      } else {
+        location.reload();
+      }
+    } catch (e) { setTimeout(pollIrCheck, 15000); }
+  }
+  irBtn.addEventListener('click', async function () {
+    irBtn.disabled = true;
+    irError.textContent = '';
+    try {
+      const r = await fetch('/api/v1/ir-checks', {method: 'POST'});
+      if (!r.ok) {
+        const body = await r.json().catch(function () { return {}; });
+        irError.textContent = body.detail || 'IR発表を取得できませんでした。時間をおいてもう一度実行してください。';
+        irBtn.disabled = false;
+        return;
+      }
+      location.reload();
+    } catch (e) {
+      irError.textContent = 'IR発表を取得できませんでした。接続を確認して、もう一度実行してください。';
+      irBtn.disabled = false;
+    }
+  });
+  {% if ir_check and ir_check.status == 'running' %}pollIrCheck();{% endif %}
+</script>
 <script src="/static/chart.umd.min.js"></script>
 <script>
   const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};

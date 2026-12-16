@@ -129,6 +129,7 @@ from app.routes.master import router as _master_router
 from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
+from app.routes.ai_ir_checks import router as _ai_ir_router
 from app.routes.pages.data import make_router as _make_data_router
 from app.routes.system import install_request_logging, mount_static
 from app.routes.system import router as _system_router
@@ -323,6 +324,7 @@ app.include_router(_master_router)
 app.include_router(_ai_router)
 app.include_router(_ai_tpl_router)
 app.include_router(_ai_consult_router)
+app.include_router(_ai_ir_router)
 app.include_router(_system_router)
 # データ更新画面は取得ロックと fetch_all の現在の実体を引く必要が
 # あるため、getter を注入して組み立てる（routes/pages/data.py）。
