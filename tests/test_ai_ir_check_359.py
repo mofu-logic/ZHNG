@@ -459,3 +459,17 @@ def test_api_latest_never_run(client, db):
     body = client.get("/api/v1/ir-checks/latest").json()
     assert body["status"] == "never_run"
     assert body["items"] == []
+
+
+def test_startup_sweep_ir_check_error_uses_section_name(db):
+    from app.db import initialize_database
+    db.execute(
+        "INSERT INTO ai_ir_check_runs(status, started_at, total_count)"
+        " VALUES (%s, now(), 1)", ("running",))
+    db.commit()
+    initialize_database(db)
+    row = db.execute(
+        "SELECT status, error FROM ai_ir_check_runs"
+        " ORDER BY id DESC LIMIT 1").fetchone()
+    assert row["status"] == "failed"
+    assert row["error"].startswith("保有株のニュースを取得できませんでした")
