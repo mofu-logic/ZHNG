@@ -9,6 +9,7 @@ get_edinet_financial_series / calculate）。
 - 実行ランナーと成否ログ: core/ai_tool_runners.py
 - 取得結果の保存: core/ai_tool_results.py
 - PDF変換サイドカー: core/ai_pdf_sidecar.py
+- 描画取得サイドカー: core/ai_page_renderer.py
 - 自動取得禁止サイトの拒否リスト: core/ai_web_fetch_blocklist.py
 - 日本国債10年利回りの取得: core/ai_jgb_yield.py
 - 開示書類の財務系列の取得: core/ai_edinet_financials.py
@@ -48,6 +49,12 @@ from app.core.ai_html_extract import (
     _extract_text,
     _extract_title,
     _markdown_title as _markdown_title,
+)
+from app.core.ai_page_renderer import (
+    ROUTE_RENDERED,
+    needs_render as _needs_render,
+    render_page_via_sidecar as _render_page_via_sidecar,
+    renderer_enabled as _renderer_enabled,
 )
 from app.core.ai_pdf_sidecar import (
     ROUTE_DEDUPED, ROUTE_PDF_FALLBACK, ROUTE_PDF_SIDECAR,
@@ -172,8 +179,9 @@ def _validate_public_url(url):
                 "取得が拒否されました: 名前解決に失敗しました")
     for ip_text in ips:
         ip = ipaddress.ip_address(ip_text)
-        if (ip.is_private or ip.is_loopback or ip.is_link_local
-                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+        # is_global で判定する。is_private 等の列挙では CGNAT帯
+        # （100.64.0.0/10）などが漏れるため（Issue #491）。
+        if not ip.is_global:
             raise ValueError(
                 "取得が拒否されました: プライベートIPなど"
                 "許可されていない宛先です")
@@ -265,7 +273,42 @@ def _fetch_text_and_title(url):
     if is_pdf_response(
             current, response.headers.get("Content-Type"), content):
         return _convert_pdf_or_fallback(content, html, current)
-    return _trafilatura_result(html, current, ROUTE_TRAFILATURA)
+    return _extract_or_render(html, current)
+
+
+def _extract_or_render(html, url):
+    """静的抽出し、短ければ描画取得へフォールバックする（#491）。
+
+    動的表示ページは静的抽出でナビゲーション等の短い本文しか
+    取れない。その場合だけ描画取得を試し、静的抽出より長い
+    結果が得られたら採用する。描画取得の失敗・短い結果では
+    静的抽出を保持し、相談を止めない。静的抽出自体が失敗した
+    場合も描画取得を試し、それも失敗したら元の失敗を返す。
+    """
+    try:
+        static = _trafilatura_result(html, url, ROUTE_TRAFILATURA)
+    except RuntimeError:
+        static = None
+    if static is not None and not _needs_render(static[0]):
+        return static
+    if not _renderer_enabled():
+        if static is not None:
+            return static
+        return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
+    try:
+        text, title = _render_page_via_sidecar(url)
+    except Exception as e:
+        emit_event("ai_tool.web_fetch.render_failed",
+                   severity="WARNING", success=False,
+                   reason=f"{e.__class__.__name__}: {e}",
+                   conversion_route=ROUTE_TRAFILATURA)
+        if static is not None:
+            return static
+        return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
+    if static is not None and len(text) <= len(static[0]):
+        return static
+    return _FetchResult(text, title or (static[1] if static else ""),
+                        ROUTE_RENDERED)
 
 
 def _truncate_fetch_text(text):
