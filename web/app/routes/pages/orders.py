@@ -1,4 +1,4 @@
-"""注文と株式イベント画面（/orders-and-stock-events）と行フラグメント（ソート用）。"""
+"""注文と株式イベント画面（/orders-and-stock-events）と行フラグメント（ソート・約定状態フィルタ用）。"""
 from datetime import datetime
 
 from fastapi import APIRouter, Request
@@ -77,16 +77,32 @@ def _memo_sql(column):
     )
 
 
-def _status_sql(order_shares_field):
+def _derived_status_sql(order_shares_field):
+    """導出後の約定状態の式（derive_trade_status と同じ規則。
+    取消済みは含めない）。"""
     return (
         "(CASE WHEN executed_shares IS NULL THEN COALESCE(status, '')"
         " WHEN executed_shares = 0 THEN '注文中'"
         f" WHEN {order_shares_field} IS NOT NULL"
         f" AND executed_shares < {order_shares_field}"
-        " THEN '一部約定' ELSE '約定済' END"
-        " || CASE WHEN cancelled_at IS NOT NULL"
+        " THEN '一部約定' ELSE '約定済' END)"
+    )
+
+
+def _status_sql(order_shares_field):
+    return (
+        "(" + _derived_status_sql(order_shares_field)
+        + " || CASE WHEN cancelled_at IS NOT NULL"
         " THEN ' 取消済み' ELSE '' END) COLLATE \"C\""
     )
+
+
+def _status_filter_sql(order_shares_field, status):
+    """約定状態フィルタの WHERE 句とパラメータ。不正な値は
+    絞り込みなし（既存ソートの不正キー扱いに合わせる）。"""
+    if status not in TRADE_STATUSES:
+        return "", ()
+    return f" WHERE {_derived_status_sql(order_shares_field)} = %s", (status,)
 
 
 _BUY_SORT_SQL = {
@@ -130,26 +146,32 @@ def _order_sql(sort_map, sort_key, sort_dir, initial_order):
     return f" ORDER BY {expr} {direction}, {initial_order}"
 
 
-def _load_buys(conn, sort_key=None, sort_dir=None):
+def _load_buys(conn, sort_key=None, sort_dir=None, status=None):
+    where, params = _status_filter_sql("shares", status)
     rows = _rows_with_derived_status(
         conn.execute(
             "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name"
             " FROM buy_lots"
             " LEFT JOIN stocks ON stocks.code = buy_lots.code"
+            + where
             + _order_sql(_BUY_SORT_SQL, sort_key, sort_dir,
-                         _BUY_INITIAL_ORDER)
+                         _BUY_INITIAL_ORDER),
+            params,
         ).fetchall(), "shares")
     return [_with_correction(conn, b, "buy_lot", "buy") for b in rows]
 
 
-def _load_sales(conn, sort_key=None, sort_dir=None):
+def _load_sales(conn, sort_key=None, sort_dir=None, status=None):
+    where, params = _status_filter_sql("sell_shares", status)
     rows = _rows_with_derived_status(
         conn.execute(
             "SELECT sales.*, COALESCE(stocks.name, sales.name) AS name"
             " FROM sales"
             " LEFT JOIN stocks ON stocks.code = sales.code"
+            + where
             + _order_sql(_SALE_SORT_SQL, sort_key, sort_dir,
-                         _SALE_INITIAL_ORDER)
+                         _SALE_INITIAL_ORDER),
+            params,
         ).fetchall(), "sell_shares")
     return [_with_correction(conn, s, "sale", "sell") for s in rows]
 
@@ -248,15 +270,19 @@ def orders(request: Request):
 
 @router.get("/orders-and-stock-events/buys/rows", response_class=HTMLResponse)
 def orders_buy_rows(request: Request):
-    """ソート条件でサーバ側（DB）を並べ替えた買い表の行フラグメント。
+    """ソート・約定状態フィルタ条件でサーバ側（DB）を絞り込み・
+    並べ替えた買い表の行フラグメント。
 
     Issue #262 単位G: 条件をクエリで受け取り、表の行部分（<tr> 群）の
     HTML だけを返す。並べ替えの規則は従来のクライアント側ソートと
-    同じ（_BUY_SORT_SQL のコメント参照）。
+    同じ（_BUY_SORT_SQL のコメント参照）。status は導出後の
+    約定状態（取消済みは含めない）で絞り込み、不正な値は
+    絞り込みなしとする。
     """
     qp = request.query_params
     with db() as conn:
-        buys = _load_buys(conn, qp.get("sort") or "", qp.get("dir") or "")
+        buys = _load_buys(conn, qp.get("sort") or "", qp.get("dir") or "",
+                          qp.get("status") or "")
     return templates.TemplateResponse(
         request, "orders_buys_rows.html", dict(buys=buys),
     )
@@ -264,13 +290,16 @@ def orders_buy_rows(request: Request):
 
 @router.get("/orders-and-stock-events/sales/rows", response_class=HTMLResponse)
 def orders_sale_rows(request: Request):
-    """ソート条件でサーバ側（DB）を並べ替えた売り表の行フラグメント。
+    """ソート・約定状態フィルタ条件でサーバ側（DB）を絞り込み・
+    並べ替えた売り表の行フラグメント。
 
     Issue #262 単位G: 買い表と同じ形（_SALE_SORT_SQL 参照）。
+    status の扱いも買い表と同じ。
     """
     qp = request.query_params
     with db() as conn:
-        sales = _load_sales(conn, qp.get("sort") or "", qp.get("dir") or "")
+        sales = _load_sales(conn, qp.get("sort") or "", qp.get("dir") or "",
+                            qp.get("status") or "")
     return templates.TemplateResponse(
         request, "orders_sales_rows.html", dict(sales=sales),
     )

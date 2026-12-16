@@ -12,6 +12,14 @@
 <div style="margin:6px 0 12px">
   <button type="button" id="buy-add-open">買い注文を追加</button>
 </div>
+<div class="filters" style="margin-top:10px">
+  <label>約定状態
+    <select id="buys-status-filter">
+      <option value="">すべて</option>
+      {% for s in trade_statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+</div>
 <div class="tbltoolbar"><span class="fcount" id="buys-count">データ数：{{ buys|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
 <table id="buys" data-sort-mode="server">
@@ -30,6 +38,14 @@
 <div id="panel-sell" style="display:none">
 <div style="margin:6px 0 12px">
   <button type="button" id="sell-add-open">売り注文を追加</button>
+</div>
+<div class="filters" style="margin-top:10px">
+  <label>約定状態
+    <select id="sales-status-filter">
+      <option value="">すべて</option>
+      {% for s in trade_statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+    </select>
+  </label>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="sales-count">データ数：{{ sales|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
@@ -307,11 +323,14 @@
   // tables on this page share one helper; only the response for
   // the latest request per table may update it (sequence number
   // + AbortController, same approach as unit F).
-  function wireServerSort(tableId, tbodyId, countId, endpoint) {
+  function wireServerSort(tableId, tbodyId, countId, endpoint,
+                          statusFilterId) {
     const table = document.getElementById(tableId);
     if (!table) return;
     const tbody = document.getElementById(tbodyId);
     const count = document.getElementById(countId);
+    const statusFilter = statusFilterId
+      ? document.getElementById(statusFilterId) : null;
     const headers = Array.from(table.querySelectorAll('thead th'));
     let sort = null;
     let seq = 0;
@@ -328,6 +347,9 @@
       if (sort) {
         params.set('sort', sort.key);
         params.set('dir', sort.dir);
+      }
+      if (statusFilter && statusFilter.value) {
+        params.set('status', statusFilter.value);
       }
       const controller = new AbortController();
       abort = controller;
@@ -367,11 +389,16 @@
       sort = {key: th.dataset.sort, dir: e.detail.dir};
       refresh();
     });
+    // 約定状態フィルタの変更でも同じ経路で再取得する
+    // （tbody差し替え・件数更新、ソート条件は保持）。
+    if (statusFilter) {
+      statusFilter.addEventListener('change', refresh);
+    }
   }
   wireServerSort('buys', 'buys-tbody', 'buys-count',
-    '/orders-and-stock-events/buys/rows');
+    '/orders-and-stock-events/buys/rows', 'buys-status-filter');
   wireServerSort('sales', 'sales-tbody', 'sales-count',
-    '/orders-and-stock-events/sales/rows');
+    '/orders-and-stock-events/sales/rows', 'sales-status-filter');
   wireServerSort('stock-events', 'stock-events-tbody',
     'stock-events-count', '/orders-and-stock-events/stock-events/rows');
   // buildPolicyChecks is defined in base.html's trailing script,
