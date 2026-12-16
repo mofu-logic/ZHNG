@@ -29,10 +29,10 @@ _LEGACY_FLAG_KEYS = (
 # ときの、利用者向けの理由。文脈・回答などの内容は含めない固定文。
 _CONSULTATION_INTERRUPTED_ERROR = "サーバーの再起動により中断されました"
 
-# 起動時に実行中のまま残ったIR発表の取得を失敗として確定させるときの
+# 起動時に実行中のまま残った保有株のニュースの取得を失敗として確定させるときの
 # 利用者向けの理由（Issue #359）。対処（再実行）まで書く。
 _IR_CHECK_INTERRUPTED_ERROR = (
-    "IR発表を取得できませんでした（サーバーの再起動により中断され"
+    "保有株のニュースを取得できませんでした（サーバーの再起動により中断され"
     "ました）。もう一度実行してください。")
 
 
@@ -98,7 +98,7 @@ def initialize_database(conn):
         (_CONSULTATION_INTERRUPTED_ERROR,),
     )
     conn.commit()
-    # IR発表の取得も同様に、実行中のまま残っていたら失敗として
+    # 保有株のニュースの取得も同様に、実行中のまま残っていたら失敗として
     # 確定させる（Issue #359）。結果の途中保存は残す。
     conn.execute(
         "UPDATE ai_ir_check_runs SET status = 'failed', error = %s,"
