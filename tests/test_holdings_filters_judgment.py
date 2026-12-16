@@ -232,6 +232,22 @@ def test_dashboard_renders_funding_checkbox_and_clear_button(client, db):
     assert "フィルタをクリア" in page
 
 
+def test_dashboard_clear_button_is_after_last_filter_item():
+    # 「フィルタをクリア」はフィルタ項目の並びの最後（上限（%）の後）に置く。
+    src = DASHBOARD.read_text(encoding="utf-8")
+    start = src.index('<div class="filters">')
+    filters = src[start:src.index('<div class="tbltoolbar">')]
+    item_ids = [
+        "f-q", "f-policy-checks", "f-account", "f-broker", "f-funding",
+        "f-pnl", "f-yield-type", "f-yield", "f-yield-max",
+    ]
+    clear_pos = filters.index('id="f-clear"')
+    for item_id in item_ids:
+        assert filters.index(f'id="{item_id}"') < clear_pos, (
+            f"「フィルタをクリア」が {item_id} より前にあります"
+        )
+
+
 def test_dashboard_script_sends_broker_and_funding_params():
     src = DASHBOARD.read_text(encoding="utf-8")
     assert "f-broker" in src and "f-funding" in src and "f-clear" in src
