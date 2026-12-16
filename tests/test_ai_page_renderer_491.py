@@ -35,8 +35,10 @@ def _install_fake(monkeypatch, status=200, payload=None):
 def test_render_posts_url_to_env_endpoint(monkeypatch):
     monkeypatch.setenv("PAGE_RENDERER_URL", "http://renderer.test:9000/")
     calls = _install_fake(monkeypatch)
-    text, title = renderer.render_page_via_sidecar("https://example.test/ir")
+    text, title, links = renderer.render_page_via_sidecar(
+        "https://example.test/ir")
     assert title == "IRニュース"
+    assert links == []
     assert "描画後の本文" in text
     assert calls[-1] == ("http://renderer.test:9000/render",
                          {"url": "https://example.test/ir"})
@@ -95,7 +97,7 @@ def _install_fetch(monkeypatch, html):
 def test_short_static_text_falls_back_to_render(monkeypatch):
     _install_fetch(monkeypatch, "<html><title>IR</title><body>短い</body></html>")
     monkeypatch.setattr(ai_tools, "_render_page_via_sidecar",
-                        lambda url: ("描画後のIR一覧" * 100, "IRニュース"))
+                        lambda url: ("描画後のIR一覧" * 100, "IRニュース", []))
     monkeypatch.setattr(ai_tools, "_renderer_enabled", lambda: True)
     fetched = ai_tools._fetch_text_and_title("https://example.test/ir")
     assert "描画後のIR一覧" in fetched[0]
@@ -133,7 +135,7 @@ def test_render_shorter_than_static_is_not_adopted(monkeypatch):
     _install_fetch(monkeypatch, "<html><body>" + "静的本文" * 100 + "</body></html>")
     monkeypatch.setattr(ai_tools, "_renderer_enabled", lambda: True)
     monkeypatch.setattr(ai_tools, "_render_page_via_sidecar",
-                        lambda url: ("短い", ""))
+                        lambda url: ("短い", "", []))
     fetched = ai_tools._fetch_text_and_title("https://example.test/ir")
     assert "静的本文" in fetched[0]
 
