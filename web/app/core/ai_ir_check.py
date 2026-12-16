@@ -92,11 +92,11 @@ _PDF_TEXT_LIMIT = 12000
 _PDF_TEXT_MIN = 100
 
 NO_CONNECTION_MESSAGE = (
-    "IR発表を取得できませんでした。設定画面でモデル接続の"
+    "保有株のニュースを取得できませんでした。設定画面でモデル接続の"
     "「Webの情報を参照する」を有効にしてから、もう一度実行してください。"
 )
 ALREADY_RUNNING_MESSAGE = (
-    "IR発表の取得を実行中です。終わってからもう一度実行してください。"
+    "保有株のニュースの取得を実行中です。終わってからもう一度実行してください。"
 )
 
 
@@ -382,7 +382,7 @@ def run_ir_check(run_id, today=None, check_one=None):
         with db() as conn:
             if stocks and failures == len(stocks):
                 _finish_run(conn, run_id, "failed", (
-                    f"IR発表を取得できませんでした（{first_error}）。"
+                    f"保有株のニュースを取得できませんでした（{first_error}）。"
                     "モデルが起動しているか、設定画面のモデル接続を"
                     "確認してから、もう一度実行してください。"))
             else:
@@ -396,7 +396,7 @@ def run_ir_check(run_id, today=None, check_one=None):
         try:
             with db() as conn:
                 _finish_run(conn, run_id, "failed", (
-                    f"IR発表を取得できませんでした（{reason}）。"
+                    f"保有株のニュースを取得できませんでした（{reason}）。"
                     "モデルが起動しているか、設定画面のモデル接続を"
                     "確認してから、もう一度実行してください。"))
         except Exception:
