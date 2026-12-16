@@ -70,11 +70,11 @@ def _select_dividend(row):
     auto = fnum(row["dividend_auto"])
     if auto is not None:
         return {"value": auto,
-                "source": "配当マスタ（自動取得の1株配当・会社予想）"}
+                "source": "配当マスタ（Yahoo自動取得の1株配当・会社予想）"}
     forecast = fnum(row["dividend_forecast"])
     if forecast is not None:
         return {"value": forecast,
-                "source": "配当マスタ（会社予想の1株配当）"}
+                "source": "配当マスタ（Yahoo取得の会社予想の1株配当）"}
     return None
 
 
@@ -364,17 +364,29 @@ def _safe_section(label, source, code, build):
         return _missing_section(label, reason)
 
 
-def _indicator_section(edinet_result, indicator_inputs):
-    """EDINETの構造化データと入力から計算済み指標の節を作る。
+def _indicator_section(edinet_result, indicator_inputs,
+                       jquants_result=None, jquants_error=None,
+                       timeout_seconds=10.0):
+    """構造化データと入力から計算済み指標の節を作る。
 
     EDINETが取れなくても、現在値と配当だけで作れる指標は計算し、
-    残りは不足として明示する（#472）。
+    残りは不足として明示する（#472）。J-Quants予想が取れない
+    場合は理由を渡し、予想指標を不足として明示する（#489）。
     """
     series = (edinet_result or {}).get("series") or {}
     inputs = indicator_inputs or {}
+    forecast = (jquants_result or {}).get("forecast")
+    if forecast is not None:
+        reason = None
+    elif jquants_error is not None:
+        reason = _failure_reason(jquants_error, timeout_seconds)
+    else:
+        reason = (jquants_result or {}).get("reason") or \
+            "業績予想の構造化データがありません"
     return build_indicator_section(
         inputs.get("price"), inputs.get("dividend"),
-        series.get("annual"))
+        series.get("annual"), forecast=forecast,
+        forecast_reason=reason)
 
 
 def append_context_values(context, code, *, jgb_fetcher=None,
@@ -423,7 +435,8 @@ def append_context_values(context, code, *, jgb_fetcher=None,
                                      code, timeout_seconds)),
         _safe_section(
             _INDICATORS_LABEL, _INDICATORS_SOURCE, code,
-            lambda: _indicator_section(edinet_result,
-                                       indicator_inputs)),
+            lambda: _indicator_section(
+                edinet_result, indicator_inputs, jquants_result,
+                jquants_error, timeout_seconds)),
     ]
     return context + "\n\n" + "\n\n".join(sections)

@@ -352,3 +352,27 @@ def format_forecast_text(row):
         "参考である。実績は開示書類の財務系列（EDINET）を正とする。",
     ]
     return "\n".join(lines)
+
+
+def forecast_inputs(row):
+    """最新予想の行を表示期間の構造化予想へ変換する（Issue #489）。
+
+    計算済み指標の入力用で、表示する期間（当期／翌期）の選択は
+    format_forecast_text と同じ _display_prefix に従う。金額は円、
+    EPS・配当は1株あたり円のまま返す（未開示は None）。
+    """
+    prefix = _display_prefix(row)
+    start, end = _period(row, prefix)
+    return {
+        "label": "当期予想" if prefix == "f" else "翌期予想",
+        "period_start": start,
+        "period_end": end,
+        "disc_date": row.get("disc_date"),
+        "dividend_disc_date": row.get("dividend_disc_date")
+        or row.get("disc_date"),
+        "sales": row.get(prefix + "_sales"),
+        "operating_income": row.get(prefix + "_op"),
+        "net_income": row.get(prefix + "_np"),
+        "eps": row.get(prefix + "_eps"),
+        "dividend_annual": row.get(prefix + "_div_ann"),
+    }
