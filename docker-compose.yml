@@ -19,6 +19,7 @@ services:
     environment:
       DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock
       PDF_CONVERTER_URL: http://pdf-converter:8000
+      PAGE_RENDERER_URL: http://page-renderer:8000
       # 解析用DB（stock_analysis）への読み取り接続だけを持つ。
       # EDINET／J-Quants APIキーは analysis-index 側だけに渡す
       # （ADR 011、016）。
@@ -39,6 +40,7 @@ services:
     networks:
       - default
       - pdf-internal
+      - renderer-net
     restart: unless-stopped
 
   # PDF変換専用サイドカー（Issue #412）。取得済みバイト列の
@@ -55,6 +57,31 @@ services:
     read_only: true
     tmpfs:
       - /tmp:size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # 描画取得サイドカー（Issue #491、ADR 017）。動的表示ページを
+  # ヘッドレスブラウザで描画して本文を返す。pdf-converter と違い
+  # 外部サイトへ取得に出るため internal ネットワークには入れず、
+  # 全リクエストに禁止ドメイン・プライベートIP遮断をかける。
+  # ポートは公開しない。web は depends_on しない（停止時は静的
+  # 抽出結果を保持して相談を止めないため）。
+  page-renderer:
+    build: ./page-renderer
+    # web との専用ネットワークだけに参加させ、db 等へは到達
+    # できない構成にする。外部取得が要るため internal にはしない。
+    networks:
+      - renderer-net
+    init: true
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
     cap_drop:
       - ALL
     security_opt:
@@ -98,3 +125,6 @@ networks:
   # internal: true により外部への経路を持たない。
   pdf-internal:
     internal: true
+  # web と page-renderer の間だけのネットワーク。page-renderer は
+  # ここから外部へ出るが、db 等のいる default には参加しない。
+  renderer-net:
