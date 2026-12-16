@@ -86,14 +86,14 @@
 {% endif %}
 </div>
 
-<h2>インパクトのあるIR発表</h2>
+<h2>保有株のニュース</h2>
 <div class="section-body">
 <div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
 <div style="margin:8px 0">
-  <button type="button" id="ir-check-btn" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>IR発表を取得する</button>
+  <button type="button" id="ir-check-btn" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>保有株のニュースを取得する</button>
   <span id="ir-check-status">
   {% if ir_check and ir_check.status == 'running' %}
-  {{ running_status('IR発表を取得中です', ir_check.started_epoch_ms, ir_check.elapsed_clock_text) }}
+  {{ running_status('保有株のニュースを取得中です', ir_check.started_epoch_ms, ir_check.elapsed_clock_text) }}
   <span id="ir-check-progress">{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄 完了</span>
   {% endif %}
   </span>
@@ -120,13 +120,13 @@
 </table>
 </div>
 {% elif ir_check.status != 'running' %}
-<div class="note">インパクトのあるIR発表はありませんでした。</div>
+<div class="note">保有株のニュースはありませんでした。</div>
 {% endif %}
 {% if ir_check.failures %}
 <div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ f.code }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
 {% endif %}
 {% else %}
-<div class="note">IR発表の取得はまだ実行されていません。</div>
+<div class="note">保有株のニュースの取得はまだ実行されていません。</div>
 {% endif %}
 </div>
 
@@ -217,13 +217,13 @@
       const r = await fetch('/api/v1/ir-checks', {method: 'POST'});
       if (!r.ok) {
         const body = await r.json().catch(function () { return {}; });
-        irError.textContent = body.detail || 'IR発表を取得できませんでした。時間をおいてもう一度実行してください。';
+        irError.textContent = body.detail || '保有株のニュースを取得できませんでした。時間をおいてもう一度実行してください。';
         irBtn.disabled = false;
         return;
       }
       location.reload();
     } catch (e) {
-      irError.textContent = 'IR発表を取得できませんでした。接続を確認して、もう一度実行してください。';
+      irError.textContent = '保有株のニュースを取得できませんでした。接続を確認して、もう一度実行してください。';
       irBtn.disabled = false;
     }
   });

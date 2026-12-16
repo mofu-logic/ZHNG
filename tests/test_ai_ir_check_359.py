@@ -1,7 +1,7 @@
-"""Issue #359: インパクトのあるIR発表（手動実行・2段構え）のテスト。
+"""Issue #359: 保有株のニュース（手動実行・2段構え）のテスト。
 
 仕様（Issue #359 最新コメント 2026-12-16 と本実装指示）:
-- サマリー画面に「インパクトのあるIR発表」節と取得ボタン。手動実行のみ。
+- サマリー画面に「保有株のニュース」節と取得ボタン。手動実行のみ。
 - 対象は所有銘柄のみ。公式IR限定・直近1日・2段構え
   （1段目: 一覧確認でインパクト/サマリ/PDFリンク、インパクト中以上だけ
   2段目で開示PDFをプログラム側取得し数値・理由を足す）。
@@ -318,8 +318,8 @@ def test_summary_page_shows_ir_section_button_and_saved_result(client, db):
             "content": "営業利益を上方修正した。",
             "pdf_url": "https://example.co.jp/ir/a.pdf"})
     page = client.get("/summary").text
-    assert "インパクトのあるIR発表" in page
-    assert "IR発表を取得する" in page
+    assert "保有株のニュース" in page
+    assert "保有株のニュースを取得する" in page
     assert "業績予想の上方修正" in page
     assert "営業利益を上方修正した。" in page
     assert "https://example.co.jp/ir/a.pdf" in page
@@ -330,8 +330,8 @@ def test_summary_page_shows_ir_section_button_and_saved_result(client, db):
 def test_summary_page_ir_section_empty_state_and_running(client, db):
     seed_settings(db)
     page = client.get("/summary").text
-    assert "インパクトのあるIR発表" in page
-    assert "IR発表を取得する" in page
+    assert "保有株のニュース" in page
+    assert "保有株のニュースを取得する" in page
     assert "まだ" in page
     _seed_connection(db)
     with ir.db() as conn:
@@ -459,3 +459,17 @@ def test_api_latest_never_run(client, db):
     body = client.get("/api/v1/ir-checks/latest").json()
     assert body["status"] == "never_run"
     assert body["items"] == []
+
+
+def test_startup_sweep_ir_check_error_uses_section_name(db):
+    from app.db import initialize_database
+    db.execute(
+        "INSERT INTO ai_ir_check_runs(status, started_at, total_count)"
+        " VALUES (%s, now(), 1)", ("running",))
+    db.commit()
+    initialize_database(db)
+    row = db.execute(
+        "SELECT status, error FROM ai_ir_check_runs"
+        " ORDER BY id DESC LIMIT 1").fetchone()
+    assert row["status"] == "failed"
+    assert row["error"].startswith("保有株のニュースを取得できませんでした")
