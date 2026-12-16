@@ -25,11 +25,11 @@ jobs:
           git fetch -q --depth=1 origin "${{ github.ref }}"
           git checkout -q FETCH_HEAD
       - name: Syntax check (compileall)
-        run: python3 -m compileall -q src/web/app src/pdf-converter
+        run: python3 -m compileall -q src/web/app src/pdf-converter src/page-renderer
       - name: Lint (ruff, scope pinned in ruff.toml)
         run: |
           pip install --quiet "ruff==0.17.6"
-          cd src && ruff check web/app tests tests_e2e pdf-converter
+          cd src && ruff check web/app tests tests_e2e pdf-converter page-renderer
 
   tests:
     runs-on: ubuntu-latest
@@ -76,6 +76,8 @@ jobs:
         run: docker build -t zhng-web:ci src/web
       - name: Build pdf-converter image
         run: docker build -t zhng-pdf-converter:ci src/pdf-converter
+      - name: Build page-renderer image
+        run: docker build -t zhng-page-renderer:ci src/page-renderer
 
   gitleaks:
     runs-on: ubuntu-latest
