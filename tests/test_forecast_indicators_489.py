@@ -124,6 +124,9 @@ def test_forecast_indicators_with_formula_source_and_disclosure():
     assert "45.45%" in payout, payout
     assert "50" in payout and "110" in payout, payout
     assert "Yahoo" in payout and "正" in payout, payout
+    # Yahoo値の対象期間は明示されていないため、同期間と
+    # みなして計算している旨を示す
+    assert "同期間" in payout, payout
 
     # 予想営業利益率 = 13,200百万円 ÷ 132,000百万円 = 10.00%
     margin = _line(section, "予想営業利益率")

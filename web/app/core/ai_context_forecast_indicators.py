@@ -94,7 +94,8 @@ def _payout_dividend(ctx):
         source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
         return yahoo, (f"1株配当（会社予想） {yen(yahoo)}"
                        "（配当予想の正であるYahoo取得値、"
-                       f"{source}）")
+                       f"{source}。Yahoo取得値の対象期間は明示されて"
+                       "いないため、当期予想と同期間の配当として計算）")
     if reference is not None:
         disc = date_text(forecast.get("dividend_disc_date")
                           or forecast.get("disc_date"))
