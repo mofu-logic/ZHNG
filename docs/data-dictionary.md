@@ -27,7 +27,9 @@
 - 銘柄コード（`code`）は4桁英数字の証券コード。
   解析用DBでは `stock_code` が同じ形に正規化した値で、
   本体DBと銘柄コードをキーに揃える（ADR 011）。
-  日経平均は指数として同じ `code` の枠に保存される。
+  日経平均は指数として `N225` の `code` で日次
+  スナップショットにだけ保存される（`price_points`
+  には入らない）。
 - 口座区分の許可値は特定／NISA／普通の3つで、正の
   定義は `web/app/config.py` の `ACCOUNT_TYPES`。
   保有と保有イベントでは NN＋CHECK 制約、買い・売り
@@ -106,7 +108,8 @@
 `source_type`（発生源）の値：`buy_lot`（買い注文）、
 `sale`（売り注文）、`manual`（手動登録・訂正・株式
 イベント）、`import`（CSVインポート）、`transfer`
-（移管）、`code_change`（銘柄コード変更）。
+（移管）、`reprice`（単価付け替え）、`code_change`
+（銘柄コード変更）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -119,21 +122,21 @@
 | `source_id` | integer | | 発生源の行ID（注文IDなど。手動等ではNULL） |
 | `event_date` | date | | 出来事の日付。NULL は旧モデル（日付を持たない連動記録）で、導出対象外 |
 | `delta_shares` | integer | | 株数の差分（買いは正、売りは負）。差分イベントで使う |
-| `price` | numeric | | 差分の単価（円）。買い差分の移動平均計算と売却損益の再計算に使う。NULL の場合は発生源の注文の単価で補う |
+| `price` | numeric | | 差分の単価（円）。買い差分の移動平均計算と売却損益の再計算に使う。NULL の補完は売却損益再計算（売り注文の売却単価）と旧モデル変換（注文単価・控え列からの復元）の経路だけで、現行の買い差分の導出では補完せず、単価 NULL のまま株数だけ増えて平均取得単価は変わらない |
 | `abs_shares` | integer | | 保有状態（`baseline`）の絶対株数 |
 | `abs_avg_price` | numeric | | 保有状態の平均取得単価（円）。株数0では導出側で無効になる |
-| `ratio` | numeric | | 比率イベントの倍率（後÷前）の控え。導出の正は分数の2列 |
+| `ratio` | numeric | | 比率イベントの倍率（後÷前）の控え。導出は分数の2列を優先し、分数が無い旧行ではこの倍率で導出する（フォールバック） |
 | `ratio_from` | integer | | 比率の分母（変換前の単位）。導出は `株数 × ratio_to ÷ ratio_from` の整数演算 |
 | `ratio_to` | integer | | 比率の分子（変換後の単位） |
 | `corrects_event_id` | integer | | 訂正イベントが指す対象イベントのID |
-| `reverses_event_id` | integer | | 旧モデルで打ち消し対象を指していた列。現行の導出では使わず、削除プレビューの参照だけが残る |
+| `reverses_event_id` | integer | | 旧モデルで打ち消し対象を指していた列。現行の導出では使わないが、削除プレビュー・旧モデル変換（打ち消し対象の無効化）・旧取引削除（開始保有状態を訂正するかどうかの判定）で現行も参照する |
 | `voided_at` | timestamptz | | 無効化した日時。NULL でない行は導出から外れる |
 | `not_in_baseline` | boolean | NN、既定 false | 保有状態に含まれない差分の印。付いた差分は発生日以降で最初の保有状態の直後まで保留され、その保有状態の確定後に効く |
 | `event_group_id` | text | | 対になる株式イベント（移管など）をまとめる識別子 |
-| `shares_before` | integer | | 記録時点の導出株数（前）の控え。導出の入力ではない |
-| `shares_after` | integer | | 記録時点の導出株数（後）の控え。導出の入力ではない |
-| `avg_price_before` | numeric | | 記録時点の平均取得単価（前）の控え。導出の入力ではない |
-| `avg_price_after` | numeric | | 記録時点の平均取得単価（後）の控え。導出の入力ではない |
+| `shares_before` | integer | | 記録時点の導出株数（前）の控え。現行導出の入力ではないが、旧モデル変換では最初のイベントのこの値と `avg_price_before` が開始保有状態の絶対値になる |
+| `shares_after` | integer | | 記録時点の導出株数（後）の控え。現行導出の入力ではないが、旧モデル変換では保有状態へ変換されるイベントの絶対株数や差分単価の復元に使われる |
+| `avg_price_before` | numeric | | 記録時点の平均取得単価（前）の控え。現行導出の入力ではないが、旧モデル変換では最初のイベントのこの値と `shares_before` が開始保有状態の絶対値になる |
+| `avg_price_after` | numeric | | 記録時点の平均取得単価（後）の控え。現行導出の入力ではないが、旧モデル変換では保有状態へ変換されるイベントの平均取得単価や差分単価の復元に使われる |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
 ### buy_lots（買い注文）
@@ -172,14 +175,14 @@
 | `id` | serial | PK | 注文ID |
 | `code` | text | | 銘柄コード |
 | `name` | text | | 銘柄名の控え |
-| `buy_price` | numeric | | 取得単価（円）。導出：売却イベント直前の導出平均取得単価を約定株数で加重平均した値で再計算される。明示入力した値が優先する |
+| `buy_price` | numeric | | 取得単価（円）。登録時は明示入力が優先し、未入力なら売却時点の導出平均取得単価で補う。訂正時の再計算では導出値（売却イベント直前の導出平均取得単価を約定株数で加重平均した値）で無条件に上書きされる |
 | `sell_price` | numeric | | 売却単価（円） |
 | `sell_shares` | integer | | 注文株数 |
 | `executed_shares` | integer | 既定 0 | 約定株数 |
 | `status` | text | 既定 '注文中' | 約定状態（注文中／一部約定／約定済） |
 | `order_start_date` | date | | 注文日 |
 | `executed_date` | date | | 約定日 |
-| `profit` | numeric | | 売却損益（円）。導出：各売却イベントについて（イベント単価 − 直前の導出平均取得単価）× 約定株数を合計して再計算される。明示入力した値が優先する |
+| `profit` | numeric | | 売却損益（円）。登録時は明示入力が優先し、未入力なら取得単価・売却単価・約定株数から補う。訂正時の再計算では導出値（各売却イベントについて（イベント単価 − 直前の導出平均取得単価）× 約定株数の合計）で無条件に上書きされる |
 | `account_type` | text | CHECK（NULLまたは許可リスト） | 口座区分。NULL＝保有に連動しない履歴 |
 | `broker` | text | | 証券会社名 |
 | `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |
@@ -247,7 +250,7 @@
 | `policy` | text | | 方針 |
 | `memo` | text | | メモ |
 | `target_price` | numeric | | 希望購入価格（円） |
-| `judgment_updated_on` | date | | 判断更新日。方針・メモ・希望購入価格のいずれかが変化した日 |
+| `judgment_updated_on` | date | | 判断更新日。方針・メモ・希望購入価格・優先度のいずれかが変化した日 |
 | `priority` | text | | 優先度（A／B／C。NULL＝未設定。検証はAPI側で、DB制約はない） |
 
 ### price_points（株価履歴）
@@ -258,7 +261,7 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 行ID |
-| `code` | text | NN | 銘柄コード（日経平均も同じ枠） |
+| `code` | text | NN | 銘柄コード。日経平均（`N225`）は日次スナップショットのみに保存され、本表には入らない |
 | `captured_at` | timestamptz | NN | 取得日時 |
 | `price` | numeric | NN | 現在値（円） |
 | `day_high` | numeric | | 当日高値（円） |
@@ -370,9 +373,10 @@ key/value 形式。値の意味と既定は「設定キー」の節に
 
 ### ai_connections（AIモデル接続）
 
-AI相談で使うモデル接続。生成パラメータとベース指示・
-往復上限は任意設定で、NULL＝未設定（相談リクエストに
-含めない／既定文・既定上限を使う）。
+AI相談で使うモデル接続。生成パラメータと往復上限は
+任意設定で、NULL＝未設定（相談リクエストに含めない／
+既定上限を使う）。基本姿勢（system）はアプリ固定で、
+接続ごとのプロンプト設定は廃止済み。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -387,7 +391,7 @@ AI相談で使うモデル接続。生成パラメータとベース指示・
 | `top_p` | double precision | | 生成パラメータ |
 | `top_k` | integer | | 生成パラメータ |
 | `repeat_penalty` | double precision | | 生成パラメータ |
-| `base_instruction` | text | | ベース指示（追加の指示文） |
+| `base_instruction` | text | | 廃止済みの未使用列。接続ごとのプロンプト廃止後も列だけ残り、読み書きしない |
 | `max_tool_rounds` | integer | | ツール往復上限。NULL＝既定上限 |
 
 ### ai_skills（AIスキル）
@@ -442,7 +446,7 @@ AI相談で使うモデル接続。生成パラメータとベース指示・
 | `top_p` | double precision | | 同上 |
 | `top_k` | integer | | 同上 |
 | `repeat_penalty` | double precision | | 同上 |
-| `base_instruction` | text | | 実際に使った指示文の控え（空欄接続では既定文が入る。画面表示しない） |
+| `base_instruction` | text | | 実際に使った固定 system（基本姿勢）の控え。接続設定によらず常に同じ固定文が入る（画面表示しない） |
 | `max_tool_rounds` | integer | | 実際に使った往復上限の控え（空欄接続では既定上限が入る） |
 
 ### ai_tool_results（AI相談のWeb取得結果）
@@ -505,7 +509,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
-| `version_num` | varchar | PK | 適用済みリビジョンID |
+| `version_num` | varchar(32) | PK | 適用済みリビジョンID |
 
 ## 設定キー（settings）
 
