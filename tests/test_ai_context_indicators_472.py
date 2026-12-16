@@ -23,7 +23,7 @@
 
 作れないものは不足明示にする:
 
-  会社予想 PER（予想 EPS が文脈に無い）。入力が欠けた指標・
+  予想PER（予想EPSが文脈に無い場合。予想がある場合の計算は #489）。入力が欠けた指標・
   EPS が0以下で倍率に意味が無い PER・前年度が0以下や前年度でない
   （期間が約1年でない、連結／単体や会計基準が変わった）成長率は、
   値を捏造せず不足／算出不可として理由付きで明示する。中間期は
@@ -239,9 +239,9 @@ def test_section_lists_indicators_with_formula_source_and_date():
 
 
 def test_forecast_per_is_missing_without_forecast_eps():
-    # 予想EPSは文脈に無いので、会社予想PERは作らず不足として明示する
+    # 予想EPSは文脈に無いので、予想PERは作らず不足として明示する
     section = _require_section()
-    _assert_missing(section, "会社予想PER", "予想EPS")
+    _assert_missing(section, "予想PER", "予想EPS")
 
 
 def test_missing_price_marks_price_indicators_missing_only():

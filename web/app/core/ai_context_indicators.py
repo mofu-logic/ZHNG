@@ -1,89 +1,86 @@
 """計算済み指標を文脈へ渡すための純粋な計算と文面組み立て（#472）。
 
 今の文脈のデータ（現在値・1株配当・EDINET財務系列の直近年度と
-前年度）から決定的に作れる指標だけをプログラムで計算し、入力と
-式・出典・時点付きで1指標1行に組み立てる。入力が欠ける指標や
-倍率・成長率に意味が無い指標は、値を捏造せず不足／算出不可として
-理由付きで明示する。DBやネットワークには依存しない。
-"""
-from datetime import date, datetime
-from decimal import Decimal
+前年度・J-Quants最新予想）から決定的に作れる指標だけをプログラム
+で計算し、入力と式・出典・時点付きで1指標1行に組み立てる。入力が
+欠ける指標や倍率・成長率に意味が無い指標は、値を捏造せず不足／
+算出不可として理由付きで明示する。DBやネットワークには依存しない。
 
-from app.formatting import fmt_price
-from app.timezones import JST
+実績はEDINETを正、予想はJ-Quantsを正とする（#489）。予想の行には
+予想であること・対象期間・開示日・12週間遅延を明示する。配当予想
+の正はYahoo取得値で、予想配当性向でJ-Quantsの配当を使う場合は
+参考である旨を明示する。
+"""
+from datetime import date
+
+from app.core.ai_context_forecast_indicators import (
+    forecast_growth_line, forecast_margin_line,
+    forecast_payout_line, forecast_per_line)
+from app.core.ai_context_indicator_common import (
+    dividend_value, millions, missing_line, period_end,
+    period_value, price_missing, price_note, price_value, yen)
 
 _HEADER = (
     "## 計算済み指標\n"
     "プログラムで計算した指標です。入力が欠ける指標は不足として"
-    "明示し、推測で補わないでください。財務系列の金額の入力は"
+    "明示し、推測で補わないでください。財務系列と予想の金額の入力は"
     "百万円単位で示します（現在値・1株配当（会社予想）・"
-    "EPS（実績）・BPSは円、"
+    "EPS（実績・予想）・BPSは円、"
     "発行済株式総数は株）。")
 
 
-def build_indicator_section(price, dividend, annual):
-    """現在値・1株配当・年度系列から計算済み指標の節を組み立てる。
+def build_indicator_section(price, dividend, annual, forecast=None,
+                            forecast_reason=None):
+    """現在値・1株配当・年度系列・最新予想から指標の節を組み立てる。
 
     price は {"value": 円, "as_of": date/datetime, "source": 文言}
     か None、dividend は {"value": 円, "source": 文言} か None、
     annual は古い順の期間 dict の列（values は円・EPS は円／株・
-    発行済株式総数は株）か None／空列。
+    発行済株式総数は株）か None／空列。forecast は表示期間（当期／
+    翌期）の構造化予想（label・period_start・period_end・disc_date・
+    dividend_disc_date・sales・operating_income・net_income・eps・
+    dividend_annual。金額は円、EPS・配当は円／株）か None で、
+    取れない場合は forecast_reason に理由を渡す（#489）。
     """
     periods = list(annual) if annual else []
     ctx = {
         "price": price,
         "dividend": dividend,
+        "periods": periods,
         "latest": periods[-1] if periods else None,
         "prior": periods[-2] if len(periods) >= 2 else None,
+        "forecast": forecast,
+        "forecast_reason": forecast_reason,
     }
     lines = [
         _per_line(ctx),
-        "- 会社予想PER: 不足（予想EPSが文脈に無いため"
-        "算出できません）",
+        forecast_per_line(ctx),
         _pbr_line(ctx),
         _yield_line(ctx),
+        forecast_payout_line(ctx),
         _roe_line(ctx),
         _equity_ratio_line(ctx),
         _operating_margin_line(ctx),
+        forecast_margin_line(ctx),
         _growth_line(ctx, "売上高成長率", "net_sales", "売上高"),
         _growth_line(ctx, "営業利益成長率", "operating_income",
                      "営業利益"),
         _growth_line(ctx, "純利益成長率",
                      "profit_attributable_to_owners",
                      "親会社株主に帰属する純利益"),
+        forecast_growth_line(ctx, "予想売上高成長率", "sales",
+                              "売上高", "net_sales"),
+        forecast_growth_line(ctx, "予想営業利益成長率",
+                              "operating_income", "営業利益",
+                              "operating_income"),
+        forecast_growth_line(ctx, "予想純利益成長率", "net_income",
+                              "純利益",
+                              "profit_attributable_to_owners"),
+        forecast_growth_line(ctx, "予想EPS成長率", "eps", "EPS",
+                              "basic_eps", unit="yen"),
         _market_cap_line(ctx),
     ]
     return _HEADER + "\n" + "\n".join(lines)
-
-
-# ---------------------------------------------------------------- 入力
-
-def _value(period, key):
-    """期間の項目値。行なし・「－」・キー無しは欠けたものとして None。"""
-    if period is None or key in (period.get("absent_items") or []):
-        return None
-    values = period.get("values") or {}
-    if key not in values or values[key] is None:
-        return None
-    return float(values[key])
-
-
-def _price_value(ctx):
-    price = ctx["price"] or {}
-    value = price.get("value")
-    if value is None or float(value) <= 0:
-        return None
-    return float(value)
-
-
-def _dividend_value(ctx):
-    dividend = ctx["dividend"] or {}
-    value = dividend.get("value")
-    return None if value is None else float(value)
-
-
-def _missing(label, reasons, kind="不足"):
-    return f"- {label}: {kind}（{'、'.join(reasons)}）"
 
 
 def _item_missing(ctx, item):
@@ -92,149 +89,104 @@ def _item_missing(ctx, item):
     return f"直近年度の{item}が無いため算出できません"
 
 
-def _price_missing():
-    return "現在値が無い（または0以下）ため算出できません"
-
-
-# ---------------------------------------------------------------- 整形
-
-def _yen(value):
-    return f"{fmt_price(value)}円"
-
-
-def _millions(value):
-    millions = (Decimal(str(value)) / Decimal(1_000_000)).normalize()
-    return f"{millions:,f}百万円"
-
-
 def _shares(value):
     return f"{int(value):,}株"
 
 
-def _date_text(value):
-    if isinstance(value, datetime):
-        if value.tzinfo is not None:
-            value = value.astimezone(JST)
-        return value.date().isoformat()
-    if isinstance(value, date):
-        return value.isoformat()
-    return str(value)[:10] if value else "不明"
-
-
-def _period_end(period):
-    return _date_text(period.get("period_end")) if period else "不明"
-
-
-def _price_note(ctx):
-    price = ctx["price"] or {}
-    as_of = price.get("as_of")
-    source = price.get("source") or "現在値"
-    if as_of is None:
-        return (f"現在値の時点（取得日時）: 不明"
-                f"（取得日時が取れていません、{source}）")
-    if isinstance(as_of, datetime):
-        if as_of.tzinfo is not None:
-            as_of = as_of.astimezone(JST)
-        text = as_of.isoformat(sep=" ", timespec="seconds")
-    else:
-        text = _date_text(as_of)
-    return f"現在値の時点（取得日時）: {text}（{source}）"
-
-
 def _edinet_note(ctx, item):
-    return (f"{item}は直近年度（期末 {_period_end(ctx['latest'])}）、"
+    return (f"{item}は直近年度（期末 {period_end(ctx['latest'])}）、"
             "出典: EDINET財務系列")
 
 
 # ---------------------------------------------------------------- 指標
 
 def _per_line(ctx):
-    price = _price_value(ctx)
-    eps = _value(ctx["latest"], "basic_eps")
+    price = price_value(ctx)
+    eps = period_value(ctx["latest"], "basic_eps")
     reasons = []
     if price is None:
-        reasons.append(_price_missing())
+        reasons.append(price_missing())
     if eps is None:
         reasons.append(_item_missing(ctx, "EPS（基本EPS）"))
     if reasons:
-        return _missing("PER（実績）", reasons)
+        return missing_line("PER（実績）", reasons)
     if eps <= 0:
-        return _missing(
+        return missing_line(
             "PER（実績）",
-            [f"直近年度のEPSが0以下（{_yen(eps)}）のため"
+            [f"直近年度のEPSが0以下（{yen(eps)}）のため"
              "倍率に意味がありません"], kind="算出不可")
     return (f"- PER（実績）: {price / eps:.2f}倍"
-            f"（現在値 {_yen(price)} ÷ EPS {_yen(eps)}"
+            f"（現在値 {yen(price)} ÷ EPS {yen(eps)}"
             "（EPSは実績で、予想EPSではありません）。"
-            f"{_price_note(ctx)}、{_edinet_note(ctx, 'EPS')}）")
+            f"{price_note(ctx)}、{_edinet_note(ctx, 'EPS')}）")
 
 
 def _pbr_line(ctx):
-    price = _price_value(ctx)
-    equity = _value(ctx["latest"], "shareholders_equity")
-    shares = _value(ctx["latest"], "issued_shares")
+    price = price_value(ctx)
+    equity = period_value(ctx["latest"], "shareholders_equity")
+    shares = period_value(ctx["latest"], "issued_shares")
     reasons = []
     if price is None:
-        reasons.append(_price_missing())
+        reasons.append(price_missing())
     if equity is None:
         reasons.append(_item_missing(ctx, "株主資本"))
     if shares is None:
         reasons.append(_item_missing(ctx, "発行済株式総数"))
     if reasons:
-        return _missing("PBR", reasons)
+        return missing_line("PBR", reasons)
     if equity <= 0 or shares <= 0:
-        return _missing(
+        return missing_line(
             "PBR",
             ["株主資本または発行済株式総数が0以下のため"
              "BPSに意味がありません"], kind="算出不可")
     bps = equity / shares
     return (f"- PBR: {price / bps:.2f}倍"
-            f"（現在値 {_yen(price)} ÷ BPS {_yen(bps)}。"
-            f"BPS = 株主資本 {_millions(equity)} ÷ 発行済株式総数 "
+            f"（現在値 {yen(price)} ÷ BPS {yen(bps)}。"
+            f"BPS = 株主資本 {millions(equity)} ÷ 発行済株式総数 "
             f"{_shares(shares)}（自己株式を含む発行済株式総数を使用）。"
-            f"{_price_note(ctx)}、"
+            f"{price_note(ctx)}、"
             f"{_edinet_note(ctx, '株主資本・発行済株式総数')}）")
 
 
 def _yield_line(ctx):
-    price = _price_value(ctx)
-    dividend = _dividend_value(ctx)
+    price = price_value(ctx)
+    dividend = dividend_value(ctx)
     reasons = []
     if dividend is None:
         reasons.append(
             "1株配当（会社予想）が無いため算出できません")
     if price is None:
-        reasons.append(_price_missing())
+        reasons.append(price_missing())
     if reasons:
-        return _missing("配当利回り", reasons)
+        return missing_line("配当利回り", reasons)
     source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
     return (f"- 配当利回り: {dividend / price * 100:.2f}%"
             "（会社予想配当で計算。"
-            f"1株配当（会社予想） {_yen(dividend)} ÷ "
-            f"現在値 {_yen(price)}。"
-            f"配当の出所: {source}、{_price_note(ctx)}）")
+            f"1株配当（会社予想） {yen(dividend)} ÷ "
+            f"現在値 {yen(price)}。"
+            f"配当の出所: {source}、{price_note(ctx)}）")
 
 
 def _ratio_line(ctx, label, numerator_key, numerator_item,
                 denominator_key, denominator_item, note_item,
                 suffix=""):
-    numerator = _value(ctx["latest"], numerator_key)
-    denominator = _value(ctx["latest"], denominator_key)
+    numerator = period_value(ctx["latest"], numerator_key)
+    denominator = period_value(ctx["latest"], denominator_key)
     reasons = []
     if numerator is None:
         reasons.append(_item_missing(ctx, numerator_item))
     if denominator is None:
         reasons.append(_item_missing(ctx, denominator_item))
     if reasons:
-        return _missing(label, reasons)
+        return missing_line(label, reasons)
     if denominator <= 0:
-        return _missing(
+        return missing_line(
             label,
             [f"{denominator_item}が0以下のため比率に意味がありません"],
             kind="算出不可")
     return (f"- {label}: {numerator / denominator * 100:.2f}%"
-            f"（{numerator_item} {_millions(numerator)} ÷ "
-            f"{denominator_item} {_millions(denominator)}。"
+            f"（{numerator_item} {millions(numerator)} ÷ "
+            f"{denominator_item} {millions(denominator)}。"
             f"{_edinet_note(ctx, note_item)}{suffix}）")
 
 
@@ -291,52 +243,52 @@ def _comparable(ctx):
 
 def _growth_line(ctx, label, key, item):
     if ctx["latest"] is None:
-        return _missing(label, [_item_missing(ctx, item)])
+        return missing_line(label, [_item_missing(ctx, item)])
     if ctx["prior"] is None:
-        return _missing(
+        return missing_line(
             label, ["前年度の財務系列が無いため前年比は算出できません"])
     incomparable = _comparable(ctx)
     if incomparable is not None:
-        return _missing(label, [incomparable])
-    latest = _value(ctx["latest"], key)
-    prior = _value(ctx["prior"], key)
+        return missing_line(label, [incomparable])
+    latest = period_value(ctx["latest"], key)
+    prior = period_value(ctx["prior"], key)
     reasons = []
     if latest is None:
         reasons.append(_item_missing(ctx, item))
     if prior is None:
         reasons.append(f"前年度の{item}が無いため算出できません")
     if reasons:
-        return _missing(label, reasons)
+        return missing_line(label, reasons)
     if prior <= 0:
-        return _missing(
+        return missing_line(
             label,
             [f"前年度の{item}が0以下のため成長率に意味がありません"],
             kind="算出不可")
     growth = (latest - prior) / prior * 100
     return (f"- {label}（前年比）: {growth:+.2f}%"
-            f"（{item} {_millions(latest)}"
-            f"（期末 {_period_end(ctx['latest'])}）÷ 前年度 "
-            f"{_millions(prior)}（期末 {_period_end(ctx['prior'])}）"
+            f"（{item} {millions(latest)}"
+            f"（期末 {period_end(ctx['latest'])}）÷ 前年度 "
+            f"{millions(prior)}（期末 {period_end(ctx['prior'])}）"
             " − 1。出典: EDINET財務系列）")
 
 
 def _market_cap_line(ctx):
-    price = _price_value(ctx)
-    shares = _value(ctx["latest"], "issued_shares")
+    price = price_value(ctx)
+    shares = period_value(ctx["latest"], "issued_shares")
     reasons = []
     if price is None:
-        reasons.append(_price_missing())
+        reasons.append(price_missing())
     if shares is None:
         reasons.append(_item_missing(ctx, "発行済株式総数"))
     if reasons:
-        return _missing("時価総額", reasons)
+        return missing_line("時価総額", reasons)
     if shares <= 0:
-        return _missing(
+        return missing_line(
             "時価総額",
             ["発行済株式総数が0以下のため算出できません"],
             kind="算出不可")
     cap = price * shares
-    return (f"- 時価総額: {_millions(cap)}"
-            f"（現在値 {_yen(price)} × 発行済株式総数 "
+    return (f"- 時価総額: {millions(cap)}"
+            f"（現在値 {yen(price)} × 発行済株式総数 "
             f"{_shares(shares)}（自己株式を含む発行済株式総数を使用）。"
-            f"{_price_note(ctx)}、{_edinet_note(ctx, '発行済株式総数')}）")
+            f"{price_note(ctx)}、{_edinet_note(ctx, '発行済株式総数')}）")
