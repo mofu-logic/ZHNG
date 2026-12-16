@@ -39,7 +39,6 @@
     <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}</select>
   </label>
   <label><input type="checkbox" id="f-funding"> 売却候補のみ</label>
-  <button type="button" id="f-clear">フィルタをクリア</button>
   <label>損益
     <select id="f-pnl"><option value="">すべて</option><option value="pos">含み益</option><option value="neg">含み損</option></select>
   </label>
@@ -52,6 +51,7 @@
   <label>上限（%）
     <input type="number" id="f-yield-max" step="0.1" min="0" style="width:80px" placeholder="例：2">
   </label>
+  <button type="button" id="f-clear">フィルタをクリア</button>
 </div>
 
 <div class="tbltoolbar"><span class="fcount" id="f-count">データ数：{{ items|length }}件</span></div>
