@@ -1,0 +1,58 @@
+"""インパクトのあるIR発表のルート（/api/v1/ir-checks、Issue #359）。
+
+開始は実行レコードを作って即座に返し、実行は BackgroundTasks で
+非同期に行う（AI相談・株価取得と同じ仕組み）。進捗と結果は
+latest で引く。開始できない理由は detail でそのまま返す
+（納得できて対処が分かる文言は core 側が持つ）。
+"""
+from fastapi import APIRouter, BackgroundTasks, HTTPException
+
+from app.core.ai_ir_check import (
+    IrCheckError,
+    latest_ir_check,
+    run_ir_check,
+    start_ir_check,
+)
+from app.db import db
+
+router = APIRouter()
+
+
+def _run_out(latest):
+    if latest is None:
+        return {"status": "never_run", "items": [], "failures": []}
+    return {
+        "id": latest["id"],
+        "status": latest["status"],
+        "error": latest["error"],
+        "total_count": latest["total_count"],
+        "done_count": latest["done_count"],
+        "started_at_text": latest["started_at_text"],
+        "items": [
+            {key: item[key] for key in (
+                "code", "name", "impact", "summary", "content",
+                "pdf_url")}
+            for item in latest["items"]
+        ],
+        "failures": [
+            {key: item[key] for key in ("code", "name", "error")}
+            for item in latest["failures"]
+        ],
+    }
+
+
+@router.post("/api/v1/ir-checks", status_code=201, tags=["ir-checks"])
+def api_ir_checks_create(background: BackgroundTasks):
+    with db() as conn:
+        try:
+            run = start_ir_check(conn)
+        except IrCheckError as e:
+            raise HTTPException(status_code=409, detail=str(e))
+    background.add_task(run_ir_check, run["id"])
+    return {"id": run["id"], "status": run["status"]}
+
+
+@router.get("/api/v1/ir-checks/latest", tags=["ir-checks"])
+def api_ir_checks_latest():
+    with db() as conn:
+        return _run_out(latest_ir_check(conn))

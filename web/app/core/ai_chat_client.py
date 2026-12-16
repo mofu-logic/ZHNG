@@ -231,7 +231,7 @@ def _map_stream_error(error):
 
 
 def post_chat(connection, messages, tools=None, timeout=None,
-              is_cancelled=None, trace_label=None):
+              is_cancelled=None, trace_label=None, extra_params=None):
     """生成をストリーミングで受け取り、従来形式の応答 dict を返す。
 
     取消（is_cancelled が真）を検知したら接続を閉じて
@@ -261,6 +261,11 @@ def post_chat(connection, messages, tools=None, timeout=None,
     # 生成パラメータは設定した項目だけを送る（空欄は含めず、
     # サーバ既定のまま。0 も設定値として送る）。
     for name, value in sampling_params(connection).items():
+        if value is not None:
+            payload[name] = value
+    # 呼び出し側が固定する生成パラメータ（IR発表取得の
+    # reasoning_effort 等、Issue #359）。接続設定より後に重ねる。
+    for name, value in (extra_params or {}).items():
         if value is not None:
             payload[name] = value
     if tools:
