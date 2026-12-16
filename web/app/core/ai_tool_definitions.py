@@ -26,7 +26,9 @@ TOOL_DEFINITIONS = [
             "name": "web_fetch",
             "description": (
                 "WebページやPDFを取得し、本文テキストを返す"
-                "（PDFはMarkdownへ変換される）。"),
+                "（PDFはMarkdownへ変換される。動的表示ページでは"
+                "描画取得し、ページ内リンク一覧を本文末尾に"
+                "付記する）。"),
             "parameters": {
                 "type": "object",
                 "properties": {

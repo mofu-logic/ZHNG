@@ -52,6 +52,7 @@ from app.core.ai_html_extract import (
 )
 from app.core.ai_page_renderer import (
     ROUTE_RENDERED,
+    merge_text_and_links as _merge_text_and_links,
     needs_render as _needs_render,
     render_page_via_sidecar as _render_page_via_sidecar,
     renderer_enabled as _renderer_enabled,
@@ -296,7 +297,7 @@ def _extract_or_render(html, url):
             return static
         return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
     try:
-        text, title = _render_page_via_sidecar(url)
+        text, title, links = _render_page_via_sidecar(url)
     except Exception as e:
         emit_event("ai_tool.web_fetch.render_failed",
                    severity="WARNING", success=False,
@@ -307,7 +308,10 @@ def _extract_or_render(html, url):
         return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
     if static is not None and len(text) <= len(static[0]):
         return static
-    return _FetchResult(text, title or (static[1] if static else ""),
+    # リンク一覧は本文末尾へ付記する（Issue #359）。保存上限で
+    # 付記が切り落とされないよう、全体を上限以内に収める。
+    merged = _merge_text_and_links(text, links, MAX_FETCH_CHARS)
+    return _FetchResult(merged, title or (static[1] if static else ""),
                         ROUTE_RENDERED)
 
 
