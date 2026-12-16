@@ -1,0 +1,695 @@
+# データ辞書
+
+本体DBと解析用DB `stock_analysis` の全テーブル・全列と、
+`settings` テーブルの設定キーの意味を記す。概念モデルと
+全体像は [ARCHITECTURE.md](../ARCHITECTURE.md) が正であり、
+本書は列の詳細だけを持つ。
+
+スキーマの正は、本体DBが Alembic マイグレーション
+（`web/migrations/`、本書執筆時点の最新は `0019`）、
+解析用DBがサービス側の冪等なスキーマ作成
+（`web/app/edinet_documents.py` の `ensure_schema` から
+辿る各 `ensure_*_schema`）である。本書と食い違う場合は
+そちらが正であり、本書を直す。
+
+## 読み方
+
+- 「制約」欄の略号：PK＝主キー、FK＝外部キー、
+  一意＝一意インデックス、NN＝NOT NULL、
+  既定＝列の既定値。何も書いていない列は NULL 可で
+  既定値なし。
+- `serial` は integer ＋シーケンス既定値
+  （`nextval(...)`）を指す。`timestamptz` は
+  timestamp with time zone の略。
+- 「導出」と記した列・テーブルは、他の記録から再計算
+  される結果の保存（キャッシュ）であり、正ではない。
+  手で書き換える経路は置かない。
+- 銘柄コード（`code`）は4桁英数字の証券コード。
+  解析用DBでは `stock_code` が同じ形に正規化した値で、
+  本体DBと銘柄コードをキーに揃える（ADR 011）。
+  日経平均は指数として `N225` の `code` で日次
+  スナップショットにだけ保存される（`price_points`
+  には入らない）。
+- 口座区分の許可値は特定／NISA／普通の3つで、正の
+  定義は `web/app/config.py` の `ACCOUNT_TYPES`。
+  保有と保有イベントでは NN＋CHECK 制約、買い・売り
+  注文では NULL（保有に連動しない履歴の印）を許す
+  CHECK 制約が付く（ADR 005）。
+- FK は明記した2件だけであり、それ以外のテーブル間の
+  参照（`code`、`broker`、`run_id` など）は制約なしの
+  論理参照である。
+
+## 本体DB
+
+### stocks（銘柄マスタ）
+
+銘柄の基本情報。保有・候補・取得の対象になった銘柄が
+載る。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `name` | text | NN | 銘柄名 |
+| `market` | text | | 市場（取得元ページのURLサフィックス判定にも使う） |
+| `industry` | text | | 業種。取得元ページから取り、約6か月ごとに取り直す |
+| `industry_fetched_on` | date | | 業種を最後に取得した日 |
+
+### brokers（証券会社マスタ）
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `name` | text | PK | 証券会社名。保有・注文・イベントの `broker` はこの値を論理参照する（NULL＝未指定） |
+
+### holdings（保有）
+
+保有イベント列から導出される現在状態のキャッシュ。
+正は `holding_events` であり、本表は導出結果に合わせて
+再構築される（9節・ADR 006）。導出株数が0になった
+キーの行は削除されるため、株数0の行は残らない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `code` | text | NN | 銘柄コード |
+| `account_type` | text | NN、CHECK（許可リスト） | 口座区分 |
+| `broker` | text | | 証券会社名（NULL＝未指定） |
+| `avg_price` | numeric | NN | 平均取得単価（円）。導出：買い差分では移動平均で再計算し、売り差分では変えない。比率イベントでは倍率で割り直す |
+| `shares` | integer | NN | 保有株数。導出結果 |
+
+一意制約：`(code, account_type, broker)` の一意
+インデックス `holdings_code_account_uidx`
+（`NULLS NOT DISTINCT`。証券会社未指定同士の重複も
+弾く）。保有のキーはこの3列である。
+
+### holding_events（保有イベント）
+
+保有の正。現実に起きた出来事を追記専用で記録し、
+記録された値は直接書き換えない。誤りは訂正イベントを
+積んで直し、削除は無効化（`voided_at`）と再導出で
+表す。導出は日単位で行う：その日に絶対値指定
+（`kind = 'baseline'`、利用者向け呼称は「保有状態」）が
+あればその日の終了時点はそれで確定し、なければ前日の
+状態にその日の差分を足す。比率イベントは同日の差分
+より先に適用する。訂正は、対象イベントへ最新の訂正の
+非NULL項目をマージしてから導出する。
+
+`kind`（出来事の種別）の値：
+
+- `buy` / `sell`：買い・売りの差分（約定の進捗が
+  生む。移管・その他取得も差分として効く）
+- `baseline`：保有状態（絶対値指定）
+- `correction`：差分イベントへの訂正
+- `baseline_correction`：保有状態への訂正
+- `ratio`：株式分割・併合の比率変換
+- `transfer`：移管など行を跨ぐ移動（対になる行を
+  `event_group_id` でまとめる）
+- `other_acquisition`：売買によらない取得
+
+`source_type`（発生源）の値：`buy_lot`（買い注文）、
+`sale`（売り注文）、`manual`（手動登録・訂正・株式
+イベント）、`import`（CSVインポート）、`transfer`
+（移管）、`reprice`（単価付け替え）、`code_change`
+（銘柄コード変更）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | イベントID。同日内の適用順はこの順 |
+| `code` | text | NN | 銘柄コード |
+| `account_type` | text | NN、CHECK（許可リスト） | 口座区分 |
+| `broker` | text | | 証券会社名（NULL＝未指定） |
+| `kind` | text | NN | 出来事の種別（上記） |
+| `source_type` | text | NN | 発生源（上記） |
+| `source_id` | integer | | 発生源の行ID（注文IDなど。手動等ではNULL） |
+| `event_date` | date | | 出来事の日付。NULL は旧モデル（日付を持たない連動記録）で、導出対象外 |
+| `delta_shares` | integer | | 株数の差分（買いは正、売りは負）。差分イベントで使う |
+| `price` | numeric | | 差分の単価（円）。買い差分の移動平均計算と売却損益の再計算に使う。NULL の補完は売却損益再計算（売り注文の売却単価）と旧モデル変換（注文単価・控え列からの復元）の経路だけで、現行の買い差分の導出では補完せず、単価 NULL のまま株数だけ増えて平均取得単価は変わらない |
+| `abs_shares` | integer | | 保有状態（`baseline`）の絶対株数 |
+| `abs_avg_price` | numeric | | 保有状態の平均取得単価（円）。株数0では導出側で無効になる |
+| `ratio` | numeric | | 比率イベントの倍率（後÷前）の控え。導出は分数の2列を優先し、分数が無い旧行ではこの倍率で導出する（フォールバック） |
+| `ratio_from` | integer | | 比率の分母（変換前の単位）。導出は `株数 × ratio_to ÷ ratio_from` の整数演算 |
+| `ratio_to` | integer | | 比率の分子（変換後の単位） |
+| `corrects_event_id` | integer | | 訂正イベントが指す対象イベントのID |
+| `reverses_event_id` | integer | | 旧モデルで打ち消し対象を指していた列。現行の導出では使わないが、削除プレビュー・旧モデル変換（打ち消し対象の無効化）・旧取引削除（開始保有状態を訂正するかどうかの判定）で現行も参照する |
+| `voided_at` | timestamptz | | 無効化した日時。NULL でない行は導出から外れる |
+| `not_in_baseline` | boolean | NN、既定 false | 保有状態に含まれない差分の印。付いた差分は発生日以降で最初の保有状態の直後まで保留され、その保有状態の確定後に効く |
+| `event_group_id` | text | | 対になる株式イベント（移管など）をまとめる識別子 |
+| `shares_before` | integer | | 記録時点の導出株数（前）の控え。現行導出の入力ではないが、旧モデル変換では最初のイベントのこの値と `avg_price_before` が開始保有状態の絶対値になる |
+| `shares_after` | integer | | 記録時点の導出株数（後）の控え。現行導出の入力ではないが、旧モデル変換では保有状態へ変換されるイベントの絶対株数や差分単価の復元に使われる |
+| `avg_price_before` | numeric | | 記録時点の平均取得単価（前）の控え。現行導出の入力ではないが、旧モデル変換では最初のイベントのこの値と `shares_before` が開始保有状態の絶対値になる |
+| `avg_price_after` | numeric | | 記録時点の平均取得単価（後）の控え。現行導出の入力ではないが、旧モデル変換では保有状態へ変換されるイベントの平均取得単価や差分単価の復元に使われる |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
+### buy_lots（買い注文）
+
+買いの注文と約定の記録。約定の進捗が保有イベントを
+生む。`account_type` が NULL の行は保有に連動しない
+履歴である。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 注文ID |
+| `code` | text | | 銘柄コード |
+| `name` | text | | 銘柄名の控え |
+| `avg_price` | numeric | | 注文単価（円）。約定分はこの単価で保有に効く |
+| `shares` | integer | | 注文株数 |
+| `executed_shares` | integer | | 約定株数 |
+| `status` | text | 既定 '約定済' | 約定状態。語彙は注文中／一部約定／約定済の3つ（`TRADE_STATUSES`） |
+| `order_start_date` | date | | 注文日 |
+| `executed_date` | date | | 約定日 |
+| `purchase_date` | date | | 旧「買付日」。移行元として残し、現行は `executed_date` が正 |
+| `account_type` | text | CHECK（NULLまたは許可リスト） | 口座区分。NULL＝保有に連動しない履歴 |
+| `broker` | text | | 証券会社名 |
+| `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |
+| `policy` | text | | 旧・方針メモ。現行の方針の正は `stock_judgments.policy` |
+| `trigger_note` | text | | 旧・買い判断のきっかけメモ |
+| `note` | text | | 備考 |
+
+### sales（売り注文）
+
+売りの注文と約定の記録。約定の進捗が保有イベントを
+生む。`account_type` が NULL の行は保有に連動しない
+履歴である。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 注文ID |
+| `code` | text | | 銘柄コード |
+| `name` | text | | 銘柄名の控え |
+| `buy_price` | numeric | | 取得単価（円）。登録時は明示入力が優先し、未入力なら売却時点の導出平均取得単価で補う。訂正時の再計算では導出値（売却イベント直前の導出平均取得単価を約定株数で加重平均した値）で無条件に上書きされる |
+| `sell_price` | numeric | | 売却単価（円） |
+| `sell_shares` | integer | | 注文株数 |
+| `executed_shares` | integer | 既定 0 | 約定株数 |
+| `status` | text | 既定 '注文中' | 約定状態（注文中／一部約定／約定済） |
+| `order_start_date` | date | | 注文日 |
+| `executed_date` | date | | 約定日 |
+| `profit` | numeric | | 売却損益（円）。登録時は明示入力が優先し、未入力なら取得単価・売却単価・約定株数から補う。訂正時の再計算では導出値（各売却イベントについて（イベント単価 − 直前の導出平均取得単価）× 約定株数の合計）で無条件に上書きされる |
+| `account_type` | text | CHECK（NULLまたは許可リスト） | 口座区分。NULL＝保有に連動しない履歴 |
+| `broker` | text | | 証券会社名 |
+| `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |
+| `memo` | text | | 備考 |
+
+### dividend_benefits（配当マスタ）
+
+配当の事実を持つ。保有になった銘柄はここに載る
+（メンバー規則）。1株配当（会社予想）の正は自動取得値
+のみで、手編集の経路を持たせない（ADR 001）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する |
+| `dividend_forecast` | numeric | | 1株配当（会社予想、円）。取得のたびに `dividend_auto` と同じ値で上書きされる。`dividend_auto` が無い行ではこちらを使う（統一規則は `COALESCE(dividend_auto, dividend_forecast, 0)`） |
+| `created_on` | date | 既定 CURRENT_DATE | マスタに載った日 |
+
+### benefits（優待）
+
+優待の有無・体感額・内容と、申込・到着・期限の実務
+メモを1つの概念として持つ。自動取得できないため
+手編集する。優待体感額は銘柄ごとに受け取る総額
+（株数に比例しない）として扱う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `benefit_status` | text | NN、既定 '未設定' | 優待ステータス。許可値は未設定／なし／あり／廃止（`BENEFIT_STATUSES`。検証はAPI側で、DB制約はない） |
+| `benefit_value` | numeric | | 優待体感額（円、総額）。優待込み利回りの計算に使う |
+| `benefit_desc` | text | | 優待内容 |
+| `shareholder_no` | text | | 株主番号 |
+| `deadline_1` | date | | 申込期限1 |
+| `deadline_2` | date | | 申込期限2 |
+| `delivery_waiting` | boolean | NN、既定 false | 配送待ちかどうか |
+| `handling_status` | text | | 対応状況（自由文） |
+| `form_arrival_1` | date | | 申込書到着日1 |
+| `form_arrival_2` | date | | 申込書到着日2 |
+| `item_arrival_1` | date | | 優待品到着日1 |
+| `item_arrival_2` | date | | 優待品到着日2 |
+
+### stock_judgments（判断）
+
+銘柄への判断。配当・優待の事実とは分けて持つ。
+方針の正はここであり、保有銘柄一覧はこの値を表示する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `policy` | text | | 方針 |
+| `judgment_on` | date | | 判断日 |
+| `judgment_note` | text | | 判断メモ |
+| `funding_target` | boolean | | 資金確保の対象かどうか |
+
+### candidates（購入候補）
+
+買いを検討中の銘柄。保有ではないため、配当マスタへの
+自動反映やサマリーの集計には含めないが、夜間バッチの
+取得対象には含める。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `added_at` | timestamptz | NN、既定 now() | 候補に追加した日時 |
+| `policy` | text | | 方針 |
+| `memo` | text | | メモ |
+| `target_price` | numeric | | 希望購入価格（円） |
+| `judgment_updated_on` | date | | 判断更新日。方針・メモ・希望購入価格・優先度のいずれかが変化した日 |
+| `priority` | text | | 優先度（A／B／C。NULL＝未設定。検証はAPI側で、DB制約はない） |
+
+### price_points（株価履歴）
+
+取得のたびに残す価格の履歴。現在値はこの表の直近行で、
+無ければ日次スナップショットの終値で補う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `code` | text | NN | 銘柄コード。日経平均（`N225`）は日次スナップショットのみに保存され、本表には入らない |
+| `captured_at` | timestamptz | NN | 取得日時 |
+| `price` | numeric | NN | 現在値（円） |
+| `day_high` | numeric | | 当日高値（円） |
+| `day_low` | numeric | | 当日安値（円） |
+| `volume` | bigint | | 出来高（株） |
+
+### daily_snapshots（日次スナップショット）
+
+日次の終値と指標。時系列グラフや前日比較の土台。
+取得元ページから取れた項目だけが入り、取れなかった
+項目は NULL。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード（日経平均も同じ枠） |
+| `snap_date` | date | PK | 対象日 |
+| `close_price` | numeric | | 終値（円） |
+| `prev_close` | numeric | | 前日終値（円） |
+| `open_price` | numeric | | 始値（円） |
+| `day_high` | numeric | | 高値（円） |
+| `day_low` | numeric | | 安値（円） |
+| `volume` | bigint | | 出来高（株） |
+| `market_cap_m` | numeric | | 時価総額（百万円） |
+| `dividend_forecast` | numeric | | 取得時点の1株配当（会社予想、円） |
+| `dividend_yield` | numeric | | 配当利回り（取得元の表示値） |
+| `per` | numeric | | PER（取得元の表示値） |
+| `pbr` | numeric | | PBR（取得元の表示値） |
+| `equity_ratio` | numeric | | 自己資本比率（取得元の表示値） |
+
+### fetch_runs（取得履歴）
+
+株価取得の実行単位。起動時に未完了のまま残った行は
+自動で閉じる。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 実行ID |
+| `started_at` | timestamptz | | 開始日時 |
+| `finished_at` | timestamptz | | 終了日時。NULL＝実行中（または未完了） |
+| `total_count` | integer | | 取得対象の総件数 |
+| `done_count` | integer | 既定 0 | 処理済み件数 |
+| `ok_count` | integer | | 成功件数 |
+| `ng_count` | integer | | 失敗件数 |
+| `note` | text | | 実行の種別・備考（手動／夜間などの区別と、拒否・異常の理由の追記） |
+
+### dividend_changes（配当変化）
+
+取得時に配当予想が変わった銘柄の記録。サマリー表示に
+使う。保有銘柄は配当マスタの前回値と、購入候補は前回
+スナップショットと比較し、初回取得では記録しない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `run_id` | integer | | 変化を検出した取得実行（`fetch_runs.id`） |
+| `code` | text | NN | 銘柄コード |
+| `old_div` | numeric | | 変更前の1株配当（円） |
+| `new_div` | numeric | | 変更後の1株配当（円） |
+
+### trading_holidays（取引日カレンダー：祝日）
+
+国民の祝日（内閣府CSVから取得）。休場日の判定に使う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `holiday_date` | date | PK | 祝日の日付 |
+| `name` | text | | 祝日名 |
+
+### trading_calendar_state（取引日カレンダー：取得状態）
+
+祝日の年次取得の状態。1行だけを持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK | 行ID（単一行） |
+| `last_success_date` | date | | 最後に取得に成功した日 |
+| `refresh_failed` | boolean | NN、既定 false | 直近の年次取得が失敗したかどうか |
+
+### settings（設定）
+
+key/value 形式。値の意味と既定は「設定キー」の節に
+記す。数値は文字列化して保存し、読み出し時に数値へ
+戻す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `key` | text | PK | 設定キー |
+| `value` | text | | 設定値（文字列） |
+
+### app_logs（動作ログ）
+
+画面表示用のログ。OpenTelemetry のログデータモデルに
+沿った形で、標準出力のJSONと対になる。秘密情報やAIの
+回答本文・文脈は含めない。保持期間（設定
+`log_retention_days`）を過ぎた行は削除される。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `ts` | timestamptz | NN | 記録日時 |
+| `severity` | text | | 深刻度の表示名 |
+| `severity_number` | integer | | 深刻度の数値（OTelの SeverityNumber） |
+| `body` | text | | ログ本文 |
+| `attributes` | jsonb | | 付加属性 |
+| `trace_id` | text | | トレースID |
+| `span_id` | text | | スパンID |
+
+インデックス：`app_logs_ts_idx`（`ts` 降順）。
+
+### ai_connections（AIモデル接続）
+
+AI相談で使うモデル接続。生成パラメータと往復上限は
+任意設定で、NULL＝未設定（相談リクエストに含めない／
+既定上限を使う）。基本姿勢（system）はアプリ固定で、
+接続ごとのプロンプト設定は廃止済み。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 接続ID |
+| `name` | text | NN | 接続名 |
+| `endpoint` | text | NN | エンドポイントURL |
+| `api_key` | text | | APIキー（秘密情報。ログ・画面表示に含めない） |
+| `model` | text | NN | 使用モデル名 |
+| `timeout_seconds` | integer | NN、既定 600 | 相談全体の制限時間（秒） |
+| `tools_enabled` | boolean | NN、既定 false | 「Webの情報を参照する」の有効化。既定OFF |
+| `temperature` | double precision | | 生成パラメータ |
+| `top_p` | double precision | | 生成パラメータ |
+| `top_k` | integer | | 生成パラメータ |
+| `repeat_penalty` | double precision | | 生成パラメータ |
+| `base_instruction` | text | | 廃止済みの未使用列。接続ごとのプロンプト廃止後も列だけ残り、読み書きしない |
+| `max_tool_rounds` | integer | | ツール往復上限。NULL＝既定上限 |
+
+### ai_skills（AIスキル）
+
+分析の方法を定義する Markdown。名前と説明は本文の
+フロントマター（`name` / `description`）に持ち、列には
+分けない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | スキルID |
+| `markdown` | text | NN | スキル本文（フロントマター含む） |
+
+### ai_request_templates（AI要望テンプレート）
+
+相談の追加の要望の雛形。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | テンプレートID |
+| `name` | text | NN | テンプレート名 |
+| `body` | text | NN | 要望本文 |
+
+### ai_consultations（AI相談）
+
+相談1実行のレコード。スキル本文・文脈・生成設定は
+実行開始時点の控えとして保存し、元のスキル・接続が
+変わっても当時の内容で振り返れる。`status` の値は
+`running`（回答作成中）／`succeeded`（完了）／`failed`（失敗）／
+`cancelled`（取消）。サーバ再起動で `running` のまま
+残った行は次回起動時に `failed` として確定する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 相談ID |
+| `created_at` | timestamptz | NN、既定 now() | 開始日時 |
+| `code` | text | NN | 対象の銘柄コード |
+| `skill_id` | integer | | 使ったスキル（`ai_skills.id`） |
+| `skill_name` | text | | スキル名の控え |
+| `skill_markdown` | text | | スキル本文の控え |
+| `connection_id` | integer | | 使った接続（`ai_connections.id`） |
+| `connection_name` | text | | 接続名の控え |
+| `model` | text | | 使用モデル名の控え |
+| `context` | text | | モデルへ渡した文脈の控え |
+| `request` | text | | 追加の要望 |
+| `answer` | text | | 回答本文 |
+| `elapsed_seconds` | double precision | | 所要時間（秒） |
+| `status` | text | NN、既定 'running' | 状態（上記） |
+| `error` | text | | 失敗理由 |
+| `tool_calls_count` | integer | NN、既定 0 | Web参照（ツール実行）回数 |
+| `temperature` | double precision | | 実際に使った生成パラメータの控え |
+| `top_p` | double precision | | 同上 |
+| `top_k` | integer | | 同上 |
+| `repeat_penalty` | double precision | | 同上 |
+| `base_instruction` | text | | 実際に使った固定 system（基本姿勢）の控え。接続設定によらず常に同じ固定文が入る（画面表示しない） |
+| `max_tool_rounds` | integer | | 実際に使った往復上限の控え（空欄接続では既定上限が入る） |
+
+### ai_tool_results（AI相談のWeb取得結果）
+
+`web_fetch` の取得本文の保存先（参照カードの実体）。
+モデルには参照カードだけを返し、本文は `read_result`
+で少しずつ読ませる。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID（参照カードの識別子） |
+| `consultation_id` | integer | NN、FK → `ai_consultations(id)` ON DELETE CASCADE | 紐づく相談 |
+| `url` | text | | 取得元URL |
+| `title` | text | | ページタイトル |
+| `content` | text | | 取得本文 |
+| `created_at` | timestamptz | NN、既定 now() | 取得日時 |
+
+### ai_ir_check_runs（保有株のニュース取得の実行）
+
+公式IRの確認（AI夜間チェック）の実行単位。結果は
+保存され、サマリー再表示で前回結果と実行日時が見える。
+サーバ再起動で実行中のまま残った行は次回起動時に
+失敗として確定する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 実行ID |
+| `status` | text | NN | 状態（`running`／`succeeded`／`failed`） |
+| `connection_id` | integer | | 使った接続（`ai_connections.id`） |
+| `connection_name` | text | | 接続名の控え |
+| `model` | text | | 使用モデル名の控え |
+| `started_at` | timestamptz | | 開始日時 |
+| `finished_at` | timestamptz | | 終了日時 |
+| `total_count` | integer | NN、既定 0 | 対象銘柄数 |
+| `done_count` | integer | NN、既定 0 | 処理済み銘柄数 |
+| `error` | text | | 実行全体の失敗理由 |
+
+### ai_ir_check_items（保有株のニュース取得の銘柄別結果）
+
+インパクトのある銘柄と、失敗した銘柄だけを保存する。
+特筆なしの銘柄は保存しない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `run_id` | integer | NN、FK → `ai_ir_check_runs(id)` ON DELETE CASCADE | 紐づく実行 |
+| `code` | text | NN | 銘柄コード |
+| `name` | text | | 銘柄名の控え |
+| `impact` | text | | インパクト度（高／中／低） |
+| `summary` | text | | サマリ |
+| `content` | text | | 内容 |
+| `pdf_url` | text | | 開示PDFへの直接リンク |
+| `error` | text | | この銘柄の失敗理由 |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
+### alembic_version（マイグレーション管理）
+
+Alembic が管理する適用済みリビジョン。アプリは読み
+書きしない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `version_num` | varchar(32) | PK | 適用済みリビジョンID |
+
+## 設定キー（settings）
+
+保存の正は `web/app/settings.py`。行が無いキーは既定値
+で読む。数値キーは文字列化した数値、真偽キーは
+`'true'` / `'false'`、時刻キーは `HH:MM` 文字列。
+
+| キー | 型 | 既定 | 意味・導出 |
+| --- | --- | --- | --- |
+| `tax_rate` | 数値（割合） | 0.20315 | 源泉徴収税率。表示は%換算 |
+| `target_dividend_total` | 数値（円） | 0 | 年間配当目標 |
+| `target_yield_buy` | 数値（割合） | 0 | 目標配当利回り（買値ベース） |
+| `target_yield_now` | 数値（割合） | 0 | 目標配当利回り（現在値ベース） |
+| `target_yield_portfolio` | 数値（割合） | 0.04 | 目標配当利回り（評価額ベース） |
+| `log_retention_days` | 数値（日） | 90 | 動作ログの保持期間 |
+| `benefit_deadline_alert_days` | 数値（日） | 30 | 優待期限アラートの対象日数（0〜3650の範囲外は既定に戻す） |
+| `otel_enabled` | 真偽 | false | OTLP/HTTP での外部送信の有効化 |
+| `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
+| `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
+| `fetch_start_time` | 文字列 `HH:MM` | `01:00` | 夜間バッチ開始時刻（JST）。形式不正は既定に戻す |
+
+導出値で保存しないもの：月あたり所得（税引き後）の
+目標は `年間配当目標 ×（1 − 税率）÷ 12`（四捨五入）を
+表示時に再計算する。保存行は持たない（旧キー
+`target_monthly_income` と `confirm_dialogs_enabled`
+は廃止済みで、マイグレーションで削除される）。
+
+## 解析用DB（stock_analysis）
+
+EDINET の開示書類インデックス、抽出済み財務系列の
+キャッシュと抽出ジョブ、J-Quants 財務サマリーの蓄積を
+置く。本体DBとはスキーマもマイグレーションも分離し、
+銘柄コードをキーに揃える（ADR 011、016）。スキーマは
+`analysis-index` サービス側が冪等に作成し、本体の
+Alembic には入れない。web は参照と抽出依頼のみを行う。
+
+### edinet_documents（EDINET開示書類インデックス）
+
+EDINET API の書類一覧を日単位で蓄積した索引。
+初期構築は過去10年分の走査で、以後は毎日01:00 JST に
+日次差分を取る。列は API 応答の項目の写しで、
+`stock_code` だけ正規化した導出列である。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `doc_id` | text | PK | 書類管理番号（docID） |
+| `edinet_code` | text | | 提出者の EDINET コード |
+| `sec_code` | text | | 証券コード（APIの生値。5桁形式など） |
+| `stock_code` | text | | 導出：`sec_code` を4桁英数字の銘柄コードへ正規化した値。検索キー |
+| `doc_type_code` | text | | 書類種別コード |
+| `period_start` | date | | 対象期間の開始日 |
+| `period_end` | date | | 対象期間の終了日 |
+| `submit_datetime` | timestamptz | | 提出日時 |
+| `filer_name` | text | | 提出者名 |
+| `doc_description` | text | | 書類の説明 |
+| `parent_doc_id` | text | | 親書類の docID（訂正報告書など） |
+| `csv_flag` | boolean | NN、既定 false | CSV形式の書類があるかどうか |
+| `xbrl_flag` | boolean | NN、既定 false | XBRL形式の書類があるかどうか |
+| `legal_status` | text | | 法的根拠の状態（APIの生値） |
+| `withdrawal_status` | text | | 取下げの状態（APIの生値） |
+
+インデックス：`edinet_documents_stock_code_idx`
+（`stock_code`）。
+
+### edinet_index_progress（EDINETインデックス取得の進捗）
+
+1行だけを持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK | 行ID（単一行） |
+| `last_fetched_date` | date | | 取得済みの最新の対象日（差分の起点） |
+| `updated_at` | timestamptz | | 最終更新日時 |
+
+### edinet_financial_series（EDINET財務系列キャッシュ）
+
+開示書類から抽出した財務系列のキャッシュ。実績の正は
+EDINET であり、本表はその抽出結果の保存である。
+対象書類が変われば再抽出で置き換わる。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `period_kind` | text | PK | 期間種別（`annual`＝通期／`interim`＝中間期） |
+| `period_end` | date | PK | 対象期間の終了日 |
+| `period_start` | date | | 対象期間の開始日 |
+| `basis` | text | | 連結・単体の別（`consolidated`／`non_consolidated`） |
+| `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
+| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、28項目）→数値。単位は円（EPSは円/株、発行済株式総数は株） |
+| `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
+| `source_doc_id` | text | | 抽出元の書類（docID） |
+| `source_doc_description` | text | | 抽出元書類の説明 |
+| `source_submit_datetime` | timestamptz | | 抽出元書類の提出日時 |
+| `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
+
+### edinet_financial_extractions（EDINET財務抽出の状態）
+
+銘柄ごとの抽出結果の鮮度判定に使う。インデックス側の
+対象書類と突き合わせ、古ければ再抽出を依頼する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `status` | text | NN | 抽出状態 |
+| `reason` | text | | 状態の理由（抽出できなかった場合など） |
+| `source_doc_ids` | jsonb | NN | 抽出に使った書類の docID 一覧 |
+| `mapping_version` | integer | | 抽出時の項目対応表の版（`EXTRACTION_MAPPING_VERSION`）。版が上がると再抽出対象になる |
+| `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
+
+### edinet_financial_jobs（EDINET財務抽出ジョブ）
+
+web からの抽出依頼の受け口。実行は `analysis-index`
+側が担う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | bigint（identity） | PK | ジョブID |
+| `stock_code` | text | NN | 対象の銘柄コード |
+| `status` | text | NN | 状態（`pending`／`running`／`done`／`failed`） |
+| `reason` | text | | 状態の理由 |
+| `requested_at` | timestamptz | NN、既定 now() | 依頼日時 |
+| `updated_at` | timestamptz | NN、既定 now() | 最終更新日時 |
+
+一意制約：`edinet_financial_jobs_active_idx`。
+`status` が `pending` / `running` の行は銘柄ごとに
+1件だけ（部分一意インデックス）。
+
+### jquants_fins_summary（J-Quants財務サマリー）
+
+J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
+蓄積する。無料枠は過去2年・12週間遅延。予想の正として
+使うのは業績予想であり、配当予想は当面 Yahoo 取得値が
+正で本表の値は参考（ADR 016）。切り出す予想項目は
+連結の予想列のみで、単体のみ開示は対象外。応答の
+全項目は `payload` に保持し、予想の主要項目だけを列に
+切り出す。修正開示は別行として残る。
+
+予想列の接頭辞：`f_`＝当期予想、`nx_f_`＝翌期予想。
+金額は円、EPS・配当は1株あたり円。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `disc_no` | text | PK | 開示番号（DiscNo） |
+| `code` | text | NN | 銘柄コード（APIの生値、5桁形式） |
+| `stock_code` | text | | 導出：`code` を4桁英数字の銘柄コードへ正規化した値。検索キー |
+| `disc_date` | date | NN | 開示日 |
+| `disc_time` | time | | 開示時刻 |
+| `doc_type` | text | | 開示書類種別（DocType） |
+| `cur_per_type` | text | | 当期の期間種別（CurPerType） |
+| `cur_fy_start` | date | | 当期会計年度の開始日 |
+| `cur_fy_end` | date | | 当期会計年度の終了日 |
+| `nxt_fy_start` | date | | 翌期会計年度の開始日 |
+| `nxt_fy_end` | date | | 翌期会計年度の終了日 |
+| `f_sales` | numeric | | 当期予想：売上高 |
+| `f_op` | numeric | | 当期予想：営業利益 |
+| `f_np` | numeric | | 当期予想：純利益 |
+| `f_eps` | numeric | | 当期予想：EPS |
+| `f_div_ann` | numeric | | 当期予想：年間配当（1株） |
+| `f_div_fy` | numeric | | 当期予想：期末配当（1株） |
+| `nx_f_sales` | numeric | | 翌期予想：売上高 |
+| `nx_f_op` | numeric | | 翌期予想：営業利益 |
+| `nx_f_np` | numeric | | 翌期予想：純利益 |
+| `nx_f_eps` | numeric | | 翌期予想：EPS |
+| `nx_f_div_ann` | numeric | | 翌期予想：年間配当（1株） |
+| `nx_f_div_fy` | numeric | | 翌期予想：期末配当（1株） |
+| `payload` | jsonb | NN | API応答の全項目（将来の項目追加で再取得が要らないように保持） |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時（再取得で更新） |
+
+インデックス：`jquants_fins_summary_stock_code_idx`
+（`stock_code`, `disc_date` 降順）。
+
+### jquants_fetch_progress（J-Quants取得の進捗）
+
+1行だけを持つ。日次差分と初回埋め（過去2年分）の
+両方の進捗を持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK | 行ID（単一行） |
+| `latest_fetched_date` | date | | 取得済みの最新の開示日（差分の起点） |
+| `backfill_next_date` | date | | 初回埋めで次に取る開示日（新しい日から遡る） |
+| `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
+| `updated_at` | timestamptz | | 最終更新日時 |
