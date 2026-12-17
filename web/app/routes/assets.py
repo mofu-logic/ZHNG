@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.core.assets import (
     AssetItemNotFound,
+    AssetItemProtectedError,
     AssetValidationError,
     asset_view,
     create_item,
@@ -69,7 +70,7 @@ def api_asset_items_update(item_id: int, payload: AssetItemUpdateIn):
             item = update_item(
                 conn, item_id, name=payload.name,
                 amount_yen=payload.amount_yen,
-                annual_contribution_yen=payload.annual_contribution_yen,
+                monthly_contribution_yen=payload.monthly_contribution_yen,
             )
         except AssetItemNotFound:
             _raise_not_found()
@@ -89,6 +90,8 @@ def api_asset_items_delete(item_id: int):
             item = delete_item(conn, item_id)
         except AssetItemNotFound:
             _raise_not_found()
+        except AssetItemProtectedError as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
     emit_event("asset_item.deleted", category=item["category"],
                name=item["name"])
     return None

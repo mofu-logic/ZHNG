@@ -3,8 +3,10 @@
 仕様は Issue #117 のコメント（2026-12-17 決定）が正。要点:
 - 属性は運用資産／現金資産／年金資産の3つで、初期項目が初回だけ
   用意される。削除できる初期項目は削除しても再表示しない。
-- 項目は追加・名前編集・金額編集ができ、確定拠出年金と
-  iDeCo は掛け金（円／年）も持つ。
+- 項目は追加・名前編集・金額編集ができ、年金資産の項目は
+  公的年金を除いて掛け金（円／月。iDeCoが月額のため、年金
+  資産で追加した任意項目も含む）も持つ。公的年金だけは
+  受給見込額の形で例外。
 - 公的年金は国民の義務のため基礎値として必須で削除できない
   （無い場合は0円を入れる）。年金資産の先頭に表示する。
   既存DBでも先頭になるよう、実装側で並びの是正
@@ -65,7 +67,7 @@ def _put(client, item, **overrides):
     payload = {
         "name": item["name"],
         "amount_yen": item["amount_yen"],
-        "annual_contribution_yen": item["annual_contribution_yen"],
+        "monthly_contribution_yen": item["monthly_contribution_yen"],
     }
     payload.update(overrides)
     return client.put(f"/api/v1/asset-items/{item['id']}", json=payload)
@@ -173,7 +175,7 @@ def test_update_amounts_and_totals_exclude_public_pension(client):
     assert _put(client, bank, amount_yen=500_000).status_code == 200
     dc = _by_name(client, "pension", "確定拠出年金")
     r = _put(client, dc, amount_yen=300_000,
-             annual_contribution_yen=240_000)
+             monthly_contribution_yen=20_000)
     assert r.status_code == 200, r.text
     public = _by_name(client, "pension", "公的年金")
     assert _put(client, public, amount_yen=1_200_000).status_code == 200
@@ -185,7 +187,8 @@ def test_update_amounts_and_totals_exclude_public_pension(client):
     # 公的年金の見込額 1,200,000 は合計に入らない
     assert view["total_yen"] == 1_800_000
     dc = _by_name(client, "pension", "確定拠出年金")
-    assert dc["annual_contribution_yen"] == 240_000
+    assert dc["monthly_contribution_yen"] == 20_000
+    assert "annual_contribution_yen" not in dc
 
 
 def test_create_and_rename_custom_item(client):
@@ -209,19 +212,24 @@ def test_validation(client):
     assert _put(client, stock, name="   ").status_code == 422
     assert _put(client, stock, name="あ" * 101).status_code == 422
     assert _put(client, stock, amount_yen=-1).status_code == 422
-    # 掛け金は確定拠出年金・iDeCo だけが持つ
-    r = _put(client, stock, annual_contribution_yen=1000)
+    # 掛け金は年金資産（公的年金を除く）だけが持つ
+    r = _put(client, stock, monthly_contribution_yen=1000)
     assert r.status_code == 422
     assert "掛け金" in r.json()["detail"]
+    assert "年金資産" in r.json()["detail"]
+    public = _by_name(client, "pension", "公的年金")
+    r = _put(client, public, monthly_contribution_yen=1000)
+    assert r.status_code == 422
+    assert "年金資産" in r.json()["detail"]
     dc = _by_name(client, "pension", "iDeCo")
     assert _put(
-        client, dc, annual_contribution_yen=-1).status_code == 422
+        client, dc, monthly_contribution_yen=-1).status_code == 422
 
 
 def test_missing_item_is_404(client):
     _view(client)
     r = client.put("/api/v1/asset-items/999999", json={
-        "name": "x", "amount_yen": 0, "annual_contribution_yen": None})
+        "name": "x", "amount_yen": 0, "monthly_contribution_yen": None})
     assert r.status_code == 404
     assert "資産項目" in r.json()["detail"]
     r = client.delete("/api/v1/asset-items/999999")
@@ -278,6 +286,9 @@ def test_assets_page(client):
     assert "合計に含めません" in html
     assert "65歳時点の受給見込額" in html
     assert "掛け金" in html
+    # 掛け金は月額（円／月）で表示する
+    assert "掛け金（円／月）" in html
+    assert "掛け金（円／年）" not in html
     # 取り込みボタンは株の行より上
     assert html.index("保有評価額から取り込む") < html.index('value="株"')
     # 属性ごとの追加（＋）ボタンは対象を明示する
@@ -295,3 +306,27 @@ def test_sidebar_has_divider_and_assets_below_candidates(client):
     settings = html.index('href="/settings"')
     assert candidates < divider < assets < settings
     assert ">資産<" in html
+
+
+def test_pension_custom_item_has_monthly_contribution(client):
+    # 年金資産で追加した任意項目も掛け金（月額）を持てる
+    r = client.post("/api/v1/asset-items", json={"category": "pension"})
+    assert r.status_code == 201, r.text
+    item = r.json()
+    # 追加直後でも画面に掛け金欄が出る。公的年金には出ない
+    html = client.get("/assets").text
+    assert 'aria-label="新しい項目の掛け金（円／月）"' in html
+    assert 'aria-label="公的年金の掛け金（円／月）"' not in html
+    assert 'aria-label="確定拠出年金の掛け金（円／月）"' in html
+    assert 'aria-label="iDeCoの掛け金（円／月）"' in html
+    r = _put(client, item, monthly_contribution_yen=5_000)
+    assert r.status_code == 200, r.text
+    saved = [i for i in _items(client, "pension")
+             if i["id"] == item["id"]][0]
+    assert saved["monthly_contribution_yen"] == 5_000
+    # 現金資産の任意項目には掛け金を設定できない
+    r = client.post("/api/v1/asset-items", json={"category": "cash"})
+    assert r.status_code == 201, r.text
+    r = _put(client, r.json(), monthly_contribution_yen=1000)
+    assert r.status_code == 422
+    assert "年金資産" in r.json()["detail"]
