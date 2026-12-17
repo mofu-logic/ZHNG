@@ -199,6 +199,9 @@ def delete_item(conn, item_id):
     row = conn.execute(
         "DELETE FROM asset_items WHERE id = %s RETURNING *", (item_id,)
     ).fetchone()
+    if row is None:
+        # SELECT後に同時削除で消えた場合。404の形に寄せる。
+        raise AssetItemNotFound(item_id)
     conn.commit()
     return _item_out(row)
 

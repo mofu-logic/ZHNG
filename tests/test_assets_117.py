@@ -330,3 +330,35 @@ def test_pension_custom_item_has_monthly_contribution(client):
     r = _put(client, r.json(), monthly_contribution_yen=1000)
     assert r.status_code == 422
     assert "年金資産" in r.json()["detail"]
+
+
+def test_concurrent_delete_second_raises_not_found():
+    # 同じ削除可項目を同時に削除すると、後続はSELECT後に先行削除で
+    # 消えてDELETEが0件になる。500（TypeError）ではなく、404に
+    # 対応する AssetItemNotFound になること（レビュー推奨(1)）。
+    from app.core.assets import AssetItemNotFound, delete_item
+
+    row = {
+        "id": 1, "category": "cash", "kind": "custom",
+        "name": "新しい項目", "amount_yen": 0,
+        "monthly_contribution_yen": None, "imported_at": None,
+    }
+
+    class _Cursor:
+        def __init__(self, result):
+            self._result = result
+
+        def fetchone(self):
+            return self._result
+
+    class _Conn:
+        def execute(self, sql, params=None):
+            if sql.startswith("SELECT"):
+                return _Cursor(row)
+            return _Cursor(None)  # 先行削除で既に消えている
+
+        def commit(self):
+            pass
+
+    with pytest.raises(AssetItemNotFound):
+        delete_item(_Conn(), row["id"])
