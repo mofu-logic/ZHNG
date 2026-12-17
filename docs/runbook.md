@@ -55,8 +55,9 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
    ```
 
 6. 確認する。
-   - `docker compose ps` で4サービス（`web`／`db`／
-     `pdf-converter`／`analysis-index`）が起動していること。
+   - `docker compose ps` で5サービス（`web`／`db`／
+     `pdf-converter`／`page-renderer`／`analysis-index`）が
+     起動していること。
    - `/healthz` が `{"ok": true}` を返すこと（DB疎通を含む）。
    - 主要画面（`/`、`/summary`、`/orders-and-stock-events`、
      `/master`、`/settings`、`/data`）が200を返すこと。
