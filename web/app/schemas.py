@@ -476,7 +476,7 @@ class AssetItemUpdateIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True,
                                            min_length=1, max_length=100)]
     amount_yen: int = Field(ge=0)
-    annual_contribution_yen: int | None = Field(default=None, ge=0)
+    monthly_contribution_yen: int | None = Field(default=None, ge=0)
 
 
 class AssetItemOut(BaseModel):
@@ -485,7 +485,7 @@ class AssetItemOut(BaseModel):
     kind: str
     name: str
     amount_yen: int
-    annual_contribution_yen: int | None
+    monthly_contribution_yen: int | None
     imported_at: datetime | None
 
 

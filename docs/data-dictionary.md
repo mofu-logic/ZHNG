@@ -506,8 +506,10 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 
 現在の資産を属性ごとに持つ（Issue #117、ADR 018）。資産は
 事実として共通に持ち、ケースごとに分けない。初期項目は
-アプリが初回だけ用意し、削除しても再表示しない
-（`settings` の `asset_items_initialized` で判定）。
+アプリが初回だけ用意し、削除できる項目は削除しても
+再表示しない（`settings` の `asset_items_initialized` で
+判定）。公的年金・確定拠出年金・iDeCo・投資信託は削除
+できず、公的年金は年金資産の先頭に表示する。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -516,7 +518,7 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `kind` | text | NN、既定 `custom` | 種別（`stock` 株／`investment_trust` 投資信託／`bank_deposit` 銀行預金／`broker_cash` 証券会社預入金／`dc` 確定拠出年金／`ideco` iDeCo／`public_pension` 公的年金／`custom` 任意追加） |
 | `name` | text | NN | 項目名（編集可能） |
 | `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／年）で、小計・合計に含めない |
-| `annual_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／年）。確定拠出年金とiDeCoだけが持つ |
+| `monthly_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／月）。年金資産の項目（公的年金を除く。追加した任意項目を含む）だけが持つ |
 | `imported_at` | timestamptz | | 株へ保有評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
 

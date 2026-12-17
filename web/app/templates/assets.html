@@ -48,17 +48,19 @@
              min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
       <span class="asset-unit">円</span>
       {% endif %}
-      {% if item.kind in ("dc", "ideco") %}
+      {% if item.has_contribution %}
       <label class="asset-field">掛け金
-        <input type="number" class="asset-amount" data-field="annual_contribution_yen"
-               value="{{ item.annual_contribution_yen if item.annual_contribution_yen is not none else 0 }}"
-               min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／年）">
+        <input type="number" class="asset-amount" data-field="monthly_contribution_yen"
+               value="{{ item.monthly_contribution_yen if item.monthly_contribution_yen is not none else 0 }}"
+               min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／月）">
       </label>
-      <span class="asset-unit">円／年</span>
+      <span class="asset-unit">円／月</span>
       {% endif %}
+      {% if item.deletable %}
       <button type="button" class="delbtn" data-delete-id="{{ item.id }}"
               data-delete-name="{{ item.name }}"
               aria-label="{{ item.name }}を削除する">削除</button>
+      {% endif %}
     </div>
     {% endfor %}
     <div class="asset-row">
@@ -98,7 +100,7 @@
   // トースト、失敗は理由を残して値を保存前に戻す。
   let saveChain = Promise.resolve();
   async function saveRow(row) {
-    const payload = {annual_contribution_yen: null};
+    const payload = {monthly_contribution_yen: null};
     let invalid = false;
     rowInputs(row).forEach(el => {
       if (el.value.trim() === '' || !el.checkValidity()) invalid = true;
