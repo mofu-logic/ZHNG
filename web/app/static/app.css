@@ -45,6 +45,7 @@
   .side-item:hover { background: var(--color-surface-hover); }
   .side-item.active { background: var(--color-surface-active); color: var(--color-navy); font-weight: 700; }
   .side-item svg { flex: none; width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .side-divider { border-top: 1px solid var(--color-border-light); margin: 8px 4px; }
   .side-bottom { margin-top: auto; border-top: 1px solid var(--color-border-light); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
   html.sb-collapsed #sidebar { width: 58px; padding: 10px 6px; }
   html.sb-collapsed .side-item { justify-content: center; padding: 9px 0; }
@@ -193,3 +194,16 @@
      (not a movement) stays, as with the old overlay. */
   dialog.dlg { transform: none; transition: opacity var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
 }
+
+/* 資産画面（/assets、Issue #117）: 属性ごとの節と項目行。 */
+  .asset-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .asset-section-head h2 { margin-bottom: 8px; }
+  .asset-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
+  .asset-subtotal strong { color: var(--color-navy); font-variant-numeric: tabular-nums; }
+  .asset-import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 8px; }
+  .asset-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 5px 0; }
+  .asset-name { width: 220px; }
+  .asset-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
+  .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
+  .asset-unit { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
+  .asset-add { width: 34px; text-align: center; font-size: 16px; line-height: 1.2; }

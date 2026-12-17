@@ -466,3 +466,41 @@ class BrokerOut(BaseModel):
     buy_lots: int
     sales: int
     holding_events: int
+
+
+class AssetItemCreateIn(BaseModel):
+    category: str = Field(pattern=r"^(investing|cash|pension)$")
+
+
+class AssetItemUpdateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    amount_yen: int = Field(ge=0)
+    annual_contribution_yen: int | None = Field(default=None, ge=0)
+
+
+class AssetItemOut(BaseModel):
+    id: int
+    category: str
+    kind: str
+    name: str
+    amount_yen: int
+    annual_contribution_yen: int | None
+    imported_at: datetime | None
+
+
+class AssetCategoryOut(BaseModel):
+    key: str
+    label: str
+    description: str
+    items: list[AssetItemOut]
+    subtotal_yen: int
+
+
+class AssetViewOut(BaseModel):
+    categories: list[AssetCategoryOut]
+    total_yen: int
+
+
+class AssetMutationOut(AssetViewOut):
+    item: AssetItemOut

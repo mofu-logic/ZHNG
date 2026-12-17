@@ -6,7 +6,7 @@
 本書は列の詳細だけを持つ。
 
 スキーマの正は、本体DBが Alembic マイグレーション
-（`web/migrations/`、本書執筆時点の最新は `0019`）、
+（`web/migrations/`、本書執筆時点の最新は `0020`）、
 解析用DBがサービス側の冪等なスキーマ作成
 （`web/app/edinet_documents.py` の `ensure_schema` から
 辿る各 `ensure_*_schema`）である。本書と食い違う場合は
@@ -502,6 +502,24 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `error` | text | | この銘柄の失敗理由 |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
+### asset_items（資産項目）
+
+現在の資産を属性ごとに持つ（Issue #117、ADR 018）。資産は
+事実として共通に持ち、ケースごとに分けない。初期項目は
+アプリが初回だけ用意し、削除しても再表示しない
+（`settings` の `asset_items_initialized` で判定）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 項目ID |
+| `category` | text | NN、CHECK | 属性（`investing` 運用資産／`cash` 現金資産／`pension` 年金資産） |
+| `kind` | text | NN、既定 `custom` | 種別（`stock` 株／`investment_trust` 投資信託／`bank_deposit` 銀行預金／`broker_cash` 証券会社預入金／`dc` 確定拠出年金／`ideco` iDeCo／`public_pension` 公的年金／`custom` 任意追加） |
+| `name` | text | NN | 項目名（編集可能） |
+| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／年）で、小計・合計に含めない |
+| `annual_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／年）。確定拠出年金とiDeCoだけが持つ |
+| `imported_at` | timestamptz | | 株へ保有評価額を取り込んだ時点。金額を手で直すと消える |
+| `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
+
 ### alembic_version（マイグレーション管理）
 
 Alembic が管理する適用済みリビジョン。アプリは読み
@@ -528,6 +546,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `benefit_deadline_alert_days` | 数値（日） | 30 | 優待期限アラートの対象日数（0〜3650の範囲外は既定に戻す） |
 | `otel_enabled` | 真偽 | false | OTLP/HTTP での外部送信の有効化 |
 | `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
+| `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
 | `fetch_start_time` | 文字列 `HH:MM` | `01:00` | 夜間バッチ開始時刻（JST）。形式不正は既定に戻す |
 
