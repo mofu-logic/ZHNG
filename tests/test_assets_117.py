@@ -2,9 +2,18 @@
 
 仕様は Issue #117 のコメント（2026-12-17 決定）が正。要点:
 - 属性は運用資産／現金資産／年金資産の3つで、初期項目が初回だけ
-  用意される。削除しても再表示しない。
-- 項目は追加・名前編集・金額編集・削除ができ、確定拠出年金と
+  用意される。削除できる初期項目は削除しても再表示しない。
+- 項目は追加・名前編集・金額編集ができ、確定拠出年金と
   iDeCo は掛け金（円／年）も持つ。
+- 公的年金は国民の義務のため基礎値として必須で削除できない
+  （無い場合は0円を入れる）。年金資産の先頭に表示する。
+  既存DBでも先頭になるよう、実装側で並びの是正
+  （マイグレーション等）が必要。
+- 消すと復活できない種別（確定拠出年金・iDeCo・投資信託）も
+  削除できない。削除不可の項目は画面に削除ボタンを出さず、
+  DELETE APIでも理由と対処が分かるエラーで拒否する。
+- 株（取り込みで復活できる）・銀行預金・証券会社預入金・
+  任意追加の項目は削除できる。
 - 公的年金の受給見込額（円／年）は小計・合計に含めない。
 - 「保有評価額から取り込む」は保有株の評価額合計（最新株価×株数、
   株価未取得は除く）を株へ取り込み、取り込み時点を記録する。
@@ -12,7 +21,24 @@
 - サイドメニューは購入候補の下に区切り線、その下に「資産」。
 """
 
+import pytest
+
 from tests.conftest import seed_stock_holding
+
+# 削除不可の初期項目（属性, 項目名）。公的年金は基礎値として必須、
+# 他は消すと種別（掛け金欄・将来の取り込み対象）を復活できない。
+PROTECTED_DEFAULTS = [
+    ("investing", "投資信託"),
+    ("pension", "確定拠出年金"),
+    ("pension", "iDeCo"),
+    ("pension", "公的年金"),
+]
+# 削除可の初期項目（属性, 項目名）。株は取り込みで復活できる。
+DELETABLE_DEFAULTS = [
+    ("investing", "株"),
+    ("cash", "銀行預金"),
+    ("cash", "証券会社預入金"),
+]
 
 
 def _view(client):
@@ -53,21 +79,90 @@ def test_defaults_are_seeded_once(client):
         "株", "投資信託"]
     assert [i["name"] for i in _items(client, "cash")] == [
         "銀行預金", "証券会社預入金"]
+    # 公的年金は年金資産の先頭（既存DBでも是正される前提）
     assert [i["name"] for i in _items(client, "pension")] == [
-        "確定拠出年金", "iDeCo", "公的年金"]
+        "公的年金", "確定拠出年金", "iDeCo"]
     assert view["total_yen"] == 0
     # 2回目でも増えない
     assert len(_items(client, "investing")) == 2
 
 
 def test_deleted_defaults_do_not_come_back(client):
-    for cat in ("investing", "cash", "pension"):
-        for item in list(_items(client, cat)):
-            r = client.delete(f"/api/v1/asset-items/{item['id']}")
-            assert r.status_code == 204, r.text
-    view = _view(client)
-    assert all(c["items"] == [] for c in view["categories"])
-    assert view["total_yen"] == 0
+    # 削除可の初期項目だけ消え、削除不可の項目は残る
+    for category, name in DELETABLE_DEFAULTS:
+        item = _by_name(client, category, name)
+        r = client.delete(f"/api/v1/asset-items/{item['id']}")
+        assert r.status_code == 204, r.text
+    expected = {
+        "investing": ["投資信託"],
+        "cash": [],
+        "pension": ["公的年金", "確定拠出年金", "iDeCo"],
+    }
+    for _ in range(2):  # 再表示しても削除済みは復活しない
+        view = _view(client)
+        names = {c["key"]: [i["name"] for i in c["items"]]
+                 for c in view["categories"]}
+        assert names == expected
+        assert view["total_yen"] == 0
+
+
+@pytest.mark.parametrize("category,name", PROTECTED_DEFAULTS)
+def test_protected_items_cannot_be_deleted(client, category, name):
+    item = _by_name(client, category, name)
+    r = client.delete(f"/api/v1/asset-items/{item['id']}")
+    assert r.status_code == 409, f"{name}: {r.status_code} {r.text}"
+    detail = r.json()["detail"]
+    # 理由（削除できないこと）と対処（0円を入れること）が分かる
+    assert "削除できません" in detail
+    assert "0円" in detail
+    if name == "公的年金":
+        assert "無い場合は0円を入れてください" in detail
+    if name in ("確定拠出年金", "iDeCo"):
+        # 掛け金も0円にしないと対処として不完全
+        assert "掛け金" in detail
+    # 拒否されても項目は残る
+    assert _by_name(client, category, name)["id"] == item["id"]
+
+
+@pytest.mark.parametrize("category,name", DELETABLE_DEFAULTS)
+def test_deletable_defaults_can_be_deleted(client, category, name):
+    item = _by_name(client, category, name)
+    r = client.delete(f"/api/v1/asset-items/{item['id']}")
+    assert r.status_code == 204, r.text
+    assert name not in [i["name"] for i in _items(client, category)]
+
+
+def test_custom_item_can_be_deleted(client):
+    r = client.post("/api/v1/asset-items", json={"category": "cash"})
+    assert r.status_code == 201, r.text
+    item = r.json()
+    r = client.delete(f"/api/v1/asset-items/{item['id']}")
+    assert r.status_code == 204, r.text
+    assert item["id"] not in [i["id"] for i in _items(client, "cash")]
+
+
+def test_assets_page_hides_delete_button_for_protected_items(client):
+    r = client.post("/api/v1/asset-items", json={"category": "cash"})
+    assert r.status_code == 201, r.text
+    html = client.get("/assets").text
+    for _category, name in PROTECTED_DEFAULTS:
+        assert f'aria-label="{name}を削除する"' not in html
+    for _category, name in DELETABLE_DEFAULTS:
+        assert f'aria-label="{name}を削除する"' in html
+    # 任意追加の項目（初期名）にも削除ボタンがある
+    assert 'aria-label="新しい項目を削除する"' in html
+
+
+def test_public_pension_is_first_in_pension_category(client):
+    # APIの並び
+    pension = _items(client, "pension")
+    assert pension[0]["name"] == "公的年金"
+    assert pension[0]["kind"] == "public_pension"
+    # 画面の表示順（年金資産の中で公的年金が最初）
+    html = client.get("/assets").text
+    assert (html.index('value="公的年金"')
+            < html.index('value="確定拠出年金"')
+            < html.index('value="iDeCo"'))
 
 
 def test_update_amounts_and_totals_exclude_public_pension(client):
