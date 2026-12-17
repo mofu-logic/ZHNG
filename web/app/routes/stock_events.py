@@ -64,11 +64,14 @@ def _create_transfer_event(payload: StockEventIn):
 
 
 def _create_code_change_event(payload: StockEventIn):
-    if payload.new_code is None or payload.account_type is None \
-            or payload.allocated_shares is None:
+    # A code change is per stock, not per key (Issue #257): no
+    # account / broker is required, and any sent are ignored, as
+    # with fields irrelevant to the other kinds.
+    if payload.new_code is None or payload.allocated_shares is None:
         raise HTTPException(
             status_code=422,
-            detail="新しい銘柄コード・口座・割り当てられた株数が必要です")
+            detail="新しい銘柄コード・割り当てられた株数"
+                   "（全口座・全証券会社の合計）が必要です")
     # The new code's name resolves like a trade's (master first,
     # Yahoo otherwise; a fetch failure aborts with 502).
     name, fetched = _resolve_trade_name(payload.new_code, None)
@@ -79,8 +82,6 @@ def _create_code_change_event(payload: StockEventIn):
                     conn, payload.new_code, fetched[0], fetched[1])
             result = create_code_change_stock_event(
                 conn, code=payload.code, new_code=payload.new_code,
-                account_type=payload.account_type,
-                broker=payload.broker,
                 event_date=payload.event_date,
                 allocated_shares=payload.allocated_shares)
             conn.commit()

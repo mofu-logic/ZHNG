@@ -202,7 +202,8 @@ def _stock_event_fraction_and_profit(conn, event):
 def list_stock_events(conn):
     """The stock events for the history screen: live (not voided)
     ratio / transfer / other_acquisition events, oldest first,
-    with events sharing an event_group_id folded into one row.
+    with events sharing an event_group_id folded into one row
+    (a code change folds every key's pair into that one row).
     Ratio rows carry their fractional shares and, when a price is
     recorded, the fraction's profit."""
     rows = conn.execute(
@@ -231,7 +232,7 @@ def list_stock_events(conn):
         item["fraction_profit"] = profit
         if group is not None and len(by_group.get(group, [])) > 1 \
                 and item.get("kind") == "transfer":
-            item = _fold_transfer_pair(item, by_group[group])
+            item = _fold_transfer_group(item, by_group[group])
         result.append(item)
     return result
 
@@ -253,15 +254,22 @@ def _key_label(account_type, broker):
     return f"{account_type}"
 
 
-def _fold_transfer_pair(first, pair):
-    """Fold a transfer pair (two transfer events sharing an
-    event_group_id) into one list row: the outgoing side (negative
-    delta) is the base, and the row carries both keys, the moved
-    share count, the incoming side's price and a display detail
-    string so the history screen can show 元 → 先 in one line."""
-    from_event = next(
-        (e for e in pair if (e.get("delta_shares") or 0) < 0), pair[0])
-    to_event = next((e for e in pair if e is not from_event), pair[-1])
+def _fold_transfer_group(first, group):
+    """Fold a transfer group (the transfer events sharing an
+    event_group_id: one outgoing / incoming pair, or every key's
+    pair for a code change) into one list row: the first outgoing
+    side (negative delta) is the base, and the row carries both
+    codes, the moved and allocated share totals, the incoming
+    side's price (single-pair groups only) and a display detail
+    string so the history screen can show 元 → 先 in one line. A
+    code change spans every account / broker, so its row says so
+    instead of naming one key."""
+    from_events = [e for e in group
+                   if (e.get("delta_shares") or 0) < 0]
+    from_ids = {id(e) for e in from_events}
+    to_events = [e for e in group if id(e) not in from_ids]
+    from_event = from_events[0] if from_events else group[0]
+    to_event = to_events[0] if to_events else group[-1]
     item = dict(from_event)
     item["from_code"] = from_event["code"]
     item["to_code"] = to_event["code"]
@@ -269,15 +277,19 @@ def _fold_transfer_pair(first, pair):
     item["from_broker"] = from_event["broker"]
     item["to_account_type"] = to_event["account_type"]
     item["to_broker"] = to_event["broker"]
-    item["shares"] = abs(from_event.get("delta_shares") or 0)
-    item["allocated_shares"] = to_event.get("delta_shares")
-    item["price"] = to_event.get("price")
+    item["shares"] = sum(
+        abs(e.get("delta_shares") or 0) for e in from_events)
+    item["allocated_shares"] = sum(
+        e.get("delta_shares") or 0 for e in to_events)
+    item["price"] = to_event.get("price") if len(to_events) == 1 else None
     item["name"] = first.get("name")
     if item.get("source_type") == "code_change":
+        item["account_type"] = "全口座・全証券会社"
+        item["broker"] = None
         item["detail"] = (
             f"{from_event['code']} → {to_event['code']}"
-            f"（{_key_label(from_event['account_type'], from_event['broker'])}）"
-            f"、{to_event.get('delta_shares')}株")
+            "（全口座・全証券会社）"
+            f"、{item['allocated_shares']}株")
     else:
         detail = (
             f"{_key_label(from_event['account_type'], from_event['broker'])}"
