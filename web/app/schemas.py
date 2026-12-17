@@ -504,3 +504,43 @@ class AssetViewOut(BaseModel):
 
 class AssetMutationOut(AssetViewOut):
     item: AssetItemOut
+
+
+class ExpenseItemCreateIn(BaseModel):
+    category: str = Field(pattern=r"^(tax_social_insurance)$")
+
+
+class ExpenseItemUpdateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    amount_yen: int = Field(ge=0)
+    period: str = Field(pattern=r"^(monthly|annual)$")
+
+
+class ExpenseItemOut(BaseModel):
+    id: int
+    category: str
+    kind: str
+    name: str
+    amount_yen: int
+    period: str
+    period_label: str
+    annual_amount_yen: int
+    period_editable: bool
+
+
+class ExpenseCategoryOut(BaseModel):
+    key: str
+    label: str
+    description: str
+    items: list[ExpenseItemOut]
+    subtotal_annual_yen: int
+
+
+class ExpenseViewOut(BaseModel):
+    categories: list[ExpenseCategoryOut]
+    total_annual_yen: int
+
+
+class ExpenseMutationOut(ExpenseViewOut):
+    item: ExpenseItemOut

@@ -74,6 +74,7 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
 
 TABLES = [
     "asset_items",
+    "expense_items",
     "app_logs",
     "ai_connections",
     "ai_skills",

@@ -31,3 +31,4 @@
 | 016 | [J-Quants予想は解析コンテナに蓄積し、コンテナを analysis-index に改名する](016-jquants-forecast-accumulation.md) | Accepted | 2026-12-16 |
 | 017 | [動的表示ページの描画取得は専用サイドカーに分離し、web_fetchのフォールバックにする](017-page-renderer-sidecar.md) | Accepted | 2026-12-16 |
 | 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |
+| 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |

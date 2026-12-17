@@ -134,6 +134,7 @@ from app.routes.pages.data import make_router as _make_data_router
 from app.routes.system import install_request_logging, mount_static
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
+from app.routes.expenses import router as _expenses_router
 
 # formatting.py / yahoo.py / config.py / db.py / settings.py /
 # fetch_service.py へ移したもののうち、main.py 内のコードでは直接
@@ -328,6 +329,7 @@ app.include_router(_ai_consult_router)
 app.include_router(_ai_ir_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
+app.include_router(_expenses_router)
 # データ更新画面は取得ロックと fetch_all の現在の実体を引く必要が
 # あるため、getter を注入して組み立てる（routes/pages/data.py）。
 app.include_router(

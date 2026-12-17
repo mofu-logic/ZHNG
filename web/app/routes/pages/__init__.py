@@ -28,6 +28,7 @@ from app.routes.pages import (
     candidates,
     component_catalog,
     dashboard,
+    expenses,
     logs,
     orders,
     master,
@@ -49,6 +50,7 @@ for _mod in (
     settings,
     candidates,
     assets,
+    expenses,
     stock_detail,
     component_catalog,
 ):
