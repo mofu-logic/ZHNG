@@ -30,23 +30,35 @@ list_stock_events、取引履歴画面（GET /orders-and-stock-events）の株�
    used_price_date というキーで含める（キー名は本テストで
    固定する）。スナップショットがその銘柄に1件も無ければ 422。
    カバー判定・キー同一チェックは移管と同じ。
-4. 銘柄変更の入力は code（元の銘柄）/ new_code（新しい銘柄）/
-   account_type / broker / event_date（効力発生日）/
-   allocated_shares（割り当てられた株数、正の整数）。
-   元キーの保有を終了させ（全株を減らす）、新キー（new_code×
-   同じ口座×同じ証券会社）を取得総額（元キーの株数×平均取得
-   単価）を引き継いで開始する。新キーの平均取得単価は
-   総額÷allocated_shares。新銘柄の名前解決は売買登録と同じ
-   （銘柄マスタ→無ければ Yahoo 取得、失敗は 502 で登録自体を
-   中止）。検証: new_code が code と同じなら 422、元キーの
-   発生日時点の導出株数が 0（保有なし）なら 422。
+4. 銘柄変更（Issue #257 で銘柄単位へ作り替え）の入力は code
+   （元の銘柄）/ new_code（新しい銘柄）/ event_date（効力発生
+   日）/ allocated_shares（割り当てられた株数＝全口座・全証券
+   会社の合計、正の整数）。口座・証券会社の指定は不要で、送ら
+   れても無視する（他の種別で無関係な欄を無視する既存の流儀。
+   ただし account_type の許可リスト検証はスキーマ側で従来どおり
+   効く）。対象は効力発生日直前に保有があるその銘柄の全キー
+   （保有行のみのキーとイベント列から導出されるキーの両方）で、
+   各キーの保有を終了させ（全株を減らす）、新キー（new_code×
+   同じ口座×同じ証券会社）へ、allocated_shares を旧株数に比例
+   配分し、取得金額（旧株数×平均取得単価）をキーごとに引き継
+   いで開始する（平均取得単価＝取得金額÷配分株数）。比例配分で
+   端数が出る場合は 422 で何も記録しない。全キーの移行は1つの
+   event_group_id で記録する。移行先キーに既存保有があれば平均
+   取得単価に混ざる。新銘柄の名前解決は売買登録と同じ（銘柄
+   マスタ→無ければ Yahoo 取得、失敗は 502 で登録自体を中止）。
+   検証: new_code が code と同じなら 422、対象キーが1つも無い
+   （直前の保有なし）なら 422。単一キーでは従来と同じ結果に
+   なる。
 5. 一覧: list_stock_events と GET /orders-and-stock-events の株式イベントタブで
    対は1行にまとめて表示され、種別は操作ごとに「移管」
    「単価付け替え」「銘柄変更」と表示される。内容には移管・
    付け替えなら「元キー → 先キー、株数」（付け替えは単価も）、
-   銘柄変更なら「元コード → 新コード、割当株数」が含まれる。
-6. 削除: 対の片側のイベント id でプレビュー／削除しても両側
-   同時に void され、両キーが再構築されて元の状態に戻る。
+   銘柄変更なら「元コード → 新コード（全口座・全証券会社）、
+   割当株数（合計）」が含まれ、口座・証券会社列も全キー一括で
+   あることが分かる表示になる。
+6. 削除: 対（銘柄変更では全キー分）の片側のイベント id で
+   プレビュー／削除してもグループ全体が同時に void され、
+   全キーが再構築されて元の状態に戻る。
 
 Red の確認（想定）: 現行実装の POST /api/v1/stock-events は
 kind="ratio" 以外を 422 で弾くため、移動系の登録・一覧・削除の
@@ -192,12 +204,11 @@ def _post_transfer(client, **over):
 
 
 def _code_change_payload(**over):
+    # #257: 銘柄変更は銘柄単位で、口座・証券会社は指定しない。
     payload = {
         "kind": "code_change",
         "code": "9999",
         "new_code": "8888",
-        "account_type": "特定",
-        "broker": BROKER_FROM,
         "event_date": d(-5).isoformat(),
         "allocated_shares": 50,
     }
@@ -525,6 +536,223 @@ def test_code_change_allocated_shares_must_be_positive(client, db, allocated):
     assert resp.status_code == 422, resp.text
     assert _transfer_events(db) == []
     _assert_holding(db, 100, 900, account_type="特定", broker=BROKER_FROM)
+
+
+# ------------------------------------------------- 銘柄変更の全キー一括（#257）
+
+
+def _seed_multi_key_code_change(db):
+    _seed_stock(db, code="8888", name="新テスト銘柄")
+    _seed_stock(db)
+    _seed_broker(db, BROKER_FROM)
+    _seed_broker(db, BROKER_TO)
+    _seed_holding(db, account_type="特定", broker=BROKER_FROM,
+                  avg_price=900, shares=100)
+    _seed_holding(db, account_type="NISA", broker=BROKER_TO,
+                  avg_price=600, shares=50)
+    _seed_holding(db, account_type="普通", broker=BROKER_FROM,
+                  avg_price=300, shares=50)
+
+
+def test_code_change_moves_all_keys_proportionally(client, db):
+    _seed_multi_key_code_change(db)
+    # 旧合計200株へ合計100株を割り当て: 100→50、50→25、50→25。
+    resp = _post_code_change(client, allocated_shares=100)
+    assert resp.status_code == 201, resp.text
+    for account_type, broker in (("特定", BROKER_FROM),
+                                 ("NISA", BROKER_TO),
+                                 ("普通", BROKER_FROM)):
+        assert _holding(db, account_type=account_type,
+                        broker=broker) is None
+    # 取得金額はキーごとに引き継ぐ: 90000/50、30000/25、15000/25。
+    _assert_holding(db, 50, 1800, code="8888",
+                    account_type="特定", broker=BROKER_FROM)
+    _assert_holding(db, 25, 1200, code="8888",
+                    account_type="NISA", broker=BROKER_TO)
+    _assert_holding(db, 25, 600, code="8888",
+                    account_type="普通", broker=BROKER_FROM)
+
+    rows = (_transfer_events(db, code="9999")
+            + _transfer_events(db, code="8888"))
+    assert len(rows) == 6, f"全キー分の6イベントがありません: {rows!r}"
+    assert all(e["source_type"] == "code_change" for e in rows)
+    assert len({e["event_group_id"] for e in rows}) == 1
+    assert rows[0]["event_group_id"]
+    allocated = {
+        (e["account_type"], e["broker"]): e["delta_shares"]
+        for e in rows if e["code"] == "8888"}
+    assert allocated == {("特定", BROKER_FROM): 50,
+                         ("NISA", BROKER_TO): 25,
+                         ("普通", BROKER_FROM): 25}
+    # 一覧では1行に畳まれ、合計であることが分かる。
+    listed = [r for r in _list_rows(db)
+              if r.get("source_type") == "code_change"]
+    assert len(listed) == 1, f"1行に畳まれていません: {listed!r}"
+    assert listed[0]["allocated_shares"] == 100
+    assert listed[0]["shares"] == 200
+    assert "9999 → 8888" in listed[0]["detail"]
+    assert "全口座・全証券会社" in listed[0]["detail"]
+    assert "100株" in listed[0]["detail"]
+    assert listed[0]["account_type"] == "全口座・全証券会社"
+    assert listed[0]["broker"] is None
+
+
+def test_code_change_fractional_allocation_is_422_and_records_nothing(
+        client, db):
+    _seed_stock(db, code="8888", name="新テスト銘柄")
+    _seed_stock(db)
+    _seed_broker(db, BROKER_FROM)
+    _seed_broker(db, BROKER_TO)
+    _seed_holding(db, account_type="特定", broker=BROKER_FROM,
+                  avg_price=900, shares=100)
+    _seed_holding(db, account_type="NISA", broker=BROKER_TO,
+                  avg_price=600, shares=50)
+    # 旧合計150株へ100株: 100株のキーは 66.66…株で端数が出る。
+    resp = _post_code_change(client, allocated_shares=100)
+    assert resp.status_code == 422, resp.text
+    assert "端数" in resp.json()["detail"]
+    # 開始基点も含め、何も記録しない。
+    assert _events(db, code="9999") == []
+    assert _events(db, code="8888") == []
+    _assert_holding(db, 100, 900, account_type="特定", broker=BROKER_FROM)
+    _assert_holding(db, 50, 600, account_type="NISA", broker=BROKER_TO)
+
+
+def test_code_change_ignores_account_type_and_broker(client, db):
+    # 送られても無視する: 保有は特定×テスト証券だけだが、別の
+    # 口座・証券会社を指定してもそのキーが移る。
+    _seed_code_change(db)
+    resp = _post_code_change(client, account_type="NISA",
+                             broker=BROKER_TO)
+    assert resp.status_code == 201, resp.text
+    assert _holding(db, account_type="特定", broker=BROKER_FROM) is None
+    _assert_holding(db, 50, 1800, code="8888",
+                    account_type="特定", broker=BROKER_FROM)
+    assert _holding(db, code="8888", account_type="NISA",
+                    broker=BROKER_TO) is None
+
+
+def test_code_change_account_type_outside_allowlist_is_422(client, db):
+    # 無視するのは値の意味で、スキーマの許可リスト検証は従来どおり。
+    _seed_code_change(db)
+    resp = _post_code_change(client, account_type="一般")
+    assert resp.status_code == 422, resp.text
+    assert _transfer_events(db) == []
+    _assert_holding(db, 100, 900, account_type="特定", broker=BROKER_FROM)
+
+
+def _seed_baseline_event(db, account_type, broker, shares, avg_price,
+                         event_date):
+    db.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, event_date, abs_shares, abs_avg_price)"
+        " VALUES ('9999', %s, %s, 'baseline', 'manual', %s, %s, %s)",
+        (account_type, broker, event_date, shares, avg_price),
+    )
+    db.commit()
+
+
+def test_code_change_includes_event_derived_keys_and_skips_empty(
+        client, db):
+    _seed_stock(db, code="8888", name="新テスト銘柄")
+    _seed_stock(db)
+    _seed_broker(db, BROKER_FROM)
+    _seed_broker(db, BROKER_TO)
+    # 保有行のみのキー。
+    _seed_holding(db, account_type="特定", broker=BROKER_FROM,
+                  avg_price=900, shares=100)
+    # イベント列だけのキー（保有行なし、導出では50株）。
+    _seed_baseline_event(db, "NISA", BROKER_TO, 50, 600, d(-10))
+    # 直前に保有が無いキー（基点の後に全株売却済み）は対象外。
+    _seed_baseline_event(db, "普通", BROKER_FROM, 30, 100, d(-10))
+    db.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, event_date, delta_shares, price)"
+        " VALUES ('9999', '普通', %s, 'sell', 'manual', %s, -30, 100)",
+        (BROKER_FROM, d(-9)),
+    )
+    db.commit()
+    # 対象は100株と50株の2キー。合計150株へ75株: 50株と25株。
+    resp = _post_code_change(client, allocated_shares=75)
+    assert resp.status_code == 201, resp.text
+    _assert_holding(db, 50, 1800, code="8888",
+                    account_type="特定", broker=BROKER_FROM)
+    _assert_holding(db, 25, 1200, code="8888",
+                    account_type="NISA", broker=BROKER_TO)
+    rows = (_transfer_events(db, code="9999")
+            + _transfer_events(db, code="8888"))
+    assert len(rows) == 4, f"対象2キー分の4イベントがありません: {rows!r}"
+    assert all(e["account_type"] != "普通" for e in rows)
+
+
+def test_code_change_holding_only_after_event_date_is_422(client, db):
+    # 保有が効力発生日より後に始まる場合は、直前の保有が無い。
+    _seed_stock(db, code="8888", name="新テスト銘柄")
+    _seed_stock(db)
+    _seed_broker(db, BROKER_FROM)
+    _seed_baseline_event(db, "特定", BROKER_FROM, 100, 900, d(-1))
+    resp = _post_code_change(client)  # 効力発生日は d(-5)
+    assert resp.status_code == 422, resp.text
+    assert _transfer_events(db) == []
+    assert _transfer_events(db, code="8888") == []
+
+
+def test_code_change_mixes_into_existing_destination_holding(client, db):
+    _seed_code_change(db)
+    _seed_holding(db, code="8888", account_type="特定",
+                  broker=BROKER_FROM, avg_price=500, shares=10)
+    resp = _post_code_change(client)
+    assert resp.status_code == 201, resp.text
+    # (10株@500 + 割当50株で総額90000) / 60株 = 1583.33…。
+    _assert_holding(db, 60, 95000 / 60, code="8888",
+                    account_type="特定", broker=BROKER_FROM)
+
+
+def test_delete_code_change_group_restores_all_keys(client, db):
+    _seed_multi_key_code_change(db)
+    resp = _post_code_change(client, allocated_shares=100)
+    assert resp.status_code == 201, resp.text
+    rows = (_transfer_events(db, code="9999")
+            + _transfer_events(db, code="8888"))
+    to_event = next(e for e in rows if e["code"] == "8888")
+    preview = client.post(
+        f"/api/v1/stock-events/{to_event['id']}/delete-preview")
+    assert preview.status_code == 200, preview.text
+    assert BROKER_FROM in preview.text
+    assert BROKER_TO in preview.text
+    resp = client.delete(f"/api/v1/stock-events/{to_event['id']}")
+    assert resp.status_code == 204, resp.text
+    for event in rows:
+        row = db.execute(
+            "SELECT * FROM holding_events WHERE id = %s", (event["id"],)
+        ).fetchone()
+        assert row["voided_at"] is not None
+    _assert_holding(db, 100, 900, account_type="特定", broker=BROKER_FROM)
+    _assert_holding(db, 50, 600, account_type="NISA", broker=BROKER_TO)
+    _assert_holding(db, 50, 300, account_type="普通", broker=BROKER_FROM)
+    for account_type, broker in (("特定", BROKER_FROM),
+                                 ("NISA", BROKER_TO),
+                                 ("普通", BROKER_FROM)):
+        assert _holding(db, code="8888", account_type=account_type,
+                        broker=broker) is None
+
+
+def test_code_change_form_has_no_account_or_broker_fields(client, db):
+    seed_settings(db)
+    _seed_from_holding(db)
+    page = client.get("/orders-and-stock-events").text
+    # 割り当て株数は合計であることが分かるラベルと説明。
+    assert "割り当てられた株数（全口座・全証券会社の合計）" in page
+    assert "全口座・全証券会社の保有を一括" in page
+    # 銘柄変更では口座・証券会社の欄（単一キー欄）を出さない。
+    assert ("'se-single-key-fields': kind === 'ratio'"
+            " || kind === 'other_acquisition'") in page
+    # 送信ペイロードにも口座・証券会社を含めない。
+    start = page.index("} else if (kind === 'code_change') {")
+    end = page.index("} else if (kind === 'other_acquisition') {", start)
+    segment = page[start:end]
+    assert "account_type" not in segment
+    assert "broker" not in segment
 
 
 # ------------------------------------------------------------------- 一覧
