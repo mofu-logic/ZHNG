@@ -1,0 +1,202 @@
+"""Issue #117: 「資産」画面（/assets）と資産項目APIの仕様テスト。
+
+仕様は Issue #117 のコメント（2026-12-17 決定）が正。要点:
+- 属性は運用資産／現金資産／年金資産の3つで、初期項目が初回だけ
+  用意される。削除しても再表示しない。
+- 項目は追加・名前編集・金額編集・削除ができ、確定拠出年金と
+  iDeCo は掛け金（円／年）も持つ。
+- 公的年金の受給見込額（円／年）は小計・合計に含めない。
+- 「保有評価額から取り込む」は保有株の評価額合計（最新株価×株数、
+  株価未取得は除く）を株へ取り込み、取り込み時点を記録する。
+  手で金額を直すと取り込み時点は消える。
+- サイドメニューは購入候補の下に区切り線、その下に「資産」。
+"""
+
+from tests.conftest import seed_stock_holding
+
+
+def _view(client):
+    r = client.get("/api/v1/asset-items")
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _items(client, category):
+    for cat in _view(client)["categories"]:
+        if cat["key"] == category:
+            return cat["items"]
+    raise AssertionError(f"category {category} not found")
+
+
+def _by_name(client, category, name):
+    for item in _items(client, category):
+        if item["name"] == name:
+            return item
+    raise AssertionError(f"{name} not found in {category}")
+
+
+def _put(client, item, **overrides):
+    payload = {
+        "name": item["name"],
+        "amount_yen": item["amount_yen"],
+        "annual_contribution_yen": item["annual_contribution_yen"],
+    }
+    payload.update(overrides)
+    return client.put(f"/api/v1/asset-items/{item['id']}", json=payload)
+
+
+def test_defaults_are_seeded_once(client):
+    view = _view(client)
+    assert [c["label"] for c in view["categories"]] == [
+        "運用資産", "現金資産", "年金資産"]
+    assert [i["name"] for i in _items(client, "investing")] == [
+        "株", "投資信託"]
+    assert [i["name"] for i in _items(client, "cash")] == [
+        "銀行預金", "証券会社預入金"]
+    assert [i["name"] for i in _items(client, "pension")] == [
+        "確定拠出年金", "iDeCo", "公的年金"]
+    assert view["total_yen"] == 0
+    # 2回目でも増えない
+    assert len(_items(client, "investing")) == 2
+
+
+def test_deleted_defaults_do_not_come_back(client):
+    for cat in ("investing", "cash", "pension"):
+        for item in list(_items(client, cat)):
+            r = client.delete(f"/api/v1/asset-items/{item['id']}")
+            assert r.status_code == 204, r.text
+    view = _view(client)
+    assert all(c["items"] == [] for c in view["categories"])
+    assert view["total_yen"] == 0
+
+
+def test_update_amounts_and_totals_exclude_public_pension(client):
+    stock = _by_name(client, "investing", "株")
+    r = _put(client, stock, amount_yen=1_000_000)
+    assert r.status_code == 200, r.text
+    bank = _by_name(client, "cash", "銀行預金")
+    assert _put(client, bank, amount_yen=500_000).status_code == 200
+    dc = _by_name(client, "pension", "確定拠出年金")
+    r = _put(client, dc, amount_yen=300_000,
+             annual_contribution_yen=240_000)
+    assert r.status_code == 200, r.text
+    public = _by_name(client, "pension", "公的年金")
+    assert _put(client, public, amount_yen=1_200_000).status_code == 200
+
+    view = _view(client)
+    subtotals = {c["key"]: c["subtotal_yen"] for c in view["categories"]}
+    assert subtotals == {
+        "investing": 1_000_000, "cash": 500_000, "pension": 300_000}
+    # 公的年金の見込額 1,200,000 は合計に入らない
+    assert view["total_yen"] == 1_800_000
+    dc = _by_name(client, "pension", "確定拠出年金")
+    assert dc["annual_contribution_yen"] == 240_000
+
+
+def test_create_and_rename_custom_item(client):
+    r = client.post("/api/v1/asset-items", json={"category": "cash"})
+    assert r.status_code == 201, r.text
+    item = r.json()
+    assert item["category"] == "cash"
+    r = _put(client, item, name="  外貨預金  ", amount_yen=10_000)
+    assert r.status_code == 200, r.text
+    renamed = _by_name(client, "cash", "外貨預金")
+    assert renamed["amount_yen"] == 10_000
+    # 追加項目は属性の最後に並ぶ
+    assert _items(client, "cash")[-1]["name"] == "外貨預金"
+
+
+def test_validation(client):
+    assert client.post(
+        "/api/v1/asset-items", json={"category": "other"}
+    ).status_code == 422
+    stock = _by_name(client, "investing", "株")
+    assert _put(client, stock, name="   ").status_code == 422
+    assert _put(client, stock, name="あ" * 101).status_code == 422
+    assert _put(client, stock, amount_yen=-1).status_code == 422
+    # 掛け金は確定拠出年金・iDeCo だけが持つ
+    r = _put(client, stock, annual_contribution_yen=1000)
+    assert r.status_code == 422
+    assert "掛け金" in r.json()["detail"]
+    dc = _by_name(client, "pension", "iDeCo")
+    assert _put(
+        client, dc, annual_contribution_yen=-1).status_code == 422
+
+
+def test_missing_item_is_404(client):
+    _view(client)
+    r = client.put("/api/v1/asset-items/999999", json={
+        "name": "x", "amount_yen": 0, "annual_contribution_yen": None})
+    assert r.status_code == 404
+    assert "資産項目" in r.json()["detail"]
+    r = client.delete("/api/v1/asset-items/999999")
+    assert r.status_code == 404
+
+
+def test_import_stock_value(client, db):
+    seed_stock_holding(db, code="9999", shares=100, price=1000)
+    seed_stock_holding(db, code="8888", shares=50, price=2000)
+    # 株価未取得の保有は評価額合計に入らない
+    seed_stock_holding(db, code="7777", shares=10, price=None)
+
+    r = client.post("/api/v1/asset-items/import-stock-value")
+    assert r.status_code == 200, r.text
+    stock = _by_name(client, "investing", "株")
+    assert stock["amount_yen"] == 100 * 1000 + 50 * 2000
+    assert stock["imported_at"] is not None
+    assert r.json()["total_yen"] == stock["amount_yen"]
+
+    # 手で直すと取り込み時点は消える
+    assert _put(client, stock, amount_yen=123).status_code == 200
+    stock = _by_name(client, "investing", "株")
+    assert stock["amount_yen"] == 123
+    assert stock["imported_at"] is None
+
+
+def test_import_recreates_deleted_stock_item(client, db):
+    seed_stock_holding(db, code="9999", shares=10, price=500)
+    stock = _by_name(client, "investing", "株")
+    assert client.delete(
+        f"/api/v1/asset-items/{stock['id']}").status_code == 204
+    r = client.post("/api/v1/asset-items/import-stock-value")
+    assert r.status_code == 200, r.text
+    stock = _by_name(client, "investing", "株")
+    assert stock["amount_yen"] == 5000
+    assert _items(client, "investing")[0]["name"] == "株"
+
+
+def test_assets_page(client):
+    stock = _by_name(client, "investing", "株")
+    _put(client, stock, amount_yen=1_234_567)
+    public = _by_name(client, "pension", "公的年金")
+    _put(client, public, amount_yen=1_200_000)
+
+    r = client.get("/assets")
+    assert r.status_code == 200
+    html = r.text
+    for label in ("運用資産", "現金資産", "年金資産",
+                  "株", "投資信託", "銀行預金", "証券会社預入金",
+                  "確定拠出年金", "iDeCo", "公的年金"):
+        assert label in html
+    # 合計は公的年金を除いた額で、除くことが表示上分かる
+    assert "1,234,567" in html
+    assert "合計に含めません" in html
+    assert "65歳時点の受給見込額" in html
+    assert "掛け金" in html
+    # 取り込みボタンは株の行より上
+    assert html.index("保有評価額から取り込む") < html.index('value="株"')
+    # 属性ごとの追加（＋）ボタンは対象を明示する
+    for label in ("運用資産", "現金資産", "年金資産"):
+        assert f"{label}の項目を追加する" in html
+    # 保存ボタンは置かない（即時保存）
+    assert "資産を保存" not in html
+
+
+def test_sidebar_has_divider_and_assets_below_candidates(client):
+    html = client.get("/assets").text
+    candidates = html.index('href="/candidates"')
+    divider = html.index("side-divider")
+    assets = html.index('href="/assets"')
+    settings = html.index('href="/settings"')
+    assert candidates < divider < assets < settings
+    assert ">資産<" in html

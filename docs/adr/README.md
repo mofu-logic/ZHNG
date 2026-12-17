@@ -30,3 +30,4 @@
 | 015 | [AI相談のフェーズ分離を廃止し、単一フローに統一する](015-remove-ai-phase-separation.md) | Accepted | 2026-12-15 |
 | 016 | [J-Quants予想は解析コンテナに蓄積し、コンテナを analysis-index に改名する](016-jquants-forecast-accumulation.md) | Accepted | 2026-12-16 |
 | 017 | [動的表示ページの描画取得は専用サイドカーに分離し、web_fetchのフォールバックにする](017-page-renderer-sidecar.md) | Accepted | 2026-12-16 |
+| 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |
