@@ -522,6 +522,25 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `imported_at` | timestamptz | | 株へ保有評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
 
+### expense_items（費用項目）
+
+年間のコストの基礎値を分類ごとに持つ（Issue #117、ADR 019）。
+費用の基礎値は資産と同様に共通に持ち、ケースごとに分けない。
+分類は税・社会保険だけ（将来、生活費などの分類を並べる）。
+初期項目はアプリが初回だけ用意し、削除しても再表示しない
+（`settings` の `expense_items_initialized` で判定）。合計は
+年額換算（月額は12倍）で出す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 項目ID |
+| `category` | text | NN、CHECK | 分類（`tax_social_insurance` 税・社会保険） |
+| `kind` | text | NN、既定 `custom` | 種別（`pension_premium` 年金保険料／`additional_pension` 付加年金／`health_insurance` 健康保険／`resident_tax` 住民税／`income_tax` 所得税／`custom` 任意追加） |
+| `name` | text | NN | 項目名（編集可能） |
+| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。単位は `period` による |
+| `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる |
+| `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
+
 ### alembic_version（マイグレーション管理）
 
 Alembic が管理する適用済みリビジョン。アプリは読み
@@ -549,6 +568,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `otel_enabled` | 真偽 | false | OTLP/HTTP での外部送信の有効化 |
 | `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
+| `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
 | `fetch_start_time` | 文字列 `HH:MM` | `01:00` | 夜間バッチ開始時刻（JST）。形式不正は既定に戻す |
 

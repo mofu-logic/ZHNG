@@ -43,6 +43,7 @@
 | 優待メモ | /benefit-memos | [benefit-memos.md](benefit-memos.md) |
 | 購入候補 | /candidates | [candidates.md](candidates.md) |
 | 資産 | /assets | [assets.md](assets.md) |
+| 費用 | /expenses | [expenses.md](expenses.md) |
 | 設定 | /settings | [settings.md](settings.md) |
 | データ更新 | /data | [data-update.md](data-update.md) |
 | ログ | /logs | [logs.md](logs.md) |
