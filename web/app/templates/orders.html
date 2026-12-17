@@ -276,8 +276,8 @@
       <div id="se-code-change-fields" style="display:none; gap:10px">
       <label>新しい銘柄コード<input type="text" name="new_code">
         <span class="hint">銘柄変更後の銘柄コードです。銘柄名は銘柄マスタから自動で入ります</span> <span id="stock-event-new-code-preview"></span></label>
-      <label>割り当てられた株数<input type="number" name="allocated_shares" min="0" step="1">
-        <span class="hint">銘柄変更で割り当てられた株数です</span></label>
+      <label>割り当てられた株数（全口座・全証券会社の合計）<input type="number" name="allocated_shares" min="0" step="1">
+        <span class="hint">銘柄変更で割り当てられた株数の、全口座・全証券会社の合計です。各口座・証券会社へは保有株数に比例して配分されます</span></label>
       </div>
       <div id="se-other-acquisition-fields" style="display:none; gap:10px">
       <label>株数<input type="number" name="shares" min="0" step="1">
@@ -849,7 +849,7 @@
     'ratio': '株式分割・併合の記録です',
     'transfer': '口座や証券会社を変えて保有を移す記録です。移管元の平均取得単価で入り、移管先に既存の保有があれば平均取得単価に混ざります',
     'reprice': '保有を移す記録です。発生日以前の最新の終値で評価して入り、移管先に既存の保有があれば平均取得単価に混ざります',
-    'code_change': '銘柄コードが変わる記録です。取得金額を引き継ぎ、新しい銘柄に割り当てられた株数で保有を移します。移管先に既存の保有があれば平均取得単価に混ざります',
+    'code_change': '銘柄コードが変わる記録です。その銘柄の全口座・全証券会社の保有を一括で移し、取得金額を引き継いで、割り当てられた株数（全口座・全証券会社の合計）を保有株数に比例して配分します。移管先に既存の保有があれば平均取得単価に混ざります',
     'other_acquisition': '相続・贈与など、購入以外の方法で株式を取得した記録です。引き継いだ単価で平均取得単価に混ぜます',
   };
   function toggleStockEventFields() {
@@ -858,7 +858,7 @@
     if (kindHint) kindHint.textContent = STOCK_EVENT_KIND_HINTS[kind] || '';
     const sections = {
       'se-ratio-fields': kind === 'ratio',
-      'se-single-key-fields': kind === 'ratio' || kind === 'code_change' || kind === 'other_acquisition',
+      'se-single-key-fields': kind === 'ratio' || kind === 'other_acquisition',
       'se-other-acquisition-fields': kind === 'other_acquisition',
       'se-transfer-fields': kind === 'transfer' || kind === 'reprice',
       'se-code-change-fields': kind === 'code_change',
@@ -893,8 +893,6 @@
         kind: kind,
         code: strOrNull(f.get('code')),
         new_code: strOrNull(f.get('new_code')),
-        account_type: strOrNull(f.get('account_type')),
-        broker: strOrNull(f.get('broker')),
         event_date: strOrNull(f.get('event_date')),
         allocated_shares: intOrNull(f.get('allocated_shares')),
       };

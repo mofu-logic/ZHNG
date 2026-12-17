@@ -138,7 +138,7 @@ from app.core.stock_events import (
     _STOCK_EVENT_KINDS as _STOCK_EVENT_KINDS,
     _derived_state_before_event as _derived_state_before_event,
     _fmt_event_amount as _fmt_event_amount,
-    _fold_transfer_pair as _fold_transfer_pair,
+    _fold_transfer_group as _fold_transfer_group,
     _fraction_to_decimal as _fraction_to_decimal,
     _key_label as _key_label,
     _ratio_fraction as _ratio_fraction,
