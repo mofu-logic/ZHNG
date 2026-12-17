@@ -6,8 +6,9 @@
 ## これは何か
 
 個人用の株式ポートフォリオ管理 Web アプリ。Python + FastAPI + Jinja2
-（サーバサイド描画）、PostgreSQL、docker compose の3コンテナ（`web` + `db` +
-`pdf-converter`）。`pdf-converter` は AI相談の PDF 変換専用
+（サーバサイド描画）、PostgreSQL、docker compose の5コンテナ（`web` + `db` +
+`pdf-converter` + `page-renderer` + `analysis-index`）。
+`pdf-converter` は AI相談の PDF 変換専用
 サイドカーで、internal ネットワークのみに参加し外部アクセス
 しない（詳細は `docs/adr/010-pdf-sidecar.md`）。
 アプリのコードは `web/app/main.py` が中心で、構造化ログ基盤が
