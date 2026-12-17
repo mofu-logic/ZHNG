@@ -5,7 +5,9 @@
 
 属性は運用資産／現金資産／年金資産の3つ。公的年金の金額は残高では
 なく65歳時点の受給見込額（円／年）なので、小計・合計に含めない。
-確定拠出年金と iDeCo は残高に加えて掛け金（円／年）を持つ。
+年金資産の項目は公的年金を除き、残高に加えて掛け金（円／月。
+iDeCoが月額のため月額で持つ）を持つ。年金資産で追加した
+任意項目も含み、公的年金だけは受給見込額の形で例外とする。
 """
 from datetime import datetime
 
@@ -21,21 +23,24 @@ CATEGORIES = (
 )
 CATEGORY_KEYS = tuple(c["key"] for c in CATEGORIES)
 
-# 掛け金（円／年）を持つ項目の種別。
-CONTRIBUTION_KINDS = ("dc", "ideco")
 # 金額が残高ではなく年額の見込額で、小計・合計に含めない種別。
 ANNUAL_ESTIMATE_KINDS = ("public_pension",)
+# 削除できない種別。公的年金は国民の義務のため基礎値として必須
+# （無い場合は0円）。確定拠出年金・iDeCo・投資信託（将来の
+# 取り込み対象）は、消すと種別を復活できない。
+PROTECTED_KINDS = ("public_pension", "dc", "ideco", "investment_trust")
 
-# 初期項目（属性, 種別, 項目名）。初回だけ用意し、削除しても
-# 再表示しない（_INITIALIZED_KEY の有無で判定する）。
+# 初期項目（属性, 種別, 項目名）。初回だけ用意し、削除できる
+# 項目は削除しても再表示しない（_INITIALIZED_KEY の有無で判定
+# する）。公的年金は年金資産の先頭に置く。
 DEFAULT_ITEMS = (
     ("investing", "stock", "株"),
     ("investing", "investment_trust", "投資信託"),
     ("cash", "bank_deposit", "銀行預金"),
     ("cash", "broker_cash", "証券会社預入金"),
+    ("pension", "public_pension", "公的年金"),
     ("pension", "dc", "確定拠出年金"),
     ("pension", "ideco", "iDeCo"),
-    ("pension", "public_pension", "公的年金"),
 )
 
 _INITIALIZED_KEY = "asset_items_initialized"
@@ -48,6 +53,19 @@ class AssetItemNotFound(Exception):
 
 class AssetValidationError(Exception):
     """利用者に理由を示して拒否する入力。"""
+
+
+class AssetItemProtectedError(Exception):
+    """削除できない種別の項目を削除しようとした。"""
+
+
+def _has_contribution(category, kind):
+    """掛け金（円／月）を持つ項目か。
+
+    年金資産は毎月積み立てる形が一般的なため、年金資産の項目は
+    公的年金を除き、追加した任意項目にも持たせる。
+    """
+    return category == "pension" and kind != "public_pension"
 
 
 def ensure_defaults(conn):
@@ -84,8 +102,11 @@ def _item_out(row):
         "kind": row["kind"],
         "name": row["name"],
         "amount_yen": row["amount_yen"],
-        "annual_contribution_yen": row["annual_contribution_yen"],
+        "monthly_contribution_yen": row["monthly_contribution_yen"],
         "imported_at": row["imported_at"],
+        "deletable": row["kind"] not in PROTECTED_KINDS,
+        "has_contribution": _has_contribution(
+            row["category"], row["kind"]),
     }
 
 
@@ -126,17 +147,18 @@ def create_item(conn, category):
 
 
 def update_item(conn, item_id, *, name, amount_yen,
-                annual_contribution_yen):
+                monthly_contribution_yen):
     row = conn.execute(
         "SELECT * FROM asset_items WHERE id = %s", (item_id,)
     ).fetchone()
     if row is None:
         raise AssetItemNotFound(item_id)
-    if (annual_contribution_yen is not None
-            and row["kind"] not in CONTRIBUTION_KINDS):
+    if (monthly_contribution_yen is not None
+            and not _has_contribution(row["category"],
+                                      row["kind"])):
         raise AssetValidationError(
-            "掛け金は確定拠出年金とiDeCoだけに設定できます。"
-            "掛け金を空欄にして保存してください")
+            "掛け金は年金資産の項目（公的年金を除く）だけに"
+            "設定できます。掛け金を空欄にして保存してください")
     # 手で金額を直したら、取り込んだ値ではなくなるので取り込み
     # 時点の表示を消す。名前だけの編集では残す。
     imported_at = row["imported_at"]
@@ -144,19 +166,41 @@ def update_item(conn, item_id, *, name, amount_yen,
         imported_at = None
     updated = conn.execute(
         "UPDATE asset_items SET name = %s, amount_yen = %s,"
-        " annual_contribution_yen = %s, imported_at = %s"
+        " monthly_contribution_yen = %s, imported_at = %s"
         " WHERE id = %s RETURNING *",
-        (name, amount_yen, annual_contribution_yen, imported_at, item_id),
+        (name, amount_yen, monthly_contribution_yen, imported_at, item_id),
     ).fetchone()
     conn.commit()
     return _item_out(updated)
 
 
+def _protected_delete_message(row):
+    name = row["name"]
+    if row["kind"] == "public_pension":
+        return (f"{name}は削除できません。国民の義務のため基礎値"
+                "として必須です。無い場合は0円を入れてください。")
+    if row["kind"] in ("dc", "ideco"):
+        return (f"{name}は削除できません。削除するとこの種別の"
+                "項目を復活できません。使わない場合は金額と"
+                "掛け金を0円にしてください。")
+    return (f"{name}は削除できません。将来の取り込み対象で、"
+            "削除すると復活できません。使わない場合は0円を"
+            "入れてください。")
+
+
 def delete_item(conn, item_id):
+    row = conn.execute(
+        "SELECT * FROM asset_items WHERE id = %s", (item_id,)
+    ).fetchone()
+    if row is None:
+        raise AssetItemNotFound(item_id)
+    if row["kind"] in PROTECTED_KINDS:
+        raise AssetItemProtectedError(_protected_delete_message(row))
     row = conn.execute(
         "DELETE FROM asset_items WHERE id = %s RETURNING *", (item_id,)
     ).fetchone()
     if row is None:
+        # SELECT後に同時削除で消えた場合。404の形に寄せる。
         raise AssetItemNotFound(item_id)
     conn.commit()
     return _item_out(row)
