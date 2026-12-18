@@ -319,4 +319,4 @@ def test_data_page_still_shows_headings_and_tables(client, db):
     tables = soup.find_all("table")
     assert len(tables) == 3, f"表の数が変わっています: {len(tables)}"
     assert soup.find("table", id="latest-prices") is not None
-    assert "配当予想と日経平均を今すぐ更新" in r.text
+    assert "J-Quantsの配当予想と銘柄情報を今すぐ更新" in r.text

@@ -35,3 +35,4 @@
 | 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 |
 | 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 |
 | 022 | [PBR・自己資本比率・時価総額・ROEはJ-Quants財務サマリーから反映する](022-jquants-indicators.md) | Accepted | 2026-12-18 |
+| 023 | [日経平均の表示・取得を削除し、開始拒否を廃止する](023-remove-nikkei.md) | Accepted | 2026-12-18 |

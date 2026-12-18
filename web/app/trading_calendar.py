@@ -1,32 +1,26 @@
 """取引日カレンダーのサービス層。
 
 fetch_service.py から取引日判定・祝日カレンダーの読み込みと
-年次更新・スナップショット日の帰属を切り出したモジュール
-（Issue #199）。振る舞いは変えない（純粋な移動）。
+年次更新を切り出したモジュール（Issue #199）。
 
 依存は一方向とする：このモジュールは fetch_service を
 import せず、取得の実行・保存・スケジューラを持つ
 fetch_service がこのモジュールを import する。
-取引時間（MARKET_OPEN／MARKET_CLOSE）は取引日と
-スナップショット日の帰属を決める正としてここに置き、
-fetch_service の取得可否判定もここから import する。
 """
 
 import logging
 import re
-from datetime import date, time, timedelta
+from datetime import date
 
 import httpx
 
 from app.db import db as _default_db
 from app.observability import emit_event
-from app.yahoo import UA
+from app.config import HTTP_USER_AGENT
 
 logger = logging.getLogger("stock-app")
 
 HOLIDAY_CSV_URL = "https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv"
-MARKET_OPEN = time(9, 0)
-MARKET_CLOSE = time(15, 30)
 
 
 def _is_fixed_closure(d):
@@ -37,28 +31,6 @@ def _is_trading_day(d, holidays):
     if d.weekday() >= 5 or _is_fixed_closure(d):
         return False
     return d not in holidays
-
-
-def _shift_trading_day(d, holidays, step):
-    cur = d + timedelta(days=step)
-    while not _is_trading_day(cur, holidays):
-        cur += timedelta(days=step)
-    return cur
-
-
-def _previous_trading_day(d, holidays):
-    return _shift_trading_day(d, holidays, -1)
-
-
-def _next_trading_day(d, holidays):
-    return _shift_trading_day(d, holidays, 1)
-
-
-def _snapshot_date(now, holidays):
-    d = now.date()
-    if _is_trading_day(d, holidays) and now.time() >= MARKET_CLOSE:
-        return d
-    return _previous_trading_day(d, holidays)
 
 
 def _load_holidays(conn):
@@ -114,7 +86,7 @@ async def _refresh_holidays_if_needed(db, now):
     rows = None
     try:
         async with httpx.AsyncClient(
-            headers={"User-Agent": UA}, timeout=25
+            headers={"User-Agent": HTTP_USER_AGENT}, timeout=25
         ) as client:
             r = await client.get(HOLIDAY_CSV_URL)
             if r.status_code != 200:

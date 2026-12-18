@@ -13,6 +13,13 @@ from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 
+# 外部取得（他取引所の日報PDF・内閣府の祝日CSV）で共用する
+# User-Agent。取得元ごとに変えず、ここを唯一の正とする。
+HTTP_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0"
+)
+
 # 約定状態の語彙は「注文中／一部約定／約定済」の3つに統一する。
 TRADE_STATUSES = ("注文中", "一部約定", "約定済")
 

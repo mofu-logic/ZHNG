@@ -8,21 +8,18 @@ Behavioural specification, written before the implementation:
    While stored holidays exist they decide; with no stored data at
    all, weekends alone decide. A failed yearly holiday refresh is
    announced on the summary page until a refresh succeeds.
-2. fetch_all (batch and manual alike) does not start on a trading day
-   between 09:00 and 15:30, so the Nikkei intraday value is never
-   stored as the close. The former estimate-overrun refusal was
-   removed with the per-stock Yahoo fetch (#502): the batch now only
-   applies J-Quants accumulations and fetches the Nikkei.
-3. A refused fetch still leaves a fetch_runs row with total_count 0
-   and the reason in its note, plus an app_logs record. The summary
-   page shows the reason with a remedy that depends on the reason
-   (market open -> a manual fetch is possible after the close).
-   A refused
-   manual fetch is also explained on the /data page right away.
-4. daily_snapshots.snap_date is the trading day the price belongs to:
-   a fetch on a trading day at/after 15:30 is that day; anything else
-   (late night, early morning, a non-trading day) is the previous
-   trading day. The Nikkei snapshot follows the same rule.
+2. fetch_all (batch and manual alike) starts at any time,
+   including trading-day market hours (09:00-15:30). The former
+   market-hours refusal protected the Nikkei intraday value from
+   being stored as the close; with the Nikkei fetch removed
+   (#502) the batch only applies J-Quants accumulations, so the
+   refusal is abolished. The former estimate-overrun refusal was
+   likewise removed with the per-stock Yahoo fetch (#502).
+3. The batch still refreshes the holiday CSV about once a year;
+   a failed refresh is announced on the summary page until a
+   refresh succeeds (item 1).
+4. The batch writes no daily_snapshots (stock snapshots come
+   from the quotation import).
 5. Candidate registration fetches a quote immediately but must not
    write daily_snapshots (price_points are still recorded); the
    candidate preview still saves nothing.
@@ -64,17 +61,6 @@ HOLIDAY_CSV = (
     "2027/1/1,元日\n"
     "2027/1/11,成人の日\n"
 )
-
-# Loose wording pins: the spec fixes the *content* of the reason and
-# the remedy, not their exact phrasing, so a test accepts any of the
-# natural wordings for each.
-MARKET_OPEN_WORDS = ("市場", "取引時間", "場が開", "開いている", "9:00", "15:30")
-OVERRUN_WORDS = ("完了見込み", "見込み", "翌取引日", "間に合", "所要", "見積")
-
-
-def _contains_any(text, words):
-    return any(w in text for w in words)
-
 
 def _at(d, hour, minute=0):
     return datetime(d.year, d.month, d.day, hour, minute, tzinfo=JST)
@@ -127,71 +113,35 @@ def _only_run(db):
     return runs[0]
 
 
-def _assert_refused(db, words):
-    """The refusal contract of spec item 3, minus the page displays."""
-    run = _only_run(db)
-    assert run["finished_at"] is not None
-    assert run["total_count"] == 0
-    assert (run["ok_count"] or 0) == 0
-    assert (run["ng_count"] or 0) == 0
-    assert _contains_any(run["note"] or "", words), run["note"]
-    # Nothing was fetched.
-    assert db.execute(
-        "SELECT count(*) c FROM price_points"
-    ).fetchone()["c"] == 0
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots"
-    ).fetchone()["c"] == 0
-    # The refusal is also recorded in app_logs with its reason.
-    logs = db.execute("SELECT body, attributes FROM app_logs").fetchall()
-    assert any(
-        _contains_any(
-            (row["body"] or "") + str(row["attributes"] or ""), words
-        )
-        for row in logs
-    ), "no app_logs row carries the refusal reason"
-
-
-def _seed_many_stocks(db, count):
-    """Bulk-seed ``count`` held stocks (codes 2001, 2002, ...)."""
-    db.execute(
-        "INSERT INTO stocks(code, name, market)"
-        " SELECT (2000 + g)::text, '銘柄' || g, '東証'"
-        " FROM generate_series(1, %s) g",
-        (count,),
-    )
-    db.execute(
-        "INSERT INTO holdings(code, account_type, avg_price, shares)"
-        " SELECT (2000 + g)::text, '特定', 800, 100"
-        " FROM generate_series(1, %s) g",
-        (count,),
-    )
-    db.commit()
-
-
-# --- 2/3. Market-hours window ---------------------------------------
+# --- 2. Market hours no longer refuse the fetch ----------------------
 
 
 @pytest.mark.parametrize("hour,minute", [(9, 0), (12, 0), (15, 29)])
-def test_fetch_all_refused_during_market_hours(
+def test_fetch_all_starts_during_market_hours(
     db, fake_fetch, monkeypatch, hour, minute
 ):
     _seed_two_stocks(db)
     fake_fetch()
     freeze_fetch_time(monkeypatch, _at(WED, hour, minute))
     asyncio.run(main.fetch_all("batch"))
-    _assert_refused(db, MARKET_OPEN_WORDS)
+    run = _only_run(db)
+    assert run["total_count"] == 2
+    assert run["ok_count"] == 2
+    assert run["ng_count"] == 0
 
 
-def test_fetch_all_refused_for_manual_during_market_hours(
+def test_fetch_all_starts_for_manual_during_market_hours(
     db, fake_fetch, monkeypatch
 ):
-    # The window applies to the manual fetch exactly as to the batch.
+    # Manual fetches start during market hours exactly like the batch.
     _seed_two_stocks(db)
     fake_fetch()
     freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     asyncio.run(main.fetch_all("manual"))
-    _assert_refused(db, MARKET_OPEN_WORDS)
+    run = _only_run(db)
+    assert run["total_count"] == 2
+    assert run["ok_count"] == 2
+    assert run["ng_count"] == 0
 
 
 @pytest.mark.parametrize(
@@ -215,35 +165,13 @@ def test_fetch_all_starts_outside_market_hours(
     assert run["ng_count"] == 0
 
 
-# --- 2/3. Estimated-overrun window ------------------------------------
-# Thursday 2026-11-26 02:00 JST: the next trading day is that same
-# Thursday, whose 09:00 is 7 hours away. With the 1-hour buffer, the
-# estimate must fit in 6 hours: 480 codes x 45s = exactly 6h (starts),
-# 481 codes = 6h00m45s (refused).
-
-
-
-
-
-
-
-
-def _refused_note(db):
-    run = _only_run(db)
-    assert run["total_count"] == 0
-    return run["note"] or ""
-
-
-
-
-
-
+# --- 3. No refusal is displayed any more ----------------------------
 
 
 # --- 3. Refusal displays ------------------------------------------------
 
 
-def test_summary_shows_market_open_refusal_with_remedy(
+def test_summary_shows_no_market_open_refusal(
     client, db, fake_fetch, monkeypatch
 ):
     _seed_two_stocks(db)
@@ -251,15 +179,12 @@ def test_summary_shows_market_open_refusal_with_remedy(
     freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     asyncio.run(main.fetch_all("batch"))
     page = client.get("/summary").text
-    # Reason and remedy: after the market closes, a manual fetch works.
-    assert _contains_any(page, MARKET_OPEN_WORDS)
-    assert "手動" in page
-    assert _contains_any(page, ("閉まった", "閉場", "15:30", "終了後"))
+    assert "市場が開いているため取得を開始しませんでした" not in page
 
 
 
 
-def test_data_page_explains_refused_manual_fetch(
+def test_data_page_manual_fetch_during_market_hours_runs(
     client, db, fake_fetch, monkeypatch
 ):
     _seed_two_stocks(db)
@@ -267,12 +192,12 @@ def test_data_page_explains_refused_manual_fetch(
     freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     r = client.post("/fetch", follow_redirects=False)
     assert r.status_code == 303
-    # The refusal was recorded as a total-0 run...
+    # The manual fetch ran instead of being refused.
     run = _only_run(db)
-    assert run["total_count"] == 0
-    # ...and the /data page the user lands on explains it on the spot.
+    assert run["total_count"] == 2
+    assert run["ok_count"] == 2
     page = client.get("/data").text
-    assert _contains_any(page, MARKET_OPEN_WORDS)
+    assert "市場が開いているため取得を開始しませんでした" not in page
 
 
 # --- 1. Holiday CSV failure (before any successful load, see header) ---
@@ -307,19 +232,20 @@ def test_holiday_fetch_failure_announced_on_summary_until_success(
     assert "祝日" not in page
 
 
-def test_batch_uses_weekends_only_when_holiday_csv_unavailable(
+def test_batch_runs_when_holiday_csv_unavailable(
     db, fake_fetch, monkeypatch
 ):
     # No holiday data has ever been stored and the CSV is down: the
-    # judgement falls back to weekends only, so a Monday that happens
-    # to be a national holiday still counts as a trading day and the
-    # market-hours window refuses the fetch.
+    # batch still runs (the trading-day judgement no longer gates
+    # the fetch start).
     _seed_two_stocks(db)
     failing_client, _ = make_holiday_client(mode="fail")
     fake_fetch(client_class=failing_client)
     freeze_fetch_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
     asyncio.run(main.fetch_all("batch"))
-    _assert_refused(db, MARKET_OPEN_WORDS)
+    run = _only_run(db)
+    assert run["total_count"] == 2
+    assert run["ok_count"] == 2
 
 
 # --- 1. Holiday CSV: fetch at the batch, reuse, stored data -------------
@@ -355,61 +281,19 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
     db.execute("DELETE FROM daily_snapshots")
     db.execute("DELETE FROM price_points")
     db.commit()
-    # Monday 2026-11-23 10:00 would be inside market hours if it were
-    # a trading day; as a stored holiday the fetch starts, and its
-    # snapshots belong to the previous trading day (Friday).
+    # The stored holidays stay loaded for the trading-day judgement
+    # (quotation import), and the batch runs on the holiday too.
+    # It writes no daily snapshots.
     freeze_fetch_time(monkeypatch, _at(HOLIDAY_MON, 10, 0))
     asyncio.run(main.fetch_all("batch"))
     run = _only_run(db)
     assert run["ok_count"] == 2
-    dates = {
-        r["snap_date"]
-        for r in db.execute("SELECT snap_date FROM daily_snapshots").fetchall()
-    }
-    assert dates == {PREV_FRIDAY}
-
-
-# --- 4. Snapshot date attribution ---------------------------------------
-
-
-@pytest.mark.parametrize(
-    "moment,expected",
-    [
-        # Trading day after the close: that trading day. (Guard: the
-        # old JST-9h rule agreed here.)
-        (_at(WED, 16, 0), WED),
-        (_at(WED, 15, 30), WED),
-        # Trading day in the small hours (the nightly batch): the
-        # previous trading day. (Guard: the old rule agreed here too.)
-        (_at(WED, 1, 0), date(2026, 11, 24)),
-        # Saturday afternoon: Friday.
-        (_at(date(2026, 11, 28), 16, 0), date(2026, 11, 27)),
-        # Sunday in the small hours: Friday, not Saturday.
-        (_at(date(2026, 11, 29), 1, 0), date(2026, 11, 27)),
-        # Monday in the small hours: Friday, not Sunday.
-        (_at(date(2026, 11, 30), 1, 0), date(2026, 11, 27)),
-        # Year-end closure: Dec 31 belongs to Dec 30.
-        (_at(date(2026, 12, 31), 16, 0), date(2026, 12, 30)),
-        # The first batch of the new year (Jan 4, small hours) still
-        # belongs to the last trading day of the old year, Dec 30:
-        # Dec 31-Jan 3 are all exchange holidays.
-        (_at(date(2027, 1, 4), 1, 0), date(2026, 12, 30)),
-    ],
-)
-def test_snapshot_date_is_the_trading_day_the_price_belongs_to(
-    db, fake_fetch, monkeypatch, moment, expected
-):
-    _seed_two_stocks(db)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, moment)
-    asyncio.run(main.fetch_all("batch"))
-    rows = db.execute(
-        "SELECT code, snap_date FROM daily_snapshots ORDER BY code"
-    ).fetchall()
-    # Stock snapshots come from the quotation import now; the batch
-    # writes only the Nikkei snapshot, dated by the same rule.
-    assert [r["code"] for r in rows] == ["N225"]
-    assert {r["snap_date"] for r in rows} == {expected}
+    assert db.execute(
+        "SELECT count(*) c FROM trading_holidays"
+        " WHERE holiday_date = %s", (HOLIDAY_MON,)
+    ).fetchone()["c"] == 1
+    assert db.execute(
+        "SELECT count(*) c FROM daily_snapshots").fetchone()["c"] == 0
 
 
 # --- 5. Candidate path ----------------------------------------------------

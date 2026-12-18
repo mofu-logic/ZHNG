@@ -27,9 +27,6 @@
 - 銘柄コード（`code`）は4桁英数字の証券コード。
   解析用DBでは `stock_code` が同じ形に正規化した値で、
   本体DBと銘柄コードをキーに揃える（ADR 011）。
-  日経平均は指数として `N225` の `code` で日次
-  スナップショットにだけ保存される（`price_points`
-  には入らない）。
 - 口座区分の許可値は特定／NISA／普通の3つで、正の
   定義は `web/app/config.py` の `ACCOUNT_TYPES`。
   保有と保有イベントでは NN＋CHECK 制約、買い・売り
@@ -262,7 +259,7 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 行ID |
-| `code` | text | NN | 銘柄コード。日経平均（`N225`）は日次スナップショットのみに保存され、本表には入らない |
+| `code` | text | NN | 銘柄コード |
 | `captured_at` | timestamptz | NN | 取得日時 |
 | `price` | numeric | NN | 現在値（円） |
 | `day_high` | numeric | | 当日高値（円） |
@@ -280,7 +277,7 @@ NULL。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
-| `code` | text | PK | 銘柄コード（日経平均も同じ枠） |
+| `code` | text | PK | 銘柄コード |
 | `snap_date` | date | PK | 対象日 |
 | `close_price` | numeric | | 終値（円） |
 | `prev_close` | numeric | | 前日終値（円） |
@@ -315,7 +312,7 @@ NULL。
 | `done_count` | integer | 既定 0 | 処理済み件数 |
 | `ok_count` | integer | | 成功件数 |
 | `ng_count` | integer | | 失敗件数 |
-| `note` | text | | 実行の種別・備考（手動／夜間などの区別と、拒否・異常の理由の追記） |
+| `note` | text | | 実行の種別・備考（手動／夜間などの区別と、異常の理由の追記） |
 
 ### dividend_changes（配当変化）
 

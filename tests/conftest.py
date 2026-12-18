@@ -51,11 +51,10 @@ _hypothesis_settings.load_profile(
     os.environ.get("HYPOTHESIS_PROFILE", "light")
 )
 
-# fetch_all (#137) refuses to start while the market is open, so
-# tests that run it must not depend on the wall clock. Pin them to
-# a trading day after the close: Wednesday 2026-11-25 20:00 JST
-# (the same date the #137 window tests use). At that time the
-# snapshots belong to that same trading day.
+# Tests that run fetch_all must not depend on the wall clock
+# (holiday refresh and run recording are time-sensitive). Pin
+# them to a trading day after the close: Wednesday 2026-11-25
+# 20:00 JST (the same date the #137 window tests use).
 FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
 
 
