@@ -356,11 +356,23 @@ def test_drop_migration_is_idempotent(scratch_db):
 # ------------------------------------------------------------------- API
 
 
+def _seed_broker(db, name="テスト証券"):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
 def test_holdings_api_has_no_dropped_fields(client, db):
     _seed_stock(db)
+    _seed_broker(db)
     r = client.post(
         "/api/v1/holdings",
-        json={"code": "9999", "account_type": "特定",
+        json={"code": "9999", "broker": "テスト証券",
+              "account_type": "特定",
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201
@@ -370,12 +382,14 @@ def test_holdings_api_has_no_dropped_fields(client, db):
 
 
 def test_holding_events_api_has_no_before_fields(client, db):
+    _seed_broker(db)
     # Green（回帰防止）: イベント応答にはもともと *_before のうち
     # shares / avg_price しか含まれず、対象3件は含まれていない。
     _seed_stock(db)
     r = client.post(
         "/api/v1/holdings",
-        json={"code": "9999", "account_type": "特定",
+        json={"code": "9999", "broker": "テスト証券",
+              "account_type": "特定",
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201

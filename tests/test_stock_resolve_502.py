@@ -435,13 +435,25 @@ def test_resolve_price_required_without_close_is_error(db, monkeypatch):
 
 # ------------------------------------------------------------ 登録入口
 
+def _seed_broker(db, name="テスト証券"):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
 def test_holding_create_registers_nagoya_stock(client, db, monkeypatch):
+    _seed_broker(db)
     _seed_known(db, "8228")
     _seed_edinet(db, [("8228", "120", "2026-06-25 15:00+09",
                        "株式会社マルイチ産商")])
     _wire(db, monkeypatch)
     r = client.post("/api/v1/holdings", json={
-        "code": "8228", "account_type": "特定",
+        "code": "8228", "broker": "テスト証券",
+        "account_type": "特定",
         "avg_price": 900, "shares": 100})
     assert r.status_code == 201, r.text
     assert tuple(_stock(db, "8228").values()) == (
@@ -584,11 +596,13 @@ def test_master_create_does_not_overwrite_existing_stock(
 
 def test_register_unknown_code_502_with_date_and_nothing_stored(
         client, db, monkeypatch):
+    _seed_broker(db)
     _seed_known(db, "8228")
     _wire(db, monkeypatch)
     responses = [
         client.post("/api/v1/holdings", json={
-            "code": "0000", "account_type": "特定",
+            "code": "0000", "broker": "テスト証券",
+            "account_type": "特定",
             "avg_price": 900, "shares": 100}),
         client.post("/api/v1/candidates", json={"code": "0000"}),
         client.post("/api/v1/dividend-benefits", json={"code": "0000"}),
@@ -664,12 +678,14 @@ def test_resolve_existing_other_industry_filled_by_quotation(
 
 def test_holding_create_fills_incomplete_existing_stock(
         client, db, monkeypatch):
+    _seed_broker(db)
     _clean_edinet(db)
     _seed_stock(db, "8228", "指定された名称")
     _seed_known(db, "8228")
     _wire(db, monkeypatch)
     r = client.post("/api/v1/holdings", json={
-        "code": "8228", "account_type": "特定",
+        "code": "8228", "broker": "テスト証券",
+        "account_type": "特定",
         "avg_price": 900, "shares": 100})
     assert r.status_code == 201, r.text
     # 既存の名前は上書きせず、市場・業種の空欄だけ埋める
@@ -678,12 +694,14 @@ def test_holding_create_fills_incomplete_existing_stock(
 
 
 def test_holding_create_fills_industry_only_gap(client, db, monkeypatch):
+    _seed_broker(db)
     _clean_edinet(db)
     _seed_stock(db, "8228", "指定された名称", "名証（メイン）")
     _seed_known(db, "8228")
     _wire(db, monkeypatch)
     r = client.post("/api/v1/holdings", json={
-        "code": "8228", "account_type": "特定",
+        "code": "8228", "broker": "テスト証券",
+        "account_type": "特定",
         "avg_price": 900, "shares": 100})
     assert r.status_code == 201, r.text
     assert tuple(_stock(db, "8228").values()) == (
@@ -692,13 +710,15 @@ def test_holding_create_fills_industry_only_gap(client, db, monkeypatch):
 
 def test_holding_create_fills_empty_name_of_regional_stock(
         client, db, monkeypatch):
+    _seed_broker(db)
     _seed_stock(db, "8228", "", "名証（メイン）", "卸売業")
     _seed_known(db, "8228")
     _seed_edinet(db, [("8228", "120", "2026-06-25 15:00+09",
                        "株式会社マルイチ産商")])
     _wire(db, monkeypatch)
     r = client.post("/api/v1/holdings", json={
-        "code": "8228", "account_type": "特定",
+        "code": "8228", "broker": "テスト証券",
+        "account_type": "特定",
         "avg_price": 900, "shares": 100})
     assert r.status_code == 201, r.text
     assert tuple(_stock(db, "8228").values()) == (

@@ -90,7 +90,8 @@ def apply_import_baseline(conn, *, code, account_type, broker,
     return before_shares
 
 
-def create_holding(conn, *, code, account_type, avg_price, shares):
+def create_holding(conn, *, code, broker, account_type,
+                   avg_price, shares):
     """Register a holding directly (the cover for initial
     registration and for trades that left no history). Since 130c
     the registration is recorded as a baseline event dated today
@@ -100,9 +101,12 @@ def create_holding(conn, *, code, account_type, avg_price, shares):
     registering over an existing key replaces it with the
     registered values instead of summing. Returns the re-derived
     holding row, or None when the registered state is 0 shares
-    (no holding row remains). The caller has already made sure
-    the stock master knows the code."""
-    key = (code, account_type, None)
+    (no holding row remains). The key carries the broker the
+    registration is scoped to (Issue #520: a manual add always
+    names a registered broker, so it never creates a broker-less
+    key). The caller has already made sure the stock master
+    knows the code and the broker is registered."""
+    key = (code, account_type, broker)
     _place_baseline_on_key(
         conn, key=key, shares=shares, avg_price=avg_price)
     return _holding_row_key(conn, *key)

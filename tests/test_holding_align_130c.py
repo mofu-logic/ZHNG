@@ -231,9 +231,12 @@ def _align(client, holding_id, **over):
                        json=payload)
 
 
-def _add_holding(client, **over):
+def _add_holding(client, db, **over):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    _seed_broker(db)
     payload = {
         "code": "9999",
+        "broker": BROKER,
         "account_type": "特定",
         "avg_price": 800,
         "shares": 100,
@@ -460,13 +463,13 @@ def test_align_missing_shares_is_422(client, db):
 
 def test_add_holding_records_baseline_event_today(client, db):
     _seed_stock(db)
-    r = _add_holding(client)
+    r = _add_holding(client, db)
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["code"] == "9999"
     assert body["shares"] == 100
     assert float(body["avg_price"]) == pytest.approx(800.0)
-    _assert_holding(db, 100, 800)
+    _assert_holding(db, 100, 800, broker=BROKER)
 
     events = _events(db)
     # 旧方式の 'add' イベントではなく、今日の基点で記録される。
@@ -482,13 +485,14 @@ def test_add_holding_records_baseline_event_today(client, db):
 def test_add_holding_existing_key_replaces_absolute(client, db):
     # 既に同じキーの保有があっても 409 にならず、基点で
     # 絶対値に置き換わる (合算しない)。
-    _seed_holding_row(db, shares=100, avg_price=800)
-    r = _add_holding(client, shares=30, avg_price=600)
+    _seed_broker(db)
+    _seed_holding_row(db, shares=100, avg_price=800, broker=BROKER)
+    r = _add_holding(client, db, shares=30, avg_price=600)
     assert r.status_code == 201, r.text
     rows = db.execute(
         "SELECT * FROM holdings WHERE code = '9999'").fetchall()
     assert len(rows) == 1
-    _assert_holding(db, 30, 600)
+    _assert_holding(db, 30, 600, broker=BROKER)
     baselines = [b for b in _baselines(db) if b["event_date"] == TODAY]
     assert len(baselines) == 1
     assert baselines[0]["abs_shares"] == 30
@@ -497,18 +501,21 @@ def test_add_holding_existing_key_replaces_absolute(client, db):
 
 def test_add_holding_replaces_new_model_key(client, db):
     _seed_stock(db)
-    _buy_api(client)  # 100 @ 1000
-    r = _add_holding(client, shares=25, avg_price=400)
+    _seed_broker(db)
+    _buy_api(client, broker=BROKER)  # 100 @ 1000
+    r = _add_holding(client, db, shares=25, avg_price=400)
     assert r.status_code == 201, r.text
-    _assert_holding(db, 25, 400)
+    _assert_holding(db, 25, 400, broker=BROKER)
 
 
 def test_add_holding_legacy_key_converts_first(client, db):
-    lot_id = _legacy_buy(db, executed=100, avg_price=1000)
-    _assert_holding(db, 100, 1000)
-    r = _add_holding(client, shares=10, avg_price=300)
+    _seed_broker(db)
+    lot_id = _legacy_buy(db, executed=100, avg_price=1000,
+                         broker=BROKER)
+    _assert_holding(db, 100, 1000, broker=BROKER)
+    r = _add_holding(client, db, shares=10, avg_price=300)
     assert r.status_code == 201, r.text
-    _assert_holding(db, 10, 300)
+    _assert_holding(db, 10, 300, broker=BROKER)
     buy_events = [e for e in _events(db)
                   if e["source_type"] == "buy_lot"
                   and e["source_id"] == lot_id
@@ -522,11 +529,11 @@ def test_add_holding_legacy_key_converts_first(client, db):
 
 def test_add_holding_other_account_stays_separate(client, db):
     _seed_holding_row(db, shares=100, avg_price=800)
-    r = _add_holding(client, account_type="NISA", shares=20,
+    r = _add_holding(client, db, account_type="NISA", shares=20,
                      avg_price=900)
     assert r.status_code == 201, r.text
     _assert_holding(db, 100, 800, account_type="特定")
-    _assert_holding(db, 20, 900, account_type="NISA")
+    _assert_holding(db, 20, 900, broker=BROKER, account_type="NISA")
     baselines = [b for b in _baselines(db) if b["event_date"] == TODAY]
     assert len(baselines) == 1
     assert baselines[0]["account_type"] == "NISA"

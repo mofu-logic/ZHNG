@@ -659,11 +659,17 @@ def test_equivalence_with_current_services(db):
                                     holding["avg_price"])
 
     # 手動追加（create_holding）は基点相当のイベント列と等価。
-    services.create_holding(db, code="8888", account_type="特定",
+    # Issue #520: キーは指定した証券会社を持つ。
+    db.execute(
+        "INSERT INTO brokers(name) VALUES ('テスト証券')"
+        " ON CONFLICT(name) DO NOTHING")
+    services.create_holding(db, code="8888", broker="テスト証券",
+                            account_type="特定",
                             avg_price=500, shares=80)
     db.commit()
     manual = _holding_row(db, "8888", "特定")
     assert manual is not None
+    assert manual["broker"] == "テスト証券"
     assert derive_state([baseline(1, jan(5), 80, 500)]) == (
         manual["shares"], manual["avg_price"])
 

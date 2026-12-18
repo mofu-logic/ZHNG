@@ -321,9 +321,20 @@ def test_register_ohlc_volume_all_missing_still_succeeds(
 # --------------------- name-resolution routes (J2: not affected)
 
 
+def _seed_broker(db, name="テスト証券"):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
 def test_holding_create_name_resolution_ignores_implausible_price(
     client, db, monkeypatch
 ):
+    _seed_broker(db)
     # J2: POST /api/v1/holdings for an unknown code uses
     # fetch_one_quote for name/market resolution only; the price is
     # not used there, so an implausible price must not block it.
@@ -335,6 +346,7 @@ def test_holding_create_name_resolution_ignores_implausible_price(
         "/api/v1/holdings",
         json={
             "code": "7777",
+            "broker": "テスト証券",
             "account_type": "特定",
             "avg_price": 800,
             "shares": 100,

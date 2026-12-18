@@ -645,12 +645,24 @@ def test_master_update_writes_benefit_fields_to_benefits(client, db):
 # ======================================================= 3. メンバー規則
 
 
+def _seed_broker(db, name="テスト証券"):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
 def test_holding_create_creates_master_row(client, db):
     _seed_stock(db, "9999", "テスト銘柄")
+    _seed_broker(db)
     assert _master_count(db, "9999") == 0
     r = client.post(
         "/api/v1/holdings",
-        json={"code": "9999", "account_type": "特定",
+        json={"code": "9999", "broker": "テスト証券",
+              "account_type": "特定",
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201, r.text
@@ -661,10 +673,12 @@ def test_holding_create_creates_master_row(client, db):
 
 def test_holding_create_keeps_existing_master_row(client, db):
     _seed_stock(db, "9999", "テスト銘柄")
+    _seed_broker(db)
     _seed_master_row(db, "9999", dividend=40)
     r = client.post(
         "/api/v1/holdings",
-        json={"code": "9999", "account_type": "特定",
+        json={"code": "9999", "broker": "テスト証券",
+              "account_type": "特定",
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201, r.text
