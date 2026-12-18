@@ -682,8 +682,8 @@ EDINET であり、本表はその抽出結果の保存である。
 | `period_start` | date | | 対象期間の開始日 |
 | `basis` | text | | 連結・単体の別（`consolidated`／`non_consolidated`） |
 | `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
-| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、30項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数は株） |
-| `dividend_window` | jsonb | | 有報の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
+| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、30項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数は株で、小数表記の書類では端数を保持する） |
+| `dividend_window` | jsonb | | 有報の提出会社（単体）の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
 | `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
 | `source_doc_id` | text | | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |

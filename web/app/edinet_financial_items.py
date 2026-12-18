@@ -98,9 +98,10 @@ ITEM_ELEMENTS = {
         "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
     "issued_shares":
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
-    # 1株配当（#523）。経営指標等の表の標準タグで、年間配当は
-    # 特別配当込み。EPSと同じく連結行を優先し、単体しか無い
-    # 会社では単体行を使う。
+    # 1株配当（#523）。提出会社（単体）の経営指標等の表の標準
+    # タグで、年間配当は特別配当込み。発行済株式総数と同じ例外で
+    # 単体行を正とし、単体行が無い期間だけ接尾辞なしの行で補う
+    # （2026-12-18、7595有報で実物確認。連結行は無い）。
     "dividend_per_share":
         "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
     "interim_dividend_per_share":
@@ -177,8 +178,9 @@ IFRS_ELEMENTS = {
         "SummaryOfBusinessResults",),
     "issued_shares": (
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",),
-    # 1株配当はIFRSでも日本基準と同じ標準タグ（#523）。同居する
-    # 単体行では補わない（連結行だけを使う既存の扱いのまま）。
+    # 1株配当はIFRSでも日本基準と同じ標準タグ（#523）。配当は
+    # 提出会社（単体）の表にだけあるため、EPSと違い単体行を正と
+    # し、単体行が無い期間だけ接尾辞なしの行で補う。
     "dividend_per_share": (
         "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",),
     "interim_dividend_per_share": (
@@ -215,6 +217,8 @@ IFRS_EXTENSION_LOCAL_NAMES = {
 
 # 対応表の版。候補の追加・変更で既存キャッシュの再抽出が要る
 # ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱う。
-# 版3（#472）・版4（#523）の新項目は日本基準・IFRSの両方に及ぶ
-# ため、版が古いキャッシュは基準によらず stale にして再抽出する。
-EXTRACTION_MAPPING_VERSION = 4
+# 版3（#472）・版4（#523）の新項目と、版5（#523修正）の配当の
+# 単体行抽出・発行済株式総数の小数表記対応は日本基準・IFRSの
+# 両方に及ぶため、版が古いキャッシュは基準によらず stale に
+# して再抽出する。
+EXTRACTION_MAPPING_VERSION = 5

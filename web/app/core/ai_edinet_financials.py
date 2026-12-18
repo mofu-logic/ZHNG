@@ -190,10 +190,10 @@ def _value_text(period, key):
     value = values.get(key)
     if value is None:
         return "－"
-    if key in ("basic_eps", "diluted_eps"):
+    if key in ("basic_eps", "diluted_eps", "issued_shares"):
+        # 発行済株式総数は端数のある口数（REIT等）を切り捨て
+        # ない（#523修正）。
         return f"{Decimal(str(value)).normalize():,f}"
-    if key == "issued_shares":
-        return f"{int(value):,}"
     millions = (Decimal(value) / Decimal(1_000_000)).normalize()
     return f"{millions:,f}"
 
