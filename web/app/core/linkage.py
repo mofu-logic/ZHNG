@@ -57,7 +57,8 @@ def upsert_stock_info(conn, code, name, market, industry=None):
     """Register a stock-master row from resolved info (name, market
     and industry), filling in only what an existing row is missing
     for industry and overwriting name/market with the resolved
-    values (J-Quants is the source of truth, #502)."""
+    values (resolution prefers the existing row, then J-Quants,
+    then the quotation-derived master, #502)."""
     conn.execute(
         "INSERT INTO stocks(code, name, market, industry)"
         " VALUES (%s, %s, %s, %s)"
