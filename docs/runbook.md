@@ -190,9 +190,13 @@ docker compose run --rm web alembic upgrade head
    ```
 
    常駐はタスクスケジューラへの登録（ログオン時に実行）でもよい。
-   スクリプトは対象PDF（ファイル名 `stq_YYYYMMDD.pdf` 形式かつ
-   作成ツールが Pentaho Reporting Engine）だけを転送し、転送済み
-   ファイルは再転送しない。
+   多重起動は抑止され、2つ目以降（`-Once` を含む）はログを出して
+   即終了する。スクリプトは対象PDF（ファイル名 `stq_YYYYMMDD.pdf`
+   形式かつ作成ツールが Pentaho Reporting Engine）だけを転送し、
+   転送に成功したファイルはローカルから削除する。転送に失敗した
+   ファイルは残り、次回の走査で再試行される。旧版の転送済み記録
+   （`%USERPROFILE%\.stock-quotations-sent.json`）は使われなくなった
+   ので、残っていれば手で削除してよい。
 
 ### 日常の運用
 

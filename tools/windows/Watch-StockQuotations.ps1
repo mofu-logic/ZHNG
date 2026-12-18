@@ -7,7 +7,10 @@
   （ファイル名 stq_YYYYMMDD.pdf、作成ツール Pentaho Reporting
   Engine）だけを scp でサーバーの受け取りフォルダへ転送する。
   東証PDFの取得自体は人がブラウザで行う（自動取得はしない）。
-  転送済みのファイルはハッシュで記録し、再転送しない。
+  転送に成功したファイルはローカルから削除する。転送に失敗した
+  ファイルは残し、次回の走査で再試行する。
+  多重起動は名前付きMutexで抑止し、2つ目以降は即終了する
+  （-Once でも同じ）。
 
   鍵交換と scp が通るところまでは事前に済ませておくこと。
   手順は docs/runbook.md「株式相場表の取り込み」を参照。
@@ -39,38 +42,17 @@ $RemoteFolder = "stock-app/quotation-inbox/"
 $IdentityFile = Join-Path $env:USERPROFILE ".ssh\id_ed25519"
 # 走査の間隔（秒）
 $PollSeconds = 15
-# 転送済み記録の置き場
-$StateFile = Join-Path $env:USERPROFILE ".stock-quotations-sent.json"
 # ============================================================
 
 $ErrorActionPreference = "Stop"
 $FileNamePattern = '^stq_(\d{4})(\d{2})(\d{2})\.pdf$'
 $CreatorMarker = "Pentaho Reporting Engine"
+# 多重起動抑止用の名前付きMutex（ログオンセッション内）
+$MutexName = "Local\ZHNG-Watch-StockQuotations"
 
 function Write-Log([string]$Message) {
     $stamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     Write-Host "[$stamp] $Message"
-}
-
-function Get-SentState {
-    if (Test-Path $StateFile) {
-        try {
-            $json = Get-Content $StateFile -Raw -Encoding UTF8 |
-                ConvertFrom-Json
-            $state = @{}
-            foreach ($prop in $json.PSObject.Properties) {
-                $state[$prop.Name] = $prop.Value
-            }
-            return $state
-        } catch {
-            Write-Log "転送済み記録を読めませんでした。新規に作り直します: $_"
-        }
-    }
-    return @{}
-}
-
-function Save-SentState([hashtable]$State) {
-    $State | ConvertTo-Json | Set-Content $StateFile -Encoding UTF8
 }
 
 function Test-QuotationPdf([System.IO.FileInfo]$File) {
@@ -103,43 +85,62 @@ function Send-QuotationPdf([System.IO.FileInfo]$File) {
     Write-Log "転送しました: $($File.Name)"
 }
 
-function Invoke-Scan([hashtable]$State) {
+function Invoke-Scan {
     $files = Get-ChildItem -Path $WatchFolder -Filter "stq_*.pdf" -File `
         -ErrorAction SilentlyContinue
     foreach ($file in $files) {
         if (-not (Test-QuotationPdf $file)) { continue }
-        $hash = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-        if ($State.ContainsKey($file.Name) -and
-                $State[$file.Name] -eq $hash) {
-            continue  # 転送済み
-        }
         if (-not (Test-FileStable $file)) {
             Write-Log "ダウンロード中のため次回に回します: $($file.Name)"
             continue
         }
         try {
             Send-QuotationPdf $file
-            $State[$file.Name] = $hash
-            Save-SentState $State
         } catch {
-            # 1件の失敗で監視を止めない。次回の走査で再試行する
-            Write-Log "転送に失敗しました（次回再試行）: $($file.Name) / $_"
+            # 1件の失敗で監視を止めない。削除せず次回の走査で再試行する
+            Write-Log "転送に失敗しました（削除せず次回再試行）: $($file.Name) / $_"
+            continue
+        }
+        try {
+            Remove-Item -LiteralPath $file.FullName
+            Write-Log "削除しました: $($file.Name)"
+        } catch {
+            # 転送自体は成功している。次回走査で再転送
+            # （サーバー側の取り込みは冪等）して削除を再試行する
+            Write-Log "転送しましたが削除できませんでした（次回再試行）: $($file.Name) / $_"
         }
     }
 }
 
-if (-not (Test-Path $WatchFolder)) {
-    throw "監視フォルダがありません: $WatchFolder"
+# 多重起動の抑止。タスクスケジューラのログオン時タスクと手動実行が
+# 重なっても、2つ目以降（-Once を含む）は走査せず即終了する
+$mutex = New-Object System.Threading.Mutex($false, $MutexName)
+$mutexAcquired = $false
+try {
+    try {
+        $mutexAcquired = $mutex.WaitOne(0)
+    } catch [System.Threading.AbandonedMutexException] {
+        # 前回が異常終了して解放されなかった場合。所有権は取得できている
+        $mutexAcquired = $true
+    }
+    if (-not $mutexAcquired) {
+        Write-Log "既に起動しています。多重起動を防ぐため終了します。"
+        return
+    }
+    if (-not (Test-Path $WatchFolder)) {
+        throw "監視フォルダがありません: $WatchFolder"
+    }
+    if (-not (Test-Path $IdentityFile)) {
+        throw "SSH秘密鍵がありません: $IdentityFile（鍵交換を先に済ませてください）"
+    }
+    Write-Log "監視を開始します: $WatchFolder -> ${RemoteUser}@${RemoteHost}:${RemoteFolder}"
+    while ($true) {
+        Invoke-Scan
+        if ($Once) { break }
+        Start-Sleep -Seconds $PollSeconds
+    }
+    Write-Log "終了します。"
+} finally {
+    if ($mutexAcquired) { $mutex.ReleaseMutex() }
+    $mutex.Dispose()
 }
-if (-not (Test-Path $IdentityFile)) {
-    throw "SSH秘密鍵がありません: $IdentityFile（鍵交換を先に済ませてください）"
-}
-
-$state = Get-SentState
-Write-Log "監視を開始します: $WatchFolder -> ${RemoteUser}@${RemoteHost}:${RemoteFolder}"
-while ($true) {
-    Invoke-Scan $state
-    if ($Once) { break }
-    Start-Sleep -Seconds $PollSeconds
-}
-Write-Log "終了します。"
