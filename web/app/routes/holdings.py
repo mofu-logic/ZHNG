@@ -55,7 +55,7 @@ from app.services import (
     resolve_import_rows,
     upsert_stock_info,
 )
-from app.yahoo import fetch_one_quote
+from app.stock_resolve import fetch_one_quote
 
 router = APIRouter()
 
@@ -84,9 +84,10 @@ def api_holdings_create(payload: HoldingIn):
             "SELECT 1 FROM stocks WHERE code = %s", (code,)
         ).fetchone()
     if known is None:
-        # A code the stock master does not know yet is fetched from
-        # Yahoo first, like purchase-candidate registration and
-        # linked buys; when the fetch fails nothing is registered.
+        # A code the stock master does not know yet is resolved
+        # from the J-Quants master first, like purchase-candidate
+        # registration and linked buys; when resolution fails
+        # nothing is registered.
         try:
             market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
         except RuntimeError as e:
@@ -94,10 +95,11 @@ def api_holdings_create(payload: HoldingIn):
                 status_code=502,
                 detail=f"銘柄情報を取得できませんでした: {e}",
             )
-        fetched = (name or code, market)
+        fetched = (name or code, market, fields.get("業種"))
     with db() as conn:
         if fetched is not None:
-            upsert_stock_info(conn, code, fetched[0], fetched[1])
+            upsert_stock_info(conn, code, fetched[0], fetched[1],
+                              fetched[2])
         row = create_holding(
             conn, code=code, account_type=payload.account_type,
             avg_price=payload.avg_price, shares=payload.shares,
@@ -252,8 +254,9 @@ def api_holdings_import(
         fetched = None
         if known is None:
             # Same path as the manual add: a code the stock master
-            # does not know is fetched from Yahoo first; when the
-            # fetch fails the row fails and nothing is registered.
+            # does not know is resolved from the J-Quants master
+            # first; when resolution fails the row fails and
+            # nothing is registered.
             try:
                 market, name, price, fields = asyncio.run(
                     fetch_one_quote(code, allow_no_price=True))
@@ -262,10 +265,11 @@ def api_holdings_import(
                     row=number,
                     reason=f"銘柄情報を取得できませんでした: {e}"))
                 continue
-            fetched = (name or code, market)
+            fetched = (name or code, market, fields.get("業種"))
         with db() as conn:
             if fetched is not None:
-                upsert_stock_info(conn, code, fetched[0], fetched[1])
+                upsert_stock_info(conn, code, fetched[0], fetched[1],
+                                  fetched[2])
             before_shares = apply_import_baseline(
                 conn, code=code, account_type=account_type,
                 broker=broker, shares=values["shares"],

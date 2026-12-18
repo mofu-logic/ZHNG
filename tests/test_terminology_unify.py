@@ -92,7 +92,7 @@ def test_summary_dividend_change_header(client, db):
     seed_settings(db)
     _seed_summary_dividend_change(db)
     page = client.get("/summary").text
-    assert '<th class="num">1株配当</th>' in page
+    assert '<th class="num">1株配当（会社予想）</th>' in page
     assert "配当予想（1株・円）" not in page
 
 

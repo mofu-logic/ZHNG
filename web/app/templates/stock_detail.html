@@ -122,7 +122,8 @@
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">1株配当</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
     <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
     <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
     <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>

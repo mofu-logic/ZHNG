@@ -9,14 +9,15 @@ Behavioural specification, written before the implementation:
    all, weekends alone decide. A failed yearly holiday refresh is
    announced on the summary page until a refresh succeeds.
 2. fetch_all (batch and manual alike) does not start on a trading day
-   between 09:00 and 15:30, and does not start when the estimated
-   duration (45 seconds per code) plus a one-hour buffer would finish
-   after the next trading day's 09:00.
+   between 09:00 and 15:30, so the Nikkei intraday value is never
+   stored as the close. The former estimate-overrun refusal was
+   removed with the per-stock Yahoo fetch (#502): the batch now only
+   applies J-Quants accumulations and fetches the Nikkei.
 3. A refused fetch still leaves a fetch_runs row with total_count 0
    and the reason in its note, plus an app_logs record. The summary
    page shows the reason with a remedy that depends on the reason
-   (overrun -> change the fetch start time in the settings; market
-   open -> a manual fetch is possible after the close). A refused
+   (market open -> a manual fetch is possible after the close).
+   A refused
    manual fetch is also explained on the /data page right away.
 4. daily_snapshots.snap_date is the trading day the price belongs to:
    a fetch on a trading day at/after 15:30 is that day; anything else
@@ -221,42 +222,10 @@ def test_fetch_all_starts_outside_market_hours(
 # 481 codes = 6h00m45s (refused).
 
 
-def test_fetch_all_refused_when_estimate_overruns_next_open(
-    db, fake_fetch, monkeypatch
-):
-    _seed_many_stocks(db, 481)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
-    asyncio.run(main.fetch_all("batch"))
-    _assert_refused(db, OVERRUN_WORDS)
 
 
-def test_fetch_all_refused_when_estimate_overruns_same_day_open(
-    db, fake_fetch, monkeypatch
-):
-    # Wednesday 08:59, just before the open: the deadline is the
-    # first trading day's 09:00 after the start, i.e. that same
-    # morning's 09:00. Two codes x 45s plus the 1-hour buffer would
-    # finish after 09:00, so the fetch is refused as an overrun.
-    _seed_two_stocks(db)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(WED, 8, 59))
-    asyncio.run(main.fetch_all("batch"))
-    _assert_refused(db, OVERRUN_WORDS)
 
 
-def test_fetch_all_starts_when_estimate_exactly_fits(
-    db, fake_fetch, monkeypatch
-):
-    # "Exceeds" refuses; finishing exactly at the deadline starts.
-    _seed_many_stocks(db, 480)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
-    asyncio.run(main.fetch_all("batch"))
-    run = _only_run(db)
-    assert run["total_count"] == 480
-    assert run["ok_count"] == 480
-    assert run["ng_count"] == 0
 
 
 def _refused_note(db):
@@ -265,65 +234,10 @@ def _refused_note(db):
     return run["note"] or ""
 
 
-@pytest.mark.parametrize(
-    "moment,count,deadline_day",
-    [
-        # Nightly batch at 01:00 on a trading day: the deadline is
-        # that same day's 09:00, not the next trading day's.
-        (_at(WED, 1, 0), 600, "2026年11月25日"),
-        # Just before the open (08:59): same-day 09:00 deadline.
-        (_at(WED, 8, 59), 2, "2026年11月25日"),
-        # After the close: the deadline is the next trading day's
-        # 09:00 (Thursday 2026-11-26), and the reason must say so.
-        (_at(WED, 16, 0), 2000, "2026年11月26日"),
-    ],
-)
-def test_overrun_reason_names_the_actual_deadline(
-    db, fake_fetch, monkeypatch, moment, count, deadline_day
-):
-    # Regression (review of #137): the overrun reason used to claim
-    # "the next trading day's 09:00" in every case, which is false
-    # when the deadline is the same day's 09:00 (the standard 01:00
-    # nightly batch, or a start just before the open). The reason
-    # recorded in fetch_runs must name the actual deadline date.
-    _seed_many_stocks(db, count)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, moment)
-    asyncio.run(main.fetch_all("batch"))
-    note = _refused_note(db)
-    assert "完了見込み" in note
-    assert deadline_day in note, note
-    assert "9:00" in note
-    if deadline_day == "2026年11月25日":
-        assert "翌取引日" not in note, note
 
 
-def test_summary_shows_overrun_deadline_and_remedy_for_same_day(
-    client, db, fake_fetch, monkeypatch
-):
-    # The dynamic reason must still reach the summary page together
-    # with the remedy keyed to the overrun reason.
-    _seed_many_stocks(db, 600)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(WED, 1, 0))
-    asyncio.run(main.fetch_all("batch"))
-    page = client.get("/summary").text
-    assert "2026年11月25日" in page
-    assert "翌取引日" not in page
-    assert "設定" in page
-    assert "開始時刻" in page
 
 
-def test_data_page_shows_overrun_reason_with_actual_deadline(
-    client, db, fake_fetch, monkeypatch
-):
-    _seed_many_stocks(db, 600)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(WED, 1, 0))
-    asyncio.run(main.fetch_all("batch"))
-    page = client.get("/data").text
-    assert "2026年11月25日" in page
-    assert "翌取引日" not in page
 
 
 # --- 3. Refusal displays ------------------------------------------------
@@ -343,18 +257,6 @@ def test_summary_shows_market_open_refusal_with_remedy(
     assert _contains_any(page, ("閉まった", "閉場", "15:30", "終了後"))
 
 
-def test_summary_shows_overrun_refusal_with_remedy(
-    client, db, fake_fetch, monkeypatch
-):
-    _seed_many_stocks(db, 481)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(date(2026, 11, 26), 2, 0))
-    asyncio.run(main.fetch_all("batch"))
-    page = client.get("/summary").text
-    # Reason and remedy: change the fetch start time in the settings.
-    assert _contains_any(page, OVERRUN_WORDS)
-    assert "設定" in page
-    assert "開始時刻" in page
 
 
 def test_data_page_explains_refused_manual_fetch(
@@ -504,8 +406,9 @@ def test_snapshot_date_is_the_trading_day_the_price_belongs_to(
     rows = db.execute(
         "SELECT code, snap_date FROM daily_snapshots ORDER BY code"
     ).fetchall()
-    # Stocks and the Nikkei alike carry exactly the expected date.
-    assert [r["code"] for r in rows] == ["8888", "9999", "N225"]
+    # Stock snapshots come from the quotation import now; the batch
+    # writes only the Nikkei snapshot, dated by the same rule.
+    assert [r["code"] for r in rows] == ["N225"]
     assert {r["snap_date"] for r in rows} == {expected}
 
 

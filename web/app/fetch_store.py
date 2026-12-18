@@ -2,8 +2,8 @@
 
 fetch_service.py から切り出した（Issue #441）。スナップ
 ショット・価格・配当マスタ自動更新の保存、取得対象の選定、
-run の開始・進捗・完了・拒否の記録を持つ。取得そのもの
-（外部ページへのアクセス）は fetch_service 側に残す。
+run の開始・進捗・完了・拒否の記録を持つ。配当予想の正は
+J-Quants最新予想で、開示日も併せて保存する（#502）。
 """
 import asyncio
 import logging
@@ -28,8 +28,8 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, open_price, day_high, day_low, volume,"
         " market_cap_m, dividend_forecast, dividend_yield, per, pbr,"
-        " equity_ratio)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " equity_ratio, dividend_disc_date)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " ON CONFLICT (code, snap_date) DO UPDATE SET"
         " close_price=EXCLUDED.close_price,"
         " prev_close=EXCLUDED.prev_close,"
@@ -38,7 +38,8 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         " market_cap_m=EXCLUDED.market_cap_m,"
         " dividend_forecast=EXCLUDED.dividend_forecast,"
         " dividend_yield=EXCLUDED.dividend_yield, per=EXCLUDED.per,"
-        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio",
+        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio,"
+        " dividend_disc_date=EXCLUDED.dividend_disc_date",
         (
             code,
             snap_date,
@@ -54,6 +55,7 @@ def _store_snapshot(conn, code, price, fields, snap_date):
             fields.get("PER（会社予想）"),
             fields.get("PBR（実績）"),
             fields.get("自己資本比率（実績）"),
+            fields.get("配当予想開示日"),
         ),
     )
 
@@ -113,11 +115,13 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
             )
         conn.execute(
             "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)"
+            " dividend_auto, dividend_disc_date)"
+            " VALUES (%s, %s, %s, %s)"
             " ON CONFLICT (code) DO UPDATE SET"
             " dividend_auto=EXCLUDED.dividend_auto,"
-            " dividend_forecast=EXCLUDED.dividend_forecast",
-            (code, div, div),
+            " dividend_forecast=EXCLUDED.dividend_forecast,"
+            " dividend_disc_date=EXCLUDED.dividend_disc_date",
+            (code, div, div, fields.get("配当予想開示日")),
         )
     elif div is not None and store_snapshot:
         # 購入候補はマスタに乗せない代わりに、前回スナップショットと
@@ -148,27 +152,6 @@ def _load_fetch_targets(conn):
     ).fetchall()
 
 
-def _load_holding_codes(conn):
-    """保有銘柄コードの集合（配当マスタ自動更新の対象判定用）。"""
-    return {
-        r["code"]
-        for r in conn.execute(
-            "SELECT DISTINCT code FROM holdings"
-        ).fetchall()
-    }
-
-
-def _load_industry_due_codes(conn):
-    """業種の取得が要る銘柄コードの集合。業種はめったに変わらない
-    ため、未取得か約6か月古い場合だけプロフィールページも取る。"""
-    return {
-        r["code"]
-        for r in conn.execute(
-            "SELECT code FROM stocks WHERE industry IS NULL"
-            " OR industry_fetched_on IS NULL"
-            " OR industry_fetched_on < CURRENT_DATE - 180"
-        ).fetchall()
-    }
 
 
 def _record_refused_run(conn, note, refusal):

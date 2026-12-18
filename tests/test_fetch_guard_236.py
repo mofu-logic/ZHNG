@@ -106,14 +106,14 @@ def test_fetch_all_marks_running_during_and_clears_after(
     db.commit()
 
     seen = []
-    real_store = fetch_service._fetch_and_store_one
+    real_store = fetch_service._fetch_nikkei
 
     async def spying_store(*a, **k):
         seen.append(fetch_service.fetch_in_progress())
         return await real_store(*a, **k)
 
     monkeypatch.setattr(
-        fetch_service, "_fetch_and_store_one", spying_store
+        fetch_service, "_fetch_nikkei", spying_store
     )
 
     asyncio.run(main.fetch_all("manual"))

@@ -3,7 +3,8 @@
 {% block content %}
 <div class="pagehead">
   <h1>購入候補</h1>
-  {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、その場で情報を取得して登録します。登録した銘柄は夜間バッチの取得対象にも追加され、情報が更新されます。", tip_right=true) }}
+  {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、J-Quants銘柄マスタ（東証上場銘柄、12週間遅延）と株式相場表の最新終値で登録します。登録した銘柄は夜間バッチの反映対象にも追加され、情報が更新されます。
+1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
 <form class="addform" id="candidate-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" id="candidate-code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
@@ -38,7 +39,7 @@
 <table id="candidates" data-sort-mode="server">
   <thead><tr>
     <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="close_price">現在値</th><th class="sortable num" data-type="num" data-sort="change">前日比</th>
-    <th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable num" data-type="num" data-sort="per">PER</th><th class="sortable num" data-type="num" data-sort="pbr">PBR</th><th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th>
+    <th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable num" data-type="num" data-sort="per">PER</th><th class="sortable num" data-type="num" data-sort="pbr">PBR</th><th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th>
     <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="priority">優先度</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th class="sortable num" data-type="num" data-sort="target_price">希望購入価格</th>
     <th class="sortable" data-type="str" data-sort="judgment">判断更新日</th><th></th>
   </tr></thead>

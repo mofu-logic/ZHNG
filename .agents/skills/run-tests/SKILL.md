@@ -8,7 +8,7 @@ description: CI と同じ条件で pytest スイート（分岐カバレッジ�
 スイートは3層構成：
 
 - `tests/test_format.py`、`test_helpers.py`、`test_parse.py` — 純粋関数
-  （整形、フォーム変換、Yahoo ページのパース）。DB 不要。
+  （整形、フォーム変換、日経平均ページのパース）。DB 不要。
 - `tests/test_endpoints.py` — 実 PostgreSQL に対する画面と計算
   （ダッシュボードの KPI、売買 API の往復、約定状態と損益の
   自動算出、設定の自動算出、サマリーのフォールバック）。
@@ -17,11 +17,12 @@ description: CI と同じ条件で pytest スイート（分岐カバレッジ�
 - `tests/test_logging.py` — 構造化ログ（OTel）の出力形、イベント
   記録、/logs 画面の絞り込み。
 - `tests/test_fetch.py` — `httpx` をフェイククライアントに差し替えて
-  夜間取得パイプラインを通しで実行（価格、スナップショット、配当の
-  自動更新と変更記録、日経取得失敗の分離）。
+  夜間バッチを通しで実行（J-Quants反映、日経スナップショット、
+  日経取得失敗の分離）。J-Quants統一の検証は
+  `tests/test_jquants_unify_502.py`。
 - `tests/test_properties.py` — プロパティベースドテスト
-  （Hypothesis）。純粋関数（`next_run_at`、数値整形、Yahoo ページの
-  パース、設定の金額計算）について、生成した多様な入力で性質
+  （Hypothesis）。純粋関数（`next_run_at`、数値整形、日経平均
+  ページのパース、設定の金額計算）について、生成した多様な入力で性質
   （不変条件）を検証する。`@pytest.mark.property` 付きで
   `-m property` で選択できる。DB 不要。
 

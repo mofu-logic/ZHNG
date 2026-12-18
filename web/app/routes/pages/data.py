@@ -64,12 +64,13 @@ def make_router(*, get_fetch_lock, get_fetch_all):
 
     _DATA_SELECT_SQL = """
         SELECT p.code, s.name, p.price, p.captured_at,
-               ds.dividend_forecast, ds.dividend_yield
+               ds.dividend_forecast, ds.dividend_yield,
+               ds.dividend_disc_date
         FROM (SELECT DISTINCT ON (code) code, price, captured_at
               FROM price_points ORDER BY code, captured_at DESC) p
         LEFT JOIN stocks s ON s.code = p.code
         LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
-                          dividend_yield
+                          dividend_yield, dividend_disc_date
                    FROM daily_snapshots ORDER BY code, snap_date DESC) ds
           ON ds.code = p.code
     """
@@ -83,6 +84,7 @@ def make_router(*, get_fetch_lock, get_fetch_all):
         "price": "p.price",
         "dividend": "ds.dividend_forecast",
         "dividend_yield": "ds.dividend_yield",
+        "dividend_disc_date": "ds.dividend_disc_date",
         "captured_at": "p.captured_at",
     }
 

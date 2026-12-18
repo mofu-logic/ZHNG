@@ -182,6 +182,13 @@ def db():
     conn.execute(
         "TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE"
     )
+    # 解析用DBのJ-Quants蓄積テーブルはテストでは同じDBに作られる
+    # ため、存在すれば併せて空にする（#502）。
+    for table in ("jquants_equities_master", "jquants_fins_summary",
+                  "jquants_fetch_progress"):
+        conn.execute(
+            "DO $$ BEGIN IF to_regclass('public." + table + "')"
+            " IS NOT NULL THEN TRUNCATE " + table + "; END IF; END $$")
     conn.commit()
     yield conn
     conn.close()
@@ -214,6 +221,126 @@ def _fake_context_values(monkeypatch):
                       "text": f"銘柄コード {code} の開示書類の財務系列"
                               "（出典: EDINET、単位: 百万円）",
                       "reason": None})
+
+# ------------------------------------------------- 銘柄解決のテスト用差し替え
+# 本番の銘柄解決（app.stock_resolve.fetch_one_quote）はJ-Quants
+# 銘柄マスタ＋相場表終値で解決する（#502）。登録系の既存テストは
+# 解決結果（市場・銘柄名・価格・指標）だけに依存するため、既定では
+# テストが用意したフェイクページ（httpx差し替え）から解決結果を
+# 作る差し替えを入れる。実解決の検証は
+# tests/test_jquants_unify_502.py が stock_resolve を直接呼ぶ。
+
+def _fake_page_fields(html):
+    import re as _re
+    fields = {}
+    for term, dd in _re.findall(
+            r'<dt class="_DataListItem__term_[^"]*">(.*?)</dt>\s*'
+            r'<dd[^>]*>(.*?)</dd>', html, _re.S):
+        name = "".join(_re.findall(
+            r'<span class="_DataListItem__(?:name|sub)_[^"]*">'
+            r'([^<]*)</span>', term)).strip()
+        if not name or name in fields:
+            continue
+        m = _re.search(
+            r'<span class="_StyledNumber__value_[^"]*">'
+            r'([\d,\.]+)</span>', dd)
+        if m:
+            fields[name] = float(m.group(1).replace(",", ""))
+        elif name.startswith("PER"):
+            m = _re.search(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*倍", dd)
+            if m:
+                fields[name] = float(m.group(1).replace(",", ""))
+    return fields
+
+
+def _fake_page_price(html):
+    import re as _re
+    board = _re.search(
+        r'class="_CommonPriceBoard__price_[^"]*"(.*?)'
+        r'(?:<dl|</body>)', html, _re.S)
+    if board:
+        scope = board.group(1)
+    else:
+        board = _re.search(r'class="_PriceBoard[^"]*"(.*)', html, _re.S)
+        scope = board.group(1) if board else ""
+    m = _re.search(
+        r'<span class="_StyledNumber__value_[^"]*">'
+        r'([\d,\.]+)</span>', scope)
+    return float(m.group(1).replace(",", "")) if m else None
+
+
+async def _fake_fetch_one_quote(code, *, allow_no_price=False):
+    import re as _re
+
+    import httpx as _httpx
+    last_error = None
+    async with _httpx.AsyncClient(timeout=25) as client:
+        for suffix, market in (("T", "東証"), ("N", "名証"),
+                               ("S", "札証"), ("F", "福証")):
+            r = await client.get(
+                f"https://finance.yahoo.co.jp/quote/{code}.{suffix}")
+            if r.status_code == 404:
+                continue
+            if r.status_code != 200:
+                last_error = RuntimeError(f"HTTP {r.status_code}")
+                continue
+            price = _fake_page_price(r.text)
+            fields = _fake_page_fields(r.text)
+            m = _re.search(
+                r"<title>(.*?)【" + _re.escape(code) + "】",
+                r.text, _re.S)
+            name = m.group(1).strip() if m else None
+            if price is None and allow_no_price:
+                return market, name, None, fields
+            if price is None or price <= 0:
+                raise RuntimeError("price not found in page")
+            return market, name, price, fields
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("銘柄が見つかりませんでした")
+
+
+@pytest.fixture(autouse=True)
+def _fake_stock_resolve(monkeypatch):
+    from app.routes import holdings as _holdings
+    from app.routes import master as _master
+    from app.routes import trades as _trades
+    for module in (_master, _holdings, _trades, main):
+        monkeypatch.setattr(
+            module, "fetch_one_quote", _fake_fetch_one_quote,
+            raising=False)
+
+@pytest.fixture(autouse=True)
+def _fake_analysis_db(monkeypatch):
+    """夜間バッチのJ-Quants反映（#502）をテストDBへ向ける。
+
+    解析用DBの蓄積テーブルはテストでは本体DBと同じDBに作り、
+    db フィクスチャが中身を空にする。蓄積が空でも反映は成功
+    （対象は ok）になるため、既存の fetch 系テストは従来どおり
+    通る。蓄積内容そのものを確かめるテストは行を入れて使う。
+    """
+    if not DB_AVAILABLE:
+        return
+    import psycopg as _psycopg
+    from psycopg.rows import dict_row as _dict_row
+
+    from app import fetch_service
+    from app.jquants_fins import ensure_jquants_schema
+    from app.jquants_master import ensure_master_schema
+
+    conn = _psycopg.connect(TEST_DB_URL, row_factory=_dict_row)
+    try:
+        ensure_jquants_schema(conn)
+        ensure_master_schema(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    def factory():
+        return _psycopg.connect(TEST_DB_URL, row_factory=_dict_row)
+
+    monkeypatch.setattr(
+        fetch_service, "_analysis_db_factory", lambda: factory)
 
 
 def seed_settings(conn, **overrides):
