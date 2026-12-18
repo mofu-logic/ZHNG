@@ -16,6 +16,12 @@ updates:
     directory: "/pdf-converter"
     schedule:
       interval: "weekly"
+    # markitdown が Python <3.15 を要求し、onnxruntime にも
+    # 3.15 向け配布物がないため、3.15 以上は提案しない。
+    # markitdown が 3.15 対応したらこの ignore を外す。
+    ignore:
+      - dependency-name: "python"
+        versions: [">=3.15"]
   - package-ecosystem: "docker-compose"
     directory: "/"
     schedule:
