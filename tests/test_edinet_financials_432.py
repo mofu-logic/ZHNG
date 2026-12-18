@@ -267,9 +267,11 @@ EXPECTED_ELEMENTS = {
 
 # Issue #472: 経営指標等（jpcrp_cor）の1株当たり項目と発行済
 # 株式総数。EPSは連結行（接尾辞なし）／単体行
-# （_NonConsolidatedMember）、発行済株式総数は提出会社（単体）
-# の表にだけあるため常に _NonConsolidatedMember。
-# 単位はEPSが JPYPerShares、株式数が shares。
+# （_NonConsolidatedMember）。発行済株式総数と1株配当（#523）は
+# 提出会社（単体）の経営指標等の表にだけあるため、連結書類でも
+# 常に _NonConsolidatedMember（2026-12-18、7595有報S100YF23で
+# 実物確認。連結行は無い）。
+# 単位はEPS・配当が JPYPerShares、株式数が shares。
 SUMMARY_ELEMENTS = {
     "basic_eps":
         "jpcrp_cor:BasicEarningsLossPerShareSummaryOfBusinessResults",
@@ -277,7 +279,8 @@ SUMMARY_ELEMENTS = {
         "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
     "issued_shares":
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
-    # Issue #523: 1株配当（経営指標等、会計基準によらず同じタグ）。
+    # Issue #523: 1株配当（提出会社の経営指標等、基準によらず
+    # 同じタグで単体行のみ）。
     "dividend_per_share":
         "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
     "interim_dividend_per_share":
@@ -358,7 +361,12 @@ def _financial_csv_bytes(rows):
 
 
 def _summary_rows(values, omit, basis, suffix, rel, dur_ctx, inst_ctx):
-    """経営指標等（EPS・発行済株式総数）のCSV行（#472）。"""
+    """経営指標等（EPS・発行済株式総数・1株配当）のCSV行。
+
+    EPSは書類の連結・単体に従う。発行済株式総数と1株配当は
+    提出会社（単体）の表の行だけが実在するため、連結書類でも
+    _NonConsolidatedMember で出す（実物の形、#472・#523修正）。
+    """
     rows = []
     for key, element in SUMMARY_ELEMENTS.items():
         if key in omit or key not in values:
@@ -367,6 +375,10 @@ def _summary_rows(values, omit, basis, suffix, rel, dur_ctx, inst_ctx):
         if key == "issued_shares":
             context = inst_ctx + "_NonConsolidatedMember"
             row_basis, kind = "個別", "時点"
+        elif key in ("dividend_per_share",
+                     "interim_dividend_per_share"):
+            context = dur_ctx + "_NonConsolidatedMember"
+            row_basis, kind = "個別", "期間"
         else:
             context = dur_ctx + suffix
             row_basis, kind = basis, "期間"

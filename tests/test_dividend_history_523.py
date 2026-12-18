@@ -8,11 +8,33 @@
    （中間配当）を項目追加する。標準タグは会計基準によらず
    ``jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults`` /
    ``jpcrp_cor:InterimDividendPaidPerShareSummaryOfBusinessResults``
-   （経営指標等の表、単位 JPYPerShares、円銭の小数）。EPSと同じ
-   扱い：連結行を優先し、単体しか無い会社では単体行を使う。
-   IFRS有報に同居する単体行では補わない。別テーブルは作らない。
-2. 対応表の版上げ（現行の版3より上）で既存キャッシュを stale に
-   し、再抽出で配当項目が埋まる。日本基準・IFRSのどちらでも。
+   （経営指標等の表、単位 JPYPerShares、円銭の小数）。別テーブルは
+   作らない。
+2. 対応表の版上げで既存キャッシュを stale にし、再抽出で配当
+   項目が埋まる。日本基準・IFRSのどちらでも。
+
+修正（本番取り込みで判明、2026-12-18。Issue #523の修正PR）:
+
+- 1株配当タグは提出会社（単体）の経営指標等の表にあり、
+  コンテキストは CurrentYearDuration_NonConsolidatedMember 等の
+  単体行だけである（7595有報S100YF23で実物確認：年間
+  15.75/18.25/22.50/27.50/80.00、中間
+  7.50/8.25/10.00/12.50/20.00、すべて単体行。連結行は無い）。
+  当初の「EPSと同じく連結行優先・IFRSでは単体行で補わない」は
+  誤りで、配当は発行済株式総数と同じ例外として、会計基準に
+  よらず単体行を正として抽出する（窓も単体行から組み立てる）。
+  単体行が無い期間・年度だけ、接尾辞なしの行で補う（単体のみの
+  会社では接尾辞なしが単体のため）。単体行が「－」なら無配と
+  して確定し、接尾辞なしの値で上書きしない。EPS等の既存の
+  扱い（連結優先、IFRSで単体行で補わない）は変えない。
+- 対応表の版を4から5へ上げ、版4以下のキャッシュを stale に
+  して再抽出させる。
+- 発行済株式総数が小数表記の書類（3139・3965・7811。例
+  ``4896500.00``、REITの口数 ``2544.81``）で抽出全体が失敗
+  していた。保持形は、整数値なら従来どおり int（既存キャッシュ
+  ・表示・計算の形を変えない）、端数がある場合だけ float で
+  保持する。表示（財務系列表・計算済み指標の株数）でも端数を
+  切り捨てず、時価総額・BPSの計算は端数込みの値を使う。
 3. 系列化は文脈側で行う。有報1件の経営指標等には当期＋過去4期の
    5年窓があるため、書類ごとの窓を保持し、重なりを調整して
    株式分割を跨いでも繋がる系列にする（最新有報優先、重なり
@@ -81,19 +103,17 @@
   結果に含まれていることがモデルに分かる形にする、#472と同じ）。
 
 既存テストへの影響: tests/test_edinet_financials_432.py /
-test_edinet_financials_ifrs_437.py のフィクスチャを新項目の形へ
-更新済み（CURRENT_VALUES 等に dividend 2項目を足し、
-_annual_rows / _interim_rows / _ifrs_rows が経営指標行を出す）。
-値dictの等値を固定する既存テストは、新項目未実装の間は赤になる。
+test_edinet_financials_ifrs_437.py のフィクスチャは配当行を
+実物形（単体行）へ是正済み。値dictの等値を固定する既存テストは
+修正が入るまで赤になる（それが本修正の再現）。
 
 実時刻・実ネットワークには依存しない。フィクスチャは検証で
 確認した実物の形（タグ名・単位・コンテキスト）に沿って合成する。
 
-Red の確認（想定）: 現行コードには dividend 項目・窓・系列化・
-配当履歴の節が無いため、各テストは項目キー不存在・
-dividend_window 不存在・build_dividend_history 不存在・節の
-記載不存在・版3キャッシュが stale にならないことで失敗する。
-セットアップ由来のエラーでは失敗しないこと。
+Red の確認（想定、修正PR）: 現行コードは配当を連結行前提で
+拾うため、単体行だけの実物形では配当が入らず（窓も空）、
+版4キャッシュが stale にならず、小数表記の発行済株式総数で
+抽出が失敗する。セットアップ由来のエラーでは失敗しないこと。
 """
 from datetime import date, datetime
 from types import SimpleNamespace
@@ -149,10 +169,11 @@ def _parse(rows):
     return module.parse_financial_csv(_financial_csv_bytes(rows))
 
 
-def _window_rows(window, *, suffix="", basis="連結"):
+def _window_rows(window, *, suffix="_NonConsolidatedMember",
+                 basis="個別"):
     """窓（years_ago -> (年間, 中間)。Noneは「－」、"absent"は行なし）
     の配当行を作る。当期・前期は _annual_rows 側でも出るため、
-    ここでは過去2〜4期だけを出す。"""
+    ここでは過去2〜4期だけを出す。既定は実物形の単体行。"""
     rows = []
     for years_ago, context, rel in WINDOW_CONTEXTS:
         if years_ago < 2 or years_ago not in window:
@@ -168,6 +189,13 @@ def _window_rows(window, *, suffix="", basis="連結"):
                 basis=basis, relative=rel, kind="期間",
                 unit="JPYPerShares"))
     return rows
+
+
+def _dividend_row(key, context, value, *, basis="個別",
+                  relative="当期", unit="JPYPerShares"):
+    return _csv_row(
+        SUMMARY_ELEMENTS[key], context, value, basis=basis,
+        relative=relative, kind="期間", unit=unit)
 
 
 def _require_build():
@@ -346,24 +374,141 @@ def test_parse_dividend_window_absent_years():
         assert sorted(entry["absent_items"]) == sorted(DIVIDEND_KEYS)
 
 
-def test_parse_dividend_consolidated_wins_and_individual_fallback():
-    """連結行を単体行より優先し、単体しか無い会社では単体を使う。"""
-    rows = _annual_rows(CURRENT_VALUES)
+def test_parse_dividend_real_shape_non_consolidated_only():
+    """実物形（7595有報S100YF23）: 配当は単体行だけにあり、
+    連結行は無い。連結期間でも当期・前期・5年窓へ入る。
+
+    EPSは従来どおり連結行の値で、配当だけが例外として単体行を
+    使うことを併せて固定する。
+    """
+    annual = [15.75, 18.25, 22.50, 27.50, 80.00]
+    interim = [7.50, 8.25, 10.00, 12.50, 20.00]
+    rows = _annual_rows(
+        CURRENT_VALUES, PRIOR_VALUES, omit=tuple(DIVIDEND_KEYS))
+    for (years_ago, context, rel), annual_value, interim_value in \
+            zip(WINDOW_CONTEXTS, annual, interim):
+        rows.append(_dividend_row(
+            "dividend_per_share",
+            context + "_NonConsolidatedMember", annual_value,
+            relative=rel))
+        rows.append(_dividend_row(
+            "interim_dividend_per_share",
+            context + "_NonConsolidatedMember", interim_value,
+            relative=rel))
+    result = _parse(rows)
+    assert result["basis"] == "consolidated"
+    assert result["current"]["dividend_per_share"] == 80.00
+    assert result["current"]["interim_dividend_per_share"] == 20.00
+    assert result["prior"]["dividend_per_share"] == 27.50
+    assert result["prior"]["interim_dividend_per_share"] == 12.50
     for key in DIVIDEND_KEYS:
-        rows.append(_csv_row(
-            SUMMARY_ELEMENTS[key],
-            "CurrentYearDuration_NonConsolidatedMember", "11.0",
-            basis="個別", unit="JPYPerShares"))
+        assert key not in result["absent_items"], key
+        assert key not in result["prior_absent_items"], key
+    assert [entry["dividend_per_share"]
+            for entry in result["dividend_window"]] == annual
+    assert [entry["interim_dividend_per_share"]
+            for entry in result["dividend_window"]] == interim
+    assert all(entry["absent_items"] == []
+               for entry in result["dividend_window"])
+    # EPSは連結行が正のまま（配当の例外に引きずられない）。
+    assert result["current"]["basic_eps"] == \
+        CURRENT_VALUES["basic_eps"]
+
+
+def test_parse_dividend_non_consolidated_wins_over_plain_row():
+    """単体行と接尾辞なしの行が両方あれば単体行を正とする。
+
+    窓も同じで、単体行の無い年度だけ接尾辞なしの行で補う。
+    """
+    rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
+    for key in DIVIDEND_KEYS:
+        rows.append(_dividend_row(
+            key, "CurrentYearDuration", "11.0", basis="連結"))
+        rows.append(_dividend_row(
+            key, "Prior1YearDuration", "12.0", basis="連結",
+            relative="前期"))
+    # 窓: 2期前は単体行と接尾辞なしが競合、3期前は接尾辞なしだけ。
+    rows += _window_rows({2: (50.0, 20.0)})
+    rows += _window_rows({2: (99.0, 99.0), 3: (40.0, 15.0)},
+                         suffix="", basis="連結")
     result = _parse(rows)
     assert result["basis"] == "consolidated"
     assert result["current"]["dividend_per_share"] == 80.0
     assert result["current"]["interim_dividend_per_share"] == 30.0
+    assert result["prior"]["dividend_per_share"] == 70.0
+    window = {entry["years_ago"]: entry
+              for entry in result["dividend_window"]}
+    assert window[2]["dividend_per_share"] == 50.0
+    assert window[2]["interim_dividend_per_share"] == 20.0
+    assert window[3]["dividend_per_share"] == 40.0
+    assert window[3]["interim_dividend_per_share"] == 15.0
 
+
+def test_parse_dividend_plain_row_only_fallback():
+    """接尾辞なしの行しか無い書類でも配当を取る。
+
+    単体のみの会社では接尾辞なしが単体であり、単体行
+    （_NonConsolidatedMember）が無い期間はそちらで補う。
+    期間ごとに補う（当期は単体行・前期は接尾辞なし、も可）。
+    """
+    rows = _annual_rows(
+        CURRENT_VALUES, PRIOR_VALUES, omit=tuple(DIVIDEND_KEYS))
+    rows.append(_dividend_row(
+        "dividend_per_share", "CurrentYearDuration", "80.0",
+        basis="連結"))
+    rows.append(_dividend_row(
+        "interim_dividend_per_share", "CurrentYearDuration", "30.0",
+        basis="連結"))
+    rows.append(_dividend_row(
+        "dividend_per_share", "Prior1YearDuration", "70.0",
+        basis="連結", relative="前期"))
+    rows.append(_dividend_row(
+        "interim_dividend_per_share", "Prior1YearDuration", "25.0",
+        basis="連結", relative="前期"))
+    result = _parse(rows)
+    assert result["current"]["dividend_per_share"] == 80.0
+    assert result["prior"]["dividend_per_share"] == 70.0
+    window = {entry["years_ago"]: entry
+              for entry in result["dividend_window"]}
+    assert window[0]["interim_dividend_per_share"] == 30.0
+    assert window[1]["interim_dividend_per_share"] == 25.0
+
+    mixed = _annual_rows(
+        CURRENT_VALUES, PRIOR_VALUES, omit=tuple(DIVIDEND_KEYS))
+    mixed.append(_dividend_row(
+        "dividend_per_share",
+        "CurrentYearDuration_NonConsolidatedMember", "80.0"))
+    mixed.append(_dividend_row(
+        "dividend_per_share", "Prior1YearDuration", "70.0",
+        basis="連結", relative="前期"))
+    result = _parse(mixed)
+    assert result["current"]["dividend_per_share"] == 80.0
+    assert result["prior"]["dividend_per_share"] == 70.0
+
+
+def test_parse_dividend_non_consolidated_dash_is_definitive():
+    """単体行が「－」（無配）なら接尾辞なしの値で上書きしない。"""
+    rows = _annual_rows(CURRENT_VALUES, omit=tuple(DIVIDEND_KEYS))
+    rows.append(_dividend_row(
+        "dividend_per_share",
+        "CurrentYearDuration_NonConsolidatedMember", "－"))
+    rows.append(_dividend_row(
+        "dividend_per_share", "CurrentYearDuration", "80.0",
+        basis="連結"))
+    result = _parse(rows)
+    assert result["current"]["dividend_per_share"] is None
+    assert "dividend_per_share" not in result["absent_items"]
+    window = {entry["years_ago"]: entry
+              for entry in result["dividend_window"]}
+    assert window[0]["dividend_per_share"] is None
+    assert "dividend_per_share" not in window[0]["absent_items"]
+
+
+def test_parse_dividend_non_consolidated_only_company():
+    """単体しか無い会社では単体行の配当と窓を取る（従来どおり）。"""
     individual = _parse(_annual_rows(
         CURRENT_VALUES, PRIOR_VALUES, basis="個別",
-        extra_rows=_window_rows(
-            {2: (50.0, 20.0)},
-            suffix="_NonConsolidatedMember", basis="個別")))
+        extra_rows=_window_rows({2: (50.0, 20.0)})))
     assert individual["basis"] == "non_consolidated"
     assert individual["current"]["dividend_per_share"] == 80.0
     entry = individual["dividend_window"][2]  # years_ago=2
@@ -375,9 +520,10 @@ def test_parse_dividend_unit_and_segment_rows_ignored():
     """単位が JPYPerShares でない行とセグメント別行は拾わない。"""
     rows = _annual_rows(
         CURRENT_VALUES, omit=tuple(DIVIDEND_KEYS))
-    rows.append(_csv_row(
-        SUMMARY_ELEMENTS["dividend_per_share"],
-        "CurrentYearDuration", "999000000", unit="JPY"))
+    rows.append(_dividend_row(
+        "dividend_per_share",
+        "CurrentYearDuration_NonConsolidatedMember", "999000000",
+        unit="JPY"))
     rows.append(_csv_row(
         SUMMARY_ELEMENTS["dividend_per_share"],
         "CurrentYearDuration_AutomobileSegmentMember", "999.0",
@@ -391,47 +537,92 @@ def test_parse_dividend_window_conflicting_duplicate_fails():
     """窓の同一コンテキストで値が食い違う重複は抽出を失敗させる。"""
     rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
     rows += _window_rows({3: (40.0, 15.0)})
-    rows.append(_csv_row(
-        SUMMARY_ELEMENTS["dividend_per_share"],
-        "Prior3YearDuration", "41.0", relative="3期前",
-        kind="期間", unit="JPYPerShares"))
+    rows.append(_dividend_row(
+        "dividend_per_share",
+        "Prior3YearDuration_NonConsolidatedMember", "41.0",
+        relative="3期前"))
     with pytest.raises(ValueError):
         _parse(rows)
 
 
 def test_parse_interim_document_has_no_dividend_window():
-    """半期報告書では配当の5年窓を持たない（有報の表が正）。"""
+    """半期報告書では配当の5年窓を持たない（有報の表が正）。
+
+    当期・前期の配当項目自体は単体行から取る。
+    """
     result = _parse(_interim_rows(CURRENT_VALUES, PRIOR_VALUES))
     assert result["dividend_window"] == []
+    assert result["current"]["dividend_per_share"] == 80.0
+    assert result["prior"]["dividend_per_share"] == 70.0
 
 
 # ------------------------------------------------- 抽出: IFRS
 
-def test_parse_ifrs_dividend_same_tag_and_individual_trap():
-    """IFRSでも同じ標準タグで取り、同居する単体行では補わない。"""
+def test_parse_ifrs_dividend_from_non_consolidated_row():
+    """IFRSでも配当は提出会社（単体）の表の行が正。
+
+    同居する単体（日本基準）行のうち、配当と発行済株式総数だけは
+    例外として拾い、EPS・売上高等はIFRS連結行のまま単体行で
+    補わない。窓も単体行から組み立てる。
+    """
     rows = _ifrs_rows(IFRS_VALUES, IFRS_PRIOR_VALUES)
     rows += _non_consolidated_trap_rows()
     rows += _window_rows({2: (75.0, 28.0)})
     result = _parse(rows)
     assert result["accounting_standard"] == "ifrs"
+    assert result["basis"] == "consolidated"
     assert result["current"]["dividend_per_share"] == 90.0
     assert result["current"]["interim_dividend_per_share"] == 35.0
     assert result["prior"]["dividend_per_share"] == 85.0
+    assert result["prior"]["interim_dividend_per_share"] == 30.0
     entry = result["dividend_window"][2]  # years_ago=2
     assert entry["dividend_per_share"] == 75.0
     assert entry["interim_dividend_per_share"] == 28.0
+    # 配当以外の単体行は拾わない（既存の振る舞い）。
+    assert result["current"]["basic_eps"] == IFRS_VALUES["basic_eps"]
+    assert result["current"]["net_sales"] == IFRS_VALUES["net_sales"]
 
 
-def test_parse_ifrs_dividend_absent_does_not_fall_back():
-    """IFRSの配当行が無ければ単体行で補わず行なしにする。"""
-    rows = _ifrs_rows(IFRS_VALUES, omit=tuple(DIVIDEND_KEYS))
+def test_parse_ifrs_dividend_exception_but_eps_not_supplemented():
+    """IFRSで配当の単体行だけがあっても取り、EPSは単体で補わない。
+
+    配当が例外であることと、EPSの既存ガードが残ることを
+    同じ書類で固定する。
+    """
+    rows = _ifrs_rows(
+        IFRS_VALUES, omit=tuple(DIVIDEND_KEYS) + ("basic_eps",))
+    rows.append(_dividend_row(
+        "dividend_per_share",
+        "CurrentYearDuration_NonConsolidatedMember", "90.0"))
     rows.append(_csv_row(
-        SUMMARY_ELEMENTS["dividend_per_share"],
-        "CurrentYearDuration_NonConsolidatedMember", "80.0",
+        SUMMARY_ELEMENTS["basic_eps"],
+        "CurrentYearDuration_NonConsolidatedMember", "111.11",
         basis="個別", unit="JPYPerShares"))
     result = _parse(rows)
-    assert result["current"]["dividend_per_share"] is None
-    assert "dividend_per_share" in result["absent_items"]
+    assert result["current"]["dividend_per_share"] == 90.0
+    assert "dividend_per_share" not in result["absent_items"]
+    assert result["current"]["basic_eps"] is None
+    assert "basic_eps" in result["absent_items"]
+
+
+def test_parse_ifrs_dividend_plain_row_fallback_and_priority():
+    """IFRSでも単体行が正で、無ければ接尾辞なしの行で補う。"""
+    plain_only = _ifrs_rows(IFRS_VALUES, omit=tuple(DIVIDEND_KEYS))
+    plain_only.append(_dividend_row(
+        "dividend_per_share", "CurrentYearDuration", "91.0",
+        basis="その他"))
+    result = _parse(plain_only)
+    assert result["current"]["dividend_per_share"] == 91.0
+
+    both = _ifrs_rows(IFRS_VALUES, omit=tuple(DIVIDEND_KEYS))
+    both.append(_dividend_row(
+        "dividend_per_share", "CurrentYearDuration", "91.0",
+        basis="その他"))
+    both.append(_dividend_row(
+        "dividend_per_share",
+        "CurrentYearDuration_NonConsolidatedMember", "90.0"))
+    result = _parse(both)
+    assert result["current"]["dividend_per_share"] == 90.0
 
 
 # ------------------------------------------------- 既存キャッシュの版上げ
@@ -460,16 +651,19 @@ def _seed_extraction(conn, mapping_version):
 
 
 @pytest.mark.parametrize("standard", ["japanese", "ifrs"])
-def test_cache_before_dividend_mapping_is_stale(analysis_db, standard):
-    """配当項目追加前（対応表の版3）のキャッシュは再抽出が必要。
+@pytest.mark.parametrize("mapping_version", [4, 3])
+def test_cache_before_dividend_fix_mapping_is_stale(
+        analysis_db, standard, mapping_version):
+    """単体行修正前（対応表の版4以下）のキャッシュは再抽出が必要。
 
-    新項目は日本基準・IFRSの両方に及ぶため、基準によらず stale。
+    版4のキャッシュは配当が連結行前提で空になっているため、
+    日本基準・IFRSのどちらでも stale にする。
     """
     module = _require_financials_module()
     _seed_document(analysis_db)
     module.ensure_financial_schema(analysis_db)
     _seed_series(analysis_db, standard)
-    _seed_extraction(analysis_db, 3)
+    _seed_extraction(analysis_db, mapping_version)
     result = module.get_cached_series(analysis_db, "9999")
     assert result["status"] == "stale"
     assert result["reason"]
@@ -486,7 +680,7 @@ def test_reextraction_fills_dividend_and_window(
     _seed_csv(financial_env, analysis_db, "S100TEST1", rows)
     module.ensure_financial_schema(analysis_db)
     _seed_series(analysis_db, "japanese")
-    _seed_extraction(analysis_db, 3)
+    _seed_extraction(analysis_db, 4)
     _request_and_process(module, financial_env, analysis_db)
     result = module.get_cached_series(analysis_db, "9999")
     assert result["status"] == "ok"
@@ -499,7 +693,103 @@ def test_reextraction_fills_dividend_and_window(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version > 3
+    assert version == 5
+
+
+# ------------------------------------------------- 発行済株式総数の小数表記
+
+def _issued_shares_row(value, *, prior=False):
+    context = ("Prior1YearInstant" if prior
+               else "CurrentYearInstant") + "_NonConsolidatedMember"
+    return _csv_row(
+        SUMMARY_ELEMENTS["issued_shares"], context, value,
+        basis="個別", relative="前期" if prior else "当期",
+        kind="時点", unit="shares")
+
+
+def _rows_with_issued_shares(current, prior=None):
+    rows = _annual_rows(
+        CURRENT_VALUES, PRIOR_VALUES, omit=("issued_shares",))
+    rows.append(_issued_shares_row(current))
+    if prior is not None:
+        rows.append(_issued_shares_row(prior, prior=True))
+    return rows
+
+
+def test_parse_issued_shares_decimal_integral_kept_as_int():
+    """小数表記でも整数値なら従来どおり int で保持する。
+
+    実例 ``4896500.00``（3139等）。抽出全体が失敗せず、他の
+    項目（配当含む）も従来どおり入る。
+    """
+    result = _parse(_rows_with_issued_shares(
+        "4896500.00", prior="4800000.00"))
+    assert result["current"]["issued_shares"] == 4_896_500
+    assert isinstance(result["current"]["issued_shares"], int)
+    assert result["prior"]["issued_shares"] == 4_800_000
+    assert isinstance(result["prior"]["issued_shares"], int)
+    assert "issued_shares" not in result["absent_items"]
+    assert result["current"]["net_sales"] == \
+        CURRENT_VALUES["net_sales"]
+    assert result["current"]["dividend_per_share"] == 80.0
+
+
+def test_parse_issued_shares_fractional_kept_as_float():
+    """端数のある口数（REITの ``2544.81``）は float で保持する。
+
+    切り捨て・丸めで水準を変えず、抽出全体も失敗しない。
+    """
+    result = _parse(_rows_with_issued_shares("2544.81"))
+    assert result["current"]["issued_shares"] == 2544.81
+    assert isinstance(result["current"]["issued_shares"], float)
+    assert "issued_shares" not in result["absent_items"]
+    assert result["current"]["net_sales"] == \
+        CURRENT_VALUES["net_sales"]
+    assert result["current"]["dividend_per_share"] == 80.0
+
+
+def test_parse_issued_shares_same_value_other_notation_deduped():
+    """同じ値の別表記（整数と小数表記）の重複は食い違いにしない。"""
+    rows = _annual_rows(CURRENT_VALUES)
+    rows.append(_issued_shares_row(
+        f"{CURRENT_VALUES['issued_shares']}.00"))
+    result = _parse(rows)
+    assert result["current"]["issued_shares"] == \
+        CURRENT_VALUES["issued_shares"]
+
+
+def test_parse_issued_shares_fractional_conflict_rejected():
+    """端数同士でも値が食い違う重複は従来どおり失敗させる。"""
+    rows = _rows_with_issued_shares("2544.81")
+    rows.append(_issued_shares_row("2544.82"))
+    with pytest.raises(ValueError) as excinfo:
+        _parse(rows)
+    assert "重複" in str(excinfo.value)
+
+
+def test_format_and_indicator_fractional_issued_shares_not_truncated():
+    """端数のある発行済株式総数を表示・計算で切り捨てない。
+
+    財務系列表と計算済み指標（時価総額・株数表示）の両方で
+    ``2,544.81`` の水準を保つ。時価総額は現在値100,000円×
+    2,544.81口＝254.481百万円。
+    """
+    from app.core.ai_context_indicators import build_indicator_section
+
+    period = _period(2026, [(40.0, 15.0), (50.0, 20.0),
+                             (60.0, 22.0), (70.0, 25.0),
+                             (80.0, 30.0)])
+    period["values"] = {**CURRENT_VALUES, "issued_shares": 2544.81}
+    assert "2,544.81" in _format([period])
+
+    section = build_indicator_section(
+        {"value": 100_000, "as_of": date(2026, 12, 18),
+         "source": "現在値（夜間取得）"},
+        None, [period])
+    market_cap = next(
+        line for line in section.splitlines() if "時価総額" in line)
+    assert "254.481百万円" in market_cap, market_cap
+    assert "2,544.81株" in market_cap, market_cap
 
 
 # ------------------------------------------------- 系列化（文脈側）
