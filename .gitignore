@@ -21,6 +21,9 @@ __pycache__/
 # 一時デバッグ（Issue #472）: AI相談の生成トレース
 debug-traces/
 
+# 株式相場表PDFの受け取りフォルダ（Issue #502）
+quotation-inbox/
+
 # test / coverage artifacts
 .coverage
 htmlcov/

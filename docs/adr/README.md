@@ -32,3 +32,4 @@
 | 017 | [動的表示ページの描画取得は専用サイドカーに分離し、web_fetchのフォールバックにする](017-page-renderer-sidecar.md) | Accepted | 2026-12-16 |
 | 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |
 | 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |
+| 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 |

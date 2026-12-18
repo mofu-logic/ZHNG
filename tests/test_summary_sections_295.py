@@ -31,6 +31,7 @@ from conftest import seed_settings, seed_stock_holding
 
 EXPECTED_ORDER = [
     "バッチ取得結果",
+    "株式相場表の取り込み",
     "日経平均",
     "銘柄の騰落数",
     "値動きの大きかった銘柄 Top10",

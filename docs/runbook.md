@@ -141,6 +141,75 @@ docker compose run --rm web alembic upgrade head
 手段であり、基本は夜間バッチの自動実行とする。取得元への
 負荷を避けるため、安易に走らせない。
 
+## 株式相場表の取り込み
+
+株価の終値・四本値・出来高は、各取引所の株式相場表（日報PDF）
+から全件取り込む（ADR 020）。名証・福証・札証はアプリが朝9時
+以降に前取引日分を1日1回だけ取得する。東証は自動取得せず、
+人がダウンロードしたPDFをPC側スクリプトが転送する。
+
+### 東証PDFの転送（初回セットアップ）
+
+鍵交換と scp が通るところまでは、利用者がPC側で実施する。
+
+1. PCでSSH鍵を作る（既にあれば不要）。
+
+   ```powershell
+   ssh-keygen -t ed25519
+   ```
+
+2. 公開鍵をサーバーの転送先ユーザーへ登録する。
+
+   ```powershell
+   type $env:USERPROFILE\.ssh\id_ed25519.pub |
+     ssh <ユーザー名>@<サーバー> "mkdir -p ~/.ssh && cat >> ~/.ssh/authorized_keys"
+   ```
+
+3. サーバー側に受け取りフォルダを作る（リポジトリ直下。
+   compose が `quotation-inbox/` を web コンテナへマウントする）。
+
+   ```sh
+   mkdir -p ~/stock-app/quotation-inbox
+   ```
+
+4. scp が通ることを確認する。
+
+   ```powershell
+   scp -i $env:USERPROFILE\.ssh\id_ed25519 <テストファイル> `
+     <ユーザー名>@<サーバー>:stock-app/quotation-inbox/
+   ```
+
+5. リポジトリの `tools/windows/Watch-StockQuotations.ps1` をPCへ
+   置き、冒頭の設定（監視フォルダ、転送先、鍵の場所）を環境に
+   合わせて変更する。まず `-Once` で1回だけ走査して転送される
+   ことを確認してから、常駐させる。
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Watch-StockQuotations.ps1 -Once
+   powershell -ExecutionPolicy Bypass -File .\Watch-StockQuotations.ps1
+   ```
+
+   常駐はタスクスケジューラへの登録（ログオン時に実行）でもよい。
+   スクリプトは対象PDF（ファイル名 `stq_YYYYMMDD.pdf` 形式かつ
+   作成ツールが Pentaho Reporting Engine）だけを転送し、転送済み
+   ファイルは再転送しない。
+
+### 日常の運用
+
+- 毎朝、東証の株式相場表PDF（前取引日分）をブラウザで
+  ダウンロードする。監視スクリプトが自動で転送し、サーバー側が
+  フォルダ監視で取り込む。処理後のファイルは受け取りフォルダの
+  `processed/`（成功）か `failed/`（失敗）へ移る。
+- 結果はサマリー画面の「株式相場表の取り込み」節で、市場ごとに
+  確認する。失敗した市場は理由も同じ節に表示される。
+- 名証・福証・札証の取得が失敗した日付は、翌日以降に1日1回、
+  最大3回まで自動で再試行する。東証の取り込みが失敗した場合は
+  `failed/` のファイルを確認し、原因を直してから受け取り
+  フォルダ直下へ戻すと再取り込みされる（同じファイルの再取り込み
+  は冪等）。
+- 取り込みの記録はログ画面で `quotation.imported` /
+  `quotation.failed` イベントとして追える。
+
 ## バックアップと復旧
 
 定期バックアップの自動化は現時点では無い。スキーマ変更を
