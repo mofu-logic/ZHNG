@@ -77,6 +77,10 @@ def api_holding_event_correction_apply(event_id: int, payload: BaselineCorrectio
 
 @router.post("/api/v1/holdings", status_code=201, response_model=HoldingOut, tags=["holdings"])
 def api_holdings_create(payload: HoldingIn):
+    # 証券会社の検証（必須・登録済み）は銘柄の取得・登録より先に
+    # 行う（Issue #520）: 未登録の証券会社では銘柄マスタにも
+    # 何も作らない。インポートと同じ検証・案内文を使う。
+    broker = _require_registered_broker(payload.broker)
     code = payload.code.strip().upper()
     fetched = None
     with db() as conn:
@@ -105,7 +109,8 @@ def api_holdings_create(payload: HoldingIn):
             upsert_stock_info(conn, code, fetched[0], fetched[1],
                               fetched[2])
         row = create_holding(
-            conn, code=code, account_type=payload.account_type,
+            conn, code=code, broker=broker,
+            account_type=payload.account_type,
             avg_price=payload.avg_price, shares=payload.shares,
         )
         conn.commit()
@@ -122,17 +127,19 @@ def api_holdings_create(payload: HoldingIn):
                 id=0, code=code,
                 name=stock["name"] if stock else None,
                 account_type=payload.account_type,
-                avg_price=None, shares=0, broker=None,
+                avg_price=None, shares=0, broker=broker,
             )
     emit_event("holding.added", id=out["id"], code=code,
-               account_type=payload.account_type)
+               account_type=payload.account_type, broker=broker)
     return out
 
 def _require_registered_broker(broker):
-    """The broker a holdings import is scoped to (spec 3.5): it
-    is required and must be registered in the brokers master.
+    """The broker a holding registration is scoped to (the CSV
+    import of spec 3.5 and the manual add of Issue #520): it is
+    required and must be registered in the brokers master.
     Returns the stripped name; a missing or unregistered broker
-    is a 422."""
+    is a 422 (the unregistered case guides to the settings
+    screen, where brokers are registered)."""
     broker = (broker or "").strip()
     if not broker:
         raise HTTPException(

@@ -96,6 +96,14 @@
   <form class="addform" id="holding-add-form" style="display:grid; gap:10px">
     <label>銘柄コード <input type="text" name="code" required></label>
     <span id="holding-add-preview"></span>
+    <label>証券会社
+      <select name="broker" required>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if not brokers %}
+    <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
+    {% endif %}
     <label>口座
       <select name="account_type">
         {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
@@ -270,6 +278,7 @@
     const fd = new FormData(addForm);
     const values = {
       code: (fd.get('code') || '').trim(),
+      broker: fd.get('broker'),
       account_type: fd.get('account_type'),
       avg_price: numOrNull(fd.get('avg_price')),
       shares: intOrNull(fd.get('shares')),
@@ -300,6 +309,7 @@
   // a code that cannot be resolved keeps the confirm button disabled
   // so a mistyped code cannot be registered.
   const addCodeInput = addForm.elements.code;
+  const addBrokerSelect = addForm.elements.broker;
   const addPreview = document.getElementById('holding-add-preview');
   const addSaveBtn = document.getElementById('holding-add-save');
   let addResolveTimer = null;
@@ -334,7 +344,9 @@
         name.className = 'preview-name';
         name.textContent = d.name || code;
         addPreview.appendChild(name);
-        addSaveBtn.disabled = false;
+        // 証券会社が未登録（選べる証券会社が無い）ときは、銘柄が
+        // 引けても追加できないよう有効化しない（Issue #520）。
+        addSaveBtn.disabled = !addBrokerSelect.value;
       } catch (e) {
         if (seq === addResolveSeq) addPreview.textContent = '';
       }

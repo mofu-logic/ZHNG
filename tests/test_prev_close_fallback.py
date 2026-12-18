@@ -435,6 +435,7 @@ def test_buy_name_resolution_fetch_failure_still_502(
 
 
 def test_holding_create_no_price_page_succeeds(client, db, monkeypatch):
+    _seed_broker(db)
     monkeypatch.setattr(
         main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
@@ -442,6 +443,7 @@ def test_holding_create_no_price_page_succeeds(client, db, monkeypatch):
         "/api/v1/holdings",
         json={
             "code": "7777",
+            "broker": "テスト証券",
             "account_type": "特定",
             "avg_price": 800,
             "shares": 100,
@@ -465,6 +467,7 @@ def test_holding_create_no_price_page_succeeds(client, db, monkeypatch):
 
 
 def test_holding_create_fetch_failure_still_502(client, db, monkeypatch):
+    _seed_broker(db)
     monkeypatch.setattr(
         main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
@@ -472,6 +475,7 @@ def test_holding_create_fetch_failure_still_502(client, db, monkeypatch):
         "/api/v1/holdings",
         json={
             "code": "0000",
+            "broker": "テスト証券",
             "account_type": "特定",
             "avg_price": 800,
             "shares": 100,

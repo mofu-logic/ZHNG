@@ -293,6 +293,11 @@ class SettingsOut(BaseModel):
 class HoldingIn(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True,
                                            min_length=1)]
+    # 保有のキーは（銘柄コード・口座・証券会社）。手動追加でも
+    # 証券会社は必須で、登録済みかどうかはルート側で検証する
+    # （Issue #520）。前後の空白は取り除く。
+    broker: Annotated[str, StringConstraints(strip_whitespace=True,
+                                             min_length=1)]
     account_type: Annotated[str, StringConstraints(strip_whitespace=True,
                                                    min_length=1)]
     avg_price: float = Field(ge=0)

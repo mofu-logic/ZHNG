@@ -191,7 +191,7 @@ def test_holding_add_response_carries_code_and_name(client, db):
     # The data source for the dashboard add message: the 201
     # response already returns the registered code and name.
     _seed_stock_only(db)
-    r = _add(client)
+    r = _add(client, db)
     assert r.status_code == 201
     body = r.json()
     assert body["code"] == "9999"
