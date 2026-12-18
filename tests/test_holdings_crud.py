@@ -71,10 +71,18 @@ def _events(db):
     ).fetchall()
 
 
-def _holding(db, code="9999", account_type="特定"):
+def _holding(db, code="9999", account_type="特定", broker=None):
+    # broker=None は証券会社を問わない（従来の呼び出し用）。
+    # キーを固定したい検証では broker=BROKER を明示する。
+    if broker is None:
+        return db.execute(
+            "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
+            (code, account_type),
+        ).fetchone()
     return db.execute(
-        "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
-        (code, account_type),
+        "SELECT * FROM holdings WHERE code = %s AND account_type = %s"
+        " AND broker = %s",
+        (code, account_type, broker),
     ).fetchone()
 
 
@@ -95,6 +103,14 @@ def _seed_broker(db, name=BROKER):
         " ON CONFLICT(name) DO NOTHING",
         (name,),
     )
+    db.commit()
+
+
+def _set_seeded_holding_broker(db):
+    # seed_stock_holding の既存保有（証券会社なし）を、追加・売却と
+    # 同じ証券会社キーに揃える（#520 レビュー往復1回目）。
+    _seed_broker(db)
+    db.execute("UPDATE holdings SET broker = %s", (BROKER,))
     db.commit()
 
 
@@ -209,14 +225,18 @@ def test_add_holding_creates_row_event_and_response(client, db):
 
 def test_add_holding_same_code_other_account_is_allowed(client, db):
     seed_stock_holding(db)  # 9999 特定 already held
+    # 同一証券会社で口座だけが違う分離の検証にする。
+    _set_seeded_holding_broker(db)
     r = _add(client, db, account_type="NISA", avg_price=900, shares=20)
     assert r.status_code == 201
     rows = db.execute(
-        "SELECT account_type FROM holdings WHERE code = '9999'"
+        "SELECT account_type, broker FROM holdings WHERE code = '9999'"
         " ORDER BY account_type"
     ).fetchall()
     assert len(rows) == 2
-    assert _holding(db, account_type="NISA")["shares"] == 20
+    assert all(row["broker"] == BROKER for row in rows)
+    assert _holding(db, account_type="特定", broker=BROKER)["shares"] == 100
+    assert _holding(db, account_type="NISA", broker=BROKER)["shares"] == 20
 
 
 def test_add_holding_existing_key_replaces_with_baseline(client, db):
@@ -225,9 +245,7 @@ def test_add_holding_existing_key_replaces_with_baseline(client, db):
     # absolute values (no summing).
     seed_stock_holding(db)  # 9999 特定 already held: 100 @ 800
     # 同じキー（証券会社まで同じ）の既存保有として置く。
-    _seed_broker(db)
-    db.execute("UPDATE holdings SET broker = %s", (BROKER,))
-    db.commit()
+    _set_seeded_holding_broker(db)
     r = _add(client, db, avg_price=900, shares=20)
     assert r.status_code == 201
     rows = db.execute("SELECT * FROM holdings").fetchall()
@@ -462,33 +480,43 @@ def test_dashboard_holdings_controls(client, db):
 
 def test_readded_holding_after_full_sale(client, db):
     seed_stock_holding(db)  # 100 @ 800
-    _sale(client, sell_shares=100, executed_shares=100)
-    assert _holding(db) is None
+    # 既存保有・売却・再追加を同じ証券会社キーに揃える。
+    _set_seeded_holding_broker(db)
+    _sale(client, broker=BROKER, sell_shares=100, executed_shares=100)
+    assert _holding(db, broker=BROKER) is None
     _add(client, db, avg_price=900, shares=50)
-    holding = _holding(db)
+    holding = _holding(db, broker=BROKER)
     assert holding["shares"] == 50
     assert float(holding["avg_price"]) == 900.0
     # 130c: the re-add is a baseline, not an "add" event.
-    assert [e["kind"] for e in _events(db)] == [
+    events = _events(db)
+    assert [e["kind"] for e in events] == [
         "baseline", "sell", "baseline"]
+    assert all(e["broker"] == BROKER for e in events)
 
 
 def test_cancel_sale_marks_only_with_manual_readd(client, db):
     seed_stock_holding(db)
-    sale = _sale(client, sell_shares=200, executed_shares=100).json()
-    assert _holding(db) is None
+    # 既存保有・売却・再追加を同じ証券会社キーに揃える。同一キーで
+    # 取消が再追加行を上書きしないことの検証にする。
+    _set_seeded_holding_broker(db)
+    sale = _sale(client, broker=BROKER, sell_shares=200,
+                 executed_shares=100).json()
+    assert _holding(db, broker=BROKER) is None
     _add(client, db, avg_price=900, shares=50)
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
     assert r.status_code == 200
     # Mark-only: the manually re-added holding is untouched (no
     # rollback overwrites it), and the sale is marked cancelled.
-    holding = _holding(db)
+    holding = _holding(db, broker=BROKER)
     assert holding["shares"] == 50
     assert float(holding["avg_price"]) == 900.0
     sales = client.get("/api/v1/sales").json()
     assert sales[0]["cancelled_at"] is not None
-    assert [e["kind"] for e in _events(db)] == [
+    events = _events(db)
+    assert [e["kind"] for e in events] == [
         "baseline", "sell", "baseline"]
+    assert all(e["broker"] == BROKER for e in events)
 
 
 def test_buy_on_manual_add_and_cancel_marks_only(client, db):

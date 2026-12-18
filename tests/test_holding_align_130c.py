@@ -528,15 +528,17 @@ def test_add_holding_legacy_key_converts_first(client, db):
 
 
 def test_add_holding_other_account_stays_separate(client, db):
-    _seed_holding_row(db, shares=100, avg_price=800)
+    # 同一証券会社で口座だけが違う分離の検証にする。
+    _seed_holding_row(db, shares=100, avg_price=800, broker=BROKER)
     r = _add_holding(client, db, account_type="NISA", shares=20,
                      avg_price=900)
     assert r.status_code == 201, r.text
-    _assert_holding(db, 100, 800, account_type="特定")
+    _assert_holding(db, 100, 800, broker=BROKER, account_type="特定")
     _assert_holding(db, 20, 900, broker=BROKER, account_type="NISA")
     baselines = [b for b in _baselines(db) if b["event_date"] == TODAY]
     assert len(baselines) == 1
     assert baselines[0]["account_type"] == "NISA"
+    assert baselines[0]["broker"] == BROKER
 
 
 # --------------------------------------------------------- 保有削除の撤去
