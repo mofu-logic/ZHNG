@@ -31,6 +31,11 @@ services:
       # ホスト側から見えるようにする。調査終了時にこの volume と
       # web/app/core/ai_trace_debug.py 等をまとめて外すこと。
       - ./debug-traces:/srv/debug-traces
+      # 株式相場表PDFの受け取りフォルダ（Issue #502）。東証PDFは
+      # 自動取得せず、PC側スクリプトが scp でこのホスト側フォルダへ
+      # 転送し、web が監視して取り込む。処理後は processed/・
+      # failed/ へ移る。
+      - ./quotation-inbox:/srv/quotation-inbox
     depends_on:
       db:
         condition: service_healthy

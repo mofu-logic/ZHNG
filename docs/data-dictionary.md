@@ -6,7 +6,7 @@
 本書は列の詳細だけを持つ。
 
 スキーマの正は、本体DBが Alembic マイグレーション
-（`web/migrations/`、本書執筆時点の最新は `0020`）、
+（`web/migrations/`、本書執筆時点の最新は `0023`）、
 解析用DBがサービス側の冪等なスキーマ作成
 （`web/app/edinet_documents.py` の `ensure_schema` から
 辿る各 `ensure_*_schema`）である。本書と食い違う場合は
@@ -540,6 +540,25 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。単位は `period` による |
 | `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる |
 | `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
+
+### quotation_imports（株式相場表の取り込み記録）
+
+市場ごとの株式相場表（日報PDF）取り込みの成否の記録
+（Issue #502、ADR 020）。サマリー画面の表示と、同じ
+ファイルの再取り込みを冪等にする判定に使う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `market` | text | NN、CHECK | 市場（東証／名証／福証／札証） |
+| `snap_date` | date | | 相場表の日付 |
+| `status` | text | NN、CHECK | 成否（`success`／`failed`） |
+| `row_count` | integer | NN、既定 0 | 取り込んだ銘柄数 |
+| `no_trade_count` | integer | NN、既定 0 | 売買なし銘柄数 |
+| `error` | text | | 失敗理由（利用者向け文言） |
+| `source` | text | | 取り込み元（ファイル名または日報PDFのURL） |
+| `file_hash` | text | | PDF内容のSHA-256。成功済み判定に使う |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
 ### alembic_version（マイグレーション管理）
 
