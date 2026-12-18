@@ -6,7 +6,7 @@
 本書は列の詳細だけを持つ。
 
 スキーマの正は、本体DBが Alembic マイグレーション
-（`web/migrations/`、本書執筆時点の最新は `0023`）、
+（`web/migrations/`、本書執筆時点の最新は `0027`）、
 解析用DBがサービス側の冪等なスキーマ作成
 （`web/app/edinet_documents.py` の `ensure_schema` から
 辿る各 `ensure_*_schema`）である。本書と食い違う場合は
@@ -47,9 +47,9 @@
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
 | `name` | text | NN | 銘柄名 |
-| `market` | text | | 市場（取得元ページのURLサフィックス判定にも使う） |
-| `industry` | text | | 業種。取得元ページから取り、約6か月ごとに取り直す |
-| `industry_fetched_on` | date | | 業種を最後に取得した日 |
+| `market` | text | | 市場（区分を含む表示形。例: 東証（プライム）、名証（メイン）、福証（PRO）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ） |
+| `industry` | text | | 業種（東証33業種の正式名、REITのみ「REIT」）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ。業種が無いカテゴリでは既存値を消さない |
+| `industry_fetched_on` | date | | 業種の出典の基準日（J-Quantsマスタの基準日、または相場表の日付） |
 
 ### brokers（証券会社マスタ）
 
@@ -566,6 +566,23 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `source` | text | | 取り込み元（ファイル名または日報PDFのURL） |
 | `file_hash` | text | | PDF内容のSHA-256。成功済み判定に使う |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
+### quotation_master（相場表由来マスタ）
+
+株式相場表の見出しから読んだ市場区分・カテゴリ・業種・
+銘柄名略称を、市場ごとに最新取り込み分だけ保持する
+（ADR 024）。J-Quants銘柄マスタに無い登録済み銘柄の
+市場・業種を埋めるために使う。略称は表示には使わない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `market` | text | PK、CHECK | 市場（東証／名証／福証／札証） |
+| `segment` | text | | 市場区分（プライム／メイン／本則／Q-Board／アンビシャス／PRO等。区分が無いカテゴリは NULL） |
+| `category` | text | | カテゴリ（内国株式／単独上場／重複上場／投資証券等。名証の通常株式は NULL） |
+| `industry` | text | | 業種（33業種の正式名。REITのみ「REIT」、業種が無いカテゴリは NULL） |
+| `short_name` | text | | 銘柄名の略称（接頭辞除去済み） |
+| `snap_date` | date | NN | 相場表の日付 |
 
 ### alembic_version（マイグレーション管理）
 

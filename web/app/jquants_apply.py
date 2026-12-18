@@ -4,7 +4,10 @@
 解析用DBの銘柄マスタと財務サマリー最新予想を本体DBへ反映する。
 
 - 銘柄名・市場・業種: 登録済み全銘柄のうちマスタにあるものだけ
-  更新する。マスタに無い銘柄（東証以外など）は現行値を残す。
+  更新する。マスタに無い銘柄（東証以外・上場直後など）は相場表
+  由来マスタ（quotation_master）で市場・業種だけを埋める。
+  市場間の優先は東証＞名証＞福証＞札証で、銘柄名は略称で
+  上書きしない。業種が無いカテゴリでは既存の業種を消さない。
   業種が「その他」の銘柄は既存の業種（REIT等）を残す。
 - 配当予想: 保有銘柄と配当・優待マスタ登録済み銘柄の
   dividend_benefits を更新し、開示日を保持する。購入候補は
@@ -22,14 +25,49 @@ from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
 
 
+_QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
+
+
+def _quotation_master_by_code(main_conn):
+    """相場表由来マスタを市場間優先で1銘柄1行に絞って返す。"""
+    best = {}
+    for row in main_conn.execute(
+            "SELECT code, market, segment, industry, snap_date"
+            " FROM quotation_master").fetchall():
+        current = best.get(row["code"])
+        if current is None or _QUOTATION_PRIORITY[row["market"]] \
+                < _QUOTATION_PRIORITY[current["market"]]:
+            best[row["code"]] = row
+    return best
+
+
+def _apply_quotation_master(main_conn, stock, quotation):
+    """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。"""
+    market = quotation["market"]
+    if quotation["segment"]:
+        market = f"{market}（{quotation['segment']}）"
+    fetched_on = quotation["snap_date"] if quotation["industry"] else None
+    main_conn.execute(
+        "UPDATE stocks SET market = %s,"
+        " industry = COALESCE(%s, industry),"
+        " industry_fetched_on = COALESCE(%s, industry_fetched_on)"
+        " WHERE code = %s",
+        (market, quotation["industry"], fetched_on, stock["code"]))
+
+
 def _apply_master(main_conn, master_by_code):
     """銘柄名・市場・業種を反映し、更新した銘柄数を返す。"""
     updated = 0
+    quotation_by_code = _quotation_master_by_code(main_conn)
     stocks = main_conn.execute(
         "SELECT code, industry FROM stocks").fetchall()
     for stock in stocks:
         master = master_by_code.get(stock["code"])
         if master is None:
+            quotation = quotation_by_code.get(stock["code"])
+            if quotation is not None:
+                _apply_quotation_master(main_conn, stock, quotation)
+                updated += 1
             continue
         industry = industry_label(master)
         if industry == "その他" and stock["industry"]:

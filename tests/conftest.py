@@ -74,6 +74,7 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
     monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
 
 TABLES = [
+    "quotation_master",
     "quotation_imports",
     "asset_items",
     "expense_items",
