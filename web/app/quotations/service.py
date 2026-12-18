@@ -28,7 +28,7 @@ from app.observability import emit_event
 from app.quotations import parse as qparse
 from app.quotations import store as qstore
 from app.trading_calendar import _is_trading_day, _load_holidays
-from app.yahoo import UA
+from app.config import HTTP_USER_AGENT
 
 logger = logging.getLogger("stock-app")
 
@@ -75,7 +75,7 @@ def quotation_url(market, snap_date):
 
 def _fetch_pdf(url):
     with httpx.Client(
-        headers={"User-Agent": UA}, timeout=60, follow_redirects=True
+        headers={"User-Agent": HTTP_USER_AGENT}, timeout=60, follow_redirects=True
     ) as client:
         response = client.get(url)
     if response.status_code != 200:

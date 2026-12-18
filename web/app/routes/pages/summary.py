@@ -1,13 +1,11 @@
 """サマリー画面（/summary）。"""
 import json
-from datetime import datetime
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import fetch_service, trading_calendar
+from app import trading_calendar
 from app.core.ai_ir_check import latest_ir_check
-from app.config import JST
 from app.db import db
 from app.formatting import fnum
 from app.quotations import store as quotation_store
@@ -56,6 +54,8 @@ def _latest_fetch_run(conn):
 
 
 def _snapshot_dates(conn):
+    # マイグレーション前に残った指数行（N225）が銘柄の最新日を
+    # ずらさないよう、日付の判定からは除く。
     dates = conn.execute(
         "SELECT DISTINCT snap_date FROM daily_snapshots WHERE code <> 'N225'"
         " ORDER BY snap_date DESC LIMIT 2"
@@ -111,25 +111,6 @@ def _dividend_changes(conn, run, snaps, prev_snaps, names):
                 )
             )
     return changes
-
-
-def _nikkei_summary(snaps, latest_date, prev_date):
-    # Nikkei 225: latest snapshot close = previous trading day,
-    # its prev_close = the day before that.
-    nikkei = None
-    nsnap = snaps.get("N225")
-    if nsnap and nsnap.get("close_price") and nsnap.get("prev_close"):
-        close = float(nsnap["close_price"])
-        prev_close = float(nsnap["prev_close"])
-        nikkei = dict(
-            date=latest_date,
-            prev_date=_prev_trading_date(latest_date, prev_date),
-            close=close,
-            prev_close=prev_close,
-            diff=close - prev_close,
-            pct=(close - prev_close) / prev_close * 100,
-        )
-    return nikkei
 
 
 def _holding_codes(conn):
@@ -214,7 +195,7 @@ def _top_movers(snaps, prev_snaps, prev_date, holding_codes, names):
     # date when available, otherwise the snapshot's own prev_close).
     movers = []
     for code, s in snaps.items():
-        if code == "N225" or code not in holding_codes:
+        if code not in holding_codes:
             continue
         close = fnum(s.get("close_price"))
         if prev_date and code in prev_snaps:
@@ -241,22 +222,6 @@ def _mover_counts(movers):
         down=sum(1 for m in movers if m["pct"] < 0),
         flat=sum(1 for m in movers if m["pct"] == 0),
     )
-
-
-def _fetch_notice(run):
-    fetch_notice = None
-    if run:
-        reason = fetch_service.refusal_reason_from_note(run["note"])
-        # 完了見込み超過の理由は締切日を含む文言のため、定数との
-        # 完全一致ではなく種別で対処文言を出し分ける。
-        remedy = None
-        if reason == fetch_service.REASON_MARKET_OPEN:
-            remedy = "市場が閉まった後（15:30以降）に手動で取得できます。"
-        elif fetch_service.is_overrun_reason(reason):
-            remedy = "設定で取得開始時刻を変更してください。"
-        if reason is not None and remedy is not None:
-            fetch_notice = dict(reason=reason, remedy=remedy)
-    return fetch_notice
 
 
 def _batch_summary(run):
@@ -288,14 +253,6 @@ def summary(request: Request):
         prev_snaps = _snapshots_by_code(conn, prev_date)
         names = _stock_names(conn)
         changes = _dividend_changes(conn, run, snaps, prev_snaps, names)
-    nikkei = _nikkei_summary(snaps, latest_date, prev_date)
-    nikkei_holiday = None
-    if nikkei:
-        today = datetime.now(JST).date()
-        with db() as conn:
-            is_trading = trading_calendar.is_trading_day(conn, today)
-        if not is_trading:
-            nikkei_holiday = dict(today=today, snapshot_date=nikkei["date"])
     # Top movers are held stocks only: purchase candidates share
     # the snapshot table but are not part of the portfolio summary.
     with db() as conn:
@@ -311,7 +268,6 @@ def summary(request: Request):
     industry_chart = _industry_chart(industry_rows)
     movers = _top_movers(snaps, prev_snaps, prev_date, holding_codes, names)
     counts = _mover_counts(movers)
-    fetch_notice = _fetch_notice(run)
     holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
     batch = _batch_summary(run)
     return templates.TemplateResponse(
@@ -320,15 +276,12 @@ def summary(request: Request):
         dict(
             batch=batch,
             changes=changes,
-            nikkei=nikkei,
-            nikkei_holiday=nikkei_holiday,
             movers=movers[:10],
             counts=counts,
             target_hits=target_hits,
             industry_chart=industry_chart,
             priceless_count=priceless_count,
             deadline_alerts=deadline_alerts,
-            fetch_notice=fetch_notice,
             holiday_failed=holiday_failed,
             ir_check=ir_check,
             quotation_imports=quotation_imports,

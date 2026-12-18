@@ -25,8 +25,7 @@
   転送し、名証・福証・札証分は1日1回取得します。配当予想・
   銘柄名・市場・業種と、PBR・自己資本比率・時価総額・ROEの取得元は
   J-Quants（無料枠は12週間遅延）から蓄積し、夜間バッチ
-  （開始時刻は設定で変更可能、デフォルト01:00 JST）で反映します。日経平均だけは Yahoo!ファイナンス
-  日本から取得する依存が残っています。データと取得元の一覧は
+  （開始時刻は設定で変更可能、デフォルト01:00 JST）で反映します。データと取得元の一覧は
   [docs/data-sources.md](docs/data-sources.md) にあります。手順は
   [運用手順書](docs/runbook.md)「株式相場表の取り込み」を参照して
   ください。
@@ -66,7 +65,6 @@ flowchart LR
     web --> pdf["pdf-converter<br/>PDF→Markdown変換<br/>（外部アクセスなし）"]
     web --> renderer["page-renderer<br/>動的ページの描画取得"]
     analysis["analysis-index<br/>EDINET／J-Quants の取得と蓄積"] --> db
-    web -.-> yahoo["Yahoo!ファイナンス日本<br/>（日経平均のみ）"]
     web -.-> aimodel["AIモデル接続先<br/>（設定画面で登録）"]
     renderer -.-> webs["外部Webページ<br/>（AI相談の参照）"]
     analysis -.-> edinet["EDINET"]

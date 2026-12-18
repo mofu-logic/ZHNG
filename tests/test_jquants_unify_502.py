@@ -6,7 +6,7 @@
   12週間遅延を文脈・画面に明示する。取得できない銘柄の既存値は
   消さない。
 - 夜間バッチ／手動取得は銘柄ごとのYahoo取得をやめ、J-Quants反映
-  ＋日経平均（Yahoo、残存）だけにする。
+  だけにする（日経平均の取得は削除済み）。
 """
 import asyncio
 from datetime import date
@@ -121,8 +121,8 @@ def test_resolve_unknown_code_is_error_with_reason(db, monkeypatch):
             "0000", allow_no_price=True))
 
 
-def test_fetch_all_applies_jquants_and_nikkei_only(db, monkeypatch):
-    """夜間バッチは銘柄ページを取らず、J-Quants反映＋日経だけ。"""
+def test_fetch_all_applies_jquants_only(db, monkeypatch):
+    """夜間バッチは銘柄ページを取らず、J-Quants反映だけ。"""
     freeze_fetch_time(monkeypatch)
     main._fetch_lock = asyncio.Lock()
     _seed_master(db)
@@ -156,9 +156,8 @@ def test_fetch_all_applies_jquants_and_nikkei_only(db, monkeypatch):
         fetch_service, "_analysis_db_factory", lambda: (lambda: _conn(db)))
     asyncio.run(main.fetch_all("batch"))
 
-    # Yahooへの取得は日経平均（998407.O）だけ（祝日CSVは別系統）
-    assert [u for u in requested if "yahoo" in u] == [
-        "https://finance.yahoo.co.jp/quote/998407.O"]
+    # Yahooへの取得は無い（祝日CSVは別系統）
+    assert [u for u in requested if "yahoo" in u] == []
     stock = db.execute(
         "SELECT * FROM stocks WHERE code = '9999'").fetchone()
     assert stock["name"] == "テスト銘柄"
@@ -190,7 +189,7 @@ def test_fetch_all_applies_jquants_and_nikkei_only(db, monkeypatch):
     assert snap["dividend_disc_date"] == date(2026, 9, 24)
     nikkei = db.execute(
         "SELECT * FROM daily_snapshots WHERE code = 'N225'").fetchone()
-    assert nikkei is not None
+    assert nikkei is None
     run = db.execute("SELECT * FROM fetch_runs").fetchone()
     assert run["ok_count"] == 2
     assert run["ng_count"] == 0
