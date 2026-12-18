@@ -48,7 +48,7 @@ from app.routes.master_settings import (
     api_settings_get as api_settings_get,
     api_settings_update as api_settings_update,
 )
-from app.yahoo import fetch_one_quote
+from app.stock_resolve import fetch_one_quote
 
 _benefits_router = master_benefits.make_router(
     get_fetch_one_quote=lambda: fetch_one_quote)

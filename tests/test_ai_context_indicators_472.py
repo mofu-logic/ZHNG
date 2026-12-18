@@ -402,10 +402,10 @@ def test_collect_inputs_prefers_latest_price_point_and_auto_dividend(db):
     assert float(inputs["price"]["value"]) == 2000
     assert "2026-12-11" in str(inputs["price"]["as_of"])
     assert "現在値" in inputs["price"]["source"]
-    # dividend_auto を優先し、出所に自動取得であることを明示する
+    # dividend_auto を優先し、出所（会社予想・開示日未記録）を明示する
     assert float(inputs["dividend"]["value"]) == 50
     assert "配当マスタ" in inputs["dividend"]["source"]
-    assert "自動" in inputs["dividend"]["source"]
+    assert "会社予想" in inputs["dividend"]["source"]
 
 
 def test_collect_inputs_falls_back_to_snapshot_close_and_forecast(db):

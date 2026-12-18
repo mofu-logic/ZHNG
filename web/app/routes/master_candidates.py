@@ -35,7 +35,7 @@ from app.services import (
 def _price_or_prev_close(price, fields):
     """The price a candidate is shown / registered with.
 
-    A live price wins as-is. When Yahoo shows no current price,
+    A live price wins as-is. When there is no current price,
     the previous close stands in for it and the caller flags the
     substitution so the UI can say so. With neither, there is no
     price to show at all: a 422, shared by preview and create so
@@ -162,7 +162,8 @@ def make_router(*, get_fetch_one_quote):
         if not name:
             name = code  # title parse missed; stocks.name is NOT NULL
         with db() as conn:
-            register_candidate(conn, code, market, name)
+            register_candidate(conn, code, market, name,
+                               fields.get("業種"))
             # Candidate registration keeps only the price point: no daily
             # snapshot is written for a research stock (Issue #137).
             fetch_service._store_quote(

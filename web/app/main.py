@@ -36,13 +36,8 @@ from app.observability import (
     emit_event,
     setup_observability,
 )
-from app.yahoo import (
-    fetch_one_quote,
-    parse_index_page,
-    parse_jp_page,
-    parse_profile_page,
-    suffix_for_market,
-)
+from app.stock_resolve import fetch_one_quote
+from app.yahoo import parse_index_page
 from app.settings import (
     app_config,
     prune_app_logs,
@@ -144,8 +139,7 @@ from app.routes.expenses import router as _expenses_router
 # ここで再エクスポートする。__all__ に載せることで未使用 import
 # として lint に指摘されないようにする。httpx はテストが
 # main.httpx.AsyncClient をフェイクに差し替えるための接点で、
-# suffix_for_market はテストが市場→サフィックスを直接検証する
-# ための接点で、parse_* は Yahoo ページのパースをテストが直接
+# parse_index_page は日経平均ページのパースをテストが直接
 # 検証するための接点である。routes/serializers.py /
 # routes/trades.py / routes/holdings.py / routes/stock_events.py /
 # routes/master.py へ
@@ -230,10 +224,7 @@ __all__ = [
     "fmt_yen",
     "httpx",
     "parse_index_page",
-    "parse_jp_page",
-    "parse_profile_page",
     "round_half_up",
-    "suffix_for_market",
     "date",
     "datetime",
 ]

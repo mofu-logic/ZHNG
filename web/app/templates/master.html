@@ -3,7 +3,8 @@
 {% block content %}
 <div class="pagehead">
   <h1>配当・優待マスタ</h1>
-  {{ help_tip("優待は自身で更新が必要です。更新すると、保有銘柄一覧の優待体感額にも反映されます。判断は保有銘柄一覧で更新します。優待もこの画面の編集で更新します。", tip_right=true) }}
+  {{ help_tip("優待は自身で更新が必要です。更新すると、保有銘柄一覧の優待体感額にも反映されます。判断は保有銘柄一覧で更新します。優待もこの画面の編集で更新します。
+1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
 <form class="addform" id="master-add-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
@@ -29,7 +30,7 @@
 <div class="tblwrap" style="margin-top:10px">
 <table id="master" data-sort-mode="server">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="created_on">登録日</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th><th class="num">利回り（現在値）</th><th class="num">優待込み（現在値）</th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="created_on">登録日</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th><th class="num">利回り（現在値）</th><th class="num">優待込み（現在値）</th>
     <th></th>
   </tr></thead>
   <tbody id="master-tbody">

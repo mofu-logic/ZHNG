@@ -73,13 +73,14 @@ def _create_code_change_event(payload: StockEventIn):
             detail="新しい銘柄コード・割り当てられた株数"
                    "（全口座・全証券会社の合計）が必要です")
     # The new code's name resolves like a trade's (master first,
-    # Yahoo otherwise; a fetch failure aborts with 502).
+    # J-Quants otherwise; a failure aborts with 502).
     name, fetched = _resolve_trade_name(payload.new_code, None)
     try:
         with db() as conn:
             if fetched is not None:
                 upsert_stock_info(
-                    conn, payload.new_code, fetched[0], fetched[1])
+                    conn, payload.new_code, fetched[0], fetched[1],
+                    fetched[2])
             result = create_code_change_stock_event(
                 conn, code=payload.code, new_code=payload.new_code,
                 event_date=payload.event_date,

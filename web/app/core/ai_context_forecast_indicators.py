@@ -2,9 +2,8 @@
 
 J-Quants最新予想（会社予想、開示日・12週間遅延を明示）から
 予想PER・予想配当性向・予想営業利益率・予想の前年比成長率を
-プログラムで計算する。実績はEDINETを正、予想はJ-Quantsを正とし、
-配当予想の正はYahoo取得値で、J-Quantsの配当を使う場合は参考で
-ある旨を明示する。入力が欠ける指標は不足／算出不可として理由
+プログラムで計算する。実績はEDINETを正、予想・配当予想は
+J-Quantsを正とし、開示日と12週間遅延を明示する（#502）。入力が欠ける指標は不足／算出不可として理由
 付きで明示し、値を捏造しない。DBやネットワークには依存しない。
 """
 import math
@@ -77,42 +76,31 @@ def forecast_per_line(ctx):
 def _payout_dividend(ctx):
     """予想配当性向に使う配当（値, 注記）。使えなければ (None, 理由)。
 
-    当期予想では配当予想の正であるYahoo取得の1株配当を使い、無い
-    場合はJ-Quants年間配当予想を参考として使う。翌期予想では
-    Yahoo値の対象期間が一致するか確認できないため、同期間の
-    J-Quants参考値だけを使う（#489）。
+    配当予想の正はJ-Quantsで、予想EPSと同じ表示期間の年間配当
+    予想を使う（#502）。それが無い場合だけ配当マスタの値
+    （同じくJ-Quants反映分）を使い、対象期間が一致するか
+    確認できない旨を明示する。
     """
     forecast = ctx["forecast"] or {}
-    yahoo = dividend_value(ctx)
-    if yahoo is not None and yahoo < 0:
-        yahoo = None
     reference = _fvalue(ctx, "dividend_annual")
     if reference is not None and reference < 0:
         reference = None
-    next_year = forecast.get("label") == "翌期予想"
-    if not next_year and yahoo is not None:
-        source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
-        return yahoo, (f"1株配当（会社予想） {yen(yahoo)}"
-                       "（配当予想の正であるYahoo取得値、"
-                       f"{source}。Yahoo取得値の対象期間は明示されて"
-                       "いないため、当期予想と同期間の配当として計算）")
     if reference is not None:
         disc = date_text(forecast.get("dividend_disc_date")
                           or forecast.get("disc_date"))
-        why = ("翌期予想でYahoo取得値の対象期間が一致するか"
-               "確認できない" if next_year
-               else "Yahoo取得の1株配当が無い")
         return reference, (
-            f"年間配当予想（参考） {yen(reference)}"
-            f"（J-Quants、配当予想の開示日: {disc}。"
-            f"配当予想の正はYahoo取得値だが、{why}ため参考値を使用）")
-    if next_year:
-        return None, ("翌期予想と同期間の年間配当予想（参考）が無く、"
-                      "Yahoo取得値の対象期間も確認できないため"
-                      "算出できません")
-    return None, ("1株配当（会社予想）も年間配当予想（参考）も"
+            f"年間配当予想 {yen(reference)}"
+            f"（J-Quants、配当予想の開示日: {disc}、"
+            "無料枠は12週間遅延）")
+    master = dividend_value(ctx)
+    if master is not None and master >= 0:
+        source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
+        return master, (
+            f"1株配当（会社予想） {yen(master)}（{source}。"
+            "予想EPSと対象期間が一致するか確認できないため"
+            "参考として計算）")
+    return None, ("年間配当予想も1株配当（会社予想）も"
                   "無いため算出できません")
-
 
 def forecast_payout_line(ctx):
     eps, eps_reason = _forecast_eps(ctx)

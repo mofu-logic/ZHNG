@@ -3,7 +3,7 @@
 仕様（画面仕様 docs/screens/data-update.md・logs.md が正本）:
 
 A. データ更新画面「最新の取得値」の表
-- 列構成は 銘柄コード／銘柄名／現在値／1株配当／配当利回り／取得日時。
+- 列構成は 銘柄コード／銘柄名／現在値／1株配当（会社予想）／配当予想の開示日／配当利回り／取得日時。
 - 1株配当と配当利回りは、その銘柄の直近の daily_snapshots 行の
   取得値（dividend_forecast と dividend_yield）を使う。配当利回りは
   %単位の値で pctv フィルタの表示（例: 3.53%）に合わせる。
@@ -144,12 +144,12 @@ def test_data_page_latest_table_has_dividend_columns(client, db):
     rows = _rows_by_code(r.text)
     assert set(rows) == {"4001", "4002", "4003", "4004", "4005"}, rows.keys()
     for code, cells in rows.items():
-        assert len(cells) == 6, (
-            f"{code} の列数が6ではありません（コード／銘柄名／現在値／"
-            f"1株配当／配当利回り／取得日時のはず）: {cells}"
+        assert len(cells) == 7, (
+            f"{code} の列数が7ではありません（コード／銘柄名／現在値／"
+            f"1株配当（会社予想）／配当予想の開示日／配当利回り／取得日時のはず）: {cells}"
         )
     # 見出しに2列が増えていること。
-    assert "1株配当" in r.text and "配当利回り" in r.text
+    assert "1株配当（会社予想）" in r.text and "配当予想の開示日" in r.text and "配当利回り" in r.text
 
 
 def test_data_page_dividend_values_come_from_latest_snapshot(client, db):
@@ -157,12 +157,12 @@ def test_data_page_dividend_values_come_from_latest_snapshot(client, db):
     rows = _rows_by_code(client.get("/data").text)
     # 直近（2026-11-25）のスナップショットの値。前日の 999／99.99% でない。
     assert rows["4001"][3] == "50", rows["4001"]
-    assert rows["4001"][4] == "1.67%", rows["4001"]
+    assert rows["4001"][5] == "1.67%", rows["4001"]
     # pctv 表示（%単位の値をそのまま % 付きで）: 3.53 -> 3.53%
     assert rows["4002"][3] == "35", rows["4002"]
-    assert rows["4002"][4] == "3.53%", rows["4002"]
+    assert rows["4002"][5] == "3.53%", rows["4002"]
     assert rows["4003"][3] == "80", rows["4003"]
-    assert rows["4003"][4] == "4.00%", rows["4003"]
+    assert rows["4003"][5] == "4.00%", rows["4003"]
 
 
 def test_data_page_dividend_blank_without_snapshot_value(client, db):
@@ -170,10 +170,10 @@ def test_data_page_dividend_blank_without_snapshot_value(client, db):
     rows = _rows_by_code(client.get("/data").text)
     # スナップショット自体が無い銘柄。
     assert rows["4004"][3] == "―", rows["4004"]
-    assert rows["4004"][4] == "―", rows["4004"]
+    assert rows["4004"][5] == "―", rows["4004"]
     # スナップショットはあるが配当・利回りの値が無い銘柄。
     assert rows["4005"][3] == "―", rows["4005"]
-    assert rows["4005"][4] == "―", rows["4005"]
+    assert rows["4005"][5] == "―", rows["4005"]
 
 
 def test_data_page_default_order_is_code_ascending(client, db):
@@ -183,11 +183,12 @@ def test_data_page_default_order_is_code_ascending(client, db):
     ]
 
 
-def test_data_page_all_six_headers_are_sortable(client, db):
+def test_data_page_all_seven_headers_are_sortable(client, db):
     _seed_data(db)
     r = client.get("/data")
     keys = _header_keys(r.text)
-    for label in ("銘柄コード", "銘柄名", "現在値", "1株配当", "配当利回り",
+    for label in ("銘柄コード", "銘柄名", "現在値", "1株配当（会社予想）",
+                  "配当予想の開示日", "配当利回り",
                   "取得日時"):
         assert label in keys, (
             f"「{label}」が th.sortable＋data-sort になっていません"
@@ -202,7 +203,7 @@ def test_data_rows_fragment_default_order(client, db):
     frag = _data_rows_fragment(client, db)
     assert _code_order(frag) == ["4001", "4002", "4003", "4004", "4005"]
     rows = _rows_by_code(frag)
-    assert rows["4002"][3] == "35" and rows["4002"][4] == "3.53%"
+    assert rows["4002"][3] == "35" and rows["4002"][5] == "3.53%"
 
 
 def test_data_rows_sort_code(client, db):
@@ -250,7 +251,7 @@ def _valued_subsequence(html):
 
 def test_data_rows_sort_dividend(client, db):
     _seed_data(db)
-    key = _sort_key(client, "1株配当")
+    key = _sort_key(client, "1株配当（会社予想）")
     # 値のある銘柄同士の順序（35 < 50 < 80）。値の無い銘柄の置き場所
     # （0扱いか NULL 扱いか）は実装の裁量とし、ここでは固定しない。
     asc = _data_rows_fragment(client, db, sort=key, dir="asc")

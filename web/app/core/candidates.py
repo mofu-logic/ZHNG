@@ -48,6 +48,7 @@ _SORT_SQL = {
         " / snap.prev_close * 100 END, 0)"
     ),
     "dividend": "COALESCE(snap.dividend_forecast, 0)",
+    "dividend_disc_date": "snap.dividend_disc_date",
     "dividend_yield": "COALESCE(snap.dividend_yield, 0)",
     "per": "COALESCE(snap.per, 0)",
     "pbr": "COALESCE(snap.pbr, 0)",
@@ -132,6 +133,7 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
                snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
+               snap.dividend_disc_date,
                snap.equity_ratio
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
@@ -161,13 +163,15 @@ def candidate_exists(conn, code):
     )
 
 
-def register_candidate(conn, code, market, name):
+def register_candidate(conn, code, market, name, industry=None):
     conn.execute(
-        "INSERT INTO stocks(code, name, market) VALUES (%s, %s, %s)"
+        "INSERT INTO stocks(code, name, market, industry)"
+        " VALUES (%s, %s, %s, %s)"
         " ON CONFLICT(code) DO UPDATE SET"
         " name = COALESCE(EXCLUDED.name, stocks.name),"
-        " market = COALESCE(EXCLUDED.market, stocks.market)",
-        (code, name, market),
+        " market = COALESCE(EXCLUDED.market, stocks.market),"
+        " industry = COALESCE(EXCLUDED.industry, stocks.industry)",
+        (code, name, market, industry),
     )
     conn.execute(
         "INSERT INTO candidates(code) VALUES (%s)"

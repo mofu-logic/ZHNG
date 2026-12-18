@@ -119,7 +119,7 @@ def test_data_page_shows_fetch_start_time(client, db):
     page = client.get("/data").text
     assert "毎日 01:00 JST" in page
     assert (
-        "株価と配当の更新は夜間バッチで毎日 01:00 JST に自動実行されます。"
+        "配当予想・銘柄名・市場・業種のJ-Quants反映と日経平均の取得は、夜間バッチで毎日 01:00 JST に自動実行されます。"
         in page
     )
 
@@ -129,7 +129,7 @@ def test_data_page_shows_fetch_start_time(client, db):
     page = client.get("/data").text
     assert "毎日 01:30 JST" in page
     assert (
-        "株価と配当の更新は夜間バッチで毎日 01:30 JST に自動実行されます。"
+        "配当予想・銘柄名・市場・業種のJ-Quants反映と日経平均の取得は、夜間バッチで毎日 01:30 JST に自動実行されます。"
         in page
     )
 

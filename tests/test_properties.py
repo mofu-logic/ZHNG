@@ -27,7 +27,7 @@ from app.formatting import (
     round_half_up,
 )
 from app.settings import settings_view
-from app.yahoo import parse_jp_page
+from app.yahoo import parse_index_page
 
 pytestmark = pytest.mark.property
 
@@ -158,7 +158,7 @@ def test_settings_view_monthly_target_monotonic_in_total(totals, tax_bp):
     assert m_lo <= m_hi
 
 
-# --- Yahoo page parsing -----------------------------------------------
+# --- 日経平均ページのパース（残存するYahoo依存、#502） -----------------------------------------------
 
 
 def _price_text(int_part, frac_digit):
@@ -204,7 +204,7 @@ def _quote_page(price_text, prev_close_text, volume_text):
     ),
     volume=st.integers(min_value=100, max_value=10**9),
 )
-def test_parse_jp_page_generated_prices(price_parts, prev_parts, volume):
+def test_parse_index_page_generated_prices(price_parts, prev_parts, volume):
     price = _price_value(*price_parts)
     prev_close = _price_value(*prev_parts)
     assume(price != volume)
@@ -213,7 +213,7 @@ def test_parse_jp_page_generated_prices(price_parts, prev_parts, volume):
         _price_text(*prev_parts),
         f"{volume:,}",
     )
-    parsed_price, fields = parse_jp_page(html)
+    parsed_price, fields = parse_index_page(html)
     # The close comes from the price board — never the volume, even
     # when the close has a fractional part (2026-11-27 regression).
     assert parsed_price == price

@@ -197,7 +197,8 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
-| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する |
+| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する。取得元はJ-Quants最新予想（ADR 021） |
+| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants）。移行前の行はNULLで、次回反映で入る |
 | `dividend_forecast` | numeric | | 1株配当（会社予想、円）。取得のたびに `dividend_auto` と同じ値で上書きされる。`dividend_auto` が無い行ではこちらを使う（統一規則は `COALESCE(dividend_auto, dividend_forecast, 0)`） |
 | `created_on` | date | 既定 CURRENT_DATE | マスタに載った日 |
 
@@ -286,6 +287,7 @@
 | `volume` | bigint | | 出来高（株） |
 | `market_cap_m` | numeric | | 時価総額（百万円） |
 | `dividend_forecast` | numeric | | 取得時点の1株配当（会社予想、円） |
+| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants） |
 | `dividend_yield` | numeric | | 配当利回り（取得元の表示値） |
 | `per` | numeric | | PER（取得元の表示値） |
 | `pbr` | numeric | | PBR（取得元の表示値） |
@@ -700,9 +702,8 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 ### jquants_fins_summary（J-Quants財務サマリー）
 
 J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
-蓄積する。無料枠は過去2年・12週間遅延。予想の正として
-使うのは業績予想であり、配当予想は当面 Yahoo 取得値が
-正で本表の値は参考（ADR 016）。切り出す予想項目は
+蓄積する。無料枠は過去2年・12週間遅延。業績予想と
+配当予想の正として使う（ADR 016・021）。切り出す予想項目は
 連結の予想列のみで、単体のみ開示は対象外。応答の
 全項目は `payload` に保持し、予想の主要項目だけを列に
 切り出す。修正開示は別行として残る。
@@ -740,6 +741,28 @@ J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
 
 インデックス：`jquants_fins_summary_stock_code_idx`
 （`stock_code`, `disc_date` 降順）。
+
+### jquants_equities_master（J-Quants銘柄マスタ）
+
+J-Quants API v2 `/equities/master` の最新基準日分を銘柄ごとに
+蓄積する。無料枠の基準日は12週間遅延で、対象は東証上場銘柄
+のみ。銘柄名・市場区分・業種（33業種）の正として使う
+（ADR 021）。応答の全項目は `payload` に保持する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード（4桁英数字へ正規化した値） |
+| `raw_code` | text | | APIの生値（5桁形式） |
+| `as_of` | date | NN | 基準日（12週間遅延） |
+| `name` | text | | 銘柄名 |
+| `name_en` | text | | 銘柄名（英語） |
+| `market_code` | text | | 市場区分コード |
+| `market_name` | text | | 市場区分名（プライム等） |
+| `sector33_code` | text | | 33業種コード |
+| `sector33_name` | text | | 33業種名 |
+| `scale_category` | text | | 規模区分 |
+| `payload` | jsonb | NN | 応答の全項目 |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時 |
 
 ### jquants_fetch_progress（J-Quants取得の進捗）
 
