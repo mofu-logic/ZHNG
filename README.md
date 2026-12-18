@@ -22,9 +22,12 @@
 - 株価（終値・四本値・出来高）は各取引所の株式相場表（日報PDF）
   から取り込みます。東証分は人がダウンロードしたPDFをPC側
   スクリプト（`tools/windows/Watch-StockQuotations.ps1`）が
-  転送し、名証・福証・札証分は1日1回取得します。配当予想は
-  夜間バッチ（開始時刻は設定で変更可能、デフォルト 01:00 JST）
-  で自動取得します。手順は
+  転送し、名証・福証・札証分は1日1回取得します。配当予想・
+  銘柄名・市場・業種は J-Quants（無料枠は12週間遅延）から
+  蓄積し、夜間バッチ（開始時刻は設定で変更可能、デフォルト
+  01:00 JST）で反映します。日経平均だけは Yahoo!ファイナンス
+  日本から取得する依存が残っています。データと取得元の一覧は
+  [docs/data-sources.md](docs/data-sources.md) にあります。手順は
   [運用手順書](docs/runbook.md)「株式相場表の取り込み」を参照して
   ください。
 
@@ -63,7 +66,7 @@ flowchart LR
     web --> pdf["pdf-converter<br/>PDF→Markdown変換<br/>（外部アクセスなし）"]
     web --> renderer["page-renderer<br/>動的ページの描画取得"]
     analysis["analysis-index<br/>EDINET／J-Quants の取得と蓄積"] --> db
-    web -.-> yahoo["Yahoo!ファイナンス日本<br/>（株価・配当予想）"]
+    web -.-> yahoo["Yahoo!ファイナンス日本<br/>（日経平均のみ）"]
     web -.-> aimodel["AIモデル接続先<br/>（設定画面で登録）"]
     renderer -.-> webs["外部Webページ<br/>（AI相談の参照）"]
     analysis -.-> edinet["EDINET"]
@@ -76,7 +79,7 @@ flowchart LR
 | `db` | PostgreSQL 18。本体DBと解析用DB `stock_analysis` の2つを持つ。データは named volume に永続化 |
 | `pdf-converter` | AI相談で取得した PDF を Markdown へ変換するサイドカー。internal ネットワークのみで外部アクセスせず、ポートも公開しない |
 | `page-renderer` | 動的表示ページをヘッドレスブラウザで描画して本文を返すサイドカー。ポートは公開しない |
-| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリーの取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
+| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリー・銘柄マスタの取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
 
 ### 技術スタック
 
@@ -159,5 +162,6 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | 決定の理由（なぜそう決めたか） | [docs/adr/](docs/adr/README.md) |
 | 運用手順（デプロイ・障害時確認など） | [docs/runbook.md](docs/runbook.md) |
 | テーブル・列・設定キーの意味 | [docs/data-dictionary.md](docs/data-dictionary.md) |
+| データと取得元（遅延・手動取得・規約上の注意） | [docs/data-sources.md](docs/data-sources.md) |
 | スキーマそのもの | `web/migrations/`（Alembic） |
 | 作業の指針と手順（PR・レビュー・テスト） | [AGENTS.md](AGENTS.md) と `.agents/skills/` |

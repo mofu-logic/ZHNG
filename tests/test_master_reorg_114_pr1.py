@@ -719,6 +719,22 @@ def fake_fetch(monkeypatch):
     )
 
 
+
+def _seed_jquants_dividend(db, code, dividend=50):
+    """J-Quants蓄積に年間配当予想を1件入れる（#502）。"""
+    from app.jquants_fins import parse_fins_payload, store_rows
+    store_rows(db, parse_fins_payload({"data": [{
+        "DiscNo": f"TEST-{code}", "Code": f"{code}0",
+        "DiscDate": "2026-09-24", "DiscTime": "15:00",
+        "DocType": "FYFinancialStatements_Consolidated_JP",
+        "CurPerType": "FY", "CurFYSt": "2026-04-01",
+        "CurFYEn": "2027-03-31", "NxtFYSt": "2027-04-01",
+        "NxtFYEn": "2028-03-31", "FSales": "1000000000",
+        "FOP": "100000000", "FNP": "70000000", "FEPS": "100",
+        "FDivAnn": str(dividend),
+    }]}))
+    db.commit()
+
 def test_fetch_for_candidate_creates_no_master_row(db, fake_fetch):
     _seed_stock(db, "7777", "候補銘柄")
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
@@ -734,12 +750,13 @@ def test_fetch_for_holding_creates_master_row(db, fake_fetch):
     # 規則の取得経路側のピン）。
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_holding_row(db, "9999")
+    _seed_jquants_dividend(db, "9999")
     asyncio.run(main.fetch_all("batch"))
     assert _master_count(db, "9999") == 1
     row = db.execute(
         "SELECT * FROM dividend_benefits WHERE code = '9999'"
     ).fetchone()
-    assert float(row["dividend_forecast"]) == 50.0  # JP_PAGE の配当
+    assert float(row["dividend_forecast"]) == 50.0  # J-Quants配当予想
 
 
 def test_fetch_candidate_dividend_change_recorded_from_snapshot(
@@ -757,13 +774,14 @@ def test_fetch_candidate_dividend_change_recorded_from_snapshot(
         (prev_date,),
     )
     db.commit()
+    _seed_jquants_dividend(db, "7777")
     asyncio.run(main.fetch_all("batch"))
     changes = db.execute(
         "SELECT * FROM dividend_changes WHERE code = '7777'"
     ).fetchall()
     assert len(changes) == 1, "候補の配当変化が記録されていません"
     assert float(changes[0]["old_div"]) == 40.0
-    assert float(changes[0]["new_div"]) == 50.0  # JP_PAGE の配当
+    assert float(changes[0]["new_div"]) == 50.0  # J-Quants配当予想
     snap = db.execute(
         "SELECT * FROM daily_snapshots WHERE code = '7777'"
         " ORDER BY snap_date DESC LIMIT 1"

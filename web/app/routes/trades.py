@@ -46,7 +46,7 @@ from app.services import (
     preview_sale_correction,
     upsert_stock_info,
 )
-from app.yahoo import fetch_one_quote
+from app.stock_resolve import fetch_one_quote
 
 router = APIRouter()
 
@@ -70,9 +70,10 @@ def api_buys_list():
     return [_buy_out(r) for r in rows]
 
 def _fetch_stock_info(code):
-    """Fetch (name, market) for one code from Yahoo, the same way
-    purchase-candidate registration does. A code that cannot be
-    fetched at all is a 502; the caller registers nothing then."""
+    """Resolve (name, market, industry) for one code from the
+    J-Quants master, the same way purchase-candidate registration
+    does. A code that cannot be resolved is a 502; the caller
+    registers nothing then."""
     try:
         market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
     except RuntimeError as e:
@@ -80,7 +81,7 @@ def _fetch_stock_info(code):
             status_code=502,
             detail=f"銘柄情報を取得できませんでした: {e}",
         )
-    return (name or code), market
+    return (name or code), market, fields.get("業種")
 
 def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
     """Resolve the name a buy or sale is recorded with.
@@ -89,9 +90,10 @@ def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
     caller must register in the stock master, or None when nothing
     was fetched. An explicitly supplied name wins as-is. Without
     one, the stock master's name fills in; a code the master does
-    not know (or knows without a name) is fetched from Yahoo, and a
-    fetch failure aborts the registration with a 502 so nothing is
-    stored. fetch_unknown additionally fetches an unknown code when
+    not know (or knows without a name) is resolved from the
+    J-Quants master, and a failure aborts the registration with a
+    502 so nothing is stored. fetch_unknown additionally resolves
+    an unknown code when
     a name was supplied: a linked buy needs the master row (market
     included) either way, because a row created from the supplied
     name alone would have no market and fail every nightly fetch.
@@ -133,7 +135,8 @@ def _display_out(out_fn, row):
 @router.post("/api/v1/buys", status_code=201, response_model=BuyOut, tags=["buys"])
 def api_buys_create(payload: BuyIn):
     # The server fills the name in when none was supplied (stock
-    # master, or Yahoo for an unknown code); a linked buy fetches an
+    # master, or J-Quants for an unknown code); a linked buy
+    # resolves an
     # unknown code even when a name was supplied, so the master row
     # exists with its market. See _resolve_trade_name.
     name, fetched = _resolve_trade_name(
@@ -150,7 +153,8 @@ def api_buys_create(payload: BuyIn):
             kwargs["name"] = name
             benefit_status = kwargs.pop("benefit_status", None)
             if fetched is not None:
-                upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
+                upsert_stock_info(conn, payload.code, fetched[0],
+                                  fetched[1], fetched[2])
             row = create_buy(conn, **kwargs)
             # 優待は、送られた値を遷移制約なしに常時 benefits へ
             # 反映する（#252）。送られなければ何もしない。
@@ -308,7 +312,8 @@ def api_sales_create(payload: SaleIn):
     try:
         with db() as conn:
             if fetched is not None:
-                upsert_stock_info(conn, payload.code, fetched[0], fetched[1])
+                upsert_stock_info(conn, payload.code, fetched[0],
+                                  fetched[1], fetched[2])
             kwargs = payload.model_dump()
             kwargs["name"] = name
             row = create_sale(conn, **kwargs)

@@ -27,6 +27,7 @@ from app.services import (
 # 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
 _MASTER_ROW_SELECT = (
     "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
+    " d.dividend_disc_date,"
     " d.created_on, s.name, b.benefit_value, b.benefit_desc,"
     " b.benefit_status"
     " FROM dividend_benefits d"
@@ -73,8 +74,9 @@ def make_router(*, get_fetch_one_quote):
                     current, payload.benefit_status)
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
-        # 銘柄名は既存の名称解決と同じく Yahoo 取得で引く。取得できない
-        # コードではマスタ行も benefits 行も作らない（候補登録と同じ）。
+        # 銘柄名は既存の名称解決と同じく J-Quants 銘柄マスタで引く。
+        # 解決できないコードではマスタ行も benefits 行も作らない
+        # （候補登録と同じ）。
         try:
             market, name, price, fields = asyncio.run(
                 get_fetch_one_quote()(code, allow_no_price=True))
@@ -85,7 +87,8 @@ def make_router(*, get_fetch_one_quote):
         if not name:
             name = code
         with db() as conn:
-            upsert_stock_info(conn, code, name, market)
+            upsert_stock_info(conn, code, name, market,
+                              fields.get("業種"))
             conn.execute(
                 "INSERT INTO dividend_benefits(code) VALUES (%s)"
                 " ON CONFLICT(code) DO NOTHING",

@@ -15,6 +15,7 @@ _SELECT_SQL = """
       FROM price_points ORDER BY code, captured_at DESC
     )
     SELECT d.code, d.dividend_forecast, d.dividend_auto,
+           d.dividend_disc_date,
            d.created_on, s.name, b.benefit_value, b.benefit_desc,
            b.benefit_status, l.price AS cur_price,
            EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)
@@ -39,6 +40,7 @@ _SORT_SQL = {
     "name": 'COALESCE(s.name, \'\') COLLATE "C"',
     "benefit": 'COALESCE(b.benefit_status, \'未設定\') COLLATE "C"',
     "dividend": _DIV_SQL,
+    "dividend_disc_date": "d.dividend_disc_date",
     "benefit_value": "COALESCE(b.benefit_value, 0)",
     "benefit_desc": 'COALESCE(b.benefit_desc, \'\') COLLATE "C"',
 }

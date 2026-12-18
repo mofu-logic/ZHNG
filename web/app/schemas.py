@@ -268,6 +268,7 @@ class BenefitOut(BaseModel):
     name: str | None
     dividend_forecast: float | None
     dividend_auto: float | None
+    dividend_disc_date: date | None = None
     benefit_value: float | None
     benefit_desc: str | None
     benefit_status: str | None
@@ -426,6 +427,7 @@ class CandidateOut(BaseModel):
     change: float | None
     change_pct: float | None
     dividend_forecast: float | None
+    dividend_disc_date: date | None = None
     dividend_yield: float | None
     per: float | None
     pbr: float | None

@@ -52,7 +52,7 @@ def _latest_price(conn, code):
         if getattr(captured_at, "tzinfo", None) is not None:
             captured_at = captured_at.astimezone(JST)
         return ({"value": value, "as_of": captured_at,
-                 "source": "現在値（夜間取得）"}, prev)
+                 "source": "現在値（株式相場表の終値）"}, prev)
     value = fnum(snap["close_price"]) if snap else None
     if value is not None:
         return ({"value": value, "as_of": snap["snap_date"],
@@ -64,18 +64,26 @@ def _select_dividend(row):
     """1株配当の選択（dividend_auto 優先）と出所。無ければ None。
 
     文脈の配当表示と計算済み指標の入力で共用する（#472）。
+    配当予想の正はJ-Quants最新予想で、開示日と12週間遅延を
+    出所に明示する（#502）。開示日が無い行は移行前の値として
+    その旨を明示する。
     """
     if row is None:
         return None
-    auto = fnum(row["dividend_auto"])
-    if auto is not None:
-        return {"value": auto,
-                "source": "配当マスタ（Yahoo自動取得の1株配当・会社予想）"}
-    forecast = fnum(row["dividend_forecast"])
-    if forecast is not None:
-        return {"value": forecast,
-                "source": "配当マスタ（Yahoo取得の会社予想の1株配当）"}
-    return None
+    value = fnum(row["dividend_auto"])
+    if value is None:
+        value = fnum(row["dividend_forecast"])
+    if value is None:
+        return None
+    disc = row.get("dividend_disc_date") if hasattr(row, "get") else None
+    if disc is not None:
+        source = ("配当マスタ（J-Quantsの年間配当予想・会社予想、"
+                  f"開示日: {disc.isoformat()}、無料枠は12週間遅延）")
+    else:
+        source = ("配当マスタ（会社予想、開示日は未記録。"
+                  "J-Quants反映後に開示日が入ります）")
+    return {"value": value, "source": source,
+            "disc_date": disc}
 
 
 def _price_lines(conn, code):
@@ -131,6 +139,7 @@ def _holding_lines(conn, code, price):
 def _benefit_lines(conn, code, price=None):
     row = conn.execute(
         "SELECT d.dividend_forecast, d.dividend_auto,"
+        " d.dividend_disc_date,"
         " b.benefit_value, b.benefit_desc, b.benefit_status"
         " FROM dividend_benefits d"
         " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
@@ -139,6 +148,7 @@ def _benefit_lines(conn, code, price=None):
     if row is None:
         row = conn.execute(
             "SELECT NULL AS dividend_forecast, NULL AS dividend_auto,"
+            " NULL AS dividend_disc_date,"
             " benefit_value, benefit_desc, benefit_status"
             " FROM benefits WHERE code = %s", (code,),
         ).fetchone()
@@ -149,8 +159,12 @@ def _benefit_lines(conn, code, price=None):
     benefit_value = fnum(row["benefit_value"])
     lines = []
     if dividend is not None:
+        disc = selected.get("disc_date") if selected else None
+        disc_text = (f"開示日: {disc.isoformat()}、"
+                     if disc is not None else "開示日は未記録、")
         lines.append(
-            f"1株配当（会社予想）: {fmt_price(dividend)}円")
+            f"1株配当（会社予想）: {fmt_price(dividend)}円"
+            f"（出典: J-Quants、{disc_text}無料枠は12週間遅延）")
         if price:
             lines.append(
                 f"配当利回り: {dividend / price * 100:.2f}%"
@@ -260,7 +274,7 @@ def collect_indicator_inputs(conn, code):
 
 def _collect_dividend(conn, code):
     row = conn.execute(
-        "SELECT dividend_auto, dividend_forecast"
+        "SELECT dividend_auto, dividend_forecast, dividend_disc_date"
         " FROM dividend_benefits WHERE code = %s", (code,),
     ).fetchone()
     return _select_dividend(row)

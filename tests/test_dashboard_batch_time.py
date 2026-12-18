@@ -21,7 +21,7 @@ def _put_fetch_start_time(client, value):
 def test_dashboard_shows_default_fetch_start_time(client, db):
     seed_settings(db)
     page = client.get("/").text
-    assert "（夜間バッチ 01:00 JST ＋ 手動取得）" in page
+    assert "株式相場表の終値／配当予想の反映は夜間バッチ 01:00 JST" in page
 
 
 def test_dashboard_shows_configured_fetch_start_time(client, db):
@@ -30,5 +30,5 @@ def test_dashboard_shows_configured_fetch_start_time(client, db):
     assert r.status_code == 200
 
     page = client.get("/").text
-    assert "（夜間バッチ 02:30 JST ＋ 手動取得）" in page
-    assert "夜間バッチ 1:00 JST" not in page
+    assert "株式相場表の終値／配当予想の反映は夜間バッチ 02:30 JST" in page
+    assert "夜間バッチ 01:00 JST" not in page

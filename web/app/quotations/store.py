@@ -78,7 +78,8 @@ def store_rows(conn, market, snap_date, rows):
     with conn.cursor() as cur:
         for row in rows:
             if market != "東証" and row.code in same_day \
-                    and registered.get(row.code) != market:
+                    and not (registered.get(row.code) or "").startswith(
+                        market):
                 continue  # 東証優先。他市場は補完だけする
             close = row.close
             prev_close = row.prev_close
