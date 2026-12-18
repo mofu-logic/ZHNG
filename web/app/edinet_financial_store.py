@@ -256,8 +256,9 @@ def _is_outdated_mapping(extraction):
     """対応表の版が古いキャッシュかどうか。
 
     版を持たない旧キャッシュは版1として扱う。版3（#472）・
-    版4（#523）の新項目は日本基準・IFRSの両方に及ぶため、版が
-    古いものは基準によらず再抽出が必要。
+    版4（#523）の新項目と版5（#523修正）の配当の単体行抽出等は
+    日本基準・IFRSの両方に及ぶため、版が古いものは基準によらず
+    再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION
