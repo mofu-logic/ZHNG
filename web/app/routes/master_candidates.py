@@ -111,9 +111,9 @@ def make_router(*, get_fetch_one_quote):
         try:
             _market, name, _price, _fields = asyncio.run(
                 get_fetch_one_quote()(code, allow_no_price=True))
-        except RuntimeError:
-            raise HTTPException(
-                status_code=404, detail="銘柄が見つかりませんでした")
+        except RuntimeError as e:
+            # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
+            raise HTTPException(status_code=404, detail=str(e))
         if not name:
             raise HTTPException(
                 status_code=404, detail="銘柄が見つかりませんでした")
@@ -132,9 +132,14 @@ def make_router(*, get_fetch_one_quote):
             )
         try:
             market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
+        except RuntimeError as e:
+            # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
+            raise HTTPException(status_code=404, detail=str(e))
+        try:
             price, price_is_prev_close = _price_or_prev_close(price, fields)
             _guard_candidate_price(price, fields)
         except RuntimeError:
+            # 候補価格ガードによる拒否は従来文言のまま（#79）
             raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
         return dict(code=code, name=name, close_price=price,
                     price_is_prev_close=price_is_prev_close)

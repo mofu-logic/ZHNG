@@ -1,39 +1,146 @@
 """銘柄コードの解決（銘柄名・市場・業種・価格・配当予想、#502）。
 
-銘柄名・市場・業種はJ-Quants銘柄マスタ（解析用DBに蓄積済み、
-東証上場銘柄のみ、無料枠は12週間遅延）、価格は株式相場表
-取り込み済みの最新終値、配当予想はJ-Quants財務サマリーの最新
-予想から引く。PBR・自己資本比率・時価総額は同じ財務サマリーと
-最新終値から計算し、ROEは財務サマリーの通期ROE項目そのものを
-使って、項目ごとの開示日と併せて fields に入れる。fields の
-指標をスナップショットへ保存するのは購入候補登録のみで、保有・
-マスタ・売買の登録経路は解決結果のうち業種だけを使い、指標は
-保存しない（夜間バッチ／手動更新の反映で入る）。
-webはAPIキーを持たず、外部取得も行わない。
+銘柄名・市場・業種の優先順位は既存stocks → J-Quants銘柄マスタ
+（解析用DBに蓄積済み、東証上場銘柄のみ、無料枠は12週間遅延）→
+相場表由来マスタ（quotation_master、東証＞名証＞福証＞札証）で、
+項目ごとに空でない上位の値を正とし、空の項目だけ下位で埋める。
+銘柄名が相場表由来になる場合は、EDINET書類蓄積の発行者本人の
+提出（有価証券報告書・四半期／半期報告書・臨時報告書とその訂正）
+の提出者名から法人格「株式会社」を除いた正式名に寄せ、引けない
+場合は相場表の略称を使う。価格は株式相場表取り込み済みの最新
+終値、配当予想はJ-Quants財務サマリーの最新予想から引く（引け
+ない銘柄は配当キーを入れず空欄で登録できる）。PBR・自己資本
+比率・時価総額は同じ財務サマリーと最新終値から計算し、ROEは
+財務サマリーの通期ROE項目そのものを使って、項目ごとの開示日と
+併せて fields に入れる。fields の指標をスナップショットへ保存
+するのは購入候補登録のみで、保有・マスタ・売買の登録経路は解決
+結果のうち業種だけを使い、指標は保存しない（夜間バッチ／手動
+更新の反映で入る）。webはAPIキーを持たず、外部取得も行わない
+（EDINETコードリストの新規取得もしない）。
 
 戻り値は従来の取得経路と同じ (market, name, price, fields) で、
 fields のキーは日次スナップショットの列に対応する日本語キーに
 「業種」と開示日（配当予想・PBR・自己資本比率・時価総額・ROE）を
-加えたもの。
+加えたもの。業種が引けない場合は「業種」キー自体を入れない。
 """
 from app.analysis_db import analysis_db_conn
 from app.db import db as _main_db
+from app.edinet_documents import normalize_stock_code
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, lookup_master, market_label
+
+_QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
+
+# 発行者本人の提出とみなす書類種別（有価証券報告書・四半期報告書・
+# 半期報告書・臨時報告書とその訂正）。大量保有報告書（350）等、
+# 提出者が発行者と限らない書類は正式名の出所に使わない。
+_EDINET_ISSUER_DOC_TYPES = (
+    "120", "130", "140", "150", "160", "170", "180", "190")
 
 
 def _analysis_db():
     return analysis_db_conn()
 
 
-def _latest_snapshot(code):
-    with _main_db() as conn:
-        return conn.execute(
-            "SELECT snap_date, close_price, prev_close, open_price,"
-            " day_high, day_low, volume FROM daily_snapshots"
-            " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
-            (code,)).fetchone()
+def _clean(value):
+    """空文字・空白だけの値を None に寄せて返す。"""
+    value = (value or "").strip()
+    return value or None
+
+
+def _first(*values):
+    """項目ごとの優先順位: 空でない最初の値を返す。"""
+    for value in values:
+        if value:
+            return value
+    return None
+
+
+def _existing_stock(conn, code):
+    return conn.execute(
+        "SELECT name, market, industry FROM stocks WHERE code = %s",
+        (code,)).fetchone()
+
+
+def _quotation_row(conn, code):
+    """相場表由来マスタを市場間優先（東証＞名証＞福証＞札証）で
+    1行に絞って返す。無ければ None。"""
+    rows = conn.execute(
+        "SELECT market, segment, industry, short_name"
+        " FROM quotation_master WHERE code = %s", (code,)).fetchall()
+    if not rows:
+        return None
+    return min(rows, key=lambda r: _QUOTATION_PRIORITY.get(
+        r["market"], len(_QUOTATION_PRIORITY)))
+
+
+def _quotation_market_label(row):
+    segment = _clean(row["segment"])
+    if segment:
+        return f"{row['market']}（{segment}）"
+    return row["market"]
+
+
+def _latest_quotation_date(conn):
+    row = conn.execute(
+        "SELECT MAX(snap_date) AS snap_date FROM quotation_master"
+    ).fetchone()
+    return row["snap_date"] if row else None
+
+
+def _edinet_formal_name(analysis_conn, code):
+    """EDINET蓄積の発行者提出から正式名（法人格除去）を返す。
+
+    蓄積テーブル自体が無い・発行者提出が無い・提出者名が空の
+    場合は None（呼び出し側が相場表の略称へ落とす）。
+    """
+    exists = analysis_conn.execute(
+        "SELECT to_regclass('public.edinet_documents') AS reg"
+    ).fetchone()
+    if not exists or exists["reg"] is None:
+        return None
+    row = analysis_conn.execute(
+        "SELECT filer_name FROM edinet_documents"
+        " WHERE stock_code = %s AND doc_type_code = ANY(%s)"
+        " AND filer_name IS NOT NULL AND btrim(filer_name) <> ''"
+        " ORDER BY submit_datetime DESC NULLS LAST, doc_id DESC"
+        " LIMIT 1",
+        (normalize_stock_code(code), list(_EDINET_ISSUER_DOC_TYPES)),
+    ).fetchone()
+    if row is None:
+        return None
+    name = row["filer_name"].strip()
+    if name.startswith("株式会社"):
+        name = name[len("株式会社"):]
+    if name.endswith("株式会社"):
+        name = name[:-len("株式会社")]
+    return _clean(name)
+
+
+def _not_found_error(code, latest_quotation_date):
+    """どこにも無いコードの理由と対処（コード確認・取り込み後の
+    再試行）が分かる文。"""
+    if latest_quotation_date is not None:
+        return RuntimeError(
+            f"銘柄コード {code} が見つかりませんでした。既存銘柄・"
+            "J-Quants銘柄マスタ・株式相場表（最新取り込み日: "
+            f"{latest_quotation_date.isoformat()}）のいずれにも"
+            "ありません。銘柄コードを確認し、相場表の取り込み後に"
+            "再試行してください")
+    return RuntimeError(
+        f"銘柄コード {code} が見つかりませんでした。既存銘柄・"
+        "J-Quants銘柄マスタに無く、株式相場表がまだ取り込まれて"
+        "いません。銘柄コードを確認し、相場表を取り込んだ後に"
+        "再試行してください")
+
+
+def _latest_snapshot(conn, code):
+    return conn.execute(
+        "SELECT snap_date, close_price, prev_close, open_price,"
+        " day_high, day_low, volume FROM daily_snapshots"
+        " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
+        (code,)).fetchone()
 
 
 def _indicator_fields(analysis_conn, code, price):
@@ -79,18 +186,39 @@ def _forecast_fields(analysis_conn, code, price):
 async def fetch_one_quote(code, *, allow_no_price=False):
     """銘柄コードを解決して (market, name, price, fields) を返す。
 
-    マスタに無いコード（東証以外のみ・上場直後など）と、価格が
-    必須なのに相場表の終値が無い場合は理由付き RuntimeError。
+    銘柄名・市場・業種は既存stocks → J-Quants銘柄マスタ →
+    相場表由来マスタの優先順位で項目ごとに決める。どこにも無い
+    コードと、価格が必須なのに相場表の終値が無い場合は理由と
+    対処付き RuntimeError（登録入口は502、プレビュー／名前解決は
+    404の detail にこの理由を出す）。
     """
     code = code.strip().upper()
     with _analysis_db() as analysis_conn:
         master = lookup_master(analysis_conn, code)
-        if master is None:
-            raise RuntimeError(
-                "J-Quants銘柄マスタ（東証上場銘柄、無料枠は12週間"
-                "遅延）にこの銘柄コードがありません。東証以外のみの"
-                "銘柄や上場直後の銘柄は登録できません")
-        snap = _latest_snapshot(code)
+        with _main_db() as main_conn:
+            existing = _existing_stock(main_conn, code)
+            quotation = _quotation_row(main_conn, code)
+            latest_quotation_date = _latest_quotation_date(main_conn)
+            snap = _latest_snapshot(main_conn, code)
+        name = _first(
+            _clean(existing["name"]) if existing else None,
+            _clean(master["name"]) if master else None)
+        if name is None and quotation is not None:
+            # 相場表由来の名前だけEDINET正式名へ寄せる（既存・
+            # J-Quantsの名前は置き換えない）。
+            name = _first(
+                _edinet_formal_name(analysis_conn, code),
+                _clean(quotation["short_name"]))
+        if name is None:
+            raise _not_found_error(code, latest_quotation_date)
+        market = _first(
+            _clean(existing["market"]) if existing else None,
+            market_label(master) if master else None,
+            _quotation_market_label(quotation) if quotation else None)
+        industry = _first(
+            _clean(existing["industry"]) if existing else None,
+            industry_label(master) if master else None,
+            _clean(quotation["industry"]) if quotation else None)
         price = None
         fields = {}
         if snap is not None and snap["close_price"] is not None:
@@ -102,11 +230,10 @@ async def fetch_one_quote(code, *, allow_no_price=False):
                 if snap[column] is not None:
                     fields[key] = float(snap[column])
         fields.update(_forecast_fields(analysis_conn, code, price))
-    industry = industry_label(master)
     if industry:
         fields["業種"] = industry
     if (price is None or price <= 0) and not allow_no_price:
         raise RuntimeError(
             "株式相場表の終値がまだ取り込まれていないため、"
             "価格を取得できませんでした")
-    return market_label(master), master["name"], price, fields
+    return market, name, price, fields

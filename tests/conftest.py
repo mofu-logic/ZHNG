@@ -182,13 +182,20 @@ def db():
     conn.execute(
         "TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE"
     )
-    # 解析用DBのJ-Quants蓄積テーブルはテストでは同じDBに作られる
-    # ため、存在すれば併せて空にする（#502）。
+    # 解析用DBの蓄積テーブル（J-Quants・EDINET書類）はテストでは
+    # 同じDBに作られるため、存在すれば併せて空にする（#502）。
     for table in ("jquants_equities_master", "jquants_fins_summary",
-                  "jquants_fetch_progress"):
+                  "jquants_fetch_progress", "edinet_documents"):
         conn.execute(
             "DO $$ BEGIN IF to_regclass('public." + table + "')"
             " IS NOT NULL THEN TRUNCATE " + table + "; END IF; END $$")
+    # EDINET蓄積テーブルは解析用DBのもので本体DBには無い。解決
+    # テスト（#502）が解析用DBの代わりに同じDBへ作るため、次
+    # テストへ漏らさないよう落とす（必要なテストは自前で作る）。
+    conn.execute(
+        "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
+        " edinet_financial_series, edinet_financial_extractions,"
+        " edinet_financial_jobs CASCADE")
     conn.commit()
     yield conn
     conn.close()

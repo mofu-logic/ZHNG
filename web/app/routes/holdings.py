@@ -85,7 +85,7 @@ def api_holdings_create(payload: HoldingIn):
         ).fetchone()
     if known is None:
         # A code the stock master does not know yet is resolved
-        # from the J-Quants master first, like purchase-candidate
+        # via fetch_one_quote first, like purchase-candidate
         # registration and linked buys; when resolution fails
         # nothing is registered.
         try:
@@ -254,9 +254,9 @@ def api_holdings_import(
         fetched = None
         if known is None:
             # Same path as the manual add: a code the stock master
-            # does not know is resolved from the J-Quants master
-            # first; when resolution fails the row fails and
-            # nothing is registered.
+            # does not know is resolved via fetch_one_quote first;
+            # when resolution fails the row fails and nothing is
+            # registered.
             try:
                 market, name, price, fields = asyncio.run(
                     fetch_one_quote(code, allow_no_price=True))

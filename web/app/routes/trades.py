@@ -70,10 +70,11 @@ def api_buys_list():
     return [_buy_out(r) for r in rows]
 
 def _fetch_stock_info(code):
-    """Resolve (name, market, industry) for one code from the
-    J-Quants master, the same way purchase-candidate registration
-    does. A code that cannot be resolved is a 502; the caller
-    registers nothing then."""
+    """Resolve (name, market, industry) for one code the same way
+    purchase-candidate registration does (existing stocks, then the
+    J-Quants master, then the quotation-derived master; #502).
+    A code that cannot be resolved is a 502; the caller registers
+    nothing then."""
     try:
         market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
     except RuntimeError as e:
@@ -90,8 +91,8 @@ def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
     caller must register in the stock master, or None when nothing
     was fetched. An explicitly supplied name wins as-is. Without
     one, the stock master's name fills in; a code the master does
-    not know (or knows without a name) is resolved from the
-    J-Quants master, and a failure aborts the registration with a
+    not know (or knows without a name) is resolved via
+    fetch_one_quote, and a failure aborts the registration with a
     502 so nothing is stored. fetch_unknown additionally resolves
     an unknown code when
     a name was supplied: a linked buy needs the master row (market
@@ -135,7 +136,7 @@ def _display_out(out_fn, row):
 @router.post("/api/v1/buys", status_code=201, response_model=BuyOut, tags=["buys"])
 def api_buys_create(payload: BuyIn):
     # The server fills the name in when none was supplied (stock
-    # master, or J-Quants for an unknown code); a linked buy
+    # master, or fetch_one_quote for an unknown code); a linked buy
     # resolves an
     # unknown code even when a name was supplied, so the master row
     # exists with its market. See _resolve_trade_name.
