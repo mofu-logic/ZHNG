@@ -2,6 +2,11 @@
 
 インデックスの書類dict列から、年度（有価証券報告書・訂正）と
 中間期（半期報告書・訂正）の対象を選ぶ純粋関数のみを置く。
+
+有報は最大10件を選ぶ（#523）。財務系列の年度表示は前期併用で
+最大10年分のまま変わらないが、各有報の経営指標等の5年窓を
+繋ぐ配当履歴が最大14年分になる。9件のままだと13年分に留まる
+ため、再抽出時の取得が1書類増える代わりに14年分を取る。
 """
 
 ANNUAL_DOC_TYPES = ("120", "130")
@@ -17,7 +22,7 @@ def select_target_documents(documents):
     親も期間も無い書類は除く。
     """
     by_id = {doc["doc_id"]: doc for doc in documents}
-    annual = _select_groups(documents, ANNUAL_DOC_TYPES, by_id)[:9]
+    annual = _select_groups(documents, ANNUAL_DOC_TYPES, by_id)[:10]
     interim_groups = _select_groups(documents, INTERIM_DOC_TYPES, by_id)
     latest_annual_end = (
         annual[0]["document"]["period_end"] if annual else None)
