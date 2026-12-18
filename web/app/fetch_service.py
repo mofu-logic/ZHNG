@@ -47,6 +47,7 @@ from app.fetch_store import (
     _start_fetch_run,
     _store_quote as _store_quote,
     _store_snapshot,
+    _update_latest_snapshot_indicators as _update_latest_snapshot_indicators,
 )
 from app.jquants_apply import apply_jquants_updates
 from app.observability import emit_event

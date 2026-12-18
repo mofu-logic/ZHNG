@@ -133,7 +133,12 @@ def _candidate_out(r):
         dividend_disc_date=_date_out(r.get("dividend_disc_date")),
         dividend_yield=fnum(r["dividend_yield"]),
         per=fnum(r["per"]), pbr=fnum(r["pbr"]),
+        pbr_disc_date=_date_out(r.get("pbr_disc_date")),
         equity_ratio=fnum(r["equity_ratio"]),
+        equity_ratio_disc_date=_date_out(
+            r.get("equity_ratio_disc_date")),
+        roe=fnum(r.get("roe")),
+        roe_disc_date=_date_out(r.get("roe_disc_date")),
         policy=r["policy"], memo=r["memo"], target_price=target,
         priority=r.get("priority"),
         judgment_updated_on=_date_out(r["judgment_updated_on"]),

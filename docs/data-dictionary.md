@@ -272,8 +272,11 @@
 ### daily_snapshots（日次スナップショット）
 
 日次の終値と指標。時系列グラフや前日比較の土台。
-取得元ページから取れた項目だけが入り、取れなかった
-項目は NULL。
+終値は株式相場表から取り込み、配当予想・PER・PBR・自己資本
+比率・時価総額はJ-Quants財務サマリーから計算し、ROEは財務
+サマリーの通期ROE項目そのものを使って最新行へ
+反映する（項目ごとの開示日も保持する）。取れなかった項目は
+NULL。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -285,13 +288,18 @@
 | `day_high` | numeric | | 高値（円） |
 | `day_low` | numeric | | 安値（円） |
 | `volume` | bigint | | 出来高（株） |
-| `market_cap_m` | numeric | | 時価総額（百万円） |
+| `market_cap_m` | numeric | | 時価総額（百万円）。終値×(期末発行済株式数−期末自己株式数)÷1,000,000（J-Quants財務サマリー、自己株式を除く） |
+| `market_cap_disc_date` | date | | 時価総額の根拠開示日（J-Quants）。計算できない場合はNULL |
 | `dividend_forecast` | numeric | | 取得時点の1株配当（会社予想、円） |
 | `dividend_disc_date` | date | | 配当予想の開示日（J-Quants） |
-| `dividend_yield` | numeric | | 配当利回り（取得元の表示値） |
-| `per` | numeric | | PER（取得元の表示値） |
-| `pbr` | numeric | | PBR（取得元の表示値） |
-| `equity_ratio` | numeric | | 自己資本比率（取得元の表示値） |
+| `dividend_yield` | numeric | | 配当利回り（1株配当÷終値×100） |
+| `per` | numeric | | PER（終値÷予想EPS） |
+| `pbr` | numeric | | PBR（終値÷BPS、J-Quants財務サマリー） |
+| `pbr_disc_date` | date | | PBRの根拠開示日（J-Quants）。計算できない場合はNULL |
+| `equity_ratio` | numeric | | 自己資本比率（%、J-Quants財務サマリーのEqAR、無ければEq÷TA×100） |
+| `equity_ratio_disc_date` | date | | 自己資本比率の根拠開示日（J-Quants）。計算できない場合はNULL |
+| `roe` | numeric | | ROE（%値。J-Quants財務サマリーの通期ROE項目は比率単位（例 0.054）のため、自己資本比率と揃えて%値（5.4）で保存する） |
+| `roe_disc_date` | date | | ROEの根拠開示日（J-Quants）。値が無い場合はNULL |
 
 ### fetch_runs（取得履歴）
 

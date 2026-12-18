@@ -1,8 +1,7 @@
 """Issue #112: 購入候補の一覧の自己資本比率カラム。
 
-自己資本比率・PBRはYahooページ由来だったため、#502の置き換え後は
-新規に更新されない（既存スナップショットの値は表示され、新しい
-行では空欄になる）。ここでは一覧表示の契約だけを固定する。
+自己資本比率・PBR・ROEはJ-Quants財務サマリーから計算して
+反映される（#502）。ここでは一覧表示の契約だけを固定する。
 """
 import re
 
@@ -50,7 +49,7 @@ def test_candidates_page_shows_equity_ratio_column_after_pbr(client, db):
     assert page.index(">PBR<") < page.index(">自己資本比率<")
     assert page.index(">自己資本比率<") < page.index(">方針<")
     cells = _num_cells(page)
-    assert len(cells) == 8
+    assert len(cells) == 9
     assert cells[6] == ("42.5", "42.50%")
 
 
@@ -58,7 +57,7 @@ def test_candidates_page_missing_equity_ratio_shows_dash(client, db):
     _seed_candidate(db, equity_ratio=None)
     page = client.get("/candidates").text
     cells = _num_cells(page)
-    assert len(cells) == 8
+    assert len(cells) == 9
     assert cells[6] == ("0", "―")
 
 
