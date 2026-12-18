@@ -10,6 +10,7 @@ from app.core.ai_ir_check import latest_ir_check
 from app.config import JST
 from app.db import db
 from app.formatting import fnum
+from app.quotations import store as quotation_store
 from app.routes.pages.common import _prev_trading_date
 from app.services import (
     benefit_deadline_alerts,
@@ -306,6 +307,7 @@ def summary(request: Request):
         industry_rows = industry_breakdown(conn)
         priceless_count = _priceless_count(conn)
         ir_check = latest_ir_check(conn)
+        quotation_imports = quotation_store.latest_imports(conn)
     industry_chart = _industry_chart(industry_rows)
     movers = _top_movers(snaps, prev_snaps, prev_date, holding_codes, names)
     counts = _mover_counts(movers)
@@ -329,6 +331,7 @@ def summary(request: Request):
             fetch_notice=fetch_notice,
             holiday_failed=holiday_failed,
             ir_check=ir_check,
+            quotation_imports=quotation_imports,
             latest_date=latest_date,
             prev_date=_prev_trading_date(latest_date, prev_date) if latest_date else None,
         ),

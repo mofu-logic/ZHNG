@@ -9,6 +9,7 @@ Indicators are computed on read, reproducing the View sheet formulas.
 """
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 
@@ -16,6 +17,7 @@ import httpx
 from fastapi import FastAPI
 
 from app import fetch_service
+from app.quotations.service import quotation_watcher
 from app.config import DATABASE_URL
 from app.db import db, initialize_database
 from app.formatting import (
@@ -293,8 +295,16 @@ async def lifespan(app):
     configure_otlp(config["otel_enabled"], config["otel_endpoint"])
     emit_event("app.started")
     task = asyncio.create_task(fetch_service.scheduler(db=db, lock=_fetch_lock))
+    # 株式相場表の取り込み（Issue #502）: 東証PDFのフォルダ監視と
+    # 名証・福証・札証の日報クロール。夜間バッチとは独立に回す。
+    # テストでは実ネットワークへ出ないよう環境変数で止められる。
+    quotation_task = None
+    if os.environ.get("QUOTATION_WATCHER_DISABLED") != "1":
+        quotation_task = asyncio.create_task(quotation_watcher(db=db))
     yield
     task.cancel()
+    if quotation_task is not None:
+        quotation_task.cancel()
 
 
 app = FastAPI(

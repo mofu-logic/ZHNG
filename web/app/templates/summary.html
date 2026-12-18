@@ -18,6 +18,19 @@
 {% endif %}
 </div>
 
+<h2>株式相場表の取り込み</h2>
+<div class="section-body">
+{% for q in quotation_imports %}
+{% if q.status == 'success' %}
+<div>{{ q.market }}：{{ q.snap_date.strftime('%m/%d') }}分 {{ '{:,}'.format(q.row_count) }}銘柄を取り込みました（売買なし {{ '{:,}'.format(q.no_trade_count) }}銘柄）。</div>
+{% elif q.status == 'failed' %}
+<div class="attention">{{ q.market }}：{% if q.snap_date %}{{ q.snap_date.strftime('%m/%d') }}分の{% endif %}取り込みに失敗しました。{{ q.error }}</div>
+{% else %}
+<div class="note">{{ q.market }}：まだ取り込んでいません。</div>
+{% endif %}
+{% endfor %}
+</div>
+
 <h2>日経平均</h2>
 <div class="section-body">
 {% if nikkei %}

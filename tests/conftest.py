@@ -21,6 +21,8 @@ TEST_DB_URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get(
     "DATABASE_URL", "postgresql://stock:stock@localhost:5432/stock_test"
 )
 os.environ["DATABASE_URL"] = TEST_DB_URL
+# 株式相場表の監視ループは実ネットワークへ出るためテストでは止める
+os.environ["QUOTATION_WATCHER_DISABLED"] = "1"
 
 # The imports below intentionally come after the sys.path and
 # DATABASE_URL setup above: app reads DATABASE_URL at import time,
@@ -73,6 +75,7 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
     monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
 
 TABLES = [
+    "quotation_imports",
     "asset_items",
     "expense_items",
     "app_logs",
