@@ -295,7 +295,8 @@ def _extract_values(candidates, family):
     """
     by_candidate = {}
     for element, item, rank, basis, base, value in candidates:
-        if base not in _CONTEXT_FAMILY                 or _CONTEXT_FAMILY[base] != family:
+        if base not in _CONTEXT_FAMILY \
+                or _CONTEXT_FAMILY[base] != family:
             continue
         period = _CONTEXT_FAMILIES[family][base]
         parsed = _parse_value(value, item)

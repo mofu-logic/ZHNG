@@ -7,11 +7,17 @@
 比率の材料が無い場合は、水準を確認できないためそれ以前の
 年度を系列に含めない。無配年の「－」は0と断定せず、行なしと
 区別する。配当の行がどの窓にも無い銘柄（REIT等）は空の系列。
+
+年度の同一性は期末日の完全一致ではなく（年・月）で判定する。
+2月決算ではうるう年の期末が2月29日、その前後の年が2月28日
+のため、日付で重ねると同じ年度が28日と29日の2行に重複する。
+表示する決算期は、同じ（年・月）の中で最も遅い日付（実期末日。
+うるう年は29日）を優先する。
 """
 
 import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
 
 from app.edinet_financial_items import DIVIDEND_ITEM_KEYS
@@ -38,17 +44,20 @@ def build_dividend_history(annual):
         return []
     history = {}
     for period in reversed(windows):
-        entries = {
-            _shift_years(period["period_end"], entry["years_ago"]):
-                entry
-            for entry in period["dividend_window"]}
+        entries = {}
+        for entry in period["dividend_window"]:
+            period_end = _shift_years(period["period_end"],
+                                      entry["years_ago"])
+            entries[(period_end.year, period_end.month)] = (
+                period_end, entry)
         ratio = 1.0 if not history else _overlap_ratio(history, entries)
         if ratio is None:
             continue
-        for period_end in sorted(entries):
-            _merge_entry(history, period_end, entries[period_end],
-                         ratio, period["source"])
-    return [history[period_end] for period_end in sorted(history)]
+        for key in sorted(entries):
+            period_end, entry = entries[key]
+            _merge_entry(history, key, period_end, entry, ratio,
+                         period["source"])
+    return [history[key] for key in sorted(history)]
 
 
 def _shift_years(period_end, years_ago):
@@ -65,8 +74,8 @@ def _overlap_ratio(history, entries):
     材料が1つも無ければ None。
     """
     ratios = []
-    for period_end, entry in entries.items():
-        current = history.get(period_end)
+    for key, (_period_end, entry) in entries.items():
+        current = history.get(key)
         if current is None:
             continue
         new = _present_value(current, _ANNUAL)
@@ -87,11 +96,13 @@ def _adjusted(entry, item, ratio):
     return value * ratio if value is not None else None
 
 
-def _merge_entry(history, period_end, entry, ratio, source):
+def _merge_entry(history, key, period_end, entry, ratio, source):
     """窓の1年度分を系列へ入れる。新しい有報の値を優先し、
     行なしの項目だけ古い有報の調整済みの値で補う。「－」は
-    無配として確定し、古い値で上書きしない。"""
-    if period_end not in history:
+    無配として確定し、古い値で上書きしない。決算期は同じ
+    （年・月）の中で最も遅い日付を残す（うるう年の2月29日を
+    2月28日の推定日で上書きしない）。"""
+    if key not in history:
         merged = {"period_end": period_end, "absent_items": [],
                   "source": source}
         for item in DIVIDEND_ITEM_KEYS:
@@ -100,9 +111,11 @@ def _merge_entry(history, period_end, entry, ratio, source):
                 merged["absent_items"].append(item)
             else:
                 merged[item] = _adjusted(entry, item, ratio)
-        history[period_end] = merged
+        history[key] = merged
         return
-    merged = history[period_end]
+    merged = history[key]
+    if period_end > merged["period_end"]:
+        merged["period_end"] = period_end
     filled = []
     for item in DIVIDEND_ITEM_KEYS:
         if item in merged["absent_items"] \
@@ -166,7 +179,11 @@ def _value_text(entry, item):
     value = entry[item]
     if value is None:
         return "－"
-    return f"{Decimal(str(value)).normalize():,f}"
+    # 配当は円銭単位の値のため、比率調整で生じた長い小数は
+    # 小数2桁へ丸めて表示する（実在しない精度を示さない）。
+    rounded = Decimal(str(value)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return f"{rounded.normalize():,f}"
 
 
 def _source_text(source):

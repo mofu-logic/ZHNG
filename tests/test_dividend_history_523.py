@@ -611,6 +611,41 @@ def test_build_history_no_dividend_rows_is_empty():
     assert _require_build()([legacy]) == []
 
 
+def test_build_history_february_leap_year_not_duplicated():
+    """2月決算のうるう年で同じ年度が2行に重複しない。
+
+    うるう年の期末は2月29日、その前後の年は2月28日のため、
+    窓の年度を日付の完全一致で重ねると2020年・2024年が
+    28日と29日の2行になる（PR #524レビュー要対応）。
+    年度は（年・月）で重ね、決算期は実期末日（うるう年は
+    29日）を表示する。
+    """
+    annual = []
+    for end, window in (
+            (date(2023, 2, 28),
+             [(10.0, 5.0), (11.0, 5.0), (12.0, 6.0),
+              (13.0, 6.0), (14.0, 7.0)]),
+            (date(2024, 2, 29),
+             [(11.0, 5.0), (12.0, 6.0), (13.0, 6.0),
+              (14.0, 7.0), (15.0, 7.0)]),
+            (date(2025, 2, 28),
+             [(12.0, 6.0), (13.0, 6.0), (14.0, 7.0),
+              (15.0, 7.0), (16.0, 8.0)])):
+        period = _period(end.year, window)
+        period["period_end"] = end
+        annual.append(period)
+    history = _require_build()(annual)
+    assert [entry["period_end"] for entry in history] == [
+        date(2019, 2, 28), date(2020, 2, 29), date(2021, 2, 28),
+        date(2022, 2, 28), date(2023, 2, 28), date(2024, 2, 29),
+        date(2025, 2, 28)]
+    assert [entry["dividend_per_share"] for entry in history] == \
+        pytest.approx([10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0])
+    assert [entry["interim_dividend_per_share"]
+            for entry in history] == \
+        pytest.approx([5.0, 5.0, 6.0, 6.0, 7.0, 7.0, 8.0])
+
+
 # ------------------------------------------------- 整形（文脈の節）
 
 def _dividend_section(text):
@@ -675,6 +710,21 @@ def test_format_dividend_history_dash_and_absent():
     assert rows["2023-03-31"][2] == "－"
     assert rows["2024-03-31"][1] == "50"
     assert rows["2024-03-31"][2] == "行なし"
+
+
+def test_format_dividend_history_adjusted_value_rounded_to_sen():
+    """比率調整後の配当は円銭（小数2桁）へ丸めて表示する。
+
+    重なり比率（10/30）で調整した2021年は 31/3=10.333... と
+    なり、実在しない精度の長い小数をそのまま出さない
+    （PR #524レビュー推奨）。
+    """
+    annual = [
+        _period(2025, [(31.0, 15.0)] + [(30.0, 15.0)] * 4),
+        _period(2026, [(10.0, 5.0)] * 5),
+    ]
+    rows = _dividend_rows(_format(annual))
+    assert rows["2021-03-31"][1] == "10.33"
 
 
 def test_format_dividend_history_reit_out_of_scope():
