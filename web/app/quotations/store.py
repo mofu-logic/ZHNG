@@ -1,5 +1,10 @@
 """株式相場表の保存と取り込み記録（Issue #502）。
 
+見出し由来の市場区分・カテゴリ・業種・銘柄名略称は、相場表由来
+マスタ（quotation_master）に市場ごとに保持する。市場ごとの最新
+取り込み分だけが有効で、同日再取り込みはその市場分を置き換え、
+古い日付の取り込みでは巻き戻さない。
+
 保存は部分更新: daily_snapshots の相場表で取れる列（終値・前日終値・
 始値・高値・安値・出来高）だけを更新し、配当予想・PER・PBR・時価総額・
 自己資本比率は既存値を残す（従来の _store_snapshot は行全体を
@@ -107,7 +112,32 @@ def store_rows(conn, market, snap_date, rows):
                     (row.code, captured_at, close, row.high, row.low,
                      row.volume),
                 )
+    _store_master(conn, market, snap_date, rows)
     return {"row_count": len(rows), "no_trade_count": no_trade}
+
+
+def _store_master(conn, market, snap_date, rows):
+    """相場表由来マスタを市場ごとの最新取り込み分に置き換える。
+
+    既存分より古い日付の取り込みではマスタを巻き戻さない
+    （価格スナップショットは呼び出し側で従来どおり入る）。
+    呼び出し側がコミットし、失敗時は全体をロールバックする。
+    """
+    current = conn.execute(
+        "SELECT MAX(snap_date) AS snap_date FROM quotation_master"
+        " WHERE market = %s", (market,)).fetchone()
+    if current["snap_date"] is not None \
+            and snap_date < current["snap_date"]:
+        return
+    conn.execute(
+        "DELETE FROM quotation_master WHERE market = %s", (market,))
+    with conn.cursor() as cur:
+        cur.executemany(
+            "INSERT INTO quotation_master(code, market, segment,"
+            " category, industry, short_name, snap_date)"
+            " VALUES (%s,%s,%s,%s,%s,%s,%s)",
+            [(row.code, market, row.segment, row.category,
+              row.industry, row.short_name, snap_date) for row in rows])
 
 
 def record_import(conn, market, snap_date, *, status, row_count,
