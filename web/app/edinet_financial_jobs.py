@@ -286,12 +286,14 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods):
         conn.execute(
             "INSERT INTO edinet_financial_series"
             "(stock_code, period_kind, period_start, period_end, basis,"
-            " accounting_standard, values, absent_items, source_doc_id,"
+            " accounting_standard, values, dividend_window,"
+            " absent_items, source_doc_id,"
             " source_doc_description, source_submit_datetime)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (code, kind, period["period_start"], period["period_end"],
              period["basis"], period["accounting_standard"],
              Jsonb(period["values"]),
+             Jsonb(period.get("dividend_window") or []),
              Jsonb(period["absent_items"]),
              period["source"]["doc_id"],
              period["source"]["doc_description"],

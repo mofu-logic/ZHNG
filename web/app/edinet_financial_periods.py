@@ -10,7 +10,7 @@
 
 from datetime import timedelta
 
-from app.edinet_financial_items import ITEM_KEYS
+from app.edinet_financial_items import DIVIDEND_ITEM_KEYS, ITEM_KEYS
 
 
 def _first_present_values(sources):
@@ -83,6 +83,37 @@ def _period_dates(entry, parsed, period):
     return start, end
 
 
+def _merged_dividend_window(entry, parsed, standard):
+    """当期期間に、その有報の1株配当5年窓を持たせる（#523）。
+
+    訂正書類に無い項目は同じ会計基準の親書類で補う（値の補完と
+    同じ規則）。半期報告書の窓は空listのままになる。
+    """
+    windows = [
+        parsed[doc["doc_id"]].get("dividend_window") or []
+        for doc in _entry_documents(entry)
+        if parsed[doc["doc_id"]]["accounting_standard"] == standard]
+    merged = []
+    for years_ago in (4, 3, 2, 1, 0):
+        entry_window = {"years_ago": years_ago, "absent_items": []}
+        for item in DIVIDEND_ITEM_KEYS:
+            for window in windows:
+                found = next(
+                    (w for w in window
+                     if w["years_ago"] == years_ago
+                     and item not in w["absent_items"]), None)
+                if found is not None:
+                    entry_window[item] = found[item]
+                    break
+            else:
+                entry_window[item] = None
+                entry_window["absent_items"].append(item)
+        merged.append(entry_window)
+    if not any(windows):
+        return []
+    return merged
+
+
 def _build_period(entry, parsed, period):
     doc = entry["document"]
     values, absent, basis, standard = _merged_values(
@@ -95,6 +126,11 @@ def _build_period(entry, parsed, period):
         "accounting_standard": standard,
         "values": values,
         "absent_items": absent,
+        # 5年窓は当期期間だけに持たせる。前期期間に次の有報の窓を
+        # 持たせると、窓の相対年度が期間とずれる（#523）。
+        "dividend_window": (
+            _merged_dividend_window(entry, parsed, standard)
+            if period == "current" else []),
         "source": {
             "doc_id": doc["doc_id"],
             "doc_description": doc.get("doc_description"),

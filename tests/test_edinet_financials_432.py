@@ -97,7 +97,8 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   書類dict列（search_edinet_documents と同じキー）から対象を選ぶ
   純粋関数。返却は ``{"annual": [{"document": doc,
   "fallback_documents": [親書類...]}, ...], "interim": 同形|None}``。
-  annual は期末日の新しい順に最大9書類（前期併用で最大10年分）、
+  annual は期末日の新しい順に最大10書類（前期併用で最大10年分、
+  配当履歴は5年窓を繋いで最大14年分。#523で9書類から拡大）、
   同一期末では提出日時の新しい書類（訂正）を優先し、親書類は
   fallback_documents に新しい順で並べる。interim は最新年度の
   期末より後に終わる中間期のうち最新の1書類だけ（無ければ None）。
@@ -1018,7 +1019,7 @@ def test_select_excludes_withdrawn_expired_and_no_csv():
         ["S100OKOK"]
 
 
-def test_select_annual_capped_at_nine_documents_newest_first():
+def test_select_annual_capped_at_ten_documents_newest_first():
     module = _require_financials_module()
     docs = []
     for year in range(2015, 2027):
@@ -1029,9 +1030,9 @@ def test_select_annual_capped_at_nine_documents_newest_first():
             submit_datetime=datetime(year, 6, 25, 15, 0)))
     selected = module.select_target_documents(docs)
     ends = [e["document"]["period_end"] for e in selected["annual"]]
-    assert len(ends) == 9
+    assert len(ends) == 10
     assert ends[0] == date(2026, 3, 31)
-    assert ends[-1] == date(2018, 3, 31)
+    assert ends[-1] == date(2017, 3, 31)
     assert ends == sorted(ends, reverse=True)
 
 

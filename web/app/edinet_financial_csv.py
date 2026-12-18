@@ -17,6 +17,7 @@ from datetime import date
 
 from app.edinet_financial_items import (
     DEFAULT_ITEM_UNIT,
+    DIVIDEND_ITEM_KEYS,
     IFRS_ELEMENTS,
     IFRS_EXTENSION_LOCAL_NAMES,
     ITEM_ELEMENTS,
@@ -82,6 +83,17 @@ _CONTEXT_FAMILY = {
     for context in periods
 }
 
+# 1株配当の5年窓（#523）。有報の経営指標等の表は当期＋過去4期を
+# 持つため、配当2項目だけ過去2〜4期のコンテキストも拾う。他の
+# 項目の過去期行は当期・前期の抽出に使わない。
+_DIVIDEND_WINDOW_YEARS = {
+    "CurrentYearDuration": 0,
+    "Prior1YearDuration": 1,
+    "Prior2YearDuration": 2,
+    "Prior3YearDuration": 3,
+    "Prior4YearDuration": 4,
+}
+
 
 def parse_financial_csv(content):
     """書類CSV（type=5の本体）から財務項目を抽出する純粋関数。
@@ -95,7 +107,9 @@ def parse_financial_csv(content):
     単体で補わず全項目を行なしにする。値「－」は行ありの None、
     行自体が無い項目は absent_items に入れる（有利子負債の
     「行なし」を0や取得失敗と区別するため）。当期・前期の実期間
-    （DEI行、無ければ None）も併せて返す。
+    （DEI行、無ければ None）も併せて返す。有報では1株配当の
+    5年窓（当期＋過去4期、古い順）を dividend_window に併せて
+    返し、半期報告書では空listにする（#523）。
     """
     rows = _read_rows(content)
     dei_standard, dei_dates = _read_dei(rows)
@@ -112,7 +126,47 @@ def parse_financial_csv(content):
         result[period] = values
         result["absent_items" if period == "current"
                else "prior_absent_items"] = absent
+    result["dividend_window"] = _dividend_window(
+        candidates, family, basis)
     return result
+
+
+def _dividend_window(candidates, family, basis):
+    """有報の1株配当5年窓を古い順のlistにする（#523）。
+
+    当期・前期の配当項目と同じ連結・単体の別で拾い、窓の当期・
+    前期は current / prior の値と一致する。値「－」は行ありの
+    None、行自体が無い項目は absent_items に入れる。同一
+    コンテキストで値が食い違う重複は抽出を失敗させる。半期
+    報告書と系統の決まらない書類では空list。
+    """
+    if family != "annual":
+        return []
+    found = {}
+    for element, item, _rank, row_basis, base, value in candidates:
+        if item not in DIVIDEND_ITEM_KEYS or row_basis != basis:
+            continue
+        years_ago = _DIVIDEND_WINDOW_YEARS.get(base)
+        if years_ago is None:
+            continue
+        parsed = _parse_value(value, item)
+        key = (years_ago, item)
+        if key in found and found[key] != parsed:
+            raise ValueError(
+                "書類CSVに値の食い違う重複行があります"
+                f"（{element}）")
+        found[key] = parsed
+    window = []
+    for years_ago in (4, 3, 2, 1, 0):
+        entry = {"years_ago": years_ago, "absent_items": []}
+        for item in DIVIDEND_ITEM_KEYS:
+            if (years_ago, item) in found:
+                entry[item] = found[(years_ago, item)]
+            else:
+                entry[item] = None
+                entry["absent_items"].append(item)
+        window.append(entry)
+    return window
 
 
 def _read_rows(content):
@@ -157,8 +211,9 @@ def _parse_date(value):
 def _collect_candidates(rows):
     """基準ごとの候補行を集める（要素ID, 項目, 順位, 連結・単体,
     コンテキスト基底, 値）。セグメント別行と、項目の期待単位
-    （円／円・株／株）に合わない行は除く。発行済株式総数は
-    両基準で同じ要素IDのため両方の候補に入れる（#472）。"""
+    （円／円・株／株）に合わない行は除く。発行済株式総数と
+    1株配当は両基準で同じ要素IDのため両方の候補に入れる
+    （#472、#523）。"""
     japanese, ifrs = [], []
     for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
@@ -198,9 +253,17 @@ def _extension_candidate(element):
     return None
 
 
+# 両基準で同じ要素IDの項目。タグ体系による基準判定の材料に
+# ならない（発行済株式総数 #472、1株配当 #523）。
+_SHARED_ITEMS = {"issued_shares", *DIVIDEND_ITEM_KEYS}
+
+
 def _has_consolidated(candidates):
-    return any(basis == "consolidated"
-               for _, _, _, basis, _, _ in candidates)
+    # 配当の過去期行（窓だけのコンテキスト）と両基準共通の項目は
+    # 基準・系統の判定に使わない（#523）。
+    return any(basis == "consolidated" and base in _CONTEXT_FAMILY
+               and item not in _SHARED_ITEMS
+               for _, item, _, basis, base, _ in candidates)
 
 
 def _fallback_standard(japanese, ifrs):
@@ -215,7 +278,8 @@ def _fallback_standard(japanese, ifrs):
         return "japanese"
     if _has_consolidated(ifrs):
         return "ifrs"
-    if japanese:
+    if any(base in _CONTEXT_FAMILY and item not in _SHARED_ITEMS
+           for _, item, _, _, base, _ in japanese):
         return "japanese"
     return "unknown"
 
@@ -231,7 +295,7 @@ def _extract_values(candidates, family):
     """
     by_candidate = {}
     for element, item, rank, basis, base, value in candidates:
-        if _CONTEXT_FAMILY[base] != family:
+        if base not in _CONTEXT_FAMILY                 or _CONTEXT_FAMILY[base] != family:
             continue
         period = _CONTEXT_FAMILIES[family][base]
         parsed = _parse_value(value, item)
@@ -283,7 +347,8 @@ def _context_basis(context):
     コンテキスト（前々期末など）は基底を None にする。
     """
     base, _, suffix = context.partition("_")
-    if base not in _CONTEXT_FAMILY:
+    if base not in _CONTEXT_FAMILY \
+            and base not in _DIVIDEND_WINDOW_YEARS:
         return None, None
     if not suffix:
         return "consolidated", base
@@ -300,11 +365,14 @@ def _document_family(candidates):
     当期が無く両系統の前期だけがある場合は、どちらを正とするか
     決められないため失敗させる。対象行が無ければ None。
     """
-    families = {_CONTEXT_FAMILY[base]
-                for _, _, _, _, base, _ in candidates}
+    # 配当の過去期行（窓だけのコンテキスト）は系統の判定に
+    # 使わない（#523）。
+    family_bases = [base for _, _, _, _, base, _ in candidates
+                    if base in _CONTEXT_FAMILY]
+    families = {_CONTEXT_FAMILY[base] for base in family_bases}
     current_families = {
         _CONTEXT_FAMILY[base]
-        for _, _, _, _, base, _ in candidates
+        for base in family_bases
         if _CONTEXT_FAMILIES[_CONTEXT_FAMILY[base]][base] == "current"}
     if len(current_families) == 1:
         return current_families.pop()
@@ -319,9 +387,10 @@ def _parse_value(value, item):
     if text in ("－", "-", ""):
         return None
     try:
-        if item in ("basic_eps", "diluted_eps"):
-            # EPSは円銭の小数（#472）。JSONへそのまま保存できる
-            # float で保持する。
+        if item in ("basic_eps", "diluted_eps") \
+                or item in DIVIDEND_ITEM_KEYS:
+            # EPS・1株配当は円銭の小数（#472、#523）。JSONへ
+            # そのまま保存できる float で保持する。
             return float(text.replace(",", ""))
         return int(text.replace(",", ""))
     except ValueError as e:
