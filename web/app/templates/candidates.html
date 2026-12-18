@@ -4,7 +4,7 @@
 <div class="pagehead">
   <h1>購入候補</h1>
   {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、J-Quants銘柄マスタ（東証上場銘柄、12週間遅延）と株式相場表の最新終値で登録します。登録した銘柄は夜間バッチの反映対象にも追加され、情報が更新されます。
-1株配当は会社予想です。PBR・自己資本比率・ROEはJ-Quants財務サマリーから計算した値で、根拠の開示日を併記します（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
+1株配当は会社予想です。PBR・自己資本比率はJ-Quants財務サマリーから計算した値、ROEは財務サマリーの通期ROE項目の値で、根拠の開示日を併記します（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
 <form class="addform" id="candidate-form" style="margin-top:12px">
   <label>銘柄コード<input type="text" name="code" id="candidate-code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>

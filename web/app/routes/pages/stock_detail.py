@@ -250,7 +250,7 @@ def _benefit_facts(conn, code, holdings, price):
 def _indicator_facts(conn, code):
     """最新スナップショットの指標（PBR・自己資本比率・時価総額・ROE）。
 
-    値はJ-Quants財務サマリーから計算して反映されたもので、
+    値はJ-Quants財務サマリーから反映されたもので（ROEは通期ROE項目そのもの）、
     項目ごとの根拠開示日を併せて返す。行が無ければ全てNone。
     """
     row = conn.execute(
