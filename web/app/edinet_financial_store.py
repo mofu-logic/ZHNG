@@ -30,6 +30,7 @@ _SCHEMA_STATEMENTS = (
         " basis text,"
         " accounting_standard text,"
         " values jsonb NOT NULL,"
+        " dividend_window jsonb,"
         " absent_items jsonb NOT NULL,"
         " source_doc_id text,"
         " source_doc_description text,"
@@ -89,18 +90,23 @@ def ensure_financial_schema(conn):
             " WHERE table_schema = 'public'"
             "  AND (table_name, column_name) IN"
             "  (('edinet_financial_series', 'accounting_standard'),"
+            "   ('edinet_financial_series', 'dividend_window'),"
             "   ('edinet_financial_extractions',"
             "    'mapping_version'))").fetchall()
     }
-    if len(existing) == 3 and len(columns) == 2:
+    if len(existing) == 3 and len(columns) == 3:
         return
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
     # 旧スキーマへ会計基準と対応表の版の列を足す（Issue #437）。
-    # 旧行はNULLのまま残し、旧キャッシュの判別に使う。
+    # 旧行はNULLのまま残し、旧キャッシュの判別に使う。配当の
+    # 5年窓の列（#523）も同じく、旧行はNULLのまま残す。
     conn.execute(
         "ALTER TABLE edinet_financial_series"
         " ADD COLUMN IF NOT EXISTS accounting_standard text")
+    conn.execute(
+        "ALTER TABLE edinet_financial_series"
+        " ADD COLUMN IF NOT EXISTS dividend_window jsonb")
     conn.execute(
         "ALTER TABLE edinet_financial_extractions"
         " ADD COLUMN IF NOT EXISTS mapping_version integer")
@@ -172,7 +178,7 @@ def get_cached_series(conn, stock_code):
         (code,)).fetchone()
     rows = conn.execute(
         "SELECT period_kind, period_start, period_end, basis,"
-        " accounting_standard, values,"
+        " accounting_standard, values, dividend_window,"
         " absent_items, source_doc_id, source_doc_description,"
         " source_submit_datetime FROM edinet_financial_series"
         " WHERE stock_code = %s ORDER BY period_end",
@@ -195,7 +201,7 @@ def get_cached_series(conn, stock_code):
 
 
 def _period_dict(row):
-    return {
+    period = {
         "period_start": row["period_start"],
         "period_end": row["period_end"],
         "basis": row["basis"],
@@ -208,6 +214,11 @@ def _period_dict(row):
             "submit_datetime": row["source_submit_datetime"],
         },
     }
+    # 旧キャッシュ（列がNULL）はキー自体を持たせない。整形側が
+    # 「窓が無い＝不足」と「行なし＝対象外」を区別するため（#523）。
+    if row.get("dividend_window") is not None:
+        period["dividend_window"] = row["dividend_window"]
+    return period
 
 
 def _cache_status(extraction, target_ids, annual, interim_rows, job):
@@ -244,9 +255,9 @@ def _is_legacy_cache(extraction, annual, interim_rows):
 def _is_outdated_mapping(extraction):
     """対応表の版が古いキャッシュかどうか。
 
-    版を持たない旧キャッシュは版1として扱う。版3（#472）の
-    新項目は日本基準・IFRSの両方に及ぶため、版が古いものは
-    基準によらず再抽出が必要。
+    版を持たない旧キャッシュは版1として扱う。版3（#472）・
+    版4（#523）の新項目は日本基準・IFRSの両方に及ぶため、版が
+    古いものは基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION

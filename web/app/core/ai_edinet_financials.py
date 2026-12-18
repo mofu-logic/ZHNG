@@ -16,6 +16,10 @@ from functools import partial
 import psycopg
 from psycopg.rows import dict_row
 
+from app.core.ai_dividend_history import (
+    build_dividend_history as build_dividend_history,
+)
+from app.core.ai_dividend_history import format_dividend_history
 from app.edinet_financials import get_cached_series, request_extraction
 from app.edinet_index import normalize_stock_code
 
@@ -82,6 +86,8 @@ def format_financial_series(result):
     示す。単体の期間はその旨を明示し、行が無い項目は「行なし」、
     値が「－」の項目は「－」と示す（0と断定しない）。新項目を
     持たない古い形式の values でも、新項目は「行なし」と示す。
+    年度系列の後に配当履歴の小節を続ける（#523。財務系列の表へ
+    配当行は足さず、二重表示を避ける）。
     """
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
@@ -112,6 +118,8 @@ def format_financial_series(result):
         lines += _period_table([interim])
     if not annual and interim is None:
         lines += ["", "財務系列のデータがありません。"]
+    if annual:
+        lines += format_dividend_history(annual)
     lines += ["", "出典（EDINET）:"]
     for period in periods:
         source = period["source"]
