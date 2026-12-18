@@ -276,11 +276,19 @@ SUMMARY_ELEMENTS = {
         "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
     "issued_shares":
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
+    # Issue #523: 1株配当（経営指標等、会計基準によらず同じタグ）。
+    "dividend_per_share":
+        "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
+    "interim_dividend_per_share":
+        "jpcrp_cor:InterimDividendPaidPerShare"
+        "SummaryOfBusinessResults",
 }
 SUMMARY_UNITS = {
     "basic_eps": "JPYPerShares",
     "diluted_eps": "JPYPerShares",
     "issued_shares": "shares",
+    "dividend_per_share": "JPYPerShares",
+    "interim_dividend_per_share": "JPYPerShares",
 }
 
 # 期間（フロー）項目と時点（ストック）項目。
@@ -457,6 +465,9 @@ CURRENT_VALUES = {
     "basic_eps": 543.21,
     "diluted_eps": 530.12,
     "issued_shares": 10_000_000,
+    # Issue #523: 年間配当（特別配当込み）と中間配当（円）。
+    "dividend_per_share": 80.0,
+    "interim_dividend_per_share": 30.0,
     # Issue #437の新項目。日本基準期間では行なし（None）。
     "capex_combined": None,
     "interest_bearing_liabilities_current": None,
@@ -470,7 +481,9 @@ PRIOR_VALUES = {
 # 1株当たり・株式数は円の項目と同じ差し引きにしない（#472）。
 PRIOR_VALUES.update({
     "basic_eps": 443.21, "diluted_eps": 430.12,
-    "issued_shares": 9_800_000})
+    "issued_shares": 9_800_000,
+    "dividend_per_share": 70.0,
+    "interim_dividend_per_share": 25.0})
 
 # 日本基準期間で行なしになる新項目キー（Issue #437）。
 NEW_ITEM_KEYS = [
