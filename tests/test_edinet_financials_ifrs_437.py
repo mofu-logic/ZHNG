@@ -172,13 +172,14 @@ IFRS_ELEMENTS = {
 }
 
 # Issue #472: IFRSの経営指標等（jpcrp_cor）の1株当たり項目。
-# 発行済株式総数は日本基準と同じ提出会社（単体）の表の行を使う。
+# 発行済株式総数と1株配当（#523）は日本基準と同じ提出会社
+# （単体）の表の行だけが実在する（単体行が正）。
 IFRS_SUMMARY_ELEMENTS = {
     "basic_eps": "jpcrp_cor:BasicEarningsLossPerShareIFRS"
                  "SummaryOfBusinessResults",
     "diluted_eps": "jpcrp_cor:DilutedEarningsLossPerShareIFRS"
                    "SummaryOfBusinessResults",
-    # Issue #523: 配当はIFRSでも日本基準と同じ標準タグ。
+    # Issue #523: 配当はIFRSでも日本基準と同じ標準タグ・単体行。
     "dividend_per_share":
         "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
     "interim_dividend_per_share":
@@ -210,7 +211,7 @@ IFRS_VALUES.update({
     "basic_eps": 654.32,
     "diluted_eps": 640.10,
     "issued_shares": 12_000_000,
-    # Issue #523: 単体行（CURRENT_VALUESの80/30）と読み分けられる値。
+    # Issue #523: 提出会社（単体）の表の配当の値。
     "dividend_per_share": 90.0,
     "interim_dividend_per_share": 35.0,
 })
@@ -287,10 +288,18 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
             if key in omit or key not in values:
                 continue
             value = values[key]
+            # 配当は提出会社（単体）の表の行のみ（実物の形）。
+            # EPSはIFRS連結行（接尾辞なし）。
+            if key in ("dividend_per_share",
+                       "interim_dividend_per_share"):
+                context, row_basis = \
+                    dur_ctx + "_NonConsolidatedMember", "個別"
+            else:
+                context, row_basis = dur_ctx, "その他"
             rows.append(_csv_row(
-                element, dur_ctx,
+                element, context,
                 "－" if value is None else value,
-                basis="その他", relative=rel, kind="期間",
+                basis=row_basis, relative=rel, kind="期間",
                 unit="JPYPerShares"))
         if "issued_shares" not in omit and "issued_shares" in values:
             value = values["issued_shares"]
@@ -307,14 +316,20 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
 
 
 def _non_consolidated_trap_rows(net_sales=1_000_000_000):
-    """IFRS有報に同居する単体（日本基準）行。拾ってはいけない。"""
-    # 発行済株式総数は提出会社の表1つだけの行なので、IFRS側と
-    # 値を揃える（食い違う重複は抽出失敗になる、#472）。
+    """IFRS有報に同居する単体（日本基準）行。
+
+    発行済株式総数と1株配当（提出会社の表）以外は拾ってはいけない。
+    """
+    # 発行済株式総数と1株配当は提出会社の表1つだけの行なので、
+    # IFRS側と値を揃える（食い違う重複は抽出失敗になる）。
     values = {**CURRENT_VALUES, "net_sales": net_sales,
               "operating_income": 111_000_000,
               "cash_and_deposits": 222_000_000,
               "shareholders_equity": 333_000_000,
-              "issued_shares": IFRS_VALUES["issued_shares"]}
+              "issued_shares": IFRS_VALUES["issued_shares"],
+              "dividend_per_share": IFRS_VALUES["dividend_per_share"],
+              "interim_dividend_per_share":
+                  IFRS_VALUES["interim_dividend_per_share"]}
     return _annual_rows(values, basis="個別")
 
 

@@ -11,6 +11,7 @@
 12週間遅延を明示する。
 """
 from datetime import date
+from decimal import Decimal
 
 from app.core.ai_context_forecast_indicators import (
     forecast_growth_line, forecast_margin_line,
@@ -89,7 +90,8 @@ def _item_missing(ctx, item):
 
 
 def _shares(value):
-    return f"{int(value):,}株"
+    # 端数のある口数（REIT等）を切り捨てない（#523修正）。
+    return f"{Decimal(str(value)).normalize():,f}株"
 
 
 def _edinet_note(ctx, item):
