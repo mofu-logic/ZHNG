@@ -74,7 +74,7 @@ def make_router(*, get_fetch_one_quote):
                     current, payload.benefit_status)
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
-        # 銘柄名は既存の名称解決と同じく J-Quants 銘柄マスタで引く。
+        # 銘柄名は既存の名称解決（fetch_one_quote）で引く。
         # 解決できないコードではマスタ行も benefits 行も作らない
         # （候補登録と同じ）。
         try:
