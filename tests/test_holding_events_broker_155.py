@@ -109,9 +109,12 @@ def _events(client, holding_id):
     return r.json()
 
 
-def _add_holding(client, **over):
+def _add_holding(client, db, **over):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    _seed_broker(db, BROKER_A)
     payload = {
         "code": "9999",
+        "broker": BROKER_A,
         "account_type": "特定",
         "avg_price": 800,
         "shares": 100,
@@ -193,7 +196,7 @@ NEW_EVENT_FIELDS = (
 
 def test_holding_event_response_includes_new_model_fields(client, db):
     _seed_stock(db)
-    created = _add_holding(client)
+    created = _add_holding(client, db)
 
     events = _events(client, created["id"])
     assert len(events) == 1
@@ -206,9 +209,10 @@ def test_holding_event_response_includes_new_model_fields(client, db):
 
 def test_baseline_event_response_carries_absolute_values(client, db):
     # 基点イベントの応答では、差分・前後ではなく絶対値が実値で
-    # 返る（M1 の API 側）。手動追加の基点は当日日付・証券会社なし。
+    # 返る（M1 の API 側）。手動追加の基点は当日日付・指定した
+    # 証券会社を持つ（#520）。
     _seed_stock(db)
-    created = _add_holding(client, shares=100, avg_price=800)
+    created = _add_holding(client, db, shares=100, avg_price=800)
 
     events = _events(client, created["id"])
     assert len(events) == 1
@@ -218,7 +222,7 @@ def test_baseline_event_response_carries_absolute_values(client, db):
     assert "abs_avg_price" in ev and float(ev["abs_avg_price"]) == 800.0, ev
     assert "event_date" in ev, ev
     assert str(ev["event_date"])[:10] == TODAY.isoformat(), ev
-    assert "broker" in ev and ev["broker"] is None, ev
+    assert "broker" in ev and ev["broker"] == BROKER_A, ev
     assert "price" in ev and ev["price"] is None, ev
     assert "corrects_event_id" in ev and ev["corrects_event_id"] is None, ev
     assert "not_in_baseline" in ev and ev["not_in_baseline"] is False, ev
@@ -306,26 +310,29 @@ def test_holding_out_includes_broker(client, db):
     )
 
 
-def test_holding_out_broker_is_none_when_unspecified(client, db):
-    # 証券会社未指定の保有でも broker 項目自体はあり、値は None。
+def test_holding_out_broker_carries_specified_broker(client, db):
+    # 手動追加の応答には指定した証券会社が入る（#520）。
     _seed_stock(db)
-    created = _add_holding(client)
+    created = _add_holding(client, db)
     assert "broker" in created, (
         f"HoldingOut に broker がありません: {sorted(created)}"
     )
-    assert created["broker"] is None, created
+    assert created["broker"] == BROKER_A, created
 
 
-def test_zero_share_holding_create_returns_broker_none(client, db):
+def test_zero_share_holding_create_returns_broker(client, db):
     # R1（レビュー所見）: 0株登録は0株基点で保有行が残らないため、
     # 応答はリクエストから組み立てるフォールバック経路を通る。
     # その応答も HoldingOut の必須項目 broker を含み、201 で
-    # broker: null を返すこと（修正前は応答検証エラーで 500）。
+    # 指定した証券会社を返すこと（#520。修正前は応答検証エラーで
+    # 500 になった経路）。
     _seed_stock(db)
+    _seed_broker(db, BROKER_A)
     r = client.post(
         "/api/v1/holdings",
         json={
             "code": "9999",
+            "broker": BROKER_A,
             "account_type": "特定",
             "avg_price": 800,
             "shares": 0,
@@ -336,7 +343,7 @@ def test_zero_share_holding_create_returns_broker_none(client, db):
     assert "broker" in body, (
         f"0株登録の応答に broker がありません: {sorted(body)}"
     )
-    assert body["broker"] is None, body
+    assert body["broker"] == BROKER_A, body
     assert body["shares"] == 0, body
 
 
