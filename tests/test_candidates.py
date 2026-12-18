@@ -117,15 +117,34 @@ def test_batch_includes_candidates_without_master_pollution(
         " VALUES ('7777', '候補', '東証')"
     )
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
+    # 候補のスナップショットは相場表取り込みが作り、夜間バッチは
+    # J-Quants配当予想をその最新行へ反映する（#502）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
+    from app.jquants_fins import (
+        ensure_jquants_schema, parse_fins_payload, store_rows)
+    ensure_jquants_schema(db)
+    store_rows(db, parse_fins_payload({"data": [{
+        "DiscNo": "TEST-7777", "Code": "77770",
+        "DiscDate": "2026-09-24", "DiscTime": "15:00",
+        "DocType": "FYFinancialStatements_Consolidated_JP",
+        "CurPerType": "FY", "CurFYSt": "2026-04-01",
+        "CurFYEn": "2027-03-31", "NxtFYSt": "2027-04-01",
+        "NxtFYEn": "2028-03-31", "FSales": "1000000000",
+        "FOP": "100000000", "FNP": "70000000", "FEPS": "100",
+        "FDivAnn": "50"}]}))
     db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
     asyncio.run(main.fetch_all("batch"))
     run = db.execute("SELECT * FROM fetch_runs").fetchone()
     assert run["total_count"] == 2  # holding + candidate
     assert run["ok_count"] == 2
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
-    ).fetchone()["c"] == 1
+    snap = db.execute(
+        "SELECT dividend_forecast FROM daily_snapshots"
+        " WHERE code='7777'").fetchone()
+    assert float(snap["dividend_forecast"]) == 50.0
     # The candidate got no dividend master row and no change record.
     assert db.execute(
         "SELECT count(*) c FROM dividend_benefits WHERE code='7777'"

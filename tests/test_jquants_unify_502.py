@@ -364,3 +364,105 @@ def test_analysis_index_cli_sync_master(monkeypatch):
 
     monkeypatch.setattr(analysis_index, "sync_jquants_master", ok_sync)
     assert analysis_index.main(["sync-jquants-master"]) == 0
+
+
+def test_resolve_without_quotation_close(db, monkeypatch):
+    from app import stock_resolve
+    _seed_master(db)
+    monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
+    monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
+    # 価格不要なら相場表終値が無くても解決できる
+    market, name, price, fields = asyncio.run(
+        stock_resolve.fetch_one_quote("9999", allow_no_price=True))
+    assert price is None
+    assert name == "テスト銘柄"
+    # 価格必須では理由付きで中止する
+    with pytest.raises(RuntimeError, match="株式相場表"):
+        asyncio.run(stock_resolve.fetch_one_quote("9999"))
+
+
+def test_analysis_db_factory_unset_and_broken(monkeypatch):
+    from app.analysis_db import analysis_db_conn, analysis_db_factory
+    monkeypatch.delenv("ANALYSIS_DATABASE_URL", raising=False)
+    with pytest.raises(RuntimeError, match="未設定"):
+        analysis_db_factory()
+
+    def broken():
+        raise OSError("connect failed")
+
+    with pytest.raises(RuntimeError, match="接続できませんでした"):
+        with analysis_db_conn(broken):
+            pass
+
+
+def test_master_labels_other_market_and_industry():
+    from app.jquants_master import industry_label, market_label
+    row = {"market_name": "その他", "sector33_name": "その他"}
+    assert market_label(row) == "東証"
+    assert industry_label(row) == "その他"
+    assert industry_label({"sector33_name": None}) is None
+    assert market_label({"market_name": None}) == "東証"
+
+
+def test_sync_master_pagination_and_bad_json(db, monkeypatch):
+    from app import jquants_master_fetch
+
+    class FakeResponse:
+        def __init__(self, payload):
+            self.status_code = 200
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    pages = [
+        {**MASTER_PAYLOAD, "pagination_key": "next"},
+        {"data": [MASTER_PAYLOAD["data"][1]]},
+    ]
+
+    class FakeClient:
+        def __init__(self, timeout=None):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, url, params=None, headers=None):
+            return FakeResponse(pages.pop(0))
+
+    monkeypatch.setattr(jquants_master_fetch.httpx, "AsyncClient",
+                        FakeClient)
+    summary = asyncio.run(jquants_master_fetch.sync_jquants_master(
+        db=_analysis_factory(), api_key="dummy",
+        today=date(2026, 12, 18)))
+    assert summary["status"] == "ok"
+    assert summary["stored_rows"] == 3
+
+
+def test_apply_keeps_existing_industry_for_other(db):
+    # 業種「その他」（ETF・REIT等）では既存業種を残す
+    from app.jquants_apply import apply_jquants_updates
+    from app.jquants_master import (
+        ensure_master_schema, parse_master_payload, store_master_rows)
+    payload = {"data": [{
+        "Date": "2026-09-25", "Code": "99990", "CoName": "テスト銘柄",
+        "MktNm": "その他", "S33Nm": "その他"}]}
+    ensure_master_schema(db)
+    store_master_rows(db, parse_master_payload(payload))
+    db.execute(
+        "INSERT INTO stocks(code, name, market, industry)"
+        " VALUES ('9999', '旧', '東証', 'REIT')")
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('9999', '特定', 800, 100)")
+    db.commit()
+    result = apply_jquants_updates(db, db)
+    assert result["ok"] == 1
+    row = db.execute(
+        "SELECT industry, market FROM stocks WHERE code='9999'"
+    ).fetchone()
+    assert row["industry"] == "REIT"
+    assert row["market"] == "東証"
