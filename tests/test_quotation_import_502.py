@@ -413,6 +413,12 @@ def test_crawl_due_once_per_day_and_retry_next_day(db):
         lambda: _db_ctx(db), now, fetch_pdf=fetch, convert=convert)
     assert sorted(r["market"] for r in results) == ["名証", "札証", "福証"]
     assert len(fetched) == 3
+    # 試行記録の created_at はDBの既定値（実時刻）で入るため、
+    # テスト内の時刻に固定する。実日付が翌日以降になると
+    # 「今日はもう試行した」判定に掛かり、再試行が対象から外れる
+    db.execute(
+        "UPDATE quotation_imports SET created_at = %s", (now,))
+    db.commit()
     # 同じ日にもう一度呼んでも取得しない（1日1回）
     again = qsvc.crawl_due(
         lambda: _db_ctx(db), now, fetch_pdf=fetch, convert=convert)
