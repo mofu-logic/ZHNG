@@ -312,6 +312,26 @@ def test_parse_tse_headings_names_and_categories():
         "新投資口テスト", None, "新投資口予約権証券", None)
 
 
+def test_parse_tse_combined_supervision_heading_526():
+    # Issue #526: 東証2026-12-11分の複合見出し
+    # 「[ 監 理 銘 柄 （審査中・確認中） ]」を受け付ける。
+    # 配下はグロース市場・情報・通信業で、保持メタは
+    # segment=グロース（市場表示は「東証（グロース）」のまま）、
+    # category=監理銘柄（審査中・確認中）、industry=情報・通信業、
+    # 略称はグロース接頭辞「Ｇ－」を除去した形になる
+    text = _tse_text([
+        "[ 監 理 銘 柄 （審査中・確認中） ]",
+        "グロース市場",
+        "情報・通信業",
+        _session_row("3803", "Ｇ－監理複合テスト"),
+    ])
+    _, rows = qparse.parse_quotations("東証", text)
+    by = _by_code(rows)
+    assert _meta(by["3803"]) == (
+        "監理複合テスト", "グロース",
+        "監理銘柄（審査中・確認中）", "情報・通信業")
+
+
 def test_parse_fse_headings_spaced_and_prefixes():
     snap_date, rows = qparse.parse_quotations("福証", FSE_TEXT)
     assert snap_date == SNAP
