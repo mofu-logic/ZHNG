@@ -12,10 +12,13 @@
   J-Quantsに予想が無い銘柄の既存値は消さない。
 - 日次スナップショット: 保有＋候補の最新行に配当予想・配当
   利回り・PER（終値÷予想EPS）・開示日を反映する。PBR・自己
-  資本比率・時価総額は取得元が無くなったため触らない（既存行の
-  値は残る）。
+  資本比率・時価総額・ROEは、配当予想の有無にかかわらず財務
+  サマリーから計算して反映し（jquants_indicators）、項目ごとの
+  開示日も保持する。計算できない項目はNULLへ上書きし、古い
+  Yahoo値を引き継がない。
 """
 from app.jquants_fins import forecast_inputs, latest_forecast
+from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
 
 
@@ -65,25 +68,46 @@ def _apply_dividend_master(main_conn, code, dividend, disc_date, run_id):
         (code, dividend, dividend, disc_date))
 
 
-def _apply_snapshot(main_conn, code, dividend, disc_date, eps,
-                    record_change, run_id):
+def _apply_snapshot(main_conn, analysis_conn, code, dividend,
+                    disc_date, eps, record_change, run_id):
+    """最新行へ配当予想（ある場合）と指標を反映する。
+
+    指標は配当予想の有無にかかわらず毎回反映し、計算できない
+    項目はNULLへ上書きする。配当予想が無い場合は配当まわりの
+    列には触らない（既存値を消さない）。
+    """
     snap = main_conn.execute(
         "SELECT snap_date, close_price, dividend_forecast"
         " FROM daily_snapshots WHERE code = %s"
         " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
     if snap is None:
         return
-    if record_change:
-        _record_change(main_conn, run_id, code,
-                       snap["dividend_forecast"], dividend)
-    close = float(snap["close_price"]) if snap["close_price"] else None
-    yield_pct = dividend / close * 100 if close else None
-    per = close / eps if close and eps and eps > 0 else None
+    indicators = latest_indicators(
+        analysis_conn, code, snap["close_price"])
+    sets = ("pbr = %s, pbr_disc_date = %s, equity_ratio = %s,"
+            " equity_ratio_disc_date = %s, market_cap_m = %s,"
+            " market_cap_disc_date = %s, roe = %s,"
+            " roe_disc_date = %s")
+    params = [indicators["pbr"], indicators["pbr_disc_date"],
+              indicators["equity_ratio"],
+              indicators["equity_ratio_disc_date"],
+              indicators["market_cap_m"],
+              indicators["market_cap_disc_date"],
+              indicators["roe"], indicators["roe_disc_date"]]
+    if dividend is not None:
+        if record_change:
+            _record_change(main_conn, run_id, code,
+                           snap["dividend_forecast"], dividend)
+        close = float(snap["close_price"]) if snap["close_price"] else None
+        yield_pct = dividend / close * 100 if close else None
+        per = close / eps if close and eps and eps > 0 else None
+        sets += (", dividend_forecast = %s, dividend_yield = %s,"
+                 " per = %s, dividend_disc_date = %s")
+        params += [dividend, yield_pct, per, disc_date]
     main_conn.execute(
-        "UPDATE daily_snapshots SET dividend_forecast = %s,"
-        " dividend_yield = %s, per = %s, dividend_disc_date = %s"
+        f"UPDATE daily_snapshots SET {sets}"
         " WHERE code = %s AND snap_date = %s",
-        (dividend, yield_pct, per, disc_date, code, snap["snap_date"]))
+        (*params, code, snap["snap_date"]))
 
 
 def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
@@ -111,6 +135,7 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
             row = latest_forecast(analysis_conn, code)
             inputs = forecast_inputs(row) if row is not None else None
             dividend = inputs["dividend_annual"] if inputs else None
+            disc_date = eps = None
             if dividend is not None:
                 dividend = float(dividend)
                 disc_date = inputs["dividend_disc_date"]
@@ -119,11 +144,12 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                 if code in holding_codes or code in master_codes:
                     _apply_dividend_master(
                         main_conn, code, dividend, disc_date, run_id)
-                _apply_snapshot(
-                    main_conn, code, dividend, disc_date, eps,
-                    record_change=code not in holding_codes
-                    and code not in master_codes,
-                    run_id=run_id)
+            _apply_snapshot(
+                main_conn, analysis_conn, code, dividend, disc_date,
+                eps,
+                record_change=code not in holding_codes
+                and code not in master_codes,
+                run_id=run_id)
             ok += 1
         except Exception as e:
             ng += 1

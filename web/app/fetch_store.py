@@ -28,8 +28,10 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, open_price, day_high, day_low, volume,"
         " market_cap_m, dividend_forecast, dividend_yield, per, pbr,"
-        " equity_ratio, dividend_disc_date)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " equity_ratio, dividend_disc_date, pbr_disc_date,"
+        " equity_ratio_disc_date, market_cap_disc_date, roe,"
+        " roe_disc_date)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " ON CONFLICT (code, snap_date) DO UPDATE SET"
         " close_price=EXCLUDED.close_price,"
         " prev_close=EXCLUDED.prev_close,"
@@ -39,7 +41,11 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         " dividend_forecast=EXCLUDED.dividend_forecast,"
         " dividend_yield=EXCLUDED.dividend_yield, per=EXCLUDED.per,"
         " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio,"
-        " dividend_disc_date=EXCLUDED.dividend_disc_date",
+        " dividend_disc_date=EXCLUDED.dividend_disc_date,"
+        " pbr_disc_date=EXCLUDED.pbr_disc_date,"
+        " equity_ratio_disc_date=EXCLUDED.equity_ratio_disc_date,"
+        " market_cap_disc_date=EXCLUDED.market_cap_disc_date,"
+        " roe=EXCLUDED.roe, roe_disc_date=EXCLUDED.roe_disc_date",
         (
             code,
             snap_date,
@@ -56,7 +62,38 @@ def _store_snapshot(conn, code, price, fields, snap_date):
             fields.get("PBR（実績）"),
             fields.get("自己資本比率（実績）"),
             fields.get("配当予想開示日"),
+            fields.get("PBR開示日"),
+            fields.get("自己資本比率開示日"),
+            fields.get("時価総額開示日"),
+            fields.get("ROE（実績）"),
+            fields.get("ROE開示日"),
         ),
+    )
+
+
+def _update_latest_snapshot_indicators(conn, code, fields):
+    """既存の最新スナップショットへ指標と開示日だけを反映する。
+
+    候補登録時は日次スナップショットを新規に書かない（#137）ため、
+    株式相場表で取り込み済みの最新行がある場合だけ、その行の
+    PBR・自己資本比率・時価総額・ROEと開示日を解決結果で
+    上書きする。
+    計算できない項目はNULLになる。行が無ければ何もしない。
+    """
+    conn.execute(
+        "UPDATE daily_snapshots SET pbr = %s, pbr_disc_date = %s,"
+        " equity_ratio = %s, equity_ratio_disc_date = %s,"
+        " market_cap_m = %s, market_cap_disc_date = %s,"
+        " roe = %s, roe_disc_date = %s"
+        " WHERE code = %s AND snap_date = ("
+        "  SELECT MAX(snap_date) FROM daily_snapshots"
+        "  WHERE code = %s)",
+        (fields.get("PBR（実績）"), fields.get("PBR開示日"),
+         fields.get("自己資本比率（実績）"),
+         fields.get("自己資本比率開示日"),
+         fields.get("時価総額"), fields.get("時価総額開示日"),
+         fields.get("ROE（実績）"), fields.get("ROE開示日"),
+         code, code),
     )
 
 

@@ -52,7 +52,11 @@ _SORT_SQL = {
     "dividend_yield": "COALESCE(snap.dividend_yield, 0)",
     "per": "COALESCE(snap.per, 0)",
     "pbr": "COALESCE(snap.pbr, 0)",
+    "pbr_disc_date": "snap.pbr_disc_date",
     "equity_ratio": "COALESCE(snap.equity_ratio, 0)",
+    "equity_ratio_disc_date": "snap.equity_ratio_disc_date",
+    "roe": "COALESCE(snap.roe, 0)",
+    "roe_disc_date": "snap.roe_disc_date",
     "policy": 'COALESCE(c.policy, \'\') COLLATE "C"',
     "priority": _PRIORITY_ORDER_SQL,
     "memo": 'COALESCE(c.memo, \'\') COLLATE "C"',
@@ -133,8 +137,9 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
                COALESCE(snap.close_price, pp.price) AS close_price,
                snap.prev_close,
                snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
-               snap.dividend_disc_date,
-               snap.equity_ratio
+               snap.dividend_disc_date, snap.pbr_disc_date,
+               snap.equity_ratio, snap.equity_ratio_disc_date,
+               snap.roe, snap.roe_disc_date
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN benefits ben ON ben.code = c.code
