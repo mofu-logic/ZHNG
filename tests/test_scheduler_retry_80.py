@@ -7,8 +7,8 @@ Specification (agreed 2026-12-04):
 2. The retry happens exactly once, 30 minutes after the exception.
    If the retry itself raises, there is no further retry (the
    failure is logged).
-3. The retry goes through the same fetch_all path, so the usual
-   start-time estimate rule (_fetch_refusal) applies to it too.
+3. The retry goes through the same fetch_all path as a normal
+   batch run.
 4. The retry is recorded in fetch_runs: it is fetch_all called
    with note="batch-retry", so fetch_runs.note is "batch-retry"
    (the first attempt keeps note="batch").

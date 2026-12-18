@@ -644,6 +644,8 @@ def test_summary_page(client, db):
     r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
-    assert "58,000" in body  # Nikkei close
+    # 日経平均の節は削除済み（N225 行が残っていても表示しない）
+    assert "日経平均" not in body
+    assert "58,000" not in body
     assert "テスト銘柄" in body  # mover / dividend change rows
 

@@ -2,7 +2,7 @@
 
 fetch_service.py から切り出した（Issue #441）。スナップ
 ショット・価格・配当マスタ自動更新の保存、取得対象の選定、
-run の開始・進捗・完了・拒否の記録を持つ。配当予想の正は
+run の開始・進捗・完了の記録を持つ。配当予想の正は
 J-Quants最新予想で、開示日も併せて保存する（#502）。
 """
 import asyncio
@@ -17,12 +17,7 @@ def _store_snapshot(conn, code, price, fields, snap_date):
     """Upsert one row of daily_snapshots from parsed page fields.
 
     Missing fields are stored (and, on a same-day refetch, overwritten)
-    as NULL: the stock path has always replaced the whole row. The
-    Nikkei path passes only the OHLC fields, so its other columns
-    stay NULL. Sharing one UPDATE SET over all value columns relies
-    on each code's row being written by exactly one path — for N225
-    the extra columns are always NULL, so overwriting them with NULL
-    changes nothing observable."""
+    as NULL: the stock path has always replaced the whole row."""
     volume = fields.get("出来高")
     conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
@@ -187,20 +182,6 @@ def _load_fetch_targets(conn):
         " JOIN stocks s ON s.code = c.code"
         ") ORDER BY code"
     ).fetchall()
-
-
-
-
-def _record_refused_run(conn, note, refusal):
-    """取得を開始しない run を理由つきで記録し、run_id を返す。"""
-    run_id = conn.execute(
-        "INSERT INTO fetch_runs(started_at, finished_at, note,"
-        " total_count, done_count, ok_count, ng_count)"
-        " VALUES (now(), now(), %s, 0, 0, 0, 0) RETURNING id",
-        (f"{note} / {refusal}",),
-    ).fetchone()["id"]
-    conn.commit()
-    return run_id
 
 
 def _start_fetch_run(conn, note, total):

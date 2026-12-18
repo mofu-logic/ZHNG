@@ -37,7 +37,6 @@ from app.observability import (
     setup_observability,
 )
 from app.stock_resolve import fetch_one_quote
-from app.yahoo import parse_index_page
 from app.settings import (
     app_config,
     prune_app_logs,
@@ -133,14 +132,13 @@ from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
 
-# formatting.py / yahoo.py / config.py / db.py / settings.py /
+# formatting.py / config.py / db.py / settings.py /
 # fetch_service.py へ移したもののうち、main.py 内のコードでは直接
 # 使わないものもテストが app.main 経由で import しているため、
 # ここで再エクスポートする。__all__ に載せることで未使用 import
 # として lint に指摘されないようにする。httpx はテストが
-# main.httpx.AsyncClient をフェイクに差し替えるための接点で、
-# parse_index_page は日経平均ページのパースをテストが直接
-# 検証するための接点である。routes/serializers.py /
+# main.httpx.AsyncClient をフェイクに差し替えるための接点である。
+# routes/serializers.py /
 # routes/trades.py / routes/holdings.py / routes/stock_events.py /
 # routes/master.py へ
 # 移したシリアライザ・ハンドラ・ヘルパーも同じ理由でここで
@@ -223,7 +221,6 @@ __all__ = [
     "fmt_signed",
     "fmt_yen",
     "httpx",
-    "parse_index_page",
     "round_half_up",
     "date",
     "datetime",
