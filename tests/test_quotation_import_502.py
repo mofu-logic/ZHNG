@@ -539,6 +539,18 @@ def test_scan_inbox_missing_dir_and_invalid_date(db, tmp_path):
     assert (inbox / "failed" / "stq_20261340.pdf").exists()
 
 
+def test_scan_inbox_skips_vanished_file(db, tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    (inbox / "stq_20261215.pdf").symlink_to(tmp_path / "gone.pdf")
+    (inbox / "stq_20261216.pdf").write_bytes(
+        b"%PDF-1.5 Pentaho Reporting Engine")
+    results = qsvc.scan_inbox(
+        lambda: _db_ctx(db), inbox, convert=_fake_convert(TSE_TEXT),
+        stable_seconds=0)
+    assert [r["status"] for r in results] == ["success"]
+
+
 def test_crawl_attempts_exhausted(db):
     for _ in range(3):
         qstore.record_import(

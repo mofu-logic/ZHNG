@@ -171,36 +171,49 @@ def scan_inbox(db, inbox_dir, *, convert=None, stable_seconds=10):
         m = _TSE_FILE_RE.match(path.name)
         if not m:
             continue
-        if time_module.time() - path.stat().st_mtime < stable_seconds:
-            continue
         try:
-            expected = date(int(m.group(1)), int(m.group(2)),
-                            int(m.group(3)))
-        except ValueError:
-            expected = None
-        content = path.read_bytes()
-        if expected is None:
-            result = _record_tse_failure(
-                db, None, path.name,
-                "ファイル名の日付が正しくありませんでした。"
-                "stq_YYYYMMDD.pdf の形式で送り直してください。")
-        elif _TSE_CREATOR not in content:
-            result = _record_tse_failure(
-                db, expected, path.name,
-                "東証の株式相場表PDFとして確認できませんでした"
-                "（作成ツールが一致しません）。")
-        else:
-            with db() as conn:
-                result = import_pdf_bytes(
-                    conn, "東証", content, source=path.name,
-                    expected_date=expected, convert=convert)
-        dest_dir = inbox / (
-            "processed" if result["status"] in ("success", "skipped")
-            else "failed")
-        dest_dir.mkdir(exist_ok=True)
-        path.replace(dest_dir / path.name)
-        results.append(result)
+            result = _scan_one(db, inbox, path, m, convert,
+                               stable_seconds)
+        except OSError:
+            # 走査中に消えた・読めないファイルで他の処理を止めない
+            logger.exception("quotation inbox file unreadable: %s",
+                             path.name)
+            continue
+        if result is not None:
+            results.append(result)
     return results
+
+
+def _scan_one(db, inbox, path, m, convert, stable_seconds):
+    if time_module.time() - path.stat().st_mtime < stable_seconds:
+        return None
+    try:
+        expected = date(int(m.group(1)), int(m.group(2)),
+                        int(m.group(3)))
+    except ValueError:
+        expected = None
+    content = path.read_bytes()
+    if expected is None:
+        result = _record_tse_failure(
+            db, None, path.name,
+            "ファイル名の日付が正しくありませんでした。"
+            "stq_YYYYMMDD.pdf の形式で送り直してください。")
+    elif _TSE_CREATOR not in content:
+        result = _record_tse_failure(
+            db, expected, path.name,
+            "東証の株式相場表PDFとして確認できませんでした"
+            "（作成ツールが一致しません）。")
+    else:
+        with db() as conn:
+            result = import_pdf_bytes(
+                conn, "東証", content, source=path.name,
+                expected_date=expected, convert=convert)
+    dest_dir = inbox / (
+        "processed" if result["status"] in ("success", "skipped")
+        else "failed")
+    dest_dir.mkdir(exist_ok=True)
+    path.replace(dest_dir / path.name)
+    return result
 
 
 def _attempt_state(conn, market, snap_date):
