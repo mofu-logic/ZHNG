@@ -402,6 +402,11 @@ def test_parse_rows_without_heading_context_keep_price_parsing():
     # 想定外の業種見出し
     ("東証", _tse_text(["内国株式", "プライム市場", "未知産業",
                         _session_row("1301", "極洋")])),
+    # 既知見出し＋未知サブカテゴリ（前方一致で寄せない）
+    ("東証", _tse_text(["内国株式未知カテゴリ", "プライム市場", "卸売業",
+                        _session_row("1301", "極洋")])),
+    ("東証", _tse_text(["投信等未知カテゴリ",
+                        _session_row("1301", "極洋")])),
     # 想定外のカテゴリ見出し（字間空白あり）
     ("福証", _regional_text("福証", ["未 知 銘 柄", "卸 売 業",
                                      _fse_row("6076", "アメイズ")])),
@@ -414,6 +419,40 @@ def test_parse_rows_without_heading_context_keep_price_parsing():
 def test_parse_unknown_heading_is_failure_not_silent_drop(market, text):
     with pytest.raises(ValueError):
         qparse.parse_quotations(market, text)
+
+
+def test_parse_tse_heading_with_cohabiting_note_passes():
+    # 実ファイル（東証2026-12-17分）の注記同居行2形は従来どおり通る。
+    # 未知サブカテゴリの例外化で巻き添えにしない
+    text = _tse_text([
+        "内国株式優先株等売買単位の下段欄の符号iについては"
+        "議決権種類株式を表す。",
+        "プライム市場",
+        "建設業",
+        _session_row("1234", "優先テスト"),
+        "内国投信等出資証券の売買単位の下段欄()は額面を表す。単位(円)",
+        _session_row("2345", "傘下テスト"),
+        "出資証券",
+        _session_row("3456", "出資テスト"),
+    ])
+    _, rows = qparse.parse_quotations("東証", text)
+    by = _by_code(rows)
+    assert _meta(by["1234"]) == ("優先テスト", "プライム", "優先株等", "建設業")
+    # 内国投信等は傘見出しとして状態を消す
+    assert _meta(by["2345"]) == ("傘下テスト", None, None, None)
+    assert _meta(by["3456"]) == ("出資テスト", None, "出資証券", None)
+
+
+def test_parse_fse_umbrella_heading_with_ordinary_trading():
+    # 実ファイル（福証2026-12-17分）の「投信等普通取引」は
+    # 傘見出しとして従来どおり通る
+    text = _regional_text("福証", [
+        "投 信 等 普 通 取 引",
+        "株価指数連動型投資信託",
+        _fse_row("1357", "指数投信"),
+    ])
+    _, rows = qparse.parse_quotations("福証", text)
+    assert _meta(rows[0]) == ("指数投信", None, "株価指数連動型投資信託", None)
 
 
 def test_jquants_industry_label_normalizes_securities_sector():

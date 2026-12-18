@@ -243,13 +243,23 @@ def _strip_unit(text):
 
 
 # 見出しの対応表。キーは空白除去＋全角英字を半角化した形で、
-# 英語の副見出しが同じ行に続く場合は前方一致で受ける
+# 英語の副見出しが同じ行に続く場合は前方一致で受ける。残余に
+# 日本語があれば未知のサブカテゴリとして受け付けない（業種見出し
+# と同じ検証。想定外見出しは取り込み失敗として表面化させる）。
+# 先頭2件は実ファイル（東証2026-12-17分）の注記同居行で、
+# 見出し＋注記全文を1件として受ける。「投信等普通取引」は
+# 福証2026-12-17分の実表記で、同様に明示して受ける
 _HEADINGS = (
+    ("内国株式優先株等売買単位の下段欄の符号iについては"
+     "議決権種類株式を表す。", "category", "優先株等"),
+    ("内国投信等出資証券の売買単位の下段欄()は額面を表す。単位(円)",
+     "umbrella", None),
     ("内国株式優先株等", "category", "優先株等"),
     ("内国株式新株予約権証券", "category", "新株予約権証券"),
     ("内国投信等新投資口予約権証券", "category", "新投資口予約権証券"),
     ("内国投信等", "umbrella", None),
     ("外国投信等", "umbrella", None),
+    ("投信等普通取引", "umbrella", None),
     ("投信等", "umbrella", None),
     ("内国投資信託受益証券", "category", "内国投資信託受益証券"),
     ("外国投資信託受益証券", "category", "外国投資信託受益証券"),
@@ -300,7 +310,8 @@ def _heading_key(line):
 
 def _match_heading(key):
     for prefix, kind, value in _HEADINGS:
-        if key.startswith(prefix):
+        if key.startswith(prefix) and not _JAPANESE_RE.search(
+                key[len(prefix):]):
             return kind, value
     industry = normalize_industry(key)
     for name in INDUSTRIES:
