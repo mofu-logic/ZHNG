@@ -166,10 +166,15 @@ def make_router(*, get_fetch_one_quote):
                                fields.get("業種"))
             # Candidate registration keeps only the price point: no daily
             # snapshot is written for a research stock (Issue #137).
+            # Indicators resolved from J-Quants are saved onto the
+            # latest quotation-imported snapshot row when one exists
+            # (Issue #502).
             fetch_service._store_quote(
                 conn, code, price, fields, None,
                 update_dividend=False, store_snapshot=False,
             )
+            fetch_service._update_latest_snapshot_indicators(
+                conn, code, fields)
             conn.commit()
             row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
         emit_event("candidate.added", code=code, name=name)
