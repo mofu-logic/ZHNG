@@ -24,7 +24,8 @@
   スクリプト（`tools/windows/Watch-StockQuotations.ps1`）が
   転送し、名証・福証・札証分は1日1回取得します。配当予想・
   銘柄名・市場・業種と、PBR・自己資本比率・時価総額・ROEの取得元は
-  J-Quants（無料枠は12週間遅延）から蓄積し、夜間バッチ
+  J-Quants（無料枠は12週間遅延）から蓄積し、J-Quantsに無い銘柄の
+  市場・業種は相場表由来マスタで埋め、夜間バッチ
   （開始時刻は設定で変更可能、デフォルト01:00 JST）で反映します。データと取得元の一覧は
   [docs/data-sources.md](docs/data-sources.md) にあります。手順は
   [運用手順書](docs/runbook.md)「株式相場表の取り込み」を参照して

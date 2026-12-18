@@ -23,6 +23,8 @@ MASTER_URL = "https://api.jquants.com/v2/equities/master"
 INDUSTRY_ALIASES = {
     "情報・通信": "情報・通信業",
     "証券業": "証券、商品先物取引業",
+    "証券･商品先物取引業": "証券、商品先物取引業",
+    "証券・商品先物取引業": "証券、商品先物取引業",
 }
 
 _COLUMNS = (
