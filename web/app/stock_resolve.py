@@ -49,6 +49,29 @@ def _clean(value):
     return value or None
 
 
+def _industry(value):
+    """業種として使える値だけ返す。
+
+    J-Quantsの業種「その他」（REIT・ETF等の区分）は業種の値では
+    ないため空扱いとし、下位（相場表由来の「REIT」等）で埋める。
+    既存stocksに「その他」が残っている場合も同じ（ADR 025
+    Decision 3: 業種はREITのみ「REIT」、他は空欄）。
+    """
+    value = _clean(value)
+    return None if value == "その他" else value
+
+
+def stock_info_incomplete(row):
+    """既存stocks行の名前・市場・業種に空欄があるか。
+
+    空欄がある行は登録入口で解決して埋める（全入口共通、ADR 025
+    Decision 1）。業種「その他」も空扱いとする。
+    """
+    return (row is None or not _clean(row["name"])
+            or not _clean(row["market"])
+            or _industry(row["industry"]) is None)
+
+
 def _first(*values):
     """項目ごとの優先順位: 空でない最初の値を返す。"""
     for value in values:
@@ -216,8 +239,8 @@ async def fetch_one_quote(code, *, allow_no_price=False):
             market_label(master) if master else None,
             _quotation_market_label(quotation) if quotation else None)
         industry = _first(
-            _clean(existing["industry"]) if existing else None,
-            industry_label(master) if master else None,
+            _industry(existing["industry"]) if existing else None,
+            _industry(industry_label(master)) if master else None,
             _clean(quotation["industry"]) if quotation else None)
         price = None
         fields = {}

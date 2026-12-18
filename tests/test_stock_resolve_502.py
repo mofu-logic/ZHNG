@@ -12,12 +12,14 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
   12週間遅延）だけから引き、マスタに無いコードは理由付き
   RuntimeError。価格は daily_snapshots の最新終値、配当予想・
   PER・指標はJ-Quants財務サマリーから fields に入れる。
-- 入口は保有追加・保有インポート（既存stocksにあれば解決しない）、
-  購入候補登録／プレビュー、配当・優待マスタ登録（常時解決）、
-  売買・銘柄変更イベント（既存名があれば解決しない）、
+- 入口は保有追加・保有インポート、購入候補登録／プレビュー、
+  配当・優待マスタ登録、売買・銘柄変更イベント、
   GET /api/v1/stocks/resolve/{code}（既存名優先、無ければ解決）。
-  したがって優先順位は fetch_one_quote 自体に実装し、全入口で
-  同じ結果になる形を契約とする。
+  優先順位は fetch_one_quote 自体に実装し、全入口で同じ結果に
+  なる形を契約とする。既存stocks行が不完全（名前・市場・業種の
+  空欄、業種「その他」）な場合も、保有追加・インポート・売買
+  （名前指定時を含む）・銘柄変更で解決して空欄だけを埋める
+  （レビュー往復1回目。既存の空でない値は上書きしない）。
 
 このテストが固定する契約（実装担当向け）:
 - 優先順位は既存stocks → J-Quantsマスタ → 相場表由来マスタ。
@@ -58,7 +60,9 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
   のまま（既存テストの契約）。
 - ETF・REIT等のカテゴリ銘柄も解決対象に含める（判断記録:
   現行のJ-Quants経路はETF・REITを除外していない。市場区分
-  「その他」は「東証」、業種「その他」はそのまま保持される。
+  「その他」は「東証」。業種「その他」は空扱いとし、下位
+  （相場表由来の「REIT」等）で埋め、無ければ空欄にする
+  （レビュー往復1回目、ADR 025 Decision 3に合わせた）。
   相場表由来でもカテゴリで除外せず揃える。業種は保持値どおり
   REITのみ「REIT」、ETF・出資証券・名証監理等は空欄、区分が
   無ければ市場名のみで登録可）。
@@ -620,3 +624,191 @@ def test_docs_describe_new_registration_resolution():
     architecture = (root / "ARCHITECTURE.md").read_text(
         encoding="utf-8")
     assert "新規登録は理由を示して中止" not in architecture
+
+
+# ------------------------------------------ レビュー往復1回目（#521）
+# 要対応1（conftestのDROP位置）は再現手順で確認する（結果記録）。
+# 推奨1: 既存行が不完全なら全入口で空欄を埋める。推奨2: 業種
+# 「その他」は空扱いで下位で埋める。推奨4: 候補ヘルプ・README。
+
+def test_resolve_jquants_other_industry_falls_to_quotation_reit(
+        db, monkeypatch):
+    _clean_edinet(db)
+    _seed_jquants_master(db, [("8951", "テストＲＥＩＴ", "その他",
+                               "その他")])
+    _seed_quotation(db, [("8951", "東証", None, "内国投資証券",
+                          "REIT", "テストＲＥＩＴ")])
+    market, name, _price, fields = _resolve(db, monkeypatch, "8951")
+    assert market == "東証"
+    assert fields["業種"] == "REIT"
+
+
+def test_resolve_jquants_other_industry_without_quotation_is_empty(
+        db, monkeypatch):
+    _seed_jquants_master(db, [("1306", "テストＥＴＦ", "その他",
+                               "その他")])
+    market, _name, _price, fields = _resolve(db, monkeypatch, "1306")
+    assert market == "東証"
+    assert "業種" not in fields
+
+
+def test_resolve_existing_other_industry_filled_by_quotation(
+        db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "8951", "テストＲＥＩＴ", "東証", "その他")
+    _seed_quotation(db, [("8951", "東証", None, "内国投資証券",
+                          "REIT", "テストＲＥＩＴ")])
+    _market, _name, _price, fields = _resolve(db, monkeypatch, "8951")
+    assert fields["業種"] == "REIT"
+
+
+def test_holding_create_fills_incomplete_existing_stock(
+        client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "8228", "指定された名称")
+    _seed_known(db, "8228")
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/holdings", json={
+        "code": "8228", "account_type": "特定",
+        "avg_price": 900, "shares": 100})
+    assert r.status_code == 201, r.text
+    # 既存の名前は上書きせず、市場・業種の空欄だけ埋める
+    assert tuple(_stock(db, "8228").values()) == (
+        "指定された名称", "名証（メイン）", "卸売業")
+
+
+def test_holding_create_fills_industry_only_gap(client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "8228", "指定された名称", "名証（メイン）")
+    _seed_known(db, "8228")
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/holdings", json={
+        "code": "8228", "account_type": "特定",
+        "avg_price": 900, "shares": 100})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "8228").values()) == (
+        "指定された名称", "名証（メイン）", "卸売業")
+
+
+def test_holding_create_fills_empty_name_of_regional_stock(
+        client, db, monkeypatch):
+    _seed_stock(db, "8228", "", "名証（メイン）", "卸売業")
+    _seed_known(db, "8228")
+    _seed_edinet(db, [("8228", "120", "2026-06-25 15:00+09",
+                       "株式会社マルイチ産商")])
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/holdings", json={
+        "code": "8228", "account_type": "特定",
+        "avg_price": 900, "shares": 100})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "8228").values()) == (
+        "マルイチ産商", "名証（メイン）", "卸売業")
+
+
+def test_holdings_import_fills_incomplete_existing_stock(
+        client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "6076", "指定された名称")
+    _seed_known(db, "6076")
+    db.execute("INSERT INTO brokers(name) VALUES (%s)", ("テスト証券",))
+    db.commit()
+    _wire(db, monkeypatch)
+    csv = ("コード,口座,平均取得単価,株数\n"
+           "6076,特定,800,100\n").encode("utf-8")
+    r = client.post(
+        "/api/v1/holdings/import",
+        files={"file": ("holdings.csv", csv, "text/csv")},
+        data={"code_col": "コード", "account_type_col": "口座",
+              "avg_price_col": "平均取得単価", "shares_col": "株数",
+              "broker": "テスト証券"})
+    assert r.status_code == 200, r.text
+    assert r.json()["baselines"] == 1
+    assert tuple(_stock(db, "6076").values()) == (
+        "指定された名称", "福証（本則）", "サービス業")
+
+
+def test_buy_with_supplied_name_fills_incomplete_existing_stock(
+        client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "8228", "指定された名称")
+    _seed_known(db, "8228")
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/buys", json={
+        "code": "8228", "name": "指定された名称", "avg_price": 900,
+        "shares": 100, "purchase_date": "2026-12-18",
+        "status": "約定済", "account_type": "特定"})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "8228").values()) == (
+        "指定された名称", "名証（メイン）", "卸売業")
+
+
+def test_buy_and_sale_without_name_fill_incomplete_existing_stock(
+        client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "8228", "指定された名称")
+    _seed_stock(db, "6076", "別の指定名称")
+    _seed_known(db, "8228", "6076")
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/buys", json={
+        "code": "8228", "avg_price": 900, "shares": 100,
+        "purchase_date": "2026-12-18", "status": "約定済",
+        "account_type": "特定"})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "8228").values()) == (
+        "指定された名称", "名証（メイン）", "卸売業")
+    r = client.post("/api/v1/sales", json={
+        "code": "6076", "buy_price": 800, "sell_price": 1000,
+        "sell_shares": 100, "executed_shares": 100,
+        "status": "自動"})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "6076").values()) == (
+        "別の指定名称", "福証（本則）", "サービス業")
+
+
+def test_sale_with_supplied_name_fills_empty_name_stock(
+        client, db, monkeypatch):
+    # 名前が空の東証以外銘柄が売買入口でも空のまま残らない
+    _clean_edinet(db)
+    _seed_stock(db, "6076", "")
+    _seed_known(db, "6076")
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/sales", json={
+        "code": "6076", "name": "指定された名称", "buy_price": 800,
+        "sell_price": 1000, "sell_shares": 100,
+        "executed_shares": 100, "status": "自動"})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "6076").values()) == (
+        "アメイズ", "福証（本則）", "サービス業")
+
+
+def test_code_change_fills_incomplete_new_code_stock(
+        client, db, monkeypatch):
+    _clean_edinet(db)
+    _seed_stock(db, "9999", "旧テスト銘柄", "東証", "化学")
+    _seed_stock(db, "8228", "指定された名称")
+    _seed_known(db, "8228")
+    db.execute("INSERT INTO brokers(name) VALUES (%s)", ("テスト証券",))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, broker, avg_price,"
+        " shares) VALUES (%s, %s, %s, 900, 100)",
+        ("9999", "特定", "テスト証券"))
+    db.commit()
+    _wire(db, monkeypatch)
+    r = client.post("/api/v1/stock-events", json={
+        "kind": "code_change", "code": "9999", "new_code": "8228",
+        "event_date": "2026-12-15", "allocated_shares": 100})
+    assert r.status_code == 201, r.text
+    assert tuple(_stock(db, "8228").values()) == (
+        "指定された名称", "名証（メイン）", "卸売業")
+
+
+def test_candidate_help_and_readme_describe_resolution():
+    root = Path(__file__).resolve().parent.parent
+    help_text = (root / "web" / "app" / "templates"
+                 / "candidates.html").read_text(encoding="utf-8")
+    # 東証のみと読める旧記述を残さず、相場表由来の解決に触れる
+    assert "東証上場銘柄" not in help_text
+    assert "相場表" in help_text
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "相場表由来" in readme
+    assert "EDINET" in readme and "提出者" in readme

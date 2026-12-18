@@ -185,19 +185,25 @@ def db():
     # 解析用DBの蓄積テーブル（J-Quants・EDINET書類）はテストでは
     # 同じDBに作られるため、存在すれば併せて空にする（#502）。
     for table in ("jquants_equities_master", "jquants_fins_summary",
-                  "jquants_fetch_progress", "edinet_documents"):
+                  "jquants_fetch_progress"):
         conn.execute(
             "DO $$ BEGIN IF to_regclass('public." + table + "')"
             " IS NOT NULL THEN TRUNCATE " + table + "; END IF; END $$")
+    conn.commit()
+    yield conn
     # EDINET蓄積テーブルは解析用DBのもので本体DBには無い。解決
     # テスト（#502）が解析用DBの代わりに同じDBへ作るため、次
-    # テストへ漏らさないよう落とす（必要なテストは自前で作る）。
+    # テストへ漏らさないよう teardown で落とす（必要なテストは
+    # 自前で作る）。setup で落とすと、本体マイグレーションが
+    # 誤って edinet_* テーブルを作っても境界テスト
+    # （test_main_database_and_migrations_have_no_edinet）が
+    # 検出できなくなるため、実行前には落とさない。
+    conn.rollback()
     conn.execute(
         "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
         " edinet_financial_series, edinet_financial_extractions,"
         " edinet_financial_jobs CASCADE")
     conn.commit()
-    yield conn
     conn.close()
 
 
@@ -278,6 +284,35 @@ def _fake_page_price(html):
 
 async def _fake_fetch_one_quote(code, *, allow_no_price=False):
     import re as _re
+
+    # 既存stocks行が不完全な場合の解決（#502、レビュー往復1回目で
+    # 全入口が解決するようになった）は、実解決をテストDBへ向けて
+    # 行う。フェイクページ（Yahoo想定）では既存行の空欄を相場表
+    # 由来マスタ等で埋める実態を再現できず、モックの無い既存
+    # テストが実ネットワークへ出てしまうため。既存行が完全な
+    # 場合と未知コードは従来どおりフェイクページで解決する。
+    if DB_AVAILABLE:
+        from app import stock_resolve as _sr
+        with psycopg.connect(TEST_DB_URL, row_factory=dict_row) as _c:
+            _row = _c.execute(
+                "SELECT name, market, industry FROM stocks"
+                " WHERE code = %s", (code.strip().upper(),)).fetchone()
+            _has_master = _c.execute(
+                "SELECT to_regclass(%s) AS reg",
+                ("public.jquants_equities_master",),
+            ).fetchone()["reg"] is not None
+        if _row is not None and _has_master \
+                and _sr.stock_info_incomplete(_row):
+            _orig = (_sr._analysis_db, _sr._main_db)
+            _sr._analysis_db = lambda: psycopg.connect(
+                TEST_DB_URL, row_factory=dict_row)
+            _sr._main_db = lambda: psycopg.connect(
+                TEST_DB_URL, row_factory=dict_row)
+            try:
+                return await _sr.fetch_one_quote(
+                    code, allow_no_price=allow_no_price)
+            finally:
+                _sr._analysis_db, _sr._main_db = _orig
 
     import httpx as _httpx
     last_error = None

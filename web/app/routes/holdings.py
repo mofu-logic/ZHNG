@@ -55,7 +55,7 @@ from app.services import (
     resolve_import_rows,
     upsert_stock_info,
 )
-from app.stock_resolve import fetch_one_quote
+from app.stock_resolve import fetch_one_quote, stock_info_incomplete
 
 router = APIRouter()
 
@@ -81,13 +81,17 @@ def api_holdings_create(payload: HoldingIn):
     fetched = None
     with db() as conn:
         known = conn.execute(
-            "SELECT 1 FROM stocks WHERE code = %s", (code,)
+            "SELECT name, market, industry FROM stocks"
+            " WHERE code = %s", (code,)
         ).fetchone()
-    if known is None:
-        # A code the stock master does not know yet is resolved
-        # via fetch_one_quote first, like purchase-candidate
-        # registration and linked buys; when resolution fails
-        # nothing is registered.
+    if stock_info_incomplete(known):
+        # A code the stock master does not know yet, or knows
+        # only incompletely (empty name / market / industry), is
+        # resolved via fetch_one_quote first, like
+        # purchase-candidate registration and linked buys, so the
+        # empty fields are filled the same way at every entrance
+        # (#502); non-empty existing values win in resolution.
+        # When resolution fails nothing is registered.
         try:
             market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
         except RuntimeError as e:
@@ -249,14 +253,16 @@ def api_holdings_import(
             continue
         with db() as conn:
             known = conn.execute(
-                "SELECT 1 FROM stocks WHERE code = %s", (code,)
+                "SELECT name, market, industry FROM stocks"
+                " WHERE code = %s", (code,)
             ).fetchone()
         fetched = None
-        if known is None:
+        if stock_info_incomplete(known):
             # Same path as the manual add: a code the stock master
-            # does not know is resolved via fetch_one_quote first;
-            # when resolution fails the row fails and nothing is
-            # registered.
+            # does not know, or knows only incompletely, is
+            # resolved via fetch_one_quote first so empty fields
+            # are filled; when resolution fails the row fails and
+            # nothing is registered.
             try:
                 market, name, price, fields = asyncio.run(
                     fetch_one_quote(code, allow_no_price=True))

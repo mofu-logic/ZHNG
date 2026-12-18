@@ -46,7 +46,7 @@ from app.services import (
     preview_sale_correction,
     upsert_stock_info,
 )
-from app.stock_resolve import fetch_one_quote
+from app.stock_resolve import fetch_one_quote, stock_info_incomplete
 
 router = APIRouter()
 
@@ -85,29 +85,38 @@ def _fetch_stock_info(code):
     return (name or code), market, fields.get("業種")
 
 def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
-    """Resolve the name a buy or sale is recorded with.
-
-    Returns (name, fetched): fetched is the (name, market) pair the
-    caller must register in the stock master, or None when nothing
-    was fetched. An explicitly supplied name wins as-is. Without
-    one, the stock master's name fills in; a code the master does
-    not know (or knows without a name) is resolved via
-    fetch_one_quote, and a failure aborts the registration with a
-    502 so nothing is stored. fetch_unknown additionally resolves
-    an unknown code when
-    a name was supplied: a linked buy needs the master row (market
-    included) either way, because a row created from the supplied
-    name alone would have no market and fail every nightly fetch.
-    """
+    # Resolve the name a buy or sale is recorded with.
+    # Returns (name, fetched): fetched is the (name, market,
+    # industry) tuple the caller must register in the stock
+    # master, or None when nothing was fetched. An explicitly
+    # supplied name wins as-is for the trade record. Without one,
+    # the name in the stock master fills in. A code the master
+    # does not know, or knows only incompletely (empty name /
+    # market / industry), is resolved via fetch_one_quote so the
+    # empty fields are filled the same way at every entrance
+    # (#502); non-empty existing values win in resolution, and a
+    # failure aborts the registration with a 502 so nothing is
+    # stored. The one exception is a supplied name for a code the
+    # master does not know at all: that resolves only when
+    # fetch_unknown is set (a linked buy needs the master row,
+    # market included, either way, because a row created from the
+    # supplied name alone would have no market and fail every
+    # nightly fetch); an unlinked trade with a supplied name keeps
+    # the name without creating a master row, as before.
     with db() as conn:
         master = conn.execute(
-            "SELECT name FROM stocks WHERE code = %s", (code,)
+            "SELECT name, market, industry FROM stocks"
+            " WHERE code = %s", (code,)
         ).fetchone()
     if supplied_name is not None:
-        if fetch_unknown and master is None:
+        if master is None:
+            if fetch_unknown:
+                return supplied_name, _fetch_stock_info(code)
+            return supplied_name, None
+        if stock_info_incomplete(master):
             return supplied_name, _fetch_stock_info(code)
         return supplied_name, None
-    if master is not None and master["name"]:
+    if not stock_info_incomplete(master):
         return master["name"], None
     fetched = _fetch_stock_info(code)
     return fetched[0], fetched
