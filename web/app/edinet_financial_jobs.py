@@ -26,6 +26,7 @@ from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
 from app.edinet_financial_periods import (
     _build_annual_periods,
     _build_period,
+    build_qualitative_snapshots,
 )
 from app.edinet_financial_selection import selected_entries
 from app.edinet_financial_store import (
@@ -187,7 +188,8 @@ async def _extract_for_job(conn, client, key, job, interval_seconds,
     if not entries:
         reason = ("対象の開示書類（有価証券報告書・半期報告書）が"
                   "見つかりませんでした")
-        _store_extraction(conn, code, "no_documents", reason, [], [])
+        _store_extraction(conn, code, "no_documents", reason, [], [],
+                          [])
         return "no_documents", 0
     parsed = {}
     for entry in entries:
@@ -201,18 +203,23 @@ async def _extract_for_job(conn, client, key, job, interval_seconds,
     if selected["interim"] is not None:
         interim = _build_period(
             selected["interim"], parsed, "current")
+    # 定性情報は会計基準によらないため、財務系列が unsupported
+    # でも履歴を保持し文脈へ供給する（#541）。半期報告書は
+    # 入れない。
+    qualitative = build_qualitative_snapshots(
+        selected["annual"], parsed)
     annual, interim, unsupported_reason = _apply_standard_scope(
         annual, interim)
     if unsupported_reason is not None:
         _store_extraction(conn, code, "unsupported",
                           unsupported_reason,
-                          _selected_doc_ids(selected), [])
+                          _selected_doc_ids(selected), [], qualitative)
         return "unsupported", 0
     periods = [("annual", period) for period in annual]
     if interim is not None:
         periods.append(("interim", interim))
     _store_extraction(conn, code, "ok", None,
-                      _selected_doc_ids(selected), periods)
+                      _selected_doc_ids(selected), periods, qualitative)
     return "ok", len(periods)
 
 
@@ -278,7 +285,10 @@ def _json_error_status(response):
     return f"（ステータス{status}）" if status else ""
 
 
-def _store_extraction(conn, code, status, reason, doc_ids, periods):
+def _store_extraction(conn, code, status, reason, doc_ids, periods,
+                      qualitative_snapshots):
+    # 財務系列は置き換えるが、定性情報の履歴は消さない（#541）。
+    # 同じ書類の再取り込みは主キーで上書きし冪等にする。
     conn.execute(
         "DELETE FROM edinet_financial_series WHERE stock_code = %s",
         (code,))
@@ -286,16 +296,46 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods):
         conn.execute(
             "INSERT INTO edinet_financial_series"
             "(stock_code, period_kind, period_start, period_end, basis,"
-            " accounting_standard, values, absent_items, source_doc_id,"
+            " accounting_standard, values, dividend_window,"
+            " absent_items, source_doc_id,"
             " source_doc_description, source_submit_datetime)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (code, kind, period["period_start"], period["period_end"],
              period["basis"], period["accounting_standard"],
              Jsonb(period["values"]),
+             Jsonb(period.get("dividend_window") or []),
              Jsonb(period["absent_items"]),
              period["source"]["doc_id"],
              period["source"]["doc_description"],
              period["source"]["submit_datetime"]))
+    for snapshot in qualitative_snapshots:
+        for item_key, item in snapshot["items"].items():
+            structured = (
+                Jsonb(item["shareholders"])
+                if item_key == "major_shareholders" else None)
+            conn.execute(
+                "INSERT INTO edinet_qualitative_history"
+                "(stock_code, item_key, source_doc_id,"
+                " source_doc_description, source_submit_datetime,"
+                " period_start, period_end, text_value,"
+                " structured_value)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                " ON CONFLICT (stock_code, item_key, source_doc_id)"
+                " DO UPDATE SET"
+                " source_doc_description ="
+                " EXCLUDED.source_doc_description,"
+                " source_submit_datetime ="
+                " EXCLUDED.source_submit_datetime,"
+                " period_start = EXCLUDED.period_start,"
+                " period_end = EXCLUDED.period_end,"
+                " text_value = EXCLUDED.text_value,"
+                " structured_value = EXCLUDED.structured_value,"
+                " extracted_at = now()",
+                (code, item_key, snapshot["source"]["doc_id"],
+                 snapshot["source"]["doc_description"],
+                 snapshot["source"]["submit_datetime"],
+                 snapshot["period_start"], snapshot["period_end"],
+                 item["text"], structured))
     conn.execute(
         "INSERT INTO edinet_financial_extractions"
         "(stock_code, status, reason, source_doc_ids, mapping_version)"

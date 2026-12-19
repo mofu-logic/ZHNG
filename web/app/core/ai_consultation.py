@@ -4,6 +4,7 @@
 - プロンプト組み立て: core/ai_prompt.py
 - API呼び出しと応答解釈: core/ai_chat_client.py
 - ツール往復の実行ループ: core/ai_consultation_runner.py
+- 空・前置きだけの回答判定: core/ai_answer_completeness.py
 - 応答変換と画面用データ: core/ai_consultation_display.py
 - 文脈の組み立て: core/ai_context.py
 
@@ -174,7 +175,10 @@ def _retry_final_generation(connection, current, consultation_id,
     return _retry_final_generation_impl(
         connection, current, consultation_id, deadline, stats, count,
         original_error, timed_post_chat=_timed_post_chat,
-        emit_event=emit_event, monotonic=time.monotonic,
+        execute_tool=execute_tool, emit_event=emit_event,
+        monotonic=time.monotonic,
+        calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
+        max_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
         is_cancelled=is_cancelled)
 
 

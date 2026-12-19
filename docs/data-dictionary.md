@@ -6,7 +6,7 @@
 本書は列の詳細だけを持つ。
 
 スキーマの正は、本体DBが Alembic マイグレーション
-（`web/migrations/`、本書執筆時点の最新は `0020`）、
+（`web/migrations/`、本書執筆時点の最新は `0027`）、
 解析用DBがサービス側の冪等なスキーマ作成
 （`web/app/edinet_documents.py` の `ensure_schema` から
 辿る各 `ensure_*_schema`）である。本書と食い違う場合は
@@ -27,9 +27,6 @@
 - 銘柄コード（`code`）は4桁英数字の証券コード。
   解析用DBでは `stock_code` が同じ形に正規化した値で、
   本体DBと銘柄コードをキーに揃える（ADR 011）。
-  日経平均は指数として `N225` の `code` で日次
-  スナップショットにだけ保存される（`price_points`
-  には入らない）。
 - 口座区分の許可値は特定／NISA／普通の3つで、正の
   定義は `web/app/config.py` の `ACCOUNT_TYPES`。
   保有と保有イベントでは NN＋CHECK 制約、買い・売り
@@ -50,9 +47,9 @@
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
 | `name` | text | NN | 銘柄名 |
-| `market` | text | | 市場（取得元ページのURLサフィックス判定にも使う） |
-| `industry` | text | | 業種。取得元ページから取り、約6か月ごとに取り直す |
-| `industry_fetched_on` | date | | 業種を最後に取得した日 |
+| `market` | text | | 市場（区分を含む表示形。例: 東証（プライム）、名証（メイン）、福証（PRO）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ） |
+| `industry` | text | | 業種（東証33業種の正式名、REITのみ「REIT」）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ。業種が無いカテゴリでは既存値を消さない |
+| `industry_fetched_on` | date | | 業種の出典の基準日（J-Quantsマスタの基準日、または相場表の日付） |
 
 ### brokers（証券会社マスタ）
 
@@ -197,7 +194,8 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
-| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する |
+| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する。取得元はJ-Quants最新予想（ADR 021） |
+| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants）。移行前の行はNULLで、次回反映で入る |
 | `dividend_forecast` | numeric | | 1株配当（会社予想、円）。取得のたびに `dividend_auto` と同じ値で上書きされる。`dividend_auto` が無い行ではこちらを使う（統一規則は `COALESCE(dividend_auto, dividend_forecast, 0)`） |
 | `created_on` | date | 既定 CURRENT_DATE | マスタに載った日 |
 
@@ -261,7 +259,7 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 行ID |
-| `code` | text | NN | 銘柄コード。日経平均（`N225`）は日次スナップショットのみに保存され、本表には入らない |
+| `code` | text | NN | 銘柄コード |
 | `captured_at` | timestamptz | NN | 取得日時 |
 | `price` | numeric | NN | 現在値（円） |
 | `day_high` | numeric | | 当日高値（円） |
@@ -271,12 +269,15 @@
 ### daily_snapshots（日次スナップショット）
 
 日次の終値と指標。時系列グラフや前日比較の土台。
-取得元ページから取れた項目だけが入り、取れなかった
-項目は NULL。
+終値は株式相場表から取り込み、配当予想・PER・PBR・自己資本
+比率・時価総額はJ-Quants財務サマリーから計算し、ROEは財務
+サマリーの通期ROE項目そのものを使って最新行へ
+反映する（項目ごとの開示日も保持する）。取れなかった項目は
+NULL。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
-| `code` | text | PK | 銘柄コード（日経平均も同じ枠） |
+| `code` | text | PK | 銘柄コード |
 | `snap_date` | date | PK | 対象日 |
 | `close_price` | numeric | | 終値（円） |
 | `prev_close` | numeric | | 前日終値（円） |
@@ -284,12 +285,18 @@
 | `day_high` | numeric | | 高値（円） |
 | `day_low` | numeric | | 安値（円） |
 | `volume` | bigint | | 出来高（株） |
-| `market_cap_m` | numeric | | 時価総額（百万円） |
+| `market_cap_m` | numeric | | 時価総額（百万円）。終値×(期末発行済株式数−期末自己株式数)÷1,000,000（J-Quants財務サマリー、自己株式を除く） |
+| `market_cap_disc_date` | date | | 時価総額の根拠開示日（J-Quants）。計算できない場合はNULL |
 | `dividend_forecast` | numeric | | 取得時点の1株配当（会社予想、円） |
-| `dividend_yield` | numeric | | 配当利回り（取得元の表示値） |
-| `per` | numeric | | PER（取得元の表示値） |
-| `pbr` | numeric | | PBR（取得元の表示値） |
-| `equity_ratio` | numeric | | 自己資本比率（取得元の表示値） |
+| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants） |
+| `dividend_yield` | numeric | | 配当利回り（1株配当÷終値×100） |
+| `per` | numeric | | PER（終値÷予想EPS） |
+| `pbr` | numeric | | PBR（終値÷BPS、J-Quants財務サマリー） |
+| `pbr_disc_date` | date | | PBRの根拠開示日（J-Quants）。計算できない場合はNULL |
+| `equity_ratio` | numeric | | 自己資本比率（%、J-Quants財務サマリーのEqAR、無ければEq÷TA×100） |
+| `equity_ratio_disc_date` | date | | 自己資本比率の根拠開示日（J-Quants）。計算できない場合はNULL |
+| `roe` | numeric | | ROE（%値。J-Quants財務サマリーの通期ROE項目は比率単位（例 0.054）のため、自己資本比率と揃えて%値（5.4）で保存する） |
+| `roe_disc_date` | date | | ROEの根拠開示日（J-Quants）。値が無い場合はNULL |
 
 ### fetch_runs（取得履歴）
 
@@ -305,7 +312,7 @@
 | `done_count` | integer | 既定 0 | 処理済み件数 |
 | `ok_count` | integer | | 成功件数 |
 | `ng_count` | integer | | 失敗件数 |
-| `note` | text | | 実行の種別・備考（手動／夜間などの区別と、拒否・異常の理由の追記） |
+| `note` | text | | 実行の種別・備考（手動／夜間などの区別と、異常の理由の追記） |
 
 ### dividend_changes（配当変化）
 
@@ -508,8 +515,9 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 事実として共通に持ち、ケースごとに分けない。初期項目は
 アプリが初回だけ用意し、削除できる項目は削除しても
 再表示しない（`settings` の `asset_items_initialized` で
-判定）。公的年金・確定拠出年金・iDeCo・投資信託は削除
-できず、公的年金は年金資産の先頭に表示する。
+判定）。株（保有評価額の取り込み先）・公的年金・確定拠出年金・
+iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
+表示する。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -540,6 +548,42 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。単位は `period` による |
 | `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる |
 | `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
+
+### quotation_imports（株式相場表の取り込み記録）
+
+市場ごとの株式相場表（日報PDF）取り込みの成否の記録
+（Issue #502、ADR 020）。サマリー画面の表示と、同じ
+ファイルの再取り込みを冪等にする判定に使う。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `market` | text | NN、CHECK | 市場（東証／名証／福証／札証） |
+| `snap_date` | date | | 相場表の日付 |
+| `status` | text | NN、CHECK | 成否（`success`／`failed`） |
+| `row_count` | integer | NN、既定 0 | 取り込んだ銘柄数 |
+| `no_trade_count` | integer | NN、既定 0 | 売買なし銘柄数 |
+| `error` | text | | 失敗理由（利用者向け文言） |
+| `source` | text | | 取り込み元（ファイル名または日報PDFのURL） |
+| `file_hash` | text | | PDF内容のSHA-256。成功済み判定に使う |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
+### quotation_master（相場表由来マスタ）
+
+株式相場表の見出しから読んだ市場区分・カテゴリ・業種・
+銘柄名略称を、市場ごとに最新取り込み分だけ保持する
+（ADR 024）。J-Quants銘柄マスタに無い登録済み銘柄の
+市場・業種を埋めるために使う。略称は表示には使わない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `market` | text | PK、CHECK | 市場（東証／名証／福証／札証） |
+| `segment` | text | | 市場区分（プライム／メイン／本則／Q-Board／アンビシャス／PRO等。区分が無いカテゴリは NULL） |
+| `category` | text | | カテゴリ（内国株式／単独上場／重複上場／投資証券等。名証の通常株式は NULL） |
+| `industry` | text | | 業種（33業種の正式名。REITのみ「REIT」、業種が無いカテゴリは NULL） |
+| `short_name` | text | | 銘柄名の略称（接頭辞除去済み） |
+| `snap_date` | date | NN | 相場表の日付 |
 
 ### alembic_version（マイグレーション管理）
 
@@ -639,7 +683,8 @@ EDINET であり、本表はその抽出結果の保存である。
 | `period_start` | date | | 対象期間の開始日 |
 | `basis` | text | | 連結・単体の別（`consolidated`／`non_consolidated`） |
 | `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
-| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、28項目）→数値。単位は円（EPSは円/株、発行済株式総数は株） |
+| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、30項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数は株で、小数表記の書類では端数を保持する） |
+| `dividend_window` | jsonb | | 有報の提出会社（単体）の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
 | `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
 | `source_doc_id` | text | | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |
@@ -678,12 +723,48 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 `status` が `pending` / `running` の行は銘柄ごとに
 1件だけ（部分一意インデックス）。
 
+### edinet_qualitative_history（EDINET定性情報の履歴）
+
+有報の定性情報4件（配当政策・事業の内容・大株主・
+所有者別状況・経営方針）を、財務系列抽出が取得する同じ
+書類CSVから抽出して書類ごとに履歴で保持する（#541）。
+財務系列の置き換えでは消さず、変化を後から読み取れる
+形にする。AI相談文脈へ渡すのは最新有報の分だけ。供給は
+現在の選定書類（取り下げ等で選定から外れた書類を含ま
+ない）かつ抽出に使った書類の行に限り、選定から外れた
+書類の行も履歴としては残す。
+訂正書類に無い項目は親書類で補って訂正書類の
+スナップショットとし、親書類自身の分も残す。行なし・
+空の項目も `text_value` NULL の行として残し、「最新
+有報に無かった」ことと「未抽出」を区別する。半期
+報告書は入れない。米国基準等で財務系列が対象外でも
+保持・供給する（定性情報は会計基準によらないため）。
+
+項目キー（正は `web/app/edinet_financial_items.py` の
+`QUALITATIVE_ITEM_KEYS`）：`dividend_policy`（配当政策）、
+`business_description`（事業の内容）、
+`major_shareholders`（大株主）、
+`shareholding_by_category`（所有者別状況）、
+`business_policy`（経営方針）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `item_key` | text | PK | 定性情報の項目キー（上記5つ） |
+| `source_doc_id` | text | PK | 抽出元の書類（docID） |
+| `source_doc_description` | text | | 抽出元書類の説明 |
+| `source_submit_datetime` | timestamptz | | 抽出元書類の提出日時 |
+| `period_start` | date | | 対象期間の開始日 |
+| `period_end` | date | | 対象期間の終了日 |
+| `text_value` | text | | テキストブロックの文面（HTML除去・空白正規化済み）。行なし・空はNULL。大株主は構造化行がある場合、文面が住所の列を含むためNULLとし構造化行を正とする |
+| `structured_value` | jsonb | | 大株主の構造化行（順位・名称・所有株式数・割合の配列、上位10名）。住所は抽出・保存しない。大株主以外はNULL |
+| `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
+
 ### jquants_fins_summary（J-Quants財務サマリー）
 
 J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
-蓄積する。無料枠は過去2年・12週間遅延。予想の正として
-使うのは業績予想であり、配当予想は当面 Yahoo 取得値が
-正で本表の値は参考（ADR 016）。切り出す予想項目は
+蓄積する。無料枠は過去2年・12週間遅延。業績予想と
+配当予想の正として使う（ADR 016・021）。切り出す予想項目は
 連結の予想列のみで、単体のみ開示は対象外。応答の
 全項目は `payload` に保持し、予想の主要項目だけを列に
 切り出す。修正開示は別行として残る。
@@ -722,6 +803,28 @@ J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
 インデックス：`jquants_fins_summary_stock_code_idx`
 （`stock_code`, `disc_date` 降順）。
 
+### jquants_equities_master（J-Quants銘柄マスタ）
+
+J-Quants API v2 `/equities/master` の最新基準日分を銘柄ごとに
+蓄積する。無料枠の基準日は12週間遅延で、対象は東証上場銘柄
+のみ。銘柄名・市場区分・業種（33業種）の正として使う
+（ADR 021）。応答の全項目は `payload` に保持する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード（4桁英数字へ正規化した値） |
+| `raw_code` | text | | APIの生値（5桁形式） |
+| `as_of` | date | NN | 基準日（12週間遅延） |
+| `name` | text | | 銘柄名 |
+| `name_en` | text | | 銘柄名（英語） |
+| `market_code` | text | | 市場区分コード |
+| `market_name` | text | | 市場区分名（プライム等） |
+| `sector33_code` | text | | 33業種コード |
+| `sector33_name` | text | | 33業種名 |
+| `scale_category` | text | | 規模区分 |
+| `payload` | jsonb | NN | 応答の全項目 |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時 |
+
 ### jquants_fetch_progress（J-Quants取得の進捗）
 
 1行だけを持つ。日次差分と初回埋め（過去2年分）の
@@ -732,5 +835,43 @@ J-Quants API v2 `/fins/summary` を開示単位で全銘柄分
 | `id` | integer | PK | 行ID（単一行） |
 | `latest_fetched_date` | date | | 取得済みの最新の開示日（差分の起点） |
 | `backfill_next_date` | date | | 初回埋めで次に取る開示日（新しい日から遡る） |
+| `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
+| `updated_at` | timestamptz | | 最終更新日時 |
+
+### jquants_daily_bars（J-Quants日足株価）
+
+J-Quants API v2 `/equities/bars/daily` を日付単位で全銘柄分
+蓄積する。無料枠は過去2年・12週間遅延。過去株価の補完として
+使い、現在の株価の正は株式相場表のままである（ADR 026）。
+payload は持たず、調整後終値は保存せず調整前終値×調整係数で
+計算する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `bar_date` | date | PK | 日付（Date） |
+| `code` | text | PK | 銘柄コード（APIの生値、5桁形式） |
+| `stock_code` | text | | 導出：`code` を4桁英数字の銘柄コードへ正規化した値。検索キー |
+| `open` | numeric | | 始値（調整前、O） |
+| `high` | numeric | | 高値（調整前、H） |
+| `low` | numeric | | 安値（調整前、L） |
+| `close` | numeric | | 終値（調整前、C）。約定のない日は空 |
+| `volume` | numeric | | 出来高（Vo） |
+| `turnover_value` | numeric | | 売買代金（Va、円） |
+| `adj_factor` | numeric | | 調整係数（AdjFactor）。調整後終値＝`close`×`adj_factor` |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時（再取得で更新） |
+
+インデックス：`jquants_daily_bars_stock_idx`
+（`stock_code`, `bar_date` 降順）。
+
+### jquants_daily_bars_progress（J-Quants日足取得の進捗）
+
+1行だけを持つ。日次差分と初回埋め（過去2年分）の
+両方の進捗を持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK | 行ID（単一行） |
+| `latest_fetched_date` | date | | 取得済みの最新の日付（差分の起点） |
+| `backfill_next_date` | date | | 初回埋めで次に取る日付（新しい日から遡る） |
 | `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
 | `updated_at` | timestamptz | | 最終更新日時 |

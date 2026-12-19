@@ -16,6 +16,11 @@ from functools import partial
 import psycopg
 from psycopg.rows import dict_row
 
+from app.core.ai_dividend_history import (
+    build_dividend_history as build_dividend_history,
+)
+from app.core.ai_dividend_history import format_dividend_history
+from app.core.ai_qualitative_history import format_qualitative_history
 from app.edinet_financials import get_cached_series, request_extraction
 from app.edinet_index import normalize_stock_code
 
@@ -82,6 +87,10 @@ def format_financial_series(result):
     示す。単体の期間はその旨を明示し、行が無い項目は「行なし」、
     値が「－」の項目は「－」と示す（0と断定しない）。新項目を
     持たない古い形式の values でも、新項目は「行なし」と示す。
+    年度系列の後に配当履歴の小節を続ける（#523。財務系列の表へ
+    配当行は足さず、二重表示を避ける）。その後に定性情報4件
+    （配当政策・事業の内容・大株主・所有者別状況・経営方針・
+    中期計画）の小節を最新有報分だけ続ける（#541）。
     """
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
@@ -112,6 +121,10 @@ def format_financial_series(result):
         lines += _period_table([interim])
     if not annual and interim is None:
         lines += ["", "財務系列のデータがありません。"]
+    if annual:
+        lines += format_dividend_history(annual)
+    lines += format_qualitative_history(
+        result.get("qualitative_history"))
     lines += ["", "出典（EDINET）:"]
     for period in periods:
         source = period["source"]
@@ -182,10 +195,10 @@ def _value_text(period, key):
     value = values.get(key)
     if value is None:
         return "－"
-    if key in ("basic_eps", "diluted_eps"):
+    if key in ("basic_eps", "diluted_eps", "issued_shares"):
+        # 発行済株式総数は端数のある口数（REIT等）を切り捨て
+        # ない（#523修正）。
         return f"{Decimal(str(value)).normalize():,f}"
-    if key == "issued_shares":
-        return f"{int(value):,}"
     millions = (Decimal(value) / Decimal(1_000_000)).normalize()
     return f"{millions:,f}"
 
@@ -289,7 +302,15 @@ def _settled_result(cached, code):
     if status == "ok":
         return _result("ok", code, format_financial_series(cached),
                        None, series=_series(cached))
-    if status in ("unsupported", "no_documents"):
+    if status == "unsupported":
+        # 定性情報は会計基準によらないため、財務系列が対象外でも
+        # 最新有報分を供給する（#541）。
+        reason = cached["reason"] or "開示書類の財務系列を取得できません"
+        text = f"{reason}。{_MISSING_NOTE}\n" + "\n".join(
+            format_qualitative_history(
+                cached.get("qualitative_history")))
+        return _result(status, code, text, reason)
+    if status == "no_documents":
         reason = cached["reason"] or "開示書類の財務系列を取得できません"
         return _result(status, code, f"{reason}。{_MISSING_NOTE}", reason)
     return None

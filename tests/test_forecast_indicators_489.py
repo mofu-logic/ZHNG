@@ -5,8 +5,8 @@
   （売上・営業利益・純利益・EPS）。
 - 入力と式・出典・時点を添え、欠ける場合は不足を明示する。予想で
   あること、開示日、12週間遅延が分かる形にする。
-- 実績はEDINETを正、予想はJ-Quantsを正とする。配当予想はYahooが
-  正のため、予想配当性向で使う配当の出所を明示する。
+- 実績はEDINETを正、予想・配当予想はJ-Quantsを正とする
+  （#502）。予想配当性向で使う配当の出所を明示する。
 
 契約:
 - ``build_indicator_section(price, dividend, annual, forecast=None,
@@ -21,10 +21,9 @@
   できない理由）を計算済み指標へ渡す。
 - 予想の前年比は、予想の対象期間の直前期間のEDINET実績を分母に
   する。直前期間が無い／単体で連結予想と比較できない場合は不足。
-- 予想配当性向の配当は、当期予想ではYahoo取得の1株配当（会社
-  予想、正）を使い、無い場合や翌期予想（Yahoo値の対象期間が
-  一致するか確認できない場合）は同期間のJ-Quants年間配当予想を
-  参考として使う。どちらを使ったか行に明示する。
+- 予想配当性向の配当は、予想EPSと同じ表示期間のJ-Quants年間
+  配当予想を使い、無い場合だけ配当マスタ値へフォールバックして
+  対象期間が一致するか確認できない旨を明示する。
 
 実ネットワーク・実時刻には依存しない。フィクスチャの数値は架空。
 """
@@ -39,7 +38,8 @@ from app.core.ai_context_indicators import build_indicator_section
 PRICE = {"value": 2000, "as_of": date(2026, 12, 11),
          "source": "現在値（夜間取得）"}
 DIVIDEND = {"value": 50,
-            "source": "配当マスタ（Yahoo取得の1株配当・会社予想）"}
+            "source": "配当マスタ（J-Quantsの年間配当予想・会社予想、"
+                      "開示日: 2026-07-31、無料枠は12週間遅延）"}
 
 
 def _period(end_year, *, basis="consolidated", **values):
@@ -119,14 +119,13 @@ def test_forecast_indicators_with_formula_source_and_disclosure():
     # 実績PERの行とは別に残る
     assert "20.00" in _line(section, "PER（実績）")
 
-    # 予想配当性向 = Yahoo取得の1株配当50円 ÷ 予想EPS110円 = 45.45%
+    # 予想配当性向 = 同期間のJ-Quants年間配当予想55円 ÷ 予想EPS110円
+    # = 50.00%（配当予想の正もJ-Quants、#502）
     payout = _line(section, "予想配当性向")
-    assert "45.45%" in payout, payout
-    assert "50" in payout and "110" in payout, payout
-    assert "Yahoo" in payout and "正" in payout, payout
-    # Yahoo値の対象期間は明示されていないため、同期間と
-    # みなして計算している旨を示す
-    assert "同期間" in payout, payout
+    assert "50.00%" in payout, payout
+    assert "55" in payout and "110" in payout, payout
+    assert "J-Quants" in payout and "2026-07-31" in payout, payout
+    assert "Yahoo" not in payout, payout
 
     # 予想営業利益率 = 13,200百万円 ÷ 132,000百万円 = 10.00%
     margin = _line(section, "予想営業利益率")
@@ -185,21 +184,20 @@ def test_forecast_per_missing_price_and_nonpositive_eps():
     _assert_missing(section, "予想EPS成長率", "予想EPS")
 
 
-def test_payout_falls_back_to_jquants_reference_dividend():
-    # Yahoo取得の1株配当が無い場合はJ-Quants参考値55円を使う
-    # （55 ÷ 110 = 50.00%）。参考であることと正はYahooである旨を明示。
+def test_payout_uses_jquants_dividend_without_master():
+    # 配当マスタが無くても同期間のJ-Quants年間配当予想55円で計算する
+    # （55 ÷ 110 = 50.00%）。開示日と12週間遅延を明示する。
     section = build_indicator_section(
         PRICE, None, _annual(), forecast=_forecast())
     payout = _line(section, "予想配当性向")
     assert "50.00%" in payout, payout
     assert "55" in payout and "110" in payout, payout
-    assert "参考" in payout and "Yahoo" in payout, payout
+    assert "J-Quants" in payout and "12週間" in payout, payout
     assert "2026-07-31" in payout, payout  # 配当予想の開示日
 
 
-def test_payout_next_year_forecast_uses_same_period_reference():
-    # 翌期予想ではYahoo値の対象期間が一致するか確認できないため、
-    # 同期間のJ-Quants年間配当予想（参考）を使う。
+def test_payout_next_year_forecast_uses_same_period_dividend():
+    # 翌期予想でも同期間のJ-Quants年間配当予想を使う。
     section = build_indicator_section(
         PRICE, DIVIDEND, _annual(),
         forecast=_forecast(label="翌期予想",
@@ -207,7 +205,7 @@ def test_payout_next_year_forecast_uses_same_period_reference():
                            period_end=date(2028, 3, 31)))
     payout = _line(section, "予想配当性向")
     assert "50.00%" in payout, payout
-    assert "参考" in payout, payout
+    assert "J-Quants" in payout, payout
 
 
 def test_payout_missing_without_any_dividend():
@@ -397,13 +395,15 @@ def test_forecast_growth_missing_prior_actual_value():
     assert "+10.00%" in _line(section, "予想営業利益成長率")
 
 
-def test_payout_next_year_without_reference_is_missing():
-    # 翌期予想で同期間の参考配当が無い場合は、対象期間を確認
-    # できないYahoo値では計算せず不足として明示する。
+def test_payout_falls_back_to_master_dividend_with_note():
+    # 同期間の年間配当予想が無い場合は配当マスタ値で計算し、
+    # 対象期間が一致するか確認できないため参考である旨を明示する。
     section = build_indicator_section(
         PRICE, DIVIDEND, _annual(),
         forecast=_forecast(label="翌期予想", dividend_annual=None))
-    _assert_missing(section, "予想配当性向", "参考")
+    payout = _line(section, "予想配当性向")
+    assert "45.45%" in payout, payout  # 50 ÷ 110
+    assert "参考" in payout and "対象期間" in payout, payout
 
 
 def test_payout_ignores_negative_dividend_values():
@@ -411,7 +411,7 @@ def test_payout_ignores_negative_dividend_values():
         PRICE, {"value": -10, "source": "配当マスタ"},
         _annual(), forecast=_forecast())
     payout = _line(section, "予想配当性向")
-    assert "50.00%" in payout and "参考" in payout, payout
+    assert "50.00%" in payout and "J-Quants" in payout, payout
     section = build_indicator_section(
         PRICE, None, _annual(),
         forecast=_forecast(dividend_annual=-5))

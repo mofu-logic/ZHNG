@@ -245,7 +245,8 @@ def test_data_latest_section_body_contains_table(client, db):
     table = body.find("table", id="latest-prices")
     assert table is not None, "最新の取得値の表が .section-body の中にありません"
     headers = [th.get_text(strip=True) for th in table.find_all("th")]
-    assert headers == ["銘柄コード", "銘柄名", "現在値", "1株配当",
+    assert headers == ["銘柄コード", "銘柄名", "現在値",
+                       "1株配当（会社予想）", "配当予想の開示日",
                        "配当利回り", "取得日時"], headers
 
 
@@ -318,4 +319,4 @@ def test_data_page_still_shows_headings_and_tables(client, db):
     tables = soup.find_all("table")
     assert len(tables) == 3, f"表の数が変わっています: {len(tables)}"
     assert soup.find("table", id="latest-prices") is not None
-    assert "今すぐ株価を取得" in r.text
+    assert "J-Quantsの配当予想と銘柄情報を今すぐ更新" in r.text

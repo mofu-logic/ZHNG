@@ -3,16 +3,14 @@
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  {{ help_tip("株価と配当の更新は夜間バッチで毎日 " ~ fetch_start_time ~ " JST に自動実行されます。\nレート制限を避けるため1件ごとに25〜45秒の間隔を空けるため全件の取得には時間がかかります。\n取得した1株配当は、配当・優待マスタへ自動で反映されます。", tip_right=true) }}
+  {{ help_tip("配当予想・銘柄名・市場・業種のJ-Quants反映は、夜間バッチで毎日 " ~ fetch_start_time ~ " JST に自動実行されます。株価は株式相場表の取り込みが正です。
+1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
 <div class="note" id="run-status">
   {% if fetching %}取得を実行中です…{% endif %}
 </div>
-{% if fetch_refusal %}
-<div class="note">{{ fetch_refusal }}</div>
-{% endif %}
 <form method="post" action="/fetch" class="fetch-form">
-  <button type="submit" id="fetch-btn" {% if fetching %}disabled{% endif %}>今すぐ株価を取得</button>
+  <button type="submit" id="fetch-btn" {% if fetching %}disabled{% endif %}>J-Quantsの配当予想と銘柄情報を今すぐ更新</button>
 </form>
 
 <h2>取得履歴（直近3回）</h2>
@@ -38,7 +36,7 @@
 
 <h2>日次データ（直近3回）</h2>
 <div class="section-body">
-<div class="note">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・時価総額・1株配当（会社予想）・配当利回り・PER・PBR）。</div>
+<div class="note">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・1株配当（会社予想）・配当利回り・PER）。1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。</div>
 <div class="tblwrap daily-tblwrap">
 <table>
   <thead><tr><th>日付</th><th class="num">銘柄数</th></tr></thead>
@@ -56,7 +54,7 @@
 <div class="section-body">
 <div class="tblwrap">
 <table id="latest-prices" data-sort-mode="server">
-  <thead><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
+  <thead><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
   <tbody id="latest-prices-tbody">
 {% include "data_rows.html" %}
   </tbody>

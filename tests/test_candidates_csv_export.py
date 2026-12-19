@@ -288,7 +288,7 @@ def test_export_returns_all_rows_with_table_values(client, db):
     change_numbers = _numbers(row["前日比"].replace(",", ""))
     assert any(abs(n - 100.0) < 0.01 or abs(n - 11.11) < 0.01
                for n in change_numbers), row["前日比"]
-    assert _num(row["1株配当"]) == 40
+    assert _num(row["1株配当（会社予想）"]) == 40
     assert _num(row["配当利回り"]) == 4.0
     assert _num(row["PER"]) == 10
     assert _num(row["PBR"]) == 1.0

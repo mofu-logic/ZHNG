@@ -2,11 +2,12 @@
 {% from "_macros.html" import code_link, help_tip %}
 {% block content %}
 <h1 class="visually-hidden">保有銘柄一覧</h1>
-<div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（夜間バッチ {{ fetch_start_time }} JST ＋ 手動取得）</div>
+<div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ fetch_start_time }} JST）</div>
 
 <div class="kpis">
   <div class="kpi"><div class="k">保有株 評価額合計{{ help_tip("保有している全銘柄について「現在値 × 保有株数」を合計した、今の時価での評価額です。") }}</div><div class="v">¥{{ kpi.total_value|yen }}</div><div class="t">{{ kpi.count }}銘柄</div></div>
-  <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
+  <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。
+1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
   <div class="kpi"><div class="k">月あたり所得（税引き後）{{ help_tip("年間配当予想（税引き前）から税金を引いて、12か月で割った金額です。計算：年間配当予想 ×（1 − 税率）÷ 12。税率は設定タブで変更できます。") }}</div><div class="v">¥{{ kpi.monthly|yen }}</div><div class="t">目標 ¥{{ kpi.target_monthly|yen }}</div></div>
   <div class="kpi"><div class="k">平均配当利回り（現在値ベース）{{ help_tip("銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均したものです。保有額の大きい・小さいは考慮しません。今買うとした場合の利回りの目安です。") }}</div><div class="v">{{ kpi.avg_y_now|pct }}</div><div class="t">目標 {{ kpi.target_y_now|pct }} ／ 「1株配当 ÷ 現在値」の平均</div></div>
   <div class="kpi"><div class="k">平均配当利回り（買値ベース）{{ help_tip("銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。") }}</div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
@@ -95,6 +96,14 @@
   <form class="addform" id="holding-add-form" style="display:grid; gap:10px">
     <label>銘柄コード <input type="text" name="code" required></label>
     <span id="holding-add-preview"></span>
+    <label>証券会社
+      <select name="broker" required>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if not brokers %}
+    <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
+    {% endif %}
     <label>口座
       <select name="account_type">
         {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
@@ -113,7 +122,8 @@
   <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
   <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
-    <div class="note">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
+    <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
+    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「銘柄コード」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。</div>
     <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="例：銘柄コード"></label>
     <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座"></label>
     <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="例：平均取得単価"></label>
@@ -269,6 +279,7 @@
     const fd = new FormData(addForm);
     const values = {
       code: (fd.get('code') || '').trim(),
+      broker: fd.get('broker'),
       account_type: fd.get('account_type'),
       avg_price: numOrNull(fd.get('avg_price')),
       shares: intOrNull(fd.get('shares')),
@@ -299,6 +310,7 @@
   // a code that cannot be resolved keeps the confirm button disabled
   // so a mistyped code cannot be registered.
   const addCodeInput = addForm.elements.code;
+  const addBrokerSelect = addForm.elements.broker;
   const addPreview = document.getElementById('holding-add-preview');
   const addSaveBtn = document.getElementById('holding-add-save');
   let addResolveTimer = null;
@@ -333,7 +345,9 @@
         name.className = 'preview-name';
         name.textContent = d.name || code;
         addPreview.appendChild(name);
-        addSaveBtn.disabled = false;
+        // 証券会社が未登録（選べる証券会社が無い）ときは、銘柄が
+        // 引けても追加できないよう有効化しない（Issue #520）。
+        addSaveBtn.disabled = !addBrokerSelect.value;
       } catch (e) {
         if (seq === addResolveSeq) addPreview.textContent = '';
       }
@@ -368,6 +382,9 @@
       }
       const s = await r.json().catch(() => ({}));
       let message = '取り込み ' + (s.baselines ?? 0) + ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
+      if (s.header_skipped) {
+        message += '\n先頭行をヘッダ行として読み飛ばしました';
+      }
       if (s.failures && s.failures.length) {
         message += '\n' + s.failures.map(f => f.row + '行目：' + f.reason).join('\n');
       }

@@ -10,7 +10,6 @@ import する方向は作らない。
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from app import fetch_service
 from app.db import db
 from app.settings import app_config
 from app.templating import templates
@@ -34,11 +33,6 @@ def make_router(*, get_fetch_lock, get_fetch_all):
                 """
             ).fetchall()
             fetch_start_time = app_config(conn)["fetch_start_time"]
-        fetch_refusal = None
-        if runs:
-            fetch_refusal = fetch_service.refusal_reason_from_note(
-                runs[0]["note"]
-            )
         runs_out = []
         for r in runs:
             d = dict(r)
@@ -57,19 +51,19 @@ def make_router(*, get_fetch_lock, get_fetch_all):
             dict(
                 runs=runs_out, prices=prices, daily=daily,
                 fetching=get_fetch_lock().locked(), fetch_start_time=fetch_start_time,
-                fetch_refusal=fetch_refusal,
             ),
         )
 
 
     _DATA_SELECT_SQL = """
         SELECT p.code, s.name, p.price, p.captured_at,
-               ds.dividend_forecast, ds.dividend_yield
+               ds.dividend_forecast, ds.dividend_yield,
+               ds.dividend_disc_date
         FROM (SELECT DISTINCT ON (code) code, price, captured_at
               FROM price_points ORDER BY code, captured_at DESC) p
         LEFT JOIN stocks s ON s.code = p.code
         LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
-                          dividend_yield
+                          dividend_yield, dividend_disc_date
                    FROM daily_snapshots ORDER BY code, snap_date DESC) ds
           ON ds.code = p.code
     """
@@ -83,6 +77,7 @@ def make_router(*, get_fetch_lock, get_fetch_all):
         "price": "p.price",
         "dividend": "ds.dividend_forecast",
         "dividend_yield": "ds.dividend_yield",
+        "dividend_disc_date": "ds.dividend_disc_date",
         "captured_at": "p.captured_at",
     }
 

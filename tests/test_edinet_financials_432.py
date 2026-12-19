@@ -97,7 +97,8 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   書類dict列（search_edinet_documents と同じキー）から対象を選ぶ
   純粋関数。返却は ``{"annual": [{"document": doc,
   "fallback_documents": [親書類...]}, ...], "interim": 同形|None}``。
-  annual は期末日の新しい順に最大9書類（前期併用で最大10年分）、
+  annual は期末日の新しい順に最大10書類（前期併用で最大10年分、
+  配当履歴は5年窓を繋いで最大14年分。#523で9書類から拡大）、
   同一期末では提出日時の新しい書類（訂正）を優先し、親書類は
   fallback_documents に新しい順で並べる。interim は最新年度の
   期末より後に終わる中間期のうち最新の1書類だけ（無ければ None）。
@@ -266,9 +267,11 @@ EXPECTED_ELEMENTS = {
 
 # Issue #472: 経営指標等（jpcrp_cor）の1株当たり項目と発行済
 # 株式総数。EPSは連結行（接尾辞なし）／単体行
-# （_NonConsolidatedMember）、発行済株式総数は提出会社（単体）
-# の表にだけあるため常に _NonConsolidatedMember。
-# 単位はEPSが JPYPerShares、株式数が shares。
+# （_NonConsolidatedMember）。発行済株式総数と1株配当（#523）は
+# 提出会社（単体）の経営指標等の表にだけあるため、連結書類でも
+# 常に _NonConsolidatedMember（2026-12-18、7595有報S100YF23で
+# 実物確認。連結行は無い）。
+# 単位はEPS・配当が JPYPerShares、株式数が shares。
 SUMMARY_ELEMENTS = {
     "basic_eps":
         "jpcrp_cor:BasicEarningsLossPerShareSummaryOfBusinessResults",
@@ -276,11 +279,20 @@ SUMMARY_ELEMENTS = {
         "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
     "issued_shares":
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
+    # Issue #523: 1株配当（提出会社の経営指標等、基準によらず
+    # 同じタグで単体行のみ）。
+    "dividend_per_share":
+        "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
+    "interim_dividend_per_share":
+        "jpcrp_cor:InterimDividendPaidPerShare"
+        "SummaryOfBusinessResults",
 }
 SUMMARY_UNITS = {
     "basic_eps": "JPYPerShares",
     "diluted_eps": "JPYPerShares",
     "issued_shares": "shares",
+    "dividend_per_share": "JPYPerShares",
+    "interim_dividend_per_share": "JPYPerShares",
 }
 
 # 期間（フロー）項目と時点（ストック）項目。
@@ -349,7 +361,12 @@ def _financial_csv_bytes(rows):
 
 
 def _summary_rows(values, omit, basis, suffix, rel, dur_ctx, inst_ctx):
-    """経営指標等（EPS・発行済株式総数）のCSV行（#472）。"""
+    """経営指標等（EPS・発行済株式総数・1株配当）のCSV行。
+
+    EPSは書類の連結・単体に従う。発行済株式総数と1株配当は
+    提出会社（単体）の表の行だけが実在するため、連結書類でも
+    _NonConsolidatedMember で出す（実物の形、#472・#523修正）。
+    """
     rows = []
     for key, element in SUMMARY_ELEMENTS.items():
         if key in omit or key not in values:
@@ -358,6 +375,10 @@ def _summary_rows(values, omit, basis, suffix, rel, dur_ctx, inst_ctx):
         if key == "issued_shares":
             context = inst_ctx + "_NonConsolidatedMember"
             row_basis, kind = "個別", "時点"
+        elif key in ("dividend_per_share",
+                     "interim_dividend_per_share"):
+            context = dur_ctx + "_NonConsolidatedMember"
+            row_basis, kind = "個別", "期間"
         else:
             context = dur_ctx + suffix
             row_basis, kind = basis, "期間"
@@ -457,6 +478,9 @@ CURRENT_VALUES = {
     "basic_eps": 543.21,
     "diluted_eps": 530.12,
     "issued_shares": 10_000_000,
+    # Issue #523: 年間配当（特別配当込み）と中間配当（円）。
+    "dividend_per_share": 80.0,
+    "interim_dividend_per_share": 30.0,
     # Issue #437の新項目。日本基準期間では行なし（None）。
     "capex_combined": None,
     "interest_bearing_liabilities_current": None,
@@ -470,7 +494,9 @@ PRIOR_VALUES = {
 # 1株当たり・株式数は円の項目と同じ差し引きにしない（#472）。
 PRIOR_VALUES.update({
     "basic_eps": 443.21, "diluted_eps": 430.12,
-    "issued_shares": 9_800_000})
+    "issued_shares": 9_800_000,
+    "dividend_per_share": 70.0,
+    "interim_dividend_per_share": 25.0})
 
 # 日本基準期間で行なしになる新項目キー（Issue #437）。
 NEW_ITEM_KEYS = [
@@ -1005,7 +1031,7 @@ def test_select_excludes_withdrawn_expired_and_no_csv():
         ["S100OKOK"]
 
 
-def test_select_annual_capped_at_nine_documents_newest_first():
+def test_select_annual_capped_at_ten_documents_newest_first():
     module = _require_financials_module()
     docs = []
     for year in range(2015, 2027):
@@ -1016,9 +1042,9 @@ def test_select_annual_capped_at_nine_documents_newest_first():
             submit_datetime=datetime(year, 6, 25, 15, 0)))
     selected = module.select_target_documents(docs)
     ends = [e["document"]["period_end"] for e in selected["annual"]]
-    assert len(ends) == 9
+    assert len(ends) == 10
     assert ends[0] == date(2026, 3, 31)
-    assert ends[-1] == date(2018, 3, 31)
+    assert ends[-1] == date(2017, 3, 31)
     assert ends == sorted(ends, reverse=True)
 
 

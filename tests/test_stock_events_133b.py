@@ -44,8 +44,9 @@ list_stock_events、取引履歴画面（GET /orders-and-stock-events）の株�
    いで開始する（平均取得単価＝取得金額÷配分株数）。比例配分で
    端数が出る場合は 422 で何も記録しない。全キーの移行は1つの
    event_group_id で記録する。移行先キーに既存保有があれば平均
-   取得単価に混ざる。新銘柄の名前解決は売買登録と同じ（銘柄
-   マスタ→無ければ Yahoo 取得、失敗は 502 で登録自体を中止）。
+   取得単価に混ざる。新銘柄の銘柄解決は売買登録と同じ（既存
+   stocks→J-Quantsマスタ→相場表由来マスタ、失敗は 502 で
+   登録自体を中止）。
    検証: new_code が code と同じなら 422、対象キーが1つも無い
    （直前の保有なし）なら 422。単一キーでは従来と同じ結果に
    なる。
@@ -477,7 +478,7 @@ def test_code_change_keeps_master_name_for_new_code(client, db):
     assert row["name"] == "新テスト銘柄"
 
 
-def test_code_change_fetches_unknown_new_code_from_yahoo(client, db,
+def test_code_change_resolves_unknown_new_code(client, db,
                                                          monkeypatch):
     _seed_from_holding(db)
 
@@ -495,7 +496,7 @@ def test_code_change_fetches_unknown_new_code_from_yahoo(client, db,
                     account_type="特定", broker=BROKER_FROM)
 
 
-def test_code_change_yahoo_failure_is_502_and_registers_nothing(
+def test_code_change_resolution_failure_is_502_and_registers_nothing(
         client, db, monkeypatch):
     _seed_from_holding(db)
 

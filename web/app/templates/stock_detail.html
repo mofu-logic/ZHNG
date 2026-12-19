@@ -122,7 +122,8 @@
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">1株配当</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
     <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
     <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
     <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>
@@ -132,6 +133,25 @@
 </table>
 </div>
 <div class="note">配当・優待の編集は<a href="/master">配当・優待マスタ</a>で行います。</div>
+</div>
+
+<h2>指標</h2>
+<div class="section-body">
+<div class="tblwrap">
+<table>
+  <tbody>
+    <tr><th style="width:160px">PBR</th><td>{{ indicators.pbr|price }}</td></tr>
+    <tr><th>PBRの開示日</th><td class="date">{{ indicators.pbr_disc_date or '―' }}</td></tr>
+    <tr><th>自己資本比率</th><td>{{ indicators.equity_ratio|pctv }}</td></tr>
+    <tr><th>自己資本比率の開示日</th><td class="date">{{ indicators.equity_ratio_disc_date or '―' }}</td></tr>
+    <tr><th>時価総額</th><td>{% if indicators.market_cap_m is not none %}{{ indicators.market_cap_m|yen }} 百万円{% else %}―{% endif %}</td></tr>
+    <tr><th>時価総額の開示日</th><td class="date">{{ indicators.market_cap_disc_date or '―' }}</td></tr>
+    <tr><th>ROE</th><td>{{ indicators.roe|pctv }}</td></tr>
+    <tr><th>ROEの開示日</th><td class="date">{{ indicators.roe_disc_date or '―' }}</td></tr>
+  </tbody>
+</table>
+</div>
+<div class="note">PBR・自己資本比率・時価総額はJ-Quants財務サマリーから計算した値、ROEは財務サマリーの通期ROE項目の値です（出典：J-Quants、無料枠は12週間遅延）。時価総額は自己株式を除く株式数で計算します。</div>
 </div>
 
 <h2>履歴</h2>
@@ -279,12 +299,12 @@
 <form id="ai-consult-form" style="display:grid; gap:10px; max-width:640px">
   <label>スキル
     <select name="skill_id">
-      {% for s in ai_skills %}<option value="{{ s.id }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
+      {% for s in ai_skills %}<option value="{{ s.id }}" data-skill-name="{{ s.name }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
     </select>
   </label>
   <label>モデル（接続）
     <select name="connection_id">
-      {% for c in ai_connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
+      {% for c in ai_connections %}<option value="{{ c.id }}" data-model="{{ c.model }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
   {% if ai_request_templates %}
@@ -306,7 +326,7 @@
   <ul class="hint" style="font-size:13px; color:var(--color-ink-sub); font-weight:400; margin:0">
     <li>聞きたいことは1つに絞ると、回答の精度が上がります</li>
     <li>金額は『1株いくらで買えば』のように具体的に書いてください</li>
-    <li>AIに渡るのはこの画面で見えている情報だけです。ご自身の計画などの前提は要望に書いてください</li>
+    <li>AIにはこの画面の情報に加え、財務系列・配当履歴・有報の定性情報・計算済み指標などを渡します。ご自身の計画などの前提は要望に書いてください</li>
   </ul>
   <div><button type="submit">AIに相談</button></div>
   <div class="save-error" id="ai-consult-error" style="display:none"></div>
@@ -328,11 +348,116 @@
         timer = setTimeout(refreshHistory, 2000);
       }
     }
+    // 開始直後の仮の行（データ準備中）と、差し替え後の本物の行の
+    // 経過起点（押した時点）。部分更新で履歴が差し替わっても、
+    // 仮の行は出し直し、経過起点は押した時点のまま連続させる。
+    var provisional = null;
+    var elapsedOrigins = {};
+    function formatDateTime(ms) {
+      var d = new Date(ms);
+      function pad(n) { return String(n).padStart(2, '0'); }
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-'
+        + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':'
+        + pad(d.getMinutes());
+    }
+    function textCell(text, className) {
+      var td = document.createElement('td');
+      if (className) td.className = className;
+      td.textContent = text;
+      return td;
+    }
+    function buildProvisionalRow() {
+      var tr = document.createElement('tr');
+      tr.dataset.provisional = 'true';
+      var statusCell = document.createElement('td');
+      var status = document.createElement('span');
+      status.className = 'running-status';
+      var spinner = document.createElement('span');
+      spinner.className = 'spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      var clock = document.createElement('span');
+      clock.className = 'elapsed-clock';
+      clock.dataset.elapsedStart = String(provisional.pressedAt);
+      clock.textContent = '経過 0:00';
+      status.append(spinner, 'データ準備中 ', clock);
+      statusCell.appendChild(status);
+      tr.append(
+        textCell(formatDateTime(provisional.pressedAt), 'date'),
+        textCell(provisional.skillName),
+        textCell(provisional.model),
+        statusCell,
+        textCell('', 'nowrap'));
+      return tr;
+    }
+    function insertProvisionalRow() {
+      var tbody = wrap.querySelector('#ai-consult-history tbody');
+      if (!tbody) {
+        // 履歴が空の状態からでも表として出す（列は履歴表と同じ）。
+        var inner = document.createElement('div');
+        inner.className = 'tblwrap';
+        inner.id = 'ai-history-inner';
+        var table = document.createElement('table');
+        table.id = 'ai-consult-history';
+        var thead = document.createElement('thead');
+        var headRow = document.createElement('tr');
+        ['日時', 'スキル', 'モデル', '状態', ''].forEach(function (label) {
+          var th = document.createElement('th');
+          th.textContent = label;
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        tbody = document.createElement('tbody');
+        table.append(thead, tbody);
+        inner.appendChild(table);
+        wrap.replaceChildren(inner);
+      }
+      tbody.prepend(buildProvisionalRow());
+      updateElapsedClocks();
+    }
+    function addProvisionalHistoryRow(pressedAt, skillName, model) {
+      provisional = {
+        pressedAt: pressedAt, skillName: skillName, model: model};
+      insertProvisionalRow();
+    }
+    function removeProvisionalHistoryRow() {
+      provisional = null;
+      var row = wrap.querySelector('tr[data-provisional="true"]');
+      if (!row) return;
+      var tbody = row.closest('tbody');
+      row.remove();
+      if (tbody && !tbody.querySelector('tr')) {
+        var inner = document.createElement('div');
+        inner.id = 'ai-history-inner';
+        var note = document.createElement('div');
+        note.className = 'note';
+        note.textContent = '相談履歴はまだありません。';
+        inner.appendChild(note);
+        wrap.replaceChildren(inner);
+      }
+    }
+    function applyElapsedOrigins() {
+      // 本物の行は、実行中行の停止ボタンが持つ相談IDで特定する。
+      Object.keys(elapsedOrigins).forEach(function (id) {
+        var stopBtn = wrap.querySelector(
+          '[data-cancel-consultation="' + id + '"]');
+        var row = stopBtn ? stopBtn.closest('tr') : null;
+        var clock = row ? row.querySelector('.elapsed-clock') : null;
+        if (clock) {
+          clock.dataset.elapsedStart = String(elapsedOrigins[id]);
+        } else if (!stopBtn && wrap.querySelector('#ai-consult-history')) {
+          // 実行中でなくなった（停止ボタンが消えた）ら保持を終える。
+          delete elapsedOrigins[id];
+        }
+      });
+    }
     async function refreshHistory() {
       try {
         var r = await fetch('/stocks/' + encodeURIComponent(code) + '/ai-consultations/rows');
         if (r.ok) {
           wrap.innerHTML = await r.text();
+          // 開始待ちの仮の行は部分更新で消さない。
+          if (provisional) insertProvisionalRow();
+          applyElapsedOrigins();
           // 差し替え直後の行はサーバ計算の初期値で描かれるため、
           // 次の1秒tickを待たずブラウザ時刻で再計算する（表示の戻り防止）。
           updateElapsedClocks();
@@ -359,34 +484,61 @@
     if (form) {
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
+        var skillSel = form.querySelector('[name="skill_id"]');
+        var connSel = form.querySelector('[name="connection_id"]');
         var payload = {
           code: code,
-          skill_id: parseInt(form.querySelector('[name="skill_id"]').value, 10),
-          connection_id: parseInt(form.querySelector('[name="connection_id"]').value, 10),
+          skill_id: parseInt(skillSel.value, 10),
+          connection_id: parseInt(connSel.value, 10),
           request: form.querySelector('[name="request"]').value,
         };
-        var r;
-        try {
-          r = await fetch('/api/v1/ai-consultations', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload),
-          });
-        } catch (err) {
-          return;
-        }
-        if (!r.ok) {
-          var d = await r.json().catch(function () { return {}; });
-          var el = document.getElementById('ai-consult-error');
-          if (el) {
-            el.textContent = (typeof d.detail === 'string' && d.detail)
-              ? d.detail : '相談を開始できませんでした（' + r.status + '）';
-            el.style.display = '';
+        var errorEl = document.getElementById('ai-consult-error');
+        if (errorEl) errorEl.style.display = 'none';
+        // サーバ側の文脈組み立てに10数秒かかるため、応答を待たずに
+        // 開始を知らせ、履歴へ仮の行（データ準備中）を足す。
+        // 経過の起点は押した時点とし、差し替え後も連続させる。
+        var pressedAt = Date.now();
+        var skillOpt = skillSel.options[skillSel.selectedIndex];
+        var connOpt = connSel.options[connSel.selectedIndex];
+        addProvisionalHistoryRow(
+          pressedAt,
+          skillOpt ? (skillOpt.dataset.skillName || '') : '',
+          connOpt ? (connOpt.dataset.model || '') : '');
+        showDialog({title: 'AI相談', message: 'AI相談を開始しました。データの準備をしています。回答ができたら履歴から見られます。'});
+        var submitBtn = form.querySelector('button[type="submit"]');
+        await withBusy(submitBtn, async function () {
+          var r;
+          try {
+            r = await fetch('/api/v1/ai-consultations', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(payload),
+            });
+          } catch (err) {
+            removeProvisionalHistoryRow();
+            if (errorEl) {
+              errorEl.textContent = '相談を開始できませんでした';
+              errorEl.style.display = '';
+            }
+            return;
           }
-          return;
-        }
-        await showDialog({title: 'AI相談', message: 'AIに相談しました。回答ができたら履歴から見られます。'});
-        refreshHistory();
+          if (!r.ok) {
+            var d = await r.json().catch(function () { return {}; });
+            removeProvisionalHistoryRow();
+            if (errorEl) {
+              errorEl.textContent = (typeof d.detail === 'string' && d.detail)
+                ? d.detail : '相談を開始できませんでした（' + r.status + '）';
+              errorEl.style.display = '';
+            }
+            return;
+          }
+          var created = await r.json().catch(function () { return {}; });
+          if (created && created.id) {
+            elapsedOrigins[String(created.id)] = pressedAt;
+          }
+          provisional = null;
+          await refreshHistory();
+        });
       });
     }
     // 停止ボタンも履歴フラグメント内にあるため、同じく委譲で受ける。

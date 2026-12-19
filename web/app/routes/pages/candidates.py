@@ -23,8 +23,11 @@ router = APIRouter()
 
 # CSV の列は画面の表の表示項目と揃える（操作列は除く）。
 _CSV_HEADERS = [
-    "銘柄コード", "銘柄名", "優待", "現在値", "前日比", "1株配当",
-    "配当利回り", "PER", "PBR", "自己資本比率", "方針", "優先度",
+    "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
+    "1株配当（会社予想）", "配当予想の開示日",
+    "配当利回り", "PER", "PBR", "PBRの開示日",
+    "自己資本比率", "自己資本比率の開示日",
+    "ROE", "ROEの開示日", "方針", "優先度",
     "メモ", "希望購入価格", "判断更新日",
 ]
 
@@ -110,10 +113,15 @@ def _csv_row(r):
         fmt_price(r["close_price"]),
         change,
         fmt_price(r["dividend_forecast"]),
+        r["dividend_disc_date"] or "―",
         fmt_pct_value(r["dividend_yield"]),
         fmt_price(r["per"]),
         fmt_price(r["pbr"]),
+        r["pbr_disc_date"] or "―",
         fmt_pct_value(r["equity_ratio"]),
+        r["equity_ratio_disc_date"] or "―",
+        fmt_pct_value(r["roe"]),
+        r["roe_disc_date"] or "―",
         r["policy"] or "",
         r["priority"] or "",
         r["memo"] or "",

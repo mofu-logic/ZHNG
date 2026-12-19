@@ -57,16 +57,24 @@ def decode_import_text(raw):
     return None
 
 
-def resolve_import_rows(text, mapping):
+def resolve_import_rows(text, mapping, has_header=None):
     """Resolve the column mapping against the CSV text.
 
     `mapping` maps item names (IMPORT_FIELDS) to a header name or a
     1-based column number, per item; the two styles may be mixed.
-    When any item names a header, the first row is the header row.
-    Returns [(row_number, cells)] for the data rows, where cells
-    maps each mapped item to its raw string (None when the row is
-    shorter than the column). Row numbers are 1-based physical line
-    numbers (the header row is row 1); blank lines are ignored.
+    The first row is the header row when any item names a header
+    (the names resolve against it) or when `has_header` is true
+    (the explicit checkbox of Issue #529, for column-number
+    mappings of a CSV that carries a header row). Without either,
+    the first row is a data row, as before. Whether the first row
+    is a header is never guessed from its values: a guessed skip
+    could silently drop a genuine first data row.
+    Returns ([(row_number, cells)], header_skipped) for the data
+    rows, where cells maps each mapped item to its raw string
+    (None when the row is shorter than the column) and
+    header_skipped tells whether the first row was treated as the
+    header row. Row numbers are 1-based physical line numbers
+    (the header row is row 1); blank lines are ignored.
     Raises ImportFormatError for file-level problems.
     """
     reader = csv.reader(io.StringIO(text, newline=""))
@@ -76,10 +84,13 @@ def resolve_import_rows(text, mapping):
             rows.append((reader.line_num, row))
     if not rows:
         raise ImportFormatError("CSVにデータがありません")
-    has_header = any(not spec.isdigit() for spec in mapping.values())
+    header_skipped = (
+        has_header is True
+        or any(not spec.isdigit() for spec in mapping.values())
+    )
     header = None
     data_rows = rows
-    if has_header:
+    if header_skipped:
         header = [cell.strip() for cell in rows[0][1]]
         data_rows = rows[1:]
     width = len(rows[0][1])
@@ -102,7 +113,7 @@ def resolve_import_rows(text, mapping):
         (number, {field: (row[i] if i < len(row) else None)
                    for field, i in index.items()})
         for number, row in data_rows
-    ]
+    ], header_skipped
 
 
 def parse_import_row(cells):
@@ -123,10 +134,14 @@ def parse_import_row(cells):
     values = {"code": code}
     account = (cells.get("account_type") or "").strip() or "特定"
     if account not in ACCOUNT_TYPES:
+        # The cell value itself stays out of the reason: with a
+        # mis-mapped column it could be an amount or other CSV
+        # data, and reasons are also kept in the log (Issue #529).
+        # The row number points back at the CSV.
         raise ImportRowError(
             "口座が不正です（"
             + "・".join(ACCOUNT_TYPES)
-            + f"のいずれか）: {account}"
+            + "のいずれか）"
         )
     values["account_type"] = account
     if "avg_price" in cells:

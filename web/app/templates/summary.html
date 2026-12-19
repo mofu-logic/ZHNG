@@ -10,27 +10,22 @@
 <div class="note">完了したバッチはまだありません。</div>
 {% endif %}
 <div><a href="/data">データ更新画面を開く</a></div>
-{% if fetch_notice %}
-<div class="note">{{ fetch_notice.reason }}対処：{{ fetch_notice.remedy }}</div>
-{% endif %}
 {% if holiday_failed %}
 <div class="note">祝日の取得に失敗しました。取引日の判定は保持済みのデータ（無い場合は土日）で続けています。</div>
 {% endif %}
 </div>
 
-<h2>日経平均</h2>
+<h2>株式相場表の取り込み</h2>
 <div class="section-body">
-{% if nikkei %}
-<div style="font-size:16px">
-  {{ nikkei.prev_date.strftime('%m/%d') }} 終値 {{ nikkei.prev_close|price }} → {{ nikkei.date.strftime('%m/%d') }} 終値 {{ nikkei.close|price }}
-  （<span class="{{ 'pos' if nikkei.diff >= 0 else 'neg' }}">{{ nikkei.diff|signed2 }} ／ {{ nikkei.pct|pcts }}</span>）
-</div>
-{% if nikkei_holiday %}
-<div class="note">本日（{{ nikkei_holiday.today.strftime('%m/%d') }}）は休場日のため、直近の取引日（{{ nikkei_holiday.snapshot_date.strftime('%m/%d') }}）の終値を表示しています。</div>
-{% endif %}
+{% for q in quotation_imports %}
+{% if q.status == 'success' %}
+<div>{{ q.market }}：{{ q.snap_date.strftime('%m/%d') }}分 {{ '{:,}'.format(q.row_count) }}銘柄を取り込みました（売買なし {{ '{:,}'.format(q.no_trade_count) }}銘柄）。</div>
+{% elif q.status == 'failed' %}
+<div class="attention">{{ q.market }}：{% if q.snap_date %}{{ q.snap_date.strftime('%m/%d') }}分の{% endif %}取り込みに失敗しました。{{ q.error }}</div>
 {% else %}
-<div class="note">日経平均のデータはまだありません（次回の夜間バッチから取得します）。</div>
+<div class="note">{{ q.market }}：まだ取り込んでいません。</div>
 {% endif %}
+{% endfor %}
 </div>
 
 <h2>銘柄の騰落数</h2>
@@ -70,7 +65,7 @@
 {% if changes %}
 <div class="tblwrap" style="margin-top:8px">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">1株配当</th><th class="num">配当利回り</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">1株配当（会社予想）</th><th class="num">配当利回り</th></tr></thead>
   <tbody>
   {% for c in changes %}
     <tr>

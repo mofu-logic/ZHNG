@@ -18,6 +18,7 @@ import pytest
 from app.config import JST
 
 TODAY = datetime.datetime.now(JST).date()
+BROKER = "テスト証券"
 
 
 def d(days_from_today):
@@ -33,7 +34,16 @@ def _seed_stock(db, code="9999"):
     db.commit()
 
 
-def _holding(db, code="9999", account_type="特定", broker=None):
+def _seed_broker(db, name=BROKER):
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
+def _holding(db, code="9999", account_type="特定", broker=BROKER):
     return db.execute(
         "SELECT * FROM holdings WHERE code = %s AND account_type = %s"
         " AND broker IS NOT DISTINCT FROM %s",
@@ -76,9 +86,12 @@ def _align(client, holding_id, **over):
                        json=payload)
 
 
-def _add_holding(client, **over):
+def _add_holding(client, db, **over):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    _seed_broker(db)
     payload = {
         "code": "9999",
+        "broker": BROKER,
         "account_type": "特定",
         "avg_price": 800,
         "shares": 100,
@@ -99,9 +112,10 @@ def _setup_pending_buy(client, db, *, buy_date):
     """100株の基点の後に「基点に含まれていない」買い50株 (500円)
     を登録し、導出が150株・700円の状態を作る。差分イベントを返す。"""
     _seed_stock(db)
-    r = _add_holding(client, shares=100, avg_price=800)
+    r = _add_holding(client, db, shares=100, avg_price=800)
     assert r.status_code == 201, r.text
-    _buy_api(client, avg_price=500, shares=50, executed_shares=50,
+    _buy_api(client, broker=BROKER, avg_price=500, shares=50,
+             executed_shares=50,
              executed_date=buy_date.isoformat(), baseline_included=False)
     _assert_holding(db, 150, 700)
     deltas = [e for e in _delta_events(db) if e["delta_shares"] == 50]
@@ -117,10 +131,11 @@ def _seed_direct_delta(db, *, delta, price, on, not_in_baseline=True,
         " source_type, source_id, delta_shares, price, event_date,"
         " shares_before, shares_after, avg_price_before,"
         " avg_price_after, not_in_baseline, voided_at)"
-        " VALUES ('9999', '特定', NULL, 'buy', 'buy_lot', NULL,"
+        " VALUES ('9999', '特定', %s, 'buy', 'buy_lot', NULL,"
         " %s, %s, %s, 0, %s, NULL, %s, %s,"
         " CASE WHEN %s THEN now() END) RETURNING *",
-        (delta, price, on, delta, price, not_in_baseline, voided),
+        (BROKER, delta, price, on, delta, price, not_in_baseline,
+         voided),
     ).fetchone()
     db.commit()
     return row
@@ -173,7 +188,7 @@ def test_create_holding_with_pending_not_in_baseline_buy_matches_absolute(
     # _place_baseline_on_key を共有する保有追加でも同じずれが
     # 起こっていた。絶対値登録で入力どおりになること。
     pending = _setup_pending_buy(client, db, buy_date=d(-3))
-    r = _add_holding(client, shares=150, avg_price=700)
+    r = _add_holding(client, db, shares=150, avg_price=700)
     assert r.status_code == 201, r.text
     _assert_holding(db, 150, 700)
     after = [e for e in _delta_events(db) if e["id"] == pending["id"]]

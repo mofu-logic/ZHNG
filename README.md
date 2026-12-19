@@ -18,9 +18,23 @@
 - リポジトリは意図的に Public です。個人の実データ・秘密情報・
   環境固有の情報（アドレス、ホスト名、ネットワーク構成）は
   含まれていませんし、コミットもしないでください。初期データも
-  含まれないため、セットアップ直後は空の状態から始まります。
-- 株価と配当予想は夜間バッチ（開始時刻は設定で変更可能、
-  デフォルト 01:00 JST）で自動取得します。
+  含まれないため、セットアップ直後は保有データは空の状態から
+  始まります。
+- 株価（終値・四本値・出来高）は各取引所の株式相場表（日報PDF）
+  から取り込みます。東証分は人がダウンロードしたPDFをPC側
+  スクリプト（`tools/windows/Watch-StockQuotations.ps1`）が
+  転送し、名証・福証・札証分は1日1回取得します。配当予想・
+  銘柄名・市場・業種と、PBR・自己資本比率・時価総額・ROEの取得元は
+  J-Quants（無料枠は12週間遅延）から蓄積し、J-Quantsに無い銘柄の
+  市場・業種は相場表由来マスタで埋め、夜間バッチ
+  （開始時刻は設定で変更可能、デフォルト01:00 JST）で反映します。データと取得元の一覧は
+  [docs/data-sources.md](docs/data-sources.md) にあります。新規登録時の
+  銘柄コード解決は登録済み銘柄・J-Quants銘柄マスタ・相場表由来
+  マスタの優先順位で、銘柄名が相場表由来の場合はEDINET蓄積の
+  発行者提出の提出者名から正式名に寄せます（名証・福証・札証
+  のみの銘柄や上場直後の銘柄も登録できます）。手順は
+  [運用手順書](docs/runbook.md)「株式相場表の取り込み」を
+  参照してください。
 
 ## 画面一覧
 
@@ -57,7 +71,6 @@ flowchart LR
     web --> pdf["pdf-converter<br/>PDF→Markdown変換<br/>（外部アクセスなし）"]
     web --> renderer["page-renderer<br/>動的ページの描画取得"]
     analysis["analysis-index<br/>EDINET／J-Quants の取得と蓄積"] --> db
-    web -.-> yahoo["Yahoo!ファイナンス日本<br/>（株価・配当予想）"]
     web -.-> aimodel["AIモデル接続先<br/>（設定画面で登録）"]
     renderer -.-> webs["外部Webページ<br/>（AI相談の参照）"]
     analysis -.-> edinet["EDINET"]
@@ -66,11 +79,11 @@ flowchart LR
 
 | サービス | 役割 |
 | --- | --- |
-| `web` | 画面（サーバサイド描画）と `/api/v1`、夜間バッチのスケジューラ、AI相談の実行 |
+| `web` | 画面（サーバサイド描画）と `/api/v1`、夜間バッチのスケジューラ、株式相場表の取り込み、AI相談と保有株のニュースの実行 |
 | `db` | PostgreSQL 18。本体DBと解析用DB `stock_analysis` の2つを持つ。データは named volume に永続化 |
 | `pdf-converter` | AI相談で取得した PDF を Markdown へ変換するサイドカー。internal ネットワークのみで外部アクセスせず、ポートも公開しない |
 | `page-renderer` | 動的表示ページをヘッドレスブラウザで描画して本文を返すサイドカー。ポートは公開しない |
-| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリーの取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
+| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリー・銘柄マスタ・日足株価の取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
 
 ### 技術スタック
 
@@ -101,14 +114,17 @@ cp .env.example .env
 # 2. イメージをビルドする
 docker compose build
 
-# 3. db を起動し、解析用DBを作成する（初回のみ）
-docker compose up -d db
+# 3. 受け取り・出力フォルダを作る（初回のみ）
+mkdir -p quotation-inbox debug-traces
+
+# 4. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
+docker compose up -d --wait db
 docker compose exec db createdb -U stock stock_analysis
 
-# 4. マイグレーションを適用する（起動時には自動適用されない）
+# 5. マイグレーションを適用する（起動時には自動適用されない）
 docker compose run --rm web alembic upgrade head
 
-# 5. 全サービスを起動する
+# 6. 全サービスを起動する
 docker compose up -d
 ```
 
@@ -153,5 +169,6 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | 決定の理由（なぜそう決めたか） | [docs/adr/](docs/adr/README.md) |
 | 運用手順（デプロイ・障害時確認など） | [docs/runbook.md](docs/runbook.md) |
 | テーブル・列・設定キーの意味 | [docs/data-dictionary.md](docs/data-dictionary.md) |
+| データと取得元（遅延・手動取得・規約上の注意） | [docs/data-sources.md](docs/data-sources.md) |
 | スキーマそのもの | `web/migrations/`（Alembic） |
 | 作業の指針と手順（PR・レビュー・テスト） | [AGENTS.md](AGENTS.md) と `.agents/skills/` |

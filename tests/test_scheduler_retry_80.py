@@ -7,8 +7,8 @@ Specification (agreed 2026-12-04):
 2. The retry happens exactly once, 30 minutes after the exception.
    If the retry itself raises, there is no further retry (the
    failure is logged).
-3. The retry goes through the same fetch_all path, so the usual
-   start-time estimate rule (_fetch_refusal) applies to it too.
+3. The retry goes through the same fetch_all path as a normal
+   batch run.
 4. The retry is recorded in fetch_runs: it is fetch_all called
    with note="batch-retry", so fetch_runs.note is "batch-retry"
    (the first attempt keeps note="batch").
@@ -182,9 +182,9 @@ def test_batch_success_is_not_retried(monkeypatch):
 def test_fetch_all_batch_retry_records_note_in_fetch_runs(
     db, monkeypatch
 ):
-    """Run the real fetch_all (Yahoo replaced by the fake client of
-    tests/test_fetch.py) with note="batch-retry" and check that
-    fetch_runs records exactly that note."""
+    """Run the real fetch_all (external fetching replaced by the
+    fake client of tests/test_fetch.py) with note="batch-retry"
+    and check that fetch_runs records exactly that note."""
     from app import main
 
     freeze_fetch_time(monkeypatch)

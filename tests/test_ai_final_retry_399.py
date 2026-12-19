@@ -4,16 +4,20 @@
 
 1. トリガ: ツール往復の上限（10回）到達後の最終生成の応答が、
    テキスト形式ツールコールとして解釈される場合、または従来
-   ロジックで「解釈できない形式」と判定される場合に、再送が
-   1回だけ発動する。
+   ロジックで「解釈できない形式」と判定される場合に、再送
+   フェーズが1回だけ発動する（#546: 再送内の calculate
+   往復は上限の範囲で複数回あり得る）。
 2. 再送リクエスト: 最終生成と同じ文脈の末尾に、次の趣旨の明示
-   指示を追加したものとする。再送でもツール定義は渡さない。
-   - ツールはもう使えないこと
+   指示を追加したものとする。再送では calculate のみの
+   ツール定義を渡す（Issue #546 で更新）。
+   - calculate 以外のツールはもう使えないこと
    - これまでに集まった情報だけを使って、文章で回答すること
    - 情報が不足する場合は、その旨と不足している情報を述べること
 3. 再送の応答が文章であれば、それを回答として成功確定する。
-   再送でもツール呼び出し等が返れば、従来どおり失敗確定する。
-   再送は1回だけ（複数回化しない）。
+   再送でも calculate 以外のツール呼び出し等が返れば、
+   従来どおり失敗確定する。再送フェーズの発動は1回だけ
+   とし、calculate 往復の上限と上限後の確定生成は
+   test_ai_final_retry_546.py が定義する。
 4. 再送も全体 deadline の対象とし、残り時間がなければ再送せず
    失敗確定する。
 5. ログ: 再送の実施と結果を ``ai_consultation.final_retry`` に
@@ -21,7 +25,7 @@
 6. 範囲外の担保: 通常ラウンド（上限到達前）の解釈不能は従来
    どおり即失敗し再送は発動しない。最終生成が構造化 tool_calls
    で calculate 以外を返すケースは、#406 で再送トリガになった
-   （実行されず、ツールなし再送へ進む）。
+   （実行されず、calculate のみの再送へ進む）。
    最終生成が通常の文章を返せば再送なしで成功する（回帰ガード）。
 
 フェイク境界（契約）: chat completions は httpx を差し替える
@@ -175,7 +179,8 @@ class ScriptedChat:
 
 def _rounds_then_final(final_first, retry_response=None):
     """往復10回は構造化ツールコールを返し続け、最終フェーズ
-    （#406: calculate のみの最終生成→ツールなしの再送）の順に
+    （#406: calculate のみの最終生成→#546: calculate のみの
+    再送）の順に
     final_first / retry_response を返す。"""
     state = {"final_calls": 0}
 
@@ -464,8 +469,12 @@ def _payload_text(payload):
 def _assert_retry_instruction(final_payload, retry_payload):
     """再送リクエストは最終生成と同じ文脈の末尾に、明示指示が
     追加されたものであること（追加分に3つの趣旨が含まれる）。"""
-    assert not (retry_payload or {}).get("tools"), (
-        "再送でもツール定義を渡さないはずです")
+    retry_tool_names = [
+        (t.get("function") or {}).get("name")
+        for t in (retry_payload or {}).get("tools") or []]
+    assert retry_tool_names == ["calculate"], (
+        f"再送のツール定義は calculate のみのはずです: "
+        f"{retry_tool_names}")
     final_text = _payload_text(final_payload)
     retry_text = _payload_text(retry_payload)
     final_lines = set(final_text.splitlines())
@@ -474,8 +483,11 @@ def _assert_retry_instruction(final_payload, retry_payload):
         if line not in final_lines)
     assert extra.strip(), (
         "再送リクエストに最終生成の文脈への追加がありません")
-    assert "ツール" in extra and ("使え" in extra or "使わ" in extra), (
-        f"再送指示に「ツールはもう使えない」趣旨がありません: {extra!r}")
+    assert "calculate" in extra and (
+        "だけ" in extra or "以外" in extra
+        or "使え" in extra or "使わ" in extra), (
+        f"再送指示に「calculate 以外のツールは使えない」趣旨が"
+        f"ありません: {extra!r}")
     assert "文章" in extra or "テキスト" in extra, (
         f"再送指示に「文章で回答する」趣旨がありません: {extra!r}")
     assert "不足" in extra, (
@@ -589,9 +601,10 @@ def test_final_retry_only_once_when_retry_returns_tool_call(
     conn_id, skill_id = _setup_consult(ai_client, db)
     _cid, done = _start_and_wait(ai_client, conn_id, skill_id)
     assert done.get("status") in FAILED, done
-    assert UNPARSEABLE in _error_text(done), (
-        f"失敗理由に「{UNPARSEABLE}」を含む文言が残るはずです: "
-        f"{_error_text(done)!r}")
+    # 再送内の許可外ツールは再送内専用の理由文になる（#546）
+    assert "最終再送でcalculate以外のツール呼び出し" in (
+        _error_text(done)), _error_text(done)
+    assert "上限到達" not in _error_text(done), _error_text(done)
     assert len(tool_env.chat.calls) == 12, (
         f"再送は1回だけのはずです（API呼び出し12回）: "
         f"{len(tool_env.chat.calls)}")
@@ -708,8 +721,8 @@ def test_unparseable_normal_round_fails_without_retry(
 def test_final_generation_structured_non_calculate_retries(
         ai_client, db, tool_env):
     """最終生成が構造化 tool_calls で calculate 以外を返すケースは、
-    #406 で再送トリガになった。ツールは実行されず、ツールなし
-    再送の文章で成功確定する。"""
+    #406 で再送トリガになった。ツールは実行されず、
+    calculate のみの再送の文章で成功確定する。"""
     tool_env.chat.responder = _rounds_then_final(
         _tool_payload("web_search", {"query": QUERY},
                       call_id="call_final"),

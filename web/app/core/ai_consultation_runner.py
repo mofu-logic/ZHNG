@@ -6,16 +6,30 @@ Issue #420 で ai_consultation から分割。通常／最終／確定フェー�
 ツール定義は呼び出し側から受け取る（差し替え境界は ai_consultation
 側に残し、ファサード経由の定数差し替えを静かに無効にしないため）。
 回答本文はログに出さない。
+
+最終再送は最終フェーズと同じ形（calculate のみ・同じ往復上限・
+上限到達後はツールなしの確定生成）にそろえる（Issue #546）。
+ただし再送は明示指示を末尾に足して1回だけ発動し、ラウンドとして
+数えず、再送内の失敗（calculate 以外のツール・空の応答・前置き
+だけの応答・解釈不能）ではさらなる再送をせず失敗確定する点が
+最終フェーズと異なるため、実行ループは分けて判定を共有する。
 """
 import json
 
+from app.core.ai_answer_completeness import (
+    _incomplete_error,
+    _incomplete_kind,
+)
 from app.core.ai_chat_client import (
     ConsultationCancelled as ConsultationCancelled,
     _connection_timeout,
     _extract_answer,
     _message_of,
 )
-from app.core.ai_prompt import FINAL_RETRY_INSTRUCTION
+from app.core.ai_prompt import (
+    FINAL_RETRY_CONTINUATION_INSTRUCTION,
+    FINAL_RETRY_INSTRUCTION,
+)
 from app.core.ai_settings import DEFAULT_MAX_TOOL_ROUNDS
 from app.core.ai_tool_call_text import parse_text_tool_calls
 # 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。
@@ -26,6 +40,13 @@ FINAL_GENERATION_TOOL_CALL_ERROR = (
     "モデルが解釈できない形式でツール呼び出しを返しました"
     "（ツール往復の上限到達後の最終生成）"
 )
+# 最終再送内の許可外ツール呼び出しの理由文（Issue #546）。
+# 再送の契機は通常フェーズの空・前置き応答にも広がるため、
+# 上限到達を理由にせず、再送内で起きたこととして述べる。
+FINAL_RETRY_TOOL_CALL_ERROR = (
+    "モデルが最終再送でcalculate以外のツール呼び出しを返しました")
+FINAL_RETRY_DETERMINED_TOOL_CALL_ERROR = (
+    "モデルが最終再送の確定生成でツール呼び出しを返しました")
 
 # 通常フェーズのツール往復上限（全ツールが使える）の既定値。
 # 接続ごとに設定でき（Issue #424）、未設定の接続ではこの値を使う。
@@ -160,56 +181,139 @@ def _emit_final_retry(consultation_id, succeeded, *, emit_event):
     )
 
 
-def _retry_final_generation(connection, current, consultation_id,
-                            deadline, stats, count, original_error, *,
-                            timed_post_chat, emit_event, monotonic,
-                            is_cancelled=None):
-    """最終生成の失敗を、明示指示を末尾に足した再送1回で救済する。
-
-    再送も全体の deadline の対象とし、残り時間がなければ再送せず
-    元の失敗で確定させる。再送の応答が文章であれば回答として返し、
-    ツール呼び出し等が返れば失敗で確定させる。再送はラウンドとして
-    数えず、結果は ai_consultation.final_retry にのみ記録する。
-    """
-    _raise_if_cancelled(is_cancelled)
+def _answer_or_none(body):
+    """応答から回答本文を取り出し、読み取れなければ None を返す。"""
     try:
-        remaining = _remaining_or_raise(deadline, monotonic)
+        return _extract_answer(body)
     except RuntimeError:
-        raise original_error
-    retry_messages = list(current) + [
-        {"role": "user", "content": FINAL_RETRY_INSTRUCTION}]
-    try:
+        return None
+
+
+def _tool_call_names(tool_calls):
+    """tool_calls のツール名一覧を返す（形が壊れていれば None）。"""
+    return [((call or {}).get("function") or {}).get("name")
+            for call in tool_calls]
+
+
+def _run_final_retry_rounds(connection, retry_messages, consultation_id,
+                            deadline, stats, count, counter, *,
+                            timed_post_chat, execute_tool, emit_event,
+                            monotonic, calculate_tool_definitions,
+                            max_calculate_rounds, is_cancelled=None):
+    """再送内の生成を回し (回答, ツール実行回数) を返す。
+
+    最終フェーズと同じ形で、calculate のみの往復を上限まで許し、
+    上限到達後はツールなしの確定生成を1回行う。calculate 以外の
+    ツール呼び出し（構造化／テキスト形式、上限後の確定生成での
+    calculate を含む）は実行せず失敗確定し、空・前置きだけの
+    応答も回答として受け取らず失敗確定する（さらなる再送は
+    しない）。
+    """
+    retry_round = 0
+    while True:
+        _raise_if_cancelled(is_cancelled)
+        remaining = _remaining_or_raise(deadline, monotonic)
+        tools = (
+            calculate_tool_definitions
+            if retry_round < max_calculate_rounds else None)
         # 一時デバッグ（Issue #472）: 再送の生成もトレースする。
         body, _elapsed = call_with_trace_label(
             timed_post_chat, connection, retry_messages, stats,
-            timeout=remaining, is_cancelled=is_cancelled,
+            tools=tools, timeout=remaining, is_cancelled=is_cancelled,
             trace_label=f"consultation-{consultation_id}-retry")
         message = _message_of(body)
-        if message.get("tool_calls") or _parse_text_tool_calls_or_raise(
-                message.get("content"), emit_event=emit_event) is not None:
-            raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
-        answer = _extract_answer(body)
+        content = message.get("content")
+        tool_calls = message.get("tool_calls")
+        if not tool_calls:
+            parsed = _parse_text_tool_calls_or_raise(
+                content, emit_event=emit_event)
+            if parsed is None:
+                answer = _answer_or_none(body)
+                kind = _incomplete_kind(answer)
+                if kind is not None:
+                    raise RuntimeError(
+                        _incomplete_error(kind, in_retry=True))
+                return answer, count
+            message = _healed_assistant_message(content, parsed, count)
+            tool_calls = message["tool_calls"]
+        names = _tool_call_names(tool_calls)
+        if not tools:
+            raise RuntimeError(
+                FINAL_RETRY_DETERMINED_TOOL_CALL_ERROR)
+        if any(name != "calculate" for name in names):
+            raise RuntimeError(FINAL_RETRY_TOOL_CALL_ERROR)
+        _raise_if_cancelled(is_cancelled)
+        retry_messages.append(message)
+        count = _execute_tool_calls(
+            retry_messages, tool_calls, consultation_id, count, counter,
+            phase="final", execute_tool=execute_tool,
+            is_cancelled=is_cancelled)
+        retry_round += 1
+
+
+def _retry_final_generation(connection, current, consultation_id,
+                            deadline, stats, count, original_error, *,
+                            timed_post_chat, execute_tool, emit_event,
+                            monotonic, calculate_tool_definitions,
+                            max_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
+                            counter=None, prelude=None,
+                            is_cancelled=None):
+    """失敗した生成を、明示指示を末尾に足した再送で救済する。
+
+    再送の発動は1回だけとし、再送内では最終フェーズと同じ形で
+    calculate のみを上限（最終フェーズの往復上限を共有）まで
+    使える。調査系ツールは止めたままで、上限到達後はツールなし
+    の確定生成へ移る。再送も全体の deadline の対象とし、残り
+    時間がなければ再送せず元の失敗で確定させる。再送はラウンド
+    として数えず、結果は ai_consultation.final_retry に1件だけ
+    記録する。前置きだけの応答を契機とする場合は、文脈に含めた
+    前置きの続きを書かせ、最終回答は前置きと続きを合わせる。
+    """
+    _raise_if_cancelled(is_cancelled)
+    try:
+        _remaining_or_raise(deadline, monotonic)
+    except RuntimeError:
+        raise original_error
+    instruction = FINAL_RETRY_INSTRUCTION + (
+        FINAL_RETRY_CONTINUATION_INSTRUCTION if prelude else "")
+    retry_messages = list(current) + [
+        {"role": "user", "content": instruction}]
+    try:
+        answer, count = _run_final_retry_rounds(
+            connection, retry_messages, consultation_id, deadline,
+            stats, count, counter, timed_post_chat=timed_post_chat,
+            execute_tool=execute_tool, emit_event=emit_event,
+            monotonic=monotonic,
+            calculate_tool_definitions=calculate_tool_definitions,
+            max_calculate_rounds=max_calculate_rounds,
+            is_cancelled=is_cancelled)
     except RuntimeError:
         _emit_final_retry(consultation_id, False, emit_event=emit_event)
         raise
     _emit_final_retry(consultation_id, True, emit_event=emit_event)
+    if prelude and not answer.lstrip().startswith(prelude.strip()):
+        answer = f"{prelude}\n\n{answer}"
     return answer, count
 
 
 class _FinalRetryNeeded(Exception):
-    """最終フェーズの応答を再送で救済すべきことを表す内部例外。
+    """応答を最終再送で救済すべきことを表す内部例外。
 
-    許可されていないツール呼び出し（calculate との同時返却を
-    含む）や解釈不能な応答では、どれも実行せずに再送へ進む。
+    制限のあるフェーズで許可されていないツール呼び出し
+    （calculate との同時返却を含む）や解釈不能な応答では、どれも
+    実行せずに再送へ進む。空の応答と前置きだけの応答も、通常
+    フェーズを含め即失敗・回答確定にせず再送へ進む（Issue #546）。
     その時点までのツール実行回数を保持し、再送成功時の
-    tool_calls_count に最終フェーズの実行分も数えられるように
-    する。
+    tool_calls_count にそれまでの実行分も数えられるようにする。
+    前置きだけの応答では前置き本文も保持し、再送で続きを書かせて
+    最終回答に合わせる。
     """
 
-    def __init__(self, original_error, count):
+    def __init__(self, original_error, count, prelude=None):
         super().__init__(str(original_error))
         self.original_error = original_error
         self.count = count
+        self.prelude = prelude
 
 
 def _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count):
@@ -221,8 +325,7 @@ def _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count):
     """
     if allowed_names is None:
         return
-    names = [((call or {}).get("function") or {}).get("name")
-             for call in tool_calls]
+    names = _tool_call_names(tool_calls)
     if any(name not in allowed_names for name in names):
         raise _FinalRetryNeeded(
             RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR), count)
@@ -241,7 +344,10 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
     ツールも従来どおりエラー文字列としてモデルへ返す。制限の
     ある最終・確定フェーズで許可外のツール呼び出し（許可された
     ものとの同時返却を含む）や解釈不能な応答が返れば、どれも
-    実行せず _FinalRetryNeeded を送出して再送へ進む。
+    実行せず _FinalRetryNeeded を送出して再送へ進む。空の応答と
+    前置きだけの応答は、通常フェーズを含め全フェーズで回答として
+    受け取らず再送へ進む（Issue #546）。前置きは文脈へ残し、
+    再送で続きを書かせる。
     """
     for round_no in range(first_round_no, first_round_no + max_rounds):
         _raise_if_cancelled(is_cancelled)
@@ -275,7 +381,16 @@ def _run_generation_phase(connection, current, consultation_id, deadline,
                             content, round_elapsed, stats,
                             emit_event=emit_event)
                 _raise_if_cancelled(is_cancelled)
-                return _extract_answer(body), count, round_no + 1
+                answer = _answer_or_none(body)
+                kind = _incomplete_kind(answer)
+                if kind is None:
+                    return answer, count, round_no + 1
+                if kind == "prelude":
+                    current.append(
+                        {"role": "assistant", "content": answer})
+                raise _FinalRetryNeeded(
+                    RuntimeError(_incomplete_error(kind)), count,
+                    prelude=answer if kind == "prelude" else None)
             source = "text_healing"
             message = _healed_assistant_message(content, parsed, count)
             tool_calls = message["tool_calls"]
@@ -301,9 +416,12 @@ def run_with_tools(connection, messages, consultation_id, started,
     フェーズは許可ツール集合と往復上限で切り替わる。通常
     フェーズ（全ツール、上限10回）の後は最終フェーズ
     （calculate のみ、上限10回）へ移り、その上限にも達したら
-    ツールなしの確定生成を1回行う。最終・確定フェーズで
-    許可外のツール呼び出し等が返れば、実行せずツールなし・
-    明示指示付きの再送1回で救済する。
+    ツールなしの確定生成を1回行う。最終・確定フェーズで許可外の
+    ツール呼び出し等が返った場合と、通常フェーズを含め空の応答・
+    前置きだけの応答が返った場合は、明示指示付きの最終再送で
+    救済する。再送内でも calculate のみを最終フェーズと同じ
+    上限まで使え、上限到達後はツールなしの確定生成へ移る
+    （Issue #546）。
 
     全体の制限は接続タイムアウトに従い、開始からの deadline を
     各API呼び出しの残り時間として適用する。
@@ -322,12 +440,12 @@ def run_with_tools(connection, messages, consultation_id, started,
             emit_event=emit_event, monotonic=monotonic,
             is_cancelled=is_cancelled)
 
-    answer, count, round_no = run_phase(
-        count, 1, tools=tool_definitions, allowed_names=None,
-        max_rounds=max_tool_rounds, phase="normal")
-    if answer is not None:
-        return answer, count
     try:
+        answer, count, round_no = run_phase(
+            count, 1, tools=tool_definitions, allowed_names=None,
+            max_rounds=max_tool_rounds, phase="normal")
+        if answer is not None:
+            return answer, count
         answer, count, round_no = run_phase(
             count, round_no, tools=calculate_tool_definitions,
             allowed_names={"calculate"},
@@ -342,5 +460,9 @@ def run_with_tools(connection, messages, consultation_id, started,
         return _retry_final_generation(
             connection, current, consultation_id, deadline, stats,
             e.count, e.original_error, timed_post_chat=timed_post_chat,
-            emit_event=emit_event, monotonic=monotonic,
+            execute_tool=execute_tool, emit_event=emit_event,
+            monotonic=monotonic,
+            calculate_tool_definitions=calculate_tool_definitions,
+            max_calculate_rounds=max_final_calculate_rounds,
+            counter=counter, prelude=e.prelude,
             is_cancelled=is_cancelled)

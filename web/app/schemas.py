@@ -20,7 +20,10 @@ from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
     DEFAULT_FETCH_START_TIME,
+    DEFAULT_LOG_RETENTION_DAYS,
     FETCH_START_TIME_PATTERN,
+    MAX_BENEFIT_DEADLINE_ALERT_DAYS,
+    MAX_LOG_RETENTION_DAYS,
 )
 
 
@@ -214,7 +217,9 @@ class SettingsIn(BaseModel):
     target_yield_buy_pct: float = Field(ge=0)
     target_yield_now_pct: float = Field(ge=0)
     target_yield_portfolio_pct: float = Field(ge=0)
-    log_retention_days: int = Field(default=90, ge=1, le=3650)
+    log_retention_days: int = Field(
+        default=DEFAULT_LOG_RETENTION_DAYS, ge=1,
+        le=MAX_LOG_RETENTION_DAYS)
     otel_enabled: bool = False
     otel_endpoint: str | None = None
     swagger_enabled: bool = False
@@ -222,7 +227,8 @@ class SettingsIn(BaseModel):
         default=DEFAULT_FETCH_START_TIME, pattern=FETCH_START_TIME_PATTERN
     )
     benefit_deadline_alert_days: int = Field(
-        default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0, le=3650
+        default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0,
+        le=MAX_BENEFIT_DEADLINE_ALERT_DAYS
     )
 
 
@@ -268,6 +274,7 @@ class BenefitOut(BaseModel):
     name: str | None
     dividend_forecast: float | None
     dividend_auto: float | None
+    dividend_disc_date: date | None = None
     benefit_value: float | None
     benefit_desc: str | None
     benefit_status: str | None
@@ -292,6 +299,11 @@ class SettingsOut(BaseModel):
 class HoldingIn(BaseModel):
     code: Annotated[str, StringConstraints(strip_whitespace=True,
                                            min_length=1)]
+    # 保有のキーは（銘柄コード・口座・証券会社）。手動追加でも
+    # 証券会社は必須で、登録済みかどうかはルート側で検証する
+    # （Issue #520）。前後の空白は取り除く。
+    broker: Annotated[str, StringConstraints(strip_whitespace=True,
+                                             min_length=1)]
     account_type: Annotated[str, StringConstraints(strip_whitespace=True,
                                                    min_length=1)]
     avg_price: float = Field(ge=0)
@@ -358,6 +370,9 @@ class HoldingImportOut(BaseModel):
     failed: int
     failures: list[HoldingImportFailureOut]
     discrepancies: list[HoldingImportDiscrepancyOut]
+    # 先頭行をヘッダ行として読み飛ばしたか（Issue #529）。
+    # 結果表示で黙って落とさないために返す。
+    header_skipped: bool
 
 
 class HoldingAlignIn(BaseModel):
@@ -426,10 +441,15 @@ class CandidateOut(BaseModel):
     change: float | None
     change_pct: float | None
     dividend_forecast: float | None
+    dividend_disc_date: date | None = None
     dividend_yield: float | None
     per: float | None
     pbr: float | None
+    pbr_disc_date: date | None = None
     equity_ratio: float | None
+    equity_ratio_disc_date: date | None = None
+    roe: float | None = None
+    roe_disc_date: date | None = None
     policy: str | None
     memo: str | None
     target_price: float | None

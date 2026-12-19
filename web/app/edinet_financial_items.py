@@ -6,7 +6,8 @@
 """
 
 # 全項目キー（日本基準19項目＋IFRS向け新設5項目（#437）＋
-# 総資産・EPS・発行済株式総数の4項目（#472））。
+# 総資産・EPS・発行済株式総数の4項目（#472）＋1株配当2項目
+# （#523））。
 # values / absent_items は会計基準によらず常に全キーを対象にする。
 ITEM_KEYS = (
     "operating_cash_flow",
@@ -37,14 +38,23 @@ ITEM_KEYS = (
     "basic_eps",
     "diluted_eps",
     "issued_shares",
+    "dividend_per_share",
+    "interim_dividend_per_share",
 )
 
-# 項目キー→期待するユニットID。円の項目以外（EPSは円／株、
+# 1株配当の項目キー（#523）。有報の経営指標等の表に当期＋過去
+# 4期の5年窓があり、窓の抽出と系列化で共有する。
+DIVIDEND_ITEM_KEYS = ("dividend_per_share",
+                      "interim_dividend_per_share")
+
+# 項目キー→期待するユニットID。円の項目以外（EPS・配当は円／株、
 # 発行済株式総数は株）は単位の合わない行を拾わない（#472）。
 ITEM_UNITS = {
     "basic_eps": "JPYPerShares",
     "diluted_eps": "JPYPerShares",
     "issued_shares": "shares",
+    "dividend_per_share": "JPYPerShares",
+    "interim_dividend_per_share": "JPYPerShares",
 }
 DEFAULT_ITEM_UNIT = "JPY"
 
@@ -88,6 +98,15 @@ ITEM_ELEMENTS = {
         "jpcrp_cor:DilutedEarningsPerShareSummaryOfBusinessResults",
     "issued_shares":
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",
+    # 1株配当（#523）。提出会社（単体）の経営指標等の表の標準
+    # タグで、年間配当は特別配当込み。発行済株式総数と同じ例外で
+    # 単体行を正とし、単体行が無い期間だけ接尾辞なしの行で補う
+    # （2026-12-18、7595有報で実物確認。連結行は無い）。
+    "dividend_per_share":
+        "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
+    "interim_dividend_per_share":
+        "jpcrp_cor:InterimDividendPaidPerShare"
+        "SummaryOfBusinessResults",
 }
 
 # IFRSの項目キー→候補要素ID（優先順、Issue #437着手前検証）。
@@ -159,6 +178,14 @@ IFRS_ELEMENTS = {
         "SummaryOfBusinessResults",),
     "issued_shares": (
         "jpcrp_cor:TotalNumberOfIssuedSharesSummaryOfBusinessResults",),
+    # 1株配当はIFRSでも日本基準と同じ標準タグ（#523）。配当は
+    # 提出会社（単体）の表にだけあるため、EPSと違い単体行を正と
+    # し、単体行が無い期間だけ接尾辞なしの行で補う。
+    "dividend_per_share": (
+        "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",),
+    "interim_dividend_per_share": (
+        "jpcrp_cor:InterimDividendPaidPerShare"
+        "SummaryOfBusinessResults",),
 }
 
 # 会社拡張タグのみで表示する企業向け。接頭辞は書類ごとに変わる
@@ -188,8 +215,48 @@ IFRS_EXTENSION_LOCAL_NAMES = {
     ),
 }
 
+# 定性情報4件の項目キー（#541）。大株主は文面と構造化行を
+# 1項目として数えるため、項目は5つになる。
+QUALITATIVE_ITEM_KEYS = (
+    "dividend_policy",
+    "business_description",
+    "major_shareholders",
+    "shareholding_by_category",
+    "business_policy",
+)
+
+# 定性情報の項目キー→テキストブロックの要素ID（jpcrp_cor 標準
+# タグ。会社拡張タグには依存しない）。2026-12-19に7595・9432・
+# 8306・7203の最新有報CSVで実物確認済み（コンテキストは
+# FilingDateInstant）。
+QUALITATIVE_TEXT_ELEMENTS = {
+    "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
+    "business_description":
+        "jpcrp_cor:DescriptionOfBusinessTextBlock",
+    "major_shareholders": "jpcrp_cor:MajorShareholdersTextBlock",
+    "shareholding_by_category":
+        "jpcrp_cor:ShareholdingByShareholderCategoryTextBlock",
+    "business_policy": (
+        "jpcrp_cor:BusinessPolicyBusinessEnvironmentIssues"
+        "ToAddressEtcTextBlock"),
+}
+
+# 大株主の構造化行の列→要素ID（#541、実物確認済み）。
+# コンテキストは CurrentYearInstant_No{順位}MajorShareholdersMember。
+# 株式数（単位 shares）と割合（単位 pure の小数。0.1234 =
+# 12.34%）は接尾辞なし行が自己株式の行になるため、メンバー
+# 接尾辞の行だけを拾う。住所（AddressMajorShareholders）は
+# 文脈に不要なため抽出しない。
+MAJOR_SHAREHOLDER_ELEMENTS = {
+    "name": "jpcrp_cor:NameMajorShareholders",
+    "shares": "jpcrp_cor:NumberOfSharesHeld",
+    "shareholding_ratio": "jpcrp_cor:ShareholdingRatio",
+}
+
 # 対応表の版。候補の追加・変更で既存キャッシュの再抽出が要る
 # ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱う。
-# 版3（#472）の新項目は日本基準・IFRSの両方に及ぶため、版2以下の
-# キャッシュは基準によらず stale にして再抽出する。
-EXTRACTION_MAPPING_VERSION = 3
+# 版3（#472）・版4（#523）の新項目、版5（#523修正）の配当の
+# 単体行抽出・発行済株式総数の小数表記対応、版6（#541）の
+# 定性情報4件の抽出は日本基準・IFRSの両方に及ぶため、版が
+# 古いキャッシュは基準によらず stale にして再抽出する。
+EXTRACTION_MAPPING_VERSION = 6

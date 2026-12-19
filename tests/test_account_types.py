@@ -81,9 +81,24 @@ def _count(db, table):
     ).fetchone()["c"]
 
 
-def _add(client, **over):
+BROKER = "テスト証券"
+
+
+def _seed_broker(db, name=BROKER):
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
+def _add(client, db, **over):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    _seed_broker(db)
     payload = {
         "code": "9999",
+        "broker": BROKER,
         "account_type": "普通",
         "avg_price": 800,
         "shares": 100,
@@ -133,7 +148,7 @@ def _insert_must_fail(db, sql, params):
 
 def test_holding_add_futsu_accepted(client, db):
     _seed_stock(db)
-    r = _add(client)
+    r = _add(client, db)
     assert r.status_code == 201
     assert r.json()["account_type"] == "普通"
     holding = _holding(db)
@@ -149,10 +164,10 @@ def test_holding_add_futsu_accepted(client, db):
 
 def test_holding_same_code_in_three_accounts(client, db):
     _seed_stock(db)
-    assert _add(client, account_type="特定").status_code == 201
-    assert _add(client, account_type="NISA", avg_price=900,
+    assert _add(client, db, account_type="特定").status_code == 201
+    assert _add(client, db, account_type="NISA", avg_price=900,
                 shares=20).status_code == 201
-    assert _add(client, account_type="普通", avg_price=950,
+    assert _add(client, db, account_type="普通", avg_price=950,
                 shares=30).status_code == 201
     rows = db.execute(
         "SELECT account_type FROM holdings WHERE code = '9999'"
@@ -165,7 +180,7 @@ def test_holding_same_code_in_three_accounts(client, db):
 @pytest.mark.parametrize("bad", ["新NISA", "一般"])
 def test_holding_add_outside_allowlist_is_422(client, db, bad):
     _seed_stock(db)
-    r = _add(client, account_type=bad)
+    r = _add(client, db, account_type=bad)
     assert r.status_code == 422
     assert _count(db, "holdings") == 0
     assert _events(db) == []

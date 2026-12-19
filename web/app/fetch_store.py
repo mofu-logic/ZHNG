@@ -2,8 +2,8 @@
 
 fetch_service.py から切り出した（Issue #441）。スナップ
 ショット・価格・配当マスタ自動更新の保存、取得対象の選定、
-run の開始・進捗・完了・拒否の記録を持つ。取得そのもの
-（外部ページへのアクセス）は fetch_service 側に残す。
+run の開始・進捗・完了の記録を持つ。配当予想の正は
+J-Quants最新予想で、開示日も併せて保存する（#502）。
 """
 import asyncio
 import logging
@@ -17,19 +17,16 @@ def _store_snapshot(conn, code, price, fields, snap_date):
     """Upsert one row of daily_snapshots from parsed page fields.
 
     Missing fields are stored (and, on a same-day refetch, overwritten)
-    as NULL: the stock path has always replaced the whole row. The
-    Nikkei path passes only the OHLC fields, so its other columns
-    stay NULL. Sharing one UPDATE SET over all value columns relies
-    on each code's row being written by exactly one path — for N225
-    the extra columns are always NULL, so overwriting them with NULL
-    changes nothing observable."""
+    as NULL: the stock path has always replaced the whole row."""
     volume = fields.get("出来高")
     conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, open_price, day_high, day_low, volume,"
         " market_cap_m, dividend_forecast, dividend_yield, per, pbr,"
-        " equity_ratio)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " equity_ratio, dividend_disc_date, pbr_disc_date,"
+        " equity_ratio_disc_date, market_cap_disc_date, roe,"
+        " roe_disc_date)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " ON CONFLICT (code, snap_date) DO UPDATE SET"
         " close_price=EXCLUDED.close_price,"
         " prev_close=EXCLUDED.prev_close,"
@@ -38,7 +35,12 @@ def _store_snapshot(conn, code, price, fields, snap_date):
         " market_cap_m=EXCLUDED.market_cap_m,"
         " dividend_forecast=EXCLUDED.dividend_forecast,"
         " dividend_yield=EXCLUDED.dividend_yield, per=EXCLUDED.per,"
-        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio",
+        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio,"
+        " dividend_disc_date=EXCLUDED.dividend_disc_date,"
+        " pbr_disc_date=EXCLUDED.pbr_disc_date,"
+        " equity_ratio_disc_date=EXCLUDED.equity_ratio_disc_date,"
+        " market_cap_disc_date=EXCLUDED.market_cap_disc_date,"
+        " roe=EXCLUDED.roe, roe_disc_date=EXCLUDED.roe_disc_date",
         (
             code,
             snap_date,
@@ -54,7 +56,39 @@ def _store_snapshot(conn, code, price, fields, snap_date):
             fields.get("PER（会社予想）"),
             fields.get("PBR（実績）"),
             fields.get("自己資本比率（実績）"),
+            fields.get("配当予想開示日"),
+            fields.get("PBR開示日"),
+            fields.get("自己資本比率開示日"),
+            fields.get("時価総額開示日"),
+            fields.get("ROE（実績）"),
+            fields.get("ROE開示日"),
         ),
+    )
+
+
+def _update_latest_snapshot_indicators(conn, code, fields):
+    """既存の最新スナップショットへ指標と開示日だけを反映する。
+
+    候補登録時は日次スナップショットを新規に書かない（#137）ため、
+    株式相場表で取り込み済みの最新行がある場合だけ、その行の
+    PBR・自己資本比率・時価総額・ROEと開示日を解決結果で
+    上書きする。
+    計算できない項目はNULLになる。行が無ければ何もしない。
+    """
+    conn.execute(
+        "UPDATE daily_snapshots SET pbr = %s, pbr_disc_date = %s,"
+        " equity_ratio = %s, equity_ratio_disc_date = %s,"
+        " market_cap_m = %s, market_cap_disc_date = %s,"
+        " roe = %s, roe_disc_date = %s"
+        " WHERE code = %s AND snap_date = ("
+        "  SELECT MAX(snap_date) FROM daily_snapshots"
+        "  WHERE code = %s)",
+        (fields.get("PBR（実績）"), fields.get("PBR開示日"),
+         fields.get("自己資本比率（実績）"),
+         fields.get("自己資本比率開示日"),
+         fields.get("時価総額"), fields.get("時価総額開示日"),
+         fields.get("ROE（実績）"), fields.get("ROE開示日"),
+         code, code),
     )
 
 
@@ -113,11 +147,13 @@ def _store_quote(conn, code, price, fields, snap_date, run_id=None,
             )
         conn.execute(
             "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)"
+            " dividend_auto, dividend_disc_date)"
+            " VALUES (%s, %s, %s, %s)"
             " ON CONFLICT (code) DO UPDATE SET"
             " dividend_auto=EXCLUDED.dividend_auto,"
-            " dividend_forecast=EXCLUDED.dividend_forecast",
-            (code, div, div),
+            " dividend_forecast=EXCLUDED.dividend_forecast,"
+            " dividend_disc_date=EXCLUDED.dividend_disc_date",
+            (code, div, div, fields.get("配当予想開示日")),
         )
     elif div is not None and store_snapshot:
         # 購入候補はマスタに乗せない代わりに、前回スナップショットと
@@ -146,41 +182,6 @@ def _load_fetch_targets(conn):
         " JOIN stocks s ON s.code = c.code"
         ") ORDER BY code"
     ).fetchall()
-
-
-def _load_holding_codes(conn):
-    """保有銘柄コードの集合（配当マスタ自動更新の対象判定用）。"""
-    return {
-        r["code"]
-        for r in conn.execute(
-            "SELECT DISTINCT code FROM holdings"
-        ).fetchall()
-    }
-
-
-def _load_industry_due_codes(conn):
-    """業種の取得が要る銘柄コードの集合。業種はめったに変わらない
-    ため、未取得か約6か月古い場合だけプロフィールページも取る。"""
-    return {
-        r["code"]
-        for r in conn.execute(
-            "SELECT code FROM stocks WHERE industry IS NULL"
-            " OR industry_fetched_on IS NULL"
-            " OR industry_fetched_on < CURRENT_DATE - 180"
-        ).fetchall()
-    }
-
-
-def _record_refused_run(conn, note, refusal):
-    """取得を開始しない run を理由つきで記録し、run_id を返す。"""
-    run_id = conn.execute(
-        "INSERT INTO fetch_runs(started_at, finished_at, note,"
-        " total_count, done_count, ok_count, ng_count)"
-        " VALUES (now(), now(), %s, 0, 0, 0, 0) RETURNING id",
-        (f"{note} / {refusal}",),
-    ).fetchone()["id"]
-    conn.commit()
-    return run_id
 
 
 def _start_fetch_run(conn, note, total):

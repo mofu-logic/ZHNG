@@ -21,6 +21,8 @@ TEST_DB_URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get(
     "DATABASE_URL", "postgresql://stock:stock@localhost:5432/stock_test"
 )
 os.environ["DATABASE_URL"] = TEST_DB_URL
+# 株式相場表の監視ループは実ネットワークへ出るためテストでは止める
+os.environ["QUOTATION_WATCHER_DISABLED"] = "1"
 
 # The imports below intentionally come after the sys.path and
 # DATABASE_URL setup above: app reads DATABASE_URL at import time,
@@ -49,11 +51,10 @@ _hypothesis_settings.load_profile(
     os.environ.get("HYPOTHESIS_PROFILE", "light")
 )
 
-# fetch_all (#137) refuses to start while the market is open, so
-# tests that run it must not depend on the wall clock. Pin them to
-# a trading day after the close: Wednesday 2026-11-25 20:00 JST
-# (the same date the #137 window tests use). At that time the
-# snapshots belong to that same trading day.
+# Tests that run fetch_all must not depend on the wall clock
+# (holiday refresh and run recording are time-sensitive). Pin
+# them to a trading day after the close: Wednesday 2026-11-25
+# 20:00 JST (the same date the #137 window tests use).
 FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
 
 
@@ -73,6 +74,8 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
     monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
 
 TABLES = [
+    "quotation_master",
+    "quotation_imports",
     "asset_items",
     "expense_items",
     "app_logs",
@@ -179,8 +182,28 @@ def db():
     conn.execute(
         "TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY CASCADE"
     )
+    # 解析用DBの蓄積テーブル（J-Quants・EDINET書類）はテストでは
+    # 同じDBに作られるため、存在すれば併せて空にする（#502）。
+    for table in ("jquants_equities_master", "jquants_fins_summary",
+                  "jquants_fetch_progress"):
+        conn.execute(
+            "DO $$ BEGIN IF to_regclass('public." + table + "')"
+            " IS NOT NULL THEN TRUNCATE " + table + "; END IF; END $$")
     conn.commit()
     yield conn
+    # EDINET蓄積テーブルは解析用DBのもので本体DBには無い。解決
+    # テスト（#502）が解析用DBの代わりに同じDBへ作るため、次
+    # テストへ漏らさないよう teardown で落とす（必要なテストは
+    # 自前で作る）。setup で落とすと、本体マイグレーションが
+    # 誤って edinet_* テーブルを作っても境界テスト
+    # （test_main_database_and_migrations_have_no_edinet）が
+    # 検出できなくなるため、実行前には落とさない。
+    conn.rollback()
+    conn.execute(
+        "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
+        " edinet_financial_series, edinet_financial_extractions,"
+        " edinet_financial_jobs, edinet_qualitative_history CASCADE")
+    conn.commit()
     conn.close()
 
 
@@ -211,6 +234,155 @@ def _fake_context_values(monkeypatch):
                       "text": f"銘柄コード {code} の開示書類の財務系列"
                               "（出典: EDINET、単位: 百万円）",
                       "reason": None})
+
+# ------------------------------------------------- 銘柄解決のテスト用差し替え
+# 本番の銘柄解決（app.stock_resolve.fetch_one_quote）はJ-Quants
+# 銘柄マスタ＋相場表終値で解決する（#502）。登録系の既存テストは
+# 解決結果（市場・銘柄名・価格・指標）だけに依存するため、既定では
+# テストが用意したフェイクページ（httpx差し替え）から解決結果を
+# 作る差し替えを入れる。実解決の検証は
+# tests/test_jquants_unify_502.py が stock_resolve を直接呼ぶ。
+
+def _fake_page_fields(html):
+    import re as _re
+    fields = {}
+    for term, dd in _re.findall(
+            r'<dt class="_DataListItem__term_[^"]*">(.*?)</dt>\s*'
+            r'<dd[^>]*>(.*?)</dd>', html, _re.S):
+        name = "".join(_re.findall(
+            r'<span class="_DataListItem__(?:name|sub)_[^"]*">'
+            r'([^<]*)</span>', term)).strip()
+        if not name or name in fields:
+            continue
+        m = _re.search(
+            r'<span class="_StyledNumber__value_[^"]*">'
+            r'([\d,\.]+)</span>', dd)
+        if m:
+            fields[name] = float(m.group(1).replace(",", ""))
+        elif name.startswith("PER"):
+            m = _re.search(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*倍", dd)
+            if m:
+                fields[name] = float(m.group(1).replace(",", ""))
+    return fields
+
+
+def _fake_page_price(html):
+    import re as _re
+    board = _re.search(
+        r'class="_CommonPriceBoard__price_[^"]*"(.*?)'
+        r'(?:<dl|</body>)', html, _re.S)
+    if board:
+        scope = board.group(1)
+    else:
+        board = _re.search(r'class="_PriceBoard[^"]*"(.*)', html, _re.S)
+        scope = board.group(1) if board else ""
+    m = _re.search(
+        r'<span class="_StyledNumber__value_[^"]*">'
+        r'([\d,\.]+)</span>', scope)
+    return float(m.group(1).replace(",", "")) if m else None
+
+
+async def _fake_fetch_one_quote(code, *, allow_no_price=False):
+    import re as _re
+
+    # 既存stocks行が不完全な場合の解決（#502、レビュー往復1回目で
+    # 全入口が解決するようになった）は、実解決をテストDBへ向けて
+    # 行う。フェイクページ（Yahoo想定）では既存行の空欄を相場表
+    # 由来マスタ等で埋める実態を再現できず、モックの無い既存
+    # テストが実ネットワークへ出てしまうため。既存行が完全な
+    # 場合と未知コードは従来どおりフェイクページで解決する。
+    if DB_AVAILABLE:
+        from app import stock_resolve as _sr
+        with psycopg.connect(TEST_DB_URL, row_factory=dict_row) as _c:
+            _row = _c.execute(
+                "SELECT name, market, industry FROM stocks"
+                " WHERE code = %s", (code.strip().upper(),)).fetchone()
+            _has_master = _c.execute(
+                "SELECT to_regclass(%s) AS reg",
+                ("public.jquants_equities_master",),
+            ).fetchone()["reg"] is not None
+        if _row is not None and _has_master \
+                and _sr.stock_info_incomplete(_row):
+            _orig = (_sr._analysis_db, _sr._main_db)
+            _sr._analysis_db = lambda: psycopg.connect(
+                TEST_DB_URL, row_factory=dict_row)
+            _sr._main_db = lambda: psycopg.connect(
+                TEST_DB_URL, row_factory=dict_row)
+            try:
+                return await _sr.fetch_one_quote(
+                    code, allow_no_price=allow_no_price)
+            finally:
+                _sr._analysis_db, _sr._main_db = _orig
+
+    import httpx as _httpx
+    last_error = None
+    async with _httpx.AsyncClient(timeout=25) as client:
+        for suffix, market in (("T", "東証"), ("N", "名証"),
+                               ("S", "札証"), ("F", "福証")):
+            r = await client.get(
+                f"https://finance.yahoo.co.jp/quote/{code}.{suffix}")
+            if r.status_code == 404:
+                continue
+            if r.status_code != 200:
+                last_error = RuntimeError(f"HTTP {r.status_code}")
+                continue
+            price = _fake_page_price(r.text)
+            fields = _fake_page_fields(r.text)
+            m = _re.search(
+                r"<title>(.*?)【" + _re.escape(code) + "】",
+                r.text, _re.S)
+            name = m.group(1).strip() if m else None
+            if price is None and allow_no_price:
+                return market, name, None, fields
+            if price is None or price <= 0:
+                raise RuntimeError("price not found in page")
+            return market, name, price, fields
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError("銘柄が見つかりませんでした")
+
+
+@pytest.fixture(autouse=True)
+def _fake_stock_resolve(monkeypatch):
+    from app.routes import holdings as _holdings
+    from app.routes import master as _master
+    from app.routes import trades as _trades
+    for module in (_master, _holdings, _trades, main):
+        monkeypatch.setattr(
+            module, "fetch_one_quote", _fake_fetch_one_quote,
+            raising=False)
+
+@pytest.fixture(autouse=True)
+def _fake_analysis_db(monkeypatch):
+    """夜間バッチのJ-Quants反映（#502）をテストDBへ向ける。
+
+    解析用DBの蓄積テーブルはテストでは本体DBと同じDBに作り、
+    db フィクスチャが中身を空にする。蓄積が空でも反映は成功
+    （対象は ok）になるため、既存の fetch 系テストは従来どおり
+    通る。蓄積内容そのものを確かめるテストは行を入れて使う。
+    """
+    if not DB_AVAILABLE:
+        return
+    import psycopg as _psycopg
+    from psycopg.rows import dict_row as _dict_row
+
+    from app import fetch_service
+    from app.jquants_fins import ensure_jquants_schema
+    from app.jquants_master import ensure_master_schema
+
+    conn = _psycopg.connect(TEST_DB_URL, row_factory=_dict_row)
+    try:
+        ensure_jquants_schema(conn)
+        ensure_master_schema(conn)
+        conn.commit()
+    finally:
+        conn.close()
+
+    def factory():
+        return _psycopg.connect(TEST_DB_URL, row_factory=_dict_row)
+
+    monkeypatch.setattr(
+        fetch_service, "_analysis_db_factory", lambda: factory)
 
 
 def seed_settings(conn, **overrides):

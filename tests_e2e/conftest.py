@@ -170,8 +170,9 @@ def _guard_fetch_start_time():
     """夜間バッチ開始時刻のガード値（JST の現在時刻−2分、"HH:MM"）。
 
     この値を fetch_start_time に入れておくと、スケジューラの次回
-    発火は約24時間先になり、テスト実行中は発火しない（＝Yahoo へ
-    出ない）。サーバ起動前の先行投入と、各テストのシードで共用する。
+    発火は約24時間先になり、テスト実行中は発火しない（＝外部
+    取得へ出ない）。サーバ起動前の先行投入と、各テストのシードで
+    共用する。
     """
     guard = datetime.now(ZoneInfo("Asia/Tokyo")) - timedelta(minutes=2)
     return guard.strftime("%H:%M")
@@ -307,7 +308,7 @@ def _seed(conn):
     )
     settings = dict(_SEED_SETTINGS)
     # 夜間バッチの開始時刻を「少し過去」に固定し、テスト実行中は
-    # スケジューラが発火しない（＝Yahoo へ出ない）ようにする。
+    # スケジューラが発火しない（＝外部取得へ出ない）ようにする。
     settings["fetch_start_time"] = _guard_fetch_start_time()
     for key, value in settings.items():
         conn.execute(

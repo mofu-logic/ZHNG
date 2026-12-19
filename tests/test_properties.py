@@ -11,11 +11,10 @@ the suite fast and reproducible, "heavy" digs deeper before
 releases. Run only these with: pytest -m property
 """
 from datetime import datetime, timedelta
-from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
-from hypothesis import assume, given
+from hypothesis import given
 from hypothesis import strategies as st
 
 from app.fetch_service import next_run_at
@@ -27,7 +26,6 @@ from app.formatting import (
     round_half_up,
 )
 from app.settings import settings_view
-from app.yahoo import parse_jp_page
 
 pytestmark = pytest.mark.property
 
@@ -156,69 +154,3 @@ def test_settings_view_monthly_target_monotonic_in_total(totals, tax_bp):
         {"target_dividend_total": hi, "tax_rate": tax}
     )["target_monthly_income"]
     assert m_lo <= m_hi
-
-
-# --- Yahoo page parsing -----------------------------------------------
-
-
-def _price_text(int_part, frac_digit):
-    """Render a price the way the Yahoo page does (commas, optional
-    single decimal digit)."""
-    if frac_digit == 0:
-        return f"{int_part:,}"
-    return f"{int_part:,}.{frac_digit}"
-
-
-def _price_value(int_part, frac_digit):
-    return float(Decimal(int_part) + Decimal(frac_digit) / 10)
-
-
-def _quote_page(price_text, prev_close_text, volume_text):
-    """Minimal quote page modelled on the real structure (common
-    price board first, then the data list) — the shape of the
-    2026-11-27 incident."""
-    return f"""
-<html><body>
-<div class="_PriceBoardMenu__menu_a">メニュー</div>
-<div class="_CommonPriceBoard__price_b">
-  <span class="_StyledNumber__value_1">{price_text}</span>
-</div>
-<dl>
-  <dt class="_DataListItem__term_a"><span class="_DataListItem__name_b">前日終値</span></dt>
-  <dd class="_DataListItem__dd_c"><span class="_StyledNumber__value_2">{prev_close_text}</span></dd>
-  <dt class="_DataListItem__term_a"><span class="_DataListItem__name_b">出来高</span></dt>
-  <dd><span class="_StyledNumber__value_2">{volume_text}</span></dd>
-</dl>
-</body></html>
-"""
-
-
-@given(
-    price_parts=st.tuples(
-        st.integers(min_value=1, max_value=99999),
-        st.integers(min_value=0, max_value=9),
-    ),
-    prev_parts=st.tuples(
-        st.integers(min_value=1, max_value=99999),
-        st.integers(min_value=0, max_value=9),
-    ),
-    volume=st.integers(min_value=100, max_value=10**9),
-)
-def test_parse_jp_page_generated_prices(price_parts, prev_parts, volume):
-    price = _price_value(*price_parts)
-    prev_close = _price_value(*prev_parts)
-    assume(price != volume)
-    html = _quote_page(
-        _price_text(*price_parts),
-        _price_text(*prev_parts),
-        f"{volume:,}",
-    )
-    parsed_price, fields = parse_jp_page(html)
-    # The close comes from the price board — never the volume, even
-    # when the close has a fractional part (2026-11-27 regression).
-    assert parsed_price == price
-    assert parsed_price != volume
-    # Comma-grouped and fractional field values parse to the numbers
-    # that were rendered.
-    assert fields["前日終値"] == prev_close
-    assert fields["出来高"] == float(volume)

@@ -25,10 +25,12 @@ CATEGORY_KEYS = tuple(c["key"] for c in CATEGORIES)
 
 # 金額が残高ではなく年額の見込額で、小計・合計に含めない種別。
 ANNUAL_ESTIMATE_KINDS = ("public_pension",)
-# 削除できない種別。公的年金は国民の義務のため基礎値として必須
-# （無い場合は0円）。確定拠出年金・iDeCo・投資信託（将来の
-# 取り込み対象）は、消すと種別を復活できない。
-PROTECTED_KINDS = ("public_pension", "dc", "ideco", "investment_trust")
+# 削除できない種別。株は保有評価額の取り込み先（Issue #532）。
+# 公的年金は国民の義務のため基礎値として必須（無い場合は0円）。
+# 確定拠出年金・iDeCo・投資信託（将来の取り込み対象）は、消すと
+# 種別を復活できない。
+PROTECTED_KINDS = ("stock", "public_pension", "dc", "ideco",
+                   "investment_trust")
 
 # 初期項目（属性, 種別, 項目名）。初回だけ用意し、削除できる
 # 項目は削除しても再表示しない（_INITIALIZED_KEY の有無で判定
@@ -176,6 +178,9 @@ def update_item(conn, item_id, *, name, amount_yen,
 
 def _protected_delete_message(row):
     name = row["name"]
+    if row["kind"] == "stock":
+        return (f"{name}は保有評価額の取り込み先のため削除"
+                "できません。保有が無い場合は0円にしてください。")
     if row["kind"] == "public_pension":
         return (f"{name}は削除できません。国民の義務のため基礎値"
                 "として必須です。無い場合は0円を入れてください。")
@@ -224,7 +229,8 @@ def holdings_value_yen(conn):
 def import_stock_value(conn):
     """保有評価額合計を「株」へ取り込み、取り込み時点を記録する。
 
-    株の項目を削除済みの場合は運用資産の先頭に作り直す。
+    株の項目が無い場合（削除可だった頃に消えた既存DB）は
+    運用資産の先頭に作り直す。
     """
     ensure_defaults(conn)
     amount = holdings_value_yen(conn)

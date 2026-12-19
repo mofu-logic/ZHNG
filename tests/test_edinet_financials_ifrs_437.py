@@ -120,8 +120,11 @@ NEW_ITEM_KEYS = [
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
 ]
-# Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）。
-SUMMARY_ITEM_KEYS = ["basic_eps", "diluted_eps", "issued_shares"]
+# Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）と
+# Issue #523の配当2項目（会計基準によらず同じタグ）。
+SUMMARY_ITEM_KEYS = ["basic_eps", "diluted_eps", "issued_shares",
+                     "dividend_per_share",
+                     "interim_dividend_per_share"]
 ALL_ITEM_KEYS = (list(EXPECTED_ELEMENTS) + NEW_ITEM_KEYS
                  + SUMMARY_ITEM_KEYS)
 JAPANESE_DEBT_KEYS = [
@@ -169,12 +172,19 @@ IFRS_ELEMENTS = {
 }
 
 # Issue #472: IFRSの経営指標等（jpcrp_cor）の1株当たり項目。
-# 発行済株式総数は日本基準と同じ提出会社（単体）の表の行を使う。
+# 発行済株式総数と1株配当（#523）は日本基準と同じ提出会社
+# （単体）の表の行だけが実在する（単体行が正）。
 IFRS_SUMMARY_ELEMENTS = {
     "basic_eps": "jpcrp_cor:BasicEarningsLossPerShareIFRS"
                  "SummaryOfBusinessResults",
     "diluted_eps": "jpcrp_cor:DilutedEarningsLossPerShareIFRS"
                    "SummaryOfBusinessResults",
+    # Issue #523: 配当はIFRSでも日本基準と同じ標準タグ・単体行。
+    "dividend_per_share":
+        "jpcrp_cor:DividendPaidPerShareSummaryOfBusinessResults",
+    "interim_dividend_per_share":
+        "jpcrp_cor:InterimDividendPaidPerShare"
+        "SummaryOfBusinessResults",
 }
 IFRS_DURATION_ITEMS = {
     "operating_cash_flow", "investing_cash_flow",
@@ -201,13 +211,18 @@ IFRS_VALUES.update({
     "basic_eps": 654.32,
     "diluted_eps": 640.10,
     "issued_shares": 12_000_000,
+    # Issue #523: 提出会社（単体）の表の配当の値。
+    "dividend_per_share": 90.0,
+    "interim_dividend_per_share": 35.0,
 })
 IFRS_PRIOR_VALUES = {
     key: value - 1_000_000_000 for key, value in IFRS_VALUES.items()
 }
 IFRS_PRIOR_VALUES.update({
     "basic_eps": 554.32, "diluted_eps": 540.10,
-    "issued_shares": 11_800_000})
+    "issued_shares": 11_800_000,
+    "dividend_per_share": 85.0,
+    "interim_dividend_per_share": 30.0})
 # IFRS期間で値が無い（行なし）項目。
 IFRS_ABSENT_KEYS = ["cash_and_deposits"] + JAPANESE_DEBT_KEYS
 
@@ -273,10 +288,18 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
             if key in omit or key not in values:
                 continue
             value = values[key]
+            # 配当は提出会社（単体）の表の行のみ（実物の形）。
+            # EPSはIFRS連結行（接尾辞なし）。
+            if key in ("dividend_per_share",
+                       "interim_dividend_per_share"):
+                context, row_basis = \
+                    dur_ctx + "_NonConsolidatedMember", "個別"
+            else:
+                context, row_basis = dur_ctx, "その他"
             rows.append(_csv_row(
-                element, dur_ctx,
+                element, context,
                 "－" if value is None else value,
-                basis="その他", relative=rel, kind="期間",
+                basis=row_basis, relative=rel, kind="期間",
                 unit="JPYPerShares"))
         if "issued_shares" not in omit and "issued_shares" in values:
             value = values["issued_shares"]
@@ -293,14 +316,20 @@ def _ifrs_rows(current, prior=None, *, interim=False, omit=(),
 
 
 def _non_consolidated_trap_rows(net_sales=1_000_000_000):
-    """IFRS有報に同居する単体（日本基準）行。拾ってはいけない。"""
-    # 発行済株式総数は提出会社の表1つだけの行なので、IFRS側と
-    # 値を揃える（食い違う重複は抽出失敗になる、#472）。
+    """IFRS有報に同居する単体（日本基準）行。
+
+    発行済株式総数と1株配当（提出会社の表）以外は拾ってはいけない。
+    """
+    # 発行済株式総数と1株配当は提出会社の表1つだけの行なので、
+    # IFRS側と値を揃える（食い違う重複は抽出失敗になる）。
     values = {**CURRENT_VALUES, "net_sales": net_sales,
               "operating_income": 111_000_000,
               "cash_and_deposits": 222_000_000,
               "shareholders_equity": 333_000_000,
-              "issued_shares": IFRS_VALUES["issued_shares"]}
+              "issued_shares": IFRS_VALUES["issued_shares"],
+              "dividend_per_share": IFRS_VALUES["dividend_per_share"],
+              "interim_dividend_per_share":
+                  IFRS_VALUES["interim_dividend_per_share"]}
     return _annual_rows(values, basis="個別")
 
 
@@ -400,11 +429,12 @@ def test_parse_japan_gaap_dei_ignores_ifrs_rows():
     """DEIがJapan GAAPなら、jpigp_cor行があっても日本基準で取る。"""
     module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
-    # 発行済株式総数は提出会社の表1つだけの行なので片方だけ出す
-    # （食い違う重複は抽出失敗になる、#472）。
+    # 発行済株式総数と配当は提出会社の表1つだけの行なので片方
+    # だけ出す（食い違う重複は抽出失敗になる、#472、#523）。
     rows += _ifrs_rows(
         {**IFRS_VALUES, "net_sales": 1_000_000}, dei=False,
-        omit=("issued_shares",))
+        omit=("issued_shares", "dividend_per_share",
+              "interim_dividend_per_share"))
     rows += _dei_rows("Japan GAAP")
     result = module.parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "japanese"

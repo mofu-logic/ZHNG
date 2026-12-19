@@ -35,7 +35,7 @@ from app.services import (
 def _price_or_prev_close(price, fields):
     """The price a candidate is shown / registered with.
 
-    A live price wins as-is. When Yahoo shows no current price,
+    A live price wins as-is. When there is no current price,
     the previous close stands in for it and the caller flags the
     substitution so the UI can say so. With neither, there is no
     price to show at all: a 422, shared by preview and create so
@@ -111,9 +111,9 @@ def make_router(*, get_fetch_one_quote):
         try:
             _market, name, _price, _fields = asyncio.run(
                 get_fetch_one_quote()(code, allow_no_price=True))
-        except RuntimeError:
-            raise HTTPException(
-                status_code=404, detail="銘柄が見つかりませんでした")
+        except RuntimeError as e:
+            # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
+            raise HTTPException(status_code=404, detail=str(e))
         if not name:
             raise HTTPException(
                 status_code=404, detail="銘柄が見つかりませんでした")
@@ -132,9 +132,14 @@ def make_router(*, get_fetch_one_quote):
             )
         try:
             market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
+        except RuntimeError as e:
+            # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
+            raise HTTPException(status_code=404, detail=str(e))
+        try:
             price, price_is_prev_close = _price_or_prev_close(price, fields)
             _guard_candidate_price(price, fields)
         except RuntimeError:
+            # 候補価格ガードによる拒否は従来文言のまま（#79）
             raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
         return dict(code=code, name=name, close_price=price,
                     price_is_prev_close=price_is_prev_close)
@@ -162,13 +167,19 @@ def make_router(*, get_fetch_one_quote):
         if not name:
             name = code  # title parse missed; stocks.name is NOT NULL
         with db() as conn:
-            register_candidate(conn, code, market, name)
+            register_candidate(conn, code, market, name,
+                               fields.get("業種"))
             # Candidate registration keeps only the price point: no daily
             # snapshot is written for a research stock (Issue #137).
+            # Indicators resolved from J-Quants are saved onto the
+            # latest quotation-imported snapshot row when one exists
+            # (Issue #502).
             fetch_service._store_quote(
                 conn, code, price, fields, None,
                 update_dividend=False, store_snapshot=False,
             )
+            fetch_service._update_latest_snapshot_indicators(
+                conn, code, fields)
             conn.commit()
             row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
         emit_event("candidate.added", code=code, name=name)

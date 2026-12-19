@@ -10,7 +10,11 @@
 
 from datetime import timedelta
 
-from app.edinet_financial_items import ITEM_KEYS
+from app.edinet_financial_items import (
+    DIVIDEND_ITEM_KEYS,
+    ITEM_KEYS,
+    QUALITATIVE_ITEM_KEYS,
+)
 
 
 def _first_present_values(sources):
@@ -83,6 +87,89 @@ def _period_dates(entry, parsed, period):
     return start, end
 
 
+def _merged_dividend_window(entry, parsed, standard):
+    """当期期間に、その有報の1株配当5年窓を持たせる（#523）。
+
+    訂正書類に無い項目は同じ会計基準の親書類で補う（値の補完と
+    同じ規則）。半期報告書の窓は空listのままになる。
+    """
+    windows = [
+        parsed[doc["doc_id"]].get("dividend_window") or []
+        for doc in _entry_documents(entry)
+        if parsed[doc["doc_id"]]["accounting_standard"] == standard]
+    merged = []
+    for years_ago in (4, 3, 2, 1, 0):
+        entry_window = {"years_ago": years_ago, "absent_items": []}
+        for item in DIVIDEND_ITEM_KEYS:
+            for window in windows:
+                found = next(
+                    (w for w in window
+                     if w["years_ago"] == years_ago
+                     and item not in w["absent_items"]), None)
+                if found is not None:
+                    entry_window[item] = found[item]
+                    break
+            else:
+                entry_window[item] = None
+                entry_window["absent_items"].append(item)
+        merged.append(entry_window)
+    if not any(windows):
+        return []
+    return merged
+
+
+def build_qualitative_snapshots(entries, parsed):
+    """有報entryごとに定性情報のスナップショットを組み立てる（#541）。
+
+    訂正書類に無い項目は親書類で補って訂正書類のスナップ
+    ショットとし、親書類自身の分も履歴として残す（期間の
+    組み立てと同じ規則。定性情報は会計基準によらないため、
+    基準による補完制限は掛けない）。行なし・空の項目も
+    text が None の項目として残し、「最新有報に無かった」
+    ことと「未抽出」を区別する。半期報告書は対象にしない。
+    """
+    snapshots = []
+    for entry in entries:
+        docs = _entry_documents(entry)
+        start, end = _period_dates(entry, parsed, "current")
+        for index, doc in enumerate(docs):
+            snapshots.append({
+                "period_start": start,
+                "period_end": end,
+                "source": {
+                    "doc_id": doc["doc_id"],
+                    "doc_description": doc.get("doc_description"),
+                    "submit_datetime": doc.get("submit_datetime"),
+                },
+                "items": {
+                    item: _merged_qualitative_item(
+                        docs[index:], parsed, item)
+                    for item in QUALITATIVE_ITEM_KEYS},
+            })
+    return snapshots
+
+
+def _merged_qualitative_item(docs, parsed, item):
+    """訂正書類→親書類の順に、行のある最初の書類の分を取る。"""
+    for doc in docs:
+        qualitative = parsed[doc["doc_id"]].get("qualitative") or {}
+        absent_items = qualitative.get("absent_items")
+        if absent_items is None:
+            absent_items = QUALITATIVE_ITEM_KEYS
+        if item in absent_items:
+            continue
+        if item == "major_shareholders":
+            shareholders = qualitative.get("major_shareholders") or []
+            # 構造化行がある場合、文面ブロックは同じ内容の重複で
+            # 住所の列も含むため保存しない（住所は抽出・保存
+            # しない、#541）。文面だけある場合に限って残す。
+            text = (None if shareholders else
+                    qualitative.get("major_shareholders_text"))
+            return {"text": text, "shareholders": shareholders}
+        return {"text": qualitative.get(item), "shareholders": []}
+    return {"text": None, "shareholders": []}
+
+
 def _build_period(entry, parsed, period):
     doc = entry["document"]
     values, absent, basis, standard = _merged_values(
@@ -95,6 +182,11 @@ def _build_period(entry, parsed, period):
         "accounting_standard": standard,
         "values": values,
         "absent_items": absent,
+        # 5年窓は当期期間だけに持たせる。前期期間に次の有報の窓を
+        # 持たせると、窓の相対年度が期間とずれる（#523）。
+        "dividend_window": (
+            _merged_dividend_window(entry, parsed, standard)
+            if period == "current" else []),
         "source": {
             "doc_id": doc["doc_id"],
             "doc_description": doc.get("doc_description"),

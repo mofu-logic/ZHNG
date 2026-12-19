@@ -8,9 +8,11 @@ linkage in test_holdings_linkage.py):
   (130c) The registration is a baseline: when a holding already
   exists for the same (code, account_type) the baseline replaces
   it with the registered absolute values instead of answering
-  409. A code the stock master does not know yet is fetched from
-  Yahoo first (the same way as purchase-candidate registration
-  and linked buys); when the fetch fails the answer is 502 and
+  409. A code the stock master does not know yet is resolved
+  first from the accumulated master data (existing stocks ->
+  J-Quants master -> quotation master, the same stock
+  resolution as purchase-candidate registration and linked
+  buys); when the resolution fails the answer is 502 and
   nothing is created. Missing or invalid shares / avg_price /
   account_type / code is a 422.
 - (130c) A manual registration is recorded in holding_events as
@@ -71,10 +73,18 @@ def _events(db):
     ).fetchall()
 
 
-def _holding(db, code="9999", account_type="特定"):
+def _holding(db, code="9999", account_type="特定", broker=None):
+    # broker=None は証券会社を問わない（従来の呼び出し用）。
+    # キーを固定したい検証では broker=BROKER を明示する。
+    if broker is None:
+        return db.execute(
+            "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
+            (code, account_type),
+        ).fetchone()
     return db.execute(
-        "SELECT * FROM holdings WHERE code = %s AND account_type = %s",
-        (code, account_type),
+        "SELECT * FROM holdings WHERE code = %s AND account_type = %s"
+        " AND broker = %s",
+        (code, account_type, broker),
     ).fetchone()
 
 
@@ -86,9 +96,32 @@ def _seed_stock_only(db, code="9999"):
     db.commit()
 
 
-def _add(client, **over):
+BROKER = "テスト証券"
+
+
+def _seed_broker(db, name=BROKER):
+    db.execute(
+        "INSERT INTO brokers(name) VALUES (%s)"
+        " ON CONFLICT(name) DO NOTHING",
+        (name,),
+    )
+    db.commit()
+
+
+def _set_seeded_holding_broker(db):
+    # seed_stock_holding の既存保有（証券会社なし）を、追加・売却と
+    # 同じ証券会社キーに揃える（#520 レビュー往復1回目）。
+    _seed_broker(db)
+    db.execute("UPDATE holdings SET broker = %s", (BROKER,))
+    db.commit()
+
+
+def _add(client, db, **over):
+    # Issue #520: 手動追加は登録済み証券会社の指定が必須。
+    _seed_broker(db)
     payload = {
         "code": "9999",
+        "broker": BROKER,
         "account_type": "特定",
         "avg_price": 800,
         "shares": 100,
@@ -138,9 +171,11 @@ def test_openapi_holdings_paths_and_schemas(client, db):
     assert "get" in paths["/api/v1/holdings/{id}/events"]
     schemas = doc["components"]["schemas"]
     hin = schemas["HoldingIn"]
-    for f in ("code", "account_type", "avg_price", "shares"):
+    for f in ("code", "broker", "account_type", "avg_price",
+              "shares"):
         assert f in hin["properties"], f
-    for f in ("code", "account_type", "avg_price", "shares"):
+    for f in ("code", "broker", "account_type", "avg_price",
+              "shares"):
         assert f in hin["required"], f
     hout = schemas["HoldingOut"]["properties"]
     for f in ("id", "code", "name", "account_type",
@@ -159,7 +194,7 @@ def test_openapi_holdings_paths_and_schemas(client, db):
 
 def test_add_holding_creates_row_event_and_response(client, db):
     _seed_stock_only(db)
-    r = _add(client)
+    r = _add(client, db)
     assert r.status_code == 201
     body = r.json()
     assert body["code"] == "9999"
@@ -192,14 +227,18 @@ def test_add_holding_creates_row_event_and_response(client, db):
 
 def test_add_holding_same_code_other_account_is_allowed(client, db):
     seed_stock_holding(db)  # 9999 特定 already held
-    r = _add(client, account_type="NISA", avg_price=900, shares=20)
+    # 同一証券会社で口座だけが違う分離の検証にする。
+    _set_seeded_holding_broker(db)
+    r = _add(client, db, account_type="NISA", avg_price=900, shares=20)
     assert r.status_code == 201
     rows = db.execute(
-        "SELECT account_type FROM holdings WHERE code = '9999'"
+        "SELECT account_type, broker FROM holdings WHERE code = '9999'"
         " ORDER BY account_type"
     ).fetchall()
     assert len(rows) == 2
-    assert _holding(db, account_type="NISA")["shares"] == 20
+    assert all(row["broker"] == BROKER for row in rows)
+    assert _holding(db, account_type="特定", broker=BROKER)["shares"] == 100
+    assert _holding(db, account_type="NISA", broker=BROKER)["shares"] == 20
 
 
 def test_add_holding_existing_key_replaces_with_baseline(client, db):
@@ -207,7 +246,9 @@ def test_add_holding_existing_key_replaces_with_baseline(client, db):
     # the new baseline replaces the holding with the registered
     # absolute values (no summing).
     seed_stock_holding(db)  # 9999 特定 already held: 100 @ 800
-    r = _add(client, avg_price=900, shares=20)
+    # 同じキー（証券会社まで同じ）の既存保有として置く。
+    _set_seeded_holding_broker(db)
+    r = _add(client, db, avg_price=900, shares=20)
     assert r.status_code == 201
     rows = db.execute("SELECT * FROM holdings").fetchall()
     assert len(rows) == 1
@@ -222,7 +263,7 @@ def test_add_holding_existing_key_replaces_with_baseline(client, db):
 
 def test_add_holding_unknown_code_fetches_stock(client, db, monkeypatch):
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
-    r = _add(client, code="7777")
+    r = _add(client, db, code="7777")
     assert r.status_code == 201
     assert r.json()["name"] == "テスト候補(株)"
     stock = db.execute(
@@ -241,7 +282,7 @@ def test_add_holding_unknown_code_fetch_failure_is_502(client, db, monkeypatch):
     monkeypatch.setattr(
         main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
-    r = _add(client, code="0000")
+    r = _add(client, db, code="0000")
     assert r.status_code == 502
     # Nothing is registered when the master info cannot be fetched.
     assert db.execute("SELECT count(*) c FROM stocks").fetchone()["c"] == 0
@@ -251,15 +292,23 @@ def test_add_holding_unknown_code_fetch_failure_is_502(client, db, monkeypatch):
 
 @pytest.mark.parametrize("payload", [
     {},  # everything missing
-    {"code": "9999", "account_type": "特定", "avg_price": 800},  # no shares
-    {"code": "9999", "account_type": "特定", "shares": 100},  # no avg_price
-    {"code": "9999", "avg_price": 800, "shares": 100},  # no account_type
-    {"account_type": "特定", "avg_price": 800, "shares": 100},  # no code
-    {"code": "", "account_type": "特定", "avg_price": 800, "shares": 100},
-    {"code": "9999", "account_type": "特定", "avg_price": 800, "shares": -1},
-    {"code": "9999", "account_type": "特定", "avg_price": -1, "shares": 100},
+    {"code": "9999", "broker": BROKER, "account_type": "特定",
+     "avg_price": 800},  # no shares
+    {"code": "9999", "broker": BROKER, "account_type": "特定",
+     "shares": 100},  # no avg_price
+    {"code": "9999", "broker": BROKER, "avg_price": 800,
+     "shares": 100},  # no account_type
+    {"broker": BROKER, "account_type": "特定", "avg_price": 800,
+     "shares": 100},  # no code
+    {"code": "", "broker": BROKER, "account_type": "特定",
+     "avg_price": 800, "shares": 100},
+    {"code": "9999", "broker": BROKER, "account_type": "特定",
+     "avg_price": 800, "shares": -1},
+    {"code": "9999", "broker": BROKER, "account_type": "特定",
+     "avg_price": -1, "shares": 100},
 ])
 def test_add_holding_validation_is_422(client, db, payload):
+    _seed_broker(db)
     r = client.post("/api/v1/holdings", json=payload)
     assert r.status_code == 422
     assert db.execute("SELECT count(*) c FROM holdings").fetchone()["c"] == 0
@@ -283,7 +332,7 @@ def test_delete_endpoint_removed_is_404(client, db):
 
 def test_delete_manually_added_holding_is_404(client, db):
     _seed_stock_only(db)
-    created = _add(client).json()
+    created = _add(client, db).json()
     r = client.delete(f"/api/v1/holdings/{created['id']}")
     assert r.status_code == 404
     assert _holding(db) is not None
@@ -353,7 +402,7 @@ def test_holding_events_after_cancel_new_model_has_no_reversal(
 
 def test_holding_events_for_manual_add(client, db):
     _seed_stock_only(db)
-    created = _add(client).json()
+    created = _add(client, db).json()
     r = client.get(f"/api/v1/holdings/{created['id']}/events")
     assert r.status_code == 200
     events = r.json()
@@ -401,7 +450,8 @@ def test_dashboard_holdings_controls(client, db):
     page = r.text
     # Add button and its modal fields.
     assert "追加" in page
-    for field in ("code", "account_type", "avg_price", "shares"):
+    for field in ("code", "broker", "account_type", "avg_price",
+                  "shares"):
         assert f'name="{field}"' in page, field
     # Lent shares, ordered shares and custody type are not inputs
     # of the add form: the three were dropped from the app entirely
@@ -432,39 +482,49 @@ def test_dashboard_holdings_controls(client, db):
 
 def test_readded_holding_after_full_sale(client, db):
     seed_stock_holding(db)  # 100 @ 800
-    _sale(client, sell_shares=100, executed_shares=100)
-    assert _holding(db) is None
-    _add(client, avg_price=900, shares=50)
-    holding = _holding(db)
+    # 既存保有・売却・再追加を同じ証券会社キーに揃える。
+    _set_seeded_holding_broker(db)
+    _sale(client, broker=BROKER, sell_shares=100, executed_shares=100)
+    assert _holding(db, broker=BROKER) is None
+    _add(client, db, avg_price=900, shares=50)
+    holding = _holding(db, broker=BROKER)
     assert holding["shares"] == 50
     assert float(holding["avg_price"]) == 900.0
     # 130c: the re-add is a baseline, not an "add" event.
-    assert [e["kind"] for e in _events(db)] == [
+    events = _events(db)
+    assert [e["kind"] for e in events] == [
         "baseline", "sell", "baseline"]
+    assert all(e["broker"] == BROKER for e in events)
 
 
 def test_cancel_sale_marks_only_with_manual_readd(client, db):
     seed_stock_holding(db)
-    sale = _sale(client, sell_shares=200, executed_shares=100).json()
-    assert _holding(db) is None
-    _add(client, avg_price=900, shares=50)
+    # 既存保有・売却・再追加を同じ証券会社キーに揃える。同一キーで
+    # 取消が再追加行を上書きしないことの検証にする。
+    _set_seeded_holding_broker(db)
+    sale = _sale(client, broker=BROKER, sell_shares=200,
+                 executed_shares=100).json()
+    assert _holding(db, broker=BROKER) is None
+    _add(client, db, avg_price=900, shares=50)
     r = client.post(f"/api/v1/sales/{sale['id']}/cancel")
     assert r.status_code == 200
     # Mark-only: the manually re-added holding is untouched (no
     # rollback overwrites it), and the sale is marked cancelled.
-    holding = _holding(db)
+    holding = _holding(db, broker=BROKER)
     assert holding["shares"] == 50
     assert float(holding["avg_price"]) == 900.0
     sales = client.get("/api/v1/sales").json()
     assert sales[0]["cancelled_at"] is not None
-    assert [e["kind"] for e in _events(db)] == [
+    events = _events(db)
+    assert [e["kind"] for e in events] == [
         "baseline", "sell", "baseline"]
+    assert all(e["broker"] == BROKER for e in events)
 
 
 def test_buy_on_manual_add_and_cancel_marks_only(client, db):
     _seed_stock_only(db)
-    _add(client)  # manual baseline: 100 @ 800
-    buy = _buy(client, avg_price=1000, shares=100,
+    _add(client, db)  # manual baseline: 100 @ 800
+    buy = _buy(client, broker=BROKER, avg_price=1000, shares=100,
                executed_shares=50,
                status="一部約定",
                baseline_included=False).json()  # -> 150 shares

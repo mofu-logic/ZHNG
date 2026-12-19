@@ -3,7 +3,7 @@
 仕様（2026-12-16、ろじさん決定）:
 - 全銘柄分を蓄積。無料枠は過去2年・12週間遅延。株価の置き換えではなく
   業績予想・配当予想・財務の補完。実績はEDINETを正、予想はJ-Quantsを
-  正、配当予想は当面Yahooを正としJ-Quantsは開示日付きの参考。
+  正、配当予想もJ-Quantsを正とする（#502）。
 - DBは解析用DB（stock_analysis）に同居。コンテナは既存 edinet-index に
   相乗りし analysis-index へ改名。役割は「解析データの取得と蓄積」。
   将来夜間バッチも寄せる方向だが今回は移さない（記録のみ）。
@@ -15,7 +15,7 @@
 - EDINET側を塞がないようタスク分離と失敗隔離。失敗は理由付きでログに
   記録し、キー・数値の内容は出さない。
 - AI相談の文脈に最新予想（売上・営業利益・純利益・EPS・配当）と開示日
-  を、予想であること・12週間遅延・配当はYahooが正で参考である旨と
+  を、予想であること・開示日・12週間遅延と
   一緒に渡す。webは解析用DBの読み取りだけでAPIキーを持たない。
 - 取得失敗・未蓄積で相談を落とさず、不足を明示する。
 
@@ -112,7 +112,8 @@ def test_format_forecast_text_marks_forecast_delay_and_dividend_reference():
     assert "400百万円" in text           # 純利益予想
     assert "400" in text and "EPS" in text
     assert "50" in text and "配当" in text
-    assert "Yahoo" in text and "参考" in text  # 配当はYahooが正
+    assert "Yahoo" not in text  # 配当予想の正もJ-Quants（#502）
+    assert "配当予想の正もこの値" in text
     assert "2026-04-01" in text and "2027-03-31" in text  # 対象期間
 
 
@@ -162,14 +163,14 @@ def test_format_forecast_text_dividend_only_uses_its_period():
         FDivAnn="60", FDivFY="30")]})[0]
     text = format_forecast_text(row)
     assert "当期予想" in text
-    assert "年間配当予想（参考）: 60円" in text
+    assert "年間配当予想: 60円" in text
     row = parse_fins_payload({"data": [_row(
         FSales="", FOP="", FNP="", FEPS="",
         FDivAnn="", FDivFY="", NxFDivAnn="55", NxFDivFY="27",
         NxtFYSt="2027-04-01", NxtFYEn="2028-03-31")]})[0]
     text = format_forecast_text(row)
     assert "翌期予想" in text
-    assert "年間配当予想（参考）: 55円" in text
+    assert "年間配当予想: 55円" in text
 
 
 # ------------------------------------------------------------ fixtures
@@ -490,7 +491,7 @@ def test_latest_forecast_merges_dividend_by_fiscal_period(jq_db):
     assert row["disc_no"] == "EARN"
     assert row["nx_f_div_ann"] == Decimal("60")
     text = format_forecast_text(row)
-    assert "年間配当予想（参考）: 60円" in text
+    assert "年間配当予想: 60円" in text
     assert "2026-08-20" in text  # 配当予想の開示日
 
 
@@ -506,7 +507,7 @@ def test_latest_forecast_ignores_dividend_for_other_period(jq_db):
     assert row["nx_f_div_ann"] == Decimal("55")
     assert row["dividend_disc_date"] == date(2026, 5, 15)
     text = format_forecast_text(row)
-    assert "年間配当予想（参考）: 55円" in text
+    assert "年間配当予想: 55円" in text
     assert "99円" not in text
 
 
@@ -582,14 +583,30 @@ def test_analysis_index_supervisor_isolates_task_failures(monkeypatch):
         jquants_done.append(1)
         return None
 
+    master_done = []
+
+    async def jquants_master():
+        master_done.append(1)
+        return None
+
+    daily_done = []
+
+    async def jquants_daily_bars():
+        daily_done.append(1)
+        return None
+
     async def no_sleep(seconds):
         return None
 
     asyncio.run(analysis_index.serve(
-        edinet_serve=flaky_edinet, jquants_loop=jquants, sleep=no_sleep))
+        edinet_serve=flaky_edinet, jquants_loop=jquants,
+        jquants_master_loop=jquants_master,
+        jquants_daily_bars_loop=jquants_daily_bars, sleep=no_sleep))
     # EDINET側の失敗でJ-Quants側を落とさず、失敗した側は再起動する
     assert len(edinet_calls) == 2
     assert jquants_done == [1]
+    assert master_done == [1]
+    assert daily_done == [1]
     assert any(e[0] == "analysis_index.task_failed" for e in events)
     assert "edinet boom" not in str(events)  # 例外文字列は出さない
 

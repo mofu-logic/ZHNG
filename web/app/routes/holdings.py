@@ -11,6 +11,7 @@ routes/serializers.py から import する。株式イベント API
 専用ヘルパーもこのモジュール内だけで使うため、ここに残す。
 """
 import asyncio
+import json
 from datetime import date, datetime
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -55,7 +56,7 @@ from app.services import (
     resolve_import_rows,
     upsert_stock_info,
 )
-from app.yahoo import fetch_one_quote
+from app.stock_resolve import fetch_one_quote, stock_info_incomplete
 
 router = APIRouter()
 
@@ -77,16 +78,25 @@ def api_holding_event_correction_apply(event_id: int, payload: BaselineCorrectio
 
 @router.post("/api/v1/holdings", status_code=201, response_model=HoldingOut, tags=["holdings"])
 def api_holdings_create(payload: HoldingIn):
+    # 証券会社の検証（必須・登録済み）は銘柄の取得・登録より先に
+    # 行う（Issue #520）: 未登録の証券会社では銘柄マスタにも
+    # 何も作らない。インポートと同じ検証・案内文を使う。
+    broker = _require_registered_broker(payload.broker)
     code = payload.code.strip().upper()
     fetched = None
     with db() as conn:
         known = conn.execute(
-            "SELECT 1 FROM stocks WHERE code = %s", (code,)
+            "SELECT name, market, industry FROM stocks"
+            " WHERE code = %s", (code,)
         ).fetchone()
-    if known is None:
-        # A code the stock master does not know yet is fetched from
-        # Yahoo first, like purchase-candidate registration and
-        # linked buys; when the fetch fails nothing is registered.
+    if stock_info_incomplete(known):
+        # A code the stock master does not know yet, or knows
+        # only incompletely (empty name / market / industry), is
+        # resolved via fetch_one_quote first, like
+        # purchase-candidate registration and linked buys, so the
+        # empty fields are filled the same way at every entrance
+        # (#502); non-empty existing values win in resolution.
+        # When resolution fails nothing is registered.
         try:
             market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
         except RuntimeError as e:
@@ -94,12 +104,14 @@ def api_holdings_create(payload: HoldingIn):
                 status_code=502,
                 detail=f"銘柄情報を取得できませんでした: {e}",
             )
-        fetched = (name or code, market)
+        fetched = (name or code, market, fields.get("業種"))
     with db() as conn:
         if fetched is not None:
-            upsert_stock_info(conn, code, fetched[0], fetched[1])
+            upsert_stock_info(conn, code, fetched[0], fetched[1],
+                              fetched[2])
         row = create_holding(
-            conn, code=code, account_type=payload.account_type,
+            conn, code=code, broker=broker,
+            account_type=payload.account_type,
             avg_price=payload.avg_price, shares=payload.shares,
         )
         conn.commit()
@@ -116,17 +128,19 @@ def api_holdings_create(payload: HoldingIn):
                 id=0, code=code,
                 name=stock["name"] if stock else None,
                 account_type=payload.account_type,
-                avg_price=None, shares=0, broker=None,
+                avg_price=None, shares=0, broker=broker,
             )
     emit_event("holding.added", id=out["id"], code=code,
-               account_type=payload.account_type)
+               account_type=payload.account_type, broker=broker)
     return out
 
 def _require_registered_broker(broker):
-    """The broker a holdings import is scoped to (spec 3.5): it
-    is required and must be registered in the brokers master.
+    """The broker a holding registration is scoped to (the CSV
+    import of spec 3.5 and the manual add of Issue #520): it is
+    required and must be registered in the brokers master.
     Returns the stripped name; a missing or unregistered broker
-    is a 422."""
+    is a 422 (the unregistered case guides to the settings
+    screen, where brokers are registered)."""
     broker = (broker or "").strip()
     if not broker:
         raise HTTPException(
@@ -190,6 +204,7 @@ def api_holdings_import(
     avg_price_col: str | None = Form(None),
     shares_col: str | None = Form(None),
     broker: str | None = Form(None),
+    has_header: bool | None = Form(None),
     as_of_kind: str | None = Form(None),
     as_of_date: str | None = Form(None),
 ):
@@ -218,7 +233,8 @@ def api_holdings_import(
             detail="ファイルを UTF-8 / Shift_JIS として読み取れませんでした",
         )
     try:
-        rows = resolve_import_rows(text, mapping)
+        rows, header_skipped = resolve_import_rows(
+            text, mapping, has_header=has_header)
     except ImportFormatError as e:
         raise HTTPException(status_code=422, detail=str(e))
     baselines = 0
@@ -247,13 +263,16 @@ def api_holdings_import(
             continue
         with db() as conn:
             known = conn.execute(
-                "SELECT 1 FROM stocks WHERE code = %s", (code,)
+                "SELECT name, market, industry FROM stocks"
+                " WHERE code = %s", (code,)
             ).fetchone()
         fetched = None
-        if known is None:
+        if stock_info_incomplete(known):
             # Same path as the manual add: a code the stock master
-            # does not know is fetched from Yahoo first; when the
-            # fetch fails the row fails and nothing is registered.
+            # does not know, or knows only incompletely, is
+            # resolved via fetch_one_quote first so empty fields
+            # are filled; when resolution fails the row fails and
+            # nothing is registered.
             try:
                 market, name, price, fields = asyncio.run(
                     fetch_one_quote(code, allow_no_price=True))
@@ -262,10 +281,11 @@ def api_holdings_import(
                     row=number,
                     reason=f"銘柄情報を取得できませんでした: {e}"))
                 continue
-            fetched = (name or code, market)
+            fetched = (name or code, market, fields.get("業種"))
         with db() as conn:
             if fetched is not None:
-                upsert_stock_info(conn, code, fetched[0], fetched[1])
+                upsert_stock_info(conn, code, fetched[0], fetched[1],
+                                  fetched[2])
             before_shares = apply_import_baseline(
                 conn, code=code, account_type=account_type,
                 broker=broker, shares=values["shares"],
@@ -282,9 +302,24 @@ def api_holdings_import(
     result = HoldingImportOut(
         baselines=baselines, failed=len(failures),
         failures=failures, discrepancies=discrepancies,
+        header_skipped=header_skipped,
     )
-    emit_event("holding.imported", broker=broker,
-               baselines=result.baselines, failed=result.failed)
+    # 失敗行と理由はダイアログを閉じた後もログ画面で確認できる
+    # よう holding.imported に残す（Issue #529、ログ方針:
+    # 状態を変える操作の成否・理由を記録）。failures は
+    # [{row, reason}] のJSON文字列（OTel属性はプリミティブのみ）。
+    # 理由文にCSVの実データは含めない（import_parsing 側で担保。
+    # 銘柄コードのみ、他のイベントと同様に含みうる）。
+    emit_event(
+        "holding.imported",
+        severity="WARNING" if failures else "INFO",
+        broker=broker,
+        baselines=result.baselines, failed=result.failed,
+        header_skipped=header_skipped,
+        failures=json.dumps(
+            [{"row": f.row, "reason": f.reason} for f in failures],
+            ensure_ascii=False),
+    )
     return result
 
 @router.post("/api/v1/holdings/{id}/align", status_code=204, tags=["holdings"])

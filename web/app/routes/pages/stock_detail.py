@@ -209,6 +209,7 @@ def _holdings_total(items, price):
 def _benefit_facts(conn, code, holdings, price):
     row = conn.execute(
         "SELECT d.dividend_forecast, d.dividend_auto,"
+        " d.dividend_disc_date,"
         " b.benefit_value, b.benefit_desc, b.benefit_status"
         " FROM dividend_benefits d"
         " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
@@ -217,12 +218,14 @@ def _benefit_facts(conn, code, holdings, price):
     if row is None:
         row = conn.execute(
             "SELECT NULL AS dividend_forecast, NULL AS dividend_auto,"
+            " NULL AS dividend_disc_date,"
             " benefit_value, benefit_desc, benefit_status"
             " FROM benefits WHERE code = %s",
             (code,),
         ).fetchone()
     if row is None:
-        return dict(dividend=None, dividend_yield=None, yb_yield=None,
+        return dict(dividend=None, dividend_disc_date=None,
+                    dividend_yield=None, yb_yield=None,
                     benefit_value=None, benefit_desc=None,
                     benefit_status=None)
     dividend = None
@@ -236,10 +239,38 @@ def _benefit_facts(conn, code, holdings, price):
         yb_yield = (dividend * total_shares + (benefit_value or 0.0)) / (
             price * total_shares)
     return dict(
-        dividend=dividend, dividend_yield=div_yield, yb_yield=yb_yield,
+        dividend=dividend,
+        dividend_disc_date=row.get("dividend_disc_date"),
+        dividend_yield=div_yield, yb_yield=yb_yield,
         benefit_value=benefit_value, benefit_desc=row["benefit_desc"],
         benefit_status=row["benefit_status"],
     )
+
+
+def _indicator_facts(conn, code):
+    """最新スナップショットの指標（PBR・自己資本比率・時価総額・ROE）。
+
+    値はJ-Quants財務サマリーから反映されたもので（ROEは通期ROE項目そのもの）、
+    項目ごとの根拠開示日を併せて返す。行が無ければ全てNone。
+    """
+    row = conn.execute(
+        "SELECT pbr, pbr_disc_date, equity_ratio,"
+        " equity_ratio_disc_date, market_cap_m, market_cap_disc_date,"
+        " roe, roe_disc_date"
+        " FROM daily_snapshots WHERE code = %s"
+        " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
+    if row is None:
+        return dict(pbr=None, pbr_disc_date=None, equity_ratio=None,
+                    equity_ratio_disc_date=None, market_cap_m=None,
+                    market_cap_disc_date=None, roe=None,
+                    roe_disc_date=None)
+    return dict(
+        pbr=fnum(row["pbr"]), pbr_disc_date=row["pbr_disc_date"],
+        equity_ratio=fnum(row["equity_ratio"]),
+        equity_ratio_disc_date=row["equity_ratio_disc_date"],
+        market_cap_m=fnum(row["market_cap_m"]),
+        market_cap_disc_date=row["market_cap_disc_date"],
+        roe=fnum(row["roe"]), roe_disc_date=row["roe_disc_date"])
 
 
 def _load_detail(conn, code):
@@ -252,6 +283,7 @@ def _load_detail(conn, code):
     candidate = conn.execute(
         "SELECT * FROM candidates WHERE code = %s", (code,)).fetchone()
     facts = _benefit_facts(conn, code, holdings, price["price"])
+    indicators = _indicator_facts(conn, code)
     has_master = conn.execute(
         "SELECT 1 FROM dividend_benefits WHERE code = %s"
         " UNION ALL SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
@@ -269,7 +301,8 @@ def _load_detail(conn, code):
         holdings_total=_holdings_total(holdings, price["price"]),
         judgment=dict(judgment) if judgment else None,
         candidate=dict(candidate) if candidate else None,
-        facts=facts, buys=buys, sales=sales, events=events,
+        facts=facts, indicators=indicators,
+        buys=buys, sales=sales, events=events,
         exists=bool(stock or candidate or holdings or has_master),
     )
 

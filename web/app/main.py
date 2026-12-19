@@ -9,6 +9,7 @@ Indicators are computed on read, reproducing the View sheet formulas.
 """
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 
@@ -16,6 +17,7 @@ import httpx
 from fastapi import FastAPI
 
 from app import fetch_service
+from app.quotations.service import quotation_watcher
 from app.config import DATABASE_URL
 from app.db import db, initialize_database
 from app.formatting import (
@@ -34,13 +36,7 @@ from app.observability import (
     emit_event,
     setup_observability,
 )
-from app.yahoo import (
-    fetch_one_quote,
-    parse_index_page,
-    parse_jp_page,
-    parse_profile_page,
-    suffix_for_market,
-)
+from app.stock_resolve import fetch_one_quote
 from app.settings import (
     app_config,
     prune_app_logs,
@@ -136,15 +132,13 @@ from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
 
-# formatting.py / yahoo.py / config.py / db.py / settings.py /
+# formatting.py / config.py / db.py / settings.py /
 # fetch_service.py へ移したもののうち、main.py 内のコードでは直接
 # 使わないものもテストが app.main 経由で import しているため、
 # ここで再エクスポートする。__all__ に載せることで未使用 import
 # として lint に指摘されないようにする。httpx はテストが
-# main.httpx.AsyncClient をフェイクに差し替えるための接点で、
-# suffix_for_market はテストが市場→サフィックスを直接検証する
-# ための接点で、parse_* は Yahoo ページのパースをテストが直接
-# 検証するための接点である。routes/serializers.py /
+# main.httpx.AsyncClient をフェイクに差し替えるための接点である。
+# routes/serializers.py /
 # routes/trades.py / routes/holdings.py / routes/stock_events.py /
 # routes/master.py へ
 # 移したシリアライザ・ハンドラ・ヘルパーも同じ理由でここで
@@ -227,11 +221,7 @@ __all__ = [
     "fmt_signed",
     "fmt_yen",
     "httpx",
-    "parse_index_page",
-    "parse_jp_page",
-    "parse_profile_page",
     "round_half_up",
-    "suffix_for_market",
     "date",
     "datetime",
 ]
@@ -293,8 +283,16 @@ async def lifespan(app):
     configure_otlp(config["otel_enabled"], config["otel_endpoint"])
     emit_event("app.started")
     task = asyncio.create_task(fetch_service.scheduler(db=db, lock=_fetch_lock))
+    # 株式相場表の取り込み（Issue #502）: 東証PDFのフォルダ監視と
+    # 名証・福証・札証の日報クロール。夜間バッチとは独立に回す。
+    # テストでは実ネットワークへ出ないよう環境変数で止められる。
+    quotation_task = None
+    if os.environ.get("QUOTATION_WATCHER_DISABLED") != "1":
+        quotation_task = asyncio.create_task(quotation_watcher(db=db))
     yield
     task.cancel()
+    if quotation_task is not None:
+        quotation_task.cancel()
 
 
 app = FastAPI(

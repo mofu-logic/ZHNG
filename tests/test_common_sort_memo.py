@@ -103,11 +103,16 @@ CANDIDATES_HEADERS = [
     ("優待", "str"),
     ("現在値", "num"),
     ("前日比", "num"),
-    ("1株配当", "num"),
+    ("1株配当（会社予想）", "num"),
+    ("配当予想の開示日", "str"),
     ("配当利回り", "num"),
     ("PER", "num"),
     ("PBR", "num"),
+    ("PBRの開示日", "str"),
     ("自己資本比率", "num"),
+    ("自己資本比率の開示日", "str"),
+    ("ROE", "num"),
+    ("ROEの開示日", "str"),
     ("方針", "str"),
     ("優先度", "str"),
     ("メモ", "str"),
@@ -133,7 +138,8 @@ MASTER_HEADERS = [
     ("登録日", "str"),
     ("銘柄名", "str"),
     ("優待", "str"),
-    ("1株配当", "num"),
+    ("1株配当（会社予想）", "num"),
+    ("配当予想の開示日", "str"),
     ("優待体感額", "num"),
     ("優待内容", "str"),
     ("利回り（現在値）", None),
@@ -224,7 +230,7 @@ def test_master_table_markup_unchanged(client, db):
     _assert_headers(table, MASTER_HEADERS)
     row = table["rows"][0]
     assert float(row[4]["attrs"]["data-v"]) == 40  # dividend per share
-    assert float(row[5]["attrs"]["data-v"]) == 5000  # benefit value
+    assert float(row[6]["attrs"]["data-v"]) == 5000  # benefit value
 
 
 def test_memo_snippet_lives_in_one_shared_macro():
