@@ -8,9 +8,11 @@ linkage in test_holdings_linkage.py):
   (130c) The registration is a baseline: when a holding already
   exists for the same (code, account_type) the baseline replaces
   it with the registered absolute values instead of answering
-  409. A code the stock master does not know yet is fetched from
-  Yahoo first (the same way as purchase-candidate registration
-  and linked buys); when the fetch fails the answer is 502 and
+  409. A code the stock master does not know yet is resolved
+  first from the accumulated master data (existing stocks ->
+  J-Quants master -> quotation master, the same stock
+  resolution as purchase-candidate registration and linked
+  buys); when the resolution fails the answer is 502 and
   nothing is created. Missing or invalid shares / avg_price /
   account_type / code is a 422.
 - (130c) A manual registration is recorded in holding_events as

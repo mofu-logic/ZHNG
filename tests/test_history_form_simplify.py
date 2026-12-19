@@ -8,10 +8,11 @@ Owner policy:
 What changes:
 - Buy form: the name input goes away (and out of the submitted
   payload). When no name is sent, the server fills it from the stock
-  master; a code the master does not know is fetched from Yahoo the
-  same way purchase-candidate registration does it, and registered
-  in the master. When the fetch fails the registration itself is a
-  502 and nothing is stored. This applies to every registration
+  master; a code the master does not know is resolved from the
+  accumulated master data (existing stocks -> J-Quants master ->
+  quotation master) the same way purchase-candidate registration
+  does it, and registered in the master. When the resolution
+  fails the registration itself is a 502 and nothing is stored. This applies to every registration
   without a name, including non-linked ones (no account type,
   unfilled orders) -- today the fetch only happens for linked buys.
   An explicitly sent name is used as-is, as before.
