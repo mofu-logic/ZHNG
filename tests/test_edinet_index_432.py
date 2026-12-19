@@ -1186,7 +1186,8 @@ def test_sync_creates_schema_on_fresh_analysis_db(edinet_db, edinet_env):
     assert tables == {"edinet_documents", "edinet_index_progress",
                       "edinet_financial_series",
                       "edinet_financial_extractions",
-                      "edinet_financial_jobs"}
+                      "edinet_financial_jobs",
+                      "edinet_qualitative_history"}
 
 
 def test_main_database_and_migrations_have_no_edinet(db):

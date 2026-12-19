@@ -61,13 +61,15 @@
   （日本基準・IFRS・米国基準とも）有報からは抽出する。
 - 大株主の構造化行の要素IDは
   ``jpcrp_cor:NameMajorShareholders``（名称）、
-  ``jpcrp_cor:NumberOfSharesHeldMajorShareholders``
+  ``jpcrp_cor:NumberOfSharesHeld``
   （所有株式数、単位 shares）、
-  ``jpcrp_cor:ShareholdingRatioMajorShareholders``
+  ``jpcrp_cor:ShareholdingRatio``
   （割合、単位 pure の小数。0.1234 = 12.34%）とし、
-  コンテキストは ``CurrentYearInstant_...No{順位}MajorShareholdersMember``
-  （メンバー接頭辞は提出者別タクソノミのため接尾辞の
-  ``No{順位}MajorShareholdersMember`` で判定する）。
+  コンテキストは ``CurrentYearInstant_No{順位}MajorShareholdersMember``
+  （2026-12-19に7595・9432・8306・7203の最新有報CSVで実物
+  確認。テキストブロックのコンテキストは FilingDateInstant。
+  株式数・割合の接尾辞なし行は自己株式の行のため、メンバー
+  接尾辞の行だけを拾う）。
   住所（AddressMajorShareholders 等）は文脈に不要なため
   抽出・保存しない。順位で並べ、名称・株式数・割合の欠けた
   順位も落とさず None で残す。株式数の小数表記は発行済株式
@@ -160,7 +162,7 @@ edinet_qualitative_history テーブルも整形小節も無いため、
 """
 import csv
 import io
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import psycopg
@@ -244,7 +246,7 @@ def _text_row(key, value, *, context=None, element=None):
                     unit="-")
 
 
-def _shareholder_rows(holders, *, prefix="jpcrp030000-asr_E99999-000"):
+def _shareholder_rows(holders, *, prefix=""):
     """大株主の構造化行。holders は (順位, 名称, 株式数, 割合)。"""
     rows = []
     for rank, name, shares, ratio in holders:
@@ -257,12 +259,12 @@ def _shareholder_rows(holders, *, prefix="jpcrp030000-asr_E99999-000"):
                 unit="-"))
         if shares is not None:
             rows.append(_csv_row(
-                "jpcrp_cor:NumberOfSharesHeldMajorShareholders",
+                "jpcrp_cor:NumberOfSharesHeld",
                 context, shares, basis="その他", relative="当期",
                 kind="時点", unit="shares"))
         if ratio is not None:
             rows.append(_csv_row(
-                "jpcrp_cor:ShareholdingRatioMajorShareholders",
+                "jpcrp_cor:ShareholdingRatio",
                 context, ratio, basis="その他", relative="当期",
                 kind="時点", unit="pure"))
     return rows
@@ -546,8 +548,7 @@ def test_parse_major_shareholders_structured_rows():
     # 住所は抽出・保存しない。
     rows.append(_csv_row(
         "jpcrp_cor:AddressMajorShareholders",
-        "CurrentYearInstant_jpcrp030000-asr_E99999-000"
-        "No1MajorShareholdersMember",
+        "CurrentYearInstant_No1MajorShareholdersMember",
         "東京都テスト区1-2-3", basis="その他", relative="当期",
         kind="時点", unit="-"))
     qualitative = _parse(rows)["qualitative"]
@@ -664,8 +665,9 @@ def test_history_stored_per_document_and_idempotent(
     assert latest_major["shareholders"][0]["shareholding_ratio"] == \
         0.1234
     assert latest_major["source"]["doc_id"] == "S100NEW"
+    # 提出日時は既存系列の出典と同じく timestamptz で返る。
     assert latest_major["source"]["submit_datetime"] == \
-        datetime(2026, 6, 25, 15, 0)
+        datetime(2026, 6, 25, 15, 0, tzinfo=timezone.utc)
 
     # 同じ書類を再取り込みしても重複しない。
     _request_and_process(module, financial_env, analysis_db)

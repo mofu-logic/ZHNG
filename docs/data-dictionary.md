@@ -723,6 +723,40 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 `status` が `pending` / `running` の行は銘柄ごとに
 1件だけ（部分一意インデックス）。
 
+### edinet_qualitative_history（EDINET定性情報の履歴）
+
+有報の定性情報4件（配当政策・事業の内容・大株主・
+所有者別状況・経営方針）を、財務系列抽出が取得する同じ
+書類CSVから抽出して書類ごとに履歴で保持する（#541）。
+財務系列の置き換えでは消さず、変化を後から読み取れる
+形にする。AI相談文脈へ渡すのは最新有報の分だけ。
+訂正書類に無い項目は親書類で補って訂正書類の
+スナップショットとし、親書類自身の分も残す。行なし・
+空の項目も `text_value` NULL の行として残し、「最新
+有報に無かった」ことと「未抽出」を区別する。半期
+報告書は入れない。米国基準等で財務系列が対象外でも
+保持・供給する（定性情報は会計基準によらないため）。
+
+項目キー（正は `web/app/edinet_financial_items.py` の
+`QUALITATIVE_ITEM_KEYS`）：`dividend_policy`（配当政策）、
+`business_description`（事業の内容）、
+`major_shareholders`（大株主）、
+`shareholding_by_category`（所有者別状況）、
+`business_policy`（経営方針）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `item_key` | text | PK | 定性情報の項目キー（上記5つ） |
+| `source_doc_id` | text | PK | 抽出元の書類（docID） |
+| `source_doc_description` | text | | 抽出元書類の説明 |
+| `source_submit_datetime` | timestamptz | | 抽出元書類の提出日時 |
+| `period_start` | date | | 対象期間の開始日 |
+| `period_end` | date | | 対象期間の終了日 |
+| `text_value` | text | | テキストブロックの文面（HTML除去・空白正規化済み）。行なし・空はNULL。大株主は構造化行がある場合、文面が住所の列を含むためNULLとし構造化行を正とする |
+| `structured_value` | jsonb | | 大株主の構造化行（順位・名称・所有株式数・割合の配列、上位10名）。住所は抽出・保存しない。大株主以外はNULL |
+| `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
+
 ### jquants_fins_summary（J-Quants財務サマリー）
 
 J-Quants API v2 `/fins/summary` を開示単位で全銘柄分

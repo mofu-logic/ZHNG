@@ -50,6 +50,21 @@ _SCHEMA_STATEMENTS = (
         ")"
     ),
     (
+        "CREATE TABLE IF NOT EXISTS edinet_qualitative_history ("
+        " stock_code text NOT NULL,"
+        " item_key text NOT NULL,"
+        " source_doc_id text NOT NULL,"
+        " source_doc_description text,"
+        " source_submit_datetime timestamptz,"
+        " period_start date,"
+        " period_end date,"
+        " text_value text,"
+        " structured_value jsonb,"
+        " extracted_at timestamptz NOT NULL DEFAULT now(),"
+        " PRIMARY KEY (stock_code, item_key, source_doc_id)"
+        ")"
+    ),
+    (
         "CREATE TABLE IF NOT EXISTS edinet_financial_jobs ("
         " id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,"
         " stock_code text NOT NULL,"
@@ -80,7 +95,8 @@ def ensure_financial_schema(conn):
             " WHERE table_schema = 'public' AND table_name IN"
             " ('edinet_financial_series',"
             "  'edinet_financial_extractions',"
-            "  'edinet_financial_jobs')").fetchall()
+            "  'edinet_financial_jobs',"
+            "  'edinet_qualitative_history')").fetchall()
     }
     columns = {
         (row["table_name"], row["column_name"])
@@ -94,7 +110,7 @@ def ensure_financial_schema(conn):
             "   ('edinet_financial_extractions',"
             "    'mapping_version'))").fetchall()
     }
-    if len(existing) == 3 and len(columns) == 3:
+    if len(existing) == 4 and len(columns) == 3:
         return
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
@@ -196,8 +212,36 @@ def get_cached_series(conn, stock_code):
         "stock_code": code,
         "annual": annual,
         "interim": interim_rows[-1] if interim_rows else None,
+        "qualitative_history": _qualitative_history(conn, code),
         "job": job,
     }
+
+
+def _qualitative_history(conn, code):
+    """定性情報の履歴を対象期間の古い順に返す（#541）。
+
+    同一期間は提出日時の古い順。財務系列の置き換えでは消さず、
+    変化を後から読み取れる形で保持する。
+    """
+    rows = conn.execute(
+        "SELECT item_key, period_start, period_end, text_value,"
+        " structured_value, source_doc_id, source_doc_description,"
+        " source_submit_datetime FROM edinet_qualitative_history"
+        " WHERE stock_code = %s"
+        " ORDER BY period_end, source_submit_datetime, item_key",
+        (code,)).fetchall()
+    return [{
+        "item_key": row["item_key"],
+        "text": row["text_value"],
+        "shareholders": row["structured_value"] or [],
+        "period_start": row["period_start"],
+        "period_end": row["period_end"],
+        "source": {
+            "doc_id": row["source_doc_id"],
+            "doc_description": row["source_doc_description"],
+            "submit_datetime": row["source_submit_datetime"],
+        },
+    } for row in rows]
 
 
 def _period_dict(row):
@@ -256,9 +300,9 @@ def _is_outdated_mapping(extraction):
     """対応表の版が古いキャッシュかどうか。
 
     版を持たない旧キャッシュは版1として扱う。版3（#472）・
-    版4（#523）の新項目と版5（#523修正）の配当の単体行抽出等は
-    日本基準・IFRSの両方に及ぶため、版が古いものは基準によらず
-    再抽出が必要。
+    版4（#523）の新項目、版5（#523修正）の配当の単体行抽出等、
+    版6（#541）の定性情報の抽出は日本基準・IFRSの両方に及ぶ
+    ため、版が古いものは基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION
