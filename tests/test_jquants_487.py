@@ -589,16 +589,24 @@ def test_analysis_index_supervisor_isolates_task_failures(monkeypatch):
         master_done.append(1)
         return None
 
+    daily_done = []
+
+    async def jquants_daily_bars():
+        daily_done.append(1)
+        return None
+
     async def no_sleep(seconds):
         return None
 
     asyncio.run(analysis_index.serve(
         edinet_serve=flaky_edinet, jquants_loop=jquants,
-        jquants_master_loop=jquants_master, sleep=no_sleep))
+        jquants_master_loop=jquants_master,
+        jquants_daily_bars_loop=jquants_daily_bars, sleep=no_sleep))
     # EDINET側の失敗でJ-Quants側を落とさず、失敗した側は再起動する
     assert len(edinet_calls) == 2
     assert jquants_done == [1]
     assert master_done == [1]
+    assert daily_done == [1]
     assert any(e[0] == "analysis_index.task_failed" for e in events)
     assert "edinet boom" not in str(events)  # 例外文字列は出さない
 
