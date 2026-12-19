@@ -143,7 +143,7 @@ def test_preview_rejects_implausible_quote(client, db, monkeypatch, case):
         "SELECT count(*) c FROM candidates"
     ).fetchone()["c"] == 0
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
 
 
@@ -173,7 +173,7 @@ def test_register_rejects_implausible_quote_not_stored(
         "SELECT count(*) c FROM stocks WHERE code='7777'"
     ).fetchone()["c"] == 0
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
 
 
@@ -193,7 +193,7 @@ def test_preview_rejects_implausible_prev_close_fallback(
     assert r.status_code == 404
     assert r.json()["detail"] == "銘柄が見つかりませんでした"
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
 
 
@@ -216,7 +216,7 @@ def test_register_rejects_implausible_prev_close_fallback_not_stored(
         "SELECT count(*) c FROM stocks WHERE code='7777'"
     ).fetchone()["c"] == 0
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
 
 
@@ -244,10 +244,10 @@ def test_register_plausible_quote_still_succeeds(client, db, monkeypatch):
     body = r.json()
     assert body["close_price"] == 1000.0
     assert body["price_is_prev_close"] is False
-    points = db.execute(
-        "SELECT price FROM price_points WHERE code='7777'"
-    ).fetchall()
-    assert [float(p["price"]) for p in points] == [1000.0]
+    # 登録は価格を保存しない（#441）。現在値はスナップショット由来。
+    assert db.execute(
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
+    ).fetchone()["c"] == 0
 
 
 def test_preview_move_exactly_30_percent_still_succeeds(
@@ -312,10 +312,9 @@ def test_register_ohlc_volume_all_missing_still_succeeds(
     body = r.json()
     assert body["close_price"] == 3029.0
     assert body["price_is_prev_close"] is False
-    points = db.execute(
-        "SELECT price FROM price_points WHERE code='7777'"
-    ).fetchall()
-    assert [float(p["price"]) for p in points] == [3029.0]
+    assert db.execute(
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
+    ).fetchone()["c"] == 0
 
 
 # --------------------- name-resolution routes (J2: not affected)

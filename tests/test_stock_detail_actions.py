@@ -156,14 +156,12 @@ def _seed_baseline_key(db, code=CODE, account_type="特定", broker=BROKER_A,
         " ON CONFLICT(code) DO NOTHING",
         (code, "操作テスト銘柄"),
     )
-    if db.execute(
-        "SELECT 1 FROM price_points WHERE code = %s", (code,)
-    ).fetchone() is None:
-        db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, '2026-12-01T15:00:00+09:00', %s)",
-            (code, PRICE),
-        )
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', %s)"
+        " ON CONFLICT (code, snap_date) DO NOTHING",
+        (code, PRICE),
+    )
     baseline = db.execute(
         "INSERT INTO holding_events(code, account_type, broker, kind,"
         " source_type, event_date, abs_shares, abs_avg_price)"

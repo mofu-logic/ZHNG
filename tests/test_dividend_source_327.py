@@ -48,8 +48,8 @@ def _seed_holding_with_dividends(
     )
     if price is not None:
         conn.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
     if dividend_row:

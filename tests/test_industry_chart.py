@@ -154,10 +154,8 @@ Data contracts defined by these tests:
   segment's shade), in bar order (industry value descending, then
   segment value descending), so the tooltip can show each stock.
 
-The price store is deliberately not pinned down: the seeds put the
-same price into price_points (latest row) and daily_snapshots
-(latest close), so the tests verify the arithmetic of "latest price
-x shares" whichever store the implementation reads.
+The current price is the latest daily_snapshots close (#441);
+the seeds put that price in the latest snapshot row.
 """
 import colorsys
 import json
@@ -216,11 +214,6 @@ def _seed_holding(db, code, name="テスト銘柄", industry=None, price=None,
     )
     if price is not None:
         db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
-            (code, price),
-        )
-        db.execute(
             "INSERT INTO daily_snapshots(code, snap_date, close_price,"
             " prev_close) VALUES (%s, CURRENT_DATE, %s, %s)",
             (code, price, price),
@@ -229,11 +222,6 @@ def _seed_holding(db, code, name="テスト銘柄", industry=None, price=None,
 
 
 def _seed_price(db, code, price):
-    db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, now(), %s)",
-        (code, price),
-    )
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close) VALUES (%s, CURRENT_DATE, %s, %s)",
@@ -512,15 +500,7 @@ def test_breakdown_stock_rows_grouped_by_code_total(db):
 
 def test_breakdown_uses_latest_price(db):
     _seed_holding(db, "1001", industry="銀行業", price=None, shares=100)
-    # An older fetch at 900 and the latest fetch at 1200, in both stores.
-    db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES ('1001', now() - interval '1 day', 900)"
-    )
-    db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES ('1001', now(), 1200)"
-    )
+    # An older close at 900 and the latest close at 1200.
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close) VALUES ('1001', CURRENT_DATE - 1, 900, 900)"

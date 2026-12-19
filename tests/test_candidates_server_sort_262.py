@@ -11,8 +11,7 @@
    dividend_yield / per / pbr / equity_ratio / policy / memo /
    target_price / judgment。
    数値列は生の値で並べる（現行の data-v と同じ規則:
-   現在値はスナップショット優先・無ければ価格ポイント、どちらも
-   無ければ 0。前日比は change_pct（無ければ 0）。その他の数値列も
+   現在値はスナップショットの最新終値、無ければ 0。前日比は change_pct（無ければ 0）。その他の数値列も
    None を 0 扱い）。文字列列は C 照合（コードポイント順）で並べ、
    優待は benefits 行が無い銘柄を表示どおり「未設定」として並べる。
    判断更新日は表示どおり、無い行は「―」として並べる。
@@ -76,10 +75,10 @@ def _seed(db):
                 (code, close, prev, div, yld, per, pbr, eq),
             )
         else:
-            # スナップショットが無い候補は価格ポイントが現在値になる。
+            # 終値だけあるスナップショット（指標なし）が現在値になる。
             db.execute(
-                "INSERT INTO price_points(code, captured_at, price)"
-                " VALUES (%s, now(), 500)",
+                "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+                " VALUES (%s, '2026-04-01', 500)",
                 (code,),
             )
     db.commit()
@@ -125,9 +124,9 @@ def test_rows_sort_benefit_status(client, db):
         "4004", "4005", "4002", "4001", "4003"]
 
 
-def test_rows_sort_close_price_uses_snapshot_then_price_point(client, db):
+def test_rows_sort_close_price_uses_latest_close(client, db):
     _seed(db)
-    # 4004 は価格ポイントの 500 が現在値。
+    # 4004 は終値だけのスナップショットの 500 が現在値。
     assert _rows(client, sort="close_price", dir="asc") == [
         "4004", "4005", "4001", "4003", "4002"]
 
