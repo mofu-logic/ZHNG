@@ -91,7 +91,7 @@ flowchart LR
 | --- | --- |
 | 言語・フレームワーク | Python 3.15（`web`）、FastAPI、Jinja2（サーバサイド描画）、Chart.js |
 | データベース | PostgreSQL 18、psycopg、Alembic（マイグレーション） |
-| 取得・変換 | httpx、BeautifulSoup4、ddgs、trafilatura、MarkItDown（`pdf-converter`、Python 3.13）、Playwright Chromium（`page-renderer`） |
+| 取得・変換 | httpx、BeautifulSoup4、ddgs、trafilatura、MarkItDown（`pdf-converter`、Python 3.14）、Playwright Chromium（`page-renderer`） |
 | ログ | 構造化ログ（OpenTelemetry 前提） |
 | テスト | pytest、Hypothesis（プロパティベースドテスト）、Playwright（e2e、イベント実行） |
 | 実行基盤 | Docker / docker compose |
