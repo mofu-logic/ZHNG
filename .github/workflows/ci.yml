@@ -93,3 +93,39 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Scan for secrets (gitleaks, pinned image)
         run: docker run --rm -v "$PWD/src:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact
+
+  commit-author:
+    # Dependabot's own PRs are exempt; its squash-merge commits on main
+    # are excluded inside the checker (author stays the bot).
+    if: ${{ !(github.event_name == 'pull_request' && github.actor == 'dependabot[bot]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (full history)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+        run: |
+          git init -q src
+          cd src
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          git fetch -q origin "${REF}"
+          git checkout -q FETCH_HEAD
+      - name: Check commit authors
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.event.after }}
+        run: |
+          cd src
+          if [ "${EVENT_NAME}" = "pull_request" ]; then
+            range="${PR_BASE_SHA}..${PR_HEAD_SHA}"
+          elif [ -z "${PUSH_BEFORE_SHA}" ] || [ "${PUSH_BEFORE_SHA}" = "0000000000000000000000000000000000000000" ]; then
+            range="HEAD"
+          else
+            range="${PUSH_BEFORE_SHA}..${PUSH_AFTER_SHA}"
+          fi
+          echo "checking commit authors: ${range}"
+          python3 tools/check_commit_authors.py "${range}"

@@ -1,0 +1,263 @@
+"""コミット作者チェック（tools/check_commit_authors.py）のテスト。
+
+許可アドレスは mofu-logic@users.noreply.github.com と、スカッシュ
+マージ後の main コミット作者である
+77184497+mofu-logic@users.noreply.github.com の2つだけ。それ以外の
+作者メール・Co-authored-by トレーラーのメールは失敗する。
+"""
+import importlib.util
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ALLOWED = "mofu-logic@users.noreply.github.com"
+ALLOWED_SQUASH = "77184497+mofu-logic@users.noreply.github.com"
+OTHER = "someone-else@example.com"
+DEPENDABOT = "49699333+dependabot[bot]@users.noreply.github.com"
+
+_TOOL_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "tools"
+    / "check_commit_authors.py"
+)
+
+
+def _load_tool():
+    assert _TOOL_PATH.is_file(), f"検査ツールが存在しない: {_TOOL_PATH}"
+    spec = importlib.util.spec_from_file_location(
+        "check_commit_authors", _TOOL_PATH
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+tool = _load_tool()
+
+
+def _commit(author_email, coauthor_emails=(), subject="ci: テスト"):
+    return tool.Commit(
+        hash="0123456789abcdef0123456789abcdef01234567",
+        author_email=author_email,
+        subject=subject,
+        coauthor_emails=tuple(coauthor_emails),
+    )
+
+
+def test_allowed_author_passes():
+    assert tool.find_violations([_commit(ALLOWED)]) == []
+
+
+def test_squash_merge_author_form_passes():
+    assert tool.find_violations([_commit(ALLOWED_SQUASH)]) == []
+
+
+def test_other_author_fails_with_fix_guidance():
+    violations = tool.find_violations([_commit(OTHER)])
+    assert len(violations) == 1
+    assert OTHER in violations[0]
+    # エラー文には直し方（許可アドレスへの変更と
+    # 他アカウントの Co-authored-by の除去）を含める。
+    assert ALLOWED in violations[0]
+    assert "Co-authored-by" in violations[0]
+
+
+def test_other_coauthor_fails():
+    violations = tool.find_violations(
+        [_commit(ALLOWED, coauthor_emails=[OTHER])]
+    )
+    assert len(violations) == 1
+    assert OTHER in violations[0]
+    assert "Co-authored-by" in violations[0]
+
+
+def test_dependabot_author_commit_is_excluded():
+    # Dependabot のスカッシュマージコミットは main 上でも作者が
+    # bot のままになるため、そのコミット自体を検査対象から外す。
+    # Co-authored-by も対象外。
+    commits = [
+        _commit(DEPENDABOT, coauthor_emails=[DEPENDABOT]),
+        _commit(DEPENDABOT, coauthor_emails=[OTHER]),
+    ]
+    assert tool.find_violations(commits) == []
+
+
+def test_allowed_author_with_dependabot_coauthor_fails():
+    # 除外は作者が Dependabot のコミットだけ。許可アドレス作者の
+    # コミットに Dependabot の Co-authored-by が付いていたら失敗する。
+    violations = tool.find_violations(
+        [_commit(ALLOWED, coauthor_emails=[DEPENDABOT])]
+    )
+    assert len(violations) == 1
+    assert DEPENDABOT in violations[0]
+    assert "Co-authored-by" in violations[0]
+
+
+def test_dependabot_like_author_is_not_excluded():
+    # 除外は正確に一致するアドレスだけ。似たアドレスは失敗する。
+    violations = tool.find_violations(
+        [_commit("49699333+dependabot@users.noreply.github.com")]
+    )
+    assert len(violations) == 1
+
+
+def test_self_coauthor_passes():
+    commits = [
+        _commit(ALLOWED, coauthor_emails=[ALLOWED]),
+        _commit(ALLOWED_SQUASH, coauthor_emails=[ALLOWED_SQUASH]),
+        _commit(ALLOWED, coauthor_emails=[ALLOWED_SQUASH]),
+    ]
+    assert tool.find_violations(commits) == []
+
+
+def test_parse_coauthor_emails_extracts_addresses():
+    values = f"Someone <{OTHER}>\x1emofu-logic <{ALLOWED}>"
+    assert tool.parse_coauthor_emails(values) == (OTHER, ALLOWED)
+    assert tool.parse_coauthor_emails("") == ()
+
+
+def _fake_runner(stdout):
+    calls = []
+
+    def runner(argv, **kwargs):
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+
+    return runner, calls
+
+
+def _log_record(hash_, author, subject, coauthors=()):
+    trailers = "\x1e".join(f"Name <{email}>" for email in coauthors)
+    return f"{hash_}\x1f{author}\x1f{subject}\x1f{trailers}\x1d\n"
+
+
+def test_collect_commits_parses_git_log_output():
+    stdout = _log_record("a" * 40, ALLOWED, "ci: 一件目", [OTHER]) + (
+        _log_record("b" * 40, ALLOWED_SQUASH, "ci: 二件目")
+    )
+    runner, calls = _fake_runner(stdout)
+    commits = tool.collect_commits("base..head", runner=runner)
+    assert [c.hash for c in commits] == ["a" * 40, "b" * 40]
+    assert commits[0].coauthor_emails == (OTHER,)
+    assert commits[1].author_email == ALLOWED_SQUASH
+    # 範囲はそのまま git log に渡る。
+    assert calls[0][-1] == "base..head"
+
+
+def test_collect_commits_single_rev_means_that_commit_only():
+    runner, calls = _fake_runner(
+        _log_record("c" * 40, ALLOWED, "ci: 先端のみ")
+    )
+    tool.collect_commits("HEAD", runner=runner)
+    # 単独リビジョンは祖先全体ではなくそのコミットだけを指す。
+    assert calls[0][-1] == "HEAD^!"
+
+
+def test_main_returns_nonzero_and_prints_guidance(capsys):
+    runner, _calls = _fake_runner(
+        _log_record("d" * 40, OTHER, "ci: 他人の作者")
+    )
+    assert tool.main(["base..head"], runner=runner) == 1
+    out = capsys.readouterr()
+    text = out.out + out.err
+    assert OTHER in text
+    assert ALLOWED in text
+    assert "Co-authored-by" in text
+
+
+def test_main_returns_zero_for_allowed(capsys):
+    runner, _calls = _fake_runner(
+        _log_record("e" * 40, ALLOWED, "ci: 許可アドレス")
+    )
+    assert tool.main(["base..head"], runner=runner) == 0
+
+
+# --- 合成 git リポジトリでの通し確認（git がある環境のみ） ---
+
+requires_git = pytest.mark.skipif(
+    shutil.which("git") is None, reason="git が無い環境では合成リポジトリを作れない"
+)
+
+
+def _git(repo, *args, author_email=ALLOWED, author_name="mofu-logic"):
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": author_name,
+        "GIT_AUTHOR_EMAIL": author_email,
+        "GIT_COMMITTER_NAME": "mofu-logic",
+        "GIT_COMMITTER_EMAIL": ALLOWED,
+    }
+    return subprocess.run(
+        ["git", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    ).stdout.strip()
+
+
+def _make_repo(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    return repo
+
+
+def _add_commit(repo, subject, author_email=ALLOWED, body=None):
+    args = ["commit", "-q", "--allow-empty", "-m", subject]
+    if body:
+        args += ["-m", body]
+    _git(repo, *args, author_email=author_email)
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@requires_git
+def test_synthetic_repo_range_excludes_base(tmp_path):
+    repo = _make_repo(tmp_path)
+    base = _add_commit(repo, "ci: 基点", author_email=OTHER)
+    _add_commit(repo, "ci: 許可アドレスのコミット")
+    # base..HEAD は基点（他アドレス）を含まないので通る。
+    assert tool.main([f"{base}..HEAD"], repo=str(repo)) == 0
+    # 基点を含めれば失敗する。
+    assert tool.main(["HEAD"], repo=str(repo)) == 0
+    assert tool.main([base], repo=str(repo)) == 1
+
+
+@requires_git
+def test_synthetic_repo_other_coauthor_fails(tmp_path, capsys):
+    repo = _make_repo(tmp_path)
+    _add_commit(repo, "ci: 基点")
+    _add_commit(
+        repo,
+        "ci: 他アカウントの共著",
+        body=f"Co-authored-by: Someone <{OTHER}>",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    assert OTHER in out.out + out.err
+
+
+@requires_git
+def test_synthetic_repo_self_coauthor_passes(tmp_path):
+    repo = _make_repo(tmp_path)
+    _add_commit(
+        repo,
+        "ci: 自分自身の共著",
+        body=f"Co-authored-by: mofu-logic <{ALLOWED}>",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 0
+
+
+@requires_git
+def test_synthetic_repo_dependabot_author_passes(tmp_path):
+    repo = _make_repo(tmp_path)
+    _add_commit(
+        repo,
+        "ci: Dependabot のコミット",
+        author_email=DEPENDABOT,
+        body=f"Co-authored-by: dependabot[bot] <{DEPENDABOT}>",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 0
