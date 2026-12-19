@@ -215,10 +215,48 @@ IFRS_EXTENSION_LOCAL_NAMES = {
     ),
 }
 
+# 定性情報4件の項目キー（#541）。大株主は文面と構造化行を
+# 1項目として数えるため、項目は5つになる。
+QUALITATIVE_ITEM_KEYS = (
+    "dividend_policy",
+    "business_description",
+    "major_shareholders",
+    "shareholding_by_category",
+    "business_policy",
+)
+
+# 定性情報の項目キー→テキストブロックの要素ID（jpcrp_cor 標準
+# タグ。会社拡張タグには依存しない）。2026-12-19に7595・9432・
+# 8306・7203の最新有報CSVで実物確認済み（コンテキストは
+# FilingDateInstant）。
+QUALITATIVE_TEXT_ELEMENTS = {
+    "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
+    "business_description":
+        "jpcrp_cor:DescriptionOfBusinessTextBlock",
+    "major_shareholders": "jpcrp_cor:MajorShareholdersTextBlock",
+    "shareholding_by_category":
+        "jpcrp_cor:ShareholdingByShareholderCategoryTextBlock",
+    "business_policy": (
+        "jpcrp_cor:BusinessPolicyBusinessEnvironmentIssues"
+        "ToAddressEtcTextBlock"),
+}
+
+# 大株主の構造化行の列→要素ID（#541、実物確認済み）。
+# コンテキストは CurrentYearInstant_No{順位}MajorShareholdersMember。
+# 株式数（単位 shares）と割合（単位 pure の小数。0.1234 =
+# 12.34%）は接尾辞なし行が自己株式の行になるため、メンバー
+# 接尾辞の行だけを拾う。住所（AddressMajorShareholders）は
+# 文脈に不要なため抽出しない。
+MAJOR_SHAREHOLDER_ELEMENTS = {
+    "name": "jpcrp_cor:NameMajorShareholders",
+    "shares": "jpcrp_cor:NumberOfSharesHeld",
+    "shareholding_ratio": "jpcrp_cor:ShareholdingRatio",
+}
+
 # 対応表の版。候補の追加・変更で既存キャッシュの再抽出が要る
 # ときに上げる。版を持たない旧キャッシュ（NULL）は版1として扱う。
-# 版3（#472）・版4（#523）の新項目と、版5（#523修正）の配当の
-# 単体行抽出・発行済株式総数の小数表記対応は日本基準・IFRSの
-# 両方に及ぶため、版が古いキャッシュは基準によらず stale に
-# して再抽出する。
-EXTRACTION_MAPPING_VERSION = 5
+# 版3（#472）・版4（#523）の新項目、版5（#523修正）の配当の
+# 単体行抽出・発行済株式総数の小数表記対応、版6（#541）の
+# 定性情報4件の抽出は日本基準・IFRSの両方に及ぶため、版が
+# 古いキャッシュは基準によらず stale にして再抽出する。
+EXTRACTION_MAPPING_VERSION = 6
