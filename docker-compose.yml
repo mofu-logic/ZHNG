@@ -82,9 +82,9 @@ services:
   # ポートは公開しない。web は depends_on しない（停止時は静的
   # 抽出結果を保持して相談を止めないため）。
   page-renderer:
-    # IMAGE_TARGET（dev／prod 分離）は未対応。Dockerfile に
-    # dev／prod ターゲットを持つ後続の変更で切り替えを入れる。
-    build: ./page-renderer
+    build:
+      context: ./page-renderer
+      target: ${IMAGE_TARGET:-dev}
     # web との専用ネットワークだけに参加させ、db 等へは到達
     # できない構成にする。外部取得が要るため internal にはしない。
     networks:
