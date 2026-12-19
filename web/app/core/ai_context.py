@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.ai_context_indicators import build_indicator_section
+from app.core.ai_context_series_indicators import TRADING_DAYS
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_jquants_forecast import fetch_latest_forecast
@@ -280,7 +281,7 @@ def _collect_trading_days(conn, code):
         "SELECT snap_date, close_price, volume FROM daily_snapshots"
         " WHERE code = %s AND close_price IS NOT NULL"
         " AND volume IS NOT NULL"
-        " ORDER BY snap_date DESC LIMIT 20", (code,),
+        " ORDER BY snap_date DESC LIMIT %s", (code, TRADING_DAYS),
     ).fetchall()
     return [{"snap_date": row["snap_date"],
              "close_price": row["close_price"],

@@ -21,7 +21,9 @@ from app.core.ai_dividend_history import build_dividend_history
 from app.edinet_financial_items import DIVIDEND_ITEM_KEYS
 
 _ANNUAL_DIVIDEND = DIVIDEND_ITEM_KEYS[0]
-_TRADING_DAYS = 20
+# 売買代金の対象営業日数。入力収集（ai_context）の取得件数と
+# 共用し、件数の出所をここ1つにする。
+TRADING_DAYS = 20
 
 
 def trading_value_line(ctx):
@@ -31,17 +33,17 @@ def trading_value_line(ctx):
          if row.get("close_price") is not None
          and row.get("volume") is not None),
         key=lambda row: date_text(row.get("snap_date")))
-    if len(usable) < _TRADING_DAYS:
+    if len(usable) < TRADING_DAYS:
         return missing_line(
-            "20日平均売買代金",
+            f"{TRADING_DAYS}日平均売買代金",
             [f"終値と出来高のそろう営業日が{len(usable)}日分しか無く、"
-             f"必要な{_TRADING_DAYS}営業日に満たないため"
+             f"必要な{TRADING_DAYS}営業日に満たないため"
              "算出できません"])
-    latest = usable[-_TRADING_DAYS:]
+    latest = usable[-TRADING_DAYS:]
     average = sum(float(row["close_price"]) * float(row["volume"])
-                  for row in latest) / _TRADING_DAYS
-    return (f"- 20日平均売買代金: {average:,.0f}円"
-            f"（直近{_TRADING_DAYS}営業日"
+                  for row in latest) / TRADING_DAYS
+    return (f"- {TRADING_DAYS}日平均売買代金: {average:,.0f}円"
+            f"（直近{TRADING_DAYS}営業日"
             f"（{date_text(latest[0]['snap_date'])}〜"
             f"{date_text(latest[-1]['snap_date'])}）の日ごとの"
             "終値×出来高の平均。出典: 株式相場表の日次データ）")
@@ -72,6 +74,8 @@ def _dividend_value(entry):
 def doe_line(ctx):
     """DOE（株主資本配当率）の年次系列（期末株主資本ベース）。"""
     history, reason, kind = _dividend_history(ctx)
+    if reason is not None:
+        return missing_line("DOE（株主資本配当率）", [reason], kind=kind)
     periods = {(period["period_end"].year, period["period_end"].month):
                period for period in ctx["periods"]}
     values = []
@@ -87,12 +91,11 @@ def doe_line(ctx):
         values.append(
             f"{entry['period_end'].isoformat()} "
             f"{dps * shares / equity * 100:.2f}%")
-    if reason is not None or not values:
+    if not values:
         return missing_line(
             "DOE（株主資本配当率）",
-            [reason or "配当履歴と株主資本・発行済株式総数が"
-                       "そろう年度が無いため算出できません"],
-            kind=kind or "不足")
+            ["配当履歴と株主資本・発行済株式総数が"
+             "そろう年度が無いため算出できません"])
     return (f"- DOE（株主資本配当率）: {'、'.join(values)}"
             "（年間1株配当（特別配当込み、分割調整済み水準）×"
             "発行済株式総数（自己株式を含む、期末）÷期末株主資本"
