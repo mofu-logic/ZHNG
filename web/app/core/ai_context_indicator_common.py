@@ -56,6 +56,11 @@ def millions(value):
     return f"{amount:,f}百万円"
 
 
+def shares(value):
+    # 端数のある口数（REIT等）を切り捨てない（#523修正）。
+    return f"{Decimal(str(value)).normalize():,f}株"
+
+
 def date_text(value):
     if isinstance(value, datetime):
         if value.tzinfo is not None:
