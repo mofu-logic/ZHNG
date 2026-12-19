@@ -1229,7 +1229,9 @@ def test_compose_edinet_index_service():
     section = _compose_service_section("analysis-index")
     assert section, "docker-compose.yml に analysis-index サービスがありません"
     # web と同じイメージで、常駐コマンドで切り替える。
-    assert "build: ./web" in section or "image:" in section
+    # build の短縮形・context 指定のどちらでも、ビルド対象が
+    # ./web（web と同じイメージ）であることを確認する。
+    assert "build: ./web" in section or "context: ./web" in section
     assert "app.analysis_index" in section
     assert "serve" in section
     # キーと解析用DB接続はサービス側に渡す。
