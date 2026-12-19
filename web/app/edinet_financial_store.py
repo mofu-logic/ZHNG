@@ -206,30 +206,39 @@ def get_cached_series(conn, stock_code):
     job = _latest_job(conn, code)
     status, reason = _cache_status(
         extraction, target_ids, annual, interim_rows, job)
+    # 定性情報の履歴は消さないが、供給は現在の選定書類かつ
+    # 抽出に使った書類の行に限る。取り下げ等で選定から外れた
+    # 書類の文面を「最新有報分」として出さないため（#541）。
+    extracted_ids = extraction["source_doc_ids"] if extraction else []
+    supplied_ids = sorted(set(target_ids) & set(extracted_ids))
     return {
         "status": status,
         "reason": reason,
         "stock_code": code,
         "annual": annual,
         "interim": interim_rows[-1] if interim_rows else None,
-        "qualitative_history": _qualitative_history(conn, code),
+        "qualitative_history": _qualitative_history(
+            conn, code, supplied_ids),
         "job": job,
     }
 
 
-def _qualitative_history(conn, code):
+def _qualitative_history(conn, code, doc_ids):
     """定性情報の履歴を対象期間の古い順に返す（#541）。
 
-    同一期間は提出日時の古い順。財務系列の置き換えでは消さず、
-    変化を後から読み取れる形で保持する。
+    同一期間は提出日時の古い順。履歴自体は財務系列の置き換え
+    では消さず変化を後から読み取れる形で保持するが、返すのは
+    doc_ids（現在の選定書類かつ抽出に使った書類）の行だけ。
     """
+    if not doc_ids:
+        return []
     rows = conn.execute(
         "SELECT item_key, period_start, period_end, text_value,"
         " structured_value, source_doc_id, source_doc_description,"
         " source_submit_datetime FROM edinet_qualitative_history"
-        " WHERE stock_code = %s"
+        " WHERE stock_code = %s AND source_doc_id = ANY(%s)"
         " ORDER BY period_end, source_submit_datetime, item_key",
-        (code,)).fetchall()
+        (code, doc_ids)).fetchall()
     return [{
         "item_key": row["item_key"],
         "text": row["text_value"],

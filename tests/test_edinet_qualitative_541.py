@@ -729,6 +729,59 @@ def test_history_correction_supplements_from_parent(
         by_doc_item[("S100NEW", "dividend_policy")]["text_value"]
 
 
+def test_withdrawn_correction_not_supplied_after_reextraction(
+        analysis_db, financial_env):
+    """取り下げで選定から外れた訂正書類は供給されず、履歴は残る。
+
+    PR #544 レビュー要対応1の回帰テスト。親＋訂正を取り込んだ後、
+    訂正が取り下げられて親だけで再抽出しても、履歴行が残るため
+    取り下げ済み訂正の文面が「最新有報分」として出続けていた。
+    供給は現在の選定書類（かつ抽出に使った書類）に絞り、履歴
+    自体は変化の読み取りのために残す。
+    """
+    module = _require_financials_module()
+    _seed_csv(financial_env, analysis_db, "S100NEW",
+              _annual_with_qualitative("元"))
+    _seed_csv(
+        financial_env, analysis_db, "S100FIX",
+        _annual_with_qualitative("訂正"),
+        doc_type_code="130", period_start=None, period_end=None,
+        parent_doc_id="S100NEW",
+        submit_datetime=datetime(2026, 7, 1, 15, 0),
+        doc_description="有価証券報告書の訂正報告書－第100期")
+    _request_and_process(module, financial_env, analysis_db)
+    result = _cached_history(module, analysis_db)
+    assert {e["source"]["doc_id"]
+            for e in result["qualitative_history"]} == \
+        {"S100NEW", "S100FIX"}
+
+    # 訂正書類が取り下げられ、選定から外れる。
+    analysis_db.execute(
+        "UPDATE edinet_documents SET withdrawal_status = '1'"
+        " WHERE doc_id = 'S100FIX'")
+    analysis_db.commit()
+    # 再抽出前（stale）でも取り下げ済み書類は供給しない。
+    result = _cached_history(module, analysis_db)
+    assert result["status"] == "stale"
+    assert {e["source"]["doc_id"]
+            for e in result["qualitative_history"]} == {"S100NEW"}
+
+    _request_and_process(module, financial_env, analysis_db)
+    result = _cached_history(module, analysis_db)
+    assert result["status"] == "ok"
+    history = result["qualitative_history"]
+    assert {e["source"]["doc_id"] for e in history} == {"S100NEW"}
+    dividend = [e for e in history
+                if e["item_key"] == "dividend_policy"]
+    assert len(dividend) == 1
+    assert "元配当政策です" in dividend[0]["text"]
+    assert all("訂正" not in (e["text"] or "") for e in history)
+    # 履歴自体は消さない（変化を後から読み取るため）。
+    assert {r["source_doc_id"]
+            for r in _history_rows(analysis_db)} == \
+        {"S100NEW", "S100FIX"}
+
+
 def test_history_absent_items_stored_as_null(
         analysis_db, financial_env):
     """ブロックが無い有報でも項目行をNULLで残し、失敗にしない。"""
