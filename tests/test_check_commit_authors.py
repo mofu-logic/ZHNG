@@ -128,6 +128,39 @@ def test_parse_coauthor_emails_extracts_all_in_one_value():
     assert tool.parse_coauthor_emails(value) == (OTHER, ALLOWED)
 
 
+def test_parse_coauthor_emails_extracts_email_like_outside_brackets():
+    # <...> の外にある他アドレスも検査対象にする。許可アドレスの
+    # <...> だけを見ると、裸のアドレス・括弧書き・未閉じ・入れ子の
+    # 形で他アカウントのアドレスを未検査のまま通せてしまう。
+    cases = [
+        f"mofu-logic <{ALLOWED}> {OTHER}",
+        f"{OTHER} mofu-logic <{ALLOWED}>",
+        f"mofu-logic <{ALLOWED}> ({OTHER})",
+        f"mofu-logic <{ALLOWED}> <{OTHER}",
+        f"x <{OTHER} <{ALLOWED}>>",
+    ]
+    for value in cases:
+        assert OTHER in tool.parse_coauthor_emails(value), value
+
+
+def test_parse_coauthor_emails_at_sign_in_name_line():
+    # 線引き: ドット付きドメインを持つメールらしい文字列は
+    # <...> の内外を問わず検査する。一方、ドメインにドットが
+    # 無い @（名前部の mofu@home や @ハンドル）はメールらしい
+    # 文字列とはみなさず、名前として通す。
+    assert tool.parse_coauthor_emails(
+        f"mofu@home <{ALLOWED}>"
+    ) == (ALLOWED,)
+    assert tool.parse_coauthor_emails(
+        f"@mofu-logic <{ALLOWED}>"
+    ) == (ALLOWED,)
+    # ドット付きになった時点でメールらしい文字列として検査され、
+    # 許可アドレスでなければ弾かれる。
+    assert "mofu@home.example" in tool.parse_coauthor_emails(
+        f"mofu@home.example <{ALLOWED}>"
+    )
+
+
 def test_subject_with_control_char_fails_and_output_is_sanitized():
     # 件名の制御文字は、区切りとして解釈されて
     # Co-authored-by を隠す経路になるため弾く。違反メッセージに
@@ -234,6 +267,41 @@ def test_main_fails_for_multiple_emails_in_one_trailer(capsys):
     assert tool.main(["base..head"], runner=runner) == 1
     out = capsys.readouterr()
     assert OTHER in out.out + out.err
+
+
+def test_main_fails_for_email_like_outside_brackets(capsys):
+    # 再レビュー要対応の再現形。作者は許可アドレスでも、
+    # Co-authored-by 値の <...> の外にある他アドレスで失敗する。
+    trailers = [
+        f"mofu-logic <{ALLOWED}> {OTHER}",
+        f"{OTHER} mofu-logic <{ALLOWED}>",
+        f"mofu-logic <{ALLOWED}> ({OTHER})",
+        f"mofu-logic <{ALLOWED}> <{OTHER}",
+        f"x <{OTHER} <{ALLOWED}>>",
+    ]
+    for trailer in trailers:
+        runner, _calls = _fake_runner(
+            [("1" * 40, ALLOWED, "ci: 括弧外メール", [trailer])]
+        )
+        assert tool.main(["base..head"], runner=runner) == 1, trailer
+        out = capsys.readouterr()
+        assert OTHER in out.out + out.err, trailer
+
+
+def test_main_passes_for_at_sign_in_name_without_dotted_domain(capsys):
+    # 名前部の @ は、ドメインにドットが無ければメールらしい
+    # 文字列ではないため通す（線引きの正常系）。
+    runner, _calls = _fake_runner(
+        [
+            (
+                "2" * 40,
+                ALLOWED,
+                "ci: 名前部にアットマーク",
+                [f"mofu@home <{ALLOWED}>"],
+            )
+        ]
+    )
+    assert tool.main(["base..head"], runner=runner) == 0
 
 
 def test_main_fails_cleanly_for_control_chars(capsys):
@@ -423,5 +491,29 @@ def test_synthetic_repo_dependabot_author_passes(tmp_path):
         "ci: Dependabot のコミット",
         author_email=DEPENDABOT,
         body=f"Co-authored-by: dependabot[bot] <{DEPENDABOT}>",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 0
+
+
+@requires_git
+def test_synthetic_repo_email_outside_brackets_fails(tmp_path, capsys):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(
+        repo,
+        "ci: 括弧外メール\n\n"
+        f"Co-authored-by: mofu-logic <{ALLOWED}> {OTHER}\n",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    assert OTHER in out.out + out.err
+
+
+@requires_git
+def test_synthetic_repo_at_sign_in_name_passes(tmp_path):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(
+        repo,
+        "ci: 名前部にアットマーク\n\n"
+        f"Co-authored-by: mofu@home <{ALLOWED}>\n",
     )
     assert tool.main(["HEAD"], repo=str(repo)) == 0

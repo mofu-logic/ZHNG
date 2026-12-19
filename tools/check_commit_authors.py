@@ -25,7 +25,11 @@ Dependabot のスカッシュマージコミットは main 上でも作者が bo
 付いている場合は除外せず失敗する。
 
 1つの Co-authored-by トレーラー値に複数の <...> がある場合は
-全部を検査する。件名・作者メール・トレーラー値に制御文字が
+全部を検査する。<...> の外にあるメールらしい文字列（ドット付き
+ドメインを持つもの。裸のアドレス・括弧書き・未閉じ・入れ子の形を
+含む）も全部を検査する。名前部の @ でドメインにドットが無いもの
+（例: mofu@home、@ハンドル）はメールらしい文字列とはみなさない。
+件名・作者メール・トレーラー値に制御文字が
 含まれるコミットは違反として弾く。取得はコミットごとに作者・
 トレーラー・件名を分けて行う。区切り文字で複数フィールドを
 まとめて取ると、件名やトレーラー値の中の制御文字が区切りと
@@ -61,6 +65,12 @@ _TRAILERS_FORMAT = (
 )
 
 _EMAIL_IN_BRACKETS = re.compile(r"<([^<>]+)>")
+
+# メールらしい文字列。ドメインにドットがあるものだけを対象とし、
+# 名前部の mofu@home のようなドット無しの @ は対象にしない。
+_EMAIL_LIKE = re.compile(
+    r"[\w.!#$%&'*+/=?^_`{|}~\]\-]+@[\w.\-]+\.[\w\-]+"
+)
 
 
 class MalformedCommitError(ValueError):
@@ -128,18 +138,48 @@ def parse_coauthor_emails(values):
 
     1つの値に複数の <...> がある場合は全部を取り出す。先頭だけを
     見ると、2つ目以降に他アカウントのアドレスを隠せるため。
+    <...> の外にあるメールらしい文字列（ドット付きドメインを
+    持つもの）も全部を取り出す。許可アドレスの <...> の外に
+    裸のアドレス・括弧書き・未閉じ・入れ子の形で他アカウントの
+    アドレスを置いても未検査にならないようにするため。名前部の
+    @ でドメインにドットが無いもの（mofu@home 等）はメールらしい
+    文字列とはみなさず、取り出さない。
     """
     emails = []
+    seen = set()
+
+    def add(email):
+        email = email.strip()
+        key = email.lower()
+        if email and key not in seen:
+            seen.add(key)
+            emails.append(email)
+
     for value in values.split("\x1e"):
         value = value.strip()
         if not value:
             continue
-        matches = _EMAIL_IN_BRACKETS.findall(value)
-        if matches:
-            emails.extend(match.strip() for match in matches)
+        brackets = list(_EMAIL_IN_BRACKETS.finditer(value))
+        candidates = [
+            (match.start(1), match.group(1)) for match in brackets
+        ]
+        for match in _EMAIL_LIKE.finditer(value):
+            # <...> の中身はそのまま検査するので、その内側で
+            # 部分的に一致したメールらしい文字列は二重に数えない。
+            if any(
+                bracket.start() <= match.start()
+                and match.end() <= bracket.end()
+                for bracket in brackets
+            ):
+                continue
+            candidates.append((match.start(), match.group()))
+        if candidates:
+            for _position, email in sorted(candidates):
+                add(email)
         else:
-            # <...> が無い値はそのまま返し、許可判定で弾く。
-            emails.append(value)
+            # <...> もメールらしい文字列も無い値はそのまま返し、
+            # 許可判定で弾く。
+            add(value)
     return tuple(emails)
 
 
