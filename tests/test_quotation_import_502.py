@@ -132,6 +132,31 @@ def test_parse_nagoya_two_columns_and_code_normalization():
     assert by["1553"].volume == 250
 
 
+def test_parse_nagoya_no_trade_with_section_mark_528():
+    # Issue #528: 名証2026-12-18分実ファイルの15530行。四本値・前日比は
+    # 空欄で、最終気配5261の後ろの売買高欄に§だけが残り数量は空欄。
+    # §は表頭の注記「売買高欄 §＝１株単位」のとおり数量の単位記号で
+    # 価格や区分ではないため、保持・表示はせず売買なしとして取り込む
+    # （最終気配は終値にしない。約定時は§付き数量を株単位で読む既存形）。
+    text = (
+        "立会取引 株券 名古屋証券取引所日報 2026年12月18日 （金曜日）\n"
+        "コード 銘 柄 名 始 値 高 値 安 値 終 値 前日比 最終気配 売買高\n"
+        "【証券投資信託受益証券】\n"
+        "15530 B●ＭＸＳ東海 5261 §\n"
+        "株券4/5ページ\n"
+    )
+    snap_date, rows = qparse.parse_quotations("名証", text)
+    assert snap_date == date(2026, 12, 18)
+    assert [r.code for r in rows] == ["1553"]
+    r = rows[0]
+    assert r.traded is False
+    assert (r.open, r.high, r.low, r.close, r.prev_close) == (
+        None, None, None, None, None)
+    assert r.volume == 0
+    assert r.short_name == "ＭＸＳ東海"
+    assert r.category == "証券投資信託受益証券"
+
+
 def test_parse_tse_layout_text_indented_and_section_header():
     # pdftotext -layout の実形式: 行頭空白、ページ番号「2- 1」
     text = (

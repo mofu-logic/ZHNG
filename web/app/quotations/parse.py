@@ -18,7 +18,8 @@
   以降は対象外として打ち切る。
 - 名証: 2段組み。コードは末尾0付き5文字で、通常の4文字へ正規化
   する。四本値＋前日比＋売買高（千株、§は1株単位）。売買なしは
-  最終気配だけが載る（ｹ付き、または価格単独）。見出しの状態が
+  最終気配だけが載る（ｹ付き、価格単独、または売買高欄に§だけが
+  残る形）。見出しの状態が
   列をまたぐため、ページごとに左列→右列の順で処理する。
 
 見出し（市場区分・カテゴリ・業種）と銘柄名の略称も読む。見出しの
@@ -452,8 +453,11 @@ def _nse_row(code5, segment):
         _NUMBER_RE.match(tail[-1]) or tail[-1] in ("ｹ", "§")
     ):
         tail = tail[:-1]
-    if len(tail) == 1 or (len(tail) == 2 and tail[0] == "ｹ"):
-        # 最終気配だけ＝売買なし。気配値は終値にしない
+    if len(tail) == 1 or (len(tail) == 2 and tail[0] == "ｹ") \
+            or (len(tail) == 2 and tail[1] == "§"
+                and _NUMBER_RE.match(tail[0])):
+        # 最終気配だけ＝売買なし（売買高欄に§だけが残り数量が空欄の
+        # 形を含む。§は1株単位の記号で保持しない）。気配値は終値にしない
         return QuotationRow(code, None, None, None, None, None, 0, False)
     if len(tail) not in (5, 6, 7, 8):
         raise ValueError(f"名証の相場表の行形式が想定外です: {code5} {tail}")
