@@ -8,10 +8,12 @@ EDINET財務系列の複数年度から決定的に作れる指標（20日平均
 理由付きで明示する。DBやネットワークには依存しない。
 
 DOEの定義は期末株主資本ベース（年間1株配当（特別配当込み、
-配当履歴系列の分割調整済み水準）×発行済株式総数（自己株式を
-含む、期末）÷期末株主資本）とする。ROEが期末株主資本ベースで
-ある既存の型とそろえ、配当金支払額（CF）は支払時期が配当の
-帰属年度とずれるため使わない（#535で判断）。
+各期の有報の当期の値）×発行済株式総数（自己株式を含む、期末）
+÷期末株主資本）とする。各期の値同士で水準をそろえるため、株式
+分割を跨いでも分割前の年度だけ分割倍率分ずれない（分割調整済み
+系列の1株配当に当時の株数を掛けない）。ROEが期末株主資本
+ベースである既存の型とそろえ、配当金支払額（CF）は支払時期が
+配当の帰属年度とずれるため使わない（#535で判断）。
 """
 from datetime import date
 
@@ -71,35 +73,49 @@ def _dividend_value(entry):
     return entry[_ANNUAL_DIVIDEND]
 
 
+def _period_dividend(period):
+    """その期の有報の当期の年間配当。行なし・無配は None。
+
+    配当履歴系列（分割調整済み水準）ではなく各期の窓の当期の値を
+    使うことで、同じ期の発行済株式総数と水準がそろう。
+    """
+    for entry in period.get("dividend_window") or []:
+        if entry.get("years_ago") == 0:
+            return _dividend_value(entry)
+    return None
+
+
 def doe_line(ctx):
     """DOE（株主資本配当率）の年次系列（期末株主資本ベース）。"""
-    history, reason, kind = _dividend_history(ctx)
+    _history, reason, kind = _dividend_history(ctx)
     if reason is not None:
         return missing_line("DOE（株主資本配当率）", [reason], kind=kind)
+    # 同じ決算期が重なった場合は後の期間を優先し、決算期順に出す。
     periods = {(period["period_end"].year, period["period_end"].month):
                period for period in ctx["periods"]}
     values = []
-    for entry in history:
-        dps = _dividend_value(entry)
-        period = periods.get((entry["period_end"].year,
-                              entry["period_end"].month))
+    for period in sorted(periods.values(),
+                         key=lambda period: period["period_end"]):
+        dps = _period_dividend(period)
         equity = period_value(period, "shareholders_equity")
         shares = period_value(period, "issued_shares")
         if dps is None or equity is None or shares is None \
                 or equity <= 0 or shares <= 0:
             continue
         values.append(
-            f"{entry['period_end'].isoformat()} "
+            f"{period['period_end'].isoformat()} "
             f"{dps * shares / equity * 100:.2f}%")
     if not values:
         return missing_line(
             "DOE（株主資本配当率）",
-            ["配当履歴と株主資本・発行済株式総数が"
+            ["配当と株主資本・発行済株式総数が"
              "そろう年度が無いため算出できません"])
     return (f"- DOE（株主資本配当率）: {'、'.join(values)}"
-            "（年間1株配当（特別配当込み、分割調整済み水準）×"
+            "（年間1株配当（特別配当込み、各期の有報の当期の値）×"
             "発行済株式総数（自己株式を含む、期末）÷期末株主資本"
-            "×100、期末株主資本ベース。配当履歴と株主資本・"
+            "×100、期末株主資本ベース。各期の値同士で水準を"
+            "そろえるため株式分割を跨いでも段差にならない。"
+            "配当と株主資本・"
             "発行済株式総数がそろう年度のみ。出典: EDINET）")
 
 
