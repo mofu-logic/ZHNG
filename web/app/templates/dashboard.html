@@ -122,11 +122,12 @@
   <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
   <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
-    <div class="note">各項目に対応する列を、ヘッダ名（例：コード）または列番号（1から）で指定します。ヘッダ名を使う項目がある場合は、先頭行をヘッダ行として扱います。</div>
+    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「銘柄コード」）。先頭行が見出しのCSVでは下のチェックを入れてください。チェックすると先頭行は取り込まず、2行目から取り込みます（ヘッダ名で指定した場合は、チェックが無くても先頭行をヘッダ行として扱います）。</div>
     <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="例：銘柄コード"></label>
     <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座"></label>
     <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="例：平均取得単価"></label>
     <label>株数の列 <input type="text" name="shares_col" placeholder="例：株数"></label>
+    <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）で、取り込まない</label>
     <label>証券会社
       <select name="broker" required>
         {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
@@ -381,6 +382,9 @@
       }
       const s = await r.json().catch(() => ({}));
       let message = '取り込み ' + (s.baselines ?? 0) + ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
+      if (s.header_skipped) {
+        message += '\n先頭行をヘッダ行として読み飛ばしました';
+      }
       if (s.failures && s.failures.length) {
         message += '\n' + s.failures.map(f => f.row + '行目：' + f.reason).join('\n');
       }
