@@ -11,11 +11,11 @@
   （無い場合は0円を入れる）。年金資産の先頭に表示する。
   既存DBでも先頭になるよう、実装側で並びの是正
   （マイグレーション等）が必要。
-- 消すと復活できない種別（確定拠出年金・iDeCo・投資信託）も
-  削除できない。削除不可の項目は画面に削除ボタンを出さず、
-  DELETE APIでも理由と対処が分かるエラーで拒否する。
-- 株（取り込みで復活できる）・銀行預金・証券会社預入金・
-  任意追加の項目は削除できる。
+- 消すと復活できない種別（確定拠出年金・iDeCo・投資信託）と、
+  保有評価額の取り込み先である株（Issue #532）も削除できない。
+  削除不可の項目は画面に削除ボタンを出さず（deletable=false）、
+  DELETE APIでも理由と対処が分かるエラー（409）で拒否する。
+- 銀行預金・証券会社預入金・任意追加の項目は削除できる。
 - 公的年金の受給見込額（円／年）は小計・合計に含めない。
 - 「保有評価額から取り込む」は保有株の評価額合計（最新株価×株数、
   株価未取得は除く）を株へ取り込み、取り込み時点を記録する。
@@ -28,16 +28,17 @@ import pytest
 from tests.conftest import seed_stock_holding
 
 # 削除不可の初期項目（属性, 項目名）。公的年金は基礎値として必須、
-# 他は消すと種別（掛け金欄・将来の取り込み対象）を復活できない。
+# 株は保有評価額の取り込み先（#532）、他は消すと種別（掛け金欄・
+# 将来の取り込み対象）を復活できない。
 PROTECTED_DEFAULTS = [
+    ("investing", "株"),
     ("investing", "投資信託"),
     ("pension", "確定拠出年金"),
     ("pension", "iDeCo"),
     ("pension", "公的年金"),
 ]
-# 削除可の初期項目（属性, 項目名）。株は取り込みで復活できる。
+# 削除可の初期項目（属性, 項目名）。
 DELETABLE_DEFAULTS = [
-    ("investing", "株"),
     ("cash", "銀行預金"),
     ("cash", "証券会社預入金"),
 ]
@@ -96,7 +97,7 @@ def test_deleted_defaults_do_not_come_back(client):
         r = client.delete(f"/api/v1/asset-items/{item['id']}")
         assert r.status_code == 204, r.text
     expected = {
-        "investing": ["投資信託"],
+        "investing": ["株", "投資信託"],
         "cash": [],
         "pension": ["公的年金", "確定拠出年金", "iDeCo"],
     }
@@ -108,6 +109,23 @@ def test_deleted_defaults_do_not_come_back(client):
         assert view["total_yen"] == 0
 
 
+def test_stock_is_not_deletable_but_cash_defaults_are(client, db):
+    # #532: 株は deletable=false（画面に削除ボタンを出さない根拠）。
+    # deletable は画面用ビューの項目で、API応答には含まれない。
+    # 銀行預金・証券会社預入金は削除可のまま。
+    from app.core.assets import asset_view
+
+    _view(client)  # 初期項目を用意する
+    items = {item["name"]: item
+             for cat in asset_view(db)["categories"]
+             for item in cat["items"]}
+    stock = items["株"]
+    assert stock["kind"] == "stock"
+    assert stock["deletable"] is False
+    for _category, name in DELETABLE_DEFAULTS:
+        assert items[name]["deletable"] is True
+
+
 @pytest.mark.parametrize("category,name", PROTECTED_DEFAULTS)
 def test_protected_items_cannot_be_deleted(client, category, name):
     item = _by_name(client, category, name)
@@ -117,6 +135,11 @@ def test_protected_items_cannot_be_deleted(client, category, name):
     # 理由（削除できないこと）と対処（0円を入れること）が分かる
     assert "削除できません" in detail
     assert "0円" in detail
+    if name == "株":
+        # #532: 理由は保有評価額の取り込み先であること、対処は
+        # 保有が無い場合に0円にすること
+        assert "保有評価額の取り込み先" in detail
+        assert "保有が無い場合は0円" in detail
     if name == "公的年金":
         assert "無い場合は0円を入れてください" in detail
     if name in ("確定拠出年金", "iDeCo"):
@@ -256,11 +279,14 @@ def test_import_stock_value(client, db):
     assert stock["imported_at"] is None
 
 
-def test_import_recreates_deleted_stock_item(client, db):
+def test_import_recreates_missing_stock_item(client, db):
+    # #532以降は株を削除できないが、削除可だった頃に消えた既存DB
+    # では取り込み先が無い。その場合の作り直しは維持する。
     seed_stock_holding(db, code="9999", shares=10, price=500)
     stock = _by_name(client, "investing", "株")
-    assert client.delete(
-        f"/api/v1/asset-items/{stock['id']}").status_code == 204
+    db.execute(
+        "DELETE FROM asset_items WHERE id = %s", (stock["id"],))
+    db.commit()
     r = client.post("/api/v1/asset-items/import-stock-value")
     assert r.status_code == 200, r.text
     stock = _by_name(client, "investing", "株")
