@@ -153,6 +153,7 @@ def test_link_limits_match_between_sidecar_and_caller():
     assert server.MAX_LINKS == renderer.MAX_LINKS
     assert server.MAX_LINK_TEXT_CHARS == renderer.MAX_LINK_TEXT_CHARS
     assert server.MAX_LINK_URL_CHARS == renderer.MAX_LINK_URL_CHARS
+    assert server.MAX_RAW_LINKS == renderer.MAX_RAW_LINKS
 
 
 # ------------------------------------------------ 呼び出し側（web）

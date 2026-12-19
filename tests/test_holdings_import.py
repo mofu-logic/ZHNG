@@ -49,10 +49,11 @@ Issue #131; this file defines the 131a API contract):
 - Rows are processed in order, each on its own: one bad row
   never stops the rest, and rows that succeeded stay imported.
   A row fails when its code is empty or a numeric value cannot
-  be parsed. A code the stock master does not know is fetched
-  from Yahoo first (the same path as manual registration);
-  when the fetch fails the row fails and nothing is registered
-  for it.
+  be parsed. A code the stock master does not know is resolved
+  first from the accumulated master data (existing stocks ->
+  J-Quants master -> quotation master, the same stock
+  resolution as manual registration); when the resolution
+  fails the row fails and nothing is registered for it.
 - Without an account mapping -- or with an empty account cell --
   the account defaults to "特定".
 - Shares and average price are both required to place a

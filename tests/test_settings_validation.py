@@ -104,3 +104,74 @@ def test_settings_target_yield_boundaries_accepted(client, db, field, ok):
     assert r.status_code == 200, (field, ok)
     assert r.json()[field] == ok
     assert _stored(client)[field] == ok
+
+
+# --- ログ保持日数・優待期限アラート日数の既定値と上限の定数連動 ------
+
+def _field_le(field):
+    for meta in field.metadata:
+        le = getattr(meta, "le", None)
+        if le is not None:
+            return le
+    return None
+
+
+def test_day_setting_defaults_and_maxima_come_from_constants():
+    # 既定値・上限の正は app.settings の定数だけに置き、API
+    # スキーマとサービス層の引数既定値はそこへ連動させる
+    # （直書きの複製を残さない）。
+    import inspect
+
+    from app import settings
+    from app.schemas import SettingsIn
+
+    log_field = SettingsIn.model_fields["log_retention_days"]
+    assert log_field.default == settings.DEFAULT_LOG_RETENTION_DAYS
+    assert _field_le(log_field) == settings.MAX_LOG_RETENTION_DAYS
+    alert_field = SettingsIn.model_fields["benefit_deadline_alert_days"]
+    assert alert_field.default == (
+        settings.DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)
+    assert _field_le(alert_field) == (
+        settings.MAX_BENEFIT_DEADLINE_ALERT_DAYS)
+    params = inspect.signature(settings.update_settings).parameters
+    assert params["log_retention_days"].default == (
+        settings.DEFAULT_LOG_RETENTION_DAYS)
+    assert params["benefit_deadline_alert_days"].default == (
+        settings.DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)
+
+
+def test_settings_page_day_maxima_follow_constants(client, db):
+    # 設定画面の入力上限（max属性）も検証と同じ定数を引く。
+    import re
+
+    from app import settings
+
+    page = client.get("/settings").text
+    for field_id, maximum in (
+            ("settings-log_retention_days",
+             settings.MAX_LOG_RETENTION_DAYS),
+            ("settings-benefit_deadline_alert_days",
+             settings.MAX_BENEFIT_DEADLINE_ALERT_DAYS)):
+        tag = re.search(
+            rf'<input[^>]*id="{field_id}"[^>]*>', page).group(0)
+        assert f'max="{maximum}"' in tag
+
+
+def test_app_config_alert_days_over_max_falls_back_to_default(db):
+    from app import settings
+
+    db.execute(
+        "INSERT INTO settings(key, value) VALUES (%s, %s)"
+        " ON CONFLICT(key) DO UPDATE SET value = EXCLUDED.value",
+        ("benefit_deadline_alert_days",
+         str(settings.MAX_BENEFIT_DEADLINE_ALERT_DAYS + 1)),
+    )
+    assert settings.app_config(db)["benefit_deadline_alert_days"] == (
+        settings.DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)
+    db.execute(
+        "UPDATE settings SET value = %s WHERE key = %s",
+        (str(settings.MAX_BENEFIT_DEADLINE_ALERT_DAYS),
+         "benefit_deadline_alert_days"),
+    )
+    assert settings.app_config(db)["benefit_deadline_alert_days"] == (
+        settings.MAX_BENEFIT_DEADLINE_ALERT_DAYS)

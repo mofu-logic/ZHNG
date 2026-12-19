@@ -5,7 +5,10 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade "pip==26.3.*" && pip install --no-cache-dir -r requirements.txt
+# setuptools はベースイメージ同梱分（70.3.0）に HIGH 脆弱性
+# （修正版 78.1.1）があるため、pip と同様に更新する。
+RUN pip install --no-cache-dir --upgrade "pip==26.3.*" "setuptools==84.2.*" \
+    && pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini .
 COPY migrations ./migrations
 COPY app ./app

@@ -15,7 +15,6 @@ CATEGORIES = (
 )
 CATEGORY_KEYS = tuple(c["key"] for c in CATEGORIES)
 
-PERIODS = ("monthly", "annual")
 PERIOD_LABELS = {"monthly": "円／月", "annual": "円／年"}
 
 # 初期項目（分類, 種別, 項目名, 単位）。初回だけ用意し、削除しても

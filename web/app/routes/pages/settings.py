@@ -17,7 +17,11 @@ from app.core.ai_settings import (
     request_template_out,
 )
 from app.services import list_brokers
-from app.settings import settings_full_view
+from app.settings import (
+    MAX_BENEFIT_DEADLINE_ALERT_DAYS,
+    MAX_LOG_RETENTION_DAYS,
+    settings_full_view,
+)
 from app.templating import templates
 
 router = APIRouter()
@@ -61,4 +65,8 @@ def settings_page(request: Request, tab: str | None = None):
         view["timeout_default"] = DEFAULT_TIMEOUT_SECONDS
         view["timeout_min"] = TIMEOUT_SECONDS_MIN
         view["timeout_max"] = TIMEOUT_SECONDS_MAX
+        # 日数設定の入力上限も検証と同じ定数を引く。
+        view["log_retention_days_max"] = MAX_LOG_RETENTION_DAYS
+        view["benefit_deadline_alert_days_max"] = (
+            MAX_BENEFIT_DEADLINE_ALERT_DAYS)
     return templates.TemplateResponse(request, "settings.html", view)

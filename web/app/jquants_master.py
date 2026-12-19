@@ -25,6 +25,7 @@ INDUSTRY_ALIASES = {
     "証券業": "証券、商品先物取引業",
     "証券･商品先物取引業": "証券、商品先物取引業",
     "証券・商品先物取引業": "証券、商品先物取引業",
+    "REIT銘柄一覧": "REIT",
 }
 
 _COLUMNS = (
@@ -118,14 +119,6 @@ def store_master_rows(conn, rows):
         values = [row[c] for c in _COLUMNS]
         values[-1] = json.dumps(row["payload"], ensure_ascii=False)
         conn.execute(_UPSERT_SQL, values)
-
-
-def latest_as_of(conn):
-    """蓄積済み銘柄マスタの最新基準日。無ければ None。"""
-    row = conn.execute(
-        "SELECT MAX(as_of_date) AS as_of_date"
-        " FROM jquants_equities_master").fetchone()
-    return row["as_of_date"] if row else None
 
 
 def last_fetched_at(conn):

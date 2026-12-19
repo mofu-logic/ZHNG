@@ -49,7 +49,8 @@
 - マスタへの銘柄追加の API は新規に
   POST /api/v1/dividend-benefits とする（購入候補の
   POST /api/v1/candidates と同じ形: 銘柄コードで登録し、名称は
-  既存の名称解決（Yahoo 取得）で引く。成功は 201、応答に
+  既存の銘柄解決（既存stocks→J-Quantsマスタ→相場表由来
+  マスタ）で引く。成功は 201、応答に
   benefit_status を含む。取得できないコードはエラーで、
   マスタ行も benefits 行も作らない）。
 - 「グレー寄りの表示」の判定は、行の HTML 断片にグレー寄りを
@@ -301,7 +302,7 @@ def test_master_add_creates_master_and_benefits_rows(
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["code"] == "7777"
-    # 銘柄名は既存の名称解決の流儀（Yahoo 取得）で引かれる。
+    # 銘柄名は既存の銘柄解決の流儀で引かれる。
     assert body["name"] == "テスト候補(株)"
     assert body["benefit_status"] == "あり"
     assert db.execute(

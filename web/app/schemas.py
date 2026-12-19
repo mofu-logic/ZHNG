@@ -20,7 +20,10 @@ from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
     DEFAULT_FETCH_START_TIME,
+    DEFAULT_LOG_RETENTION_DAYS,
     FETCH_START_TIME_PATTERN,
+    MAX_BENEFIT_DEADLINE_ALERT_DAYS,
+    MAX_LOG_RETENTION_DAYS,
 )
 
 
@@ -214,7 +217,9 @@ class SettingsIn(BaseModel):
     target_yield_buy_pct: float = Field(ge=0)
     target_yield_now_pct: float = Field(ge=0)
     target_yield_portfolio_pct: float = Field(ge=0)
-    log_retention_days: int = Field(default=90, ge=1, le=3650)
+    log_retention_days: int = Field(
+        default=DEFAULT_LOG_RETENTION_DAYS, ge=1,
+        le=MAX_LOG_RETENTION_DAYS)
     otel_enabled: bool = False
     otel_endpoint: str | None = None
     swagger_enabled: bool = False
@@ -222,7 +227,8 @@ class SettingsIn(BaseModel):
         default=DEFAULT_FETCH_START_TIME, pattern=FETCH_START_TIME_PATTERN
     )
     benefit_deadline_alert_days: int = Field(
-        default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0, le=3650
+        default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0,
+        le=MAX_BENEFIT_DEADLINE_ALERT_DAYS
     )
 
 
