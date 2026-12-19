@@ -172,6 +172,7 @@ description: このリポジトリの変更を小さな PR で進める手順。
 | テストが通り、分岐カバレッジが95%未満にならないこと | CI `tests`（`pytest --cov-fail-under=95`、分岐計測は `.coveragerc` の `branch = True`） |
 | web イメージがビルドできること | CI `docker-build`（`.github/workflows/ci.yml`） |
 | 秘密情報をコミットしないこと | CI `gitleaks`（`.github/workflows/ci.yml`） |
+| コミット作者はろじさんのアドレス（`mofu-logic@users.noreply.github.com`、スカッシュマージ後の main は `77184497+mofu-logic@users.noreply.github.com`）とし、他アカウントの Co-authored-by を入れないこと | CI `commit-author`（`tools/check_commit_authors.py`、`.github/workflows/ci.yml`）。例外：Dependabot の PR はジョブをスキップし、作者が正確に `49699333+dependabot[bot]@users.noreply.github.com` のコミット（スカッシュマージ後の main コミット）は Co-authored-by ごと検査対象から外す |
 | ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 4件（`tests`／`python-check`／`docker-build`／`gitleaks`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
 | 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
 | DBカラムの棚卸しを行うこと | レビュー（人）（リリース・デプロイ前の区切り等で実施） |
