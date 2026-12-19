@@ -82,7 +82,7 @@ flowchart LR
 | `db` | PostgreSQL 18。本体DBと解析用DB `stock_analysis` の2つを持つ。データは named volume に永続化 |
 | `pdf-converter` | AI相談で取得した PDF を Markdown へ変換するサイドカー。internal ネットワークのみで外部アクセスせず、ポートも公開しない |
 | `page-renderer` | 動的表示ページをヘッドレスブラウザで描画して本文を返すサイドカー。ポートは公開しない |
-| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリー・銘柄マスタの取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
+| `analysis-index` | EDINET 開示書類と J-Quants 財務サマリー・銘柄マスタ・日足株価の取得・蓄積。`web` と同じイメージで command を切り替え、ポートは公開しない。EDINET／J-Quants の API キーはこのサービスだけが持つ |
 
 ### 技術スタック
 
