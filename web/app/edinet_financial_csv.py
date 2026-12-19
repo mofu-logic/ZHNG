@@ -25,6 +25,7 @@ from app.edinet_financial_items import (
     ITEM_KEYS,
     ITEM_UNITS,
 )
+from app.edinet_qualitative_csv import parse_qualitative
 
 
 def _candidate_index(elements_by_item):
@@ -111,7 +112,10 @@ def parse_financial_csv(content):
     「行なし」を0や取得失敗と区別するため）。当期・前期の実期間
     （DEI行、無ければ None）も併せて返す。有報では1株配当の
     5年窓（当期＋過去4期、古い順）を dividend_window に併せて
-    返し、半期報告書では空listにする（#523）。
+    返し、半期報告書では空listにする（#523）。定性情報4件
+    （配当政策・事業の内容・大株主・所有者別状況・経営方針）は
+    qualitative に併せて返し、半期報告書では全項目を行なしに
+    する（#541）。
     """
     rows = _read_rows(content)
     dei_standard, dei_dates = _read_dei(rows)
@@ -130,6 +134,7 @@ def parse_financial_csv(content):
                else "prior_absent_items"] = absent
     result["dividend_window"] = _dividend_window(
         candidates, family, basis)
+    result["qualitative"] = parse_qualitative(rows, family)
     return result
 
 

@@ -202,7 +202,7 @@ def db():
     conn.execute(
         "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
         " edinet_financial_series, edinet_financial_extractions,"
-        " edinet_financial_jobs CASCADE")
+        " edinet_financial_jobs, edinet_qualitative_history CASCADE")
     conn.commit()
     conn.close()
 
