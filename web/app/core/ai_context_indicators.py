@@ -11,24 +11,25 @@
 12週間遅延を明示する。
 """
 from datetime import date
-from decimal import Decimal
 
 from app.core.ai_context_forecast_indicators import (
     forecast_growth_line, forecast_margin_line,
     forecast_payout_line, forecast_per_line)
 from app.core.ai_context_indicator_common import (
     dividend_value, millions, missing_line, period_end,
-    period_value, price_missing, price_note, price_value, yen)
+    period_value, price_missing, price_note, price_value,
+    shares as _shares, yen)
 from app.core.ai_context_series_indicators import (
-    dividend_change_line, doe_line, eps_increase_line,
-    trading_value_line)
+    dividend_cagr_line, dividend_change_line, doe_line,
+    eps_increase_line, free_cash_flow_line,
+    free_cash_flow_per_share_line, trading_value_line)
 
 _HEADER = (
     "## 計算済み指標\n"
     "プログラムで計算した指標です。入力が欠ける指標は不足として"
     "明示し、推測で補わないでください。財務系列と予想の金額の入力は"
     "百万円単位で示します（現在値・1株配当（会社予想）・"
-    "EPS（実績・予想）・BPSは円、"
+    "EPS（実績・予想）・BPS・1株当たりフリーキャッシュフローは円、"
     "発行済株式総数は株）。")
 
 
@@ -91,6 +92,12 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         doe_line(ctx),
         dividend_change_line(ctx),
         eps_increase_line(ctx),
+        _debt_to_capital_line(ctx),
+        free_cash_flow_line(ctx),
+        free_cash_flow_per_share_line(ctx),
+        dividend_cagr_line(ctx),
+        _price_to_sales_line(ctx),
+        _interest_coverage_line(),
     ]
     return _HEADER + "\n" + "\n".join(lines)
 
@@ -99,11 +106,6 @@ def _item_missing(ctx, item):
     if ctx["latest"] is None:
         return f"EDINET財務系列の直近年度が無いため{item}が不足しています"
     return f"直近年度の{item}が無いため算出できません"
-
-
-def _shares(value):
-    # 端数のある口数（REIT等）を切り捨てない（#523修正）。
-    return f"{Decimal(str(value)).normalize():,f}株"
 
 
 def _edinet_note(ctx, item):
@@ -305,3 +307,133 @@ def _market_cap_line(ctx):
             f"（現在値 {yen(price)} × 発行済株式総数 "
             f"{_shares(shares)}（自己株式を含む発行済株式総数を使用）。"
             f"{price_note(ctx)}、{_edinet_note(ctx, '発行済株式総数')}）")
+
+
+# 有利子負債の構成区分（#545）。日本基準は5区分の合計、IFRSは
+# 流動・非流動の集約行の合計で、リース負債はどちらも含めない
+# （日本基準では抽出しておらず、基準間でそろえるため）。
+_JAPANESE_DEBT_ITEMS = (
+    ("short_term_loans", "短期借入金"),
+    ("current_portion_of_long_term_loans", "1年内返済予定長期借入金"),
+    ("long_term_loans", "長期借入金"),
+    ("current_portion_of_bonds", "1年内償還予定社債"),
+    ("bonds_payable", "社債"),
+)
+_IFRS_DEBT_ITEMS = (
+    ("interest_bearing_liabilities_current", "有利子負債（流動）"),
+    ("interest_bearing_liabilities_noncurrent", "有利子負債（非流動）"),
+)
+
+
+def _debt_total(period):
+    """直近年度末の有利子負債と定義文・不足理由を返す（#545）。
+
+    行なしの区分は0として扱い、全区分とも行なしなら不足。行が
+    あって値が「－」の区分は0と断定せず不足とする。IFRS以外の
+    基準（基準不明の旧キャッシュ含む）は日本基準の5区分で見る
+    （財務系列の表示範囲と同じ扱い）。
+    """
+    if period.get("accounting_standard") == "ifrs":
+        items = _IFRS_DEBT_ITEMS
+        definition = ("IFRSは有利子負債（流動）＋有利子負債（非流動）"
+                      "（行なしの区分は0として扱います）")
+    else:
+        items = _JAPANESE_DEBT_ITEMS
+        definition = ("日本基準は短期借入金・1年内返済予定長期借入金・"
+                      "長期借入金・1年内償還予定社債・社債の合計"
+                      "（行なしの区分は0として扱います）")
+    absent = period.get("absent_items") or []
+    values = period.get("values") or {}
+    total = 0.0
+    present = 0
+    dash_labels = []
+    for key, label in items:
+        if key in absent or key not in values:
+            continue
+        if values[key] is None:
+            dash_labels.append(label)
+            continue
+        total += float(values[key])
+        present += 1
+    if dash_labels:
+        return None, definition, (
+            f"{'・'.join(dash_labels)}が「－」のため有利子負債を"
+            "算出できません（0と断定しません）")
+    if present == 0:
+        return None, definition, (
+            "有利子負債の区分が全て行なしのため算出できません")
+    return total, definition, None
+
+
+def _debt_to_capital_line(ctx):
+    """Debt-to-Capital（有利子負債÷（有利子負債＋株主資本）、#545）。"""
+    latest = ctx["latest"]
+    if latest is None:
+        return missing_line(
+            "Debt-to-Capital",
+            [_item_missing(ctx, "有利子負債・株主資本")])
+    debt, definition, debt_reason = _debt_total(latest)
+    equity = period_value(latest, "shareholders_equity")
+    reasons = []
+    if debt_reason is not None:
+        reasons.append(debt_reason)
+    if equity is None:
+        reasons.append(_item_missing(ctx, "株主資本"))
+    if reasons:
+        return missing_line("Debt-to-Capital", reasons)
+    if equity <= 0:
+        return missing_line(
+            "Debt-to-Capital",
+            [f"株主資本が0以下（{millions(equity)}）のため"
+             "比率に意味がありません"], kind="算出不可")
+    if debt + equity <= 0:
+        return missing_line(
+            "Debt-to-Capital",
+            ["有利子負債と株主資本の合計が0以下のため"
+             "比率に意味がありません"], kind="算出不可")
+    return (f"- Debt-to-Capital: {debt / (debt + equity) * 100:.2f}%"
+            f"（有利子負債 {millions(debt)} ÷（有利子負債 "
+            f"{millions(debt)}＋株主資本 {millions(equity)}）×100。"
+            f"{definition}、リース負債は含めません。"
+            f"{_edinet_note(ctx, '有利子負債・株主資本')}）")
+
+
+def _price_to_sales_line(ctx):
+    """P/S（時価総額÷直近年度売上高、#545）。"""
+    price = price_value(ctx)
+    shares = period_value(ctx["latest"], "issued_shares")
+    sales = period_value(ctx["latest"], "net_sales")
+    reasons = []
+    if price is None:
+        reasons.append(price_missing())
+    if shares is None:
+        reasons.append(_item_missing(ctx, "発行済株式総数"))
+    if sales is None:
+        reasons.append(_item_missing(ctx, "売上高"))
+    if reasons:
+        return missing_line("P/S（株価売上高倍率）", reasons)
+    invalid = []
+    if shares <= 0:
+        invalid.append("発行済株式総数が0以下のため算出できません")
+    if sales <= 0:
+        invalid.append(
+            f"売上高が0以下（{millions(sales)}）のため"
+            "倍率に意味がありません")
+    if invalid:
+        return missing_line("P/S（株価売上高倍率）", invalid,
+                            kind="算出不可")
+    cap = price * shares
+    return (f"- P/S（株価売上高倍率）: {cap / sales:.2f}倍"
+            f"（時価総額 {millions(cap)} ÷ 売上高 {millions(sales)}。"
+            f"時価総額 = 現在値 {yen(price)} × 発行済株式総数 "
+            f"{_shares(shares)}（自己株式を含む発行済株式総数を"
+            f"使用）。{price_note(ctx)}、"
+            f"{_edinet_note(ctx, '売上高・発行済株式総数')}）")
+
+
+def _interest_coverage_line():
+    """インタレスト・カバレッジは支払利息未抽出のため不足（#545）。"""
+    return missing_line(
+        "インタレスト・カバレッジ",
+        ["支払利息を抽出していないため算出できません"
+         "（営業利益÷支払利息）"])

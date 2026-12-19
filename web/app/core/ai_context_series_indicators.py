@@ -1,8 +1,9 @@
-"""系列から計算できる指標を文脈へ渡すための組み立て（#535）。
+"""系列から計算できる指標を文脈へ渡すための組み立て（#535、#545）。
 
 単年度の値ではなく、株式相場表の日次データ・配当履歴系列・
 EDINET財務系列の複数年度から決定的に作れる指標（20日平均
-売買代金・DOE年次系列・配当の増減年数・EPS増加年度数）を
+売買代金・DOE年次系列・配当の増減年数・EPS増加年度数・
+フリーキャッシュフロー年次系列と1株当たりFCF・配当CAGR）を
 プログラムで計算し、定義・対象期間・出典付きで1指標1行に
 組み立てる。入力が欠ける指標は値を捏造せず不足／対象外として
 理由付きで明示する。DBやネットワークには依存しない。
@@ -18,7 +19,8 @@ DOEの定義は期末株主資本ベース（年間1株配当（特別配当込�
 from datetime import date
 
 from app.core.ai_context_indicator_common import (
-    date_text, missing_line, period_value)
+    date_text, millions, missing_line,
+    period_end as period_end_text, period_value, shares, yen)
 from app.core.ai_dividend_history import build_dividend_history
 from app.edinet_financial_items import DIVIDEND_ITEM_KEYS
 
@@ -201,3 +203,136 @@ def eps_increase_line(ctx):
             f"{date_text(periods[-1].get('period_end'))}。"
             "基本EPSが前年度を超えた年数。各期の有報のEPSを"
             "そのまま使用し、分割調整は未調整。出典: EDINET）")
+
+
+def _free_cash_flow(period):
+    """その年度の営業CF＋投資CF。どちらか欠ければ None。"""
+    operating = period_value(period, "operating_cash_flow")
+    investing = period_value(period, "investing_cash_flow")
+    if operating is None or investing is None:
+        return None
+    return operating + investing
+
+
+def free_cash_flow_line(ctx):
+    """フリーキャッシュフロー（営業CF＋投資CF）の年次系列（#545）。"""
+    if not ctx["periods"]:
+        return missing_line(
+            "フリーキャッシュフロー",
+            ["EDINET財務系列が無いためフリーキャッシュフローが"
+             "不足しています"])
+    # 同じ決算期が重なった場合は後の期間を優先し、決算期順に出す
+    # （DOE年次系列と同じ扱い）。
+    periods = {(period["period_end"].year, period["period_end"].month):
+               period for period in ctx["periods"]}
+    values = []
+    for period in sorted(periods.values(),
+                         key=lambda period: period["period_end"]):
+        fcf = _free_cash_flow(period)
+        if fcf is None:
+            continue
+        values.append(
+            f"{period['period_end'].isoformat()} {millions(fcf)}")
+    if not values:
+        return missing_line(
+            "フリーキャッシュフロー",
+            ["営業CFと投資CFがそろう年度が無いため算出できません"])
+    return (f"- フリーキャッシュフロー: {'、'.join(values)}"
+            "（営業CF＋投資CF、営業CFと投資CFがそろう年度のみ。"
+            "出典: EDINET）")
+
+
+def free_cash_flow_per_share_line(ctx):
+    """1株当たりFCF（直近年度FCF÷発行済株式総数、#545）。"""
+    latest = ctx["latest"]
+    if latest is None:
+        return missing_line(
+            "1株当たりフリーキャッシュフロー",
+            ["EDINET財務系列の直近年度が無いためフリーキャッシュ"
+             "フローが不足しています"])
+    fcf = _free_cash_flow(latest)
+    issued = period_value(latest, "issued_shares")
+    reasons = []
+    if fcf is None:
+        reasons.append(
+            "直近年度の営業CFまたは投資CFが無いため算出できません")
+    if issued is None:
+        reasons.append(
+            "直近年度の発行済株式総数が無いため算出できません")
+    if reasons:
+        return missing_line("1株当たりフリーキャッシュフロー", reasons)
+    if issued <= 0:
+        return missing_line(
+            "1株当たりフリーキャッシュフロー",
+            ["発行済株式総数が0以下のため算出できません"],
+            kind="算出不可")
+    return (f"- 1株当たりフリーキャッシュフロー: {yen(fcf / issued)}"
+            f"（直近年度フリーキャッシュフロー {millions(fcf)} ÷ "
+            f"発行済株式総数 {shares(issued)}"
+            "（自己株式を含む、期末）。フリーキャッシュフローは"
+            "営業CF＋投資CF。"
+            f"直近年度（期末 {period_end_text(latest)}）、"
+            "出典: EDINET）")
+
+
+def _dividend_state(entry):
+    """系列1年度分の年間配当と、使えない場合の理由を返す。
+
+    行なし・無配（「－」）・0以下を区別し、理由として明示できる
+    形にする（0と断定しない）。
+    """
+    if _ANNUAL_DIVIDEND in entry["absent_items"]:
+        return None, "行なし"
+    value = entry[_ANNUAL_DIVIDEND]
+    if value is None:
+        return None, "無配（「－」）"
+    if value <= 0:
+        return None, f"0以下（{yen(value)}）"
+    return value, None
+
+
+def _cagr_part(history, years):
+    """直近N年の配当CAGRの部分文。始点はN年前の決算期（#545）。"""
+    label = f"直近{years}年"
+    end = history[-1]
+    end_value, end_reason = _dividend_state(end)
+    if end_reason is not None:
+        return (f"{label} 算出不可（終点"
+                f"（{end['period_end'].isoformat()}）の年間配当が"
+                f"{end_reason}のため）")
+    start_key = (end["period_end"].year - years,
+                 end["period_end"].month)
+    by_key = {(entry["period_end"].year, entry["period_end"].month):
+              entry for entry in history}
+    start = by_key.get(start_key)
+    if start is None:
+        earliest = history[0]["period_end"]
+        if (earliest.year, earliest.month) > start_key:
+            return (f"{label} 算出不可（配当履歴が{years}年に"
+                    "満たないため。対象期間: "
+                    f"{earliest.isoformat()}〜"
+                    f"{end['period_end'].isoformat()}）")
+        return (f"{label} 算出不可（始点"
+                f"（{start_key[0]}年{start_key[1]}月決算期）の"
+                "年間配当が行なしのため）")
+    start_value, start_reason = _dividend_state(start)
+    if start_reason is not None:
+        return (f"{label} 算出不可（始点"
+                f"（{start['period_end'].isoformat()}）の年間配当が"
+                f"{start_reason}のため）")
+    cagr = ((end_value / start_value) ** (1 / years) - 1) * 100
+    return (f"{label} {cagr:+.2f}%"
+            f"（{start['period_end'].isoformat()} {yen(start_value)}"
+            f" → {end['period_end'].isoformat()} {yen(end_value)}、"
+            f"{years}年間）")
+
+
+def dividend_cagr_line(ctx):
+    """配当CAGR（直近5年・直近10年、特別配当込み系列、#545）。"""
+    history, reason, kind = _dividend_history(ctx)
+    if reason is not None:
+        return missing_line("配当CAGR", [reason], kind=kind)
+    parts = [_cagr_part(history, years) for years in (5, 10)]
+    return (f"- 配当CAGR: {'、'.join(parts)}"
+            "（年間配当（特別配当込み、分割調整済み水準）の"
+            "年平均成長率。出典: EDINET）")
