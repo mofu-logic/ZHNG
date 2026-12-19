@@ -299,12 +299,12 @@
 <form id="ai-consult-form" style="display:grid; gap:10px; max-width:640px">
   <label>スキル
     <select name="skill_id">
-      {% for s in ai_skills %}<option value="{{ s.id }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
+      {% for s in ai_skills %}<option value="{{ s.id }}" data-skill-name="{{ s.name }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
     </select>
   </label>
   <label>モデル（接続）
     <select name="connection_id">
-      {% for c in ai_connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
+      {% for c in ai_connections %}<option value="{{ c.id }}" data-model="{{ c.model }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
   {% if ai_request_templates %}
@@ -348,11 +348,113 @@
         timer = setTimeout(refreshHistory, 2000);
       }
     }
+    // 開始直後の仮の行（データ準備中）と、差し替え後の本物の行の
+    // 経過起点（押した時点）。部分更新で履歴が差し替わっても、
+    // 仮の行は出し直し、経過起点は押した時点のまま連続させる。
+    var provisional = null;
+    var elapsedOrigins = {};
+    function formatDateTime(ms) {
+      var d = new Date(ms);
+      function pad(n) { return String(n).padStart(2, '0'); }
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-'
+        + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':'
+        + pad(d.getMinutes());
+    }
+    function textCell(text, className) {
+      var td = document.createElement('td');
+      if (className) td.className = className;
+      td.textContent = text;
+      return td;
+    }
+    function buildProvisionalRow() {
+      var tr = document.createElement('tr');
+      tr.dataset.provisional = 'true';
+      var statusCell = document.createElement('td');
+      var status = document.createElement('span');
+      status.className = 'running-status';
+      var spinner = document.createElement('span');
+      spinner.className = 'spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      var clock = document.createElement('span');
+      clock.className = 'elapsed-clock';
+      clock.dataset.elapsedStart = String(provisional.pressedAt);
+      clock.textContent = '経過 0:00';
+      status.append(spinner, 'データ準備中 ', clock);
+      statusCell.appendChild(status);
+      tr.append(
+        textCell(formatDateTime(provisional.pressedAt), 'date'),
+        textCell(provisional.skillName),
+        textCell(provisional.model),
+        statusCell,
+        textCell('', 'nowrap'));
+      return tr;
+    }
+    function insertProvisionalRow() {
+      var tbody = wrap.querySelector('#ai-consult-history tbody');
+      if (!tbody) {
+        // 履歴が空の状態からでも表として出す（列は履歴表と同じ）。
+        var inner = document.createElement('div');
+        inner.className = 'tblwrap';
+        inner.id = 'ai-history-inner';
+        var table = document.createElement('table');
+        table.id = 'ai-consult-history';
+        var thead = document.createElement('thead');
+        var headRow = document.createElement('tr');
+        ['日時', 'スキル', 'モデル', '状態', ''].forEach(function (label) {
+          var th = document.createElement('th');
+          th.textContent = label;
+          headRow.appendChild(th);
+        });
+        thead.appendChild(headRow);
+        tbody = document.createElement('tbody');
+        table.append(thead, tbody);
+        inner.appendChild(table);
+        wrap.replaceChildren(inner);
+      }
+      tbody.prepend(buildProvisionalRow());
+      updateElapsedClocks();
+    }
+    function addProvisionalHistoryRow(pressedAt, skillName, model) {
+      provisional = {
+        pressedAt: pressedAt, skillName: skillName, model: model};
+      insertProvisionalRow();
+    }
+    function removeProvisionalHistoryRow() {
+      provisional = null;
+      var row = wrap.querySelector('tr[data-provisional="true"]');
+      if (!row) return;
+      var tbody = row.closest('tbody');
+      row.remove();
+      if (tbody && !tbody.querySelector('tr')) {
+        var inner = document.createElement('div');
+        inner.id = 'ai-history-inner';
+        var note = document.createElement('div');
+        note.className = 'note';
+        note.textContent = '相談履歴はまだありません。';
+        inner.appendChild(note);
+        wrap.replaceChildren(inner);
+      }
+    }
+    function applyElapsedOrigins() {
+      Object.keys(elapsedOrigins).forEach(function (id) {
+        var row = wrap.querySelector(
+          'tr[data-consultation-id="' + id + '"]');
+        var clock = row ? row.querySelector('.elapsed-clock') : null;
+        if (clock) {
+          clock.dataset.elapsedStart = String(elapsedOrigins[id]);
+        } else if (row) {
+          delete elapsedOrigins[id];
+        }
+      });
+    }
     async function refreshHistory() {
       try {
         var r = await fetch('/stocks/' + encodeURIComponent(code) + '/ai-consultations/rows');
         if (r.ok) {
           wrap.innerHTML = await r.text();
+          // 開始待ちの仮の行は部分更新で消さない。
+          if (provisional) insertProvisionalRow();
+          applyElapsedOrigins();
           // 差し替え直後の行はサーバ計算の初期値で描かれるため、
           // 次の1秒tickを待たずブラウザ時刻で再計算する（表示の戻り防止）。
           updateElapsedClocks();
@@ -379,34 +481,61 @@
     if (form) {
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
+        var skillSel = form.querySelector('[name="skill_id"]');
+        var connSel = form.querySelector('[name="connection_id"]');
         var payload = {
           code: code,
-          skill_id: parseInt(form.querySelector('[name="skill_id"]').value, 10),
-          connection_id: parseInt(form.querySelector('[name="connection_id"]').value, 10),
+          skill_id: parseInt(skillSel.value, 10),
+          connection_id: parseInt(connSel.value, 10),
           request: form.querySelector('[name="request"]').value,
         };
-        var r;
-        try {
-          r = await fetch('/api/v1/ai-consultations', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(payload),
-          });
-        } catch (err) {
-          return;
-        }
-        if (!r.ok) {
-          var d = await r.json().catch(function () { return {}; });
-          var el = document.getElementById('ai-consult-error');
-          if (el) {
-            el.textContent = (typeof d.detail === 'string' && d.detail)
-              ? d.detail : '相談を開始できませんでした（' + r.status + '）';
-            el.style.display = '';
+        var errorEl = document.getElementById('ai-consult-error');
+        if (errorEl) errorEl.style.display = 'none';
+        // サーバ側の文脈組み立てに10数秒かかるため、応答を待たずに
+        // 開始を知らせ、履歴へ仮の行（データ準備中）を足す。
+        // 経過の起点は押した時点とし、差し替え後も連続させる。
+        var pressedAt = Date.now();
+        var skillOpt = skillSel.options[skillSel.selectedIndex];
+        var connOpt = connSel.options[connSel.selectedIndex];
+        addProvisionalHistoryRow(
+          pressedAt,
+          skillOpt ? (skillOpt.dataset.skillName || '') : '',
+          connOpt ? (connOpt.dataset.model || '') : '');
+        showDialog({title: 'AI相談', message: 'AI相談を開始しました。データの準備をしています。回答ができたら履歴から見られます。'});
+        var submitBtn = form.querySelector('button[type="submit"]');
+        await withBusy(submitBtn, async function () {
+          var r;
+          try {
+            r = await fetch('/api/v1/ai-consultations', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(payload),
+            });
+          } catch (err) {
+            removeProvisionalHistoryRow();
+            if (errorEl) {
+              errorEl.textContent = '相談を開始できませんでした';
+              errorEl.style.display = '';
+            }
+            return;
           }
-          return;
-        }
-        await showDialog({title: 'AI相談', message: 'AIに相談しました。回答ができたら履歴から見られます。'});
-        refreshHistory();
+          if (!r.ok) {
+            var d = await r.json().catch(function () { return {}; });
+            removeProvisionalHistoryRow();
+            if (errorEl) {
+              errorEl.textContent = (typeof d.detail === 'string' && d.detail)
+                ? d.detail : '相談を開始できませんでした（' + r.status + '）';
+              errorEl.style.display = '';
+            }
+            return;
+          }
+          var created = await r.json().catch(function () { return {}; });
+          if (created && created.id) {
+            elapsedOrigins[String(created.id)] = pressedAt;
+          }
+          provisional = null;
+          await refreshHistory();
+        });
       });
     }
     // 停止ボタンも履歴フラグメント内にあるため、同じく委譲で受ける。

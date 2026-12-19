@@ -5,7 +5,7 @@
   <thead><tr><th>日時</th><th>スキル</th><th>モデル</th><th>状態</th><th></th></tr></thead>
   <tbody>
   {% for c in ai_consultations %}
-    <tr>
+    <tr data-consultation-id="{{ c.id }}">
       <td class="date">{{ c.created_at_text }}</td>
       <td>{{ c.skill_name }}</td>
       <td>{{ c.model }}</td>
