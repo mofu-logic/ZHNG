@@ -40,8 +40,27 @@ _PRELUDE_ACKNOWLEDGEMENTS = {
     "了解しました", "了解です", "ありがとうございます",
 }
 # 結論・判断の断定を含む文は、宣言文の形でも前置きとしない。
-_PRELUDE_JUDGMENT_MARKERS = (
-    "と判断します", "判断不能", "結論は", "結論です")
+# 文末が「見ていきます／述べます／まとめます」等でも、その前に
+# 判断・行動の断定（見送り・継続・妥当・望ましい等）や、内容を
+# 引用する形（「〜だとまとめます」「〜であることを述べます」
+# 「〜と述べます」）があれば回答本文として扱う。逆に「結論を
+# 述べます」「投資判断をまとめていきます」のように、述べる・
+# まとめる対象がこれからの作業そのものなら宣言文のままにする。
+# 「妥当性／妥当か」のように検証の対象を指す形は断定ではない
+# ため除外する。
+_PRELUDE_JUDGMENT = re.compile(
+    r"と判断|判断します|判断です|判断不能"
+    r"|結論は|結論です|結論として"
+    r"|妥当(?!性|か)|望ましい|べき(?:です|だと|と)"
+    r"|方がよい|ほうがよい|推奨"
+    r"|見送り|見合わせ|現状維持"
+    r"|(?:購入|買い増し|売却|売買)(?:を控え|を避け|は避け|せず)"
+    r"|保有を続け|(?:保有|監視)を継続(?:し|する)"
+    r"|保有継続(?:です|と判断)|監視(?:です|と判断|を継続)"
+    r"|(?:売却|購入|買い増し)(?:し|する)"
+    r"|(?:であること|あること|ないこと|できること|である旨)"
+    r"を(?:述べます|まとめます)"
+    r"|(?:だと|と)(?:述べます|まとめます|まとめていきます)")
 
 
 def _is_declaration_sentence(sentence):
@@ -50,7 +69,7 @@ def _is_declaration_sentence(sentence):
     text = text.rstrip("！!？?")
     if text in _PRELUDE_ACKNOWLEDGEMENTS:
         return True
-    if any(marker in text for marker in _PRELUDE_JUDGMENT_MARKERS):
+    if _PRELUDE_JUDGMENT.search(text):
         return False
     return bool(
         _PRELUDE_DECLARATION_END.search(text)
