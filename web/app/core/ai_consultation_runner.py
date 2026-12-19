@@ -15,8 +15,11 @@ Issue #420 で ai_consultation から分割。通常／最終／確定フェー�
 最終フェーズと異なるため、実行ループは分けて判定を共有する。
 """
 import json
-import re
 
+from app.core.ai_answer_completeness import (
+    _incomplete_error,
+    _incomplete_kind,
+)
 from app.core.ai_chat_client import (
     ConsultationCancelled as ConsultationCancelled,
     _connection_timeout,
@@ -37,40 +40,6 @@ FINAL_GENERATION_TOOL_CALL_ERROR = (
     "モデルが解釈できない形式でツール呼び出しを返しました"
     "（ツール往復の上限到達後の最終生成）"
 )
-EMPTY_RESPONSE_ERROR = "APIの応答から回答本文を読み取れませんでした"
-PRELUDE_ONLY_ERROR = (
-    "モデルが前置きだけを返し、回答本文を書きませんでした")
-
-# 前置きだけの応答と判定する文字数の上限（Issue #546）。短い正常
-# 回答を誤って弾かないよう、文字数だけでは判定せず、下記の
-# 「全ての文が宣言文であること」と合わせて使う。
-PRELUDE_MAX_CHARS = 100
-
-# 宣言文の文末（これから分析・確認・まとめ等を行う旨）。結論・
-# 判断の断定（「監視と判断します」「結論は〜です」等）は含めない。
-_PRELUDE_PROCESS = (
-    r"(?:分析|確認|検討|検証|調査|整理|精査|考察|見直し|算出|計算)")
-_PRELUDE_DECLARATION_END = re.compile(
-    rf"(?:{_PRELUDE_PROCESS}(?:を|して|し|に)?"
-    r"(?:開始します|始めます|進めます|行います|入ります"
-    r"|いきます|まいります|ます|ましょう)"
-    rf"|{_PRELUDE_PROCESS}(?:する|していく)?(?:予定です|つもりです)"
-    r"|まとめます|まとめていきます|まとめてまいります|述べます"
-    r"|見ていきます|見てまいります|進めていきます|進めてまいります"
-    r"|行っていきます|行ってまいります|着手します|開始します|始めます)"
-    r"(?:ね|よ)?$")
-# 「これから〜ます」「まず〜ます」等で始まる宣言文。判断の断定を
-# 含む文は下記の除外で宣言文としない。
-_PRELUDE_DECLARATION_START = re.compile(
-    r"^(?:これから|まず|以下|順に|順番に|次に|最後に|はじめに|最初に)"
-    r".*(?:ます|いきます|まいります|ましょう)(?:ね|よ)?$")
-_PRELUDE_ACKNOWLEDGEMENTS = {
-    "承知しました", "承知いたしました", "かしこまりました",
-    "了解しました", "了解です", "ありがとうございます",
-}
-# 結論・判断の断定を含む文は、宣言文の形でも前置きとしない。
-_PRELUDE_JUDGMENT_MARKERS = (
-    "と判断します", "判断不能", "結論は", "結論です")
 
 # 通常フェーズのツール往復上限（全ツールが使える）の既定値。
 # 接続ごとに設定でき（Issue #424）、未設定の接続ではこの値を使う。
@@ -213,55 +182,10 @@ def _answer_or_none(body):
         return None
 
 
-def _is_declaration_sentence(sentence):
-    """文が「これから分析・確認・まとめ等を行う」宣言だけか。"""
-    text = re.sub(r"^[#>\-*・\s]+", "", sentence.strip())
-    text = text.rstrip("！!？?")
-    if text in _PRELUDE_ACKNOWLEDGEMENTS:
-        return True
-    if any(marker in text for marker in _PRELUDE_JUDGMENT_MARKERS):
-        return False
-    return bool(
-        _PRELUDE_DECLARATION_END.search(text)
-        or _PRELUDE_DECLARATION_START.match(text))
-
-
-def _is_prelude_only(answer):
-    """回答が前置きだけ（宣言文のみ）かどうかを判定する。
-
-    物差し（Issue #546）: 前後の空白を除いた本文が PRELUDE_MAX_CHARS
-    （100字）以下で、全ての文が宣言文（承知等の応答を含む）で
-    ある場合だけ前置きとする。結論・判断・理由・見出し等を含む
-    短い正常回答は、宣言文でない文を含むため前置きにならない。
-    文字数だけでは弾かない。
-    """
-    text = answer.strip()
-    if len(text) > PRELUDE_MAX_CHARS:
-        return False
-    sentences = [s for s in re.split(r"[。\n]+", text) if s.strip()]
-    return bool(sentences) and all(
-        _is_declaration_sentence(s) for s in sentences)
-
-
-def _incomplete_kind(answer):
-    """回答として受け取れない応答の種類を返す（空／前置きだけ）。
-
-    空は本文が無い場合（content が None／空文字／空白のみ、
-    思考だけの場合を含む）。受け取れる回答では None を返す。
-    """
-    if answer is None or not answer.strip():
-        return "empty"
-    if _is_prelude_only(answer):
-        return "prelude"
-    return None
-
-
-def _incomplete_error(kind, *, in_retry=False):
-    """空／前置きだけの応答で失敗確定させる理由文を返す。"""
-    base = EMPTY_RESPONSE_ERROR if kind == "empty" else PRELUDE_ONLY_ERROR
-    if in_retry:
-        return f"{base}（最終再送でも回答本文が得られませんでした）"
-    return base
+def _tool_call_names(tool_calls):
+    """tool_calls のツール名一覧を返す（形が壊れていれば None）。"""
+    return [((call or {}).get("function") or {}).get("name")
+            for call in tool_calls]
 
 
 def _run_final_retry_rounds(connection, retry_messages, consultation_id,
@@ -305,8 +229,7 @@ def _run_final_retry_rounds(connection, retry_messages, consultation_id,
                 return answer, count
             message = _healed_assistant_message(content, parsed, count)
             tool_calls = message["tool_calls"]
-        names = [((call or {}).get("function") or {}).get("name")
-                 for call in tool_calls]
+        names = _tool_call_names(tool_calls)
         if not tools or any(name != "calculate" for name in names):
             raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
         _raise_if_cancelled(is_cancelled)
@@ -392,8 +315,7 @@ def _raise_if_disallowed_tool_calls(tool_calls, allowed_names, count):
     """
     if allowed_names is None:
         return
-    names = [((call or {}).get("function") or {}).get("name")
-             for call in tool_calls]
+    names = _tool_call_names(tool_calls)
     if any(name not in allowed_names for name in names):
         raise _FinalRetryNeeded(
             RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR), count)

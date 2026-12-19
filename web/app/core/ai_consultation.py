@@ -4,6 +4,7 @@
 - プロンプト組み立て: core/ai_prompt.py
 - API呼び出しと応答解釈: core/ai_chat_client.py
 - ツール往復の実行ループ: core/ai_consultation_runner.py
+- 空・前置きだけの回答判定: core/ai_answer_completeness.py
 - 応答変換と画面用データ: core/ai_consultation_display.py
 - 文脈の組み立て: core/ai_context.py
 
