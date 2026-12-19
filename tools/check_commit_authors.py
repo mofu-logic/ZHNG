@@ -23,6 +23,13 @@ Dependabot のスカッシュマージコミットは main 上でも作者が bo
 ままになり、push の検査が毎回落ちるため（実例 7b2c0c9）。
 許可アドレス作者のコミットに Dependabot の Co-authored-by が
 付いている場合は除外せず失敗する。
+
+1つの Co-authored-by トレーラー値に複数の <...> がある場合は
+全部を検査する。件名・作者メール・トレーラー値に制御文字が
+含まれるコミットは違反として弾く。取得はコミットごとに作者・
+トレーラー・件名を分けて行う。区切り文字で複数フィールドを
+まとめて取ると、件名やトレーラー値の中の制御文字が区切りと
+解釈されてフィールドがずれ、Co-authored-by が隠れるため。
 """
 import argparse
 import re
@@ -47,14 +54,17 @@ _FIX_GUIDANCE = (
     "他アカウントの Co-authored-by トレーラーを外すこと。"
 )
 
-# git log の1コミット分の区切り: フィールドは \x1f、レコードは \x1d、
-# Co-authored-by トレーラーの値は \x1e で分ける。
-_LOG_FORMAT = (
-    "%H%x1f%ae%x1f%s%x1f"
-    "%(trailers:key=Co-authored-by,valueonly,separator=%x1e)%x1d"
+# Co-authored-by トレーラーの値は \x1e で分ける。値の中に \x1e が
+# 混ざっても、分割された各値が検査対象になるため隠せない。
+_TRAILERS_FORMAT = (
+    "%(trailers:key=Co-authored-by,valueonly,separator=%x1e)"
 )
 
 _EMAIL_IN_BRACKETS = re.compile(r"<([^<>]+)>")
+
+
+class MalformedCommitError(ValueError):
+    """制御文字を含むなど、検査を通せないコミット。違反として扱う。"""
 
 
 @dataclass(frozen=True)
@@ -69,56 +79,68 @@ def _is_allowed(email):
     return email.strip().lower() in ALLOWED_EMAILS
 
 
+def _has_control(text, allow=()):
+    return any(
+        (ord(char) < 0x20 and char not in allow) or ord(char) == 0x7F
+        for char in text
+    )
+
+
+def _sanitize(text):
+    """違反メッセージに出す文字列から制御文字を除く。"""
+    return "".join(
+        "?"
+        if (ord(char) < 0x20 and char != "\t") or ord(char) == 0x7F
+        else char
+        for char in text
+    )
+
+
 def find_violations(commits):
     """許可アドレスでない作者・Co-authored-by を違反文の一覧で返す。"""
     violations = []
     for commit in commits:
+        where = f"{commit.hash[:12]} ({_sanitize(commit.subject)})"
+        if _has_control(commit.subject, allow=("\t",)):
+            violations.append(
+                f"{where}: 件名に制御文字が含まれている。"
+                "直し方: 件名から制御文字を外すこと。"
+            )
         if commit.author_email == DEPENDABOT_EMAIL:
             continue
-        where = f"{commit.hash[:12]} ({commit.subject})"
         if not _is_allowed(commit.author_email):
             violations.append(
-                f"{where}: 作者メール {commit.author_email} は"
+                f"{where}: 作者メール {_sanitize(commit.author_email)} は"
                 f"許可されていない。{_FIX_GUIDANCE}"
             )
         for email in commit.coauthor_emails:
             if not _is_allowed(email):
                 violations.append(
-                    f"{where}: Co-authored-by のメール {email} は"
+                    f"{where}: Co-authored-by のメール "
+                    f"{_sanitize(email)} は"
                     f"許可されていない。{_FIX_GUIDANCE}"
                 )
     return violations
 
 
 def parse_coauthor_emails(values):
-    """Co-authored-by トレーラー値（\\x1e 区切り）からメールを取り出す。"""
+    """Co-authored-by トレーラー値（\\x1e 区切り）からメールを取り出す。
+
+    1つの値に複数の <...> がある場合は全部を取り出す。先頭だけを
+    見ると、2つ目以降に他アカウントのアドレスを隠せるため。
+    """
     emails = []
     for value in values.split("\x1e"):
         value = value.strip()
         if not value:
             continue
-        match = _EMAIL_IN_BRACKETS.search(value)
-        # <...> が無い値はそのまま返し、許可判定で弾く。
-        emails.append(match.group(1).strip() if match else value)
+        matches = _EMAIL_IN_BRACKETS.findall(value)
+        if matches:
+            emails.extend(match.strip() for match in matches)
+        else:
+            # <...> が無い値はそのまま返し、許可判定で弾く。
+            emails.append(value)
     return tuple(emails)
-
-
-def parse_log_output(text):
-    commits = []
-    for record in text.split("\x1d"):
-        record = record.strip("\n")
-        if not record:
-            continue
-        hash_, author_email, subject, trailers = record.split("\x1f", 3)
-        commits.append(
-            Commit(
-                hash=hash_,
-                author_email=author_email,
-                subject=subject,
-                coauthor_emails=parse_coauthor_emails(trailers),
-            )
-        )
-    return commits
 
 
 def _rev_spec(rev_range):
@@ -131,21 +153,66 @@ def _rev_spec(rev_range):
     return f"{rev_range}^!"
 
 
-def collect_commits(rev_range, repo=".", runner=None):
-    runner = runner or subprocess.run
-    argv = [
-        "git",
-        "log",
-        f"--format={_LOG_FORMAT}",
-        _rev_spec(rev_range),
-    ]
+def _run_git(runner, repo, argv, rev_range):
     result = runner(argv, cwd=repo, capture_output=True, text=True)
     if result.returncode != 0:
         raise RuntimeError(
-            f"git log に失敗しました（範囲: {rev_range}）: "
+            f"git {argv[1]} に失敗しました（範囲: {rev_range}）: "
             f"{result.stderr.strip()}"
         )
-    return parse_log_output(result.stdout)
+    return result.stdout
+
+
+def _show_field(runner, repo, hash_, fmt, rev_range):
+    """1コミットの1フィールドだけを取得する。
+
+    フィールドごとに分けることで、件名やトレーラー値の中の
+    制御文字が区切りと解釈されてフィールドがずれることがない。
+    """
+    argv = ["git", "show", "-s", f"--format={fmt}", hash_]
+    return _run_git(runner, repo, argv, rev_range).removesuffix("\n")
+
+
+def _reject_control(hash_, field, value, allow=()):
+    if _has_control(value, allow=allow):
+        raise MalformedCommitError(
+            f"{hash_[:12]}: {field}に制御文字が含まれている。"
+            "直し方: 制御文字を外してコミットし直すこと。"
+        )
+
+
+def collect_commits(rev_range, repo=".", runner=None):
+    runner = runner or subprocess.run
+    listing = _run_git(
+        runner,
+        repo,
+        ["git", "rev-list", _rev_spec(rev_range)],
+        rev_range,
+    )
+    commits = []
+    for hash_ in listing.split():
+        author_email = _show_field(runner, repo, hash_, "%ae", rev_range)
+        trailers = _show_field(
+            runner, repo, hash_, _TRAILERS_FORMAT, rev_range
+        )
+        subject = _show_field(runner, repo, hash_, "%s", rev_range)
+        _reject_control(hash_, "作者メール", author_email)
+        _reject_control(
+            hash_,
+            "Co-authored-by トレーラー",
+            trailers,
+            allow=("\x1e", "\t"),
+        )
+        _reject_control(hash_, "件名", subject, allow=("\t",))
+        commits.append(
+            Commit(
+                hash=hash_,
+                author_email=author_email,
+                subject=subject,
+                coauthor_emails=parse_coauthor_emails(trailers),
+            )
+        )
+    return commits
 
 
 def main(argv=None, runner=None, repo="."):
@@ -161,8 +228,16 @@ def main(argv=None, runner=None, repo="."):
         commits = collect_commits(
             args.rev_range, repo=args.repo, runner=runner
         )
+    except MalformedCommitError as exc:
+        print("コミット作者チェックに失敗しました:", file=sys.stderr)
+        print(f"- {_sanitize(str(exc))}", file=sys.stderr)
+        return 1
     except (RuntimeError, ValueError) as exc:
-        print(f"コミット作者チェックを実行できません: {exc}", file=sys.stderr)
+        print(
+            "コミット作者チェックを実行できません: "
+            f"{_sanitize(str(exc))}",
+            file=sys.stderr,
+        )
         return 2
     violations = find_violations(commits)
     if violations:

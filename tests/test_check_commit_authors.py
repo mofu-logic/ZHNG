@@ -119,37 +119,82 @@ def test_parse_coauthor_emails_extracts_addresses():
     assert tool.parse_coauthor_emails("") == ()
 
 
-def _fake_runner(stdout):
+def test_parse_coauthor_emails_extracts_all_in_one_value():
+    # 1つのトレーラー値に複数の <...> がある場合、2つ目以降も
+    # 検査対象にする（先頭だけ見ると他アカウントを隠せる）。
+    value = f"mofu-logic <{ALLOWED}> <{OTHER}>"
+    assert tool.parse_coauthor_emails(value) == (ALLOWED, OTHER)
+    value = f"Someone <{OTHER}> <{ALLOWED}>"
+    assert tool.parse_coauthor_emails(value) == (OTHER, ALLOWED)
+
+
+def test_subject_with_control_char_fails_and_output_is_sanitized():
+    # 件名の制御文字は、区切りとして解釈されて
+    # Co-authored-by を隠す経路になるため弾く。違反メッセージに
+    # 制御文字そのものを出さない（端末へのエスケープ注入防止）。
+    commit = _commit(ALLOWED, subject="ci: x\x1f\x1b[31mred")
+    violations = tool.find_violations([commit])
+    assert len(violations) == 1
+    assert "制御文字" in violations[0]
+    assert "\x1f" not in violations[0]
+    assert "\x1b" not in violations[0]
+
+
+def test_author_email_with_control_char_output_is_sanitized():
+    violations = tool.find_violations(
+        [_commit("bad\x1b[31m@example.com", subject="ci: x\x1d")]
+    )
+    text = "\n".join(violations)
+    assert "\x1b" not in text
+    assert "\x1d" not in text
+
+
+def _fake_runner(commits):
+    """git の代わり。commits は (hash, 作者, 件名, トレーラー値列)。
+
+    トレーラー値は Co-authored-by の値そのもの（"Name <email>" 形式）。
+    """
     calls = []
+    by_hash = {commit[0]: commit for commit in commits}
 
     def runner(argv, **kwargs):
         calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0, stdout=stdout, stderr="")
+        if argv[1] == "rev-list":
+            stdout = "".join(f"{commit[0]}\n" for commit in commits)
+        else:
+            _hash, author, subject, trailers = by_hash[argv[-1]]
+            fmt = argv[-2]
+            if fmt == "--format=%ae":
+                stdout = f"{author}\n"
+            elif "trailers" in fmt:
+                stdout = "\x1e".join(trailers) + "\n"
+            else:
+                stdout = f"{subject}\n"
+        return subprocess.CompletedProcess(
+            argv, 0, stdout=stdout, stderr=""
+        )
 
     return runner, calls
 
 
-def _log_record(hash_, author, subject, coauthors=()):
-    trailers = "\x1e".join(f"Name <{email}>" for email in coauthors)
-    return f"{hash_}\x1f{author}\x1f{subject}\x1f{trailers}\x1d\n"
-
-
-def test_collect_commits_parses_git_log_output():
-    stdout = _log_record("a" * 40, ALLOWED, "ci: 一件目", [OTHER]) + (
-        _log_record("b" * 40, ALLOWED_SQUASH, "ci: 二件目")
+def test_collect_commits_parses_git_output():
+    runner, calls = _fake_runner(
+        [
+            ("a" * 40, ALLOWED, "ci: 一件目", [f"Name <{OTHER}>"]),
+            ("b" * 40, ALLOWED_SQUASH, "ci: 二件目", []),
+        ]
     )
-    runner, calls = _fake_runner(stdout)
     commits = tool.collect_commits("base..head", runner=runner)
     assert [c.hash for c in commits] == ["a" * 40, "b" * 40]
     assert commits[0].coauthor_emails == (OTHER,)
     assert commits[1].author_email == ALLOWED_SQUASH
-    # 範囲はそのまま git log に渡る。
+    # 範囲はそのまま git rev-list に渡る。
     assert calls[0][-1] == "base..head"
 
 
 def test_collect_commits_single_rev_means_that_commit_only():
     runner, calls = _fake_runner(
-        _log_record("c" * 40, ALLOWED, "ci: 先端のみ")
+        [("c" * 40, ALLOWED, "ci: 先端のみ", [])]
     )
     tool.collect_commits("HEAD", runner=runner)
     # 単独リビジョンは祖先全体ではなくそのコミットだけを指す。
@@ -158,7 +203,7 @@ def test_collect_commits_single_rev_means_that_commit_only():
 
 def test_main_returns_nonzero_and_prints_guidance(capsys):
     runner, _calls = _fake_runner(
-        _log_record("d" * 40, OTHER, "ci: 他人の作者")
+        [("d" * 40, OTHER, "ci: 他人の作者", [])]
     )
     assert tool.main(["base..head"], runner=runner) == 1
     out = capsys.readouterr()
@@ -170,9 +215,56 @@ def test_main_returns_nonzero_and_prints_guidance(capsys):
 
 def test_main_returns_zero_for_allowed(capsys):
     runner, _calls = _fake_runner(
-        _log_record("e" * 40, ALLOWED, "ci: 許可アドレス")
+        [("e" * 40, ALLOWED, "ci: 許可アドレス", [])]
     )
     assert tool.main(["base..head"], runner=runner) == 0
+
+
+def test_main_fails_for_multiple_emails_in_one_trailer(capsys):
+    runner, _calls = _fake_runner(
+        [
+            (
+                "f" * 40,
+                ALLOWED,
+                "ci: 複数メール",
+                [f"mofu-logic <{ALLOWED}> <{OTHER}>"],
+            )
+        ]
+    )
+    assert tool.main(["base..head"], runner=runner) == 1
+    out = capsys.readouterr()
+    assert OTHER in out.out + out.err
+
+
+def test_main_fails_cleanly_for_control_chars(capsys):
+    # 件名・トレーラー値の制御文字（\x1f・\x1d）でフィールドが
+    # ずれて Co-authored-by が隠れたり、生の例外文で落ちたり
+    # しないこと。いずれも違反として exit 1、出力に制御文字なし。
+    cases = [
+        # 件名の \x1f の後ろに許可アドレスを置き、他アカウントの
+        # Co-authored-by を隠す形。
+        (
+            f"ci: x\x1f<{ALLOWED}>",
+            [f"Someone <{OTHER}>"],
+        ),
+        # トレーラー値の \x1f の後ろに2つ目のメールを置く形。
+        (
+            "ci: トレーラー内制御文字",
+            [f"mofu-logic <{ALLOWED}>\x1f <{OTHER}>"],
+        ),
+        # 件名の \x1d（レコード区切りとして解釈される形）。
+        (f"ci: x\x1d<{ALLOWED}>", []),
+    ]
+    for subject, trailers in cases:
+        runner, _calls = _fake_runner(
+            [("0" * 40, ALLOWED, subject, trailers)]
+        )
+        assert tool.main(["base..head"], runner=runner) == 1
+        out = capsys.readouterr()
+        text = out.out + out.err
+        assert "\x1f" not in text
+        assert "\x1d" not in text
+        assert "not enough values" not in text
 
 
 # --- 合成 git リポジトリでの通し確認（git がある環境のみ） ---
@@ -182,7 +274,9 @@ requires_git = pytest.mark.skipif(
 )
 
 
-def _git(repo, *args, author_email=ALLOWED, author_name="mofu-logic"):
+def _git(
+    repo, *args, author_email=ALLOWED, author_name="mofu-logic", stdin=None
+):
     env = {
         **os.environ,
         "GIT_AUTHOR_NAME": author_name,
@@ -196,6 +290,7 @@ def _git(repo, *args, author_email=ALLOWED, author_name="mofu-logic"):
         capture_output=True,
         text=True,
         env=env,
+        input=stdin,
     ).stdout.strip()
 
 
@@ -249,6 +344,75 @@ def test_synthetic_repo_self_coauthor_passes(tmp_path):
         body=f"Co-authored-by: mofu-logic <{ALLOWED}>",
     )
     assert tool.main(["HEAD"], repo=str(repo)) == 0
+
+
+def _add_commit_tree(repo, message):
+    # git commit は制御文字を落とすことがあるため、メッセージを
+    # そのまま保持する commit-tree で合成コミットを作る。
+    tree = _git(repo, "mktree", stdin="")
+    commit = _git(repo, "commit-tree", tree, stdin=message)
+    # commit-tree は HEAD を動かさないため、明示的に指す。
+    _git(repo, "update-ref", "HEAD", commit)
+    return commit
+
+
+@requires_git
+def test_synthetic_repo_multiple_emails_in_one_trailer_fails(
+    tmp_path, capsys
+):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(
+        repo,
+        "ci: 複数メール\n\n"
+        f"Co-authored-by: mofu-logic <{ALLOWED}> <{OTHER}>\n",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    assert OTHER in out.out + out.err
+
+
+@requires_git
+def test_synthetic_repo_subject_control_char_does_not_hide_coauthor(
+    tmp_path, capsys
+):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(
+        repo,
+        f"ci: x\x1f<{ALLOWED}>\n\n"
+        f"Co-authored-by: Someone <{OTHER}>\n",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    assert "\x1f" not in out.out + out.err
+
+
+@requires_git
+def test_synthetic_repo_trailer_control_char_does_not_hide_email(
+    tmp_path, capsys
+):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(
+        repo,
+        "ci: トレーラー内制御文字\n\n"
+        f"Co-authored-by: mofu-logic <{ALLOWED}>\x1f <{OTHER}>\n",
+    )
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    assert "\x1f" not in out.out + out.err
+
+
+@requires_git
+def test_synthetic_repo_subject_record_separator_fails_cleanly(
+    tmp_path, capsys
+):
+    repo = _make_repo(tmp_path)
+    _add_commit_tree(repo, f"ci: x\x1d<{ALLOWED}>\n")
+    # 生の例外文による exit 2 ではなく、違反として exit 1。
+    assert tool.main(["HEAD"], repo=str(repo)) == 1
+    out = capsys.readouterr()
+    text = out.out + out.err
+    assert "\x1d" not in text
+    assert "not enough values" not in text
 
 
 @requires_git
