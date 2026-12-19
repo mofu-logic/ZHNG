@@ -483,6 +483,17 @@ def test_jquants_industry_label_normalizes_securities_sector():
         {"sector33_name": "情報･通信業"}) == "情報・通信業"
 
 
+def test_industry_aliases_match_config():
+    # analysis-index は app.config を import できないため
+    # jquants_master 側に写しを持つ。写しが正（config）と
+    # 食い違わないことをここで担保する（定期メンテナンス）。
+    from app.config import INDUSTRY_ALIASES as config_aliases
+    from app.jquants_master import INDUSTRY_ALIASES as master_aliases
+    from app.jquants_master import industry_label
+    assert master_aliases == config_aliases
+    assert industry_label({"sector33_name": "REIT銘柄一覧"}) == "REIT"
+
+
 # ------------------------------------------------------------------ DB共通
 
 def _clean_master(db):

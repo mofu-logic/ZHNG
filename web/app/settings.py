@@ -17,6 +17,10 @@ FETCH_START_TIME_PATTERN = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 _FETCH_START_TIME_RE = re.compile(FETCH_START_TIME_PATTERN)
 
 DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS = 30
+MAX_BENEFIT_DEADLINE_ALERT_DAYS = 3650
+
+DEFAULT_LOG_RETENTION_DAYS = 90
+MAX_LOG_RETENTION_DAYS = 3650
 
 # 源泉徴収税率の既定値。設定が無いときの表示・計算はこの定数を引く。
 DEFAULT_TAX_RATE = 0.20315
@@ -56,7 +60,8 @@ def settings_view(st):
 
 def update_settings(conn, *, tax_rate_pct, target_dividend_total,
                     target_yield_buy_pct, target_yield_now_pct,
-                    target_yield_portfolio_pct, log_retention_days=90,
+                    target_yield_portfolio_pct,
+                    log_retention_days=DEFAULT_LOG_RETENTION_DAYS,
                     otel_enabled=False, otel_endpoint=None,
                     swagger_enabled=False,
                     fetch_start_time=DEFAULT_FETCH_START_TIME,
@@ -98,9 +103,6 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
     return values
 
 
-DEFAULT_LOG_RETENTION_DAYS = 90
-
-
 def _raw_setting(conn, key):
     row = conn.execute(
         "SELECT value FROM settings WHERE key = %s", (key,)
@@ -129,7 +131,7 @@ def app_config(conn):
         )
     except ValueError:
         alert_days = DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS
-    if not 0 <= alert_days <= 3650:
+    if not 0 <= alert_days <= MAX_BENEFIT_DEADLINE_ALERT_DAYS:
         alert_days = DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS
     return dict(
         log_retention_days=retention_days,

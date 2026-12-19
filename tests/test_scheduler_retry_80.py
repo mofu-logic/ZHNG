@@ -182,9 +182,9 @@ def test_batch_success_is_not_retried(monkeypatch):
 def test_fetch_all_batch_retry_records_note_in_fetch_runs(
     db, monkeypatch
 ):
-    """Run the real fetch_all (Yahoo replaced by the fake client of
-    tests/test_fetch.py) with note="batch-retry" and check that
-    fetch_runs records exactly that note."""
+    """Run the real fetch_all (external fetching replaced by the
+    fake client of tests/test_fetch.py) with note="batch-retry"
+    and check that fetch_runs records exactly that note."""
     from app import main
 
     freeze_fetch_time(monkeypatch)

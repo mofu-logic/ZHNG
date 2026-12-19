@@ -7,9 +7,11 @@ Domain rules under test:
 - A buy links only when its final status is 約定済: it creates the
   holdings row for (code, account_type) or adds to it with a
   weighted-average price, recording a holding_events row. When the
-  code is not in the stock master yet, the master row is fetched
-  from Yahoo (same as purchase-candidate registration); if the
-  fetch fails the buy itself is rejected with 502.
+  code is not in the stock master yet, the master row is
+  resolved from the accumulated master data (existing stocks ->
+  J-Quants master -> quotation master, same as
+  purchase-candidate registration); if the resolution fails the
+  buy itself is rejected with 502.
 - A sale links by executed_shares: it subtracts from the holding
   and deletes the row at zero shares. Exceeding the holding (or
   having no holding at all) is a 422 and registers nothing.
@@ -256,10 +258,11 @@ def test_buy_links_only_its_account(client, db):
 
 def test_buy_unknown_code_fetches_stock_info(client, db, monkeypatch):
     # The code is not in the stock master: registering the buy (with
-    # linkage) fetches the master row from Yahoo, like candidate
-    # registration. (Verified without a name in the payload; when a
-    # name is supplied the fetch-vs-supplied-name precedence is not
-    # pinned by the spec.)
+    # linkage) resolves the master row from the accumulated master
+    # data, like candidate registration. (Verified without a name
+    # in the payload; when a name is supplied the
+    # resolution-vs-supplied-name precedence is not pinned by the
+    # spec.)
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/buys",
@@ -729,9 +732,10 @@ def _nagoya_fake_client():
 
 
 def test_buy_named_unknown_code_fetches_stock_info(client, db, monkeypatch):
-    # A name in the payload must not bypass the Yahoo fetch when the
-    # buy links: the stock master needs the fetched name and market
-    # (a market-less master row would fail every nightly fetch).
+    # A name in the payload must not bypass the stock resolution
+    # when the buy links: the stock master needs the resolved name
+    # and market (a market-less master row would fail every
+    # nightly fetch).
     # buy_lots itself keeps the name as supplied.
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     r = client.post(
@@ -812,8 +816,8 @@ def test_buy_named_unknown_code_without_linkage_skips_fetch(
     client, db, monkeypatch
 ):
     # Without linkage (no account type), registration keeps the
-    # existing behavior: no Yahoo fetch happens, so even a code
-    # that could not be fetched registers as before.
+    # existing behavior: no stock resolution happens, so even a
+    # code that could not be resolved registers as before.
     monkeypatch.setattr(
         main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
