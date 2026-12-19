@@ -40,6 +40,13 @@ FINAL_GENERATION_TOOL_CALL_ERROR = (
     "モデルが解釈できない形式でツール呼び出しを返しました"
     "（ツール往復の上限到達後の最終生成）"
 )
+# 最終再送内の許可外ツール呼び出しの理由文（Issue #546）。
+# 再送の契機は通常フェーズの空・前置き応答にも広がるため、
+# 上限到達を理由にせず、再送内で起きたこととして述べる。
+FINAL_RETRY_TOOL_CALL_ERROR = (
+    "モデルが最終再送でcalculate以外のツール呼び出しを返しました")
+FINAL_RETRY_DETERMINED_TOOL_CALL_ERROR = (
+    "モデルが最終再送の確定生成でツール呼び出しを返しました")
 
 # 通常フェーズのツール往復上限（全ツールが使える）の既定値。
 # 接続ごとに設定でき（Issue #424）、未設定の接続ではこの値を使う。
@@ -230,8 +237,11 @@ def _run_final_retry_rounds(connection, retry_messages, consultation_id,
             message = _healed_assistant_message(content, parsed, count)
             tool_calls = message["tool_calls"]
         names = _tool_call_names(tool_calls)
-        if not tools or any(name != "calculate" for name in names):
-            raise RuntimeError(FINAL_GENERATION_TOOL_CALL_ERROR)
+        if not tools:
+            raise RuntimeError(
+                FINAL_RETRY_DETERMINED_TOOL_CALL_ERROR)
+        if any(name != "calculate" for name in names):
+            raise RuntimeError(FINAL_RETRY_TOOL_CALL_ERROR)
         _raise_if_cancelled(is_cancelled)
         retry_messages.append(message)
         count = _execute_tool_calls(

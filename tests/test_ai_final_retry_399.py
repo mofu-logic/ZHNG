@@ -601,9 +601,10 @@ def test_final_retry_only_once_when_retry_returns_tool_call(
     conn_id, skill_id = _setup_consult(ai_client, db)
     _cid, done = _start_and_wait(ai_client, conn_id, skill_id)
     assert done.get("status") in FAILED, done
-    assert UNPARSEABLE in _error_text(done), (
-        f"失敗理由に「{UNPARSEABLE}」を含む文言が残るはずです: "
-        f"{_error_text(done)!r}")
+    # 再送内の許可外ツールは再送内専用の理由文になる（#546）
+    assert "最終再送でcalculate以外のツール呼び出し" in (
+        _error_text(done)), _error_text(done)
+    assert "上限到達" not in _error_text(done), _error_text(done)
     assert len(tool_env.chat.calls) == 12, (
         f"再送は1回だけのはずです（API呼び出し12回）: "
         f"{len(tool_env.chat.calls)}")

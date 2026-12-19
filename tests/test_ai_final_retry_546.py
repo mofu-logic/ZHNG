@@ -457,6 +457,53 @@ def test_final_retry_research_tool_is_not_executed_and_fails(harness):
     _assert_final_retry_log(harness, succeeded=False)
 
 
+@pytest.mark.parametrize("trigger,kind", [
+    ("empty", "structured"),
+    ("prelude", "text"),
+    ("empty", "simultaneous"),
+])
+def test_retry_research_tool_error_reason_names_final_retry(
+        harness, trigger, kind):
+    """通常フェーズの空・前置き契機の再送で調査系ツール
+    （構造化／テキスト形式／calculate との同時返却）が返ったら、
+    どれも実行されず失敗し、理由文は最終再送で calculate 以外を
+    返したことが分かる形になる（上限到達に触れない）。"""
+    trigger_payload = (
+        _empty_payload("none") if trigger == "empty"
+        else _answer_payload(PRELUDE_69))
+    if kind == "structured":
+        retry_payload = _tool_payload(
+            "web_search", {"query": QUERY}, call_id="call_retry_search")
+    elif kind == "text":
+        retry_payload = _answer_payload(
+            _text_call("web_search", {"query": QUERY}))
+    else:
+        retry_payload = {"choices": [{"message": {
+            "role": "assistant", "content": None,
+            "tool_calls": [
+                {"id": "call_retry_calc", "type": "function",
+                 "function": {"name": "calculate",
+                              "arguments": json.dumps(
+                                  {"expression": EXPRESSION})}},
+                {"id": "call_retry_search", "type": "function",
+                 "function": {"name": "web_search",
+                              "arguments": json.dumps(
+                                  {"query": QUERY})}},
+            ],
+        }}]}
+    with pytest.raises(RuntimeError) as excinfo:
+        harness.run(_sequence(trigger_payload, retry_payload))
+    assert "最終再送でcalculate以外のツール呼び出し" in (
+        str(excinfo.value)), excinfo.value
+    assert "上限到達" not in str(excinfo.value), excinfo.value
+    assert len(harness.calls) == 2, len(harness.calls)
+    assert FakeDDGS.calls == [], FakeDDGS.calls
+    calc_events = [kw for name, kw in harness.tool_events
+                   if name == "ai_tool.calculate"]
+    assert calc_events == [], calc_events
+    _assert_final_retry_log(harness, succeeded=False)
+
+
 def test_final_retry_calculate_limit_moves_to_tool_less_answer(
         harness):
     """再送で calculate を返し続けても、上限到達後はツールなし
@@ -475,10 +522,15 @@ def test_final_retry_calculate_limit_tool_less_tool_call_fails(
         harness):
     """上限後のツールなし確定生成でツール呼び出しが返ったら、
     実行されず、再送へ戻らず失敗確定する。"""
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError) as excinfo:
         harness.run(_retry_limit_responder(
             _tool_payload("calculate", {"expression": EXPRESSION},
                           call_id="call_determined_calc")))
+    # 理由文は再送内の確定生成であることが分かる形にし、
+    # 通常フェーズの上限到達を理由にしない（レビュー要対応）
+    assert "最終再送の確定生成でツール呼び出し" in str(excinfo.value), (
+        excinfo.value)
+    assert "上限到達" not in str(excinfo.value), excinfo.value
     # 実行回数は harness 経由では数えられないため、呼び出し列の
     # 形（再送の calculate の後にツールなし生成が1回だけ）で
     # 上限と無限往復しないことを検証する
