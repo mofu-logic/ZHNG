@@ -22,7 +22,8 @@ wheel・ensurepip は実行に不要である。
 ## Decision
 
 1. **対象イメージは dev／prod の2ターゲットを持つ。** 対象は
-   `web`（`analysis-index` と共用）と `pdf-converter` とする。
+   `web`（`analysis-index` と共用）と `pdf-converter` と
+   `page-renderer` とする。
    共通ステージでアプリと依存をそろえ、dev は pip 等の調査道具
    を含む現行どおりの姿、prod は実行に不要な pip・setuptools・
    wheel・ensurepip 等を除いた姿とする。両者の差分は道具の
@@ -36,8 +37,6 @@ wheel・ensurepip は実行に不要である。
 
 ### 本 ADR で決定しないこと
 
-- `page-renderer` への適用。対象イメージの構成が変わる変更と
-  競合しない時点で、同じ形で別途適用する。
 - 普段の稼働を prod へ切り替えるかどうか。運用の判断として、
   手順は運用手順書に置き、必要になった時点で決める。
 - `db` など、ビルドしないイメージの扱い。脆弱性スキャンの
@@ -69,5 +68,6 @@ wheel・ensurepip は実行に不要である。
 - Issue #441（定期メンテナンスの判断待ち）
 - web/Dockerfile
 - pdf-converter/Dockerfile
+- page-renderer/Dockerfile
 - docker-compose.yml
 - docs/runbook.md（イメージの dev／prod 切り替え）
