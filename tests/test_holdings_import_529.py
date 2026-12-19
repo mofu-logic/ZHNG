@@ -54,7 +54,11 @@ def test_import_modal_column_help_and_header_checkbox(client, db):
     # 先頭行がヘッダ行かどうかの明示チェックがあり、証券会社CSVの
     # 通常形（見出し付き）に合わせて既定でチェックが入っている。
     assert 'name="has_header"' in modal
-    assert "先頭行はヘッダ行" in modal
+    assert "先頭行はヘッダ行（見出し）" in modal
+    assert "オンの場合、先頭行は取り込まず2行目から取り込みます" in modal
+    # 配置はCSVファイル入力の次（列指定の入力より前）。
+    assert modal.index('name="file"') < modal.index('name="has_header"')
+    assert modal.index('name="has_header"') < modal.index('name="code_col"')
     checkbox = modal[modal.index('name="has_header"'):]
     assert "checked" in checkbox[:checkbox.index(">")]
     # 読み飛ばした場合は結果表示でその旨が分かる。
