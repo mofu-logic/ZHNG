@@ -1,7 +1,9 @@
 """J-Quants銘柄マスタの取得と蓄積（日次、analysis-index側、#502）。
 
-無料枠は5回/分で、財務サマリー取得と枠を分け合うため、銘柄
-マスタは1日1回だけ取得する（同日に取得済みならAPIを呼ばない）。
+無料枠は5回/分で、日足株価取得と同じ枠を分け合うため、
+analysis-indexが渡す共有レートリミッタを全リクエストが通る。
+銘柄マスタは1日1回だけ取得する（同日に取得済みならAPIを
+呼ばず、枠も消費しない）。
 失敗・スキップは例外にせず理由付き summary で返し、EDINET・
 財務サマリー側を落とさない。ログ・reason にAPIキーを含めない。
 """
@@ -43,11 +45,13 @@ def _failed(reason):
     return _summary("failed", reason=reason)
 
 
-async def _fetch_master(client, api_key):
+async def _fetch_master(client, api_key, rate_limiter=None):
     """銘柄マスタ全件を1回で取得する。pagination_key があれば辿る。"""
     rows = []
     params = {}
     while True:
+        if rate_limiter is not None:
+            await rate_limiter.wait()
         try:
             response = await client.get(
                 MASTER_URL, params=params,
@@ -69,7 +73,8 @@ async def _fetch_master(client, api_key):
         params = {"pagination_key": pagination_key}
 
 
-async def sync_jquants_master(*, db=None, api_key=None, today=None):
+async def sync_jquants_master(*, db=None, api_key=None, today=None,
+                              rate_limiter=None):
     """銘柄マスタを1回取得して蓄積する。失敗でも例外は投げない。"""
     today = today or datetime.now(JST).date()
     key = os.environ.get("JQUANTS_API_KEY") if api_key is None else api_key
@@ -102,7 +107,7 @@ async def sync_jquants_master(*, db=None, api_key=None, today=None):
                 "別の銘柄マスタ取得が実行中のためスキップしました")
         try:
             async with httpx.AsyncClient(timeout=60) as client:
-                rows = await _fetch_master(client, key)
+                rows = await _fetch_master(client, key, rate_limiter)
             store_master_rows(conn, rows)
             conn.commit()
         except ValueError as e:
@@ -135,7 +140,8 @@ async def sync_jquants_master(*, db=None, api_key=None, today=None):
 
 
 async def jquants_master_loop(*, db=None, api_key=None, sleep=None,
-                              now_fn=None, max_cycles=None):
+                              now_fn=None, max_cycles=None,
+                              rate_limiter=None):
     """常駐ループ。成功後は翌01:00 JST、失敗時は30分後に再試行。"""
     sleep_fn = sleep if sleep is not None else asyncio.sleep
     now = now_fn if now_fn is not None else lambda: datetime.now(JST)
@@ -143,7 +149,8 @@ async def jquants_master_loop(*, db=None, api_key=None, sleep=None,
     while max_cycles is None or cycles < max_cycles:
         try:
             summary = await sync_jquants_master(
-                db=db, api_key=api_key, today=now().date())
+                db=db, api_key=api_key, today=now().date(),
+                rate_limiter=rate_limiter)
         except asyncio.CancelledError:
             raise
         except Exception as e:

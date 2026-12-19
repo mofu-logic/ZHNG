@@ -837,3 +837,41 @@ J-Quants API v2 `/equities/master` の最新基準日分を銘柄ごとに
 | `backfill_next_date` | date | | 初回埋めで次に取る開示日（新しい日から遡る） |
 | `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
 | `updated_at` | timestamptz | | 最終更新日時 |
+
+### jquants_daily_bars（J-Quants日足株価）
+
+J-Quants API v2 `/equities/bars/daily` を日付単位で全銘柄分
+蓄積する。無料枠は過去2年・12週間遅延。過去株価の補完として
+使い、現在の株価の正は株式相場表のままである（ADR 026）。
+payload は持たず、調整後終値は保存せず調整前終値×調整係数で
+計算する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `bar_date` | date | PK | 日付（Date） |
+| `code` | text | PK | 銘柄コード（APIの生値、5桁形式） |
+| `stock_code` | text | | 導出：`code` を4桁英数字の銘柄コードへ正規化した値。検索キー |
+| `open` | numeric | | 始値（調整前、O） |
+| `high` | numeric | | 高値（調整前、H） |
+| `low` | numeric | | 安値（調整前、L） |
+| `close` | numeric | | 終値（調整前、C）。約定のない日は空 |
+| `volume` | numeric | | 出来高（Vo） |
+| `turnover_value` | numeric | | 売買代金（Va、円） |
+| `adj_factor` | numeric | | 調整係数（AdjFactor）。調整後終値＝`close`×`adj_factor` |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時（再取得で更新） |
+
+インデックス：`jquants_daily_bars_stock_idx`
+（`stock_code`, `bar_date` 降順）。
+
+### jquants_daily_bars_progress（J-Quants日足取得の進捗）
+
+1行だけを持つ。日次差分と初回埋め（過去2年分）の
+両方の進捗を持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK | 行ID（単一行） |
+| `latest_fetched_date` | date | | 取得済みの最新の日付（差分の起点） |
+| `backfill_next_date` | date | | 初回埋めで次に取る日付（新しい日から遡る） |
+| `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
+| `updated_at` | timestamptz | | 最終更新日時 |

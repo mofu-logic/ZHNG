@@ -38,3 +38,4 @@
 | 023 | [日経平均の表示・取得を削除し、開始拒否を廃止する](023-remove-nikkei.md) | Accepted | 2026-12-18 |
 | 024 | [相場表由来マスタを保持し、J-Quantsに無い銘柄の市場・業種を埋める](024-quotation-master.md) | Accepted | 2026-12-18 |
 | 025 | [新規登録の銘柄コード解決は既存・J-Quants・相場表由来の優先順位とし、正式名はEDINET提出者名で寄せる](025-stock-resolve.md) | Accepted | 2026-12-18 |
+| 026 | [J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする](026-jquants-daily-bars.md) | Accepted | 2026-12-19 |
