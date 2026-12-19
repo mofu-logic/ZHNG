@@ -364,6 +364,9 @@ class HoldingImportOut(BaseModel):
     failed: int
     failures: list[HoldingImportFailureOut]
     discrepancies: list[HoldingImportDiscrepancyOut]
+    # 先頭行をヘッダ行として読み飛ばしたか（Issue #529）。
+    # 結果表示で黙って落とさないために返す。
+    header_skipped: bool
 
 
 class HoldingAlignIn(BaseModel):
