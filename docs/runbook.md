@@ -63,6 +63,29 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
      `/master`、`/settings`、`/data`）が200を返すこと。
    - `docker compose logs web` に起動直後のエラーが無いこと。
 
+### イメージの dev／prod 切り替え
+
+`web`（`analysis-index` と共用）と `pdf-converter` のイメージは
+dev／prod の2ターゲットを持つ（ADR 027）。dev は pip 等の調査
+道具を含み、prod は実行に不要な pip・setuptools・wheel・
+ensurepip を除く。差分は道具の有無だけである。
+
+- 既定は dev。普段の稼働とデプロイ手順の `docker compose build`
+  は dev をビルドする。
+- prod をビルドする場合は `IMAGE_TARGET=prod` を付ける。
+
+  ```sh
+  IMAGE_TARGET=prod docker compose build web pdf-converter analysis-index
+  ```
+
+- 本番相当の確認と脆弱性スキャン（Trivy）は prod イメージに
+  対して行う。dev には調査道具が残るため、検出結果は prod の
+  実態を表さない。
+- prod には pip が無いため、コンテナ内での追加導入や調査は
+  dev で行う。
+- `page-renderer` は dev／prod 分離が未対応で、
+  `IMAGE_TARGET` の影響を受けない。対応は後続の変更で行う。
+
 依存関係の更新（Dependabot）は1件ずつ、デプロイ検証を挟んで
 マージする。手順の正典は
 `.agents/skills/dependabot-updates/SKILL.md`。
