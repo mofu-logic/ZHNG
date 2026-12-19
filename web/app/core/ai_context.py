@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.ai_context_indicators import build_indicator_section
+from app.core.ai_context_series_indicators import TRADING_DAYS
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_jquants_forecast import fetch_latest_forecast
@@ -262,14 +263,30 @@ def build_context(conn, code):
 
 
 def collect_indicator_inputs(conn, code):
-    """計算済み指標の入力（現在値・1株配当）をDBの事実から集める。
+    """計算済み指標の入力をDBの事実から集める。
 
     現在値・1株配当とも文脈表示と共用の選択（_latest_price／
     _select_dividend）で集め、時点と出所を付ける。無いものは
-    None（#472）。
+    None（#472）。trading_days は株式相場表の日次データで
+    終値・出来高のそろう直近20営業日分を古い順に返し、無ければ
+    空list（#535）。
     """
     return {"price": _latest_price(conn, code)[0],
-            "dividend": _collect_dividend(conn, code)}
+            "dividend": _collect_dividend(conn, code),
+            "trading_days": _collect_trading_days(conn, code)}
+
+
+def _collect_trading_days(conn, code):
+    rows = conn.execute(
+        "SELECT snap_date, close_price, volume FROM daily_snapshots"
+        " WHERE code = %s AND close_price IS NOT NULL"
+        " AND volume IS NOT NULL"
+        " ORDER BY snap_date DESC LIMIT %s", (code, TRADING_DAYS),
+    ).fetchall()
+    return [{"snap_date": row["snap_date"],
+             "close_price": row["close_price"],
+             "volume": row["volume"]}
+            for row in reversed(rows)]
 
 
 def _collect_dividend(conn, code):
@@ -400,7 +417,8 @@ def _indicator_section(edinet_result, indicator_inputs,
     return build_indicator_section(
         inputs.get("price"), inputs.get("dividend"),
         series.get("annual"), forecast=forecast,
-        forecast_reason=reason)
+        forecast_reason=reason,
+        trading_days=inputs.get("trading_days"))
 
 
 def append_context_values(context, code, *, jgb_fetcher=None,
