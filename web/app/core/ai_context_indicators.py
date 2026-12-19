@@ -328,20 +328,24 @@ _IFRS_DEBT_ITEMS = (
 def _debt_total(period):
     """直近年度末の有利子負債と定義文・不足理由を返す（#545）。
 
-    行なしの区分は0として扱い、全区分とも行なしなら不足。行が
-    あって値が「－」の区分は0と断定せず不足とする。IFRS以外の
-    基準（基準不明の旧キャッシュ含む）は日本基準の5区分で見る
+    行なしの区分は0として扱う。全区分とも行なしの場合も、貸借
+    対照表に借入金・社債の行自体が無い形として有利子負債0とし、
+    その旨を定義文に明記する（定義補正。株主資本が取れない場合は
+    呼び出し側で不足、0以下の場合は算出不可になるため、財務系列
+    自体が確認できないときに0.00%とは表示されない）。行があって
+    値が「－」の区分は0と断定せず不足とする。IFRS以外の基準
+    （基準不明の旧キャッシュ含む）は日本基準の5区分で見る
     （財務系列の表示範囲と同じ扱い）。
     """
     if period.get("accounting_standard") == "ifrs":
         items = _IFRS_DEBT_ITEMS
-        definition = ("IFRSは有利子負債（流動）＋有利子負債（非流動）"
-                      "（行なしの区分は0として扱います）")
+        definition = "IFRSは有利子負債（流動）＋有利子負債（非流動）"
+        all_absent = "両区分とも"
     else:
         items = _JAPANESE_DEBT_ITEMS
         definition = ("日本基準は短期借入金・1年内返済予定長期借入金・"
-                      "長期借入金・1年内償還予定社債・社債の合計"
-                      "（行なしの区分は0として扱います）")
+                      "長期借入金・1年内償還予定社債・社債の合計")
+        all_absent = "全区分とも"
     absent = period.get("absent_items") or []
     values = period.get("values") or {}
     total = 0.0
@@ -360,9 +364,10 @@ def _debt_total(period):
             f"{'・'.join(dash_labels)}が「－」のため有利子負債を"
             "算出できません（0と断定しません）")
     if present == 0:
-        return None, definition, (
-            "有利子負債の区分が全て行なしのため算出できません")
-    return total, definition, None
+        return 0.0, (
+            f"{definition}で、{all_absent}有利子負債の行が無いため"
+            "0として計算しています"), None
+    return total, f"{definition}（行なしの区分は0として扱います）", None
 
 
 def _debt_to_capital_line(ctx):
@@ -394,7 +399,7 @@ def _debt_to_capital_line(ctx):
     return (f"- Debt-to-Capital: {debt / (debt + equity) * 100:.2f}%"
             f"（有利子負債 {millions(debt)} ÷（有利子負債 "
             f"{millions(debt)}＋株主資本 {millions(equity)}）×100。"
-            f"{definition}、リース負債は含めません。"
+            f"{definition}。リース負債は含めません。"
             f"{_edinet_note(ctx, '有利子負債・株主資本')}）")
 
 

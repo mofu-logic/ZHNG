@@ -1,12 +1,16 @@
 """Issue #545: ミラー向け派生指標を文脈へプログラム計算で供給する。
 
-仕様（Issue #545 本文＋定義決定コメント 2026-12-19）:
+仕様（Issue #545 本文＋定義決定・定義補正コメント 2026-12-19）:
 
 - Debt-to-Capital: 直近年度末、有利子負債÷（有利子負債＋株主資本）
   ×100。日本基準は短期借入金・1年内返済予定長期借入金・長期借入金・
-  1年内償還予定社債・社債の5区分の合計（行なし区分は0、全区分とも
-  行なしなら不足）。IFRSは有利子負債（流動）＋（非流動）。リース
-  負債は含めない。株主資本が0以下なら算出不可。入力金額も併記する。
+  1年内償還予定社債・社債の5区分の合計（行なし区分は0）。IFRSは
+  有利子負債（流動）＋（非流動）。リース負債は含めない。全区分とも
+  行なしでも、直近年度の株主資本が取れていれば貸借対照表に借入金・
+  社債の行自体が無い形として有利子負債0で0.00%と計算し、「有利子
+  負債の行が無いため0として計算」の旨を明記する（IFRSの集約2行が
+  両方行なしの場合も同じ）。財務系列自体が無い・株主資本が取れない
+  場合は不足、株主資本が0以下なら算出不可。入力金額も併記する。
 - フリーキャッシュフロー: 営業CF＋投資CFの年次系列（そろう年度
   のみ）。1株当たりFCFは直近年度FCF÷発行済株式総数（自己株式を
   含む、期末）。
@@ -163,12 +167,52 @@ def test_debt_to_capital_absent_component_is_zero():
     assert "20,000百万円" in line, line
 
 
-def test_debt_to_capital_all_components_absent_is_missing():
+def test_debt_to_capital_all_components_absent_is_zero():
+    # 定義補正（#545）: 株主資本が取れていれば、全区分行なしは
+    # 貸借対照表に借入金・社債の行自体が無い形として0で計算する。
     annual = _annual()
     annual[-1] = _period(2026, absent=(
         "short_term_loans", "current_portion_of_long_term_loans",
         "long_term_loans", "bonds_payable"))
-    _assert_missing(_section(annual), "- Debt-to-Capital:", "不足")
+    line = _line(_section(annual), "- Debt-to-Capital:")
+    assert "0.00%" in line, line
+    assert "有利子負債の行が無いため0として計算しています" in line, line
+    assert "有利子負債 0百万円" in line, line
+    assert "75,000百万円" in line, line
+    assert "不足" not in line, line
+
+
+def test_debt_to_capital_all_absent_without_equity_is_missing():
+    # 株主資本が取れない場合は、貸借対照表自体を確認できないため
+    # 全区分行なしを0と断定せず不足のままにする。
+    annual = _annual()
+    annual[-1] = _period(2026, absent=(
+        "short_term_loans", "current_portion_of_long_term_loans",
+        "long_term_loans", "bonds_payable", "shareholders_equity"))
+    _assert_missing(_section(annual), "- Debt-to-Capital:",
+                    "不足", "株主資本")
+
+
+def test_debt_to_capital_all_absent_nonpositive_equity():
+    annual = _annual()
+    annual[-1] = _period(
+        2026, values={"shareholders_equity": 0}, absent=(
+            "short_term_loans", "current_portion_of_long_term_loans",
+            "long_term_loans", "bonds_payable"))
+    _assert_missing(_section(annual), "- Debt-to-Capital:",
+                    "算出不可", "株主資本")
+
+
+def test_debt_to_capital_dash_with_rest_absent_is_missing():
+    # 「－」（行あり値なし）の区分がある場合は、残りが全て行なしでも
+    # 0と断定せず不足のままにする。
+    annual = _annual()
+    annual[-1] = _period(
+        2026, values={"long_term_loans": None}, absent=(
+            "short_term_loans", "current_portion_of_long_term_loans",
+            "bonds_payable"))
+    _assert_missing(_section(annual), "- Debt-to-Capital:",
+                    "不足", "－", "0と断定しません")
 
 
 def test_debt_to_capital_dash_component_is_missing():
@@ -213,12 +257,28 @@ def test_debt_to_capital_ifrs_one_absent_is_zero():
     assert "11.76%" in line, line
 
 
-def test_debt_to_capital_ifrs_both_absent_is_missing():
+def test_debt_to_capital_ifrs_both_absent_is_zero():
+    # IFRSの集約2行が両方行なしの場合も、株主資本が取れていれば
+    # 有利子負債0として0.00%と計算し、その旨を明記する。
     annual = _annual(standard="ifrs")
     annual[-1] = _period(2026, standard="ifrs", absent=(
         "interest_bearing_liabilities_current",
         "interest_bearing_liabilities_noncurrent"))
-    _assert_missing(_section(annual), "- Debt-to-Capital:", "不足")
+    line = _line(_section(annual), "- Debt-to-Capital:")
+    assert "0.00%" in line, line
+    assert "有利子負債の行が無いため0として計算しています" in line, line
+    assert "有利子負債 0百万円" in line, line
+    assert "不足" not in line, line
+
+
+def test_debt_to_capital_ifrs_dash_with_other_absent_is_missing():
+    annual = _annual(standard="ifrs")
+    annual[-1] = _period(
+        2026, standard="ifrs",
+        values={"interest_bearing_liabilities_current": None},
+        absent=("interest_bearing_liabilities_noncurrent",))
+    _assert_missing(_section(annual), "- Debt-to-Capital:",
+                    "不足", "－", "0と断定しません")
 
 
 def test_debt_to_capital_without_annual_is_missing():
