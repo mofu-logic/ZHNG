@@ -19,6 +19,9 @@ from app.core.ai_context_forecast_indicators import (
 from app.core.ai_context_indicator_common import (
     dividend_value, millions, missing_line, period_end,
     period_value, price_missing, price_note, price_value, yen)
+from app.core.ai_context_series_indicators import (
+    dividend_change_line, doe_line, eps_increase_line,
+    trading_value_line)
 
 _HEADER = (
     "## 計算済み指標\n"
@@ -30,7 +33,8 @@ _HEADER = (
 
 
 def build_indicator_section(price, dividend, annual, forecast=None,
-                            forecast_reason=None):
+                            forecast_reason=None,
+                            trading_days=None):
     """現在値・1株配当・年度系列・最新予想から指標の節を組み立てる。
 
     price は {"value": 円, "as_of": date/datetime, "source": 文言}
@@ -41,6 +45,9 @@ def build_indicator_section(price, dividend, annual, forecast=None,
     dividend_disc_date・sales・operating_income・net_income・eps・
     dividend_annual。金額は円、EPS・配当は円／株）か None で、
     取れない場合は forecast_reason に理由を渡す（#489）。
+    trading_days は株式相場表の日次データ（snap_date・close_price・
+    volume）の列か None／空列で、順序は問わない（#535）。無い場合は
+    20日平均売買代金だけ不足として明示する。
     """
     periods = list(annual) if annual else []
     ctx = {
@@ -51,6 +58,7 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         "prior": periods[-2] if len(periods) >= 2 else None,
         "forecast": forecast,
         "forecast_reason": forecast_reason,
+        "trading_days": trading_days,
     }
     lines = [
         _per_line(ctx),
@@ -79,6 +87,10 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         forecast_growth_line(ctx, "予想EPS成長率", "eps", "EPS",
                               "basic_eps", unit="yen"),
         _market_cap_line(ctx),
+        trading_value_line(ctx),
+        doe_line(ctx),
+        dividend_change_line(ctx),
+        eps_increase_line(ctx),
     ]
     return _HEADER + "\n" + "\n".join(lines)
 
