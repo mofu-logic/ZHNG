@@ -872,7 +872,7 @@ def test_unparseable_final_generation_after_round_limit_records_round(
         names = {(t.get("function") or {}).get("name")
                  for t in tools or []}
         if not tools or names == {"calculate"}:
-            # 最終フェーズ（#406: calculate のみ）と再送（ツールなし）
+            # 最終フェーズと再送（どちらも calculate のみ）
             return _answer_payload(BROKEN_XML)
         return _tool_payload("web_search", {"query": QUERY})
 

@@ -19,11 +19,11 @@
    （20回）以内にツールなし生成へ移って終了すること」
    （無限往復しないこと）だけを定義する。
 4. 最終生成が ``calculate`` 以外のツールコールを返したら、その
-   ツールは実行されず、従来の再送（ツールなし・明示指示付き）
-   へ進む。再送の応答が文章であれば成功確定する。
-5. 再送リクエストにはツールが一切渡らない（4 のテストでも
-   確認する。従来経路については test_ai_final_retry_399.py が
-   担保済み）。
+   ツールは実行されず、再送（#546: calculate のみ・明示指示
+   付き）へ進む。再送の応答が文章であれば成功確定する。
+5. 再送リクエストには calculate のみが渡る（#546。4 の
+   テストでも確認する。従来経路については
+   test_ai_final_retry_399.py が担保済み）。
 6. ツールOFF時は従来と同一で、最終生成にも ``calculate`` は
    渡らない（test_ai_builtin_tools_379.py の
    test_execution_without_tools_sends_no_tools_and_succeeds が
@@ -203,13 +203,18 @@ def _tool_result_contents(messages):
 
 
 def _assert_retry_request(call):
-    """再送リクエストはツールなしで、明示指示が末尾にあること。"""
-    assert not call["tools"], (
-        f"再送でもツール定義を渡さないはずです: {call['tools']!r}")
+    """再送リクエストは calculate のみで、明示指示が末尾に
+    あること。"""
+    assert _tool_names(call["tools"]) == ["calculate"], (
+        f"再送のツール定義は calculate のみのはずです: "
+        f"{_tool_names(call['tools'])}")
     last = call["messages"][-1]
     text = last.get("content") or ""
-    assert "ツール" in text and ("使え" in text or "使わ" in text), (
-        f"再送指示に「ツールはもう使えない」趣旨がありません: {text!r}")
+    assert "calculate" in text and (
+        "だけ" in text or "以外" in text
+        or "使え" in text or "使わ" in text), (
+        f"再送指示に「calculate 以外のツールは使えない」趣旨が"
+        f"ありません: {text!r}")
     assert "文章" in text or "テキスト" in text, (
         f"再送指示に「文章で回答する」趣旨がありません: {text!r}")
     assert "不足" in text, (
@@ -322,8 +327,9 @@ def test_final_calculate_limit_moves_to_tool_less_generation(run_tools):
 
 def test_final_structured_non_calculate_retries_without_executing(
         run_tools):
-    """最終生成の構造化 web_search は実行されず、ツールなし・
-    明示指示付きの再送へ進み、再送の文章で成功確定する。"""
+    """最終生成の構造化 web_search は実行されず、calculate
+    のみ・明示指示付きの再送へ進み、再送の文章で成功確定
+    する。"""
     def final(n, tools, messages):
         if n == 11:
             return _tool_payload(
