@@ -67,10 +67,21 @@ CALCULATE_GUIDANCE = (
 
 TOOL_CARD_GUIDANCE = _WEB_TOOL_GUIDANCE + CALCULATE_GUIDANCE
 
+# 最終再送（Issue #546）の指示。調査系ツールは止めたまま、
+# calculate だけは使えることを明示する。
 FINAL_RETRY_INSTRUCTION = (
-    "ツールはもう使えません。"
+    "calculate 以外のツールはもう使えません。"
+    "数値の計算が必要な場合は calculate だけを使ってください。"
     "これまでに集まった情報だけを使って、文章で回答してください。"
     "情報が不足する場合は、その旨と不足している情報を述べてください。"
+)
+
+# 前置きだけの応答を契機とする再送で、続きを書かせる指示。
+# 最終回答は前置きと続きを合わせたものになるため、前置きの
+# 繰り返しは求めない。
+FINAL_RETRY_CONTINUATION_INSTRUCTION = (
+    "先ほどの前置きの続きを、最後まで文章で書いてください。"
+    "前置きを繰り返さず、続きから書いてください。"
 )
 
 

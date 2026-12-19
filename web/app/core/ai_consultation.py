@@ -174,7 +174,10 @@ def _retry_final_generation(connection, current, consultation_id,
     return _retry_final_generation_impl(
         connection, current, consultation_id, deadline, stats, count,
         original_error, timed_post_chat=_timed_post_chat,
-        emit_event=emit_event, monotonic=time.monotonic,
+        execute_tool=execute_tool, emit_event=emit_event,
+        monotonic=time.monotonic,
+        calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,
+        max_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
         is_cancelled=is_cancelled)
 
 
