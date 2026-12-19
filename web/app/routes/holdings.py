@@ -11,6 +11,7 @@ routes/serializers.py から import する。株式イベント API
 専用ヘルパーもこのモジュール内だけで使うため、ここに残す。
 """
 import asyncio
+import json
 from datetime import date, datetime
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
@@ -203,6 +204,7 @@ def api_holdings_import(
     avg_price_col: str | None = Form(None),
     shares_col: str | None = Form(None),
     broker: str | None = Form(None),
+    has_header: bool | None = Form(None),
     as_of_kind: str | None = Form(None),
     as_of_date: str | None = Form(None),
 ):
@@ -231,7 +233,8 @@ def api_holdings_import(
             detail="ファイルを UTF-8 / Shift_JIS として読み取れませんでした",
         )
     try:
-        rows = resolve_import_rows(text, mapping)
+        rows, header_skipped = resolve_import_rows(
+            text, mapping, has_header=has_header)
     except ImportFormatError as e:
         raise HTTPException(status_code=422, detail=str(e))
     baselines = 0
@@ -299,9 +302,24 @@ def api_holdings_import(
     result = HoldingImportOut(
         baselines=baselines, failed=len(failures),
         failures=failures, discrepancies=discrepancies,
+        header_skipped=header_skipped,
     )
-    emit_event("holding.imported", broker=broker,
-               baselines=result.baselines, failed=result.failed)
+    # 失敗行と理由はダイアログを閉じた後もログ画面で確認できる
+    # よう holding.imported に残す（Issue #529、ログ方針:
+    # 状態を変える操作の成否・理由を記録）。failures は
+    # [{row, reason}] のJSON文字列（OTel属性はプリミティブのみ）。
+    # 理由文にCSVの実データは含めない（import_parsing 側で担保。
+    # 銘柄コードのみ、他のイベントと同様に含みうる）。
+    emit_event(
+        "holding.imported",
+        severity="WARNING" if failures else "INFO",
+        broker=broker,
+        baselines=result.baselines, failed=result.failed,
+        header_skipped=header_skipped,
+        failures=json.dumps(
+            [{"row": f.row, "reason": f.reason} for f in failures],
+            ensure_ascii=False),
+    )
     return result
 
 @router.post("/api/v1/holdings/{id}/align", status_code=204, tags=["holdings"])
