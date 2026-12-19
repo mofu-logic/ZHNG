@@ -1,11 +1,14 @@
 # 描画取得サイドカー（Issue #491）。
 # Playwright Chromium でJS描画後の本文を取得する。ブラウザの
 # 依存ライブラリが多いため、公式イメージを土台にする。
-FROM mcr.microsoft.com/playwright/python:v1.66.0-jammy
+FROM mcr.microsoft.com/playwright/python:v1.66.1-jammy
 WORKDIR /srv
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-RUN pip install --no-cache-dir "playwright==1.66.0"
+# setuptools はベースイメージ同梱分に HIGH 脆弱性（修正版
+# 78.1.1）があるため、web／pdf-converter と同様に更新する。
+RUN pip install --no-cache-dir --upgrade "playwright==1.66.1" \
+    "setuptools==84.2.*"
 COPY --chmod=644 server.py .
 RUN useradd --create-home --uid 10001 renderer \
     && chown -R renderer /srv
