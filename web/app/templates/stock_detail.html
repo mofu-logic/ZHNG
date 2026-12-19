@@ -436,13 +436,16 @@
       }
     }
     function applyElapsedOrigins() {
+      // 本物の行は、実行中行の停止ボタンが持つ相談IDで特定する。
       Object.keys(elapsedOrigins).forEach(function (id) {
-        var row = wrap.querySelector(
-          'tr[data-consultation-id="' + id + '"]');
+        var stopBtn = wrap.querySelector(
+          '[data-cancel-consultation="' + id + '"]');
+        var row = stopBtn ? stopBtn.closest('tr') : null;
         var clock = row ? row.querySelector('.elapsed-clock') : null;
         if (clock) {
           clock.dataset.elapsedStart = String(elapsedOrigins[id]);
-        } else if (row) {
+        } else if (!stopBtn && wrap.querySelector('#ai-consult-history')) {
+          // 実行中でなくなった（停止ボタンが消えた）ら保持を終える。
           delete elapsedOrigins[id];
         }
       });

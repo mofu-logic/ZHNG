@@ -107,7 +107,7 @@ def test_provisional_row_and_dialog_then_replaced(page, app_server, db_url):
                 '<table id="ai-consult-history">'
                 "<thead><tr><th>日時</th><th>スキル</th><th>モデル</th>"
                 "<th>状態</th><th></th></tr></thead><tbody>"
-                f'<tr data-consultation-id="{CONSULT_ID}">'
+                "<tr>"
                 '<td class="date">2026-12-19 19:00</td>'
                 "<td>テストスキル</td><td>m1</td>"
                 '<td><span class="running-status">'

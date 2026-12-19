@@ -101,10 +101,12 @@ def test_failure_removes_provisional_row_and_shows_existing_error(client, db):
     assert "相談を開始できませんでした" in handler
 
 
-def test_history_row_carries_consultation_id_for_elapsed_origin(client, db):
-    """本物の行への差し替え後も経過起点を押した時点に保つ手がかり。"""
-    _seed_ai_section(db)
-    row = db.execute(
+def test_elapsed_origin_applied_via_running_row_consultation_id(client, db):
+    """差し替え後の本物の行は停止ボタンの相談IDで特定し起点を保つ。"""
+    page = _detail_page(client, db)
+    assert "applyElapsedOrigins" in page
+    assert "data-cancel-consultation" in page
+    _seed = db.execute(
         "INSERT INTO ai_consultations(code, skill_name, skill_markdown,"
         " connection_name, model, context, request, status)"
         " VALUES (%s, 'テストスキル', '本文', 'テスト接続', 'm1',"
@@ -113,7 +115,7 @@ def test_history_row_carries_consultation_id_for_elapsed_origin(client, db):
     db.commit()
     r = client.get(f"/stocks/{CODE}/ai-consultations/rows")
     assert r.status_code == 200, r.text
-    assert f'data-consultation-id="{row["id"]}"' in r.text
+    assert f'data-cancel-consultation="{_seed["id"]}"' in r.text
     assert "回答作成中" in r.text
 
 
