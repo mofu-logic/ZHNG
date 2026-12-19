@@ -15,7 +15,12 @@ services:
     restart: unless-stopped
 
   web:
-    build: ./web
+    # イメージは dev（既定、pip 等の調査道具あり）／prod（実行に
+    # 不要な道具を除去）を IMAGE_TARGET で切り替える
+    # （docs/runbook.md「イメージの dev／prod 切り替え」、ADR 027）。
+    build:
+      context: ./web
+      target: ${IMAGE_TARGET:-dev}
     environment:
       DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock
       PDF_CONVERTER_URL: http://pdf-converter:8000
@@ -53,7 +58,9 @@ services:
   # だけ参加させて外部アクセスを機械的に遮断し、ポートも
   # 公開しない。web からだけ到達できる。
   pdf-converter:
-    build: ./pdf-converter
+    build:
+      context: ./pdf-converter
+      target: ${IMAGE_TARGET:-dev}
     networks:
       - pdf-internal
     mem_limit: 768m
@@ -75,6 +82,8 @@ services:
   # ポートは公開しない。web は depends_on しない（停止時は静的
   # 抽出結果を保持して相談を止めないため）。
   page-renderer:
+    # IMAGE_TARGET（dev／prod 分離）は未対応。Dockerfile に
+    # dev／prod ターゲットを持つ後続の変更で切り替えを入れる。
     build: ./page-renderer
     # web との専用ネットワークだけに参加させ、db 等へは到達
     # できない構成にする。外部取得が要るため internal にはしない。
@@ -101,7 +110,9 @@ services:
   # 今回は移さない）。APIキーはこのサービスだけが持つ。
   # ポートは公開しない。
   analysis-index:
-    build: ./web
+    build:
+      context: ./web
+      target: ${IMAGE_TARGET:-dev}
     command: ["python", "-m", "app.analysis_index", "serve"]
     environment:
       EDINET_API_KEY: ${EDINET_API_KEY:-}
