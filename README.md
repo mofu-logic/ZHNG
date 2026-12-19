@@ -18,7 +18,8 @@
 - リポジトリは意図的に Public です。個人の実データ・秘密情報・
   環境固有の情報（アドレス、ホスト名、ネットワーク構成）は
   含まれていませんし、コミットもしないでください。初期データも
-  含まれないため、セットアップ直後は空の状態から始まります。
+  含まれないため、セットアップ直後は保有データは空の状態から
+  始まります。
 - 株価（終値・四本値・出来高）は各取引所の株式相場表（日報PDF）
   から取り込みます。東証分は人がダウンロードしたPDFをPC側
   スクリプト（`tools/windows/Watch-StockQuotations.ps1`）が
@@ -78,7 +79,7 @@ flowchart LR
 
 | サービス | 役割 |
 | --- | --- |
-| `web` | 画面（サーバサイド描画）と `/api/v1`、夜間バッチのスケジューラ、AI相談の実行 |
+| `web` | 画面（サーバサイド描画）と `/api/v1`、夜間バッチのスケジューラ、株式相場表の取り込み、AI相談と保有株のニュースの実行 |
 | `db` | PostgreSQL 18。本体DBと解析用DB `stock_analysis` の2つを持つ。データは named volume に永続化 |
 | `pdf-converter` | AI相談で取得した PDF を Markdown へ変換するサイドカー。internal ネットワークのみで外部アクセスせず、ポートも公開しない |
 | `page-renderer` | 動的表示ページをヘッドレスブラウザで描画して本文を返すサイドカー。ポートは公開しない |
@@ -113,14 +114,17 @@ cp .env.example .env
 # 2. イメージをビルドする
 docker compose build
 
-# 3. db を起動し、解析用DBを作成する（初回のみ）
-docker compose up -d db
+# 3. 受け取り・出力フォルダを作る（初回のみ）
+mkdir -p quotation-inbox debug-traces
+
+# 4. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
+docker compose up -d --wait db
 docker compose exec db createdb -U stock stock_analysis
 
-# 4. マイグレーションを適用する（起動時には自動適用されない）
+# 5. マイグレーションを適用する（起動時には自動適用されない）
 docker compose run --rm web alembic upgrade head
 
-# 5. 全サービスを起動する
+# 6. 全サービスを起動する
 docker compose up -d
 ```
 
