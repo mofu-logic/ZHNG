@@ -296,7 +296,7 @@ def test_export_returns_all_rows_with_table_values(client, db):
                for n in change_numbers), row["前日比"]
     assert _num(row["1株配当（会社予想）"]) == 40
     assert _num(row["配当利回り"]) == 4.0
-    assert _num(row["PER"]) == 10
+    assert _num(row["PER（会社予想）"]) == 10
     assert _num(row["PBR"]) == 1.0
     assert _num(row["自己資本比率"]) == 50
     assert row["方針"] == "配当"
