@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse
 from app.core.ai_consultation import load_ai_section
 from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
+from app.core.yield_change import benefit_yield, dividend_yield, price_change
 from app.core.derivation_trace import derive_trace
 from app.db import db
 from app.formatting import fmt_price, fnum
@@ -132,10 +133,10 @@ def _price_info(conn, code):
     ).fetchone()
     price = fnum(row["price"]) if row else None
     prev = fnum(snap["prev_close"]) if snap is not None else None
-    change = price - prev if price is not None and prev else None
+    change, change_pct = price_change(price, prev)
     return dict(
         price=price, prev_close=prev, change=change,
-        change_pct=(change / prev * 100) if change is not None else None,
+        change_pct=change_pct,
     )
 
 
@@ -224,12 +225,12 @@ def _benefit_facts(conn, code, holdings, price):
                     benefit_official_url=None)
     dividend = selected["value"] if selected is not None else None
     benefit_value = fnum(row["benefit_value"]) if row else None
-    total_shares = sum(h["shares"] for h in holdings) or 100
-    div_yield = dividend / price if dividend is not None and price else None
-    yb_yield = None
-    if dividend is not None and price:
-        yb_yield = (dividend * total_shares + (benefit_value or 0.0)) / (
-            price * total_shares)
+    # 利回りは共通式（Issue #586）。配当予想が無い銘柄の配当
+    # 利回りは空欄、優待だけある銘柄の優待込みは配当0として
+    # 保有合計株数（保有が無ければ100株）前提で計算する。
+    total_shares = sum(h["shares"] for h in holdings)
+    div_yield = dividend_yield(dividend, price)
+    yb_yield = benefit_yield(dividend, benefit_value, price, total_shares)
     return dict(
         dividend=dividend,
         dividend_disc_date=(

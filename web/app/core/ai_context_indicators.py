@@ -28,6 +28,7 @@ from app.core.ai_context_series_indicators import (
     dividend_cagr_line, dividend_change_line, doe_line,
     eps_increase_line, free_cash_flow_line,
     free_cash_flow_per_share_line, trading_value_line)
+from app.core.yield_change import dividend_yield_pct
 
 _HEADER = (
     "## 計算済み指標\n"
@@ -209,7 +210,7 @@ def _yield_line(ctx):
     if reasons:
         return missing_line("配当利回り", reasons)
     source = (ctx["dividend"] or {}).get("source") or "最新開示の配当予想"
-    return (f"- 配当利回り: {dividend / price * 100:.2f}%"
+    return (f"- 配当利回り: {dividend_yield_pct(dividend, price):.2f}%"
             "（会社予想配当で計算。"
             f"1株配当（会社予想） {yen(dividend)} ÷ "
             f"現在値 {yen(price)}。"

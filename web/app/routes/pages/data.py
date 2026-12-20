@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.core.dividend_forecast import dividend_join_sql
+from app.core.yield_change import dividend_yield_sql
 from app.db import db
 from app.settings import app_config
 from app.templating import templates
@@ -60,11 +61,16 @@ def make_router(*, get_fetch_lock, get_fetch_all):
     # 全銘柄分が入るため、未登録銘柄は出さない。現在値
     # （current_prices＝直近の終値）が無い登録銘柄も行を出し、
     # 現在値・取得日時は「―」になる。
-    # 配当予想と利回りは最新開示の配当予想（入口）の行に保存
-    # された値を出す（データ確認画面のため保存値そのまま）。
-    _DATA_SELECT_SQL = """
+    # 配当予想は最新開示の配当予想（入口）から引く。配当利回りは
+    # 保存された dividend_yield には依存せず、最新開示の1株配当
+    # ÷現在値で都度計算する（%単位、Issue #586）。配当予想が
+    # 無い銘柄と現在値が無い銘柄は空欄（NULL）になる。
+    _YIELD_SQL = dividend_yield_sql(
+        "div.dividend_forecast", "p.price", percent=True)
+    _DATA_SELECT_SQL = f"""
         SELECT s.code, s.name, p.price, p.captured_at,
-               div.dividend_forecast, div.dividend_yield,
+               div.dividend_forecast,
+               {_YIELD_SQL} AS dividend_yield,
                div.dividend_disc_date
         FROM stocks s
         LEFT JOIN current_prices p ON p.code = s.code
@@ -78,7 +84,7 @@ def make_router(*, get_fetch_lock, get_fetch_all):
         "name": 'COALESCE(s.name, \'\') COLLATE "C"',
         "price": "p.price",
         "dividend": "div.dividend_forecast",
-        "dividend_yield": "div.dividend_yield",
+        "dividend_yield": _YIELD_SQL,
         "dividend_disc_date": "div.dividend_disc_date",
         "captured_at": "p.captured_at",
     }
@@ -94,7 +100,7 @@ def make_router(*, get_fetch_lock, get_fetch_all):
 
     def _latest_prices(conn, sort_key, sort_dir):
         """最新の取得値（登録銘柄ごとの現在値＝直近の終値と、
-        最新開示の配当予想・利回り）を取得する。
+        最新開示の配当予想、都度計算の配当利回り）を取得する。
         既定の並びは銘柄コード順。"""
         return conn.execute(
             _DATA_SELECT_SQL + _data_order_sql(sort_key, sort_dir)

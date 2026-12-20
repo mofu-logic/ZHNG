@@ -6,9 +6,9 @@ from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
 )
+from app.core.yield_change import benefit_yield, dividend_yield
 from app.db import db
 from app.formatting import fnum
-from app.routes.pages.common import _dividend_value
 from app.templating import templates
 
 router = APIRouter()
@@ -19,12 +19,15 @@ _SELECT_SQL = """
            d.created_on, s.name, b.benefit_value, b.benefit_desc,
            b.benefit_status, b.benefit_record_months,
            b.benefit_official_url, l.price AS cur_price,
+           tot.total_shares,
            EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)
            AS held
     FROM dividend_benefits d
     LEFT JOIN stocks s ON s.code = d.code
     LEFT JOIN benefits b ON b.code = d.code
     LEFT JOIN current_prices l ON l.code = d.code
+    LEFT JOIN (SELECT code, SUM(shares) AS total_shares
+               FROM holdings GROUP BY code) tot ON tot.code = d.code
 """ + dividend_join_sql("d.code")
 
 
@@ -80,25 +83,20 @@ def _order_sql(sort_key, sort_dir):
 def _with_yields(row):
     """利回り2列（現在値ベース）を付けた dict を返す。
 
-    利回り（現在値）は1株配当÷現在値。優待込みは、優待体感額を
-    その銘柄の優待で受け取る総額とし、保有がない前提で単元
-    100株の保有を仮定して（配当×100＋優待体感額）÷（現在値×100）
-    とする（保有銘柄一覧の式で株数を100に置いたもの）。1株配当は
-    表の表示と同じく最新開示の配当予想を使う。価格が無い銘柄は
-    両列とも None（表示は「―」）。
+    式は core.yield_change の共通式（Issue #586）。利回り
+    （現在値）は最新開示の1株配当÷現在値で、配当予想が無い
+    銘柄は None（表示は「―」）。優待込みの前提株数は保有合計
+    株数（保有が無ければ100株）で、配当が無く優待だけある
+    銘柄は配当0として計算し、配当も優待も無い銘柄は None。
+    価格が無い銘柄は両列とも None。
     """
     r = dict(row)
-    price = r.get("cur_price")
-    dividend = _dividend_value(r)
-    if price:
-        price = float(price)
-        r["yield_now"] = dividend / price
-        r["yield_benefit"] = (
-            dividend * 100 + float(r["benefit_value"] or 0)
-        ) / (price * 100)
-    else:
-        r["yield_now"] = None
-        r["yield_benefit"] = None
+    price = fnum(r.get("cur_price"))
+    dividend = fnum(r.get("dividend_forecast"))
+    r["yield_now"] = dividend_yield(dividend, price)
+    r["yield_benefit"] = benefit_yield(
+        dividend, fnum(r.get("benefit_value")), price,
+        r.get("total_shares"))
     return r
 
 

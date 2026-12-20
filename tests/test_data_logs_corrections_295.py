@@ -4,10 +4,10 @@
 
 A. データ更新画面「最新の取得値」の表
 - 列構成は 銘柄コード／銘柄名／現在値／1株配当（会社予想）／配当予想の開示日／配当利回り／取得日時。
-- 1株配当と配当利回りは、その銘柄の直近の daily_snapshots 行の
-  取得値（dividend_forecast と dividend_yield）を使う。配当利回りは
-  %単位の値で pctv フィルタの表示（例: 3.53%）に合わせる。
-  スナップショットが無い・値が無い銘柄は両列とも「―」。
+- 1株配当は最新開示の配当予想を使う。配当利回りは Issue #586
+  で保存値（dividend_yield）に依存せず、最新開示の1株配当
+  ÷現在値で都度計算する（%単位、pctv フィルタの表示）。
+  配当予想が無い・現在値が無い銘柄は利回りが「―」。
 - 表にサーバ側ソートを付ける。方式は既存画面と同じ共通の型:
   th.sortable＋data-sort キー、見出しクリックで行フラグメントを
   再取得して差し替える。ソート対象は全6列。行フラグメントの
@@ -155,9 +155,9 @@ def test_data_page_dividend_values_come_from_latest_snapshot(client, db):
     # 直近（2026-11-20）のスナップショットの値。前日の 999／99.99% でない。
     assert rows["4001"][3] == "50", rows["4001"]
     assert rows["4001"][5] == "1.67%", rows["4001"]
-    # pctv 表示（%単位の値をそのまま % 付きで）: 3.53 -> 3.53%
+    # 都度計算（Issue #586）: 保存利回り3.53ではなく 35÷1000=3.50%
     assert rows["4002"][3] == "35", rows["4002"]
-    assert rows["4002"][5] == "3.53%", rows["4002"]
+    assert rows["4002"][5] == "3.50%", rows["4002"]
     assert rows["4003"][3] == "80", rows["4003"]
     assert rows["4003"][5] == "4.00%", rows["4003"]
 
@@ -200,7 +200,7 @@ def test_data_rows_fragment_default_order(client, db):
     frag = _data_rows_fragment(client, db)
     assert _code_order(frag) == ["4001", "4002", "4003", "4004", "4005"]
     rows = _rows_by_code(frag)
-    assert rows["4002"][3] == "35" and rows["4002"][5] == "3.53%"
+    assert rows["4002"][3] == "35" and rows["4002"][5] == "3.50%"
 
 
 def test_data_rows_sort_code(client, db):
@@ -262,7 +262,7 @@ def test_data_rows_sort_dividend(client, db):
 def test_data_rows_sort_dividend_yield(client, db):
     _seed_data(db)
     key = _sort_key(client, "配当利回り")
-    # 値のある銘柄同士の順序（1.67 < 3.53 < 4.00）。
+    # 値のある銘柄同士の順序（都度計算で 1.67 < 3.50 < 4.00）。
     asc = _data_rows_fragment(client, db, sort=key, dir="asc")
     assert _valued_subsequence(asc) == ["4001", "4002", "4003"]
     desc = _data_rows_fragment(client, db, sort=key, dir="desc")

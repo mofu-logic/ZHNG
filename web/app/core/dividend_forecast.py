@@ -33,16 +33,21 @@ def dividend_join_sql(code_expr, alias="div"):
     """最新開示の配当予想を引く LEFT JOIN の SQL。
 
     結合先は読み口 current_indicators で、{alias}.dividend_forecast
-    / {alias}.dividend_disc_date / {alias}.dividend_yield（配当行に
-    保存された利回り）が使える。code_expr は結合元の銘柄コード式
-    （例: "h.code"）。一覧系の画面・APIはこの結合を通してだけ
-    配当予想を見る。
+    / {alias}.dividend_disc_date が使える。配当利回りは保存値
+    （dividend_yield）には依存せず、core.yield_change の共通式で
+    1株配当÷現在値を都度計算する（Issue #586）。code_expr は
+    結合元の銘柄コード式（例: "h.code"）。一覧系の画面・APIは
+    この結合を通してだけ配当予想を見る。
     """
     return indicators_join_sql(code_expr, alias)
 
 
 def dividend_value_sql(alias="div"):
-    """1株配当の数値式（無い銘柄は 0）。ソート・利回り計算用。"""
+    """1株配当の数値式（無い銘柄は 0）。ソート・金額計算用。
+
+    利回り計算には使わない（配当予想が無い銘柄の利回りは空欄と
+    するため、core.yield_change の式が NULL のまま扱う）。
+    """
     return f"COALESCE({alias}.dividend_forecast, 0)"
 
 

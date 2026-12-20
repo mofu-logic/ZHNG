@@ -10,6 +10,11 @@ from concurrent.futures import ThreadPoolExecutor
 from app.core.ai_context_indicators import build_indicator_section
 from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
+from app.core.yield_change import (
+    benefit_yield,
+    dividend_yield_pct,
+    price_change,
+)
 from app.core.ai_context_series_indicators import TRADING_DAYS
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
@@ -70,10 +75,11 @@ def _price_lines(conn, code):
             f"（時点（取得日時）: {_as_of_text(latest['as_of'])}）")
     if prev is not None:
         lines.append(f"前日終値: {fmt_price(prev)}円")
-        if price is not None:
+        change, change_pct = price_change(price, prev)
+        if change is not None:
             lines.append(
-                f"前日比: {fmt_price(price - prev)}円"
-                f"（{((price - prev) / prev * 100) if prev else 0:.2f}%）")
+                f"前日比: {fmt_price(change)}円"
+                f"（{change_pct:.2f}%）")
     return lines, price
 
 
@@ -132,19 +138,20 @@ def _benefit_lines(conn, code, price=None):
         lines.append(
             f"1株配当（会社予想）: {fmt_price(dividend)}円"
             f"（出典: J-Quants、{disc_text}無料枠は12週間遅延）")
-        if price:
+        div_yield = dividend_yield_pct(dividend, price)
+        if div_yield is not None:
             lines.append(
-                f"配当利回り: {dividend / price * 100:.2f}%"
+                f"配当利回り: {div_yield:.2f}%"
                 "（会社予想配当で計算）")
-    # 優待込み利回りは詳細画面の統一式に合わせ、配当が
+    # 優待込み利回りは共通式（Issue #586）に合わせ、配当が
     # 無い優待のみの銘柄でも配当0として現在値があれば出す。
-    if price and (dividend is not None or benefit_value is not None):
-        total_shares = conn.execute(
-            "SELECT COALESCE(SUM(shares), 0) AS n FROM holdings"
-            " WHERE code = %s", (code,),
-        ).fetchone()["n"] or 100
-        yb = ((dividend or 0.0) * total_shares
-              + (benefit_value or 0.0)) / (price * total_shares)
+    # 配当も優待も無い銘柄では行を出さない。
+    total_shares = conn.execute(
+        "SELECT COALESCE(SUM(shares), 0) AS n FROM holdings"
+        " WHERE code = %s", (code,),
+    ).fetchone()["n"]
+    yb = benefit_yield(dividend, benefit_value, price, total_shares)
+    if yb is not None:
         lines.append(f"優待込み利回り: {yb * 100:.2f}%")
     if row is not None and row["benefit_value"] is not None:
         lines.append(f"優待体感額: {fmt_price(row['benefit_value'])}円")

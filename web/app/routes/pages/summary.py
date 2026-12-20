@@ -6,10 +6,10 @@ from fastapi.responses import HTMLResponse
 
 from app import trading_calendar
 from app.core.ai_ir_check import latest_ir_check
+from app.core.yield_change import dividend_yield_pct, price_change
 from app.db import db
 from app.formatting import fnum
 from app.quotations import store as quotation_store
-from app.routes.pages.common import _prev_trading_date
 from app.services import (
     benefit_deadline_alerts,
     candidates_at_target,
@@ -53,71 +53,38 @@ def _latest_fetch_run(conn):
     return run
 
 
-def _snapshot_dates(conn):
-    dates = conn.execute(
-        "SELECT DISTINCT snap_date FROM daily_snapshots"
-        " ORDER BY snap_date DESC LIMIT 2"
-    ).fetchall()
-    latest_date = dates[0]["snap_date"] if dates else None
-    prev_date = dates[1]["snap_date"] if len(dates) > 1 else None
-    return latest_date, prev_date
-
-
-def _snapshots_by_code(conn, snap_date):
-    snaps = {}
-    if snap_date:
-        for r in conn.execute(
-            "SELECT * FROM daily_snapshots WHERE snap_date = %s", (snap_date,)
-        ).fetchall():
-            snaps[r["code"]] = r
-    return snaps
-
-
-def _stock_names(conn):
-    return {
-        r["code"]: r["name"]
-        for r in conn.execute("SELECT code, name FROM stocks").fetchall()
-    }
-
-
-def _dividend_changes(conn, run, snaps, prev_snaps, names):
-    """直近バッチの配当変化。利回りは変化前後の配当を直近の終値で
-    割って求める（配当の表示元は最新開示の配当予想に一元化され、
-    スナップショット行の保存利回りには依存しない、Issue #577）。
-    prev_snaps は呼び出し側の形を保つため受けるが使わない。
+def _dividend_changes(conn, run):
+    """直近バッチの配当変化。利回りは変化前後の配当を、その銘柄の
+    現在値（current_prices＝終値のある直近行）で割って求める。
+    全銘柄共通の最新日付の行は見ないため、市場ごとに取り込み日が
+    ずれていても対象銘柄が落ちない（Issue #586）。保存された
+    利回りには依存しない。
     """
     changes = []
     if run:
         for c in conn.execute(
-            "SELECT * FROM dividend_changes WHERE run_id = %s ORDER BY code",
+            "SELECT dc.code, dc.old_div, dc.new_div, s.name,"
+            " p.price AS close_price"
+            " FROM dividend_changes dc"
+            " LEFT JOIN stocks s ON s.code = dc.code"
+            " LEFT JOIN current_prices p ON p.code = dc.code"
+            " WHERE dc.run_id = %s ORDER BY dc.code",
             (run["id"],),
         ).fetchall():
-            snap = snaps.get(c["code"]) or {}
-            close = fnum(snap.get("close_price"))
+            close = fnum(c["close_price"])
             old_div = fnum(c["old_div"])
             new_div = fnum(c["new_div"])
             changes.append(
                 dict(
                     code=c["code"],
-                    name=names.get(c["code"], ""),
+                    name=c["name"] or "",
                     old_div=old_div,
                     new_div=new_div,
-                    old_yield=(
-                        old_div / close * 100
-                        if close and old_div is not None else None),
-                    new_yield=(
-                        new_div / close * 100
-                        if close and new_div is not None else None),
+                    old_yield=dividend_yield_pct(old_div, close),
+                    new_yield=dividend_yield_pct(new_div, close),
                 )
             )
     return changes
-
-
-def _holding_codes(conn):
-    return {
-        r["code"]
-        for r in conn.execute("SELECT DISTINCT code FROM holdings").fetchall()
-    }
 
 
 def _target_hits(conn):
@@ -190,29 +157,43 @@ def _industry_chart(industry_rows):
     )
 
 
-def _top_movers(snaps, prev_snaps, prev_date, holding_codes, names):
-    # Top movers: latest close vs previous close (previous snapshot
-    # date when available, otherwise the snapshot's own prev_close).
+def _top_movers(conn):
+    """保有銘柄の値動き（騰落率の大きい順）。
+
+    前日比は現在値（current_prices＝終値のある直近行）と、その
+    銘柄の最新スナップショット行の prev_close で計算する
+    （Issue #586）。全銘柄共通の最新2日付の比較はしないため、
+    市場ごとに取り込み日がずれていても保有銘柄が落ちない。
+    最新行に終値が無い日（売買なし）も、現在値と最新行の
+    prev_close で比べる。prev_close が無い銘柄は値動きに入れず、
+    前日行の終値で代用しない。購入候補は含めない。
+    """
     movers = []
-    for code, s in snaps.items():
-        if code not in holding_codes:
-            continue
-        close = fnum(s.get("close_price"))
-        if prev_date and code in prev_snaps:
-            prev_price = fnum(prev_snaps[code].get("close_price"))
-        else:
-            prev_price = fnum(s.get("prev_close"))
-        if close and prev_price:
+    for r in conn.execute(
+        "SELECT h.code, s.name, cp.price AS close_price,"
+        " latest.prev_close"
+        " FROM (SELECT DISTINCT code FROM holdings) h"
+        " LEFT JOIN stocks s ON s.code = h.code"
+        " LEFT JOIN current_prices cp ON cp.code = h.code"
+        " LEFT JOIN LATERAL ("
+        "   SELECT prev_close FROM daily_snapshots"
+        "   WHERE code = h.code ORDER BY snap_date DESC LIMIT 1"
+        " ) latest ON true"
+    ).fetchall():
+        close = fnum(r["close_price"])
+        prev_price = fnum(r["prev_close"])
+        _change, pct = price_change(close, prev_price)
+        if pct is not None:
             movers.append(
                 dict(
-                    code=code,
-                    name=names.get(code, ""),
+                    code=r["code"],
+                    name=r["name"] or "",
                     prev_price=prev_price,
                     price=close,
-                    pct=(close - prev_price) / prev_price * 100,
+                    pct=pct,
                 )
             )
-    movers.sort(key=lambda m: abs(m["pct"]), reverse=True)
+    movers.sort(key=lambda m: (-abs(m["pct"]), m["code"]))
     return movers
 
 
@@ -248,15 +229,9 @@ def _batch_summary(run):
 def summary(request: Request):
     with db() as conn:
         run = _latest_fetch_run(conn)
-        latest_date, prev_date = _snapshot_dates(conn)
-        snaps = _snapshots_by_code(conn, latest_date)
-        prev_snaps = _snapshots_by_code(conn, prev_date)
-        names = _stock_names(conn)
-        changes = _dividend_changes(conn, run, snaps, prev_snaps, names)
-    # Top movers are held stocks only: purchase candidates share
-    # the snapshot table but are not part of the portfolio summary.
+        changes = _dividend_changes(conn, run)
     with db() as conn:
-        holding_codes = _holding_codes(conn)
+        movers = _top_movers(conn)
         target_hits = _target_hits(conn)
         deadline_alerts = benefit_deadline_alerts(
             conn, app_config(conn)["benefit_deadline_alert_days"]
@@ -266,7 +241,6 @@ def summary(request: Request):
         ir_check = latest_ir_check(conn)
         quotation_imports = quotation_store.latest_imports(conn)
     industry_chart = _industry_chart(industry_rows)
-    movers = _top_movers(snaps, prev_snaps, prev_date, holding_codes, names)
     counts = _mover_counts(movers)
     holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
     batch = _batch_summary(run)
@@ -285,7 +259,5 @@ def summary(request: Request):
             holiday_failed=holiday_failed,
             ir_check=ir_check,
             quotation_imports=quotation_imports,
-            latest_date=latest_date,
-            prev_date=_prev_trading_date(latest_date, prev_date) if latest_date else None,
         ),
     )
