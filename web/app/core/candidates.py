@@ -35,10 +35,6 @@ from decimal import Decimal
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
 from app.core.judgments import get_stock_judgment, set_stock_policy
-from app.core.judgments import get_stock_judgment, set_stock_policy
-from app.core.judgments import get_stock_judgment, set_stock_policy
-from app.core.judgments import get_stock_judgment, set_stock_policy
-from app.core.judgments import get_stock_judgment, set_stock_policy
 
 
 # ------------------------------------------------------------- candidates
