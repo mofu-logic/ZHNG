@@ -195,6 +195,14 @@ def register_candidate(conn, code, market, name, industry=None):
         " ON CONFLICT(code) DO NOTHING",
         (code,),
     )
+    # 優待レコード (#605): 購入候補の銘柄は benefits 行を持つ。
+    # 初期値は「未設定」（benefit_status の既定値）。既存行は
+    # 上書きしない。
+    conn.execute(
+        "INSERT INTO benefits(code) VALUES (%s)"
+        " ON CONFLICT(code) DO NOTHING",
+        (code,),
+    )
 
 
 def delete_candidate(conn, code):
