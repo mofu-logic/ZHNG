@@ -5,7 +5,7 @@ Pydantic's job in the /api/v1 models, covered by tests/test_api.py.)
 """
 from datetime import date
 
-from app.main import _prev_trading_date
+from app.routes.pages.common import _prev_trading_date
 
 
 def test_prev_trading_date_prefers_snapshot_date():

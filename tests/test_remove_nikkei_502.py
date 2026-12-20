@@ -41,6 +41,7 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
+import httpx
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -117,7 +118,7 @@ def recording_fetch(monkeypatch):
     main._fetch_lock = asyncio.Lock()
     requests = []
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _make_recording_client(requests)
+        httpx, "AsyncClient", _make_recording_client(requests)
     )
     return requests
 

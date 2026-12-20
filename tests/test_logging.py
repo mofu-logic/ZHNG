@@ -9,6 +9,7 @@ import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
+import httpx
 from opentelemetry._logs import SeverityNumber
 
 from app import main
@@ -271,7 +272,7 @@ def test_fetch_events(db, monkeypatch):
 
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     main._fetch_lock = asyncio.Lock()
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     asyncio.run(main.fetch_all("batch"))
 
     started = _rows(db, "fetch.started")

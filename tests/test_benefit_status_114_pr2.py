@@ -62,6 +62,7 @@
 """
 import asyncio
 
+import httpx
 import pytest
 from conftest import seed_stock_holding
 from test_candidates import CANDIDATE_PAGE
@@ -294,7 +295,7 @@ def test_master_page_has_add_entry(client, db):
 def test_master_add_creates_master_and_benefits_rows(
     client, db, monkeypatch, no_sleep
 ):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/dividend-benefits",
         json={"code": "7777", "benefit_status": "あり"},
@@ -322,7 +323,7 @@ def test_master_add_unknown_code_creates_nothing(
     # 存在しないコードは既存フローと同じ扱い: エラーになり、
     # マスタ行も benefits 行も作られない。
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("7778",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("7778",))
     )
     r = client.post(
         "/api/v1/dividend-benefits",
@@ -617,7 +618,7 @@ def test_master_add_existing_ari_to_nashi_rejected(
     client, db, monkeypatch, no_sleep
 ):
     _seed_master(db, code="7777", status="あり")
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/dividend-benefits",
         json={"code": "7777", "benefit_status": "なし"},
@@ -633,7 +634,7 @@ def test_master_add_existing_ari_to_haishi_allowed(
     # 既存銘柄への追加でも、現在の状態から許可される遷移は通る
     # （固定値「未設定」起点の検証では「廃止」が誤って拒否される）。
     _seed_master(db, code="7777", status="あり")
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/dividend-benefits",
         json={"code": "7777", "benefit_status": "廃止"},

@@ -1,7 +1,7 @@
 """Pure formatting helpers: the numbers every page displays."""
 from decimal import Decimal
 
-from app.main import (
+from app.formatting import (
     fnum,
     fmt_pct,
     fmt_pct_signed,

@@ -22,7 +22,7 @@ registration submit handler of /candidates:
 """
 from test_candidates import _named_fake_client
 
-from app import main
+import httpx
 
 
 def _register_handler(page):
@@ -76,7 +76,7 @@ def test_failure_dialogs_kept_in_register_handler(client, db):
 def test_register_response_carries_code_and_name(client, db, monkeypatch):
     # The data source for the success message: the 201 response
     # already returns the registered code and name.
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()

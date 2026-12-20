@@ -79,7 +79,7 @@ from conftest import seed_stock_holding
 from test_fetch import make_fake_client
 from test_holdings_crud import _named_fake_client
 
-from app import main
+import httpx
 from app.config import JST
 
 HEADER = "コード,口座,平均取得単価,株数,貸株数,発注数,保管区分"
@@ -761,7 +761,7 @@ def test_import_row_failures_do_not_stop_other_rows(client, db):
 
 def test_import_unknown_code_fetches_stock(client, db, monkeypatch):
     _seed_broker(db)
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     data = _csv(["7777,特定,800,100,0,0,"])
     r = _import(client, data, FULL_MAPPING)
     assert r.status_code == 200, r.text
@@ -778,7 +778,7 @@ def test_import_unknown_code_fetch_failure_fails_only_that_row(
         client, db, monkeypatch):
     _seed_broker(db)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     _seed_stock(db)
     data = _csv([

@@ -54,6 +54,7 @@ models "neither available".
 """
 import asyncio
 
+import httpx
 import pytest
 from test_candidates import _named_fake_client
 from test_fetch import FakeResponse, make_fake_client
@@ -123,7 +124,7 @@ def test_fetch_one_quote_default_raises_when_no_price(monkeypatch, kwargs):
     # The default (and an explicit False) keep the current contract:
     # a fetched page without a price is an error.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
     )
     with pytest.raises(RuntimeError, match="price not found in page"):
         asyncio.run(main.fetch_one_quote("7777", **kwargs))
@@ -131,7 +132,7 @@ def test_fetch_one_quote_default_raises_when_no_price(monkeypatch, kwargs):
 
 def test_fetch_one_quote_allow_no_price_returns_none_price(monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
     )
     market, name, price, fields = asyncio.run(
         main.fetch_one_quote("7777", allow_no_price=True)
@@ -146,7 +147,7 @@ def test_fetch_one_quote_allow_no_price_with_price_returns_price(
     monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _fixed_page_client(JP_PAGE)
+        httpx, "AsyncClient", _fixed_page_client(JP_PAGE)
     )
     market, name, price, fields = asyncio.run(
         main.fetch_one_quote("7777", allow_no_price=True)
@@ -161,7 +162,7 @@ def test_fetch_one_quote_allow_no_price_zero_price_still_raises(
     # A non-positive price is abnormal data, not "not displayed":
     # allow_no_price must not let it through.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _fixed_page_client(ZERO_PRICE_PAGE)
+        httpx, "AsyncClient", _fixed_page_client(ZERO_PRICE_PAGE)
     )
     with pytest.raises(RuntimeError, match="price not found in page"):
         asyncio.run(main.fetch_one_quote("7777", allow_no_price=True))
@@ -169,7 +170,7 @@ def test_fetch_one_quote_allow_no_price_zero_price_still_raises(
 
 def test_fetch_one_quote_allow_no_price_all_404_still_raises(monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("7777",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("7777",))
     )
     with pytest.raises(RuntimeError, match="銘柄が見つかりませんでした"):
         asyncio.run(main.fetch_one_quote("7777", allow_no_price=True))
@@ -181,7 +182,7 @@ def test_fetch_one_quote_allow_no_price_all_404_still_raises(monkeypatch):
 def test_preview_with_current_price_is_not_prev_close(
     client, db, monkeypatch
 ):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
     body = r.json()
@@ -194,7 +195,7 @@ def test_preview_no_price_falls_back_to_prev_close(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
@@ -210,7 +211,7 @@ def test_preview_no_price_falls_back_to_prev_close(
 
 def test_preview_no_price_no_prev_close_is_422(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
     )
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 422
@@ -219,7 +220,7 @@ def test_preview_no_price_no_prev_close_is_422(client, db, monkeypatch):
 
 def test_preview_unknown_code_still_404(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.get("/api/v1/candidates/preview/0000")
     assert r.status_code == 404
@@ -232,7 +233,7 @@ def test_preview_unknown_code_still_404(client, db, monkeypatch):
 def test_register_with_current_price_is_not_prev_close(
     client, db, monkeypatch
 ):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
@@ -249,7 +250,7 @@ def test_register_no_price_uses_prev_close(client, db, monkeypatch):
         " prev_close) VALUES ('7777', '2026-11-25', NULL, 3029)")
     db.commit()
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -287,7 +288,7 @@ def test_register_no_price_list_and_update_report_false(
         " prev_close) VALUES ('7777', '2026-11-25', NULL, 3029)")
     db.commit()
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -307,7 +308,7 @@ def test_register_no_price_no_prev_close_is_422_not_registered(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 422
@@ -327,7 +328,7 @@ def test_register_unknown_code_still_502_not_registered(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post("/api/v1/candidates", json={"code": "0000"})
     assert r.status_code == 502
@@ -365,12 +366,12 @@ def test_preview_price_label_switches_on_prev_close_flag(
     # - the registration result dialog (pinned in detail by
     #   test_register_dialog_mentions_prev_close_on_fallback) is
     #   driven by the same flag in the registration response.
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     body = client.get("/api/v1/candidates/preview/7777").json()
     assert body["close_price"] == 1000.0
     assert body["price_is_prev_close"] is False
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     body = client.get("/api/v1/candidates/preview/7777").json()
     assert body["close_price"] == 3029.0
@@ -416,7 +417,7 @@ def test_buy_name_resolution_no_price_page_succeeds(
     # name: the name/market fetch must not fail just because the
     # page currently displays no price.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.post(
         "/api/v1/buys",
@@ -438,7 +439,7 @@ def test_buy_name_resolution_fetch_failure_still_502(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/buys",
@@ -452,7 +453,7 @@ def test_buy_name_resolution_fetch_failure_still_502(
 def test_holding_create_no_price_page_succeeds(client, db, monkeypatch):
     _seed_broker(db)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.post(
         "/api/v1/holdings",
@@ -484,7 +485,7 @@ def test_holding_create_no_price_page_succeeds(client, db, monkeypatch):
 def test_holding_create_fetch_failure_still_502(client, db, monkeypatch):
     _seed_broker(db)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/holdings",
@@ -506,7 +507,7 @@ def test_import_unknown_code_no_price_page_succeeds(
 ):
     _seed_broker(db)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     data = _csv(["7777,特定,800,100,0,0,"])
     r = _import(client, data, FULL_MAPPING)
@@ -532,7 +533,7 @@ def test_import_unknown_code_fetch_failure_still_fails_row(
 ):
     _seed_broker(db)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     data = _csv(["0000,特定,800,100,0,0,"])
     r = _import(client, data, FULL_MAPPING)

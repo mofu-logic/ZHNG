@@ -24,6 +24,7 @@ import asyncio
 import re
 from datetime import datetime, timedelta
 
+import httpx
 import pytest
 
 from app import fetch_service
@@ -93,7 +94,7 @@ def test_fetch_all_marks_running_during_and_clears_after(
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     main._fetch_lock = asyncio.Lock()
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client()
+        httpx, "AsyncClient", make_fake_client()
     )
     db.execute(
         "INSERT INTO stocks(code, name, market)"

@@ -24,7 +24,7 @@ from pathlib import Path
 
 from conftest import seed_settings, seed_stock_holding
 
-from app import main
+import httpx
 from test_fetch import make_fake_client
 from test_candidates import _named_fake_client
 
@@ -151,7 +151,7 @@ def test_resolve_from_master_without_fetch(client, db, monkeypatch):
 
 
 def test_resolve_fetches_when_not_in_master(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
     assert r.json()["name"] == "テスト候補(株)"
@@ -163,7 +163,7 @@ def test_resolve_fetches_when_not_in_master(client, db, monkeypatch):
 
 def test_resolve_not_found_is_404_with_detail(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.get("/api/v1/stocks/resolve/0000")
     assert r.status_code == 404
