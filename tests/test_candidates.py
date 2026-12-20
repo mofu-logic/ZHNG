@@ -183,29 +183,34 @@ def test_summary_counts_holdings_only(client, db):
     assert "7777" not in page
 
 
-def test_candidate_preview(client, db, monkeypatch):
+def test_candidate_name_resolution_via_stock_resolve(
+    client, db, monkeypatch
+):
+    # 登録フォームの名前解決は汎用 resolve API（候補プレビュー
+    # APIは廃止。test_candidate_preview_removal_441.py）。
     monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] == 1000.0
-    # Preview alone must not register anything.
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
+    # Name resolution alone must not register anything.
     assert db.execute(
         "SELECT count(*) c FROM candidates"
     ).fetchone()["c"] == 0
-    # The page carries the preview slot and the shared dialog.
+    assert db.execute(
+        "SELECT count(*) c FROM stocks WHERE code='7777'"
+    ).fetchone()["c"] == 0
+    # The page carries the name-resolution slot and the shared dialog.
     page = client.get("/candidates").text
     assert 'id="candidate-preview"' in page
     assert "showDialog" in page
 
 
-def test_candidate_preview_not_found(client, db, monkeypatch):
+def test_candidate_name_resolution_not_found(client, db, monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
-    assert client.get("/api/v1/candidates/preview/0000").status_code == 404
-    assert client.get("/api/v1/candidates/preview/ab").status_code == 422
+    assert client.get("/api/v1/stocks/resolve/0000").status_code == 404
+    assert client.get("/api/v1/stocks/resolve/ab").status_code == 422
 
 
 def test_candidate_update_and_target_alert(client, db, monkeypatch):

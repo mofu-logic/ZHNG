@@ -10,18 +10,16 @@ for a real stock. The confirmed spec (policy B):
   (market, name, None, fields) instead of raising; a price <= 0 is
   still an error either way, and a code that cannot be fetched at
   all (every suffix 404) still raises.
-- Candidate preview (GET /api/v1/candidates/preview/{code}):
-  current price present -> 200, close_price=current price,
-  price_is_prev_close=false. No current price but a positive
-  previous close in the page fields -> 200, close_price=previous
-  close, price_is_prev_close=true. Neither -> 200 with no price
-  (close_price=None, price_is_prev_close=false; 2026-12-20
-  decision: having no price is not a reason to block preview or
-  registration). Unknown code -> 404 "銘柄が見つかりませんでした"
-  as before.
-  The page labels the preview price "（前日終値 X円）" on fallback
-  and "（現在値 X円）" otherwise, and shows the error detail
-  verbatim except for 404, which keeps the not-found wording.
+- Name resolution (GET /api/v1/stocks/resolve/{code}, the register
+  form's resolution since the candidate preview API was removed
+  2026-12-20): the name resolves whether a current price, only a
+  previous close, or neither is available (2026-12-20 decision:
+  having no price is not a reason to block name resolution or
+  registration), and no price is returned. Unknown code -> 404
+  "銘柄が見つかりませんでした" as before. The page shows the
+  error detail verbatim through the shared apiFailureMessage
+  helper. The previous-close distinction itself lives in the
+  registration response flag and result dialog below.
 - Candidate registration (POST /api/v1/candidates): the fallback
   registers without writing any price store (#441; no daily
   snapshot, as before). The response price is the listed price
@@ -41,14 +39,14 @@ for a real stock. The confirmed spec (policy B):
   but carries no price, registering name and market; a fetch that
   fails outright keeps failing as before.
 
-Later change (candidates priority / name-resolution correction):
-the register form's name resolution now uses
-GET /api/v1/stocks/resolve/{code} and shows no price, so the two
-page-wording tests below were re-pointed at where the fallback
-distinction and the error detail now live (the retained preview
-API's response flag, the registration result dialog, and the
-shared apiFailureMessage helper). The preview endpoint itself is
-retained and its API tests above are unchanged.
+Later changes: the register form's name resolution uses
+GET /api/v1/stocks/resolve/{code} and shows no price, and the
+candidate preview API was removed (2026-12-20). The tests that
+verified the fallback through the preview API were re-pointed at
+name resolution (above) and at the registration path (below),
+where the fallback distinction and the error detail now live
+(the registration response flag, the registration result dialog,
+and the shared apiFailureMessage helper).
 
 Fixtures follow the existing fakes: JP_PAGE_NO_TRADE (board "---",
 previous close 3029.0) models "no current price, previous close
@@ -178,58 +176,52 @@ def test_fetch_one_quote_allow_no_price_all_404_still_raises(monkeypatch):
         asyncio.run(main.fetch_one_quote("7777", allow_no_price=True))
 
 
-# ------------------------------------------------------------- preview
+# ------------------------------------------------------- name resolution
 
 
-def test_preview_with_current_price_is_not_prev_close(
-    client, db, monkeypatch
-):
+def test_name_resolution_with_current_price(client, db, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] == 1000.0
-    assert body["price_is_prev_close"] is False
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
 
 
-def test_preview_no_price_falls_back_to_prev_close(
+def test_name_resolution_no_price_with_prev_close(
     client, db, monkeypatch
 ):
+    # No current price (previous close only): the name still
+    # resolves; the fallback price itself is a registration-path
+    # concern (test_register_no_price_uses_prev_close).
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] == 3029.0
-    assert body["price_is_prev_close"] is True
-    # Preview alone must not register anything.
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
+    # Name resolution alone must not register anything.
     assert db.execute(
         "SELECT count(*) c FROM candidates"
     ).fetchone()["c"] == 0
 
 
-def test_preview_no_price_no_prev_close_returns_no_price(
+def test_name_resolution_no_price_no_prev_close_succeeds(
     client, db, monkeypatch
 ):
+    # Neither price available: name resolution still succeeds
+    # (having no price does not block it, 2026-12-20 decision).
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
     )
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] is None
-    assert body["price_is_prev_close"] is False
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
 
 
-def test_preview_unknown_code_still_404(client, db, monkeypatch):
+def test_name_resolution_unknown_code_still_404(client, db, monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
-    r = client.get("/api/v1/candidates/preview/0000")
+    r = client.get("/api/v1/stocks/resolve/0000")
     assert r.status_code == 404
     assert r.json()["detail"] == NOT_FOUND_DETAIL
 
@@ -358,7 +350,7 @@ def test_register_unknown_code_still_502_not_registered(
 # --------------------------------------------------------- page wording
 
 
-def _preview_handler(page):
+def _name_resolution_handler(page):
     start = page.index("codeInput.addEventListener")
     end = page.index("getElementById('candidate-form')", start)
     return page[start:end]
@@ -370,44 +362,14 @@ def _register_handler(page):
     return page[start:end]
 
 
-def test_preview_price_label_switches_on_prev_close_flag(
-    client, db, monkeypatch
-):
-    # The register form's name resolution was replaced by
-    # GET /api/v1/stocks/resolve/{code}, which returns no price, so
-    # the preview area no longer shows a price label at all. The
-    # fallback distinction itself still lives in two places, and
-    # both are pinned here instead:
-    # - the (retained) preview API answers close_price /
-    #   price_is_prev_close, switching on whether the current price
-    #   was displayed;
-    # - the registration result dialog (pinned in detail by
-    #   test_register_dialog_mentions_prev_close_on_fallback) is
-    #   driven by the same flag in the registration response.
-    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    body = client.get("/api/v1/candidates/preview/7777").json()
-    assert body["close_price"] == 1000.0
-    assert body["price_is_prev_close"] is False
-    monkeypatch.setattr(
-        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
-    )
-    body = client.get("/api/v1/candidates/preview/7777").json()
-    assert body["close_price"] == 3029.0
-    assert body["price_is_prev_close"] is True
-    page = client.get("/candidates").text
-    handler = _register_handler(page)
-    assert "price_is_prev_close" in handler
-    assert "現在値が表示されていないため、前日終値で登録しました" in handler
-
-
-def test_preview_error_shows_detail_except_for_404(client, db):
-    # The name-resolution handler (formerly the preview handler) no
-    # longer special-cases 404: every non-OK response goes through
+def test_name_resolution_error_shows_detail(client, db):
+    # The name-resolution handler does not special-case 404:
+    # every non-OK response goes through
     # the shared apiFailureMessage helper, which shows the server
     # detail verbatim when one is present (the unified policy) and
     # falls back to the fixed wording only when there is no detail.
     page = client.get("/candidates").text
-    handler = _preview_handler(page)
+    handler = _name_resolution_handler(page)
     assert "/api/v1/stocks/resolve/" in handler
     assert "apiFailureMessage(err, r.status" in handler
     assert "銘柄を取得できませんでした" in handler

@@ -19,7 +19,6 @@ from app.routes.serializers import _candidate_out
 from app.schemas import (
     CandidateIn,
     CandidateOut,
-    CandidatePreviewOut,
     CandidateUpdateIn,
     StockResolveOut,
 )
@@ -39,10 +38,9 @@ def _fetched_price_or_prev_close(price, fields):
     the previous close stands in for it and the caller flags the
     substitution so the UI can say so. With neither, the price is
     simply absent (None, not a substitute): having no price is not
-    a reason to block preview or registration (2026-12-20
+    a reason to block registration (2026-12-20
     decision; a newly listed stock may not be in the quotation
-    table yet, or may have no trades). The list shows "―" then.
-    Shared by preview and create so the two cannot drift."""
+    table yet, or may have no trades). The list shows "―" then."""
     if price is not None:
         return price, False
     prev_close = fields.get("前日終値")
@@ -94,7 +92,7 @@ def make_router(*, get_fetch_one_quote):
         """名前解決専用の軽い解決（追加フォーム用）。
 
         マスタ（stocks）にあればそれを返し、無ければ取得して名前だけを
-        返す。候補プレビューのような価格の要求はしない。解決だけでは
+        返す。価格の要求はしない。解決だけでは
         マスタへ登録しない（登録は POST /api/v1/holdings の仕事）。
         """
         code = code.strip().upper()
@@ -118,34 +116,6 @@ def make_router(*, get_fetch_one_quote):
             raise HTTPException(
                 status_code=404, detail="銘柄が見つかりませんでした")
         return dict(code=code, name=name)
-
-
-    @router.get("/api/v1/candidates/preview/{code}", response_model=CandidatePreviewOut, tags=["candidates"])
-    def api_candidates_preview(code: str):
-        """Fetch a quote without registering it (the UI shows the stock
-        name next to the register button so a mistyped code is caught
-        before registration)."""
-        code = code.strip().upper()
-        if not re.fullmatch(r"[0-9A-Za-z]{4,5}", code):
-            raise HTTPException(
-                status_code=422, detail="銘柄コードの形式が正しくありません"
-            )
-        try:
-            market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
-        except RuntimeError as e:
-            # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
-            raise HTTPException(status_code=404, detail=str(e))
-        try:
-            price, price_is_prev_close = _fetched_price_or_prev_close(
-                price, fields
-            )
-            if price is not None:
-                _guard_candidate_price(price, fields)
-        except RuntimeError:
-            # 候補価格ガードによる拒否は従来文言のまま（#79）
-            raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
-        return dict(code=code, name=name, close_price=price,
-                    price_is_prev_close=price_is_prev_close)
 
 
     @router.post("/api/v1/candidates", status_code=201, response_model=CandidateOut, tags=["candidates"])

@@ -22,8 +22,8 @@ Behavioural specification, written before the implementation:
    from the quotation import).
 5. Candidate registration fetches a quote immediately but must not
    write daily_snapshots or any price store (#441: the current
-   price is read from the quotation-imported snapshot); the
-   candidate preview still saves nothing.
+   price is read from the quotation-imported snapshot); name
+   resolution (GET /api/v1/stocks/resolve/{code}) saves nothing.
 
 Time is frozen by replacing the ``datetime`` class of the two modules
 that own the existing entry points (app.fetch_service for fetch_all,
@@ -44,6 +44,7 @@ import pytest
 from app import main
 from app.config import JST
 from conftest import freeze_fetch_time
+from test_candidates import _named_fake_client
 from test_fetch import FakeResponse, _seed_two_stocks, make_fake_client
 
 # 2026-11-25 is a Wednesday and an ordinary trading day; 2026-11-23
@@ -331,13 +332,14 @@ def test_candidate_registration_not_blocked_by_market_hours(
     ).fetchone()["c"] == 0
 
 
-def test_candidate_preview_still_saves_nothing(client, db, monkeypatch):
-    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
+def test_stock_resolve_still_saves_nothing(client, db, monkeypatch):
+    # 名前が引けるページで解決する（resolve は名前必須）。
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    assert r.json()["close_price"] == 1000.0
-    for table in ("candidates", "daily_snapshots"):
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
+    for table in ("candidates", "daily_snapshots", "stocks"):
         assert db.execute(
             f"SELECT count(*) c FROM {table} WHERE code = '7777'"
         ).fetchone()["c"] == 0

@@ -20,7 +20,7 @@ The rejection in the batch path is raised as
 Decided spec for the candidate paths (Issue #79, J1-J3, 2026-12-03):
 
 - J1: a guard condition applies only when its target is saved or
-  used on that path. The candidate preview / registration paths use
+  used on that path. The candidate registration path uses
   only market, name and price, so the "open/high/low/volume all
   missing" condition (whose targets are not saved there) does NOT
   apply on the candidate paths. The price-plausibility conditions
@@ -30,10 +30,12 @@ Decided spec for the candidate paths (Issue #79, J1-J3, 2026-12-03):
 - J2: the guard lives on the candidate-path side. Name-resolution
   only routes that also use ``fetch_one_quote`` (holdings create,
   trade registration, import) are NOT affected.
-- J3: a rejection follows the routes' existing RuntimeError
-  mapping: preview 404 "銘柄が見つかりませんでした", registration
-  502 "銘柄情報を取得できませんでした: ..." with
-  "implausible quote rejected" in the detail, and nothing stored.
+- J3: a rejection follows the route's existing RuntimeError
+  mapping: registration 502 "銘柄情報を取得できませんでした: ..."
+  with "implausible quote rejected" in the detail, and nothing
+  stored. (The candidate preview API that also carried this guard
+  was removed 2026-12-20; the guard is verified on the
+  registration path only.)
 
 Each implausible page below is built (with the ``_quote_page``
 builder from test_fetch) so that exactly one applicable guard
@@ -94,7 +96,7 @@ IMPLAUSIBLE_PAGES = {
 # price equals the prev close so no price-plausibility condition
 # trips. Per J1 the all-missing condition does not apply on the
 # candidate paths (those fields are not saved there), so this page
-# must succeed on both candidate routes.
+# must succeed on the candidate route.
 OHLC_VOLUME_ALL_MISSING_PAGE = _quote_page(
     "3,029", "3,029", None, None, None, None
 )
@@ -123,27 +125,6 @@ AT_THRESHOLD_PAGE = _quote_page(
 NO_PRICE_PLAUSIBLE_FIELDS_PAGE = _quote_page(
     "---", "1,000", "995", "1,010", "985", "123,456"
 )
-
-
-# ------------------------------------------------------------ preview
-
-
-@pytest.mark.parametrize("case", sorted(IMPLAUSIBLE_PAGES))
-def test_preview_rejects_implausible_quote(client, db, monkeypatch, case):
-    monkeypatch.setattr(
-        httpx, "AsyncClient",
-        _named_page_client(IMPLAUSIBLE_PAGES[case]),
-    )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 404
-    assert r.json()["detail"] == "銘柄が見つかりませんでした"
-    # Preview alone must not register anything.
-    assert db.execute(
-        "SELECT count(*) c FROM candidates"
-    ).fetchone()["c"] == 0
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
-    ).fetchone()["c"] == 0
 
 
 # ------------------------------------------------------- registration
@@ -178,24 +159,6 @@ def test_register_rejects_implausible_quote_not_stored(
 
 # --------------------------------- prev-close fallback price guard
 
-
-def test_preview_rejects_implausible_prev_close_fallback(
-    client, db, monkeypatch
-):
-    # J1: the price-plausibility conditions also apply to the #176
-    # fallback price. Here the previous close equals the volume.
-    monkeypatch.setattr(
-        httpx, "AsyncClient",
-        _named_page_client(NO_PRICE_FALLBACK_EQUALS_VOLUME_PAGE),
-    )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 404
-    assert r.json()["detail"] == "銘柄が見つかりませんでした"
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
-    ).fetchone()["c"] == 0
-
-
 def test_register_rejects_implausible_prev_close_fallback_not_stored(
     client, db, monkeypatch
 ):
@@ -221,19 +184,6 @@ def test_register_rejects_implausible_prev_close_fallback_not_stored(
 
 # ------------------------------------------- plausible quotes (guard)
 
-
-def test_preview_plausible_quote_still_succeeds(client, db, monkeypatch):
-    monkeypatch.setattr(
-        httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
-    )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] == 1000.0
-    assert body["price_is_prev_close"] is False
-
-
 def test_register_plausible_quote_still_succeeds(client, db, monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
@@ -250,7 +200,7 @@ def test_register_plausible_quote_still_succeeds(client, db, monkeypatch):
     ).fetchone()["c"] == 0
 
 
-def test_preview_move_exactly_30_percent_still_succeeds(
+def test_register_move_exactly_30_percent_still_succeeds(
     client, db, monkeypatch
 ):
     # The guard condition is a strict > 0.30 (see _quote_rejection);
@@ -258,9 +208,11 @@ def test_preview_move_exactly_30_percent_still_succeeds(
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(AT_THRESHOLD_PAGE)
     )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 200
-    assert r.json()["close_price"] == 1300.0
+    r = client.post("/api/v1/candidates", json={"code": "7777"})
+    assert r.status_code == 201
+    assert db.execute(
+        "SELECT count(*) c FROM candidates WHERE code='7777'"
+    ).fetchone()["c"] == 1
 
 
 def test_prev_close_fallback_with_plausible_fields_still_succeeds(
@@ -268,37 +220,24 @@ def test_prev_close_fallback_with_plausible_fields_still_succeeds(
 ):
     # #176 fallback: no current price, previous close stands in.
     # Every applicable guard condition passes for the substituted
-    # price on this page, so the fallback succeeds.
+    # price on this page, so registration succeeds. The response
+    # price is the listed previous-close substitute (#441).
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close) VALUES ('7777', '2026-11-25', NULL, 1000)")
+    db.commit()
     monkeypatch.setattr(
         httpx, "AsyncClient",
         _named_page_client(NO_PRICE_PLAUSIBLE_FIELDS_PAGE),
     )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 200
+    r = client.post("/api/v1/candidates", json={"code": "7777"})
+    assert r.status_code == 201
     body = r.json()
     assert body["close_price"] == 1000.0
     assert body["price_is_prev_close"] is True
 
 
 # --------------------------- all-missing fields (J1: not applicable)
-
-
-def test_preview_ohlc_volume_all_missing_still_succeeds(
-    client, db, monkeypatch
-):
-    # J1: open/high/low/volume are not saved on the candidate paths,
-    # so their all-missing condition does not apply there. A board
-    # price equal to the previous close must be accepted as-is.
-    monkeypatch.setattr(
-        httpx, "AsyncClient",
-        _named_page_client(OHLC_VOLUME_ALL_MISSING_PAGE),
-    )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["close_price"] == 3029.0
-    assert body["price_is_prev_close"] is False
-
 
 def test_register_ohlc_volume_all_missing_still_succeeds(
     client, db, monkeypatch
