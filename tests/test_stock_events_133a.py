@@ -217,7 +217,7 @@ def test_split_on_new_model_key_needs_no_baseline(client, db):
     _seed_stock(db)
     services.create_buy(
         db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定",
         executed_date=d(-10), executed_shares=100,
     )
@@ -659,13 +659,13 @@ def test_ratio_before_ignores_same_day_delta(client, db):
     _seed_stock(db)
     services.create_buy(
         db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定",
         executed_date=d(-10), executed_shares=100,
     )
     services.create_buy(
         db, code="9999", name="テスト銘柄", avg_price=600, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定",
         executed_date=d(-5), executed_shares=100,
     )

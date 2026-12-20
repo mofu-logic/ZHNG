@@ -200,7 +200,7 @@ def test_buy_requires_code(client, db):
     r = client.post(
         "/api/v1/buys",
         json={"name": "テスト銘柄", "avg_price": 900, "shares": 50,
-              "purchase_date": "2026-11-20", "status": "注文中"},
+              "executed_date": "2026-11-20", "status": "注文中"},
     )
     assert r.status_code == 422
     assert db.execute("SELECT count(*) c FROM buy_lots").fetchone()["c"] == 0

@@ -626,11 +626,11 @@ def test_equivalence_with_current_services(db):
     code = "9999"
     services.create_buy(
         db, code=code, name="テスト銘柄", avg_price=1000, shares=100,
-        purchase_date=jan(5), policy=None, trigger_note=None, note=None,
+        executed_date=jan(5), policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定", executed_shares=100)
     services.create_buy(
         db, code=code, name="テスト銘柄", avg_price=2000, shares=100,
-        purchase_date=jan(6), policy=None, trigger_note=None, note=None,
+        executed_date=jan(6), policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定", executed_shares=100)
     services.create_sale(
         db, code=code, name="テスト銘柄", buy_price=None,

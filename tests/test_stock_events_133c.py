@@ -191,7 +191,7 @@ def test_other_acquisition_mixes_into_weighted_average(client, db):
     _seed_broker(db)
     services.create_buy(
         db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定", broker=BROKER,
         executed_date=d(-10), executed_shares=100,
     )
@@ -452,7 +452,7 @@ def test_other_acquisition_same_day_after_buy_records_before_after(
     _seed_broker(db)
     services.create_buy(
         db, code="9999", name="テスト銘柄", avg_price=900, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定", broker=BROKER,
         executed_date=d(-5), executed_shares=100,
     )

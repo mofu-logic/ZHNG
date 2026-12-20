@@ -211,7 +211,7 @@ def test_policy_copy_no_longer_runs(db):
         "INSERT INTO dividend_benefits(code) VALUES ('9999')"
     )
     db.execute(
-        "INSERT INTO buy_lots(code, policy, purchase_date)"
+        "INSERT INTO buy_lots(code, policy, executed_date)"
         " VALUES ('9999', '配当', DATE '2026-11-20')"
     )
     db.commit()
@@ -252,7 +252,7 @@ def test_already_migrated_data_is_unchanged_by_initialize(db):
     )
     # マスタ側の方針が買い履歴より新しくても上書きされないこと。
     db.execute(
-        "INSERT INTO buy_lots(code, policy, purchase_date)"
+        "INSERT INTO buy_lots(code, policy, executed_date)"
         " VALUES ('9998', '値上がり', DATE '2026-11-26')"
     )
     db.commit()

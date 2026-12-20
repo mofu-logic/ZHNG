@@ -14,7 +14,9 @@
 - dividend_benefits: info_updated_on
 
 残すもの（削除対象と取り違えやすいもの）:
-- buy_lots の purchase_date / shares（買い履歴では現役）
+- buy_lots の shares（注文株数。purchase_date はその後の
+  2026-12-20 決定で完全削除対象になり、固定は
+  tests/test_drop_purchase_date.py へ移った）
 - daily_snapshots の prev_close と日次データ列一式（将来のグラフ用）
 - daily_snapshots の day_high / day_low / volume
   （price_points 自体は #441 で廃止され、現在値は
@@ -42,11 +44,11 @@ Red / Green の区別（実装前の現行コードに対する結果）:
   - web/app のソース（移行コードの置き場所である db.py と
     schema.sql を除く）に対象カラム名が残っていないこと
 - Green（回帰防止。現行コードでも満たされ、変更後も保たれる）:
-  - 保持対象のカラム（buy_lots.purchase_date、daily_snapshots.
+  - 保持対象のカラム（buy_lots.shares、daily_snapshots.
     prev_close 等）が新規
     スキーマに存在すること
-  - 買いAPIの応答に purchase_date / shares が従来どおり含まれる
-    こと（sales 側だけが削除対象）
+  - 買いAPIの応答に executed_date / shares が従来どおり
+    含まれること
   - 保有イベントAPIの応答に対象の *_before 3件が含まれないこと
     （現行の HoldingEventOut にもともと含まれていない）
   - 対応付けなし項目を除いたCSVインポートが従来どおり動くこと
@@ -114,7 +116,7 @@ _OLD_COLUMN_DEFS = {
 
 # 保持対象: テーブル名 -> 残るはずのカラム名の列
 KEPT = {
-    "buy_lots": ("purchase_date", "shares"),
+    "buy_lots": ("executed_date", "shares"),
     "sales": ("buy_price", "sell_price", "sell_shares",
               "executed_shares"),
     "daily_snapshots": ("close_price", "prev_close", "open_price",
@@ -217,7 +219,7 @@ def _seed_old_rows(conn):
     )
     conn.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, status)"
+        " executed_date, status)"
         " VALUES ('9999', 'テスト銘柄', 800, 100, '2026-01-05', '約定済')"
     )
     conn.execute(
@@ -310,9 +312,9 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db):
     assert float(sale["profit"]) == 20000
     assert sale["status"] == "約定済"
     buy = db.execute(
-        "SELECT purchase_date FROM buy_lots WHERE code = '9999'"
+        "SELECT executed_date FROM buy_lots WHERE code = '9999'"
     ).fetchone()
-    assert buy["purchase_date"].isoformat() == "2026-01-05"
+    assert buy["executed_date"].isoformat() == "2026-01-05"
     snap = db.execute(
         "SELECT close_price, prev_close FROM daily_snapshots"
         " WHERE code = '9999'"
@@ -409,20 +411,22 @@ def test_sales_api_has_no_purchase_date_or_shares(client, db):
     assert "shares" not in listed[0]
 
 
-def test_buys_api_keeps_purchase_date_and_shares(client, db):
-    # Green（回帰防止）: 買い側の purchase_date / shares は現役で、
+def test_buys_api_keeps_executed_date_and_shares(client, db):
+    # Green（回帰防止）: 買い側の executed_date / shares は現役で、
     # sales 側の削除と取り違えて消えていないこと。
+    # （buy_lots.purchase_date 自体の削除は
+    # tests/test_drop_purchase_date.py が固定する。）
     _seed_stock(db)
     r = client.post(
         "/api/v1/buys",
         json={"code": "9999", "name": "テスト銘柄", "avg_price": 800,
-              "shares": 100, "purchase_date": "2026-11-20",
+              "shares": 100, "executed_date": "2026-11-20",
               "status": "約定済"},
     )
     assert r.status_code == 201
     body = r.json()
     assert body["shares"] == 100
-    assert body["purchase_date"] == "2026-11-20"
+    assert body["executed_date"] == "2026-11-20"
 
 
 def test_dividend_benefits_api_has_no_info_updated_on(client, db):

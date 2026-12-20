@@ -113,7 +113,7 @@ def _buy(client, **over):
         "name": "テスト銘柄",
         "avg_price": 1000,
         "shares": 50,
-        "purchase_date": "2026-11-20",
+        "executed_date": "2026-11-20",
         "status": "約定済",
         "account_type": "普通",
     }

@@ -68,7 +68,7 @@ def test_judgment_policy_roundtrip_and_dashboard_precedence(client, db):
     # back to the lot value.
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, policy, status)"
+        " executed_date, policy, status)"
         " VALUES ('9999', 'テスト銘柄', 800, 100, '2026-01-01',"
         " '値上がり', '約定済')"
     )

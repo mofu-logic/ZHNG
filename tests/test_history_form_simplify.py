@@ -152,7 +152,7 @@ def test_buy_name_filled_from_master_when_omitted(client, db):
             "code": "9999",
             "avg_price": 900,
             "shares": 10,
-            "purchase_date": "2026-11-20",
+            "executed_date": "2026-11-20",
             "status": "注文中",
         },
     )
