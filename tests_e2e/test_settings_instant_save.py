@@ -74,7 +74,9 @@ def test_switch_saves_immediately_with_toast(page, app_server):
     before = _get_settings(page, app_server)["swagger_enabled"]
     assert before is False
 
-    page.goto(app_server + "/settings")
+    # swagger スイッチは #567 でシステムタブへ移った。
+    # 再読み込み後の確認も同じ画面（システムタブ）で行う。
+    page.goto(app_server + "/settings?tab=system")
     switch = page.locator(SWAGGER_SWITCH)
     expect(switch).not_to_be_checked()
 

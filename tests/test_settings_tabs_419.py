@@ -2,14 +2,16 @@
 
 仕様（合意済み）:
 
-- 設定画面（/settings）を「一般」「AI」の2タブに分割する。部品は
+- 設定画面（/settings）を「一般」「AI」「システム」の3タブに
+  分割する（システムタブは #567 で追加）。部品は
   DESIGN.md 目録の既存タブ（pill形、選択中は navy 背景に白文字、
   .tabs/.tab クラス）を使い、注文と株式イベント画面の既存パターンに
-  揃える。タブはリンクで、?tab=general / ?tab=ai を指す。
-- 一般タブの節：KPI / データ取得 / 優待 / ログ / OpenTelemetry連携 /
-  開発者向け / 証券会社
+  揃える。タブはリンクで、?tab=general / ?tab=ai / ?tab=system を指す。
+- 一般タブの節：KPI / データ取得 / 優待 / 証券会社
 - AIタブの節：AIモデル接続 / AIスキル / 要望テンプレート
-- タブ状態はURLクエリに持つ（?tab=ai / ?tab=general）。パラメータ
+- システムタブの節：ログ / OpenTelemetry連携 / 開発者向け
+- タブ状態はURLクエリに持つ（?tab=ai / ?tab=general /
+  ?tab=system）。パラメータ
   なし・不正値の場合は一般タブを開く。既定タブは一般。
 - 選択中タブだけの節を描画する（サーバ側で出し分ける。ADR-008 の
   原則）。非選択タブの節はHTMLに含めない。
@@ -36,9 +38,6 @@ GENERAL_SECTIONS = [
     "KPI",
     "データ取得",
     "優待",
-    "ログ",
-    "OpenTelemetry連携",
-    "開発者向け",
     "証券会社",
 ]
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
@@ -72,7 +71,7 @@ def _tabs(page):
     )
     assert container, (
         "設定画面にタブ（.tabs）がありません"
-        "（「一般」「AI」の2タブに分割すること）"
+        "（「一般」「AI」「システム」の3タブに分割すること）"
     )
     tabs = {}
     for attrs, label in re.findall(
@@ -90,8 +89,8 @@ def _tabs(page):
 
 def _assert_tab_selected(page, selected_label):
     tabs = _tabs(page)
-    assert set(tabs) == {"一般", "AI"}, (
-        f"タブは「一般」「AI」の2つであること: {sorted(tabs)!r}"
+    assert set(tabs) == {"一般", "AI", "システム"}, (
+        f"タブは「一般」「AI」「システム」の3つであること: {sorted(tabs)!r}"
     )
     for label, (_href, class_list) in tabs.items():
         if label == selected_label:
@@ -185,8 +184,8 @@ def test_settings_invalid_tab_param_opens_general_tab(client, db, tab):
 def test_settings_tab_links_point_to_tab_queries(client, db, path):
     page = _get(client, db, path)
     tabs = _tabs(page)
-    assert set(tabs) == {"一般", "AI"}, (
-        f"タブは「一般」「AI」の2つであること: {sorted(tabs)!r}"
+    assert set(tabs) == {"一般", "AI", "システム"}, (
+        f"タブは「一般」「AI」「システム」の3つであること: {sorted(tabs)!r}"
     )
     assert tabs["一般"][0] in ("/settings?tab=general", "?tab=general"), (
         "「一般」タブのリンクが ?tab=general を指していません: "
@@ -195,6 +194,12 @@ def test_settings_tab_links_point_to_tab_queries(client, db, path):
     assert tabs["AI"][0] in ("/settings?tab=ai", "?tab=ai"), (
         "「AI」タブのリンクが ?tab=ai を指していません: "
         f"{tabs['AI'][0]!r}"
+    )
+    assert tabs["システム"][0] in (
+        "/settings?tab=system", "?tab=system"
+    ), (
+        "「システム」タブのリンクが ?tab=system を指していません: "
+        f"{tabs['システム'][0]!r}"
     )
 
 

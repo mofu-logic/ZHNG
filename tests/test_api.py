@@ -97,7 +97,7 @@ def test_settings_app_config_roundtrip(client, db):
     assert got["otel_enabled"] is True
     # The non-numeric endpoint value must not break the KPI readers.
     assert client.get("/").status_code == 200
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     assert "OpenTelemetry連携" in page
     assert "動作ログの保存期間" in page
     # Retention bounds are validated.
@@ -114,7 +114,7 @@ def test_swagger_ui_gate(client, db):
     # Off by default: neither docs UI is served.
     assert client.get("/docs").status_code == 404
     assert client.get("/redoc").status_code == 404
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     assert "開発者向け" in page
     assert 'href="/docs"' not in page
 
@@ -126,7 +126,7 @@ def test_swagger_ui_gate(client, db):
     assert "swagger" in client.get("/docs").text.lower()
     assert client.get("/redoc").status_code == 200
     # The settings page shows the /docs button while the switch is on.
-    settings_page = client.get("/settings").text
+    settings_page = client.get("/settings?tab=system").text
     assert 'href="/docs"' not in settings_page
     assert "/docs を開く（Swagger UI）" in settings_page
     assert "window.open" in settings_page
@@ -135,7 +135,7 @@ def test_swagger_ui_gate(client, db):
         "/api/v1/settings", json={**KPI_PAYLOAD, "swagger_enabled": False}
     )
     assert client.get("/docs").status_code == 404
-    assert 'href="/docs"' not in client.get("/settings").text
+    assert 'href="/docs"' not in client.get("/settings?tab=system").text
 
 
 def test_log_retention_prunes_on_update(client, db):

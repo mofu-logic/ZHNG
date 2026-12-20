@@ -92,7 +92,7 @@ def _input_tag(page, name):
 
 @pytest.mark.parametrize("name", SWITCH_NAMES)
 def test_settings_on_off_inputs_are_switches(client, db, name):
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     tag = _input_tag(page, name)
     # Still a checkbox input (the save path reads .checked by
     # name); only the hook for the switch look is added.
@@ -105,13 +105,13 @@ def test_settings_switch_follows_stored_value(client, db):
     # The switch keeps the checkbox contract: the rendered checked
     # state follows the stored setting (shown for otel_enabled,
     # which defaults to off).
-    tag = _input_tag(client.get("/settings").text, "otel_enabled")
+    tag = _input_tag(client.get("/settings?tab=system").text, "otel_enabled")
     assert "checked" not in tag
     client.put(
         "/api/v1/settings",
         json={**KPI_PAYLOAD, "otel_enabled": True},
     )
-    tag = _input_tag(client.get("/settings").text, "otel_enabled")
+    tag = _input_tag(client.get("/settings?tab=system").text, "otel_enabled")
     assert "checked" in tag
 
 

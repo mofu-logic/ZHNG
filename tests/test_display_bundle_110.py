@@ -158,7 +158,7 @@ def _kind_hint_mapping(page_text):
 def test_settings_docs_is_a_button_not_a_link(client, db):
     seed_settings(db)
     _enable_swagger(client)
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     parsed = _parse(page)
     button_texts = [text for _attrs, text in parsed.buttons]
     assert DOCS_LABEL in button_texts, (
@@ -180,7 +180,7 @@ def test_settings_docs_is_a_button_not_a_link(client, db):
 def test_settings_docs_button_opens_docs_in_new_tab(client, db):
     seed_settings(db)
     _enable_swagger(client)
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     assert re.search(r"window\.open\(\s*['\"]/docs['\"]", page), (
         "the /docs button must be wired to open /docs (window.open "
         "with '/docs', e.g. in an onclick attribute or a click "
@@ -192,7 +192,7 @@ def test_settings_docs_button_hidden_while_swagger_disabled(client, db):
     # Regression pin (already true today for the link): while the
     # swagger switch is off, no /docs opener of either form appears.
     seed_settings(db)
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     parsed = _parse(page)
     assert DOCS_LABEL not in [t for _a, t in parsed.buttons]
     assert DOCS_LABEL not in [t for _a, t in parsed.anchors]
