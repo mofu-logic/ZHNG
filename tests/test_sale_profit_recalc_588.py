@@ -646,3 +646,60 @@ def test_legacy_buy_deletion_adjusting_baseline_recalculates(
     assert r.status_code == 204, r.text
     assert _holding(db) is None
     _assert_sale(db, sale["id"], 80000, 1000)
+
+
+# ------------------------------------------ 明示入力と応答・DBの一致（要対応1）
+
+
+def test_explicit_buy_price_and_profit_at_linked_sale_registration(
+        client, db):
+    # 連動した売りは常に導出値が正: 明示入力した buy_price /
+    # profit は登録時の再計算で導出値に置き換わり、API応答も
+    # DBの最終値と一致する（応答だけ明示入力値のままにならない）。
+    _seed_stock(db)
+    _buy(client, 100, 1000, on=-10)
+    r = client.post("/api/v1/sales", json={
+        "code": "9999", "name": "テスト銘柄", "buy_price": 800,
+        "sell_price": 1200, "sell_shares": 100,
+        "executed_shares": 100, "executed_date": d(-5).isoformat(),
+        "profit": 40000, "status": "自動",
+        "account_type": "特定", "broker": None,
+    })
+    assert r.status_code == 201, r.text
+    body = r.json()
+    row = _sale_row(db, body["id"])
+    # 導出値: 平均取得単価1,000円、損益 (1,200-1,000)x100=20,000円。
+    assert body["buy_price"] == pytest.approx(1000)
+    assert body["profit"] == pytest.approx(20000)
+    assert body["buy_price"] == pytest.approx(float(row["buy_price"]))
+    assert body["profit"] == pytest.approx(float(row["profit"]))
+
+
+def test_sale_execution_addition_recalculates_later_sale_profit(
+        client, db):
+    # 売り約定の後付け追加が、後続の売りの損益に追随する。
+    _seed_stock(db)
+    _buy(client, 100, 1000, on=-50)
+    sale_a = _sale(client, 50, 1200, on=-40, order_shares=200)
+    _assert_sale(db, sale_a["id"], 10000, 1000)
+    # 残り50株@1,000円に100株@2,000円が加わり平均は約1,666.67円。
+    _buy(client, 100, 2000, on=-30)
+    sale_b = _sale(client, 100, 2500, on=-20)
+    _assert_sale(db, sale_b["id"], 250000 / 3, 5000 / 3)
+
+    # 2件目の買いより前に、1件目の売りへ50株の約定を後付けする。
+    # 買いの直前で保有が尽きるため、2件目の買いの単価2,000円が
+    # そのまま平均になり、後続の売りの損益も追随する。
+    r = client.post(f"/api/v1/sales/{sale_a['id']}/executions", json={
+        "executed_date": d(-35).isoformat(),
+        "executed_shares": 50,
+        "price": 1200,
+    })
+    assert r.status_code == 200, r.text
+    body = r.json()
+    row = _sale_row(db, sale_a["id"])
+    assert body["profit"] == pytest.approx(20000)
+    assert body["buy_price"] == pytest.approx(1000)
+    assert body["profit"] == pytest.approx(float(row["profit"]))
+    assert body["buy_price"] == pytest.approx(float(row["buy_price"]))
+    _assert_sale(db, sale_b["id"], 50000, 2000)
