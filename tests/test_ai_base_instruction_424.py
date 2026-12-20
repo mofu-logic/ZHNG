@@ -360,7 +360,8 @@ def test_connection_columns_exist_and_nullable(db):
         " WHERE table_schema = 'public' AND table_name = 'ai_connections'"
     ).fetchall()
     cols = {r["column_name"]: r["is_nullable"] for r in rows}
-    for name in ("base_instruction", "max_tool_rounds"):
+    # base_instruction は接続ごとのプロンプト廃止後に0030で削除済み。
+    for name in ("max_tool_rounds",):
         assert name in cols, (
             f"ai_connections.{name} 列がありません: {sorted(cols)}")
         assert cols[name] == "YES", f"{name} 列は NULL 可（空欄）のはず"
