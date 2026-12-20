@@ -306,7 +306,9 @@ def test_candidate_registration_writes_no_snapshot(
     freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
-    assert r.json()["close_price"] == 1000.0
+    # The fetched price is not stored, so the response price is the
+    # listed price: none without a snapshot (#441).
+    assert r.json()["close_price"] is None
     # No price store is written for a candidate registration (#441):
     # no daily snapshot either.
     assert db.execute(
