@@ -242,9 +242,10 @@ def test_register_plausible_quote_still_succeeds(client, db, monkeypatch):
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
-    assert body["close_price"] == 1000.0
+    # 登録は価格を保存しない（#441）ため、スナップショットが無い
+    # 場合は応答価格も一覧と同じ価格なしになる。
+    assert body["close_price"] is None
     assert body["price_is_prev_close"] is False
-    # 登録は価格を保存しない（#441）。現在値はスナップショット由来。
     assert db.execute(
         "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
@@ -310,7 +311,8 @@ def test_register_ohlc_volume_all_missing_still_succeeds(
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
-    assert body["close_price"] == 3029.0
+    # 取得価格は保存されないため、応答は一覧と同じ価格なし（#441）。
+    assert body["close_price"] is None
     assert body["price_is_prev_close"] is False
     assert db.execute(
         "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"

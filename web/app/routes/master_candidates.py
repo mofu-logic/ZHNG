@@ -13,6 +13,7 @@ import re
 from fastapi import APIRouter, HTTPException
 
 from app import fetch_service
+from app.core.candidates import candidate_list_price
 from app.db import db
 from app.observability import emit_event
 from app.routes.serializers import _candidate_out
@@ -155,11 +156,21 @@ def make_router(*, get_fetch_one_quote):
                     detail="この銘柄はすでに購入候補に登録されています",
                 )
         # Registration fetches the quote right away; a code that cannot be
-        # fetched at all is not registered.
+        # fetched at all is not registered. A fetched price is not
+        # stored, so the response price comes from the same source as
+        # the list (current_prices, or the latest snapshot's previous
+        # close); when the fetch carries no price but that source has
+        # one, registration still proceeds with the listed price.
         try:
             market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
-            price, price_is_prev_close = _price_or_prev_close(price, fields)
-            _guard_candidate_price(price, fields)
+            try:
+                effective_price, _ = _price_or_prev_close(price, fields)
+                _guard_candidate_price(effective_price, fields)
+            except HTTPException:
+                with db() as conn:
+                    listed_price = candidate_list_price(conn, code)
+                if listed_price is None:
+                    raise
         except RuntimeError as e:
             raise HTTPException(
                 status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
@@ -181,8 +192,13 @@ def make_router(*, get_fetch_one_quote):
             row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
         emit_event("candidate.added", code=code, name=name)
         out = _candidate_out(row)
-        out["close_price"] = float(price)
-        out["price_is_prev_close"] = price_is_prev_close
+        # The response price is the listed price (same row the list
+        # shows); the flag only says that price is the previous-close
+        # substitute, i.e. no current_prices close exists yet.
+        out["price_is_prev_close"] = (
+            row["current_price"] is None
+            and row["close_price"] is not None
+        )
         return out
 
 
