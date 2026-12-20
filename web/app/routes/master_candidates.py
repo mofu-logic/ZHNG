@@ -181,14 +181,12 @@ def make_router(*, get_fetch_one_quote):
         with db() as conn:
             register_candidate(conn, code, market, name,
                                fields.get("業種"))
-            # Candidate registration writes no price store: no daily
-            # snapshot is written for a research stock (Issue #137),
-            # and the current price is read from the imported
-            # snapshots (current_prices). Indicators resolved from
-            # J-Quants are saved onto the latest quotation-imported
-            # snapshot row when one exists (Issue #502).
-            fetch_service._update_latest_snapshot_indicators(
-                conn, code, fields)
+            # No price store is written: the current price is read
+            # from the imported snapshots (current_prices). The
+            # resolved dividend and indicators are saved into the
+            # daily snapshot right away so the list does not blank
+            # out until the nightly reflect (Issue #577).
+            fetch_service.save_resolved_snapshot(conn, code, fields)
             conn.commit()
             row = [r for r in list_candidate_rows(conn) if r["code"] == code][0]
         emit_event("candidate.added", code=code, name=name)

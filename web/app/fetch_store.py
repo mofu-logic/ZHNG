@@ -1,55 +1,104 @@
 """取得結果の保存と fetch run の記録。
 
-fetch_service.py から切り出した（Issue #441）。候補登録時の
-指標反映、取得対象の選定、run の開始・進捗・完了の記録を
-持つ。現在値・配当予想の保存はここでは行わない（現在値は
-daily_snapshots の直近の終値から導出し、配当予想の反映と
-配当変化の記録は jquants_apply が担う）。
+fetch_service.py から切り出した（Issue #441）。登録時の
+配当・指標の保存、取得対象の選定、run の開始・進捗・完了の
+記録を持つ。現在値の保存はここでは行わない（現在値は
+daily_snapshots の直近の終値から導出する）。夜間バッチの
+配当予想の反映と配当変化の記録は jquants_apply が担う。
 """
 import asyncio
 import logging
 
+from app.core.dividend_forecast import latest_dividend
 from app.db import db as _default_db
 
 logger = logging.getLogger("stock-app")
 
+_INDICATOR_FIELDS = (
+    ("pbr", "PBR（実績）", "pbr_disc_date", "PBR開示日"),
+    ("equity_ratio", "自己資本比率（実績）",
+     "equity_ratio_disc_date", "自己資本比率開示日"),
+    ("market_cap_m", "時価総額",
+     "market_cap_disc_date", "時価総額開示日"),
+    ("roe", "ROE（実績）", "roe_disc_date", "ROE開示日"),
+)
 
-def _update_latest_snapshot_indicators(conn, code, fields):
-    """既存の最新スナップショットへ指標と開示日だけを反映する。
 
-    候補登録時は日次スナップショットを新規に書かない（#137）ため、
-    株式相場表で取り込み済みの最新行がある場合だけ、その行の
-    PBR・自己資本比率・時価総額・ROEと開示日を解決結果で
-    上書きする。
-    計算できない項目はNULLになる。行が無ければ何もしない。
+def save_resolved_snapshot(conn, code, fields):
+    """登録時に解決済みの配当・指標を日次スナップショットへ保存する。
+
+    日次スナップショットが表示データのマスターデータという
+    位置づけのため（Issue #577）、登録入口（候補・マスタ・
+    保有・売買等）で解決した配当予想と指標は、夜間バッチを
+    待たずに保存し、登録直後の空欄を作らない。最新行があれば
+    その行へ反映し、行が無ければ開示日の行を作る（終値が無い
+    ため現在値には影響しない）。指標は計算できない項目を
+    NULLで上書きし、配当が解決できない場合は配当列に触らない
+    （夜間バッチの反映と同じ形）。既存の配当の実効日が解決した
+    開示日より新しい場合は、古い開示で上書きしない。
     """
+    dividend = fields.get("1株配当（会社予想）")
+    disc_date = fields.get("配当予想開示日")
+    if dividend is not None and disc_date is not None:
+        before = latest_dividend(conn, code)
+        if before is not None and before["effective_date"] > disc_date:
+            dividend = None
+    indicators = {
+        column: fields.get(key)
+        for column, key, _date_column, _date_key in _INDICATOR_FIELDS}
+    indicator_dates = {
+        date_column: fields.get(date_key)
+        for _column, _key, date_column, date_key in _INDICATOR_FIELDS}
+    if dividend is None and all(
+            value is None for value in indicators.values()):
+        # 保存する値が無い。ただし最新行の指標を空欄へ戻す
+        # 反映（計算できない項目のNULL上書き）は、行がある
+        # 場合だけ従来どおり行う。
+        if not conn.execute(
+                "SELECT 1 FROM daily_snapshots WHERE code = %s"
+                " LIMIT 1", (code,)).fetchone():
+            return
+    latest = conn.execute(
+        "SELECT snap_date, close_price FROM daily_snapshots"
+        " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
+        (code,)).fetchone()
+    yield_pct = fields.get("配当利回り（会社予想）")
+    if (dividend is not None and yield_pct is None
+            and latest is not None and latest["close_price"]):
+        yield_pct = dividend / float(latest["close_price"]) * 100
+    values = dict(indicators, **indicator_dates)
+    if dividend is not None:
+        values.update(
+            dividend_forecast=dividend,
+            dividend_disc_date=disc_date,
+            dividend_yield=yield_pct,
+            per=fields.get("PER（会社予想）"))
+    columns = list(values)
+    if latest is not None:
+        sets = ", ".join(f"{column} = %s" for column in columns)
+        conn.execute(
+            f"UPDATE daily_snapshots SET {sets}"
+            " WHERE code = %s AND snap_date = %s",
+            (*values.values(), code, latest["snap_date"]))
+        return
+    discs = [d for d in [disc_date, *indicator_dates.values()]
+             if d is not None]
+    snap_date = max(discs) if discs else None
     conn.execute(
-        "UPDATE daily_snapshots SET pbr = %s, pbr_disc_date = %s,"
-        " equity_ratio = %s, equity_ratio_disc_date = %s,"
-        " market_cap_m = %s, market_cap_disc_date = %s,"
-        " roe = %s, roe_disc_date = %s"
-        " WHERE code = %s AND snap_date = ("
-        "  SELECT MAX(snap_date) FROM daily_snapshots"
-        "  WHERE code = %s)",
-        (fields.get("PBR（実績）"), fields.get("PBR開示日"),
-         fields.get("自己資本比率（実績）"),
-         fields.get("自己資本比率開示日"),
-         fields.get("時価総額"), fields.get("時価総額開示日"),
-         fields.get("ROE（実績）"), fields.get("ROE開示日"),
-         code, code),
-    )
+        "INSERT INTO daily_snapshots(code, snap_date, "
+        + ", ".join(columns)
+        + ") VALUES (%s, COALESCE(%s, CURRENT_DATE), "
+        + ", ".join("%s" for _ in columns)
+        + ") ON CONFLICT (code, snap_date) DO UPDATE SET "
+        + ", ".join(f"{column} = EXCLUDED.{column}"
+                    for column in columns),
+        (code, snap_date, *values.values()))
 
 
 def _load_fetch_targets(conn):
-    """取得対象（保有銘柄＋購入候補）をコード順に返す。"""
+    """取得対象（登録銘柄全体）をコード順に返す。"""
     return conn.execute(
-        "SELECT code, market FROM ("
-        " SELECT DISTINCT h.code, s.market FROM holdings h"
-        " JOIN stocks s ON s.code = h.code"
-        " UNION"
-        " SELECT c.code, s.market FROM candidates c"
-        " JOIN stocks s ON s.code = c.code"
-        ") ORDER BY code"
+        "SELECT code, market FROM stocks ORDER BY code"
     ).fetchall()
 
 

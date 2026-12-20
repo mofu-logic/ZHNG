@@ -56,6 +56,7 @@ from app.services import (
     resolve_import_rows,
     upsert_stock_info,
 )
+from app.fetch_store import save_resolved_snapshot
 from app.stock_resolve import fetch_one_quote, stock_info_incomplete
 
 router = APIRouter()
@@ -104,11 +105,14 @@ def api_holdings_create(payload: HoldingIn):
                 status_code=502,
                 detail=f"銘柄情報を取得できませんでした: {e}",
             )
-        fetched = (name or code, market, fields.get("業種"))
+        fetched = (name or code, market, fields.get("業種"), fields)
     with db() as conn:
         if fetched is not None:
             upsert_stock_info(conn, code, fetched[0], fetched[1],
                               fetched[2])
+            # 解決済みの配当・指標を日次スナップショットへ保存する
+            # （登録直後の空欄解消、Issue #577）。
+            save_resolved_snapshot(conn, code, fetched[3])
         row = create_holding(
             conn, code=code, broker=broker,
             account_type=payload.account_type,
@@ -281,11 +285,12 @@ def api_holdings_import(
                     row=number,
                     reason=f"銘柄情報を取得できませんでした: {e}"))
                 continue
-            fetched = (name or code, market, fields.get("業種"))
+            fetched = (name or code, market, fields.get("業種"), fields)
         with db() as conn:
             if fetched is not None:
                 upsert_stock_info(conn, code, fetched[0], fetched[1],
                                   fetched[2])
+                save_resolved_snapshot(conn, code, fetched[3])
             before_shares = apply_import_baseline(
                 conn, code=code, account_type=account_type,
                 broker=broker, shares=values["shares"],

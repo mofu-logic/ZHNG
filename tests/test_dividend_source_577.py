@@ -20,6 +20,9 @@
   current_indicators VIEW に寄せる。相場表取り込みから夜間
   バッチまでの間、最新行に終値しか無くても候補・詳細で
   空欄にならない。価格依存指標は表示時に再計算しない。
+- J-Quants反映の対象は登録銘柄全体とし、登録時に解決済みの
+  配当・指標も日次スナップショットへ保存する（日次
+  スナップショットが表示データのマスターデータ）。
 """
 from datetime import date
 
@@ -515,3 +518,109 @@ def test_indicators_come_from_latest_row_having_each_item(client, db):
     assert "8,000" in page
     assert "2026-06-01" in page
     assert "2026-09-24" in page
+
+
+# ---------------------- 反映対象の拡大と登録時保存（追加決定2）
+
+def test_apply_updates_registered_only_stock(db):
+    """登録銘柄全体が反映対象（保有・候補・マスタでなくても）。"""
+    from app.jquants_apply import apply_jquants_updates
+    _seed_fins(db)
+    _seed_stock(db, code="9999")
+    _seed_snapshot(db, "9999", "2026-12-18", close=1100,
+                   dividend=50, disc_date="2026-05-01")
+    db.commit()
+    result = apply_jquants_updates(db, db, run_id=1)
+    assert result["ok"] == 1
+    snap = db.execute(
+        "SELECT * FROM daily_snapshots WHERE code = '9999'"
+        " ORDER BY snap_date DESC LIMIT 1").fetchone()
+    assert float(snap["dividend_forecast"]) == 55.0
+    assert snap["dividend_disc_date"] == date(2026, 9, 24)
+
+
+def _resolved_fields():
+    return {
+        "業種": "卸売業",
+        "1株配当（会社予想）": 55.0,
+        "配当予想開示日": date(2026, 9, 24),
+        "配当利回り（会社予想）": 5.0,
+        "PER（会社予想）": 10.0,
+        "PBR（実績）": 2.0,
+        "PBR開示日": date(2026, 9, 24),
+        "自己資本比率（実績）": 42.5,
+        "自己資本比率開示日": date(2026, 9, 24),
+        "時価総額": 9900.0,
+        "時価総額開示日": date(2026, 9, 24),
+        "ROE（実績）": 12.3,
+        "ROE開示日": date(2026, 9, 24),
+    }
+
+
+def _fake_resolve(monkeypatch, module):
+    async def fake(code, *, allow_no_price=False):
+        return "東証", "テスト銘柄", 1100.0, _resolved_fields()
+    monkeypatch.setattr(module, "fetch_one_quote", fake)
+
+
+def _assert_saved_snapshot(db, code="9999"):
+    snap = db.execute(
+        "SELECT * FROM daily_snapshots WHERE code = %s"
+        " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
+    assert snap is not None
+    assert float(snap["dividend_forecast"]) == 55.0
+    assert snap["dividend_disc_date"] == date(2026, 9, 24)
+    assert float(snap["dividend_yield"]) == 5.0
+    assert float(snap["per"]) == 10.0
+    assert float(snap["pbr"]) == 2.0
+    assert float(snap["equity_ratio"]) == 42.5
+    assert float(snap["market_cap_m"]) == 9900.0
+    assert float(snap["roe"]) == 12.3
+    return snap
+
+
+def test_candidate_registration_saves_dividend_and_indicators(
+        client, db, monkeypatch):
+    """候補登録時に解決済みの配当・指標もスナップショットへ保存する。"""
+    from app.routes import master as master_routes
+    _seed_snapshot(db, "9999", "2026-12-18", close=1100)
+    db.commit()
+    _fake_resolve(monkeypatch, master_routes)
+    response = client.post("/api/v1/candidates", json={"code": "9999"})
+    assert response.status_code == 201, response.text
+    _assert_saved_snapshot(db)
+    assert response.json()["dividend_forecast"] == 55.0
+
+
+def test_master_registration_saves_dividend_without_snapshot(
+        client, db, monkeypatch):
+    """マスタ登録時、行が無くても配当・指標の行を作って保存する。
+
+    登録直後の空欄を解消し、マスタのみ銘柄の配当が古いままに
+    ならないようにする。
+    """
+    from app.routes import master as master_routes
+    _fake_resolve(monkeypatch, master_routes)
+    response = client.post("/api/v1/dividend-benefits",
+                           json={"code": "9999"})
+    assert response.status_code == 201, response.text
+    snap = _assert_saved_snapshot(db)
+    assert snap["snap_date"] == date(2026, 9, 24)
+    assert response.json()["dividend_forecast"] == 55.0
+
+
+def test_holding_registration_saves_dividend_and_indicators(
+        client, db, monkeypatch):
+    """保有登録（解決が走る入口）でも配当・指標を保存する。"""
+    from app.routes import holdings as holdings_routes
+    db.execute(
+        "INSERT INTO brokers(name) VALUES ('テスト証券')"
+        " ON CONFLICT(name) DO NOTHING")
+    _seed_snapshot(db, "9999", "2026-12-18", close=1100)
+    db.commit()
+    _fake_resolve(monkeypatch, holdings_routes)
+    response = client.post("/api/v1/holdings", json={
+        "code": "9999", "broker": "テスト証券",
+        "account_type": "特定", "avg_price": 900, "shares": 100})
+    assert response.status_code == 201, response.text
+    _assert_saved_snapshot(db)

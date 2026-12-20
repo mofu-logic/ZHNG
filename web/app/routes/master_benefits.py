@@ -10,6 +10,7 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException
 
+from app import fetch_service
 from app.core.dividend_forecast import dividend_join_sql
 from app.db import db
 from app.observability import emit_event
@@ -93,6 +94,10 @@ def make_router(*, get_fetch_one_quote):
         with db() as conn:
             upsert_stock_info(conn, code, name, market,
                               fields.get("業種"))
+            # 解決済みの配当・指標を日次スナップショットへ保存し、
+            # 登録直後の空欄とマスタのみ銘柄の古い配当を解消する
+            # （Issue #577）。
+            fetch_service.save_resolved_snapshot(conn, code, fields)
             conn.execute(
                 "INSERT INTO dividend_benefits(code) VALUES (%s)"
                 " ON CONFLICT(code) DO NOTHING",

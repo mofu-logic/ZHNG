@@ -11,8 +11,11 @@
   業種が「その他」の銘柄は既存の業種（REIT等）を残す。
 - 配当予想: 日次スナップショットだけに反映する（表示元は
   最新開示の配当予想の入口に一元化し、マスタへは二重保存
-  しない、Issue #577）。対象は保有＋購入候補＋配当・優待
-  マスタ登録銘柄。J-Quantsに予想が無い銘柄の既存値は消さない。
+  しない、Issue #577）。対象は登録銘柄全体（stocks）。
+  日次スナップショットが表示データのマスターデータであり、
+  保有・候補・マスタのどれでもない登録銘柄の配当・指標も
+  古いままにしないためである。J-Quantsに予想が無い銘柄の
+  既存値は消さない。
   配当変化は反映前の最新開示の配当予想と比べて記録する。
   反映する開示より新しい実効日（開示日、未記録なら行の日付）の
   配当が既にある場合は、古い開示で上書きも変化記録もしない
@@ -147,18 +150,15 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                           progress=None):
     """J-Quants蓄積分を反映し、{ok, ng, first_error} を返す。
 
-    対象は保有＋購入候補＋配当・優待マスタ登録銘柄（マスタ画面の
-    配当もスナップショットから出すため、マスタ登録のみの銘柄も
-    反映する）。銘柄単位の失敗は数えて続け、全体は落とさない。
+    対象は登録銘柄全体（stocks。日次スナップショットが表示
+    データのマスターデータのため、保有・候補・マスタのどれでも
+    ない登録銘柄も反映する）。銘柄単位の失敗は数えて続け、
+    全体は落とさない。
     progress(code) は進捗記録用に銘柄ごとに呼ぶ。
     """
     _apply_master(main_conn, list_latest_master(analysis_conn))
     targets = [r["code"] for r in main_conn.execute(
-        "SELECT code FROM ("
-        " SELECT DISTINCT code FROM holdings"
-        " UNION SELECT code FROM candidates"
-        " UNION SELECT code FROM dividend_benefits)"
-        " ORDER BY code").fetchall()]
+        "SELECT code FROM stocks ORDER BY code").fetchall()]
     ok = ng = 0
     first_error = None
     for code in targets:

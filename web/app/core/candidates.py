@@ -255,7 +255,7 @@ def candidates_at_target(conn):
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN current_prices cp ON cp.code = c.code
-        """ + indicators_join_sql("c.code", "snap") + """
+        """ + indicators_join_sql("c.code", "snap") + f"""
         WHERE c.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
           AND {_CLOSE_SQL} <= c.target_price

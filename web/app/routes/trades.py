@@ -46,6 +46,7 @@ from app.services import (
     preview_sale_correction,
     upsert_stock_info,
 )
+from app.fetch_store import save_resolved_snapshot
 from app.stock_resolve import fetch_one_quote, stock_info_incomplete
 
 router = APIRouter()
@@ -82,7 +83,7 @@ def _fetch_stock_info(code):
             status_code=502,
             detail=f"銘柄情報を取得できませんでした: {e}",
         )
-    return (name or code), market, fields.get("業種")
+    return (name or code), market, fields.get("業種"), fields
 
 def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
     # Resolve the name a buy or sale is recorded with.
@@ -165,6 +166,7 @@ def api_buys_create(payload: BuyIn):
             if fetched is not None:
                 upsert_stock_info(conn, payload.code, fetched[0],
                                   fetched[1], fetched[2])
+                save_resolved_snapshot(conn, payload.code, fetched[3])
             row = create_buy(conn, **kwargs)
             # 優待は、送られた値を遷移制約なしに常時 benefits へ
             # 反映する（#252）。送られなければ何もしない。
@@ -324,6 +326,7 @@ def api_sales_create(payload: SaleIn):
             if fetched is not None:
                 upsert_stock_info(conn, payload.code, fetched[0],
                                   fetched[1], fetched[2])
+                save_resolved_snapshot(conn, payload.code, fetched[3])
             kwargs = payload.model_dump()
             kwargs["name"] = name
             row = create_sale(conn, **kwargs)
