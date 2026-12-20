@@ -71,6 +71,13 @@ from app.db import db
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
 
+__all__ = [
+    "BASE_INSTRUCTION", "ConsultationCancelled", "MAX_FINAL_CALCULATE_ROUNDS",
+    "MAX_TOOL_ROUNDS", "_response_error_summary", "build_messages",
+    "consultation_out", "load_ai_section", "load_consultation_display",
+    "run_consultation",
+]
+
 logger = logging.getLogger(__name__)
 
 

@@ -38,6 +38,8 @@ from app.routes.pages import (
 )
 from app.routes.pages.common import _prev_trading_date  # noqa: F401
 
+__all__ = ["_prev_trading_date", "router"]
+
 router = APIRouter()
 for _mod in (
     dashboard,

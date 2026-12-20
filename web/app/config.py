@@ -11,6 +11,12 @@ import os
 
 from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
+__all__ = [
+    "ACCOUNT_TYPES", "BENEFIT_STATUSES", "DATABASE_URL", "HTTP_USER_AGENT",
+    "INDUSTRY_ALIASES", "INDUSTRY_PALETTE", "JST", "REIT_INDUSTRY",
+    "TRADE_STATUSES", "TSE_INDUSTRIES", "UNCLASSIFIED_INDUSTRY",
+]
+
 DATABASE_URL = os.environ["DATABASE_URL"]
 
 # 外部取得（他取引所の日報PDF・内閣府の祝日CSV）で共用する

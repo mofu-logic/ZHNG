@@ -30,6 +30,8 @@ jobs:
         run: |
           pip install --quiet "ruff==0.17.6"
           cd src && ruff check web/app tests tests_e2e pdf-converter page-renderer
+      - name: Unused re-export check
+        run: cd src && python3 tools/check_unused_reexports.py
 
   tests:
     runs-on: ubuntu-latest

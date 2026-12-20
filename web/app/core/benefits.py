@@ -25,6 +25,16 @@ from app.core.industry import (
     industry_shades as industry_shades,
 )
 
+__all__ = [
+    "BENEFIT_MEMO_FIELDS", "BENEFIT_STATUS_TRANSITIONS",
+    "apply_benefit_status_always", "apply_benefit_status_change",
+    "benefit_deadline_alerts", "benefit_memo_display_dates",
+    "current_benefit_status", "delete_benefit", "get_benefit_memo_row",
+    "industry_breakdown", "industry_colors", "industry_shades",
+    "list_benefit_memo_rows", "update_benefit", "upsert_benefit_memo",
+    "validate_benefit_status_transition",
+]
+
 
 # 優待ステータスの遷移制約（#114 仕様3）: 現在の状態ごとに
 # 受け付ける値の集合。「廃止」は「あり」からだけ入れる。

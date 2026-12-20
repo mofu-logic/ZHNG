@@ -42,6 +42,12 @@ from app.edinet_financial_store import (
 )
 from app.observability import emit_event
 
+__all__ = [
+    "FINANCIAL_LOCK_KEY", "ensure_financial_schema", "extract_main_csv",
+    "get_cached_series", "parse_financial_csv", "process_pending_jobs",
+    "request_extraction", "select_target_documents",
+]
+
 
 async def process_pending_jobs(*, db=None, api_key=None,
                                interval_seconds=_DEFAULT_INTERVAL_SECONDS,

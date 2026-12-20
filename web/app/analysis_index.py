@@ -34,6 +34,8 @@ from app.jquants_master_fetch import (
 from app.jquants_rate_limit import JQuantsRateLimiter
 from app.observability import emit_event, setup_stdout_observability
 
+__all__ = ["RESTART_DELAY_SECONDS", "main", "serve"]
+
 # 失敗したタスクの再起動までの待ち時間（秒）。
 RESTART_DELAY_SECONDS = 60
 

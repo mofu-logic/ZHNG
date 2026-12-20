@@ -47,6 +47,12 @@ from app.core.sale_profit import (
     _sale_profit,
 )
 
+__all__ = [
+    "apply_buy_correction", "apply_sale_correction",
+    "correction_dialog_defaults", "preview_buy_correction",
+    "preview_sale_correction",
+]
+
 
 # ------------------------------------------------ corrections (130b)
 # Issue #130, spec 3.3 / 3.1 (decision B): a linked trade's record
