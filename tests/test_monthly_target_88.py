@@ -31,20 +31,13 @@ Red / Green の区別（実装前の現行コードに対する結果）:
     が既にカバーしている。ここでは本番の現在値
     （2,700,000 / 20.315% → 179,291）での固定だけを追加する。
 """
-import os
 import re
-import subprocess
-import sys
 
-import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from conftest import (
-    ALEMBIC_INI,
-    DB_AVAILABLE,
-    TEST_DB_URL,
     WEB_DIR,
+    run_alembic,
     scratch_db_url,
 )
 
@@ -169,47 +162,10 @@ def test_revision_0003_exists_and_chains_from_0002():
     )
 
 
-def _run_alembic(db_url, revision):
-    env = dict(os.environ, DATABASE_URL=db_url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
-         "upgrade", revision],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade {revision} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    """まっさらな使い捨てデータベース（test_migrations.py の流儀）。"""
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_monthly88_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
 def test_revision_0003_deletes_stored_target_monthly_income(scratch_db):
     """0002 まで適用した DB に head を適用すると保存行だけが消える。"""
     url = scratch_db_url(scratch_db.info.dbname)
-    _run_alembic(url, "0002_judgment_updated_on")
+    run_alembic(url, "upgrade", "0002_judgment_updated_on")
 
     # 本番の形: 既存の保存値と、残すべき他の設定行を用意する。
     for key, value in (
@@ -222,7 +178,7 @@ def test_revision_0003_deletes_stored_target_monthly_income(scratch_db):
         )
     scratch_db.commit()
 
-    _run_alembic(url, "head")
+    run_alembic(url, "upgrade", "head")
 
     rows = {
         row[0]: row[1]

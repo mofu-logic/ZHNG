@@ -45,23 +45,15 @@ Red / Green の区別（実装前の現行コードに対する結果）:
 import importlib.util
 import inspect
 import json
-import os
-import subprocess
-import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
-import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from psycopg.rows import dict_row
 
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
-    WEB_DIR,
+    run_alembic,
     run_alembic_upgrade,
     scratch_db_url,
     seed_settings,
@@ -329,51 +321,14 @@ def test_phase_columns_are_dropped_from_schema(client, db):
                 & _columns(db, "ai_consultations"))
 
 
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_rmphase_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch), row_factory=dict_row)
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
-def _run_alembic(dbname, *args):
-    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c",
-         str(WEB_DIR / "alembic.ini"), *args],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic {' '.join(args)} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-    return result
-
-
-def test_migration_drops_phase_columns_and_keeps_rows(scratch_db):
-    _run_alembic(scratch_db.info.dbname, "upgrade",
+def test_migration_drops_phase_columns_and_keeps_rows(scratch_db_dict):
+    run_alembic(scratch_db_url(scratch_db_dict.info.dbname), "upgrade",
                  "0017_ai_collection_text")
-    scratch_db.execute(
+    scratch_db_dict.execute(
         "INSERT INTO ai_connections"
         "(name, endpoint, model, phase_separation_enabled)"
         " VALUES ('既存接続', %s, %s, true)", (ENDPOINT, MODEL))
-    scratch_db.execute(
+    scratch_db_dict.execute(
         "INSERT INTO ai_consultations"
         "(code, skill_name, skill_markdown, connection_name, model,"
         " context, request, answer, status,"
@@ -382,18 +337,18 @@ def test_migration_drops_phase_columns_and_keeps_rows(scratch_db):
         " VALUES (%s, 'single-skill', %s, '既存接続', %s, '文脈', '',"
         " %s, 'succeeded', true, 'writing', '計画', '収集', '計算')",
         (CODE, SKILL_MD, MODEL, ANSWER_TEXT))
-    scratch_db.commit()
+    scratch_db_dict.commit()
 
-    run_alembic_upgrade(scratch_db_url(scratch_db.info.dbname))
+    run_alembic_upgrade(scratch_db_url(scratch_db_dict.info.dbname))
 
     assert not (CONNECTION_PHASE_COLUMNS
-                & _columns(scratch_db, "ai_connections"))
+                & _columns(scratch_db_dict, "ai_connections"))
     assert not (CONSULTATION_PHASE_COLUMNS
-                & _columns(scratch_db, "ai_consultations"))
-    conn = scratch_db.execute(
+                & _columns(scratch_db_dict, "ai_consultations"))
+    conn = scratch_db_dict.execute(
         "SELECT name, model FROM ai_connections").fetchone()
     assert conn["name"] == "既存接続" and conn["model"] == MODEL
-    consultation = scratch_db.execute(
+    consultation = scratch_db_dict.execute(
         "SELECT answer, status FROM ai_consultations").fetchone()
     assert consultation["answer"] == ANSWER_TEXT
     assert consultation["status"] == "succeeded"
@@ -401,13 +356,13 @@ def test_migration_drops_phase_columns_and_keeps_rows(scratch_db):
     # downgrade では列だけが空で戻る（値は復元しない）。
     # 直前の SELECT のトランザクションが共有ロックを保持した
     # ままだと ALTER TABLE が待たされるため、先に確定する。
-    scratch_db.commit()
-    _run_alembic(scratch_db.info.dbname, "downgrade",
+    scratch_db_dict.commit()
+    run_alembic(scratch_db_url(scratch_db_dict.info.dbname), "downgrade",
                  "0017_ai_collection_text")
     assert CONNECTION_PHASE_COLUMNS <= _columns(
-        scratch_db, "ai_connections")
+        scratch_db_dict, "ai_connections")
     assert CONSULTATION_PHASE_COLUMNS <= _columns(
-        scratch_db, "ai_consultations")
+        scratch_db_dict, "ai_consultations")
 
 
 # ------------------------------------------------------------ code/docs
