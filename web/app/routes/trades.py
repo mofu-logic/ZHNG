@@ -327,8 +327,12 @@ def api_sales_list():
 @router.post("/api/v1/sales", status_code=201, response_model=SaleOut, tags=["sales"])
 def api_sales_create(payload: SaleIn):
     # The name is filled in exactly as for buys (see
-    # _resolve_trade_name); the buy price and the profit are derived
-    # in create_sale when they were not supplied.
+    # _resolve_trade_name). For a sale linked to holdings the buy
+    # price and the profit are always the derived values, even
+    # when supplied explicitly (create_sale re-reads the row after
+    # the rebuild recalculates them, Issue #588); an unlinked sale
+    # keeps what was supplied, derived in create_sale when it was
+    # not.
     name, fetched = _resolve_trade_name(payload.code, payload.name)
     try:
         with db() as conn:

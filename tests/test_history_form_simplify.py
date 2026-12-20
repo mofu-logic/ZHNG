@@ -366,10 +366,11 @@ def test_sale_buy_price_stays_null_without_account_type(client, db):
     assert body["profit"] is None
 
 
-def test_sale_explicit_buy_price_wins_over_holding_average(client, db):
-    # Guard: an explicitly sent buy_price keeps winning over the
-    # holding's average, and the profit derives from the explicit
-    # price.
+def test_sale_explicit_buy_price_replaced_by_derived_average(client, db):
+    # Issue #588: a sale linked to holdings always carries the
+    # derived buy_price / profit, so an explicitly sent buy_price
+    # is replaced by the holding average at registration, in
+    # the response and the DB alike.
     seed_stock_holding(db)  # avg 800
     r = client.post(
         "/api/v1/sales",
@@ -386,5 +387,10 @@ def test_sale_explicit_buy_price_wins_over_holding_average(client, db):
     )
     assert r.status_code == 201
     body = r.json()
-    assert body["buy_price"] == 500.0
-    assert body["profit"] == 21000.0  # (1200 - 500) x 30
+    assert body["buy_price"] == 800.0
+    assert body["profit"] == 12000.0  # (1200 - 800) x 30
+    row = db.execute(
+        "SELECT buy_price, profit FROM sales WHERE id = %s",
+        (body["id"],)).fetchone()
+    assert float(row["buy_price"]) == 800.0
+    assert float(row["profit"]) == 12000.0
