@@ -334,7 +334,8 @@ def test_master_update(client, db):
         "SELECT count(*) c FROM stock_judgments WHERE code = '9999'"
     ).fetchone()["c"] == 0
     master = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM daily_snapshots WHERE code = '9999'"
+        " AND dividend_forecast IS NOT NULL"
     ).fetchone()
     # dividend itself is auto-fetched only; the API must not touch it
     assert float(master["dividend_forecast"]) == 40.0
@@ -461,7 +462,8 @@ def test_master_empty_update_keeps_all_fields(client, db):
     assert judgment["judgment_note"] == "継続保有"
     assert judgment["policy"] == "配当・優待"
     master = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM daily_snapshots WHERE code = '9999'"
+        " AND dividend_forecast IS NOT NULL"
     ).fetchone()
     # dividend itself is auto-fetched only; still untouched
     assert float(master["dividend_forecast"]) == 40.0
@@ -548,7 +550,7 @@ def test_summary_single_snapshot_fallbacks(client, db):
     # Only one snapshot date so far: the old dividend yield is expressed
     # at the latest price, and movers fall back to each snapshot's own
     # prev_close.
-    seed_stock_holding(db, price=None)
+    seed_stock_holding(db, price=None, dividend=None)
     run_id = db.execute(
         "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
         " note, total_count, done_count) VALUES (now(), now(), 1, 0,"
@@ -574,7 +576,7 @@ def test_summary_single_snapshot_fallbacks(client, db):
 def test_summary_change_without_any_price(client, db):
     # A dividend change whose snapshot carries neither a yield nor a
     # close price: both yields render as placeholders.
-    seed_stock_holding(db, price=None)
+    seed_stock_holding(db, price=None, dividend=None)
     run_id = db.execute(
         "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
         " note, total_count, done_count) VALUES (now(), now(), 1, 0,"

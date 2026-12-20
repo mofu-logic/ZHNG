@@ -489,10 +489,18 @@ def seed_stock_holding(
             (code, price),
         )
     if dividend is not None:
+        # 配当予想は日次スナップショット側（最新開示の配当予想の
+        # 入口、#577）。マスタには登録だけを置く。
         conn.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)",
-            (code, dividend, dividend),
+            "INSERT INTO dividend_benefits(code) VALUES (%s)",
+            (code,),
+        )
+        conn.execute(
+            "INSERT INTO daily_snapshots(code, snap_date,"
+            " dividend_forecast) VALUES (%s, '2026-01-05', %s)"
+            " ON CONFLICT (code, snap_date) DO UPDATE SET"
+            " dividend_forecast = EXCLUDED.dividend_forecast",
+            (code, dividend),
         )
         if benefit is not None:
             conn.execute(
@@ -502,3 +510,23 @@ def seed_stock_holding(
                  benefit),
             )
     conn.commit()
+
+
+def seed_dividend(conn, code, value, disc_date=None,
+                  snap_date="2026-01-05", master=True):
+    """配当予想を日次スナップショットへ入れる（最新開示の配当予想の
+    入口、#577）。master=True ならマスタ登録も置く。呼び出し側が
+    コミットする。
+    """
+    if master:
+        conn.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING", (code,))
+    conn.execute(
+        "INSERT INTO daily_snapshots(code, snap_date,"
+        " dividend_forecast, dividend_disc_date)"
+        " VALUES (%s, %s, %s, %s)"
+        " ON CONFLICT (code, snap_date) DO UPDATE SET"
+        " dividend_forecast = EXCLUDED.dividend_forecast,"
+        " dividend_disc_date = EXCLUDED.dividend_disc_date",
+        (code, snap_date, value, disc_date))

@@ -24,8 +24,8 @@ fmt_signed／fmt_pct）の出力形に合わせる。日付は ISO 形式
 （2026-01-05）とスラッシュ形式（2026/01/05）のどちらでも
 よいとし、両形式を許容するヘルパーで確認する。
 
-配当・優待の事実の期待値（Issue #327 の決定）:
-- 1株配当は dividend_auto を優先し、無ければ dividend_forecast。
+配当・優待の事実の期待値:
+- 1株配当は最新開示の配当予想（Issue #577）。
 - 配当利回り（現在値）= 1株配当 ÷ 現在値。
 - 優待込み利回り（現在値）: 保有ありは
   （配当×保有株数＋優待体感額）÷（現在値×保有株数）、
@@ -37,7 +37,7 @@ import importlib
 import re
 from datetime import date, datetime
 
-from conftest import seed_settings
+from conftest import seed_dividend, seed_settings
 
 from app.config import JST
 
@@ -178,13 +178,13 @@ def _seed_holding(db, code, account_type="特定", broker=BROKER_A,
     )
 
 
-def _seed_master(db, code, forecast=None, auto=None, benefit_value=None,
+def _seed_master(db, code, dividend=None, benefit_value=None,
                  benefit_status=None, benefit_desc=None):
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, %s, %s)",
-        (code, forecast, auto),
-    )
+    if dividend is not None:
+        seed_dividend(db, code, dividend)
+    else:
+        db.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)", (code,))
     if benefit_status is not None or benefit_value is not None \
             or benefit_desc is not None:
         db.execute(
@@ -220,14 +220,14 @@ def _seed_held_stock(db):
 
     現在値 1,100（前日終値 1,000）、平均取得単価 800 × 100株:
     評価額 110,000／損益 +30,000／損益率 37.50%。
-    配当は auto 50（forecast 40）・優待体感額 5,000:
+    配当は 50・優待体感額 5,000:
     配当利回り 50/1100 = 4.55%、優待込み利回り
     (50*100+5000)/(1100*100) = 9.09%。
     """
     _seed_stock(db, HELD_CODE, "詳細テスト銘柄")
     _seed_price(db, HELD_CODE, 1100, prev_close=1000)
     _seed_holding(db, HELD_CODE)
-    _seed_master(db, HELD_CODE, forecast=40, auto=50, benefit_value=5000,
+    _seed_master(db, HELD_CODE, dividend=50, benefit_value=5000,
                  benefit_status="あり", benefit_desc="クオカード500円分")
     _seed_judgment(db, HELD_CODE)
     db.commit()
@@ -236,13 +236,13 @@ def _seed_held_stock(db):
 def _seed_master_only_stock(db):
     """保有なし・マスタのみの銘柄。
 
-    現在値 2,000、配当は forecast 30 のみ（auto なし）、
+    現在値 2,000、配当は 30、
     優待体感額 3,000: 配当利回り 30/2000 = 1.50%、優待込み利回り
     （単元100株仮定）(30*100+3000)/(2000*100) = 3.00%。
     """
     _seed_stock(db, MASTER_ONLY_CODE, "マスタのみ銘柄")
     _seed_price(db, MASTER_ONLY_CODE, 2000)
-    _seed_master(db, MASTER_ONLY_CODE, forecast=30, auto=None,
+    _seed_master(db, MASTER_ONLY_CODE, dividend=30,
                  benefit_value=3000, benefit_status="あり",
                  benefit_desc="食事券")
     db.commit()
@@ -515,12 +515,12 @@ def test_both_judgment_sections_when_held_and_candidate(client, db):
 
 # ------------------------------------------------------------ 配当・優待の事実
 
-def test_dividend_auto_preferred_and_yields_held(client, db):
+def test_dividend_and_yields_held(client, db):
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
     section = _section(page, "配当・優待の事実")
     text = _text(section)
-    # 1株配当は auto（50）を優先し、forecast（40）は出ない
+    # 1株配当は最新開示の配当予想（50）
     assert "50" in text
     assert "4.55%" in text  # 配当利回り: 50 / 1,100
     assert "9.09%" in text  # 優待込み: (50*100+5000) / (1,100*100)
@@ -529,12 +529,12 @@ def test_dividend_auto_preferred_and_yields_held(client, db):
     assert "クオカード500円分" in text  # 優待の内容
 
 
-def test_dividend_forecast_fallback_and_yields_not_held(client, db):
+def test_dividend_and_yields_not_held(client, db):
     _seed_master_only_stock(db)
     page = _get_page(client, db, MASTER_ONLY_CODE)
     section = _section(page, "配当・優待の事実")
     text = _text(section)
-    # auto が無いので forecast（30）を使う
+    # 1株配当は最新開示の配当予想（30）
     assert "30" in text
     assert "1.50%" in text  # 配当利回り: 30 / 2,000
     # 優待込みは単元100株仮定: (30*100+3000) / (2,000*100)

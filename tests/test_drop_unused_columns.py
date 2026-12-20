@@ -101,6 +101,11 @@ _OLD_COLUMN_DEFS = {
     ),
     "dividend_benefits": (
         ("info_updated_on", "date"),
+        # 配当列は 0032 で削除済みだが、旧形状のDBにはあり
+        # 再適用時にスナップショットへ移して落とす（#577）。
+        ("dividend_forecast", "numeric"),
+        ("dividend_auto", "numeric"),
+        ("dividend_disc_date", "date"),
     ),
     # buy_lots.purchase_date は 0031 で削除済みだが、旧形状のDBには
     # あり baseline 0001 のバックフィルが参照する。再適用の最後に
@@ -119,7 +124,7 @@ KEPT = {
                         "day_high", "day_low", "volume",
                         "market_cap_m"),
     "holdings": ("avg_price", "shares"),
-    "dividend_benefits": ("dividend_forecast", "created_on"),
+    "dividend_benefits": ("code", "created_on"),
 }
 
 
@@ -294,9 +299,10 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
     ).fetchone()
     assert float(snap["close_price"]) == 1000
     assert float(snap["prev_close"]) == 990
+    # 配当はマスタ列削除（#577）で日次スナップショットへ移る
     benefit = db.execute(
-        "SELECT dividend_forecast FROM dividend_benefits"
-        " WHERE code = '9999'"
+        "SELECT dividend_forecast FROM daily_snapshots"
+        " WHERE code = '9999' AND dividend_forecast IS NOT NULL"
     ).fetchone()
     assert float(benefit["dividend_forecast"]) == 40
 
@@ -405,9 +411,7 @@ def test_buys_api_keeps_executed_date_and_shares(client, db):
 def test_dividend_benefits_api_has_no_info_updated_on(client, db):
     _seed_stock(db)
     db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast)"
-        " VALUES ('9999', 40)"
-    )
+        "INSERT INTO dividend_benefits(code) VALUES ('9999')")
     db.commit()
     listed = client.get("/api/v1/dividend-benefits").json()
     assert listed, "配当マスタの一覧が空です（前提条件）"

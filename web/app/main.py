@@ -3,7 +3,7 @@
 Data model mirrors the user's spreadsheet:
 - holdings: broker snapshot rows (stock x account type) - the source of truth
 - buy_lots / sales: trade history incl. unfilled orders and partial fills
-- dividend_benefits: per-stock dividend (announced value), benefit, judgment memo
+- dividend_benefits: master registration (benefit facts live in benefits)
 - current_prices (VIEW): the latest daily_snapshots close per code,
   as of that date 15:30 JST; the current price
 Indicators are computed on read, reproducing the View sheet formulas.

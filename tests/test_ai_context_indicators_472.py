@@ -16,7 +16,7 @@
 既存データで決定的に作れる範囲（本ファイルで確定する指標）:
 
   現在値（daily_snapshots の最新終値）・
-  配当マスタの1株配当・EDINET 財務系列の直近年度（と前年度）から、
+  最新開示の配当予想・EDINET 財務系列の直近年度（と前年度）から、
   PER（実績）／PBR／配当利回り／ROE（期末株主資本ベース）／
   自己資本比率／営業利益率／売上高・営業利益・純利益の前年比
   成長率／時価総額 を計算する。
@@ -45,8 +45,7 @@
   DB の事実から ``{"price": ..., "dividend": ...}`` を返す。
   現在値は build_context と同じく daily_snapshots の最新終値で、
   時点（snap_date の15:30 JST）と出所を付ける。1株配当は
-  dividend_auto 優先、無ければ dividend_forecast で、どちらを
-  使ったか出所に明示する。無いものは None。
+  最新開示の配当予想で、出所に明示する。無いものは None。
 - EDINET の構造化データは、テキストを解析し直さずに渡す。
   ``fetch_financial_series`` の返却 dict に ``"series"`` を足し、
   取得できた場合（ok／stale）は ``{"annual": [...],
@@ -79,7 +78,7 @@ import pytest
 from app.core import ai_context, ai_edinet_financials
 from app.core.ai_prompt import build_messages
 from app.core.ai_tool_definitions import TOOL_DEFINITIONS
-from conftest import seed_settings, seed_stock_holding
+from conftest import seed_dividend, seed_settings, seed_stock_holding
 
 CODE = "9999"
 BASE_CONTEXT = "## 基本情報\n銘柄名: テスト銘柄"
@@ -88,7 +87,7 @@ JGB_URL = "https://www.mof.go.jp/jgbs/reference/interest_rate/jgbcm.csv"
 PRICE = {"value": 2000, "as_of": date(2026, 12, 11),
          "source": "現在値（夜間取得）"}
 DIVIDEND = {"value": 50,
-            "source": "配当マスタ（自動取得の1株配当・会社予想）"}
+            "source": "日次スナップショット（J-Quantsの年間配当予想・会社予想）"}
 
 
 def _period(end_year, *, basis="consolidated", standard="japanese",
@@ -200,7 +199,7 @@ def test_section_lists_indicators_with_formula_source_and_date():
     yld = _line(section, "配当利回り")
     assert "2.50%" in yld, yld
     assert "50" in yld and "2,000" in yld, yld
-    assert "配当マスタ" in yld, yld           # 配当の出所
+    assert "日次スナップショット" in yld, yld           # 配当の出所
     assert "2026-12-11" in yld, yld
 
     # ROE = 純利益8,000百万円 ÷ 期末株主資本100,000百万円 = 8.00%
@@ -386,37 +385,31 @@ def _require_collect():
     return func
 
 
-def test_collect_inputs_uses_latest_close_and_auto_dividend(db):
+def test_collect_inputs_uses_latest_close_and_dividend(db):
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES (%s, '2026-12-10', 1900)", (CODE,))
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES (%s, '2026-12-11', 2000)", (CODE,))
-    db.execute(
-        "INSERT INTO dividend_benefits"
-        "(code, dividend_forecast, dividend_auto) VALUES (%s, 45, 50)",
-        (CODE,))
+    seed_dividend(db, CODE, 50)
     db.commit()
     inputs = _require_collect()(db, CODE)
     assert float(inputs["price"]["value"]) == 2000
     assert "2026-12-11" in str(inputs["price"]["as_of"])
     assert "15:30" in str(inputs["price"]["as_of"])
     assert "現在値" in inputs["price"]["source"]
-    # dividend_auto を優先し、出所（会社予想・開示日未記録）を明示する
+    # 最新開示の配当予想を使い、出所（会社予想・開示日未記録）を明示する
     assert float(inputs["dividend"]["value"]) == 50
-    assert "配当マスタ" in inputs["dividend"]["source"]
+    assert "日次スナップショット" in inputs["dividend"]["source"]
     assert "会社予想" in inputs["dividend"]["source"]
 
 
-def test_collect_inputs_single_snapshot_close_and_forecast(db):
+def test_collect_inputs_single_snapshot_close_and_dividend(db):
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES (%s, '2026-12-10', 1900)", (CODE,))
-    db.execute(
-        "INSERT INTO dividend_benefits"
-        "(code, dividend_forecast, dividend_auto) VALUES (%s, 45, NULL)",
-        (CODE,))
+    seed_dividend(db, CODE, 45)
     db.commit()
     inputs = _require_collect()(db, CODE)
     assert float(inputs["price"]["value"]) == 1900
@@ -424,8 +417,7 @@ def test_collect_inputs_single_snapshot_close_and_forecast(db):
     assert "15:30" in str(inputs["price"]["as_of"])
     assert "終値" in inputs["price"]["source"]
     assert float(inputs["dividend"]["value"]) == 45
-    assert "配当マスタ" in inputs["dividend"]["source"]
-    assert "自動" not in inputs["dividend"]["source"]
+    assert "日次スナップショット" in inputs["dividend"]["source"]
 
 
 def test_collect_inputs_missing_price_and_dividend_are_none(db):
@@ -613,7 +605,7 @@ def test_consultation_creation_stores_context_with_indicators(
     # 配当40円 ÷ 1,000円 = 利回り4.00%
     assert "10.00" in _line(ctx, "PER（実績）")
     assert "4.00%" in _line(ctx, "配当利回り")
-    assert "配当マスタ" in _line(ctx, "配当利回り")
+    assert "日次スナップショット" in _line(ctx, "配当利回り")
 
 
 def test_consultation_creation_survives_edinet_failure_with_indicators(

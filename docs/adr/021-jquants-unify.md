@@ -14,6 +14,7 @@ date: "2026-12-18"
 > - Decision 項 4 の一部（日経平均の取得と開始拒否の維持）：
 >   ADR 023
 > - Decision 項 5（PBR 等は更新しない）：ADR 022
+> - Decision 項 1 の一部（配当予想の保存先）：ADR 029
 
 ## Context
 

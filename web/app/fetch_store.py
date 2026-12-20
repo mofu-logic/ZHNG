@@ -41,8 +41,7 @@ def _update_latest_snapshot_indicators(conn, code, fields):
 
 
 def _load_fetch_targets(conn):
-    """取得対象（保有銘柄＋購入候補）をコード順に返す。候補は
-    配当マスタには入れない（呼び出し側で判定）。"""
+    """取得対象（保有銘柄＋購入候補）をコード順に返す。"""
     return conn.execute(
         "SELECT code, market FROM ("
         " SELECT DISTINCT h.code, s.market FROM holdings h"

@@ -13,6 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.config import JST
+from app.core.dividend_forecast import dividend_join_sql
 
 
 # ------------------------------------------------------------- candidates
@@ -24,6 +25,16 @@ _UPDATE_FIELDS = ("policy", "memo", "target_price", "priority")
 # 前日終値だけある候補は、前日終値を現在値として表示する
 # （前日終値代替の維持）。
 _CLOSE_SQL = "COALESCE(cp.price, snap.prev_close)"
+
+# 配当予想は最新開示の配当予想（core.dividend_forecast の入口、
+# div 結合）から引く。配当利回りはその配当を現在値で割って求め、
+# スナップショット行に保存された利回りには依存しない（最新行の
+# 配当列が空でも配当・利回りが消えない、Issue #577）。
+_DIV_YIELD_SQL = (
+    f"(CASE WHEN {_CLOSE_SQL} IS NOT NULL AND {_CLOSE_SQL} <> 0"
+    " AND div.dividend_forecast IS NOT NULL"
+    f" THEN div.dividend_forecast / {_CLOSE_SQL} * 100 END)"
+)
 
 # 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
 # サマリーの到達候補の並びで同じ式を使う。
@@ -50,9 +61,9 @@ _SORT_SQL = {
         f" THEN ({_CLOSE_SQL} - snap.prev_close)"
         " / snap.prev_close * 100 END, 0)"
     ),
-    "dividend": "COALESCE(snap.dividend_forecast, 0)",
-    "dividend_disc_date": "snap.dividend_disc_date",
-    "dividend_yield": "COALESCE(snap.dividend_yield, 0)",
+    "dividend": "COALESCE(div.dividend_forecast, 0)",
+    "dividend_disc_date": "div.dividend_disc_date",
+    "dividend_yield": f"COALESCE({_DIV_YIELD_SQL}, 0)",
     "per": "COALESCE(snap.per, 0)",
     "pbr": "COALESCE(snap.pbr, 0)",
     "pbr_disc_date": "snap.pbr_disc_date",
@@ -80,7 +91,7 @@ def _order_sql(sort_key, sort_dir):
 # サーバ側フィルタ）。指標の値が無い行は比較が NULL になるため、
 # 条件を指定した場合は自然に対象外になる（0 とみなして含めない）。
 _METRIC_COLUMNS = {
-    "yield": "snap.dividend_yield",
+    "yield": _DIV_YIELD_SQL,
     "per": "snap.per",
     "pbr": "snap.pbr",
     "equity": "snap.equity_ratio",
@@ -141,8 +152,9 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
                {_CLOSE_SQL} AS close_price,
                cp.price AS current_price,
                snap.prev_close,
-               snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
-               snap.dividend_disc_date, snap.pbr_disc_date,
+               div.dividend_forecast,
+               {_DIV_YIELD_SQL} AS dividend_yield, snap.per, snap.pbr,
+               div.dividend_disc_date, snap.pbr_disc_date,
                snap.equity_ratio, snap.equity_ratio_disc_date,
                snap.roe, snap.roe_disc_date
         FROM candidates c
@@ -153,7 +165,7 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
             WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
         ) snap ON true
         LEFT JOIN current_prices cp ON cp.code = c.code
-        """
+        """ + dividend_join_sql("c.code")
         + where
         + _order_sql(sort_key, sort_dir),
         params,

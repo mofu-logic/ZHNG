@@ -271,7 +271,6 @@ class BenefitOut(BaseModel):
     code: str
     name: str | None
     dividend_forecast: float | None
-    dividend_auto: float | None
     dividend_disc_date: date | None = None
     benefit_value: float | None
     benefit_desc: str | None

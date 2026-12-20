@@ -22,7 +22,7 @@
 - 予想の前年比は、予想の対象期間の直前期間のEDINET実績を分母に
   する。直前期間が無い／単体で連結予想と比較できない場合は不足。
 - 予想配当性向の配当は、予想EPSと同じ表示期間のJ-Quants年間
-  配当予想を使い、無い場合だけ配当マスタ値へフォールバックして
+  配当予想を使い、無い場合だけ最新開示の配当予想へフォールバックして
   対象期間が一致するか確認できない旨を明示する。
 
 実ネットワーク・実時刻には依存しない。フィクスチャの数値は架空。
@@ -38,7 +38,7 @@ from app.core.ai_context_indicators import build_indicator_section
 PRICE = {"value": 2000, "as_of": date(2026, 12, 11),
          "source": "現在値（夜間取得）"}
 DIVIDEND = {"value": 50,
-            "source": "配当マスタ（J-Quantsの年間配当予想・会社予想、"
+            "source": "日次スナップショット（J-Quantsの年間配当予想・会社予想、"
                       "開示日: 2026-07-31、無料枠は12週間遅延）"}
 
 
@@ -185,7 +185,7 @@ def test_forecast_per_missing_price_and_nonpositive_eps():
 
 
 def test_payout_uses_jquants_dividend_without_master():
-    # 配当マスタが無くても同期間のJ-Quants年間配当予想55円で計算する
+    # 蓄積の予想が無くても同期間のJ-Quants年間配当予想55円で計算する
     # （55 ÷ 110 = 50.00%）。開示日と12週間遅延を明示する。
     section = build_indicator_section(
         PRICE, None, _annual(), forecast=_forecast())

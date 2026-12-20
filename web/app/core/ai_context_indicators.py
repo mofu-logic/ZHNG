@@ -174,7 +174,7 @@ def _yield_line(ctx):
         reasons.append(price_missing())
     if reasons:
         return missing_line("配当利回り", reasons)
-    source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
+    source = (ctx["dividend"] or {}).get("source") or "最新開示の配当予想"
     return (f"- 配当利回り: {dividend / price * 100:.2f}%"
             "（会社予想配当で計算。"
             f"1株配当（会社予想） {yen(dividend)} ÷ "

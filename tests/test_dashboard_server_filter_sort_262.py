@@ -24,7 +24,7 @@
 import re
 from pathlib import Path
 
-from conftest import seed_settings
+from conftest import seed_settings, seed_dividend
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = REPO_ROOT / "web" / "app" / "templates" / "dashboard.html"
@@ -54,11 +54,7 @@ def _seed(db):
             " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
-        db.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)",
-            (code, div, div),
-        )
+        seed_dividend(db, code, div)
         db.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"
             " VALUES (%s, 'あり', %s)",
