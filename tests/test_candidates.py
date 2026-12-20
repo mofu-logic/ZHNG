@@ -233,8 +233,9 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200
     row = db.execute(
-        "SELECT policy, memo, target_price FROM candidates"
-        " WHERE code='7777'"
+        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        " LEFT JOIN stock_judgments j ON j.code = c.code"
+        " WHERE c.code='7777'"
     ).fetchone()
     assert row["policy"] == "配当・優待" and row["memo"] == "決算を見る"
     # Reached candidates are surfaced on the summary tab.
@@ -287,8 +288,9 @@ def test_candidate_partial_update_keeps_unspecified_fields(
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200 still holds
     row = db.execute(
-        "SELECT policy, memo, target_price FROM candidates"
-        " WHERE code='7777'"
+        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        " LEFT JOIN stock_judgments j ON j.code = c.code"
+        " WHERE c.code='7777'"
     ).fetchone()
     assert row["policy"] == "配当・優待"
     assert row["memo"] == "新しいメモ"
@@ -319,8 +321,9 @@ def test_candidate_explicit_null_clears_only_that_field(
     assert body["target_price"] == 1200.0
     assert body["reached"] is True
     row = db.execute(
-        "SELECT policy, memo, target_price FROM candidates"
-        " WHERE code='7777'"
+        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        " LEFT JOIN stock_judgments j ON j.code = c.code"
+        " WHERE c.code='7777'"
     ).fetchone()
     assert row["memo"] is None
     assert row["policy"] == "配当・優待"
@@ -350,8 +353,9 @@ def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200 still holds
     row = db.execute(
-        "SELECT policy, memo, target_price FROM candidates"
-        " WHERE code='7777'"
+        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        " LEFT JOIN stock_judgments j ON j.code = c.code"
+        " WHERE c.code='7777'"
     ).fetchone()
     assert row["policy"] == "配当・優待"
     assert row["memo"] == "決算を見る"

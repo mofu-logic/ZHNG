@@ -92,7 +92,7 @@
       <span class="hint">約定した日です。まだ約定していなければ空欄で構いません</span></label>
     <div role="group" aria-label="方針" style="font-size:13px; color:var(--color-ink-sub); display:flex; flex-direction:column; gap:2px">方針
       <span id="buy-policy-checks" style="display:flex; align-items:center; gap:20px"></span>
-      <span class="hint">配当狙い・値上がり狙いなど、この銘柄を買う目的です</span></div>
+      <span class="hint">銘柄の現在の方針を表示します。変更すると銘柄の方針に反映されます</span></div>
     <label>買い契機<input type="text" name="trigger_note">
       <span class="hint">決算・ニュースなど、買うきっかけになったことです</span></label>
     <label>メモ<input type="text" name="note">
@@ -499,6 +499,28 @@
   }
   buyCodeInput.addEventListener('input', syncBuyBenefitOptions);
   buyCodeInput.addEventListener('change', syncBuyBenefitOptions);
+  // 方針は銘柄に対して1つ（Issue #582）。入力した銘柄の現在の
+  // 方針をチェックへ表示し、変更したまま送信すると銘柄の方針へ
+  // 反映される（優待の初期表示と同じ連動方式）。
+  const STOCK_POLICIES = {{ stock_policies|tojson }};
+  function syncBuyPolicyChecks() {
+    const current = STOCK_POLICIES[(buyCodeInput.value || '').trim().toUpperCase()] || '';
+    const parts = current.split('・');
+    ensureBuyPolicyChecks().forEach(cb => { cb.checked = parts.includes(cb.value); });
+  }
+  buyCodeInput.addEventListener('input', syncBuyPolicyChecks);
+  buyCodeInput.addEventListener('change', syncBuyPolicyChecks);
+  // 語彙（値上がり／配当／優待）外の部分を含む方針はチェックに
+  // 写らないため、チェックが現在の方針の語彙部分と変わらなければ
+  // null（送らない）にして語彙外部分を落とさない。方針を変えた
+  // ときだけチェックの値を送る。
+  function buyPolicyToSend() {
+    const checked = policyFromChecks(ensureBuyPolicyChecks());
+    const current = STOCK_POLICIES[(buyCodeInput.value || '').trim().toUpperCase()] || '';
+    const currentVocab = POLICY_PARTS
+      .filter(p => current.split('・').includes(p)).join('・');
+    return checked === currentVocab ? null : checked;
+  }
   // Name resolution for the add dialogs (DESIGN.md 銘柄コードの
   // 入力): same wiring as candidates / master -- 400ms debounce,
   // /api/v1/stocks/resolve/{code}, .preview-name / .preview-err,
@@ -627,7 +649,7 @@
       executed_shares: buyExecutedShares,
       order_start_date: strOrNull(f.get('order_start_date')),
       executed_date: strOrNull(f.get('executed_date')),
-      policy: policyFromChecks(buyPolicyChecks) || null,
+      policy: buyPolicyToSend(),
       trigger_note: strOrNull(f.get('trigger_note')), note: strOrNull(f.get('note')),
       status: f.get('status'),
       benefit_status: strOrNull(f.get('benefit_status')),

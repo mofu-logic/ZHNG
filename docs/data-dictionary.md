@@ -155,7 +155,6 @@
 | `account_type` | text | CHECK（NULLまたは許可リスト） | 口座区分。NULL＝保有に連動しない履歴 |
 | `broker` | text | | 証券会社名 |
 | `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |
-| `policy` | text | | 旧・方針メモ。現行の方針の正は `stock_judgments.policy` |
 | `trigger_note` | text | | 旧・買い判断のきっかけメモ |
 | `note` | text | | 備考 |
 
@@ -227,7 +226,7 @@
 ### stock_judgments（判断）
 
 銘柄への判断。配当・優待の事実とは分けて持つ。
-方針の正はここであり、保有銘柄一覧はこの値を表示する。
+方針は銘柄に対して1つで、正はここである（ADR 030）。保有銘柄一覧・銘柄詳細・購入候補・買い注文一覧・AI相談文脈はこの値を表示し、購入候補の編集・買い注文の追加で変えたらここへ反映する。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -247,10 +246,9 @@
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
 | `added_at` | timestamptz | NN、既定 now() | 候補に追加した日時 |
-| `policy` | text | | 方針 |
 | `memo` | text | | メモ |
 | `target_price` | numeric | | 希望購入価格（円） |
-| `judgment_updated_on` | date | | 判断更新日。方針・メモ・希望購入価格・優先度のいずれかが変化した日 |
+| `judgment_updated_on` | date | | 判断更新日。方針（銘柄の方針）・メモ・希望購入価格・優先度のいずれかが変化した日 |
 | `priority` | text | | 優先度（A／B／C。NULL＝未設定。検証はAPI側で、DB制約はない） |
 
 ### current_prices（現在値、VIEW）

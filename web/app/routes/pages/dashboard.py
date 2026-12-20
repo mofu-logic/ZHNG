@@ -26,16 +26,9 @@ def _average_and_excluded(values):
     return avg, len(values) - len(vals)
 
 
-# 方針の表示値は stock_judgments を正とし、無ければ buy_lots の
-# フォールバックで合成する（従来の SELECT と同じ合成規則）。
-_POLICY_SQL = """
-COALESCE(j.policy,
-  (SELECT policy FROM buy_lots b WHERE b.code = h.code
-   AND (b.account_type IS NULL OR b.account_type = h.account_type)
-   AND b.broker IS NOT DISTINCT FROM h.broker
-   ORDER BY (b.avg_price = h.avg_price AND b.shares = h.shares) DESC,
-            b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1))
-"""
+# 方針は銘柄に対して1つで、正は stock_judgments.policy
+# （Issue #582）。買い履歴からの合成はしない。
+_POLICY_SQL = "j.policy"
 
 _DIV_SQL = dividend_value_sql()
 _BENEFIT_SQL = "COALESCE(bn.benefit_value, 0)"
@@ -86,7 +79,6 @@ _SELECT_SQL = f"""
            div.dividend_forecast,
            bn.benefit_value, bn.benefit_status,
            j.judgment_on, j.judgment_note, j.funding_target,
-           j.policy AS judgment_policy,
            l.price AS cur_price, l.captured_at AS price_at,
            {_POLICY_SQL} AS policy
     FROM holdings h

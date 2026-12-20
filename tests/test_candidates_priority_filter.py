@@ -171,10 +171,15 @@ def _seed_one(db, code="7777", policy="配当・優待", memo="決算を見る",
         (code,),
     )
     db.execute(
-        "INSERT INTO candidates(code, policy, memo, target_price)"
-        " VALUES (%s, %s, %s, %s)",
-        (code, policy, memo, target_price),
+        "INSERT INTO candidates(code, memo, target_price)"
+        " VALUES (%s, %s, %s)",
+        (code, memo, target_price),
     )
+    if policy is not None:
+        db.execute(
+            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)",
+            (code, policy),
+        )
     db.commit()
 
 
@@ -205,11 +210,17 @@ def _seed(db, with_priorities=False):
             (code, name),
         )
         db.execute(
-            "INSERT INTO candidates(code, added_at, policy, target_price)"
+            "INSERT INTO candidates(code, added_at, target_price)"
             " VALUES (%s, '2026-01-01 10:00:00+09'::timestamptz"
-            " + (%s || ' days')::interval, %s, %s)",
-            (code, seq, policy, target),
+            " + (%s || ' days')::interval, %s)",
+            (code, seq, target),
         )
+        if policy is not None:
+            db.execute(
+                "INSERT INTO stock_judgments(code, policy)"
+                " VALUES (%s, %s)",
+                (code, policy),
+            )
         if benefit is not None:
             db.execute(
                 "INSERT INTO benefits(code, benefit_status)"

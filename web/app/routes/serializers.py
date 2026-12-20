@@ -18,7 +18,7 @@ def _buy_out(r):
     return dict(
         id=r["id"], code=r["code"], name=r["name"],
         avg_price=fnum(r["avg_price"]), shares=r["shares"],
-        policy=r["policy"],
+        policy=r.get("policy"),
         trigger_note=r["trigger_note"], note=r["note"],
         status=derive_trade_status(
             r["shares"], r["executed_shares"], r["status"]),

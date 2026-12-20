@@ -7,7 +7,7 @@
 
 今回の範囲:
 1. GET /stocks/{code} の表示（節立て／ヘッダ／保有の状態／
-   保有の判断／購入候補の判断／配当・優待の事実／履歴／操作の
+   判断／配当・優待の事実／履歴／操作の
    見出しと表の存在・初期値まで。訂正と実績に合わせるの実行
    自体は test_stock_detail_actions.py で押さえ、ここでは操作
    ボタンが有効で実行に配線されていることまで）。
@@ -61,7 +61,7 @@ SALE_HEADERS = ["注文日", "約定日", "約定状態", "口座", "証券会�
                 "売り単価", "約定株数", "注文株数", "損益", "メモ"]
 EVENT_HEADERS = ["発生日", "証券会社", "口座区分", "種別", "発生源",
                  "内容", "適用後の保有"]
-SECTION_ORDER = ["保有の状態", "保有の判断", "購入候補の判断",
+SECTION_ORDER = ["保有の状態", "判断",
                  "配当・優待の事実", "履歴", "操作"]
 
 
@@ -208,11 +208,17 @@ def _seed_candidate(db, code, policy="優待", priority="B",
                     target_price=950, memo="下がったら買う",
                     judgment_updated_on=date(2026, 11, 25)):
     db.execute(
-        "INSERT INTO candidates(code, policy, memo, target_price,"
+        "INSERT INTO candidates(code, memo, target_price,"
         " priority, judgment_updated_on)"
-        " VALUES (%s, %s, %s, %s, %s, %s)",
-        (code, policy, memo, target_price, priority, judgment_updated_on),
+        " VALUES (%s, %s, %s, %s, %s)",
+        (code, memo, target_price, priority, judgment_updated_on),
     )
+    if policy is not None:
+        db.execute(
+            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)"
+            " ON CONFLICT(code) DO UPDATE SET policy = EXCLUDED.policy",
+            (code, policy),
+        )
 
 
 def _seed_held_stock(db):
@@ -265,10 +271,10 @@ def _seed_history(db):
     """
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " policy, trigger_note, note, status,"
+        " trigger_note, note, status,"
         " account_type, broker, order_start_date, executed_date,"
         " executed_shares) VALUES (%s, '詳細テスト銘柄', 900, 100,"
-        " '配当', '決算', '買いメモ', '約定済', '特定',"
+        " '決算', '買いメモ', '約定済', '特定',"
         " %s, '2026-01-05', '2026-01-06', 100)",
         (HELD_CODE, BROKER_A),
     )
@@ -441,12 +447,12 @@ def test_holdings_none_shows_no_holding_and_no_table(client, db):
     assert "<table" not in section
 
 
-# ------------------------------------------------------------ 保有の判断
+# ------------------------------------------------------------ 判断
 
 def test_judgment_section_shows_values_for_held(client, db):
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
-    section = _section(page, "保有の判断")
+    section = _section(page, "判断")
     text = _text(section)
     # 方針は選択式（値上がり／配当／優待）で、保存値が選ばれている
     for option in ("値上がり", "配当", "優待"):
@@ -458,38 +464,38 @@ def test_judgment_section_shows_values_for_held(client, db):
     # 判断日（手入力ではなく自動更新された日）が表示される
     assert _has_date(text, "2026-11-15")
     # 保有ありでは編集不可の理由文は出ない
-    assert "保有していないため、保有の判断は編集できません。" not in text
+    assert "保有していないため、判断メモと売却候補は編集できません。方針は銘柄に対して1つで、保有・購入候補のどちらでも編集できます。" not in text
 
 
 def test_judgment_has_no_manual_date_input(client, db):
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
-    section = _section(page, "保有の判断")
+    section = _section(page, "判断")
     assert 'type="date"' not in section
 
 
 def test_judgment_not_editable_when_not_held(client, db):
     _seed_master_only_stock(db)
     page = _get_page(client, db, MASTER_ONLY_CODE)
-    section = _section(page, "保有の判断")
+    section = _section(page, "判断")
     text = _text(section)
     # フォーム自体は表示し、編集不可の理由を明記する
-    assert "保有していないため、保有の判断は編集できません。" in text
+    assert "保有していないため、判断メモと売却候補は編集できません。方針は銘柄に対して1つで、保有・購入候補のどちらでも編集できます。" in text
     assert "disabled" in section
 
 
-# ------------------------------------------------------------ 購入候補の判断
+# ------------------------------------------------- 判断（購入候補の項目）
 
 def test_candidate_section_absent_when_not_candidate(client, db):
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
-    assert "購入候補の判断" not in _text(page)
+    assert "希望購入価格" not in _text(page)
 
 
 def test_candidate_section_shows_values(client, db):
     _seed_candidate_only_stock(db)
     page = _get_page(client, db, CANDIDATE_ONLY_CODE)
-    section = _section(page, "購入候補の判断")
+    section = _section(page, "判断")
     text = _text(section)
     assert "配当" in text  # 方針
     assert "A" in text  # 優先度
@@ -505,9 +511,8 @@ def test_both_judgment_sections_when_held_and_candidate(client, db):
     db.commit()
     page = _get_page(client, db, HELD_CODE)
     h2 = _headings(page, 2)
-    assert any("保有の判断" in h for h in h2), h2
-    assert any("購入候補の判断" in h for h in h2), h2
-    section = _section(page, "購入候補の判断")
+    assert sum("判断" == h.strip() for h in h2) == 1, h2
+    section = _section(page, "判断")
     text = _text(section)
     assert "下がったら買う" in text
     assert _has_date(text, "2026-11-25")
@@ -669,7 +674,7 @@ def test_judgment_save_via_api_reflected_on_detail(client, db, monkeypatch):
     assert r.status_code == 200, r.status_code
     assert r.json()["judgment_on"] == FROZEN_DATE.isoformat()
     page = _get_page(client, db, JUDGMENT_CODE)
-    section = _section(page, "保有の判断")
+    section = _section(page, "判断")
     text = _text(section)
     # 方針は文字列表示ではなくチェックボックスのチェック状態で確認する
     # （方針文字列を表示する span は削除済み。新仕様テスト
@@ -742,7 +747,7 @@ def test_candidate_save_via_api_reflected_and_date_set(client, db,
     assert _candidate_judgment_updated_on(db, CANDIDATE_ONLY_CODE) \
         == FROZEN_DATE
     page = _get_page(client, db, CANDIDATE_ONLY_CODE)
-    section = _section(page, "購入候補の判断")
+    section = _section(page, "判断")
     text = _text(section)
     assert "変えた候補メモ" in text
     assert _has_date(text, FROZEN_DATE.isoformat())
@@ -812,10 +817,10 @@ def test_history_long_memos_use_memo_tip(client, db):
     long_memo = "う" * 30
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " policy, trigger_note, note, status,"
+        " trigger_note, note, status,"
         " account_type, broker, order_start_date, executed_date,"
         " executed_shares) VALUES (%s, '詳細テスト銘柄', 900, 100,"
-        " '配当', %s, %s, '約定済', '特定',"
+        " %s, %s, '約定済', '特定',"
         " %s, '2026-01-05', '2026-01-06', 100)",
         (HELD_CODE, long_trigger, long_note, BROKER_A),
     )
@@ -839,7 +844,7 @@ def test_candidate_target_price_shown_only_in_input(client, db):
     """要対応-3: 希望購入価格は入力欄の値としてのみ表示する。"""
     _seed_candidate_only_stock(db)
     page = _get_page(client, db, CANDIDATE_ONLY_CODE)
-    section = _section(page, "購入候補の判断")
+    section = _section(page, "判断")
     assert not re.search(r"1,800円\s*<input", section), \
         "希望購入価格が入力欄の前に静的表示で重複している"
     assert re.search(r'name="c_target_price" value="1800"', section), \

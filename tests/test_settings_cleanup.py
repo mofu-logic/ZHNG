@@ -206,13 +206,14 @@ def test_created_on_backfill_no_longer_runs(db):
 
 
 def test_policy_copy_no_longer_runs(db):
-    # フラグが無い状態でも、買い履歴の方針がマスタへコピーされない。
+    # フラグが無い状態でも、方針がマスタへコピーされることはない
+    # （方針の正は stock_judgments のみ、#582）。
     db.execute(
         "INSERT INTO dividend_benefits(code) VALUES ('9999')"
     )
     db.execute(
-        "INSERT INTO buy_lots(code, policy, executed_date)"
-        " VALUES ('9999', '配当', DATE '2026-11-20')"
+        "INSERT INTO buy_lots(code, executed_date)"
+        " VALUES ('9999', DATE '2026-11-20')"
     )
     db.commit()
     initialize_database(db)
@@ -250,10 +251,9 @@ def test_already_migrated_data_is_unchanged_by_initialize(db):
         "INSERT INTO stock_judgments(code, policy)"
         " VALUES ('9999', '優待')"
     )
-    # マスタ側の方針が買い履歴より新しくても上書きされないこと。
     db.execute(
-        "INSERT INTO buy_lots(code, policy, executed_date)"
-        " VALUES ('9998', '値上がり', DATE '2026-11-26')"
+        "INSERT INTO buy_lots(code, executed_date)"
+        " VALUES ('9998', DATE '2026-11-26')"
     )
     db.commit()
     initialize_database(db)

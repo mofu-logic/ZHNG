@@ -63,9 +63,11 @@ def _raise_baseline_choice(e):
 def api_buys_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name"
+            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name,"
+            " j.policy AS policy"
             " FROM buy_lots"
             " LEFT JOIN stocks ON stocks.code = buy_lots.code"
+            " LEFT JOIN stock_judgments j ON j.code = buy_lots.code"
             " ORDER BY buy_lots.executed_date DESC NULLS LAST, buy_lots.id DESC"
         ).fetchall()
     return [_buy_out(r) for r in rows]
@@ -139,6 +141,13 @@ def _display_out(out_fn, row):
         master = conn.execute(
             "SELECT name FROM stocks WHERE code = %s", (row["code"],)
         ).fetchone()
+        if "policy" in out:
+            # 方針は銘柄の現在の値（Issue #582）。
+            judgment = conn.execute(
+                "SELECT policy FROM stock_judgments WHERE code = %s",
+                (row["code"],),
+            ).fetchone()
+            out["policy"] = judgment["policy"] if judgment else None
     if master is not None and master["name"]:
         out["name"] = master["name"]
     return out

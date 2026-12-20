@@ -115,7 +115,7 @@ _BUY_SORT_SQL = {
     "broker": _text_sql("broker"),
     "avg_price": "COALESCE(avg_price, 0)",
     "executed_shares": "COALESCE(executed_shares, 0)",
-    "policy": _text_sql("policy"),
+    "policy": _text_sql("j.policy"),
     "trigger_note": _text_sql("trigger_note"),
     "note": _memo_sql("note"),
 }
@@ -150,9 +150,11 @@ def _load_buys(conn, sort_key=None, sort_dir=None, status=None):
     where, params = _status_filter_sql("shares", status)
     rows = _rows_with_derived_status(
         conn.execute(
-            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name"
+            "SELECT buy_lots.*, COALESCE(stocks.name, buy_lots.name) AS name,"
+            " j.policy AS policy"
             " FROM buy_lots"
             " LEFT JOIN stocks ON stocks.code = buy_lots.code"
+            " LEFT JOIN stock_judgments j ON j.code = buy_lots.code"
             + where
             + _order_sql(_BUY_SORT_SQL, sort_key, sort_dir,
                          _BUY_INITIAL_ORDER),
@@ -256,6 +258,15 @@ def orders(request: Request):
                 "SELECT code, benefit_status FROM benefits"
             ).fetchall()
         }
+        # 買い注文追加ダイアログで、入力した銘柄の現在の方針を
+        # 表示するための対応表（優待の初期表示と同じ方式）。
+        stock_policies = {
+            r["code"]: r["policy"]
+            for r in conn.execute(
+                "SELECT code, policy FROM stock_judgments"
+                " WHERE COALESCE(policy, '') <> ''"
+            ).fetchall()
+        }
         stock_events = list_stock_events(conn)
     return templates.TemplateResponse(
         request, "orders.html",
@@ -263,6 +274,7 @@ def orders(request: Request):
              trade_statuses=TRADE_STATUSES,
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
+             stock_policies=stock_policies,
              today=datetime.now(JST).date(),
              ),
     )

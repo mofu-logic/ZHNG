@@ -1,7 +1,8 @@
 """銘柄詳細画面（/stocks/{銘柄コード}）。
 
 仕様の正は docs/screens/stock-detail.md。1銘柄について保有の状態・
-判断・配当・優待の事実・履歴・操作を節立てで出す。判断の保存は
+判断・配当・優待の事実・履歴・操作を節立てで出す。方針は銘柄に対して1つで、判断の節にまとめる（Issue #582）。
+判断の保存は
 既存 API（stock-judgments／candidates の PUT）へ画面側 JS から
 即時保存する（設定画面と同じパターン）。操作節の訂正はキーごとの
 実効基点イベントを特定して既存の基点訂正 API へ、実績合わせは
@@ -283,8 +284,11 @@ def _load_detail(conn, code):
         " UNION ALL SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
         (code, code)).fetchone()
     buys = [_buy_out(r) for r in conn.execute(
-        "SELECT * FROM buy_lots WHERE code = %s"
-        " ORDER BY order_start_date, id", (code,)).fetchall()]
+        "SELECT buy_lots.*, j.policy AS policy FROM buy_lots"
+        " LEFT JOIN stock_judgments j ON j.code = buy_lots.code"
+        " WHERE buy_lots.code = %s"
+        " ORDER BY buy_lots.order_start_date, buy_lots.id",
+        (code,)).fetchall()]
     sales = [_sale_out(r) for r in conn.execute(
         "SELECT * FROM sales WHERE code = %s"
         " ORDER BY order_start_date, id", (code,)).fetchall()]
