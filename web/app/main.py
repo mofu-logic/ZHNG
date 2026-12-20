@@ -48,6 +48,8 @@ from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
 
+__all__ = ["app", "fetch_all"]
+
 tracer = setup_observability(DATABASE_URL)
 
 logger = logging.getLogger("stock-app")

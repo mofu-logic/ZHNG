@@ -82,6 +82,14 @@ from app.core.ai_web_search import (
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
 
+__all__ = [
+    "CALCULATE_TOOL_DEFINITIONS", "MAX_FETCH_CHARS", "MAX_REDIRECTS",
+    "MAX_SEARCH_RESULTS", "REDIRECT_STATUSES", "SEARCH_MAX_ATTEMPTS",
+    "SEARCH_RETRY_DELAY_SECONDS", "TOOL_DEFINITIONS", "TOOL_TIMEOUT_SECONDS",
+    "execute_tool", "getaddrinfo", "time", "trafilatura", "web_fetch",
+    "web_search",
+]
+
 getaddrinfo = socket.getaddrinfo
 
 TOOL_TIMEOUT_SECONDS = 30

@@ -35,6 +35,12 @@ from app.core.ai_tool_call_text import parse_text_tool_calls
 # 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。
 from app.core.ai_trace_debug import call_with_trace_label
 
+__all__ = [
+    "ConsultationCancelled", "FINAL_GENERATION_TOOL_CALL_ERROR",
+    "FINAL_RETRY_DETERMINED_TOOL_CALL_ERROR", "FINAL_RETRY_TOOL_CALL_ERROR",
+    "MAX_FINAL_CALCULATE_ROUNDS", "MAX_TOOL_ROUNDS", "run_with_tools",
+]
+
 
 FINAL_GENERATION_TOOL_CALL_ERROR = (
     "モデルが解釈できない形式でツール呼び出しを返しました"

@@ -53,6 +53,14 @@ from app.edinet_index_serve import _job_loop as _job_loop_impl
 from app.observability import emit_event, setup_stdout_observability
 from app.timezones import JST
 
+__all__ = [
+    "ADVISORY_LOCK_KEY", "DEFAULT_INTERVAL_SECONDS", "DOCUMENTS_URL",
+    "build_edinet_index", "ensure_schema", "main", "next_daily_sync_at",
+    "normalize_stock_code", "parse_documents_payload",
+    "search_edinet_documents", "search_edinet_documents_from_env", "serve",
+    "sync_edinet_index_daily",
+]
+
 
 def _now_jst():
     return datetime.now(JST)
