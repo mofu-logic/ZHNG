@@ -29,7 +29,7 @@ import datetime
 from conftest import seed_stock_holding
 
 from app.config import JST
-from app.services import _record_baseline_event, _record_delta_event
+from app.core.linkage import _record_baseline_event, _record_delta_event
 
 TODAY = datetime.datetime.now(JST).date()
 BASELINE_DATE = datetime.date(2026, 1, 31)
