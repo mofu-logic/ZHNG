@@ -299,6 +299,12 @@ NULL。
 | `roe` | numeric | | ROE（%値。J-Quants財務サマリーの通期ROE項目は比率単位（例 0.054）のため、自己資本比率と揃えて%値（5.4）で保存する） |
 | `roe_disc_date` | date | | ROEの根拠開示日（J-Quants）。値が無い場合はNULL |
 
+インデックス：`daily_snapshots_current_price_idx`
+（`code`、`snap_date` 降順、`close_price` を INCLUDE、
+`close_price IS NOT NULL` の部分インデックス）。
+`current_prices` VIEW が銘柄ごとの直近終値を
+全件走査せずに引くためのもの。
+
 ### fetch_runs（取得履歴）
 
 株価取得の実行単位。起動時に未完了のまま残った行は
