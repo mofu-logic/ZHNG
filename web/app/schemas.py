@@ -465,13 +465,6 @@ class StockResolveOut(BaseModel):
     name: str
 
 
-class CandidatePreviewOut(BaseModel):
-    code: str
-    name: str | None
-    close_price: float | None
-    price_is_prev_close: bool = False
-
-
 class BrokerIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True,
                                              min_length=1, max_length=100)]
