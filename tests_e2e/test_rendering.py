@@ -15,8 +15,9 @@ def test_settings_switches_aligned_right(page, app_server):
     """設定画面の2スイッチ（otel／swagger）は、行の右端から同じ距離（16px）にそろう。
 
     「操作」節と確認ダイアログ設定のスイッチは #295 で廃止され、
-    残るスイッチは OpenTelemetry 連携と開発者向けの2つになった。"""
-    page.goto(app_server + "/settings")
+    残るスイッチは OpenTelemetry 連携と開発者向けの2つになった。
+    どちらも #567 でシステムタブへ移ったため、そちらを開く。"""
+    page.goto(app_server + "/settings?tab=system")
     distances = page.locator("input.switch").evaluate_all(
         """(els) => els.map(el => {
           const r = el.getBoundingClientRect();

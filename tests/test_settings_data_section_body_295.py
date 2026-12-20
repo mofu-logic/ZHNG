@@ -6,8 +6,9 @@
    他画面（summary.html 等）の既存パターンと同じ形で、h2 の次の
    兄弟要素が div.section-body で、その中にその節の表・フォーム・
    注記が入る。
-   - 設定の節: KPI／データ取得／優待／ログ／OpenTelemetry連携／
-     開発者向け／AIモデル接続／AIスキル／証券会社
+   - 設定の節: KPI／データ取得／優待／証券会社（一般タブ）、
+     ログ／OpenTelemetry連携／開発者向け（システムタブ、#567）、
+     AIモデル接続／AIスキル／要望テンプレート（AIタブ）
    - データ更新の節: 取得履歴（直近3回）／日次データ（直近3回）／
      最新の取得値
 2. 両テンプレート内のインライン余白（style 属性内の margin 指定）が
@@ -43,8 +44,10 @@ SETTINGS_SECTIONS = [
     "証券会社",
 ]
 
-# タブ分割（#419）後のAIタブの節。一般タブは残りの節。
+# タブ分割（#419、#567）後の各タブの節。
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
+SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
+GENERAL_SECTIONS = ["KPI", "データ取得", "優待", "証券会社"]
 
 DATA_SECTIONS = [
     "取得履歴（直近3回）",
@@ -102,17 +105,23 @@ def _input_names(body):
 def test_settings_section_order(client, db):
     seed_settings(db)
     general_titles = _h2_titles(client.get("/settings").text)
-    assert general_titles == [
-        s for s in SETTINGS_SECTIONS if s not in AI_SECTIONS
-    ]
+    assert general_titles == GENERAL_SECTIONS
     ai_titles = _h2_titles(client.get("/settings?tab=ai").text)
     assert ai_titles == AI_SECTIONS
+    system_titles = _h2_titles(
+        client.get("/settings?tab=system").text)
+    assert system_titles == SYSTEM_SECTIONS
 
 
 @pytest.mark.parametrize("heading", SETTINGS_SECTIONS)
 def test_settings_each_section_has_section_body(client, db, heading):
     seed_settings(db)
-    path = "/settings?tab=ai" if heading in AI_SECTIONS else "/settings"
+    if heading in AI_SECTIONS:
+        path = "/settings?tab=ai"
+    elif heading in SYSTEM_SECTIONS:
+        path = "/settings?tab=system"
+    else:
+        path = "/settings"
     body = _section_body(client.get(path).text, heading)
     assert body is not None
 
@@ -148,7 +157,7 @@ def test_settings_benefit_section_body_contains_input_and_note(client, db):
 
 def test_settings_log_section_body_contains_input_and_note(client, db):
     seed_settings(db)
-    body = _section_body(client.get("/settings").text, "ログ")
+    body = _section_body(client.get("/settings?tab=system").text, "ログ")
     assert body.find("table") is not None
     assert "log_retention_days" in _input_names(body)
     notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
@@ -157,7 +166,7 @@ def test_settings_log_section_body_contains_input_and_note(client, db):
 
 def test_settings_otel_section_body_contains_inputs_and_note(client, db):
     seed_settings(db)
-    body = _section_body(client.get("/settings").text, "OpenTelemetry連携")
+    body = _section_body(client.get("/settings?tab=system").text, "OpenTelemetry連携")
     assert body.find("table") is not None
     assert "otel_enabled" in _input_names(body)
     assert "otel_endpoint" in _input_names(body)
@@ -167,7 +176,7 @@ def test_settings_otel_section_body_contains_inputs_and_note(client, db):
 
 def test_settings_developer_section_body_contains_input_and_note(client, db):
     seed_settings(db)
-    body = _section_body(client.get("/settings").text, "開発者向け")
+    body = _section_body(client.get("/settings?tab=system").text, "開発者向け")
     assert body.find("table") is not None
     assert "swagger_enabled" in _input_names(body)
     notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]

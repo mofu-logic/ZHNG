@@ -4,9 +4,10 @@
 <div class="tabs">
   <a class="tab{% if settings_tab == 'general' %} active{% endif %}" href="/settings?tab=general">一般</a>
   <a class="tab{% if settings_tab == 'ai' %} active{% endif %}" href="/settings?tab=ai">AI</a>
+  <a class="tab{% if settings_tab == 'system' %} active{% endif %}" href="/settings?tab=system">システム</a>
 </div>
 {% if settings_tab == 'general' %}
-<div class="note">KPIの税率・目標値と、アプリ全体の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
+<div class="note">KPI・データ取得・優待の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
 <form id="settings-form" style="max-width:640px">
   <h2>KPI</h2>
@@ -70,6 +71,11 @@
   <div class="note">優待メモの期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは期限に注意色のタグを付けます。</div>
   </div>
 
+</form>
+{% elif settings_tab == 'system' %}
+<div class="note">ログ・OpenTelemetry連携・開発者向けの設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
+<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
+<form id="settings-form" style="max-width:640px">
   <h2>ログ</h2>
   <div class="section-body">
   <table>
@@ -506,12 +512,33 @@
 <div class="note brokers-empty-note">証券会社はまだ登録がありません。</div>
 {% endif %}
 </div>
+{% endif %}
+{% if settings_tab in ('general', 'system') %}
 <script>
   // Saving goes through the JSON API (/api/v1), same as external
   // clients. There is no bulk save button: each item is saved on its
   // own change (text/number/time on blur, switches as toggled).
   const settingsForm = document.getElementById('settings-form');
   const settingsError = document.getElementById('settings-save-error');
+  // The settings form is split across the general / system tabs
+  // (Issue #567), but PUT /api/v1/settings still takes the full set
+  // of fields (omitted fields reset to their defaults). The values
+  // of the tab that is not shown are embedded here so a save from
+  // one tab never overwrites the other tab's settings; fields shown
+  // on this tab are read from their elements and overlay these.
+  const currentSettings = {{ {
+    'tax_rate_pct': tax_rate_pct|round(10),
+    'target_dividend_total': target_dividend_total|round(10),
+    'target_yield_buy_pct': target_yield_buy_pct|round(10),
+    'target_yield_now_pct': target_yield_now_pct|round(10),
+    'target_yield_portfolio_pct': target_yield_portfolio_pct|round(10),
+    'log_retention_days': log_retention_days,
+    'otel_enabled': otel_enabled,
+    'otel_endpoint': otel_endpoint if otel_endpoint else none,
+    'swagger_enabled': swagger_enabled,
+    'fetch_start_time': fetch_start_time,
+    'benefit_deadline_alert_days': benefit_deadline_alert_days,
+  }|tojson }};
   const FIELD_LABELS = {
     tax_rate_pct: '源泉徴収税率',
     target_dividend_total: '目標：年間配当予想',
@@ -580,23 +607,38 @@
   // Number(null) = 0 in a queued payload and overwrite the saved
   // value with 0.
   function buildPayload() {
+    // A field on the other tab has no element here: fall back to
+    // the embedded current value so it is sent back unchanged.
+    const num = (el, name) =>
+      el ? Number(el.value) : currentSettings[name];
+    const bool = (el, name) =>
+      el ? el.checked : currentSettings[name];
+    const text = (el, name) =>
+      el ? el.value : currentSettings[name];
+    const otelEndpoint =
+      settingsForm.querySelector('[name="otel_endpoint"]');
     return {
-      tax_rate_pct: Number(settingsForm.querySelector('[name="tax_rate_pct"]').value),
-      target_dividend_total: Number(settingsForm.querySelector('[name="target_dividend_total"]').value),
-      target_yield_buy_pct: Number(settingsForm.querySelector('[name="target_yield_buy_pct"]').value),
-      target_yield_now_pct: Number(settingsForm.querySelector('[name="target_yield_now_pct"]').value),
-      target_yield_portfolio_pct: Number(settingsForm.querySelector('[name="target_yield_portfolio_pct"]').value),
-      log_retention_days: Number(settingsForm.querySelector('[name="log_retention_days"]').value),
-      otel_enabled: settingsForm.querySelector('[name="otel_enabled"]').checked,
-      otel_endpoint: strOrNull(settingsForm.querySelector('[name="otel_endpoint"]').value),
-      swagger_enabled: settingsForm.querySelector('[name="swagger_enabled"]').checked,
-      fetch_start_time: settingsForm.querySelector('[name="fetch_start_time"]').value,
-      benefit_deadline_alert_days: Number(settingsForm.querySelector('[name="benefit_deadline_alert_days"]').value),
+      tax_rate_pct: num(settingsForm.querySelector('[name="tax_rate_pct"]'), 'tax_rate_pct'),
+      target_dividend_total: num(settingsForm.querySelector('[name="target_dividend_total"]'), 'target_dividend_total'),
+      target_yield_buy_pct: num(settingsForm.querySelector('[name="target_yield_buy_pct"]'), 'target_yield_buy_pct'),
+      target_yield_now_pct: num(settingsForm.querySelector('[name="target_yield_now_pct"]'), 'target_yield_now_pct'),
+      target_yield_portfolio_pct: num(settingsForm.querySelector('[name="target_yield_portfolio_pct"]'), 'target_yield_portfolio_pct'),
+      log_retention_days: num(settingsForm.querySelector('[name="log_retention_days"]'), 'log_retention_days'),
+      otel_enabled: bool(settingsForm.querySelector('[name="otel_enabled"]'), 'otel_enabled'),
+      otel_endpoint: otelEndpoint
+        ? strOrNull(otelEndpoint.value)
+        : currentSettings.otel_endpoint,
+      swagger_enabled: bool(settingsForm.querySelector('[name="swagger_enabled"]'), 'swagger_enabled'),
+      fetch_start_time: text(settingsForm.querySelector('[name="fetch_start_time"]'), 'fetch_start_time'),
+      benefit_deadline_alert_days: num(settingsForm.querySelector('[name="benefit_deadline_alert_days"]'), 'benefit_deadline_alert_days'),
     };
   }
 
+{% if settings_tab == 'system' %}
   // Keep the /docs opener in sync with the swagger switch without a
   // reload: create the same button when enabled, remove it when not.
+  // The slot lives in the developer section, so this only exists on
+  // the system tab.
   function updateSwaggerDocsButton(enabled) {
     const slot = document.getElementById('swagger-docs-slot');
     if (!slot) return;
@@ -610,6 +652,7 @@
     wrap.appendChild(btn);
     slot.appendChild(wrap);
   }
+{% endif %}
 
   // On success the response view is the saved state: refresh the
   // snapshot (and each field's previousValue) and the derived
@@ -619,8 +662,14 @@
       if (!(el.name in view)) { rememberField(el); return; }
       storeSavedValue(el, view[el.name]);
     });
-    monthlyEl.value = Number(view.target_monthly_income).toLocaleString('ja-JP');
+    // Keep the embedded other-tab values at the saved state.
+    Object.assign(currentSettings, view);
+    if (monthlyEl) {
+      monthlyEl.value = Number(view.target_monthly_income).toLocaleString('ja-JP');
+    }
+{% if settings_tab == 'system' %}
     updateSwaggerDocsButton(view.swagger_enabled);
+{% endif %}
   }
 
   // A failed save leaves its reason in the persistent error area
@@ -689,13 +738,18 @@
   const totalEl = document.querySelector('[name="target_dividend_total"]');
   const monthlyEl = document.querySelector('[name="target_monthly_income"]');
   function calcMonthly() {
+    if (!taxEl || !totalEl || !monthlyEl) return;
     const t = Number.parseFloat(taxEl.value) || 0;
     const d = Number.parseFloat(totalEl.value) || 0;
     monthlyEl.value = Math.round(d * (1 - t / 100) / 12).toLocaleString('ja-JP');
   }
-  [taxEl, totalEl].forEach(el => el.addEventListener('input', calcMonthly));
+  [taxEl, totalEl].forEach(el => {
+    if (el) el.addEventListener('input', calcMonthly);
+  });
   calcMonthly();
 </script>
+{% endif %}
+{% if settings_tab == 'general' %}
 <script>
   // Broker master maintenance goes through its own JSON API
   // (/api/v1/brokers), not the settings form above.
