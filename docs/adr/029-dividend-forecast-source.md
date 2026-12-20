@@ -33,7 +33,11 @@ J-Quantsに統一する決定（ADR 021）は維持したうえで、保存と�
    だけを見る。入口の定義は、日次スナップショット履歴の中で
    開示日が最も新しい配当予想（値・開示日・出所）とする。
    開示日が未記録の行は、その行の日付時点で表示されていた値と
-   して扱い、行の日付を実効日として開示日と比べる。最新行では
+   して扱い、行の日付を実効日として開示日と比べる。ただし
+   最新開示の値と同値の未記録行は競合から外し、開示日付き行を
+   選ぶ（同値の未記録行の実効日が開示日より新しいと、値が
+   同じでも開示日表示が消えるため。2026-12-20 実例確認で追加）。
+   最新行では
    なく開示日（実効日）で選ぶことで、最新行の配当列が空でも
    配当は消えず、古い開示の値が新しい行に入っていても
    最新開示が勝つ。
@@ -117,7 +121,8 @@ J-Quantsに統一する決定（ADR 021）は維持したうえで、保存と�
 - ADR 021（配当予想はJ-Quantsに統一する）
 - ADR 028（現在値の正を日次スナップショットに一本化する）
 - `web/app/core/dividend_forecast.py`（最新開示の配当予想の入口）
-- `web/migrations/versions/0033_current_indicators_view.py`
+- `web/migrations/versions/0033_current_indicators_view.py`・
+  `0034_dividend_disc_date_view.py`
   （指標・配当の読み口 current_indicators VIEW）
 - `docs/data-dictionary.md`（dividend_benefits／daily_snapshots／
   current_indicators）
