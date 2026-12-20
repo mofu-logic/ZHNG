@@ -7,11 +7,11 @@
 銘柄名が相場表由来になる場合は、EDINET書類蓄積の発行者本人の
 提出（有価証券報告書・四半期／半期報告書・臨時報告書とその訂正）
 の提出者名から法人格「株式会社」を除いた正式名に寄せ、引けない
-場合は相場表の略称を使う。価格は株式相場表取り込み済みの最新
-終値、配当予想はJ-Quants財務サマリーの最新予想から引く（引け
-ない銘柄は配当キーを入れず空欄で登録できる）。PBR・自己資本
-比率・時価総額は同じ財務サマリーと最新終値から計算し、ROEは
-財務サマリーの通期ROE項目そのものを使って、項目ごとの開示日と
+場合は相場表の略称を使う。価格は current_prices（終値のある直近行の
+終値、Issue #581）、配当予想はJ-Quants財務サマリーの最新予想
+から引く（引けない銘柄は配当キーを入れず空欄で登録できる）。
+PBR・自己資本比率・時価総額は同じ財務サマリーと直近終値から
+計算し、ROEは財務サマリーの通期ROE項目そのものを使って、項目ごとの開示日と
 併せて fields に入れる。fields の配当・指標は登録入口
 （候補・マスタ・保有・売買等）が日次スナップショットへ保存する
 （fetch_store.save_resolved_snapshot、Issue #577）。webは
@@ -166,6 +166,14 @@ def _latest_snapshot(conn, code):
         (code,)).fetchone()
 
 
+def _current_price(conn, code):
+    """現在値（current_prices＝終値のある直近行の終値、#581）。"""
+    row = conn.execute(
+        "SELECT price FROM current_prices WHERE code = %s",
+        (code,)).fetchone()
+    return float(row["price"]) if row is not None else None
+
+
 def _indicator_fields(analysis_conn, code, price):
     """財務サマリーから求めた指標（ROEは項目そのもの）と開示日の fields を作る。
 
@@ -223,6 +231,7 @@ async def fetch_one_quote(code, *, allow_no_price=False):
             quotation = _quotation_row(main_conn, code)
             latest_quotation_date = _latest_quotation_date(main_conn)
             snap = _latest_snapshot(main_conn, code)
+            price = _current_price(main_conn, code)
         name = _first(
             _clean(existing["name"]) if existing else None,
             _clean(master["name"]) if master else None)
@@ -242,10 +251,13 @@ async def fetch_one_quote(code, *, allow_no_price=False):
             _industry(existing["industry"]) if existing else None,
             _industry(industry_label(master)) if master else None,
             _clean(quotation["industry"]) if quotation else None)
-        price = None
         fields = {}
-        if snap is not None and snap["close_price"] is not None:
-            price = float(snap["close_price"])
+        if snap is not None:
+            # 前日終値・四本値・出来高は最新行の値で、最新行の
+            # 終値の有無にかかわらず入れる（前日終値の正は最新
+            # スナップショットの prev_close。前日終値代替と価格
+            # 妥当性ガードの入力になる、#581）。価格だけは
+            # current_prices（終値のある直近行）に寄せる。
             for key, column in (
                     ("前日終値", "prev_close"), ("始値", "open_price"),
                     ("高値", "day_high"), ("安値", "day_low"),

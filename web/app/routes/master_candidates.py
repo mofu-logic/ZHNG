@@ -49,12 +49,25 @@ def _fetched_price_or_prev_close(price, fields):
     return prev_close, True
 
 
-def _guard_candidate_price(price, fields):
+def _guard_candidate_price(code, price, fields):
     """候補経路の保存前ガード（#79）：解決後の実効価格（前日終値
     代替を含む）に対して価格妥当性の条件だけを適用する。始値・
     高値・安値・出来高は候補経路では保存・使用しないため、その
     全欠落の条件は適用しない（J1）。ガードは候補経路側に置き、
-    fetch_one_quote には入れない（J2）。"""
+    fetch_one_quote には入れない（J2）。
+
+    最新行の終値がNULLの場合、価格は current_prices（終値の
+    ある直近行）か前日終値代替で、最新行の終値ではないため、
+    最新行の高値・安値の範囲との比較は日付の違う値同士の
+    比較になる。その場合だけ高安範囲の条件を外す（#581）。
+    出来高一致・前日終値比の条件は従来どおり適用する。"""
+    with db() as conn:
+        latest = conn.execute(
+            "SELECT close_price FROM daily_snapshots WHERE code = %s"
+            " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
+    if latest is not None and latest["close_price"] is None:
+        fields = {k: v for k, v in fields.items()
+                  if k not in ("高値", "安値")}
     rejection = fetch_service._price_plausibility_rejection(price, fields)
     if rejection is not None:
         raise RuntimeError(f"implausible quote rejected: {rejection}")
@@ -141,7 +154,7 @@ def make_router(*, get_fetch_one_quote):
                 price, fields
             )
             if effective_price is not None:
-                _guard_candidate_price(effective_price, fields)
+                _guard_candidate_price(code, effective_price, fields)
         except RuntimeError as e:
             raise HTTPException(
                 status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
