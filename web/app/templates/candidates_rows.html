@@ -11,11 +11,8 @@
       <td class="num" data-v="{{ r.dividend_yield or 0 }}">{{ r.dividend_yield|pctv }}</td>
       <td class="num" data-v="{{ r.per or 0 }}">{{ r.per|price }}</td>
       <td class="num" data-v="{{ r.pbr or 0 }}">{{ r.pbr|price }}</td>
-      <td class="date">{{ r.pbr_disc_date or '―' }}</td>
       <td class="num" data-v="{{ r.equity_ratio or 0 }}">{{ r.equity_ratio|pctv }}</td>
-      <td class="date">{{ r.equity_ratio_disc_date or '―' }}</td>
       <td class="num" data-v="{{ r.roe or 0 }}">{{ r.roe|pctv }}</td>
-      <td class="date">{{ r.roe_disc_date or '―' }}</td>
       <td>{{ r.policy or '' }}</td>
       <td>{{ r.priority or '' }}</td>
       <td>{{ memo_tip(r.memo) }}</td>
