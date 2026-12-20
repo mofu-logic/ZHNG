@@ -113,7 +113,11 @@ def _item_out(row):
 
 
 def asset_view(conn):
-    """属性ごとの項目・小計と合計を返す（画面とAPIで共通）。"""
+    """属性ごとの項目・小計・合計と保有評価額との差を返す。
+
+    画面とAPIで共通。差は現在の保有評価額合計から資産項目「株」の
+    金額を引いたもので、株項目が無い場合はNone（Issue #589）。
+    """
     ensure_defaults(conn)
     rows = conn.execute(
         "SELECT * FROM asset_items ORDER BY sort_order, id"
@@ -128,7 +132,11 @@ def asset_view(conn):
         )
         total += subtotal
         categories.append({**cat, "items": items, "subtotal_yen": subtotal})
-    return {"categories": categories, "total_yen": total}
+    stock = next((r for r in rows if r["kind"] == "stock"), None)
+    diff = (None if stock is None
+            else holdings_value_yen(conn) - stock["amount_yen"])
+    return {"categories": categories, "total_yen": total,
+            "stock_value_diff_yen": diff}
 
 
 def create_item(conn, category):

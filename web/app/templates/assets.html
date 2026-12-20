@@ -28,6 +28,9 @@
       {% for item in cat["items"] if item.kind == "stock" and item.imported_at %}
       <span class="note">株へ取り込んだ時点：<span class="date">{{ item.imported_at.strftime("%Y-%m-%d %H:%M") }}</span></span>
       {% endfor %}
+      {% if stock_value_diff_yen is not none %}
+      <span class="note" id="asset-stock-diff">現在の保有評価額との差：{{ stock_value_diff_yen|signed }}円</span>
+      {% endif %}
     </div>
     {% endif %}
     {% if not cat["items"] %}
@@ -79,9 +82,21 @@
   function formatYen(v) {
     return Number(v).toLocaleString('ja-JP') + '円';
   }
+  {% if stock_value_diff_yen is not none %}
+  function formatSignedYen(v) {
+    return (v > 0 ? '+' : '') + formatYen(v);
+  }
+  {% endif %}
   function applyTotals(view) {
     document.getElementById('asset-total').textContent =
       formatYen(view.total_yen);
+    {% if stock_value_diff_yen is not none %}
+    const diffEl = document.getElementById('asset-stock-diff');
+    if (diffEl && view.stock_value_diff_yen != null) {
+      diffEl.textContent = '現在の保有評価額との差：' +
+        formatSignedYen(view.stock_value_diff_yen);
+    }
+    {% endif %}
     view.categories.forEach(cat => {
       const el = document.querySelector(
         '[data-subtotal-for="' + cat.key + '"]');
