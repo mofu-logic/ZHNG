@@ -2,8 +2,9 @@
 
 合意済み仕様（Issue #502 コメント、2026-12-18 ろじさん決定）:
 
-1. サマリー画面の日経平均の節を削除する。N225 行が DB に残って
-   いても表示しない（マイグレーションで消えるが二重に安全）。
+1. サマリー画面の日経平均の節を削除する（N225 行は
+   マイグレーション 0026 で削除済みのため、表示側の防御除外も
+   Issue #441 で除去した）。
 2. 夜間バッチ／手動更新で Yahoo!ファイナンス日本から日経平均を
    取得しない。fetch_all は J-Quants 蓄積分の反映だけを行い、
    Yahoo への HTTP リクエストをせず、N225 スナップショットを
@@ -148,7 +149,7 @@ def _assert_no_n225_snapshot(db):
 # --- 1. サマリー画面の日経平均の節 -------------------------------------
 
 
-def test_summary_has_no_nikkei_section_even_with_n225_row(client, db):
+def test_summary_has_no_nikkei_section_with_snapshots(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     for snap_date, close, prev_close in [
@@ -160,17 +161,13 @@ def test_summary_has_no_nikkei_section_even_with_n225_row(client, db):
             " prev_close) VALUES ('9999', %s, %s, %s)",
             (snap_date, close, prev_close),
         )
-    # マイグレーション前など N225 行が残っていても表示しない。
-    db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price, prev_close)"
-        " VALUES ('N225', '2026-11-25', 58000, 57000)"
-    )
     db.commit()
     r = client.get("/summary")
     assert r.status_code == 200
     assert "<h2>日経平均</h2>" not in r.text
     assert "日経平均" not in r.text
-    assert "58,000" not in r.text
+    # 保有銘柄の行自体は表示される（節だけが無い）。
+    assert "テスト銘柄" in r.text
 
 
 def test_summary_has_no_nikkei_section_without_data(client, db):

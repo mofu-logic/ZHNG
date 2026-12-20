@@ -622,10 +622,6 @@ def test_summary_page(client, db):
             (snap_date, close, prev_close, yld),
         )
     db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price, prev_close)"
-        " VALUES ('N225', '2026-11-25', 58000, 57000)"
-    )
-    db.execute(
         "INSERT INTO dividend_changes(run_id, code, old_div, new_div)"
         " VALUES (%s, '9999', 40, 50)",
         (run_id,),
@@ -634,8 +630,7 @@ def test_summary_page(client, db):
     r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
-    # 日経平均の節は削除済み（N225 行が残っていても表示しない）
+    # 日経平均の節は削除済み（Issue #502）
     assert "日経平均" not in body
-    assert "58,000" not in body
     assert "テスト銘柄" in body  # mover / dividend change rows
 
