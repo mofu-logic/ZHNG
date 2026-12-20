@@ -9,8 +9,11 @@ app.core.legacy_linkage へ切り出した（Issue #199）。
 振る舞いは変えない（純粋な移動）。
 
 db.py と config.py にのみ依存する services.py の方針を引き継ぎ、
-このモジュールは derivation.py と config.py にのみ依存し、
-他のサービス層モジュールに依存しない（循環 import を作らない）。
+このモジュールは derivation.py と config.py にのみ依存する。
+例外として _rebuild_key は保有の再導出後に売却損益も再計算する
+ため sale_profit を遅延 import する（sale_profit がこの
+モジュールの _key_events に依存するので、トップレベルでは
+循環 import になる。Issue #588）。
 関数は接続済みの conn を受け取り、呼び出し側がコミットする。
 """
 
@@ -282,32 +285,48 @@ def _require_baseline_choice(conn, *, baseline_included, **kwargs):
 
 def _rebuild_key(conn, code, account_type, broker):
     """Rebuild one key's holdings row from its new-model events
-    (the single-key counterpart of derivation.rebuild_holdings)."""
+    (the single-key counterpart of derivation.rebuild_holdings),
+    then recalculate the key's sale profits so they follow the
+    re-derived state (Issue #588). Every operation that
+    re-derives holdings (baseline correction / placement, trade
+    registration / execution addition / deletion, stock events,
+    transfers, legacy conversion) goes through here, so this is
+    the one place that keeps sales.profit / buy_price in step.
+    A split / consolidation after a sale does not move that
+    sale's profit, because the recalculation only reads the
+    derived average just before each sale event."""
     shares, avg = derive_state(
         _key_events(conn, code, account_type, broker))
-    if shares == 0:
+    # 平均取得単価の無い導出（売りの根拠の買いを削除した等）は
+    # holdings に置けない（avg_price は NOT NULL）ため、保有行を
+    # 持たない。負の株数でも平均があれば従来どおり行に残す
+    # （不整合な導出を妨げない）。
+    if shares == 0 or avg is None:
         conn.execute(
             f"DELETE FROM holdings WHERE {_KEY_WHERE}",
             (code, account_type, broker),
         )
-        return
-    cur = conn.execute(
-        "UPDATE holdings SET avg_price = %s, shares = %s"
-        f" WHERE {_KEY_WHERE}",
-        (avg, shares, code, account_type, broker),
-    )
-    if cur.rowcount == 0:
-        conn.execute(
-            "INSERT INTO holdings(code, account_type, broker,"
-            " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
-            (code, account_type, broker, avg, shares),
+    else:
+        cur = conn.execute(
+            "UPDATE holdings SET avg_price = %s, shares = %s"
+            f" WHERE {_KEY_WHERE}",
+            (avg, shares, code, account_type, broker),
         )
-    # メンバー規則 (#114): 保有になった銘柄はマスタに乗る。
-    conn.execute(
-        "INSERT INTO dividend_benefits(code) VALUES (%s)"
-        " ON CONFLICT(code) DO NOTHING",
-        (code,),
-    )
+        if cur.rowcount == 0:
+            conn.execute(
+                "INSERT INTO holdings(code, account_type, broker,"
+                " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
+                (code, account_type, broker, avg, shares),
+            )
+        # メンバー規則 (#114): 保有になった銘柄はマスタに乗る。
+        conn.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING",
+            (code,),
+        )
+    # 循環 import 回避のため遅延 import する（冒頭の注記参照）。
+    from app.core.sale_profit import _recalculate_key_sale_profits
+    _recalculate_key_sale_profits(conn, code, account_type, broker)
 
 
 def _ensure_starting_baseline(conn, *, code, account_type, broker,

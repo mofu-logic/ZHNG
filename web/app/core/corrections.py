@@ -44,7 +44,6 @@ from app.core.linkage import (
     _validate_execution,
 )
 from app.core.sale_profit import (
-    _recalculate_sale_profit,
     _sale_profit,
 )
 
@@ -58,9 +57,9 @@ from app.core.sale_profit import (
 # merges only the latest correction per target, field by field, so
 # the correction must carry event_date / delta_shares / price in
 # full. After applying, the trade record is realigned to the
-# effective values and sale profits are recalculated: a buy
-# correction recalculates every sale of the same key that has
-# delta events, a sale correction recalculates that sale itself.
+# effective values; sale profits are recalculated by the key
+# rebuild (linkage._rebuild_key, Issue #588), which covers
+# every sale of the key.
 
 
 def _prepare_correction(conn, *, source_type, source_id, kind, row,
@@ -193,10 +192,11 @@ def _preview_correction(conn, *, source_type, source_id, kind, row,
 
 def _apply_correction(conn, *, source_type, source_id, kind, row,
                       executed_date, executed_shares, price):
-    """Post the correction event, rebuild the key, realign the
-    trade record to the effective values, and recalculate the
-    affected sale profits. An inconsistent derivation (negative
-    shares etc.) does not block the correction."""
+    """Post the correction event, rebuild the key (which also
+    recalculates the key's sale profits, Issue #588), and
+    realign the trade record to the effective values. An
+    inconsistent derivation (negative shares etc.) does not
+    block the correction."""
     _, primary, new_delta = _prepare_correction(
         conn, source_type=source_type, source_id=source_id, kind=kind,
         row=row, executed_date=executed_date,
@@ -246,19 +246,6 @@ def _apply_correction(conn, *, source_type, source_id, kind, row,
             f" executed_date = %s, {price_column} = %s WHERE id = %s",
             (total, max_date, primary_price, source_id),
         )
-    if kind == "buy":
-        sales = conn.execute(
-            "SELECT * FROM sales WHERE code = %s"
-            " AND account_type = %s AND broker IS NOT DISTINCT FROM %s",
-            key,
-        ).fetchall()
-        for sale in sales:
-            _recalculate_sale_profit(conn, sale)
-    else:
-        updated = conn.execute(
-            "SELECT * FROM sales WHERE id = %s", (source_id,)
-        ).fetchone()
-        _recalculate_sale_profit(conn, updated)
     return "ok"
 
 

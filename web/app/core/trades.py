@@ -243,11 +243,12 @@ def add_buy_execution(conn, lot_id, *, executed_date,
 def add_sale_execution(conn, sale_id, *, executed_date,
                        executed_shares, price, baseline_included=None):
     """Add one execution to a sale order. Same outcomes and errors
-    as add_buy_execution. The coverage check and the profit use the
-    derivation up to the execution date (spec 3.1): the holding at
-    that point must cover the execution, and the profit grows by
-    (execution price - the average acquisition price at that
-    point) x executed shares, accumulated on sales.profit."""
+    as add_buy_execution. The coverage check uses the derivation
+    up to the execution date (spec 3.1): the holding at that point
+    must cover the execution. The profit is not accumulated here:
+    a linked sale always carries the derived value, which the
+    rebuild recalculates from the delta events (Issue #588), and
+    the returned row is read after that recalculation."""
     row = conn.execute(
         "SELECT * FROM sales WHERE id = %s", (sale_id,)
     ).fetchone()
@@ -263,7 +264,6 @@ def add_sale_execution(conn, sale_id, *, executed_date,
         add_shares=executed_shares, executed_date=executed_date)
     new_total, new_date = _execution_totals(
         row, executed_shares, executed_date)
-    profit = row["profit"]
     if row["account_type"] is not None:
         code = row["code"]
         account_type = row["account_type"]
@@ -290,11 +290,6 @@ def add_sale_execution(conn, sale_id, *, executed_date,
                 "約定株数が保有株数を超えているため、"
                 "約定を追加できません"
             )
-        if avg_at is not None:
-            profit = (
-                Decimal(str(profit)) if profit is not None
-                else Decimal(0)
-            ) + (price_dec - Decimal(str(avg_at))) * executed_shares
         _ensure_starting_baseline(
             conn, code=code, account_type=account_type,
             broker=broker, on_date=executed_date, holding=holding)
@@ -308,10 +303,13 @@ def add_sale_execution(conn, sale_id, *, executed_date,
             before=(shares_at, avg_at), after=after,
             not_in_baseline=baseline_included is False)
         _rebuild_key(conn, code, account_type, broker)
+    # profit / buy_price are left as the rebuild recalculated
+    # them (or, for an unlinked sale, as they were); RETURNING
+    # reads the final row, so the response agrees with the DB.
     row = conn.execute(
-        "UPDATE sales SET executed_shares = %s, executed_date = %s,"
-        " profit = %s WHERE id = %s RETURNING *",
-        (new_total, new_date, profit, sale_id),
+        "UPDATE sales SET executed_shares = %s, executed_date = %s"
+        " WHERE id = %s RETURNING *",
+        (new_total, new_date, sale_id),
     ).fetchone()
     return "ok", row
 
@@ -450,6 +448,14 @@ def create_sale(conn, *, code, name, buy_price,
     if account_type is not None and ex > 0:
         _apply_sale_delta(conn, row, holding, event_date,
                           not_in_baseline=baseline_included is False)
+        # A linked sale always carries the derived buy_price /
+        # profit (Issue #588): the rebuild above recalculated them
+        # in the DB, overwriting any explicit input, so re-read
+        # the row and return the final values. The API response
+        # and the sell_created log then agree with the DB.
+        row = conn.execute(
+            "SELECT * FROM sales WHERE id = %s", (row["id"],),
+        ).fetchone()
     return row
 
 
