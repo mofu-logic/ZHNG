@@ -23,7 +23,19 @@
 銘柄を上書きしない（登録銘柄の市場が取り込み市場と一致する場合
 だけ上書きする）。東証分がまだ無い日は他市場が補完し、後から
 東証分が来ればそちらで上書きされる。
+
+取り込み時は登録済み銘柄の市場・業種も stocks へ反映し、鮮度を
+上げる（Issue #587）。対象は取り込んだ行に含まれる登録済み銘柄
+で、現在の市場が空、または取り込み市場名で始まる銘柄のみ
+（重複上場で他市場の相場表が主市場の表示を上書きしない）。
+市場表示は「市場（区分）」形式（区分が無ければ市場名のみ）、
+業種は行の業種を INDUSTRY_ALIASES で正式名へ寄せて更新し、
+業種が無い行では既存業種を消さない。既存マスタより古い日付の
+取り込みでは反映しない。未登録銘柄は stocks に作らず、銘柄名は
+略称で上書きしない。
 """
+from app.config import INDUSTRY_ALIASES
+from app.quotations.labels import quotation_market_label
 from app.quotations.parse import MARKETS
 
 _UPSERT_SQL = (
@@ -77,9 +89,9 @@ def store_rows(conn, market, snap_date, rows):
     no_trade = 0
     with conn.cursor() as cur:
         for row in rows:
+            current_market = (registered.get(row.code) or "").strip()
             if market != "東証" and row.code in same_day \
-                    and not (registered.get(row.code) or "").startswith(
-                        market):
+                    and not current_market.startswith(market):
                 continue  # 東証優先。他市場は補完だけする
             close = row.close
             prev_close = row.prev_close
@@ -94,23 +106,50 @@ def store_rows(conn, market, snap_date, rows):
                 (row.code, snap_date, close, prev_close, row.open,
                  row.high, row.low, row.volume),
             )
-    _store_master(conn, market, snap_date, rows)
+    if _store_master(conn, market, snap_date, rows):
+        _reflect_registered(conn, market, rows, registered)
     return {"row_count": len(rows), "no_trade_count": no_trade}
+
+
+def _reflect_registered(conn, market, rows, registered):
+    """登録済み銘柄の市場・業種を stocks へ反映する（#587）。
+
+    対象は取り込んだ行に含まれる登録済み銘柄で、現在の市場が空
+    （空白のみを含む）、または取り込み市場名で始まる銘柄のみ。
+    業種が無い行では既存業種を消さない。呼び出し側がコミットする。
+    """
+    with conn.cursor() as cur:
+        for row in rows:
+            if row.code not in registered:
+                continue
+            current = (registered[row.code] or "").strip()
+            if current and not current.startswith(market):
+                continue
+            label = quotation_market_label(market, row.segment)
+            industry = (row.industry or "").strip() or None
+            if industry is not None:
+                industry = INDUSTRY_ALIASES.get(industry, industry)
+            cur.execute(
+                "UPDATE stocks SET market = %s,"
+                " industry = COALESCE(%s, industry) WHERE code = %s",
+                (label, industry, row.code))
 
 
 def _store_master(conn, market, snap_date, rows):
     """相場表由来マスタを市場ごとの最新取り込み分に置き換える。
 
-    既存分より古い日付の取り込みではマスタを巻き戻さない
-    （価格スナップショットは呼び出し側で従来どおり入る）。
-    呼び出し側がコミットし、失敗時は全体をロールバックする。
+    既存分より古い日付の取り込みではマスタを巻き戻さず False を
+    返す（価格スナップショットは呼び出し側で従来どおり入る。
+    stocks への市場・業種の反映も同じく止めるため、呼び出し側が
+    戻り値で判定する）。呼び出し側がコミットし、失敗時は全体を
+    ロールバックする。
     """
     current = conn.execute(
         "SELECT MAX(snap_date) AS snap_date FROM quotation_master"
         " WHERE market = %s", (market,)).fetchone()
     if current["snap_date"] is not None \
             and snap_date < current["snap_date"]:
-        return
+        return False
     conn.execute(
         "DELETE FROM quotation_master WHERE market = %s", (market,))
     with conn.cursor() as cur:
@@ -120,6 +159,7 @@ def _store_master(conn, market, snap_date, rows):
             " VALUES (%s,%s,%s,%s,%s,%s,%s)",
             [(row.code, market, row.segment, row.category,
               row.industry, row.short_name, snap_date) for row in rows])
+    return True
 
 
 def record_import(conn, market, snap_date, *, status, row_count,

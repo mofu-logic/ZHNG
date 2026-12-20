@@ -4,6 +4,8 @@
 （解析用DBに蓄積済み、東証上場銘柄のみ、無料枠は12週間遅延）→
 相場表由来マスタ（quotation_master、東証＞名証＞福証＞札証）で、
 項目ごとに空でない上位の値を正とし、空の項目だけ下位で埋める。
+相場表由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み
+時反映・夜間反映と揃える）。
 銘柄名が相場表由来になる場合は、EDINET書類蓄積の発行者本人の
 提出（有価証券報告書・四半期／半期報告書・臨時報告書とその訂正）
 の提出者名から法人格「株式会社」を除いた正式名に寄せ、引けない
@@ -24,13 +26,16 @@ fields のキーは日次スナップショットの列に対応する日本語�
 加えたもの。業種が引けない場合は「業種」キー自体を入れない。
 """
 from app.analysis_db import analysis_db_conn
+from app.config import INDUSTRY_ALIASES
 from app.db import db as _main_db
 from app.edinet_documents import normalize_stock_code
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, lookup_master, market_label
-
-_QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
+from app.quotations.labels import (
+    QUOTATION_MARKET_PRIORITY,
+    quotation_market_label,
+)
 
 # 発行者本人の提出とみなす書類種別（有価証券報告書・四半期報告書・
 # 半期報告書・臨時報告書とその訂正）。大量保有報告書（350）等、
@@ -59,6 +64,18 @@ def _industry(value):
     """
     value = _clean(value)
     return None if value == "その他" else value
+
+
+def _quotation_industry(value):
+    """相場表由来の業種を INDUSTRY_ALIASES で正式名へ寄せて返す。
+
+    空の値は None（下位で埋める材料が無い）。対応表に無い値は
+    そのまま使う（取り込み時反映・夜間反映と揃える）。
+    """
+    value = _clean(value)
+    if value is None:
+        return None
+    return INDUSTRY_ALIASES.get(value, value)
 
 
 def stock_info_incomplete(row):
@@ -94,15 +111,8 @@ def _quotation_row(conn, code):
         " FROM quotation_master WHERE code = %s", (code,)).fetchall()
     if not rows:
         return None
-    return min(rows, key=lambda r: _QUOTATION_PRIORITY.get(
-        r["market"], len(_QUOTATION_PRIORITY)))
-
-
-def _quotation_market_label(row):
-    segment = _clean(row["segment"])
-    if segment:
-        return f"{row['market']}（{segment}）"
-    return row["market"]
+    return min(rows, key=lambda r: QUOTATION_MARKET_PRIORITY.get(
+        r["market"], len(QUOTATION_MARKET_PRIORITY)))
 
 
 def _latest_quotation_date(conn):
@@ -112,11 +122,13 @@ def _latest_quotation_date(conn):
     return row["snap_date"] if row else None
 
 
-def _edinet_formal_name(analysis_conn, code):
+def edinet_formal_name(analysis_conn, code):
     """EDINET蓄積の発行者提出から正式名（法人格除去）を返す。
 
     蓄積テーブル自体が無い・発行者提出が無い・提出者名が空の
-    場合は None（呼び出し側が相場表の略称へ落とす）。
+    場合は None（呼び出し側が既存の名前・相場表の略称へ落とす）。
+    新規登録の解決と、夜間反映（jquants_apply、Issue #587）で
+    共用する。
     """
     exists = analysis_conn.execute(
         "SELECT to_regclass('public.edinet_documents') AS reg"
@@ -239,18 +251,21 @@ async def fetch_one_quote(code, *, allow_no_price=False):
             # 相場表由来の名前だけEDINET正式名へ寄せる（既存・
             # J-Quantsの名前は置き換えない）。
             name = _first(
-                _edinet_formal_name(analysis_conn, code),
+                edinet_formal_name(analysis_conn, code),
                 _clean(quotation["short_name"]))
         if name is None:
             raise _not_found_error(code, latest_quotation_date)
         market = _first(
             _clean(existing["market"]) if existing else None,
             market_label(master) if master else None,
-            _quotation_market_label(quotation) if quotation else None)
+            quotation_market_label(
+                quotation["market"], _clean(quotation["segment"]))
+            if quotation else None)
         industry = _first(
             _industry(existing["industry"]) if existing else None,
             _industry(industry_label(master)) if master else None,
-            _clean(quotation["industry"]) if quotation else None)
+            _quotation_industry(quotation["industry"])
+            if quotation else None)
         fields = {}
         if snap is not None:
             # 前日終値・四本値・出来高は最新行の値で、最新行の
