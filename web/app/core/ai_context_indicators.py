@@ -8,17 +8,22 @@
 
 実績はEDINETを正、予想・配当予想はJ-Quantsを正とする
 （#489、#502）。予想の行には予想であること・対象期間・開示日・
-12週間遅延を明示する。
+12週間遅延を明示する。PBR・自己資本比率・時価総額・ROEは
+EDINET財務系列から再計算せず、日次スナップショット保存値
+（current_indicators、J-Quants財務サマリーから反映）をそのまま
+使い、項目ごとの開示日・出典・12週間遅延を明示する（#584、
+ADR 031）。保存値が無い項目は不足として明示し、再計算へ
+フォールバックしない。P/Sの時価総額も同じ保存値を使う。
 """
 from datetime import date
+from decimal import Decimal
 
 from app.core.ai_context_forecast_indicators import (
     forecast_growth_line, forecast_margin_line,
     forecast_payout_line, forecast_per_line)
 from app.core.ai_context_indicator_common import (
-    dividend_value, millions, missing_line, period_end,
-    period_value, price_missing, price_note, price_value,
-    shares as _shares, yen)
+    date_text, dividend_value, millions, missing_line, period_end,
+    period_value, price_missing, price_note, price_value, yen)
 from app.core.ai_context_series_indicators import (
     dividend_cagr_line, dividend_change_line, doe_line,
     eps_increase_line, free_cash_flow_line,
@@ -29,13 +34,13 @@ _HEADER = (
     "プログラムで計算した指標です。入力が欠ける指標は不足として"
     "明示し、推測で補わないでください。財務系列と予想の金額の入力は"
     "百万円単位で示します（現在値・1株配当（会社予想）・"
-    "EPS（実績・予想）・BPS・1株当たりフリーキャッシュフローは円、"
+    "EPS（実績・予想）・1株当たりフリーキャッシュフローは円、"
     "発行済株式総数は株）。")
 
 
 def build_indicator_section(price, dividend, annual, forecast=None,
                             forecast_reason=None,
-                            trading_days=None):
+                            trading_days=None, saved_indicators=None):
     """現在値・1株配当・年度系列・最新予想から指標の節を組み立てる。
 
     price は {"value": 円, "as_of": date/datetime, "source": 文言}
@@ -48,7 +53,12 @@ def build_indicator_section(price, dividend, annual, forecast=None,
     取れない場合は forecast_reason に理由を渡す（#489）。
     trading_days は株式相場表の日次データ（snap_date・close_price・
     volume）の列か None／空列で、順序は問わない（#535）。無い場合は
-    20日平均売買代金だけ不足として明示する。
+    20日平均売買代金だけ不足として明示する。saved_indicators は
+    current_indicators の列名どおりの dict（pbr・equity_ratio・
+    market_cap_m・roe と各 *_disc_date。自己資本比率・ROEは%値、
+    時価総額は百万円、開示日は date）か None で、PBR・自己資本
+    比率・時価総額・ROEとP/Sの時価総額にそのまま使う（#584）。
+    項目の値が None の場合はその項目だけ不足として明示する。
     """
     periods = list(annual) if annual else []
     ctx = {
@@ -60,6 +70,7 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         "forecast": forecast,
         "forecast_reason": forecast_reason,
         "trading_days": trading_days,
+        "saved_indicators": saved_indicators or {},
     }
     lines = [
         _per_line(ctx),
@@ -136,31 +147,54 @@ def _per_line(ctx):
             f"{price_note(ctx)}、{_edinet_note(ctx, 'EPS')}）")
 
 
+# 保存値（#584、ADR 031）: PBR・自己資本比率・時価総額・ROEは
+# 日次スナップショット保存値（current_indicators）をそのまま使い、
+# EDINET財務系列から再計算しない。時価総額は自己株式を除く
+# 画面側保存値が正（ADR 022）。
+_SAVED_SOURCE = (
+    "日次スナップショット保存値（current_indicators）。"
+    "出典: J-Quants財務サマリーから反映した値で、無料枠12週間遅延")
+
+
+def _saved_raw(ctx, key):
+    return ctx["saved_indicators"].get(key)
+
+
+def _saved_value(ctx, key):
+    value = _saved_raw(ctx, key)
+    return None if value is None else float(value)
+
+
+def _saved_note(ctx, disc_key):
+    disc_date = _saved_raw(ctx, disc_key)
+    disc = (f"開示日 {date_text(disc_date)}" if disc_date
+            else "開示日は未記録")
+    return f"{disc}、{_SAVED_SOURCE}"
+
+
+def _saved_missing(label):
+    return missing_line(
+        label,
+        ["日次スナップショット保存値（current_indicators）が"
+         "無いため算出できません"
+         "（EDINET財務系列からの再計算はしません）"])
+
+
+def _saved_millions(value):
+    # 保存時価総額は百万円単位。端数（REIT等）を切り捨てない。
+    return f"{Decimal(str(value)).normalize():,f}百万円"
+
+
+def _saved_ratio_line(ctx, label, key, unit):
+    value = _saved_value(ctx, key)
+    if value is None:
+        return _saved_missing(label)
+    return (f"- {label}: {value:.2f}{unit}"
+            f"（{_saved_note(ctx, f'{key}_disc_date')}）")
+
+
 def _pbr_line(ctx):
-    price = price_value(ctx)
-    equity = period_value(ctx["latest"], "shareholders_equity")
-    shares = period_value(ctx["latest"], "issued_shares")
-    reasons = []
-    if price is None:
-        reasons.append(price_missing())
-    if equity is None:
-        reasons.append(_item_missing(ctx, "株主資本"))
-    if shares is None:
-        reasons.append(_item_missing(ctx, "発行済株式総数"))
-    if reasons:
-        return missing_line("PBR", reasons)
-    if equity <= 0 or shares <= 0:
-        return missing_line(
-            "PBR",
-            ["株主資本または発行済株式総数が0以下のため"
-             "BPSに意味がありません"], kind="算出不可")
-    bps = equity / shares
-    return (f"- PBR: {price / bps:.2f}倍"
-            f"（現在値 {yen(price)} ÷ BPS {yen(bps)}。"
-            f"BPS = 株主資本 {millions(equity)} ÷ 発行済株式総数 "
-            f"{_shares(shares)}（自己株式を含む発行済株式総数を使用）。"
-            f"{price_note(ctx)}、"
-            f"{_edinet_note(ctx, '株主資本・発行済株式総数')}）")
+    return _saved_ratio_line(ctx, "PBR", "pbr", "倍")
 
 
 def _yield_line(ctx):
@@ -182,47 +216,33 @@ def _yield_line(ctx):
             f"配当の出所: {source}、{price_note(ctx)}）")
 
 
-def _ratio_line(ctx, label, numerator_key, numerator_item,
-                denominator_key, denominator_item, note_item,
-                suffix=""):
-    numerator = period_value(ctx["latest"], numerator_key)
-    denominator = period_value(ctx["latest"], denominator_key)
-    reasons = []
-    if numerator is None:
-        reasons.append(_item_missing(ctx, numerator_item))
-    if denominator is None:
-        reasons.append(_item_missing(ctx, denominator_item))
-    if reasons:
-        return missing_line(label, reasons)
-    if denominator <= 0:
-        return missing_line(
-            label,
-            [f"{denominator_item}が0以下のため比率に意味がありません"],
-            kind="算出不可")
-    return (f"- {label}: {numerator / denominator * 100:.2f}%"
-            f"（{numerator_item} {millions(numerator)} ÷ "
-            f"{denominator_item} {millions(denominator)}。"
-            f"{_edinet_note(ctx, note_item)}{suffix}）")
-
-
 def _roe_line(ctx):
-    return _ratio_line(
-        ctx, "ROE", "profit_attributable_to_owners",
-        "親会社株主に帰属する純利益", "shareholders_equity",
-        "期末株主資本", "純利益・期末株主資本",
-        suffix="。期末株主資本ベース")
+    return _saved_ratio_line(ctx, "ROE", "roe", "%")
 
 
 def _equity_ratio_line(ctx):
-    return _ratio_line(
-        ctx, "自己資本比率", "shareholders_equity", "株主資本",
-        "total_assets", "総資産", "株主資本・総資産")
+    return _saved_ratio_line(ctx, "自己資本比率", "equity_ratio", "%")
 
 
 def _operating_margin_line(ctx):
-    return _ratio_line(
-        ctx, "営業利益率", "operating_income", "営業利益",
-        "net_sales", "売上高", "営業利益・売上高")
+    income = period_value(ctx["latest"], "operating_income")
+    sales = period_value(ctx["latest"], "net_sales")
+    reasons = []
+    if income is None:
+        reasons.append(_item_missing(ctx, "営業利益"))
+    if sales is None:
+        reasons.append(_item_missing(ctx, "売上高"))
+    if reasons:
+        return missing_line("営業利益率", reasons)
+    if sales <= 0:
+        return missing_line(
+            "営業利益率",
+            ["売上高が0以下のため比率に意味がありません"],
+            kind="算出不可")
+    return (f"- 営業利益率: {income / sales * 100:.2f}%"
+            f"（営業利益 {millions(income)} ÷ "
+            f"売上高 {millions(sales)}。"
+            f"{_edinet_note(ctx, '営業利益・売上高')}）")
 
 
 def _comparable(ctx):
@@ -288,25 +308,12 @@ def _growth_line(ctx, label, key, item):
 
 
 def _market_cap_line(ctx):
-    price = price_value(ctx)
-    shares = period_value(ctx["latest"], "issued_shares")
-    reasons = []
-    if price is None:
-        reasons.append(price_missing())
-    if shares is None:
-        reasons.append(_item_missing(ctx, "発行済株式総数"))
-    if reasons:
-        return missing_line("時価総額", reasons)
-    if shares <= 0:
-        return missing_line(
-            "時価総額",
-            ["発行済株式総数が0以下のため算出できません"],
-            kind="算出不可")
-    cap = price * shares
-    return (f"- 時価総額: {millions(cap)}"
-            f"（現在値 {yen(price)} × 発行済株式総数 "
-            f"{_shares(shares)}（自己株式を含む発行済株式総数を使用）。"
-            f"{price_note(ctx)}、{_edinet_note(ctx, '発行済株式総数')}）")
+    value = _saved_raw(ctx, "market_cap_m")
+    if value is None:
+        return _saved_missing("時価総額")
+    return (f"- 時価総額: {_saved_millions(value)}"
+            "（自己株式を除く株式数で計算した値。"
+            f"{_saved_note(ctx, 'market_cap_disc_date')}）")
 
 
 # 有利子負債の構成区分（#545）。日本基準は5区分の合計、IFRSは
@@ -404,36 +411,36 @@ def _debt_to_capital_line(ctx):
 
 
 def _price_to_sales_line(ctx):
-    """P/S（時価総額÷直近年度売上高、#545）。"""
-    price = price_value(ctx)
-    shares = period_value(ctx["latest"], "issued_shares")
+    """P/S（保存時価総額÷直近年度売上高、#545、#584）。
+
+    時価総額は日次スナップショット保存値（自己株式を除く）を
+    そのまま使い、売上高はEDINET直近年度を使う。保存値が無い
+    場合は現在値×発行済株式総数へフォールバックしない。
+    """
+    cap_m = _saved_raw(ctx, "market_cap_m")
     sales = period_value(ctx["latest"], "net_sales")
     reasons = []
-    if price is None:
-        reasons.append(price_missing())
-    if shares is None:
-        reasons.append(_item_missing(ctx, "発行済株式総数"))
+    if cap_m is None:
+        reasons.append(
+            "時価総額の日次スナップショット保存値"
+            "（current_indicators）が無いため算出できません"
+            "（現在値×発行済株式総数での再計算はしません）")
     if sales is None:
         reasons.append(_item_missing(ctx, "売上高"))
     if reasons:
         return missing_line("P/S（株価売上高倍率）", reasons)
-    invalid = []
-    if shares <= 0:
-        invalid.append("発行済株式総数が0以下のため算出できません")
     if sales <= 0:
-        invalid.append(
-            f"売上高が0以下（{millions(sales)}）のため"
-            "倍率に意味がありません")
-    if invalid:
-        return missing_line("P/S（株価売上高倍率）", invalid,
-                            kind="算出不可")
-    cap = price * shares
-    return (f"- P/S（株価売上高倍率）: {cap / sales:.2f}倍"
-            f"（時価総額 {millions(cap)} ÷ 売上高 {millions(sales)}。"
-            f"時価総額 = 現在値 {yen(price)} × 発行済株式総数 "
-            f"{_shares(shares)}（自己株式を含む発行済株式総数を"
-            f"使用）。{price_note(ctx)}、"
-            f"{_edinet_note(ctx, '売上高・発行済株式総数')}）")
+        return missing_line(
+            "P/S（株価売上高倍率）",
+            [f"売上高が0以下（{millions(sales)}）のため"
+             "倍率に意味がありません"], kind="算出不可")
+    return (f"- P/S（株価売上高倍率）: "
+            f"{float(cap_m) * 1_000_000 / sales:.2f}倍"
+            f"（時価総額 {_saved_millions(cap_m)}"
+            "（自己株式を除く株式数で計算した値。"
+            f"{_saved_note(ctx, 'market_cap_disc_date')}）"
+            f"÷ 売上高 {millions(sales)}。"
+            f"{_edinet_note(ctx, '売上高')}）")
 
 
 def _interest_coverage_line():

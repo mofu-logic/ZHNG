@@ -768,11 +768,11 @@ def test_parse_issued_shares_fractional_conflict_rejected():
 
 
 def test_format_and_indicator_fractional_issued_shares_not_truncated():
-    """端数のある発行済株式総数を表示・計算で切り捨てない。
+    """端数のある発行済株式総数を表示で切り捨てない。
 
-    財務系列表と計算済み指標（時価総額・株数表示）の両方で
-    ``2,544.81`` の水準を保つ。時価総額は現在値100,000円×
-    2,544.81口＝254.481百万円。
+    財務系列表で ``2,544.81`` の水準を保つ。計算済み指標の時価総額は
+    Issue #584 で日次スナップショット保存値をそのまま使うため、
+    端数のある保存値254.481百万円も切り捨てずに出す。
     """
     from app.core.ai_context_indicators import build_indicator_section
 
@@ -782,14 +782,21 @@ def test_format_and_indicator_fractional_issued_shares_not_truncated():
     period["values"] = {**CURRENT_VALUES, "issued_shares": 2544.81}
     assert "2,544.81" in _format([period])
 
+    price = {"value": 100_000, "as_of": date(2026, 12, 18),
+             "source": "現在値（夜間取得）"}
     section = build_indicator_section(
-        {"value": 100_000, "as_of": date(2026, 12, 18),
-         "source": "現在値（夜間取得）"},
-        None, [period])
+        price, None, [period],
+        saved_indicators={
+            "pbr": None, "pbr_disc_date": None,
+            "equity_ratio": None, "equity_ratio_disc_date": None,
+            "market_cap_m": 254.481,
+            "market_cap_disc_date": date(2026, 2, 12),
+            "roe": None, "roe_disc_date": None})
     market_cap = next(
-        line for line in section.splitlines() if "時価総額" in line)
+        line for line in section.splitlines()
+        if line.startswith("- 時価総額:"))
     assert "254.481百万円" in market_cap, market_cap
-    assert "2,544.81株" in market_cap, market_cap
+    assert "保存値" in market_cap, market_cap
 
 
 # ------------------------------------------------- 系列化（文脈側）

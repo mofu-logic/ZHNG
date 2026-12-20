@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.ai_context_indicators import build_indicator_section
+from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
 from app.core.ai_context_series_indicators import TRADING_DAYS
 from app.core.ai_edinet_financials import fetch_financial_series
@@ -236,11 +237,32 @@ def collect_indicator_inputs(conn, code):
     最新開示の配当予想の入口）で集め、時点と出所を付ける。無いものは
     None（#472）。trading_days は株式相場表の日次データで
     終値・出来高のそろう直近20営業日分を古い順に返し、無ければ
-    空list（#535）。
+    空list（#535）。saved_indicators は読み口 current_indicators
+    の保存指標（PBR・自己資本比率・時価総額・ROEと各開示日）で、
+    行が無ければ None（#584）。
     """
     return {"price": _latest_price(conn, code)[0],
             "dividend": _collect_dividend(conn, code),
-            "trading_days": _collect_trading_days(conn, code)}
+            "trading_days": _collect_trading_days(conn, code),
+            "saved_indicators": _collect_saved_indicators(conn, code)}
+
+
+_SAVED_INDICATOR_KEYS = (
+    "pbr", "pbr_disc_date", "equity_ratio", "equity_ratio_disc_date",
+    "market_cap_m", "market_cap_disc_date", "roe", "roe_disc_date")
+
+
+def _collect_saved_indicators(conn, code):
+    """保存指標を読み口 current_indicators から集める（#584）。
+
+    項目ごとに値のある直近行の値と開示日が返るため、相場表
+    取り込み直後の空欄行でも消えない。行が無ければ None、行が
+    あれば各項目 None を含む dict を返す。
+    """
+    row = fetch_indicators(conn, code)
+    if row is None:
+        return None
+    return {key: row[key] for key in _SAVED_INDICATOR_KEYS}
 
 
 def _collect_trading_days(conn, code):
@@ -381,7 +403,8 @@ def _indicator_section(edinet_result, indicator_inputs,
         inputs.get("price"), inputs.get("dividend"),
         series.get("annual"), forecast=forecast,
         forecast_reason=reason,
-        trading_days=inputs.get("trading_days"))
+        trading_days=inputs.get("trading_days"),
+        saved_indicators=inputs.get("saved_indicators"))
 
 
 def append_context_values(context, code, *, jgb_fetcher=None,
