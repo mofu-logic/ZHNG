@@ -51,7 +51,7 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     body = r.json()
     assert body["code"] == "7777"
     assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] == 1000.0  # from the JP_PAGE fixture
+    assert body["close_price"] == 1000.0  # from the seeded snapshot
     assert body["snap_date"] == "2026-11-25"
     # Registered without writing any price store (Issue #137/#441:
     # the listed date/price come from the imported snapshot, which
