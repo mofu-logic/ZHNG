@@ -13,7 +13,6 @@ import re
 from fastapi import APIRouter, HTTPException
 
 from app import fetch_service
-from app.core.candidates import candidate_list_price
 from app.db import db
 from app.observability import emit_event
 from app.routes.serializers import _candidate_out
@@ -33,22 +32,22 @@ from app.services import (
 )
 
 
-def _price_or_prev_close(price, fields):
-    """The price a candidate is shown / registered with.
+def _fetched_price_or_prev_close(price, fields):
+    """取得した価格（無ければ前日終値代替、どちらも無ければ None）。
 
     A live price wins as-is. When there is no current price,
     the previous close stands in for it and the caller flags the
-    substitution so the UI can say so. With neither, there is no
-    price to show at all: a 422, shared by preview and create so
-    the wording cannot drift between them."""
+    substitution so the UI can say so. With neither, the price is
+    simply absent (None, not a substitute): having no price is not
+    a reason to block preview or registration (2026-12-20
+    decision; a newly listed stock may not be in the quotation
+    table yet, or may have no trades). The list shows "―" then.
+    Shared by preview and create so the two cannot drift."""
     if price is not None:
         return price, False
     prev_close = fields.get("前日終値")
     if prev_close is None or prev_close <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail="株価が表示されていません。時間をおいて再度お試しください。",
-        )
+        return None, False
     return prev_close, True
 
 
@@ -137,8 +136,11 @@ def make_router(*, get_fetch_one_quote):
             # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
             raise HTTPException(status_code=404, detail=str(e))
         try:
-            price, price_is_prev_close = _price_or_prev_close(price, fields)
-            _guard_candidate_price(price, fields)
+            price, price_is_prev_close = _fetched_price_or_prev_close(
+                price, fields
+            )
+            if price is not None:
+                _guard_candidate_price(price, fields)
         except RuntimeError:
             # 候補価格ガードによる拒否は従来文言のまま（#79）
             raise HTTPException(status_code=404, detail="銘柄が見つかりませんでした")
@@ -159,18 +161,17 @@ def make_router(*, get_fetch_one_quote):
         # fetched at all is not registered. A fetched price is not
         # stored, so the response price comes from the same source as
         # the list (current_prices, or the latest snapshot's previous
-        # close); when the fetch carries no price but that source has
-        # one, registration still proceeds with the listed price.
+        # close). Having no price at all (neither fetched nor listed)
+        # does not block registration (2026-12-20 decision); the
+        # plausibility guard still rejects an implausible fetched
+        # price (or previous-close substitute) when one is present.
         try:
             market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
-            try:
-                effective_price, _ = _price_or_prev_close(price, fields)
+            effective_price, _ = _fetched_price_or_prev_close(
+                price, fields
+            )
+            if effective_price is not None:
                 _guard_candidate_price(effective_price, fields)
-            except HTTPException:
-                with db() as conn:
-                    listed_price = candidate_list_price(conn, code)
-                if listed_price is None:
-                    raise
         except RuntimeError as e:
             raise HTTPException(
                 status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"
