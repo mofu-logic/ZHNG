@@ -22,7 +22,8 @@
   （移行で入れた新しい開示の値や開示日未記録の表示値を、
   12週間遅延の古い開示で消さないため。指標の反映は行う）。
 - 日次スナップショット: 対象銘柄の最新行に配当予想・配当
-  利回り・PER（終値÷予想EPS）・開示日を反映する。スナップ
+  利回り・PER（直近終値÷予想EPS）・開示日を反映する。価格
+  入力は current_prices（終値のある直近行、Issue #581）。スナップ
   ショット行が無い銘柄は開示日の行を作って配当予想を残す。
   PBR・自己資本比率・時価総額・ROEは、配当予想の有無にかかわらず財務
   サマリーから計算して反映し（jquants_indicators）、項目ごとの
@@ -101,13 +102,15 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
     """最新行へ配当予想（ある場合）と指標を反映する。
 
     指標は配当予想の有無にかかわらず毎回反映し、計算できない
-    項目はNULLへ上書きする。配当予想が無い場合は配当まわりの
+    項目はNULLへ上書きする。価格入力は current_prices（終値の
+    ある直近行）で、最新行の終値がNULLでも直近終値で計算する
+    （#581）。配当予想が無い場合は配当まわりの
     列には触らない（既存値を消さない）。スナップショット行が
     無い銘柄は、配当予想がある場合だけ開示日の行を作って残す
     （終値が無いため現在値には影響しない）。
     """
     snap = main_conn.execute(
-        "SELECT snap_date, close_price, dividend_forecast"
+        "SELECT snap_date"
         " FROM daily_snapshots WHERE code = %s"
         " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
     if snap is None:
@@ -121,8 +124,11 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
                 " dividend_disc_date = EXCLUDED.dividend_disc_date",
                 (code, disc_date, dividend, disc_date))
         return
-    indicators = latest_indicators(
-        analysis_conn, code, snap["close_price"])
+    current = main_conn.execute(
+        "SELECT price FROM current_prices WHERE code = %s",
+        (code,)).fetchone()
+    price = current["price"] if current is not None else None
+    indicators = latest_indicators(analysis_conn, code, price)
     sets = ("pbr = %s, pbr_disc_date = %s, equity_ratio = %s,"
             " equity_ratio_disc_date = %s, market_cap_m = %s,"
             " market_cap_disc_date = %s, roe = %s,"
@@ -134,7 +140,7 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
               indicators["market_cap_disc_date"],
               indicators["roe"], indicators["roe_disc_date"]]
     if dividend is not None:
-        close = float(snap["close_price"]) if snap["close_price"] else None
+        close = float(price) if price else None
         yield_pct = dividend / close * 100 if close else None
         per = close / eps if close and eps and eps > 0 else None
         sets += (", dividend_forecast = %s, dividend_yield = %s,"

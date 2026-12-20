@@ -35,7 +35,8 @@ def save_resolved_snapshot(conn, code, fields):
     ため現在値には影響しない）。指標は計算できない項目を
     NULLで上書きし、配当が解決できない場合は配当列に触らない
     （夜間バッチの反映と同じ形）。既存の配当の実効日が解決した
-    開示日より新しい場合は、古い開示で上書きしない。
+    開示日より新しい場合は、古い開示で上書きしない。利回り
+    補完の価格入力は current_prices（終値のある直近行、#581）。
     """
     dividend = fields.get("1株配当（会社予想）")
     disc_date = fields.get("配当予想開示日")
@@ -59,13 +60,16 @@ def save_resolved_snapshot(conn, code, fields):
                 " LIMIT 1", (code,)).fetchone():
             return
     latest = conn.execute(
-        "SELECT snap_date, close_price FROM daily_snapshots"
+        "SELECT snap_date FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
         (code,)).fetchone()
     yield_pct = fields.get("配当利回り（会社予想）")
-    if (dividend is not None and yield_pct is None
-            and latest is not None and latest["close_price"]):
-        yield_pct = dividend / float(latest["close_price"]) * 100
+    if dividend is not None and yield_pct is None:
+        current = conn.execute(
+            "SELECT price FROM current_prices WHERE code = %s",
+            (code,)).fetchone()
+        if current is not None and current["price"]:
+            yield_pct = dividend / float(current["price"]) * 100
     values = dict(indicators, **indicator_dates)
     if dividend is not None:
         values.update(
