@@ -28,7 +28,6 @@ from app.observability import (
     emit_event,
     setup_observability,
 )
-from app.stock_resolve import fetch_one_quote
 from app.settings import (
     app_config,
     prune_app_logs,
@@ -48,14 +47,6 @@ from app.routes.system import install_request_logging, mount_static
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
-
-# fetch_one_quote はテストが app.main 経由で触る接点として残す
-# （フェイク配線の整理は後段で行う）。実体は app.stock_resolve に
-# あり、main.py 内のコードでは直接使わないため、__all__ に載せて
-# 未使用 import として lint に指摘されないようにする。
-__all__ = [
-    "fetch_one_quote",
-]
 
 tracer = setup_observability(DATABASE_URL)
 

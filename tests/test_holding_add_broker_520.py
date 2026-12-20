@@ -342,13 +342,13 @@ def test_add_holding_unregistered_broker_unknown_code_registers_nothing(
     # 証券会社の検証が銘柄の取得・登録より先であること:
     # 未登録証券会社＋未知コードでは銘柄も登録されない。
     # 取得経路に入ったら失敗する形にして実ネットワークへ出ない。
-    from app.routes import holdings as holdings_routes
+    from app import stock_resolve
 
     async def _fetch_must_not_run(code, **kwargs):
         raise RuntimeError("銘柄取得が証券会社検証より先に走った")
 
     monkeypatch.setattr(
-        holdings_routes, "fetch_one_quote", _fetch_must_not_run)
+        stock_resolve, "resolve_stock_info", _fetch_must_not_run)
     _seed_broker(db)
     r = _add(client, code="7777", broker=UNREGISTERED)
     assert r.status_code == 422, r.text

@@ -226,7 +226,7 @@ def _forecast_fields(analysis_conn, code, price):
     return fields
 
 
-async def fetch_one_quote(code, *, allow_no_price=False):
+async def resolve_stock_info(code, *, allow_no_price=False):
     """銘柄コードを解決して (market, name, price, fields) を返す。
 
     銘柄名・市場・業種は既存stocks → J-Quants銘柄マスタ →

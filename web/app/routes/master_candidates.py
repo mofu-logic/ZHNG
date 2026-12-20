@@ -1,18 +1,17 @@
 """購入候補と銘柄コード解決のルート
 （/api/v1/candidates、/api/v1/stocks/resolve）。
 
-routes/master.py から切り出した（Issue #441）。候補の株価取得に使う
-fetch_one_quote の実体は入口（routes/master.py）が所有し、テストが
-app.routes.master.fetch_one_quote を差し替える接点を従来どおり効かせる
-ため、呼び出し時点で現在の実体を引く getter を注入して router を
-組み立てる（master_benefits と同じ型）。
+routes/master.py から切り出した（Issue #441）。候補の銘柄解決は
+app.stock_resolve.resolve_stock_info を、呼び出し時点でモジュール
+経由で引く（master_benefits と同じ型。テストの差し替え接点は
+実体側、Issue #601）。
 """
 import asyncio
 import re
 
 from fastapi import APIRouter, HTTPException
 
-from app import fetch_service
+from app import fetch_service, stock_resolve
 from app.db import db
 from app.observability import emit_event
 from app.routes.serializers import _candidate_out
@@ -54,7 +53,7 @@ def _guard_candidate_price(code, price, fields):
     代替を含む）に対して価格妥当性の条件だけを適用する。始値・
     高値・安値・出来高は候補経路では保存・使用しないため、その
     全欠落の条件は適用しない（J1）。ガードは候補経路側に置き、
-    fetch_one_quote には入れない（J2）。
+    resolve_stock_info には入れない（J2）。
 
     最新行の終値がNULLの場合、価格は current_prices（終値の
     ある直近行）か前日終値代替で、最新行の終値ではないため、
@@ -73,8 +72,8 @@ def _guard_candidate_price(code, price, fields):
         raise RuntimeError(f"implausible quote rejected: {rejection}")
 
 
-def make_router(*, get_fetch_one_quote):
-    """fetch_one_quote の getter を注入して router を作る。"""
+def make_router():
+    """購入候補と銘柄コード解決の router を作る。"""
     router = APIRouter()
 
     @router.put("/api/v1/candidates/{code}", response_model=CandidateOut, tags=["candidates"])
@@ -121,7 +120,7 @@ def make_router(*, get_fetch_one_quote):
             return dict(code=code, name=row["name"])
         try:
             _market, name, _price, _fields = asyncio.run(
-                get_fetch_one_quote()(code, allow_no_price=True))
+                stock_resolve.resolve_stock_info(code, allow_no_price=True))
         except RuntimeError as e:
             # 解決失敗の理由（相場表の最新取り込み日と対処）を出す
             raise HTTPException(status_code=404, detail=str(e))
@@ -149,7 +148,9 @@ def make_router(*, get_fetch_one_quote):
         # plausibility guard still rejects an implausible fetched
         # price (or previous-close substitute) when one is present.
         try:
-            market, name, price, fields = asyncio.run(get_fetch_one_quote()(code, allow_no_price=True))
+            market, name, price, fields = asyncio.run(
+                stock_resolve.resolve_stock_info(
+                    code, allow_no_price=True))
             effective_price, _ = _fetched_price_or_prev_close(
                 price, fields
             )

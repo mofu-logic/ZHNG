@@ -144,7 +144,7 @@ def test_resolve_from_master_without_fetch(client, db, monkeypatch):
     def _boom(*a, **k):
         raise AssertionError("マスタにあるのに取得へ行った")
     monkeypatch.setattr(
-        "app.routes.master.fetch_one_quote", _boom, raising=False)
+        "app.stock_resolve.resolve_stock_info", _boom)
     r = client.get("/api/v1/stocks/resolve/9999")
     assert r.status_code == 200
     assert r.json() == {"code": "9999", "name": "マスタ銘柄"}

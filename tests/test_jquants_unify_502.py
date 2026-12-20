@@ -15,7 +15,12 @@ import httpx
 import pytest
 
 from app import main
-from conftest import TEST_DB_URL, freeze_fetch_time, seed_dividend
+from conftest import (
+    TEST_DB_URL,
+    freeze_fetch_time,
+    seed_dividend,
+    use_real_resolve_stock_info,
+)
 from test_fetch import make_fake_client
 from test_jquants_487 import _row
 
@@ -89,8 +94,9 @@ def test_resolve_one_quote_from_jquants_and_quotation_close(db, monkeypatch):
     db.commit()
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
+    use_real_resolve_stock_info(monkeypatch)
     market, name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote("9999", allow_no_price=True))
+        stock_resolve.resolve_stock_info("9999", allow_no_price=True))
     assert market == "東証（プライム）"
     assert name == "テスト銘柄"
     assert price == 1100.0
@@ -117,8 +123,9 @@ def test_resolve_unknown_code_is_error_with_reason(db, monkeypatch):
     _seed_master(db)
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
+    use_real_resolve_stock_info(monkeypatch)
     with pytest.raises(RuntimeError, match="J-Quants"):
-        asyncio.run(stock_resolve.fetch_one_quote(
+        asyncio.run(stock_resolve.resolve_stock_info(
             "0000", allow_no_price=True))
 
 
@@ -361,14 +368,15 @@ def test_resolve_without_quotation_close(db, monkeypatch):
     _seed_master(db)
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
+    use_real_resolve_stock_info(monkeypatch)
     # 価格不要なら相場表終値が無くても解決できる
     market, name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote("9999", allow_no_price=True))
+        stock_resolve.resolve_stock_info("9999", allow_no_price=True))
     assert price is None
     assert name == "テスト銘柄"
     # 価格必須では理由付きで中止する
     with pytest.raises(RuntimeError, match="株式相場表"):
-        asyncio.run(stock_resolve.fetch_one_quote("9999"))
+        asyncio.run(stock_resolve.resolve_stock_info("9999"))
 
 
 def test_analysis_db_factory_unset_and_broken(monkeypatch):

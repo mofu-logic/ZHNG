@@ -26,6 +26,7 @@
 """
 from datetime import date
 
+from app import stock_resolve
 from conftest import run_alembic, run_alembic_upgrade, scratch_db_url
 from test_jquants_487 import _row
 
@@ -591,10 +592,10 @@ def _resolved_fields():
     }
 
 
-def _fake_resolve(monkeypatch, module):
+def _fake_resolve(monkeypatch):
     async def fake(code, *, allow_no_price=False):
         return "東証", "テスト銘柄", 1100.0, _resolved_fields()
-    monkeypatch.setattr(module, "fetch_one_quote", fake)
+    monkeypatch.setattr(stock_resolve, "resolve_stock_info", fake)
 
 
 def _assert_saved_snapshot(db, code="9999"):
@@ -616,10 +617,9 @@ def _assert_saved_snapshot(db, code="9999"):
 def test_candidate_registration_saves_dividend_and_indicators(
         client, db, monkeypatch):
     """候補登録時に解決済みの配当・指標もスナップショットへ保存する。"""
-    from app.routes import master as master_routes
     _seed_snapshot(db, "9999", "2026-12-18", close=1100)
     db.commit()
-    _fake_resolve(monkeypatch, master_routes)
+    _fake_resolve(monkeypatch)
     response = client.post("/api/v1/candidates", json={"code": "9999"})
     assert response.status_code == 201, response.text
     _assert_saved_snapshot(db)
@@ -633,8 +633,7 @@ def test_master_registration_saves_dividend_without_snapshot(
     登録直後の空欄を解消し、マスタのみ銘柄の配当が古いままに
     ならないようにする。
     """
-    from app.routes import master as master_routes
-    _fake_resolve(monkeypatch, master_routes)
+    _fake_resolve(monkeypatch)
     response = client.post("/api/v1/dividend-benefits",
                            json={"code": "9999"})
     assert response.status_code == 201, response.text
@@ -646,13 +645,12 @@ def test_master_registration_saves_dividend_without_snapshot(
 def test_holding_registration_saves_dividend_and_indicators(
         client, db, monkeypatch):
     """保有登録（解決が走る入口）でも配当・指標を保存する。"""
-    from app.routes import holdings as holdings_routes
     db.execute(
         "INSERT INTO brokers(name) VALUES ('テスト証券')"
         " ON CONFLICT(name) DO NOTHING")
     _seed_snapshot(db, "9999", "2026-12-18", close=1100)
     db.commit()
-    _fake_resolve(monkeypatch, holdings_routes)
+    _fake_resolve(monkeypatch)
     response = client.post("/api/v1/holdings", json={
         "code": "9999", "broker": "テスト証券",
         "account_type": "特定", "avg_price": 900, "shares": 100})

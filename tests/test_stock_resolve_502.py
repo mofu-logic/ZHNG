@@ -7,7 +7,7 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
 市場・業種反映は完了済み。本PRは読み側（解決）だけを変える。
 
 現行の解決経路（2026-12-18確認）:
-- 実体は app.stock_resolve.fetch_one_quote(code, allow_no_price)。
+- 実体は app.stock_resolve.resolve_stock_info(code, allow_no_price)。
   銘柄名・市場・業種はJ-Quants銘柄マスタ（解析用DB、東証のみ、
   12週間遅延）だけから引き、マスタに無いコードは理由付き
   RuntimeError。価格は daily_snapshots の最新終値、配当予想・
@@ -15,7 +15,7 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
 - 入口は保有追加・保有インポート、購入候補登録、
   配当・優待マスタ登録、売買・銘柄変更イベント、
   GET /api/v1/stocks/resolve/{code}（既存名優先、無ければ解決）。
-  優先順位は fetch_one_quote 自体に実装し、全入口で同じ結果に
+  優先順位は resolve_stock_info 自体に実装し、全入口で同じ結果に
   なる形を契約とする。既存stocks行が不完全（名前・市場・業種の
   空欄、業種「その他」）な場合も、保有追加・インポート・売買
   （名前指定時を含む）・銘柄変更で解決して空欄だけを埋める
@@ -92,6 +92,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import use_real_resolve_stock_info
 from test_jquants_487 import _row
 
 SNAP = date(2026, 12, 17)
@@ -116,23 +117,18 @@ def _conn(db):
 
 
 def _wire(db, monkeypatch):
-    """実解決をテストDBへ向け、全入口の差し替えを実体に戻す。"""
-    from app import main, stock_resolve
-    from app.routes import holdings as holdings_routes
-    from app.routes import master as master_routes
-    from app.routes import trades as trades_routes
+    """実解決をテストDBへ向け、差し替えを実体に戻す。"""
+    from app import stock_resolve
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
-    for module in (master_routes, holdings_routes, trades_routes, main):
-        monkeypatch.setattr(
-            module, "fetch_one_quote", stock_resolve.fetch_one_quote)
+    use_real_resolve_stock_info(monkeypatch)
     return stock_resolve
 
 
 def _resolve(db, monkeypatch, code, **kwargs):
     stock_resolve = _wire(db, monkeypatch)
     kwargs.setdefault("allow_no_price", True)
-    return asyncio.run(stock_resolve.fetch_one_quote(code, **kwargs))
+    return asyncio.run(stock_resolve.resolve_stock_info(code, **kwargs))
 
 
 def _seed_quotation(db, rows):

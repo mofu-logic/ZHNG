@@ -1,16 +1,14 @@
 """配当・優待マスタのルート（/api/v1/dividend-benefits）。
 
-routes/master.py から切り出した（Issue #441）。銘柄名の解決に使う
-fetch_one_quote の実体は入口（routes/master.py）が所有し、テストが
-app.routes.master.fetch_one_quote を差し替える接点を従来どおり効かせる
-ため、呼び出し時点で現在の実体を引く getter を注入して router を
-組み立てる。
+routes/master.py から切り出した（Issue #441）。銘柄名の解決は
+app.stock_resolve.resolve_stock_info を、呼び出し時点でモジュール
+経由で引く（テストの差し替え接点は実体側、Issue #601）。
 """
 import asyncio
 
 from fastapi import APIRouter, HTTPException
 
-from app import fetch_service
+from app import fetch_service, stock_resolve
 from app.core.dividend_forecast import dividend_join_sql
 from app.db import db
 from app.observability import emit_event
@@ -42,8 +40,8 @@ _MASTER_ROW_SELECT = (
 )
 
 
-def make_router(*, get_fetch_one_quote):
-    """fetch_one_quote の getter を注入して router を作る。"""
+def make_router():
+    """配当・優待マスタの router を作る。"""
     router = APIRouter()
 
     @router.get("/api/v1/dividend-benefits", response_model=list[BenefitOut], tags=["dividend-benefits"])
@@ -80,12 +78,12 @@ def make_router(*, get_fetch_one_quote):
                     current, payload.benefit_status)
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
-        # 銘柄名は既存の名称解決（fetch_one_quote）で引く。
+        # 銘柄名は既存の名称解決（resolve_stock_info）で引く。
         # 解決できないコードではマスタ行も benefits 行も作らない
         # （候補登録と同じ）。
         try:
             market, name, price, fields = asyncio.run(
-                get_fetch_one_quote()(code, allow_no_price=True))
+                stock_resolve.resolve_stock_info(code, allow_no_price=True))
         except RuntimeError as e:
             raise HTTPException(
                 status_code=502, detail=f"銘柄情報を取得できませんでした: {e}"

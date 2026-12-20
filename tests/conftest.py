@@ -36,7 +36,7 @@ from psycopg.conninfo import (  # noqa: E402
 )
 from psycopg.rows import dict_row  # noqa: E402
 
-from app import fetch_service, main  # noqa: E402
+from app import fetch_service, main, stock_resolve  # noqa: E402
 from app.routes import holdings as holdings_routes  # noqa: E402
 from app.config import JST  # noqa: E402
 
@@ -291,12 +291,24 @@ def _fake_context_values(monkeypatch):
                       "reason": None})
 
 # ------------------------------------------------- 銘柄解決のテスト用差し替え
-# 本番の銘柄解決（app.stock_resolve.fetch_one_quote）はJ-Quants
+# 本番の銘柄解決（app.stock_resolve.resolve_stock_info）はJ-Quants
 # 銘柄マスタ＋相場表終値で解決する（#502）。登録系の既存テストは
 # 解決結果（市場・銘柄名・価格・指標）だけに依存するため、既定では
 # テストが用意したフェイクページ（httpx差し替え）から解決結果を
-# 作る差し替えを入れる。実解決の検証は
-# tests/test_jquants_unify_502.py が stock_resolve を直接呼ぶ。
+# 作る差し替えを実体（app.stock_resolve.resolve_stock_info）へ
+# 入れる（#601）。実解決を検証するテストは
+# use_real_resolve_stock_info で差し替えを実体へ戻してから呼ぶ。
+# 差し替え前の実体。フェイクが既存行不完全時に実解決へ委ねる先と、
+# 実解決を検証するテストが差し替えを戻す先になる。
+_REAL_RESOLVE_STOCK_INFO = stock_resolve.resolve_stock_info
+
+
+def use_real_resolve_stock_info(monkeypatch):
+    """銘柄解決の差し替えを実体に戻す（実解決を検証するテスト用）。"""
+    monkeypatch.setattr(
+        stock_resolve, "resolve_stock_info", _REAL_RESOLVE_STOCK_INFO)
+    return stock_resolve
+
 
 def _fake_page_fields(html):
     import re as _re
@@ -337,7 +349,7 @@ def _fake_page_price(html):
     return float(m.group(1).replace(",", "")) if m else None
 
 
-async def _fake_fetch_one_quote(code, *, allow_no_price=False):
+async def _fake_resolve_stock_info(code, *, allow_no_price=False):
     import re as _re
 
     # 既存stocks行が不完全な場合の解決（#502、レビュー往復1回目で
@@ -347,7 +359,6 @@ async def _fake_fetch_one_quote(code, *, allow_no_price=False):
     # テストが実ネットワークへ出てしまうため。既存行が完全な
     # 場合と未知コードは従来どおりフェイクページで解決する。
     if DB_AVAILABLE:
-        from app import stock_resolve as _sr
         with psycopg.connect(TEST_DB_URL, row_factory=dict_row) as _c:
             _row = _c.execute(
                 "SELECT name, market, industry FROM stocks"
@@ -357,17 +368,17 @@ async def _fake_fetch_one_quote(code, *, allow_no_price=False):
                 ("public.jquants_equities_master",),
             ).fetchone()["reg"] is not None
         if _row is not None and _has_master \
-                and _sr.stock_info_incomplete(_row):
-            _orig = (_sr._analysis_db, _sr._main_db)
-            _sr._analysis_db = lambda: psycopg.connect(
+                and stock_resolve.stock_info_incomplete(_row):
+            _orig = (stock_resolve._analysis_db, stock_resolve._main_db)
+            stock_resolve._analysis_db = lambda: psycopg.connect(
                 TEST_DB_URL, row_factory=dict_row)
-            _sr._main_db = lambda: psycopg.connect(
+            stock_resolve._main_db = lambda: psycopg.connect(
                 TEST_DB_URL, row_factory=dict_row)
             try:
-                return await _sr.fetch_one_quote(
+                return await _REAL_RESOLVE_STOCK_INFO(
                     code, allow_no_price=allow_no_price)
             finally:
-                _sr._analysis_db, _sr._main_db = _orig
+                stock_resolve._analysis_db, stock_resolve._main_db = _orig
 
     import httpx as _httpx
     last_error = None
@@ -399,13 +410,8 @@ async def _fake_fetch_one_quote(code, *, allow_no_price=False):
 
 @pytest.fixture(autouse=True)
 def _fake_stock_resolve(monkeypatch):
-    from app.routes import holdings as _holdings
-    from app.routes import master as _master
-    from app.routes import trades as _trades
-    for module in (_master, _holdings, _trades, main):
-        monkeypatch.setattr(
-            module, "fetch_one_quote", _fake_fetch_one_quote,
-            raising=False)
+    monkeypatch.setattr(
+        stock_resolve, "resolve_stock_info", _fake_resolve_stock_info)
 
 @pytest.fixture(autouse=True)
 def _fake_analysis_db(monkeypatch):

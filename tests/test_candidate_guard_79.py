@@ -28,7 +28,7 @@ Decided spec for the candidate paths (Issue #79, J1-J3, 2026-12-03):
   previous close over 30%) DO apply, including to the previous-close
   fallback price of #176.
 - J2: the guard lives on the candidate-path side. Name-resolution
-  only routes that also use ``fetch_one_quote`` (holdings create,
+  only routes that also use ``resolve_stock_info`` (holdings create,
   trade registration, import) are NOT affected.
 - J3: a rejection follows the route's existing RuntimeError
   mapping: registration 502 "銘柄情報を取得できませんでした: ..."
@@ -275,7 +275,7 @@ def test_holding_create_name_resolution_ignores_implausible_price(
 ):
     _seed_broker(db)
     # J2: POST /api/v1/holdings for an unknown code uses
-    # fetch_one_quote for name/market resolution only; the price is
+    # resolve_stock_info for name/market resolution only; the price is
     # not used there, so an implausible price must not block it.
     monkeypatch.setattr(
         httpx, "AsyncClient",

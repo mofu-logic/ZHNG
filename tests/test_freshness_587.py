@@ -42,7 +42,12 @@ from psycopg.rows import dict_row
 
 from app.quotations import store as qstore
 from app.quotations.parse_common import QuotationRow
-from conftest import DB_AVAILABLE, TEST_DB_URL, scratch_db_url
+from conftest import (
+    DB_AVAILABLE,
+    TEST_DB_URL,
+    scratch_db_url,
+    use_real_resolve_stock_info,
+)
 
 SNAP = date(2026, 12, 17)
 
@@ -422,8 +427,9 @@ def test_resolve_normalizes_quotation_industry_aliases(
         stock_resolve, "_analysis_db", lambda: _conn_ctx(analysis_db))
     monkeypatch.setattr(
         stock_resolve, "_main_db", lambda: _conn_ctx(db))
+    use_real_resolve_stock_info(monkeypatch)
     market, name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote("1234", allow_no_price=True))
+        stock_resolve.resolve_stock_info("1234", allow_no_price=True))
     assert market == "東証（プライム）"
     assert name == "別名テスト"
     assert fields["業種"] == expected
@@ -482,8 +488,9 @@ def test_resolve_quotation_padded_alias_and_segment_normalized(
         stock_resolve, "_analysis_db", lambda: _conn_ctx(analysis_db))
     monkeypatch.setattr(
         stock_resolve, "_main_db", lambda: _conn_ctx(db))
+    use_real_resolve_stock_info(monkeypatch)
     market, name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote("1234", allow_no_price=True))
+        stock_resolve.resolve_stock_info("1234", allow_no_price=True))
     assert market == "東証（プライム）"
     assert name == "空白テスト"
     assert fields["業種"] == "情報・通信業"

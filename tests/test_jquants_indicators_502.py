@@ -5,7 +5,7 @@
 - 保有＋購入候補の最新日次スナップショットへ、夜間バッチ／手動更新の
   J-Quants反映（apply_jquants_updates）で、配当予想の有無にかかわらず
   PBR・自己資本比率・時価総額を反映する。新規登録時の銘柄解決
-  （stock_resolve.fetch_one_quote）でも最新終値で同じ指標を保存する。
+  （stock_resolve.resolve_stock_info）でも最新終値で同じ指標を保存する。
 - 項目ごとに値が空でない最新の開示を使う（開示日・開示時刻・開示番号順）。
   - PBR = 最新終値 ÷ BPS。BPS無し／0以下／終値無しは空欄。
   - 自己資本比率 = EqAR × 100。payloadのEqARは比率（例 0.735 =
@@ -65,6 +65,7 @@ from datetime import date
 
 import pytest
 
+from conftest import use_real_resolve_stock_info
 from test_jquants_487 import _row
 
 OLD = dict(pbr=9.9, equity_ratio=88.8, market_cap_m=777777)
@@ -419,8 +420,9 @@ def _resolve(db, monkeypatch):
     from app import stock_resolve
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
+    use_real_resolve_stock_info(monkeypatch)
     return asyncio.run(
-        stock_resolve.fetch_one_quote("9999", allow_no_price=True))
+        stock_resolve.resolve_stock_info("9999", allow_no_price=True))
 
 
 def test_resolve_fields_include_indicators_without_dividend(db, monkeypatch):
@@ -455,7 +457,6 @@ def test_resolve_without_close_keeps_equity_only(db, monkeypatch):
 def test_candidate_registration_saves_indicators(client, db, monkeypatch):
     """候補登録時に最新終値で計算した指標がスナップショットへ保存される。"""
     from app import stock_resolve
-    from app.routes import master as master_routes
     _seed_master(db)
     _seed_fins(db, [_fin(**FULL_IND),
                     _fin(disc_no="202609010051", disc_date="2026-09-01",
@@ -467,8 +468,7 @@ def test_candidate_registration_saves_indicators(client, db, monkeypatch):
     db.commit()
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
-    monkeypatch.setattr(master_routes, "fetch_one_quote",
-                        stock_resolve.fetch_one_quote)
+    use_real_resolve_stock_info(monkeypatch)
     response = client.post("/api/v1/candidates", json={"code": "9999"})
     assert response.status_code == 201, response.text
     disc = date(2026, 9, 24)
