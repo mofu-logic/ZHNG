@@ -17,7 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main
-from conftest import freeze_fetch_time
+from conftest import freeze_fetch_time, seed_dividend
 from test_parse import INDEX_PAGE, JP_PAGE
 
 class FakeResponse:
@@ -102,9 +102,7 @@ def _seed_two_stocks(db):
             (code,),
         )
     db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast, dividend_auto)"
-        " VALUES ('9999', 40, 40)"
-    )
+        "INSERT INTO dividend_benefits(code) VALUES ('9999')")
     db.commit()
 
 
@@ -209,6 +207,8 @@ def test_fetch_all_success_with_empty_accumulation(db, fake_fetch):
     # 蓄積が空でも対象は ok として記録され、スナップショットは
     # 書かれない（株価は相場表取り込みが正）。
     _seed_two_stocks(db)
+    seed_dividend(db, "9999", 40)
+    db.commit()
     fake_fetch()
     asyncio.run(main.fetch_all("batch"))
     run = db.execute("SELECT * FROM fetch_runs").fetchone()
@@ -218,10 +218,11 @@ def test_fetch_all_success_with_empty_accumulation(db, fake_fetch):
     assert run["done_count"] == 2
     codes = db.execute(
         "SELECT code FROM daily_snapshots ORDER BY code").fetchall()
-    assert [c["code"] for c in codes] == []
+    # シードした配当の行だけが残り、新しい行は書かれない
+    assert [c["code"] for c in codes] == ["9999"]
     # 蓄積に無い配当は消さない
     row = db.execute(
-        "SELECT dividend_forecast FROM dividend_benefits"
+        "SELECT dividend_forecast FROM daily_snapshots"
         " WHERE code = '9999'").fetchone()
     assert float(row["dividend_forecast"]) == 40.0
 

@@ -20,10 +20,13 @@ Behavioural specification, written before the implementation:
    refresh succeeds (item 1).
 4. The batch writes no daily_snapshots (stock snapshots come
    from the quotation import).
-5. Candidate registration fetches a quote immediately but must not
-   write daily_snapshots or any price store (#441: the current
-   price is read from the quotation-imported snapshot); name
-   resolution (GET /api/v1/stocks/resolve/{code}) saves nothing.
+5. Candidate registration fetches a quote immediately and saves
+   the resolved dividend and indicators into daily_snapshots
+   (#577: the snapshot is the display master data), but writes
+   no price store (#441: the current price is read from the
+   quotation-imported snapshot, so the saved row has no close);
+   name resolution (GET /api/v1/stocks/resolve/{code}) saves
+   nothing.
 
 Time is frozen by replacing the ``datetime`` class of the two modules
 that own the existing entry points (app.fetch_service for fetch_all,
@@ -301,7 +304,7 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
 # --- 5. Candidate path ----------------------------------------------------
 
 
-def test_candidate_registration_writes_no_snapshot(
+def test_candidate_registration_writes_no_price_store(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
@@ -309,13 +312,16 @@ def test_candidate_registration_writes_no_snapshot(
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     # The fetched price is not stored, so the response price is the
-    # listed price: none without a snapshot (#441).
+    # listed price: none without a quotation-imported close (#441).
     assert r.json()["close_price"] is None
-    # No price store is written for a candidate registration (#441):
-    # no daily snapshot either.
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code = '7777'"
-    ).fetchone()["c"] == 0
+    # The resolved dividend and indicators are saved (#577), but
+    # the saved row carries no close price.
+    rows = db.execute(
+        "SELECT close_price, dividend_forecast FROM daily_snapshots"
+        " WHERE code = '7777'").fetchall()
+    assert len(rows) == 1
+    assert rows[0]["close_price"] is None
+    assert float(rows[0]["dividend_forecast"]) == 50.0
 
 
 def test_candidate_registration_not_blocked_by_market_hours(
@@ -327,9 +333,12 @@ def test_candidate_registration_not_blocked_by_market_hours(
     freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code = '7777'"
-    ).fetchone()["c"] == 0
+    # Dividend/indicators are saved, with no close price (#577/#441).
+    rows = db.execute(
+        "SELECT close_price FROM daily_snapshots WHERE code = '7777'"
+    ).fetchall()
+    assert len(rows) == 1
+    assert rows[0]["close_price"] is None
 
 
 def test_stock_resolve_still_saves_nothing(client, db, monkeypatch):

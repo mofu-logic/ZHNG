@@ -34,6 +34,8 @@ holding-add-preview）に合わせて本テストで定義した。
 import re
 from pathlib import Path
 
+from conftest import seed_dividend
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MASTER = REPO_ROOT / "web" / "app" / "templates" / "master.html"
 
@@ -45,11 +47,7 @@ def _seed(db, code, name, dividend=40, benefit_status="あり",
         "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
         (code, name),
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, %s, %s)",
-        (code, dividend, dividend),
-    )
+    seed_dividend(db, code, dividend)
     if with_benefit_row:
         db.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"
@@ -313,17 +311,13 @@ def test_master_add_submit_disabled_until_resolved(client, db):
 
 # ------------------------------------------- レビュー要対応（往復1回目）
 
-def _seed_divergent(db, code, name, forecast, auto, price=1000):
-    """dividend_forecast と dividend_auto が食い違う行を投入する。"""
+def _seed_dividend_row(db, code, name, dividend, price=1000):
+    """配当予想を持つマスタ行を投入する。"""
     db.execute(
         "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
         (code, name),
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, %s, %s)",
-        (code, forecast, auto),
-    )
+    seed_dividend(db, code, dividend)
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value)"
         " VALUES (%s, 'あり', 0)",
@@ -338,12 +332,12 @@ def _seed_divergent(db, code, name, forecast, auto, price=1000):
     db.commit()
 
 
-def test_rows_dividend_filter_uses_auto_priority(client, db):
-    # 表示・利回り・ソートと同じく dividend_auto 優先（無ければ
-    # dividend_forecast）で「配当あり」を判定する。
-    _seed_divergent(db, "6001", "自動のみ配当", forecast=0, auto=50)
-    _seed_divergent(db, "6002", "自動ゼロ予想あり", forecast=50, auto=0)
-    _seed_divergent(db, "6004", "自動なし予想あり", forecast=50, auto=None)
+def test_rows_dividend_filter_uses_latest_dividend(client, db):
+    # 表示・利回り・ソートと同じく最新開示の配当予想で
+    # 「配当あり」を判定する。
+    _seed_dividend_row(db, "6001", "配当あり", dividend=50)
+    _seed_dividend_row(db, "6002", "配当ゼロ", dividend=0)
+    _seed_dividend_row(db, "6004", "配当あり2", dividend=50)
     frag = client.get("/master/rows", params={"dividend": "1"}).text
     assert _row_codes(frag) == ["6001", "6004"], _row_codes(frag)
 

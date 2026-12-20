@@ -39,7 +39,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from conftest import seed_settings
+from conftest import seed_settings, seed_dividend
 
 from app.core import ai_context
 from app.core.assets import holdings_value_yen
@@ -249,9 +249,7 @@ def test_summary_priceless_count_uses_snapshot_close(client, db):
 
 def test_master_yield_uses_snapshot_close(client, db):
     _seed_stock(db, "9999")
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES ('9999', 40, 40)")
+    seed_dividend(db, "9999", 40)
     _seed_snapshot(db, "9999", "2026-12-17", 1000, prev_close=990)
     db.commit()
     page = client.get("/master").text

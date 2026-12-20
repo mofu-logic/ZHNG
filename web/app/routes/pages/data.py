@@ -10,6 +10,7 @@ import する方向は作らない。
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from app.core.dividend_forecast import dividend_join_sql
 from app.db import db
 from app.settings import app_config
 from app.templating import templates
@@ -59,28 +60,26 @@ def make_router(*, get_fetch_lock, get_fetch_all):
     # 全銘柄分が入るため、未登録銘柄は出さない。現在値
     # （current_prices＝直近の終値）が無い登録銘柄も行を出し、
     # 現在値・取得日時は「―」になる。
+    # 配当予想と利回りは最新開示の配当予想（入口）の行に保存
+    # された値を出す（データ確認画面のため保存値そのまま）。
     _DATA_SELECT_SQL = """
         SELECT s.code, s.name, p.price, p.captured_at,
-               ds.dividend_forecast, ds.dividend_yield,
-               ds.dividend_disc_date
+               div.dividend_forecast, div.dividend_yield,
+               div.dividend_disc_date
         FROM stocks s
         LEFT JOIN current_prices p ON p.code = s.code
-        LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
-                          dividend_yield, dividend_disc_date
-                   FROM daily_snapshots ORDER BY code, snap_date DESC) ds
-          ON ds.code = s.code
-    """
+    """ + dividend_join_sql("s.code")
 
-    # ソート列キー -> ORDER BY 式（ホワイトリスト方式、配当マスタの
-    # _SORT_SQL と同じ型）。文字列列は C 照合でコードポイント順に合わせる。
-    # 配当・利回りが無い銘柄の並び位置は NULL の既定の扱いに任せる。
+    # ソート列キー -> ORDER BY 式（ホワイトリスト方式）。文字列列は
+    # C 照合でコードポイント順に合わせる。配当・利回りが無い銘柄の
+    # 並び位置は NULL の既定の扱いに任せる。
     _DATA_SORT_SQL = {
         "code": 's.code COLLATE "C"',
         "name": 'COALESCE(s.name, \'\') COLLATE "C"',
         "price": "p.price",
-        "dividend": "ds.dividend_forecast",
-        "dividend_yield": "ds.dividend_yield",
-        "dividend_disc_date": "ds.dividend_disc_date",
+        "dividend": "div.dividend_forecast",
+        "dividend_yield": "div.dividend_yield",
+        "dividend_disc_date": "div.dividend_disc_date",
         "captured_at": "p.captured_at",
     }
 
@@ -95,7 +94,7 @@ def make_router(*, get_fetch_lock, get_fetch_all):
 
     def _latest_prices(conn, sort_key, sort_dir):
         """最新の取得値（登録銘柄ごとの現在値＝直近の終値と、
-        直近スナップショットの配当・利回り）を取得する。
+        最新開示の配当予想・利回り）を取得する。
         既定の並びは銘柄コード順。"""
         return conn.execute(
             _DATA_SELECT_SQL + _data_order_sql(sort_key, sort_dir)

@@ -4,7 +4,7 @@ A-1（候補の配当変化を _store_quote で記録する経路）は、
 配当変化の記録が jquants_apply へ移り _store_quote 自体が
 デッドコードとして除去されたため、テストも除去した。
 """
-from conftest import seed_settings
+from conftest import seed_settings, seed_dividend
 
 
 def _seed_stock(db, code, name):
@@ -49,11 +49,7 @@ def test_master_filtered_empty_message(client, db):
     # 返すため、絞り込み結果用の空文言も「まだありません」も
     # 出ない（クライアント側で絞った結果の表示は JS 側の責務）。
     _seed_stock(db, "8888", "銘柄8888")
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, 40, 40)",
-        ("8888",),
-    )
+    seed_dividend(db, "8888", 40)
     db.commit()
     page = client.get("/master?benefit_only=1").text
     assert "銘柄8888" in page

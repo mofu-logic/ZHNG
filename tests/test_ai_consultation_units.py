@@ -4,6 +4,7 @@ test_ai_consultation_exec.py が固定する契約のうち、Markdown 描画の
 各要素、文脈組み立ての材料が欠けたケース、外部 API 呼び出しの
 失敗分岐、履歴フラグメントの端ケースを補う。
 """
+from conftest import seed_dividend
 import httpx
 import pytest
 
@@ -298,9 +299,7 @@ def test_context_benefit_includes_yields(db):
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES (%s, '特定', 800, 100)", (CODE,))
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, 40, 40)", (CODE,))
+    seed_dividend(db, CODE, 40)
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value)"
         " VALUES (%s, 'あり', 5000)", (CODE,))

@@ -4,7 +4,7 @@
 
 1. 配当・優待マスタ（/master）のフィルタは保有株一覧と同じ
    即時絞り込みにする。条件の定義は（配当あり＝
-   dividend_forecast>0、優待あり＝benefit_status が「あり」、
+   配当予想>0、優待あり＝benefit_status が「あり」、
    保有中のみ＝holdings に行がある）。当初（#252）はクライアント
    側の出し分けだったが、#262 単位Eでサーバ側（DB）絞り込み＋
    部分更新（GET /master/rows）へ移行した。ページ本体（/master）
@@ -33,7 +33,7 @@ import re
 from pathlib import Path
 
 import pytest
-from conftest import seed_stock_holding
+from conftest import seed_stock_holding, seed_dividend
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DESIGN_MD = REPO_ROOT / "DESIGN.md"
@@ -50,12 +50,7 @@ def _seed_master(db, code, name, status=None, dividend=40, held=False):
         " ON CONFLICT(code) DO NOTHING",
         (code, name),
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, %s, %s)"
-        " ON CONFLICT(code) DO NOTHING",
-        (code, dividend, dividend),
-    )
+    seed_dividend(db, code, dividend)
     if held:
         db.execute(
             "INSERT INTO holdings(code, account_type, avg_price, shares)"

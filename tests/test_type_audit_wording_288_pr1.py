@@ -5,6 +5,7 @@
 ソースを読み、意味のあるフックだけを固定する）に倣う。
 マスタ登録日のサーバ側ソートだけは DB を使う振る舞いテストにする。
 """
+from conftest import seed_dividend
 import re
 from pathlib import Path
 
@@ -179,10 +180,11 @@ def _seed_master_created_on(db):
             (code, f"銘柄{code}"),
         )
         db.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto, created_on) VALUES (%s, 0, 0, %s)",
+            "INSERT INTO dividend_benefits(code, created_on)"
+            " VALUES (%s, %s)",
             (code, created),
         )
+        seed_dividend(db, code, 0)
     db.commit()
 
 

@@ -183,18 +183,19 @@
 | `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |
 | `memo` | text | | 備考 |
 
-### dividend_benefits（配当マスタ）
+### dividend_benefits（配当・優待マスタ登録）
 
-配当の事実を持つ。保有になった銘柄はここに載る
-（メンバー規則）。1株配当（会社予想）の正は自動取得値
-のみで、手編集の経路を持たせない（ADR 001）。
+配当・優待マスタ画面に出す銘柄の登録を持つ。保有になった
+銘柄はここに載る（メンバー規則）。配当予想自体は持たず、
+表示・計算は最新開示の配当予想（`daily_snapshots` 履歴の中で
+開示日が最も新しい配当予想。開示日未記録の行は行の日付を
+実効日として比べる）から引く（ADR 029）。1株配当
+（会社予想）の正は自動取得値のみで、手編集の経路を
+持たせない（ADR 001）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
-| `dividend_auto` | numeric | | 自動取得した1株配当（会社予想、円）。表示・計算ではこちらを優先する。取得元はJ-Quants最新予想（ADR 021） |
-| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants）。移行前の行はNULLで、次回反映で入る |
-| `dividend_forecast` | numeric | | 1株配当（会社予想、円）。取得のたびに `dividend_auto` と同じ値で上書きされる。`dividend_auto` が無い行ではこちらを使う（統一規則は `COALESCE(dividend_auto, dividend_forecast, 0)`） |
 | `created_on` | date | 既定 CURRENT_DATE | マスタに載った日 |
 
 ### benefits（優待）
@@ -235,9 +236,9 @@
 
 ### candidates（購入候補）
 
-買いを検討中の銘柄。保有ではないため、配当マスタへの
-自動反映やサマリーの集計には含めないが、夜間バッチの
-取得対象には含める。
+買いを検討中の銘柄。保有ではないため、配当・優待マスタへの
+自動登録やサマリーの集計には含めないが、夜間バッチの
+反映対象には含める。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -265,6 +266,31 @@ NULL の銘柄はそれより前の終値を採用する。終値が一度も
 | `price` | numeric | | 現在値（円）。直近の終値 |
 | `captured_at` | timestamptz | | 取得日時。終値の日の15:30 JST |
 
+### current_indicators（指標・配当の読み口、VIEW）
+
+指標・配当の表示用導出（VIEW）。実テーブルではなく、日次
+スナップショットから銘柄ごとに1行を返す。指標（PER・PBR・
+自己資本比率・時価総額・ROE）は項目ごとに値が入っている
+直近の行の値と根拠開示日を組で返し、配当は最新開示の配当
+予想（開示日が最も新しい値。開示日未記録の行は行の日付を
+実効日として比べる）を返す。相場表取り込み直後で最新行の
+指標・配当が空でも、候補・詳細・データ更新・AI文脈の表示が
+空欄にならないための読み口で、定義はこの VIEW に集約する
+（ADR 029）。`snap_date`／`prev_close` は最新行のもの。
+正は `daily_snapshots` であり、この VIEW へ書き込む経路はない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | | 銘柄コード |
+| `snap_date` | date | | 最新スナップショット行の日付 |
+| `prev_close` | numeric | | 最新行の前日終値（円） |
+| `dividend_forecast` | numeric | | 最新開示の配当予想（円） |
+| `dividend_disc_date` | date | | その配当予想の開示日（未記録はNULL） |
+| `dividend_yield` | numeric | | その配当行に保存された配当利回り |
+| `dividend_effective_date` | date | | 配当の実効日（開示日、未記録なら行の日付） |
+| `per`／`pbr`／`equity_ratio`／`market_cap_m`／`roe` | numeric | | 項目ごとに値のある直近行の指標 |
+| `pbr_disc_date`／`equity_ratio_disc_date`／`market_cap_disc_date`／`roe_disc_date` | date | | 各指標の根拠開示日（値を取った行のもの） |
+
 ### daily_snapshots（日次スナップショット）
 
 日次の終値と指標。時系列グラフや前日比較の土台。
@@ -286,8 +312,8 @@ NULL。
 | `volume` | bigint | | 出来高（株） |
 | `market_cap_m` | numeric | | 時価総額（百万円）。終値×(期末発行済株式数−期末自己株式数)÷1,000,000（J-Quants財務サマリー、自己株式を除く） |
 | `market_cap_disc_date` | date | | 時価総額の根拠開示日（J-Quants）。計算できない場合はNULL |
-| `dividend_forecast` | numeric | | 取得時点の1株配当（会社予想、円） |
-| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants） |
+| `dividend_forecast` | numeric | | その行に反映した時点の1株配当（会社予想、円）。表示は履歴の中で開示日（未記録なら行の日付を実効日とする）が最も新しい行の値を使う（最新開示の配当予想、ADR 029） |
+| `dividend_disc_date` | date | | 配当予想の開示日（J-Quants）。移行前のマスタ値など開示日が分からない値はNULLのまま移し、行の日付を実効日として扱う |
 | `dividend_yield` | numeric | | 配当利回り（1株配当÷終値×100） |
 | `per` | numeric | | PER（終値÷予想EPS） |
 | `pbr` | numeric | | PBR（終値÷BPS、J-Quants財務サマリー） |
@@ -322,8 +348,8 @@ NULL。
 ### dividend_changes（配当変化）
 
 取得時に配当予想が変わった銘柄の記録。サマリー表示に
-使う。保有銘柄は配当マスタの前回値と、購入候補は前回
-スナップショットと比較し、初回取得では記録しない。
+使う。反映前の最新開示の配当予想と比較し、初回取得では
+記録しない。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |

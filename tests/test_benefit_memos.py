@@ -6,7 +6,7 @@ only when its benefits row has benefit_status 「あり」 or 「廃止」 AND
 it is currently held. The memo fields live on the benefits row itself
 and are upserted with partial updates.
 """
-from conftest import seed_stock_holding
+from conftest import seed_stock_holding, seed_dividend
 
 FULL_MEMO = {
     "shareholder_no": "000123456",
@@ -44,10 +44,7 @@ def _seed_targets(db):
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('1004', '非保有の優待銘柄', '東証')"
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES ('1004', 30, 30)"
-    )
+    seed_dividend(db, "1004", 30)
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value)"
         " VALUES ('1004', 'あり', 3000)"

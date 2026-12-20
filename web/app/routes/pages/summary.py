@@ -81,6 +81,11 @@ def _stock_names(conn):
 
 
 def _dividend_changes(conn, run, snaps, prev_snaps, names):
+    """直近バッチの配当変化。利回りは変化前後の配当を直近の終値で
+    割って求める（配当の表示元は最新開示の配当予想に一元化され、
+    スナップショット行の保存利回りには依存しない、Issue #577）。
+    prev_snaps は呼び出し側の形を保つため受けるが使わない。
+    """
     changes = []
     if run:
         for c in conn.execute(
@@ -88,24 +93,21 @@ def _dividend_changes(conn, run, snaps, prev_snaps, names):
             (run["id"],),
         ).fetchall():
             snap = snaps.get(c["code"]) or {}
-            prev_snap = prev_snaps.get(c["code"]) or {}
-            new_yield = fnum(snap.get("dividend_yield"))
-            if prev_snap.get("dividend_yield") is not None:
-                old_yield = fnum(prev_snap["dividend_yield"])
-            elif snap.get("close_price") and c["old_div"] is not None:
-                # Only one snapshot date so far: express the old yield
-                # at the same (latest) price to isolate the dividend change.
-                old_yield = float(c["old_div"]) / float(snap["close_price"]) * 100
-            else:
-                old_yield = None
+            close = fnum(snap.get("close_price"))
+            old_div = fnum(c["old_div"])
+            new_div = fnum(c["new_div"])
             changes.append(
                 dict(
                     code=c["code"],
                     name=names.get(c["code"], ""),
-                    old_div=fnum(c["old_div"]),
-                    new_div=fnum(c["new_div"]),
-                    old_yield=old_yield,
-                    new_yield=new_yield,
+                    old_div=old_div,
+                    new_div=new_div,
+                    old_yield=(
+                        old_div / close * 100
+                        if close and old_div is not None else None),
+                    new_yield=(
+                        new_div / close * 100
+                        if close and new_div is not None else None),
                 )
             )
     return changes

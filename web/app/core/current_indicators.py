@@ -1,0 +1,34 @@
+"""指標・配当の読み口 current_indicators への結合（Issue #577）。
+
+定義（項目ごとに値のある直近行、配当は最新開示）は
+current_indicators VIEW（マイグレーション 0033）に集約する。
+ここはその読み口への結合の形だけを持つ。
+
+一覧系の結合は LATERAL で銘柄ごとに評価させる。VIEW を直接
+結合するとプランナが全銘柄分を評価してから結合する形になり、
+合成データ（4,000銘柄・24万行）で候補一覧の結合が約1.1秒
+かかった。OFFSET 0 はその平坦化を止める最適化フェンスで、
+同じ実測で約63msになる。結果は変わらない。
+"""
+
+
+def indicators_join_sql(code_expr, alias="snap"):
+    """読み口を銘柄ごとに引く LEFT JOIN LATERAL の SQL。
+
+    結合先 {alias} には current_indicators の全列（snap_date・
+    prev_close・配当・PER・PBR・自己資本比率・時価総額・ROEと
+    各開示日）が使える。code_expr は結合元の銘柄コード式。
+    """
+    return (
+        " LEFT JOIN LATERAL ("
+        "  SELECT * FROM current_indicators"
+        f"  WHERE code = {code_expr} OFFSET 0"
+        f" ) {alias} ON true"
+    )
+
+
+def fetch_indicators(conn, code):
+    """1銘柄の指標・配当の読み口の行を返す。無ければ None。"""
+    return conn.execute(
+        "SELECT * FROM current_indicators WHERE code = %s",
+        (code,)).fetchone()

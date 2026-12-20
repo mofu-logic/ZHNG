@@ -4,14 +4,13 @@
 1. フィルタはサーバ側（DB）で絞り込み、GET /master/rows が
    条件に合う行フラグメント（<tr> 群）だけを返す。条件の意味は
    現行クライアント側フィルタと同じ:
-   - dividend=1: 配当あり（dividend_forecast > 0）
+   - dividend=1: 配当あり（最新開示の配当予想 > 0）
    - benefit=1: 優待あり（benefit_status が「あり」）
    - held=1: 保有中のみ（holdings に行がある）
    複数条件は AND で組み合わせる。
 2. ソートはサーバ側（DB）で行う。sort は列キー、dir は asc/desc。
    未指定・不正なキーは初期順（銘柄コード昇順）。
-   数値列は生の値で並べる（1株配当は現行 data-v と同じく
-   dividend_auto を優先し、無ければ dividend_forecast、どちらも
+   数値列は生の値で並べる（1株配当は最新開示の配当予想、
    無ければ 0。優待体感額は None を 0 扱い）。
    文字列列は C 照合（コードポイント順）で並べる。
 3. ページ本体: 件数表示はツールバー行の左端に置く前提で、
@@ -25,29 +24,27 @@
 import re
 from pathlib import Path
 
+from conftest import seed_dividend
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MASTER = REPO_ROOT / "web" / "app" / "templates" / "master.html"
 
 
 def _seed(db):
-    # code, name, dividend_forecast, dividend_auto, status, value, desc, held
+    # code, name, dividend, status, value, desc, held
     rows = [
-        ("3001", "ガンマ", 40, 40, "あり", 5000, "クオカード", True),
-        ("3002", "アルファ", 0, 0, "なし", 0, None, True),
-        ("3003", "ベータ", 40, 10, "あり", 3000, "自社製品", False),
-        ("3004", "デルタ", 40, None, "なし", 1000, "割引券", True),
-        ("3005", "イプシロン", 0, 0, None, None, None, False),
+        ("3001", "ガンマ", 40, "あり", 5000, "クオカード", True),
+        ("3002", "アルファ", 0, "なし", 0, None, True),
+        ("3003", "ベータ", 10, "あり", 3000, "自社製品", False),
+        ("3004", "デルタ", 40, "なし", 1000, "割引券", True),
+        ("3005", "イプシロン", 0, None, None, None, False),
     ]
-    for code, name, fc, auto, status, value, desc, held in rows:
+    for code, name, dividend, status, value, desc, held in rows:
         db.execute(
             "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
             (code, name),
         )
-        db.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)",
-            (code, fc, auto),
-        )
+        seed_dividend(db, code, dividend)
         if status is not None:
             db.execute(
                 "INSERT INTO benefits(code, benefit_status, benefit_value,"
@@ -80,9 +77,9 @@ def test_rows_no_params_returns_all_in_initial_order(client, db):
     assert _rows(client) == ["3001", "3002", "3003", "3004", "3005"]
 
 
-def test_rows_dividend_filter_uses_forecast(client, db):
+def test_rows_dividend_filter(client, db):
     _seed(db)
-    # 配当ありは dividend_forecast > 0（3003 は auto=10 でも forecast=40）。
+    # 配当ありは最新開示の配当予想 > 0。
     assert _rows(client, dividend="1") == ["3001", "3003", "3004"]
 
 
@@ -133,10 +130,10 @@ def test_rows_sort_benefit_status(client, db):
         "3005", "3002", "3004", "3001", "3003"]
 
 
-def test_rows_sort_dividend_numeric_uses_auto_then_forecast(client, db):
+def test_rows_sort_dividend_numeric(client, db):
     _seed(db)
-    # 並べ替え値: 3001=40(auto), 3002=0, 3003=10(auto),
-    # 3004=40(forecast, auto なし), 3005=0。同値はコード昇順。
+    # 並べ替え値: 3001=40, 3002=0, 3003=10, 3004=40, 3005=0。
+    # 同値はコード昇順。
     assert _rows(client, sort="dividend", dir="asc") == [
         "3002", "3005", "3003", "3001", "3004"]
     assert _rows(client, sort="dividend", dir="desc") == [

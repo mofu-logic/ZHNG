@@ -17,7 +17,7 @@ import re
 from datetime import datetime, timedelta
 
 from app.config import JST
-from conftest import seed_stock_holding
+from conftest import seed_stock_holding, seed_dividend
 
 ALERT_HEADING = "優待期限アラート"
 SETTING_LABEL = "優待期限アラート日数"
@@ -226,10 +226,7 @@ def test_non_targets_do_not_alert(client, db):
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('2001', '非保有の優待銘柄', '東証')"
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES ('2001', 30, 30)"
-    )
+    seed_dividend(db, "2001", 30)
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value)"
         " VALUES ('2001', 'あり', 3000)"

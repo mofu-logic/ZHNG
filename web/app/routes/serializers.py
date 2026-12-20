@@ -49,7 +49,6 @@ def _benefit_out(r):
     return dict(
         code=r["code"], name=r.get("name"),
         dividend_forecast=fnum(r["dividend_forecast"]),
-        dividend_auto=fnum(r["dividend_auto"]),
         dividend_disc_date=_date_out(r.get("dividend_disc_date")),
         benefit_value=fnum(r["benefit_value"]),
         benefit_desc=r["benefit_desc"],

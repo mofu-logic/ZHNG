@@ -37,7 +37,7 @@
 - 購入候補画面・CSVの列見出しは「PBRの開示日」「自己資本比率の開示日」。
   候補API（CandidateOut）にも pbr_disc_date / equity_ratio_disc_date
   を含める（dividend_disc_date と同じ扱い）。
-- 銘柄解決の fields キーは既存の保存経路（fetch_store._update_latest_snapshot_indicators）
+- 銘柄解決の fields キーは既存の保存経路（fetch_store.save_resolved_snapshot）
   が読む「PBR（実績）」「自己資本比率（実績）」「時価総額」を使い、
   開示日は「PBR開示日」「自己資本比率開示日」「時価総額開示日」で渡す。
   候補登録では、相場表取り込み済みの最新スナップショットへ指標と
@@ -169,10 +169,10 @@ def test_snapshot_has_indicator_disc_date_columns(db):
 # ------------------------------------------------------------ 反映の基本
 
 def test_apply_indicators_without_dividend_forecast(db):
-    """配当予想が無くても保有・候補の最新行へ指標を反映する。"""
+    """配当予想が無くても登録銘柄全体の最新行へ指標を反映する。"""
     _seed_stock(db, "9999", kind="holding")
     _seed_stock(db, "8888", kind="candidate")
-    _seed_stock(db, "7777", kind=None)  # 反映対象外
+    _seed_stock(db, "7777", kind=None)  # 登録のみでも反映対象
     # 最新行より古い行は触らない
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
@@ -190,10 +190,9 @@ def test_apply_indicators_without_dividend_forecast(db):
                        disc, disc, disc)
     _assert_indicators(_snap(db, "8888"), 2.0, 42.5, 9900,
                        disc, disc, disc)
-    # 対象外銘柄と古い行の既存値はそのまま
-    _assert_indicators(_snap(db, "7777"), OLD["pbr"],
-                       OLD["equity_ratio"], OLD["market_cap_m"],
-                       None, None, None)
+    # 登録のみの銘柄も反映され、古い行の既存値はそのまま
+    _assert_indicators(_snap(db, "7777"), 2.0, 42.5, 9900,
+                       disc, disc, disc)
     old_row = _snap(db, "9999", "2026-12-16")
     assert float(old_row["pbr"]) == pytest.approx(1.1)
     assert float(old_row["market_cap_m"]) == pytest.approx(111)
