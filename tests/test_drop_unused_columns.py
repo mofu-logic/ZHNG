@@ -272,7 +272,11 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
                 f"移行後も削除対象カラムが残っています: {table}.{name}"
             )
     for table in tables:
-        assert _count(db, table) == counts_before[table], (
+        # daily_snapshots はマスタ配当の移行行が1行増える（#577。
+        # 既存行は書き換えず別行として移す）
+        expected = counts_before[table] + (
+            1 if table == "daily_snapshots" else 0)
+        assert _count(db, table) == expected, (
             f"{table} の行数が移行で変わりました"
         )
     # 保持対象カラムの値は移行前と変わらない。
@@ -295,7 +299,7 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
     assert buy["executed_date"].isoformat() == "2026-01-05"
     snap = db.execute(
         "SELECT close_price, prev_close FROM daily_snapshots"
-        " WHERE code = '9999'"
+        " WHERE code = '9999' AND snap_date = '2026-11-27'"
     ).fetchone()
     assert float(snap["close_price"]) == 1000
     assert float(snap["prev_close"]) == 990

@@ -14,6 +14,10 @@
   しない、Issue #577）。対象は保有＋購入候補＋配当・優待
   マスタ登録銘柄。J-Quantsに予想が無い銘柄の既存値は消さない。
   配当変化は反映前の最新開示の配当予想と比べて記録する。
+  反映する開示より新しい実効日（開示日、未記録なら行の日付）の
+  配当が既にある場合は、古い開示で上書きも変化記録もしない
+  （移行で入れた新しい開示の値や開示日未記録の表示値を、
+  12週間遅延の古い開示で消さないため。指標の反映は行う）。
 - 日次スナップショット: 対象銘柄の最新行に配当予想・配当
   利回り・PER（終値÷予想EPS）・開示日を反映する。スナップ
   ショット行が無い銘柄は開示日の行を作って配当予想を残す。
@@ -169,12 +173,18 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                 eps = inputs["eps"]
                 eps = float(eps) if eps is not None else None
                 # 配当変化は反映前の最新開示の配当予想と比べる。
-                # 最新行の配当列が空でも取りこぼさない。
+                # 最新行の配当列が空でも取りこぼさない。反映する
+                # 開示より新しい実効日の値が既にある場合は、古い
+                # 開示で上書きも変化記録もしない。
                 before = latest_dividend(main_conn, code)
-                _record_change(
-                    main_conn, run_id, code,
-                    before["value"] if before is not None else None,
-                    dividend)
+                if (before is not None and disc_date is not None
+                        and before["effective_date"] > disc_date):
+                    dividend = None
+                else:
+                    _record_change(
+                        main_conn, run_id, code,
+                        before["value"] if before is not None else None,
+                        dividend)
             _apply_snapshot(
                 main_conn, analysis_conn, code, dividend, disc_date,
                 eps)

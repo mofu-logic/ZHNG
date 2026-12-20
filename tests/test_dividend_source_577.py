@@ -8,11 +8,13 @@
 - マスタ（dividend_benefits）に残るのは優待の手入力とマスタ画面に
   出す銘柄の登録の役割で、配当列
   （dividend_forecast／dividend_auto／dividend_disc_date）は
-  削除する。削除前に、スナップショット側に無い（または開示日が
-  古い）マスタ値は最新スナップショット行へ移してから落とす。
+  削除する。削除前にマスタ値は別行としてスナップショットへ移し
+  （既存行は書き換えない）、開示日未記録の値も失わず移行前の
+  表示を保つ。
 - J-Quants反映はマスタへ二重保存せず、保有＋候補＋マスタ登録
   銘柄のスナップショットだけを更新する。配当変化は反映前の
-  「最新開示の配当予想」と比べて記録する。
+  「最新開示の配当予想」と比べて記録し、古い開示の反映では
+  新しい実効日の値を上書きも変化記録もしない。
 """
 from datetime import date
 
@@ -235,3 +237,181 @@ def test_fresh_schema_has_no_master_dividend_columns(scratch_db_dict):
     for name in ("dividend_forecast", "dividend_auto",
                  "dividend_disc_date"):
         assert name not in cols
+
+
+# -------------------------------------- マイグレーション（レビュー要対応）
+
+def _seed_legacy_master(db, code, value, disc_date):
+    db.execute(
+        "INSERT INTO stocks(code, name, market)"
+        " VALUES (%s, 'テスト', '東証')", (code,))
+    db.execute(
+        "INSERT INTO dividend_benefits(code, dividend_forecast,"
+        " dividend_disc_date) VALUES (%s, %s, %s)",
+        (code, value, disc_date))
+
+
+def _seed_legacy_snapshot(db, code, snap_date, close, dividend,
+                          disc_date, yield_pct, per):
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " dividend_forecast, dividend_disc_date, dividend_yield, per)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (code, snap_date, close, dividend, disc_date, yield_pct, per))
+
+
+def _snapshot_rows(db, code):
+    return db.execute(
+        "SELECT snap_date, close_price, dividend_forecast,"
+        " dividend_disc_date, dividend_yield, per"
+        " FROM daily_snapshots WHERE code = %s ORDER BY snap_date",
+        (code,)).fetchall()
+
+
+def test_migration_preserves_master_dividend_without_disc_date(
+        scratch_db_dict):
+    """開示日NULLのマスタ値は失われず、移行前の表示（マスタ値）を保つ。
+
+    スナップショットに開示日付き配当があっても、開示日未記録の
+    マスタ値は別行として移し、入口はその値を返す。既存行は
+    書き換えない。
+    """
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname),
+                "upgrade", "0031_drop_buy_purchase_date")
+    _seed_legacy_master(db, "1111", 99, None)
+    _seed_legacy_snapshot(db, "1111", "2026-12-18", 1000, 10,
+                          "2026-01-01", 1.0, 10)
+    db.commit()
+
+    run_alembic_upgrade(scratch_db_url(db.info.dbname))
+    rows = _snapshot_rows(db, "1111")
+    existing = [r for r in rows
+                if r["snap_date"] == date(2026, 12, 18)]
+    assert len(existing) == 1
+    assert float(existing[0]["dividend_forecast"]) == 10.0
+    assert existing[0]["dividend_disc_date"] == date(2026, 1, 1)
+    assert float(existing[0]["dividend_yield"]) == 1.0
+    assert float(existing[0]["per"]) == 10.0
+    migrated = [r for r in rows
+                if r["dividend_forecast"] is not None
+                and float(r["dividend_forecast"]) == 99.0]
+    assert len(migrated) == 1
+    assert migrated[0]["dividend_disc_date"] is None
+    assert migrated[0]["snap_date"] != date(2026, 12, 18)
+    # 利回りは直近終値で計算した値、PERは移行行に持たない
+    assert float(migrated[0]["dividend_yield"]) == 9.9
+    assert migrated[0]["per"] is None
+    from app.core.dividend_forecast import latest_dividend
+    selected = latest_dividend(db, "1111")
+    assert selected["value"] == 99.0
+    assert selected["disc_date"] is None
+
+
+def test_migration_inserts_newer_master_dividend_as_separate_row(
+        scratch_db_dict):
+    """開示日の新しいマスタ値は別行で移し、履歴行を上書きしない。"""
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname),
+                "upgrade", "0031_drop_buy_purchase_date")
+    _seed_legacy_master(db, "2222", 99, "2026-09-01")
+    _seed_legacy_snapshot(db, "2222", "2026-12-18", 1000, 10,
+                          "2026-01-01", 1.0, 10)
+    db.commit()
+
+    run_alembic_upgrade(scratch_db_url(db.info.dbname))
+    rows = _snapshot_rows(db, "2222")
+    existing = [r for r in rows
+                if r["snap_date"] == date(2026, 12, 18)]
+    assert len(existing) == 1
+    assert float(existing[0]["dividend_forecast"]) == 10.0
+    assert existing[0]["dividend_disc_date"] == date(2026, 1, 1)
+    assert float(existing[0]["dividend_yield"]) == 1.0
+    assert float(existing[0]["per"]) == 10.0
+    migrated = [r for r in rows
+                if r["dividend_forecast"] is not None
+                and float(r["dividend_forecast"]) == 99.0]
+    assert len(migrated) == 1
+    assert migrated[0]["snap_date"] == date(2026, 9, 1)
+    assert migrated[0]["dividend_disc_date"] == date(2026, 9, 1)
+    assert float(migrated[0]["dividend_yield"]) == 9.9
+    assert migrated[0]["per"] is None
+    from app.core.dividend_forecast import latest_dividend
+    selected = latest_dividend(db, "2222")
+    assert selected["value"] == 99.0
+    assert selected["disc_date"] == date(2026, 9, 1)
+
+
+def test_migration_separate_row_collision_and_same_value(
+        scratch_db_dict):
+    """開示日の行が既にある場合も別日に移して値を失わない。
+
+    開示日NULLのマスタ値が入口の現在値と同値なら、開示日表示を
+    消さないよう移行行は作らない。
+    """
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname),
+                "upgrade", "0031_drop_buy_purchase_date")
+    _seed_legacy_master(db, "3333", 99, "2026-09-01")
+    _seed_legacy_snapshot(db, "3333", "2026-09-01", 900, 10,
+                          "2026-01-01", 1.11, 9)
+    _seed_legacy_snapshot(db, "3333", "2026-12-18", 1000, 10,
+                          "2026-01-01", 1.0, 10)
+    _seed_legacy_master(db, "4444", 99, None)
+    _seed_legacy_snapshot(db, "4444", "2026-12-18", 1000, 99,
+                          "2026-01-01", 9.9, 10)
+    db.commit()
+
+    run_alembic_upgrade(scratch_db_url(db.info.dbname))
+    rows = _snapshot_rows(db, "3333")
+    assert len(rows) == 3
+    for snap_date, close in ((date(2026, 9, 1), 900),
+                             (date(2026, 12, 18), 1000)):
+        existing = [r for r in rows if r["snap_date"] == snap_date]
+        assert len(existing) == 1
+        assert float(existing[0]["close_price"]) == close
+        assert float(existing[0]["dividend_forecast"]) == 10.0
+    migrated = [r for r in rows
+                if float(r["dividend_forecast"]) == 99.0]
+    assert len(migrated) == 1
+    assert migrated[0]["dividend_disc_date"] == date(2026, 9, 1)
+    from app.core.dividend_forecast import latest_dividend
+    assert latest_dividend(db, "3333")["value"] == 99.0
+
+    rows = _snapshot_rows(db, "4444")
+    assert len(rows) == 1
+    selected = latest_dividend(db, "4444")
+    assert selected["value"] == 99.0
+    assert selected["disc_date"] == date(2026, 1, 1)
+
+
+def test_apply_does_not_overwrite_newer_disclosure(db):
+    """古い開示のJ-Quants反映で新しい開示の値を消さない。
+
+    移行で入れた新しい開示の値や、開示日未記録で直近行にある
+    値（実効日が反映開示日より新しい）は、古い開示の反映では
+    上書きも配当変化の記録もしない。
+    """
+    from app.core.dividend_forecast import latest_dividend
+    from app.jquants_apply import apply_jquants_updates
+    _seed_fins(db, code="9999")
+    _seed_fins(db, code="8888")
+    for code, disc_date in (("9999", "2026-10-01"), ("8888", None)):
+        _seed_stock(db, code=code)
+        db.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)", (code,))
+        _seed_snapshot(db, code, "2026-12-18", close=1100,
+                       dividend=99, disc_date=disc_date)
+    db.commit()
+    result = apply_jquants_updates(db, db, run_id=1)
+    assert result["ok"] == 2
+    for code in ("9999", "8888"):
+        snap = db.execute(
+            "SELECT dividend_forecast FROM daily_snapshots"
+            " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
+            (code,)).fetchone()
+        assert float(snap["dividend_forecast"]) == 99.0
+        assert latest_dividend(db, code)["value"] == 99.0
+    changes = db.execute(
+        "SELECT count(*) AS n FROM dividend_changes").fetchone()
+    assert changes["n"] == 0

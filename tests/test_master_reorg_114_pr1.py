@@ -745,10 +745,11 @@ def test_fetch_candidate_dividend_change_recorded_from_snapshot(
     _seed_stock(db, "7777", "候補銘柄")
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
     prev_date = FROZEN_FETCH_TIME.date() - timedelta(days=1)
+    # 前回反映の配当には開示日が入っている（反映は開示日も書く）
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close, dividend_forecast)"
-        " VALUES ('7777', %s, 990, 980, 40)",
+        " prev_close, dividend_forecast, dividend_disc_date)"
+        " VALUES ('7777', %s, 990, 980, 40, '2026-05-01')",
         (prev_date,),
     )
     db.commit()
