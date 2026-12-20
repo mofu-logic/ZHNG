@@ -71,8 +71,8 @@ dev／prod の2ターゲットを持つ（ADR 027）。dev は pip 等の調査
 道具を含み、prod は実行に不要な pip・setuptools・wheel・
 ensurepip を除く。差分は道具の有無だけである。
 
-- 既定は dev。普段の稼働とデプロイ手順の `docker compose build`
-  は dev をビルドする。
+- 普段の稼働は dev（開発環境を兼ねるため）。既定も dev で、
+  デプロイ手順の `docker compose build` は dev をビルドする。
 - prod をビルドする場合は `IMAGE_TARGET=prod` を付ける。
 
   ```sh
