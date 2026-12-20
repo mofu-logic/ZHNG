@@ -38,7 +38,6 @@ from app.routes.master_brokers import (
     api_brokers_rename as api_brokers_rename,
 )
 from app.routes.master_candidates import (
-    _guard_candidate_price as _guard_candidate_price,
     _price_or_prev_close as _price_or_prev_close,
 )
 from app.routes.master_judgments import (
@@ -68,11 +67,9 @@ api_benefits_list = _endpoint(_benefits_router, "api_benefits_list")
 api_benefits_get = _endpoint(_benefits_router, "api_benefits_get")
 api_benefits_create = _endpoint(_benefits_router, "api_benefits_create")
 api_benefits_update = _endpoint(_benefits_router, "api_benefits_update")
-api_benefits_delete = _endpoint(_benefits_router, "api_benefits_delete")
 api_candidates_update = _endpoint(
     _candidates_router, "api_candidates_update")
 api_candidates_list = _endpoint(_candidates_router, "api_candidates_list")
-api_stocks_resolve = _endpoint(_candidates_router, "api_stocks_resolve")
 api_candidates_preview = _endpoint(
     _candidates_router, "api_candidates_preview")
 api_candidates_create = _endpoint(

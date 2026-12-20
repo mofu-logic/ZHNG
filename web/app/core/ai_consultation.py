@@ -16,21 +16,14 @@ _post_chat／_timed_post_chat／_run_with_tools と、往復上限・
 ツール定義の定数）はここに置き、分割先へは呼び出し時点で
 このモジュールの名前を渡す。注入が必要な分割先の関数は、
 分割前の署名のラッパーをここに置いて旧来の呼び方を保つ。
-他モジュールが正の import 名（httpx／json／parse_text_tool_calls／
-DEFAULT_TIMEOUT_SECONDS 等）は名前の再エクスポートのみで、
-このモジュール経由の差し替えは分割先の内部には効かない。
 回答本文・文脈・APIキーはログに出さない。
 """
-import json as json
 import logging
 import time
 from datetime import datetime, timezone
 
-import httpx as httpx
-
 from app.core.ai_chat_client import (
     _accumulate_usage,
-    _connection_timeout as _connection_timeout,
     _extract_answer as _extract_answer,
     _message_of,
     _new_stats as _new_stats,
@@ -39,27 +32,20 @@ from app.core.ai_chat_client import (
     post_chat as _post_chat_impl,
 )
 from app.core.ai_consultation_display import (
-    STATUS_LABELS as STATUS_LABELS,
-    _display_row as _display_row,
     consultation_out as consultation_out,
     load_ai_section as load_ai_section,
     load_consultation_display as load_consultation_display,
 )
 from app.core.ai_consultation_runner import (
     ConsultationCancelled as ConsultationCancelled,
-    FINAL_GENERATION_TOOL_CALL_ERROR as FINAL_GENERATION_TOOL_CALL_ERROR,
     MAX_FINAL_CALCULATE_ROUNDS as MAX_FINAL_CALCULATE_ROUNDS,
     MAX_TOOL_ROUNDS as MAX_TOOL_ROUNDS,
-    _FinalRetryNeeded as _FinalRetryNeeded,
     _emit_final_retry as _emit_final_retry_impl,
     _emit_round as _emit_round_impl,
     _emit_unparseable_round as _emit_unparseable_round_impl,
     _execute_tool_calls as _execute_tool_calls_impl,
-    _format_kind as _format_kind,
-    _healed_assistant_message as _healed_assistant_message,
     _parse_text_tool_calls_or_raise as _parse_text_tool_calls_or_raise_impl,
     _raise_if_cancelled,
-    _raise_if_disallowed_tool_calls as _raise_if_disallowed_tool_calls,
     _remaining_or_raise as _remaining_or_raise_impl,
     _retry_final_generation as _retry_final_generation_impl,
     _run_generation_phase as _run_generation_phase_impl,
@@ -67,24 +53,16 @@ from app.core.ai_consultation_runner import (
 )
 from app.core.ai_prompt import (
     BASE_INSTRUCTION as BASE_INSTRUCTION,
-    FINAL_RETRY_INSTRUCTION as FINAL_RETRY_INSTRUCTION,
-    REQUEST_BRIDGE as REQUEST_BRIDGE,
     TOOL_CARD_GUIDANCE,
     build_messages as build_messages,
 )
 from app.core.ai_settings import (
-    DEFAULT_TIMEOUT_SECONDS as DEFAULT_TIMEOUT_SECONDS,
     effective_max_tool_rounds,
-    parse_skill_frontmatter as parse_skill_frontmatter,
-    request_template_out as request_template_out,
     sampling_params,
 )
-from app.core.ai_tool_call_text import (
-    parse_text_tool_calls as parse_text_tool_calls,
-)
 from app.core.ai_tool_definitions import (
-    CALCULATE_TOOL_DEFINITIONS as CALCULATE_TOOL_DEFINITIONS,
-    TOOL_DEFINITIONS as TOOL_DEFINITIONS,
+    CALCULATE_TOOL_DEFINITIONS,
+    TOOL_DEFINITIONS,
 )
 from app.core.ai_tools import execute_tool
 # 一時デバッグ（Issue #472）。外し方は ai_trace_debug 参照。

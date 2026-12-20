@@ -57,7 +57,7 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   付く ``TOOL_CARD_GUIDANCE`` 側に入れ、``BASE_INSTRUCTION`` には
   入れない（OFF時のプロンプトを従来と同一に保つ）。最終フェーズの
   ``CALCULATE_TOOL_DEFINITIONS`` には入れない。
-- ``edinet_financials.ITEM_ELEMENTS``: 項目キー→要素IDの対応表。
+- ``edinet_financial_items.ITEM_ELEMENTS``: 項目キー→要素IDの対応表。
   キーは operating_cash_flow / investing_cash_flow /
   financing_cash_flow / capex_tangible / capex_intangible /
   depreciation_amortization / net_sales / operating_income /
