@@ -55,12 +55,24 @@ def validate_benefit_status_transition(current, new):
 
 
 def _upsert_benefit_status(conn, code, new_status):
-    """benefits へステータスを書き込む（行が無ければ作る）。"""
+    """benefits へステータスを書き込む（行が無ければ作る）。
+
+    メンバー規則 (#583): 優待「あり」の銘柄は配当・優待マスタに
+    乗る。マスタ行が無ければここで作り、体感額・内容を編集できる
+    ようにする。「なし」「未設定」「廃止」では作らない（廃止は
+    「あり」のときに作った行が残る）。
+    """
     conn.execute(
         "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
         " ON CONFLICT(code) DO UPDATE SET benefit_status = EXCLUDED.benefit_status",
         (code, new_status),
     )
+    if new_status == "あり":
+        conn.execute(
+            "INSERT INTO dividend_benefits(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING",
+            (code,),
+        )
 
 
 def apply_benefit_status_change(conn, code, new_status):
