@@ -29,7 +29,6 @@ from app.edinet_financial_csv import (
 )
 from app.edinet_financial_jobs import (
     DEFAULT_INTERVAL_SECONDS as _DEFAULT_INTERVAL_SECONDS,
-    DOCUMENT_URL as DOCUMENT_URL,
     FINANCIAL_LOCK_KEY as FINANCIAL_LOCK_KEY,
     process_pending_jobs as _process_pending_jobs_impl,
 )

@@ -20,7 +20,6 @@ services.py から切り出した corrections 節（Issue #181 単位7）を
 from decimal import Decimal
 
 from app.core.correction_events import (
-    _CORRECTION_MERGE_FIELDS as _CORRECTION_MERGE_FIELDS,
     _effective_events_from_list,
     _effective_trade_events,
     _executed_total,
@@ -45,7 +44,6 @@ from app.core.linkage import (
     _validate_execution,
 )
 from app.core.sale_profit import (
-    _derived_avg_before_event as _derived_avg_before_event,
     _recalculate_sale_profit,
     _sale_profit,
 )

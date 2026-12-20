@@ -35,13 +35,13 @@
 市場ごとの実装は parse_session（東証・福証・札証）と
 parse_nagoya（名証）、共通部は parse_common に分かれている。
 このモジュールは入口 parse_quotations と、利用側が使う公開名
-（MARKETS、QuotationRow）の再エクスポートだけを持つ。
+MARKETS の再エクスポートだけを持つ。
 """
-from app.quotations.parse_common import MARKETS, QuotationRow, _extract_date
+from app.quotations.parse_common import MARKETS, _extract_date
 from app.quotations.parse_nagoya import _parse_nagoya
 from app.quotations.parse_session import _parse_session_market
 
-__all__ = ["MARKETS", "QuotationRow", "parse_quotations"]
+__all__ = ["MARKETS", "parse_quotations"]
 
 
 def parse_quotations(market, text):

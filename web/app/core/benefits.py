@@ -11,7 +11,6 @@
 コミットする。
 """
 
-from app.config import BENEFIT_STATUSES as BENEFIT_STATUSES
 from app.core.benefit_memos import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
@@ -24,7 +23,6 @@ from app.core.industry import (
     industry_breakdown as industry_breakdown,
     industry_colors as industry_colors,
     industry_shades as industry_shades,
-    normalize_industry as normalize_industry,
 )
 
 
