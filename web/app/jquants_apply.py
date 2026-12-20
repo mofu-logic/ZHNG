@@ -110,7 +110,7 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
     （終値が無いため現在値には影響しない）。
     """
     snap = main_conn.execute(
-        "SELECT snap_date, dividend_forecast"
+        "SELECT snap_date"
         " FROM daily_snapshots WHERE code = %s"
         " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
     if snap is None:

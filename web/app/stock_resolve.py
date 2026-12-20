@@ -160,7 +160,7 @@ def _not_found_error(code, latest_quotation_date):
 
 def _latest_snapshot(conn, code):
     return conn.execute(
-        "SELECT snap_date, close_price, prev_close, open_price,"
+        "SELECT prev_close, open_price,"
         " day_high, day_low, volume FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
         (code,)).fetchone()
