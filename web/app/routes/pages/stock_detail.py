@@ -115,24 +115,20 @@ POLICY_PARTS = ["値上がり", "配当", "優待"]
 
 
 def _price_info(conn, code):
-    """現在値（price_points の直近）と前日比。
+    """現在値（current_prices＝直近の終値）と前日比。
 
     前日終値の正は daily_snapshots.prev_close（直近行）。
-    price_points が無い場合はスナップショットの終値で補う。
     """
     row = conn.execute(
-        "SELECT price FROM price_points WHERE code = %s"
-        " ORDER BY captured_at DESC LIMIT 1",
+        "SELECT price FROM current_prices WHERE code = %s",
         (code,),
     ).fetchone()
     snap = conn.execute(
-        "SELECT close_price, prev_close FROM daily_snapshots"
+        "SELECT prev_close FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1",
         (code,),
     ).fetchone()
     price = fnum(row["price"]) if row else None
-    if price is None and snap is not None:
-        price = fnum(snap["close_price"])
     prev = fnum(snap["prev_close"]) if snap is not None else None
     change = price - prev if price is not None and prev else None
     return dict(

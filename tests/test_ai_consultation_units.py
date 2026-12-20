@@ -272,8 +272,8 @@ def test_context_holding_includes_total_line(db):
         "INSERT INTO stocks(code, name, market) VALUES (%s, '合計銘柄',"
         " '東証')", (CODE,))
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, now(), 1000)", (CODE,))
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', 1000)", (CODE,))
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares,"
         " broker) VALUES (%s, '特定', 800, 100, 'A社')", (CODE,))
@@ -293,8 +293,8 @@ def test_context_benefit_includes_yields(db):
         "INSERT INTO stocks(code, name, market) VALUES (%s, '利回り銘柄',"
         " '東証')", (CODE,))
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, now(), 1000)", (CODE,))
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', 1000)", (CODE,))
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES (%s, '特定', 800, 100)", (CODE,))
@@ -318,8 +318,8 @@ def test_context_benefit_only_stock_includes_yb_yield(db):
         "INSERT INTO stocks(code, name, market) VALUES (%s, '優待のみ銘柄',"
         " '東証')", (CODE,))
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, now(), 1000)", (CODE,))
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', 1000)", (CODE,))
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES (%s, '特定', 800, 100)", (CODE,))

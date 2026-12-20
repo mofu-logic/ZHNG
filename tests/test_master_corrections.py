@@ -6,7 +6,7 @@
 
 1. 一覧表に「利回り（現在値）」と「優待込み（現在値）」の2列が
    ある。計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、
-   （配当＋優待体感額）÷現在値）。価格（price_points の最新値、
+   （配当＋優待体感額）÷現在値）。価格（daily_snapshots の最新終値、
    保有銘柄一覧の現在値と同じ出所）が無い銘柄は両列とも「―」。
 2. 行の操作に「削除」がある（編集の隣）。保有している銘柄は
    ボタンが見えたまま無効化され、API（DELETE
@@ -58,8 +58,8 @@ def _seed(db, code, name, dividend=40, benefit_status="あり",
         )
     if price is not None:
         db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
     if held_shares is not None:
@@ -331,8 +331,8 @@ def _seed_divergent(db, code, name, forecast, auto, price=1000):
     )
     if price is not None:
         db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
     db.commit()

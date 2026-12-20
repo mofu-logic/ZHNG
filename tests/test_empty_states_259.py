@@ -63,7 +63,7 @@ def test_data_page_empty_states(client, db):
 def test_data_page_no_empty_state_when_data_present(client, db):
     # データがある表には空状態の注記を出さない。
     seed_settings(db)
-    seed_stock_holding(db)  # price_points に最新の取得値ができる
+    seed_stock_holding(db)  # スナップショットに最新の取得値ができる
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('9999', '2026-11-25', 1000)"

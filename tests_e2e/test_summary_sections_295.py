@@ -80,8 +80,8 @@ def _seed_candidate_hit(db_url):
             " priority = EXCLUDED.priority"
         )
         conn.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES ('4444', now(), 1500)"
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES ('4444', '2026-01-05', 1500)"
         )
         conn.commit()
 

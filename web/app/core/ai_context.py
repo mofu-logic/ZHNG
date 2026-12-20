@@ -33,32 +33,29 @@ def _as_of_text(value):
 def _latest_price(conn, code):
     """現在値の事実（値・時点・出所）と前日終値を返す。
 
-    優先順の正はここ1つ：price_points 最新 → daily_snapshots 終値。
-    文脈の現在値表示と計算済み指標の入力で共用し、どちらも同じ
-    現在値を見る。取れない場合は現在値を None とする（#472）。
+    現在値の正は current_prices（daily_snapshots の直近の終値、
+    時点はその日の15:30 JST）1つ。前日終値は直近スナップ
+    ショットの prev_close。文脈の現在値表示と計算済み指標の
+    入力で共用し、どちらも同じ現在値を見る。取れない場合は
+    現在値を None とする（#472）。
     """
     row = conn.execute(
-        "SELECT price, captured_at FROM price_points WHERE code = %s"
-        " ORDER BY captured_at DESC LIMIT 1", (code,),
+        "SELECT price, captured_at FROM current_prices WHERE code = %s",
+        (code,),
     ).fetchone()
     snap = conn.execute(
-        "SELECT close_price, prev_close, snap_date"
-        " FROM daily_snapshots"
+        "SELECT prev_close FROM daily_snapshots"
         " WHERE code = %s ORDER BY snap_date DESC LIMIT 1", (code,),
     ).fetchone()
     prev = fnum(snap["prev_close"]) if snap is not None else None
     value = fnum(row["price"]) if row else None
-    if value is not None:
-        captured_at = row["captured_at"]
-        if getattr(captured_at, "tzinfo", None) is not None:
-            captured_at = captured_at.astimezone(JST)
-        return ({"value": value, "as_of": captured_at,
-                 "source": "現在値（株式相場表の終値）"}, prev)
-    value = fnum(snap["close_price"]) if snap else None
-    if value is not None:
-        return ({"value": value, "as_of": snap["snap_date"],
-                 "source": "終値（日次スナップショット）"}, prev)
-    return None, prev
+    if value is None:
+        return None, prev
+    captured_at = row["captured_at"]
+    if getattr(captured_at, "tzinfo", None) is not None:
+        captured_at = captured_at.astimezone(JST)
+    return ({"value": value, "as_of": captured_at,
+             "source": "現在値（株式相場表の終値）"}, prev)
 
 
 def _select_dividend(row):

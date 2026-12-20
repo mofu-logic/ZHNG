@@ -91,7 +91,6 @@ TABLES = [
     "candidates",
     "dividend_changes",
     "daily_snapshots",
-    "price_points",
     "fetch_runs",
     "sales",
     "buy_lots",
@@ -423,9 +422,14 @@ def seed_stock_holding(
         (code, avg_price, shares),
     )
     if price is not None:
+        # 現在値は daily_snapshots の最新終値（#441）。シード日付は
+        # 古い日に置き、テストが後から入れる新しいスナップショットが
+        # 最新として勝つようにする。
         conn.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES (%s, '2026-01-05', %s)"
+            " ON CONFLICT (code, snap_date) DO UPDATE SET"
+            " close_price = EXCLUDED.close_price",
             (code, price),
         )
     if dividend is not None:

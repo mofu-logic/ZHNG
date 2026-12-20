@@ -157,16 +157,10 @@ def _seed_stock(db, code, name):
 
 def _seed_price(db, code, price, prev_close=None):
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, '2026-12-01T15:00:00+09:00', %s)",
-        (code, price),
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close) VALUES (%s, '2026-12-01', %s, %s)",
+        (code, price, prev_close),
     )
-    if prev_close is not None:
-        db.execute(
-            "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-            " prev_close) VALUES (%s, '2026-12-01', %s, %s)",
-            (code, price, prev_close),
-        )
 
 
 def _seed_holding(db, code, account_type="特定", broker=BROKER_A,

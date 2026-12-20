@@ -80,30 +80,27 @@ def _header_keys(html):
 
 # ------------------------------------------------- A. データ更新のシード
 
-# code, name, price, captured_at, snapshots[(snap_date, dividend, yield)]
+# code, name, price, snapshots[(snap_date, dividend, yield)]
+# 現在値と取得日時（snap_date の15:30 JST）は最新終値の行で決まる
+# ため、銘柄ごとに最新スナップショットの日付をずらしてある（#441）。
 _DATA_SEED = [
-    ("4001", "ガンマ", 3000, "2026-11-20 10:00:00+09",
-     [("2026-11-24", 999, "99.99"), ("2026-11-25", 50, "1.67")]),
-    ("4002", "アルファ", 1000, "2026-11-22 10:00:00+09",
-     [("2026-11-25", 35, "3.53")]),
-    ("4003", "ベータ", 2000, "2026-11-21 10:00:00+09",
-     [("2026-11-25", 80, "4.00")]),
-    ("4004", "デルタ", 1500, "2026-11-23 10:00:00+09", []),
-    ("4005", "イプシロン", 2500, "2026-11-19 10:00:00+09",
-     [("2026-11-25", None, None)]),
+    ("4001", "ガンマ", 3000,
+     [("2026-11-19", 999, "99.99"), ("2026-11-20", 50, "1.67")]),
+    ("4002", "アルファ", 1000,
+     [("2026-11-22", 35, "3.53")]),
+    ("4003", "ベータ", 2000,
+     [("2026-11-21", 80, "4.00")]),
+    ("4004", "デルタ", 1500, [("2026-11-23", None, None)]),
+    ("4005", "イプシロン", 2500,
+     [("2026-11-19", None, None)]),
 ]
 
 
 def _seed_data(db):
-    for code, name, price, captured, snaps in _DATA_SEED:
+    for code, name, price, snaps in _DATA_SEED:
         db.execute(
             "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
             (code, name),
-        )
-        db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, %s, %s)",
-            (code, captured, price),
         )
         for snap_date, dividend, yld in snaps:
             db.execute(
@@ -155,7 +152,7 @@ def test_data_page_latest_table_has_dividend_columns(client, db):
 def test_data_page_dividend_values_come_from_latest_snapshot(client, db):
     _seed_data(db)
     rows = _rows_by_code(client.get("/data").text)
-    # 直近（2026-11-25）のスナップショットの値。前日の 999／99.99% でない。
+    # 直近（2026-11-20）のスナップショットの値。前日の 999／99.99% でない。
     assert rows["4001"][3] == "50", rows["4001"]
     assert rows["4001"][5] == "1.67%", rows["4001"]
     # pctv 表示（%単位の値をそのまま % 付きで）: 3.53 -> 3.53%
@@ -168,7 +165,7 @@ def test_data_page_dividend_values_come_from_latest_snapshot(client, db):
 def test_data_page_dividend_blank_without_snapshot_value(client, db):
     _seed_data(db)
     rows = _rows_by_code(client.get("/data").text)
-    # スナップショット自体が無い銘柄。
+    # スナップショットはあるが配当・利回りの値が無い銘柄。
     assert rows["4004"][3] == "―", rows["4004"]
     assert rows["4004"][5] == "―", rows["4004"]
     # スナップショットはあるが配当・利回りの値が無い銘柄。

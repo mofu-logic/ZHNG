@@ -205,6 +205,11 @@ def test_holdings_table_markup_unchanged(client, db):
 
 
 def test_candidates_table_markup_unchanged(client, db, monkeypatch):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201, r.text
@@ -212,7 +217,7 @@ def test_candidates_table_markup_unchanged(client, db, monkeypatch):
     table = _table_by_id(page, "candidates")
     _assert_headers(table, CANDIDATES_HEADERS)
     row = table["rows"][0]
-    # The close price from the fetched page, as a raw value.
+    # The close price from the imported snapshot, as a raw value.
     assert float(row[3]["attrs"]["data-v"]) == 1000
 
 
