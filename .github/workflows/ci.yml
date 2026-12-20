@@ -72,12 +72,18 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git fetch -q --depth=1 origin "${{ github.ref }}"
           git checkout -q FETCH_HEAD
-      - name: Build web image
-        run: docker build -t zhng-web:ci src/web
-      - name: Build pdf-converter image
-        run: docker build -t zhng-pdf-converter:ci src/pdf-converter
-      - name: Build page-renderer image
-        run: docker build -t zhng-page-renderer:ci src/page-renderer
+      - name: Build web image (prod)
+        run: docker build --target prod -t zhng-web:ci-prod src/web
+      - name: Build web image (dev)
+        run: docker build --target dev -t zhng-web:ci-dev src/web
+      - name: Build pdf-converter image (prod)
+        run: docker build --target prod -t zhng-pdf-converter:ci-prod src/pdf-converter
+      - name: Build pdf-converter image (dev)
+        run: docker build --target dev -t zhng-pdf-converter:ci-dev src/pdf-converter
+      - name: Build page-renderer image (prod)
+        run: docker build --target prod -t zhng-page-renderer:ci-prod src/page-renderer
+      - name: Build page-renderer image (dev)
+        run: docker build --target dev -t zhng-page-renderer:ci-dev src/page-renderer
 
   gitleaks:
     runs-on: ubuntu-latest

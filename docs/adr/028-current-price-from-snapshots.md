@@ -1,10 +1,10 @@
 ---
-id: "027"
+id: "028"
 status: Accepted
 date: "2026-12-20"
 ---
 
-# ADR 027: 現在値の正を日次スナップショットの直近の終値に一本化する
+# ADR 028: 現在値の正を日次スナップショットの直近の終値に一本化する
 
 ## Context
 
@@ -71,7 +71,7 @@ date: "2026-12-20"
 
 ## References
 
-- ADR 020（株価の終値は株式相場表から取り込む）の Decision
+- ADR 020（株価の終値は株式相場表から取り込む）の Decision 項 1
 - ADR 026（J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする）の Decision 項 4
 - `web/migrations/`（スキーマの正）
 - `docs/data-dictionary.md`（current_prices の列の意味）
