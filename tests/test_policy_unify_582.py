@@ -13,7 +13,7 @@ import re
 from conftest import run_alembic, scratch_db_url
 
 
-def _seed_stock(db, code="7777", name="テスト銘柄"):
+def _seed_stock(db, code="5820", name="テスト銘柄"):
     db.execute(
         "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')",
         (code, name))
@@ -31,7 +31,7 @@ def _policy_of(db, code):
 
 def test_migration_priority_and_column_drop(scratch_db):
     conn = scratch_db
-    url = scratch_db_url("stock_test_582_mig_scratch")
+    url = scratch_db_url(scratch_db.info.dbname)
     run_alembic(url, "upgrade", "0035_benefit_record_months")
     # 保有の判断あり（候補・買い履歴と食い違う）-> 判断が勝つ
     conn.execute(
@@ -88,27 +88,27 @@ def test_migration_priority_and_column_drop(scratch_db):
 
 def test_candidate_policy_update_writes_stock_policy(client, db):
     _seed_stock(db)
-    db.execute("INSERT INTO candidates(code) VALUES ('7777')")
+    db.execute("INSERT INTO candidates(code) VALUES ('5820')")
     db.commit()
-    r = client.put("/api/v1/candidates/7777", json={"policy": "配当・優待"})
+    r = client.put("/api/v1/candidates/5820", json={"policy": "配当・優待"})
     assert r.status_code == 200, r.text
     assert r.json()["policy"] == "配当・優待"
-    assert _policy_of(db, "7777") == "配当・優待"
+    assert _policy_of(db, "5820") == "配当・優待"
     # 候補一覧（API）でも同じ値が見える
     rows = client.get("/api/v1/candidates").json()
     assert [row["policy"] for row in rows] == ["配当・優待"]
     # 方針を送らない更新では方針は消えない
-    r = client.put("/api/v1/candidates/7777", json={"memo": "メモ"})
+    r = client.put("/api/v1/candidates/5820", json={"memo": "メモ"})
     assert r.status_code == 200, r.text
     assert r.json()["policy"] == "配当・優待"
-    assert _policy_of(db, "7777") == "配当・優待"
+    assert _policy_of(db, "5820") == "配当・優待"
 
 
 # --------------------------------------------------- 買い経由の反映
 
 def _buy_payload(**over):
     payload = {
-        "code": "7777", "name": "テスト銘柄", "avg_price": 1000,
+        "code": "5820", "name": "テスト銘柄", "avg_price": 1000,
         "shares": 100, "executed_shares": 100, "status": "約定済",
         "account_type": "特定", "executed_date": "2026-12-01",
     }
@@ -118,16 +118,16 @@ def _buy_payload(**over):
 
 def test_buy_without_policy_keeps_candidate_policy(client, db):
     _seed_stock(db)
-    db.execute("INSERT INTO candidates(code) VALUES ('7777')")
+    db.execute("INSERT INTO candidates(code) VALUES ('5820')")
     db.execute(
         "INSERT INTO stock_judgments(code, policy)"
-        " VALUES ('7777', '配当・優待')")
+        " VALUES ('5820', '配当・優待')")
     db.commit()
     r = client.post("/api/v1/buys", json=_buy_payload())
     assert r.status_code == 201, r.text
     # 候補を買っても方針が引き継がれる（応答・保有一覧・候補一覧）
     assert r.json()["policy"] == "配当・優待"
-    assert _policy_of(db, "7777") == "配当・優待"
+    assert _policy_of(db, "5820") == "配当・優待"
     page = client.get("/").text
     assert "配当・優待" in page
     rows = client.get("/api/v1/candidates").json()
@@ -137,12 +137,12 @@ def test_buy_without_policy_keeps_candidate_policy(client, db):
 def test_buy_with_policy_change_reflects_to_stock_policy(client, db):
     _seed_stock(db)
     db.execute(
-        "INSERT INTO stock_judgments(code, policy) VALUES ('7777', '配当')")
+        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
     db.commit()
     r = client.post("/api/v1/buys", json=_buy_payload(policy="値上がり"))
     assert r.status_code == 201, r.text
     assert r.json()["policy"] == "値上がり"
-    assert _policy_of(db, "7777") == "値上がり"
+    assert _policy_of(db, "5820") == "値上がり"
     # 買い注文一覧（画面・API）でも銘柄の現在の方針が見える
     assert "値上がり" in client.get("/orders-and-stock-events").text
     buys = client.get("/api/v1/buys").json()
@@ -153,12 +153,12 @@ def test_buy_dialog_shows_current_policy(client, db):
     _seed_stock(db)
     db.execute(
         "INSERT INTO stock_judgments(code, policy)"
-        " VALUES ('7777', '配当・優待')")
+        " VALUES ('5820', '配当・優待')")
     db.commit()
     page = client.get("/orders-and-stock-events").text
     # 銘柄コード入力に連動して現在の方針をチェックへ反映する
     assert "STOCK_POLICIES" in page
-    assert re.search(r'STOCK_POLICIES = \{"7777":', page)
+    assert re.search(r'STOCK_POLICIES = \{"5820":', page)
     assert "syncBuyPolicyChecks" in page
 
 
@@ -168,13 +168,13 @@ def test_stock_detail_policy_in_one_section(client, db):
     _seed_stock(db)
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
-        " VALUES ('7777', '特定', 1000, 100)")
-    db.execute("INSERT INTO candidates(code, priority) VALUES ('7777', 'A')")
+        " VALUES ('5820', '特定', 1000, 100)")
+    db.execute("INSERT INTO candidates(code, priority) VALUES ('5820', 'A')")
     db.execute(
         "INSERT INTO stock_judgments(code, policy, judgment_note)"
-        " VALUES ('7777', '配当・優待', '判断メモ')")
+        " VALUES ('5820', '配当・優待', '判断メモ')")
     db.commit()
-    page = client.get("/stocks/7777").text
+    page = client.get("/stocks/5820").text
     # 方針の編集欄は1組だけ（保有／候補で分かれない）
     assert page.count('type="checkbox" name="policy_part"') == 3
     assert 'name="c_policy_part"' not in page
@@ -193,11 +193,11 @@ def test_stock_detail_policy_in_one_section(client, db):
 
 def test_stock_detail_candidate_only_policy_editable(client, db):
     _seed_stock(db)
-    db.execute("INSERT INTO candidates(code) VALUES ('7777')")
+    db.execute("INSERT INTO candidates(code) VALUES ('5820')")
     db.execute(
-        "INSERT INTO stock_judgments(code, policy) VALUES ('7777', '優待')")
+        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '優待')")
     db.commit()
-    page = client.get("/stocks/7777").text
+    page = client.get("/stocks/5820").text
     section = page.split("<h2>判断</h2>")[1].split("<h2>")[0]
     boxes = re.findall(r'<input type="checkbox" name="policy_part"[^>]*>',
                        section)
@@ -212,12 +212,12 @@ def test_ai_context_policy_appears_once(db):
     _seed_stock(db)
     db.execute(
         "INSERT INTO stock_judgments(code, policy, judgment_note,"
-        " funding_target) VALUES ('7777', '配当・優待', '判断メモ', false)")
+        " funding_target) VALUES ('5820', '配当・優待', '判断メモ', false)")
     db.execute(
         "INSERT INTO candidates(code, memo, target_price, priority)"
-        " VALUES ('7777', '候補メモ', 900, 'A')")
+        " VALUES ('5820', '候補メモ', 900, 'A')")
     db.commit()
-    lines = _judgment_lines(db, "7777")
+    lines = _judgment_lines(db, "5820")
     text = "\n".join(lines)
     assert text.count("方針=") == 1
     assert "方針=配当・優待" in text
