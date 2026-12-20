@@ -13,7 +13,6 @@ price_is_prev_close は応答価格が前日終値の代替である場合にだ
 どちらにも価格が無い場合も価格なしで登録できる（2026-12-20
 決定：価格が無いこと自体は登録を止める理由にならない。新規上場
 で相場表未掲載、売買なし等。一覧では「―」表示で成り立つ）。
-プレビューも同じ考え方で価格なし（None）を返し、422 にしない。
 価格妥当性ガード（#79）は価格がある場合に異常値を弾くものとして
 維持し、一覧の出所に価格があっても異常な取得価格は救済しない。
 
@@ -27,7 +26,7 @@ price_is_prev_close は応答価格が前日終値の代替である場合にだ
 - なし／なし／前日終値代替のみ → 代替値、真（既存）
 - なし／なし／直近終値あり → 直近終値、偽
 - なし／なし／価格なし（スナップショット無し／両方NULL）→ None、偽
-- なし／前日終値が0以下／価格なし → None、偽（プレビューも同じ）
+- なし／前日終値が0以下／価格なし → None、偽
 - 異常値／―／直近終値あり → ガードで 502、登録しない
 - なし／異常な前日終値／直近終値あり → ガードで 502、登録しない
 """
@@ -232,28 +231,9 @@ def test_register_snapshot_without_prices_registers_without_price(
     assert _listed(client)["close_price"] is None
 
 
-def test_preview_without_any_price_returns_no_price(
-    client, db, monkeypatch
-):
-    # プレビューも価格なしで返し、422 にしない。登録はしない。
-    monkeypatch.setattr(
-        httpx, "AsyncClient",
-        _named_page_client(NO_PRICE_NO_PREV_PAGE),
-    )
-    r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["name"] == "テスト候補(株)"
-    assert body["close_price"] is None
-    assert body["price_is_prev_close"] is False
-    assert db.execute(
-        "SELECT count(*) c FROM candidates"
-    ).fetchone()["c"] == 0
-
-
 def test_non_positive_prev_close_is_no_price(client, db, monkeypatch):
     # 取得した前日終値が 0 以下なら価格なしとして扱う
-    # （プレビュー・登録とも 422 にしない）。
+    # （名前解決・登録とも止めない）。
     page = NO_PRICE_PAGE.replace(
         '<span class="_StyledNumber__value_2">3,029</span>',
         '<span class="_StyledNumber__value_2">0</span>',
@@ -261,10 +241,9 @@ def test_non_positive_prev_close_is_no_price(client, db, monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(page)
     )
-    r = client.get("/api/v1/candidates/preview/7777")
+    r = client.get("/api/v1/stocks/resolve/7777")
     assert r.status_code == 200
-    assert r.json()["close_price"] is None
-    assert r.json()["price_is_prev_close"] is False
+    assert r.json() == {"code": "7777", "name": "テスト候補(株)"}
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     assert r.json()["close_price"] is None
