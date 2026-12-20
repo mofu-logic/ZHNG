@@ -228,6 +228,27 @@ def test_upgrade_head_schema_matches_current_structure(scratch_db):
         assert table in _tables(scratch_db), f"{table} がありません"
 
 
+def test_upgrade_head_creates_current_price_index(scratch_db):
+    # current_prices VIEW（銘柄ごとに終値のある直近行を取る）が
+    # daily_snapshots の全件走査にならないよう、終値のある行だけを
+    # (code, snap_date DESC) で引ける部分インデックスを持つこと。
+    # close_price は INCLUDE でインデックスだけから読める形にする。
+    _upgrade(scratch_db)
+    row = scratch_db.execute(
+        "SELECT indexdef FROM pg_indexes"
+        " WHERE indexname = 'daily_snapshots_current_price_idx'"
+        " AND tablename = 'daily_snapshots'"
+    ).fetchone()
+    assert row is not None, (
+        "daily_snapshots_current_price_idx がありません"
+    )
+    indexdef = row[0].upper()
+    assert "(CODE, SNAP_DATE DESC)" in indexdef, row[0]
+    assert "INCLUDE (CLOSE_PRICE)" in indexdef, row[0]
+    assert "WHERE (CLOSE_PRICE IS NOT NULL)" in indexdef, row[0]
+    assert "UNIQUE" not in indexdef, row[0]
+
+
 # ------------------------------------------- 許可値を複写しないこと
 
 
