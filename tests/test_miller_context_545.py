@@ -18,7 +18,8 @@
   直近5年と直近10年（始点はそれぞれ5年前・10年前の決算期）。
   始点・終点が0以下・無配・行なし、または年数が足りない期間は
   算出不可として理由付きで明示する。対象期間と特別配当込みを明記。
-- P/S: 時価総額（現在値×発行済株式総数）÷直近年度売上高。
+- P/S: 時価総額（日次スナップショット保存値、自己株式を除く。
+  Issue #584 で現在値×発行済株式総数から変更）÷直近年度売上高。
   売上高が0以下なら算出不可。入力も併記する。
 - インタレスト・カバレッジ: 支払利息を抽出していないため、不足
   として理由付きで明示する。
@@ -124,9 +125,28 @@ def _annual(years=range(2019, 2027), **kwargs):
     return [_period(year, **kwargs) for year in years]
 
 
-def _section(annual=None, price=PRICE):
-    return build_indicator_section(
-        price, DIVIDEND, _annual() if annual is None else annual)
+# 保存時価総額（#584）。従来の現在値×発行済株式総数と同値に置く。
+SAVED = {
+    "pbr": None, "pbr_disc_date": None,
+    "equity_ratio": None, "equity_ratio_disc_date": None,
+    "market_cap_m": 160_000,
+    "market_cap_disc_date": date(2026, 2, 12),
+    "roe": None, "roe_disc_date": None,
+}
+
+
+def _section(annual=None, price=PRICE, saved=SAVED):
+    annual = _annual() if annual is None else annual
+    try:
+        return build_indicator_section(
+            price, DIVIDEND, annual, saved_indicators=saved)
+    except TypeError as error:
+        # #584 実装前は saved_indicators 未対応。従来呼び方へ落とし、
+        # 仕様変更に触れる検証だけが赤になるようにする。
+        if "unexpected keyword" in str(error) \
+                and "saved_indicators" in str(error):
+            return build_indicator_section(price, DIVIDEND, annual)
+        raise
 
 
 def _line(section, prefix):
@@ -407,13 +427,13 @@ def test_dividend_cagr_no_dividend_rows_is_out_of_scope():
 
 def test_price_to_sales():
     line = _line(_section(), "- P/S")
-    # 時価総額160,000百万円（2,000円×80,000,000株）÷売上高
-    # 80,000百万円＝2.00倍。
+    # 保存時価総額160,000百万円÷売上高80,000百万円＝2.00倍（#584）。
     assert "2.00倍" in line, line
-    for word in ("160,000百万円", "80,000百万円", "2,000円",
-                 "80,000,000株", "自己株式を含む", "2026-03-31",
-                 "EDINET"):
+    for word in ("160,000百万円", "80,000百万円", "保存値",
+                 "自己株式を除く", "2026-02-12", "12週間遅延",
+                 "2026-03-31", "EDINET"):
         assert word in line, line
+    assert "自己株式を含む" not in line, line
 
 
 def test_price_to_sales_nonpositive_sales():
@@ -426,10 +446,12 @@ def test_price_to_sales_missing_inputs():
     annual = _annual()
     annual[-1] = _period(2026, absent=("net_sales",))
     _assert_missing(_section(annual), "- P/S", "不足", "売上高")
-    _assert_missing(_section(price=None), "- P/S", "不足", "現在値")
+    # 現在値・発行済株式総数は保存時価総額を使うため不要（#584）
+    assert "2.00倍" in _line(_section(price=None), "- P/S")
     annual[-1] = _period(2026, absent=("issued_shares",))
-    _assert_missing(_section(annual), "- P/S", "不足",
-                    "発行済株式総数")
+    assert "2.00倍" in _line(_section(annual), "- P/S")
+    # 保存時価総額が無ければ現在値×株数へフォールバックしない
+    _assert_missing(_section(saved=None), "- P/S", "不足", "保存値")
     _assert_missing(_section([]), "- P/S", "不足")
 
 
@@ -460,8 +482,8 @@ def test_debt_to_capital_negative_total_is_not_calculable():
     _assert_missing(_section(annual), "- Debt-to-Capital:", "算出不可")
 
 
-def test_price_to_sales_zero_shares_is_not_calculable():
+def test_price_to_sales_zero_shares_still_uses_saved_cap():
+    # 発行済株式総数が0でも、P/S は保存時価総額から出す（#584）
     annual = _annual()
     annual[-1] = _period(2026, values={"issued_shares": 0})
-    _assert_missing(_section(annual), "- P/S", "算出不可",
-                    "発行済株式総数")
+    assert "2.00倍" in _line(_section(annual), "- P/S")

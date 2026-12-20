@@ -21,6 +21,14 @@
   自己資本比率／営業利益率／売上高・営業利益・純利益の前年比
   成長率／時価総額 を計算する。
 
+Issue #584 で、PBR・自己資本比率・時価総額・ROE は EDINET 財務
+系列からの再計算ではなく、日次スナップショット保存値
+（current_indicators、J-Quants財務サマリーから反映・無料枠12週間
+遅延）をそのまま使う形に変わった。保存値が無い項目は不足として
+明示し、EDINET再計算へフォールバックしない（詳細な検証は
+tests/test_indicator_unify_584.py）。本ファイルの保存値フィクスチャは
+従来の再計算値と同値に置き、数値の検証自体は落とさない。
+
 作れないものは不足明示にする:
 
   予想PER（予想EPSが文脈に無い場合。予想がある場合の計算は #489）。入力が欠けた指標・
@@ -88,6 +96,16 @@ PRICE = {"value": 2000, "as_of": date(2026, 12, 11),
          "source": "現在値（夜間取得）"}
 DIVIDEND = {"value": 50,
             "source": "日次スナップショット（J-Quantsの年間配当予想・会社予想）"}
+# 日次スナップショット保存値（#584）。従来の EDINET 再計算値
+# （PBR 1.60倍・自己資本比率 40.00%・ROE 8.00%・時価総額
+# 160,000百万円）と同値に置く。
+SAVED = {
+    "pbr": 1.6, "pbr_disc_date": date(2026, 2, 10),
+    "equity_ratio": 40.0, "equity_ratio_disc_date": date(2026, 2, 11),
+    "market_cap_m": 160_000,
+    "market_cap_disc_date": date(2026, 2, 12),
+    "roe": 8.0, "roe_disc_date": date(2026, 2, 13),
+}
 
 
 def _period(end_year, *, basis="consolidated", standard="japanese",
@@ -137,7 +155,7 @@ _ANNUAL_DEFAULT = object()
 
 
 def _require_section(price=PRICE, dividend=DIVIDEND,
-                     annual=_ANNUAL_DEFAULT):
+                     annual=_ANNUAL_DEFAULT, saved=SAVED):
     try:
         module = importlib.import_module("app.core.ai_context_indicators")
     except ModuleNotFoundError:
@@ -146,8 +164,16 @@ def _require_section(price=PRICE, dividend=DIVIDEND,
             "（計算済み指標の組み立て）")
     func = getattr(module, "build_indicator_section", None)
     assert callable(func), "build_indicator_section がありません"
-    return func(price, dividend,
-                _annual() if annual is _ANNUAL_DEFAULT else annual)
+    annual = _annual() if annual is _ANNUAL_DEFAULT else annual
+    try:
+        return func(price, dividend, annual, saved_indicators=saved)
+    except TypeError as error:
+        # #584 実装前は saved_indicators 未対応。従来呼び方へ落とし、
+        # 仕様変更に触れる検証だけが赤になるようにする。
+        if "unexpected keyword" in str(error) \
+                and "saved_indicators" in str(error):
+            return func(price, dividend, annual)
+        raise
 
 
 def _line(section, label):
@@ -186,14 +212,12 @@ def test_section_lists_indicators_with_formula_source_and_date():
     assert "2026-03-31" in per, per          # EPS の期
     assert "EDINET" in per, per
 
-    # PBR = 現在値 ÷ BPS（株主資本100,000百万円 ÷ 発行済総数
-    # 80,000,000株 = 1,250円）= 1.60倍。自己株式を含む旨を明示
+    # PBR は保存値1.60倍をそのまま使う（#584）。開示日と出典
+    # （J-Quants財務サマリーから反映・12週間遅延）を明示する
     pbr = _line(section, "PBR")
     assert "1.60" in pbr and "倍" in pbr, pbr
-    assert "1,250" in pbr, pbr
-    assert "100,000" in pbr and "80,000,000" in pbr, pbr
-    assert "自己株式を含む" in pbr, pbr
-    assert "2026-12-11" in pbr and "2026-03-31" in pbr, pbr
+    assert "保存値" in pbr and "J-Quants財務サマリー" in pbr, pbr
+    assert "12週間遅延" in pbr and "2026-02-10" in pbr, pbr
 
     # 配当利回り = 1株配当50円 ÷ 現在値2,000円 = 2.50%
     yld = _line(section, "配当利回り")
@@ -202,16 +226,14 @@ def test_section_lists_indicators_with_formula_source_and_date():
     assert "日次スナップショット" in yld, yld           # 配当の出所
     assert "2026-12-11" in yld, yld
 
-    # ROE = 純利益8,000百万円 ÷ 期末株主資本100,000百万円 = 8.00%
+    # ROE・自己資本比率も保存値をそのまま使う（#584）
     roe = _line(section, "ROE")
     assert "8.00%" in roe, roe
-    assert "8,000" in roe and "100,000" in roe, roe
-    assert "2026-03-31" in roe and "EDINET" in roe, roe
+    assert "保存値" in roe and "2026-02-13" in roe, roe
 
-    # 自己資本比率 = 株主資本100,000 ÷ 総資産250,000 = 40.00%
     ratio = _line(section, "自己資本比率")
     assert "40.00%" in ratio, ratio
-    assert "100,000" in ratio and "250,000" in ratio, ratio
+    assert "保存値" in ratio and "2026-02-11" in ratio, ratio
 
     # 営業利益率 = 営業利益12,000 ÷ 売上高120,000 = 10.00%
     margin = _line(section, "営業利益率")
@@ -228,13 +250,12 @@ def test_section_lists_indicators_with_formula_source_and_date():
     assert "25.00%" in profit, profit
     assert "8,000" in profit and "6,400" in profit, profit
 
-    # 時価総額 = 現在値2,000円 × 発行済総数80,000,000株
-    # = 160,000百万円。自己株式を含む旨を明示
+    # 時価総額は保存値160,000百万円（自己株式を除く、ADR 022）
     cap = _line(section, "時価総額")
     assert "160,000" in cap and "百万円" in cap, cap
-    assert "2,000" in cap and "80,000,000" in cap, cap
-    assert "自己株式を含む" in cap, cap
-    assert "2026-12-11" in cap and "2026-03-31" in cap, cap
+    assert "自己株式を除く" in cap, cap
+    assert "自己株式を含む" not in cap, cap
+    assert "保存値" in cap and "2026-02-12" in cap, cap
 
 
 def test_forecast_per_is_missing_without_forecast_eps():
@@ -245,9 +266,11 @@ def test_forecast_per_is_missing_without_forecast_eps():
 
 def test_missing_price_marks_price_indicators_missing_only():
     section = _require_section(price=None)
-    for label in ("PER（実績）", "PBR", "配当利回り", "時価総額"):
+    for label in ("PER（実績）", "配当利回り"):
         _assert_missing(section, label, "現在値")
-    # 現在値に依存しない指標は計算する
+    # 保存値の指標は現在値に依存せずそのまま出す（#584）
+    assert "1.60" in _line(section, "PBR")
+    assert "160,000" in _line(section, "時価総額")
     assert "8.00%" in _line(section, "ROE")
     assert "40.00%" in _line(section, "自己資本比率")
     assert "20.00%" in _line(section, "売上高成長率")
@@ -262,9 +285,13 @@ def test_missing_dividend_marks_yield_missing_only():
 @pytest.mark.parametrize("annual", [None, []])
 def test_missing_financial_series_marks_edinet_indicators_missing(annual):
     section = _require_section(annual=annual)
-    for label in ("PER（実績）", "PBR", "ROE", "自己資本比率",
-                  "売上高成長率", "時価総額"):
+    for label in ("PER（実績）", "売上高成長率"):
         _assert_missing(section, label)
+    # 保存値の指標は財務系列に依存せずそのまま出す（#584）
+    assert "1.60" in _line(section, "PBR")
+    assert "8.00%" in _line(section, "ROE")
+    assert "40.00%" in _line(section, "自己資本比率")
+    assert "160,000" in _line(section, "時価総額")
     # 現在値と配当だけで作れる配当利回りは計算する
     assert "2.50%" in _line(section, "配当利回り")
 
@@ -292,27 +319,29 @@ def test_non_positive_eps_marks_per_not_calculable(eps):
     assert "-40" not in line and "inf" not in line.lower(), line
 
 
-def test_missing_issued_shares_marks_pbr_and_market_cap_missing():
+def test_missing_issued_shares_does_not_affect_saved_indicators():
     annual = _annual()
     annual[-1] = _period(2026, absent=("issued_shares",),
                          shareholders_equity=100_000_000_000,
                          total_assets=250_000_000_000,
                          profit_attributable_to_owners=8_000_000_000)
     section = _require_section(annual=annual)
-    _assert_missing(section, "PBR", "発行済株式総数")
-    _assert_missing(section, "時価総額", "発行済株式総数")
+    # PBR・時価総額は保存値のため発行済株式総数に依存しない（#584）
+    assert "1.60" in _line(section, "PBR")
+    assert "160,000" in _line(section, "時価総額")
     assert "8.00%" in _line(section, "ROE")
 
 
-def test_missing_equity_marks_pbr_roe_and_ratio_missing():
+def test_missing_equity_does_not_affect_saved_indicators():
     annual = _annual()
     annual[-1] = _period(2026, absent=("shareholders_equity",),
                          total_assets=250_000_000_000,
                          profit_attributable_to_owners=8_000_000_000)
     section = _require_section(annual=annual)
-    for label in ("PBR", "ROE", "自己資本比率"):
-        _assert_missing(section, label, "株主資本")
-    # 時価総額は株主資本に依存しない
+    # 保存値の指標は株主資本に依存しない（#584）
+    assert "1.60" in _line(section, "PBR")
+    assert "8.00%" in _line(section, "ROE")
+    assert "40.00%" in _line(section, "自己資本比率")
     assert "160,000" in _line(section, "時価総額")
 
 
@@ -403,6 +432,10 @@ def test_collect_inputs_uses_latest_close_and_dividend(db):
     assert float(inputs["dividend"]["value"]) == 50
     assert "日次スナップショット" in inputs["dividend"]["source"]
     assert "会社予想" in inputs["dividend"]["source"]
+    # 保存指標も同じ経路で集める（#584）。この銘柄は指標の保存値が
+    # 無いため、行はあっても各項目は None になる
+    assert inputs["saved_indicators"]["pbr"] is None
+    assert inputs["saved_indicators"]["roe"] is None
 
 
 def test_collect_inputs_single_snapshot_close_and_dividend(db):
@@ -424,6 +457,7 @@ def test_collect_inputs_missing_price_and_dividend_are_none(db):
     inputs = _require_collect()(db, CODE)
     assert inputs["price"] is None
     assert inputs["dividend"] is None
+    assert inputs["saved_indicators"] is None
 
 
 # --------------------------------- EDINET 構造化データの受け渡し
@@ -507,7 +541,8 @@ def _append(**kwargs):
     kwargs.setdefault("jgb_fetcher", _jgb_ok())
     kwargs.setdefault("edinet_fetcher", _edinet_with_series())
     kwargs.setdefault(
-        "indicator_inputs", {"price": PRICE, "dividend": DIVIDEND})
+        "indicator_inputs", {"price": PRICE, "dividend": DIVIDEND,
+                             "saved_indicators": SAVED})
     return ai_context.append_context_values(BASE_CONTEXT, CODE, **kwargs)
 
 
@@ -541,7 +576,8 @@ def test_append_edinet_missing_still_computes_yield():
     assert "## 計算済み指標" in ctx, ctx
     assert "2.50%" in _line(ctx, "配当利回り")
     _assert_missing(ctx, "PER（実績）")
-    _assert_missing(ctx, "ROE")
+    # ROE は保存値のため EDINET が取れなくても出す（#584）
+    assert "8.00%" in _line(ctx, "ROE")
 
 
 def test_append_edinet_exception_marks_indicators_missing():
@@ -561,7 +597,8 @@ def test_append_without_indicator_inputs_marks_price_indicators_missing():
     assert "## 計算済み指標" in ctx, ctx
     _assert_missing(ctx, "PER（実績）", "現在値")
     _assert_missing(ctx, "配当利回り")
-    assert "8.00%" in _line(ctx, "ROE")
+    # 保存指標の入力が無ければ EDINET から再計算せず不足（#584）
+    _assert_missing(ctx, "ROE", "保存値")
 
 
 # ------------------------------------------------- 相談作成時の文脈
