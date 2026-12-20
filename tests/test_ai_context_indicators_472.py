@@ -165,15 +165,7 @@ def _require_section(price=PRICE, dividend=DIVIDEND,
     func = getattr(module, "build_indicator_section", None)
     assert callable(func), "build_indicator_section がありません"
     annual = _annual() if annual is _ANNUAL_DEFAULT else annual
-    try:
-        return func(price, dividend, annual, saved_indicators=saved)
-    except TypeError as error:
-        # #584 実装前は saved_indicators 未対応。従来呼び方へ落とし、
-        # 仕様変更に触れる検証だけが赤になるようにする。
-        if "unexpected keyword" in str(error) \
-                and "saved_indicators" in str(error):
-            return func(price, dividend, annual)
-        raise
+    return func(price, dividend, annual, saved_indicators=saved)
 
 
 def _line(section, label):

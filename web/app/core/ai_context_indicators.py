@@ -185,12 +185,16 @@ def _saved_millions(value):
     return f"{Decimal(str(value)).normalize():,f}百万円"
 
 
-def _pbr_line(ctx):
-    value = _saved_value(ctx, "pbr")
+def _saved_ratio_line(ctx, label, key, unit):
+    value = _saved_value(ctx, key)
     if value is None:
-        return _saved_missing("PBR")
-    return (f"- PBR: {value:.2f}倍"
-            f"（{_saved_note(ctx, 'pbr_disc_date')}）")
+        return _saved_missing(label)
+    return (f"- {label}: {value:.2f}{unit}"
+            f"（{_saved_note(ctx, f'{key}_disc_date')}）")
+
+
+def _pbr_line(ctx):
+    return _saved_ratio_line(ctx, "PBR", "pbr", "倍")
 
 
 def _yield_line(ctx):
@@ -212,22 +216,12 @@ def _yield_line(ctx):
             f"配当の出所: {source}、{price_note(ctx)}）")
 
 
-
-
 def _roe_line(ctx):
-    value = _saved_value(ctx, "roe")
-    if value is None:
-        return _saved_missing("ROE")
-    return (f"- ROE: {value:.2f}%"
-            f"（{_saved_note(ctx, 'roe_disc_date')}）")
+    return _saved_ratio_line(ctx, "ROE", "roe", "%")
 
 
 def _equity_ratio_line(ctx):
-    value = _saved_value(ctx, "equity_ratio")
-    if value is None:
-        return _saved_missing("自己資本比率")
-    return (f"- 自己資本比率: {value:.2f}%"
-            f"（{_saved_note(ctx, 'equity_ratio_disc_date')}）")
+    return _saved_ratio_line(ctx, "自己資本比率", "equity_ratio", "%")
 
 
 def _operating_margin_line(ctx):

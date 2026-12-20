@@ -784,21 +784,14 @@ def test_format_and_indicator_fractional_issued_shares_not_truncated():
 
     price = {"value": 100_000, "as_of": date(2026, 12, 18),
              "source": "現在値（夜間取得）"}
-    try:
-        section = build_indicator_section(
-            price, None, [period],
-            saved_indicators={
-                "pbr": None, "pbr_disc_date": None,
-                "equity_ratio": None, "equity_ratio_disc_date": None,
-                "market_cap_m": 254.481,
-                "market_cap_disc_date": date(2026, 2, 12),
-                "roe": None, "roe_disc_date": None})
-    except TypeError as error:
-        # #584 実装前は saved_indicators 未対応（従来呼び方へ落とす）
-        if "unexpected keyword" not in str(error) \
-                or "saved_indicators" not in str(error):
-            raise
-        section = build_indicator_section(price, None, [period])
+    section = build_indicator_section(
+        price, None, [period],
+        saved_indicators={
+            "pbr": None, "pbr_disc_date": None,
+            "equity_ratio": None, "equity_ratio_disc_date": None,
+            "market_cap_m": 254.481,
+            "market_cap_disc_date": date(2026, 2, 12),
+            "roe": None, "roe_disc_date": None})
     market_cap = next(
         line for line in section.splitlines()
         if line.startswith("- 時価総額:"))

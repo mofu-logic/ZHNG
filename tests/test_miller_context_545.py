@@ -137,16 +137,8 @@ SAVED = {
 
 def _section(annual=None, price=PRICE, saved=SAVED):
     annual = _annual() if annual is None else annual
-    try:
-        return build_indicator_section(
-            price, DIVIDEND, annual, saved_indicators=saved)
-    except TypeError as error:
-        # #584 実装前は saved_indicators 未対応。従来呼び方へ落とし、
-        # 仕様変更に触れる検証だけが赤になるようにする。
-        if "unexpected keyword" in str(error) \
-                and "saved_indicators" in str(error):
-            return build_indicator_section(price, DIVIDEND, annual)
-        raise
+    return build_indicator_section(
+        price, DIVIDEND, annual, saved_indicators=saved)
 
 
 def _line(section, prefix):
