@@ -113,10 +113,6 @@ def _seed_full_scenario(db, client):
             (snap_date, close, prev_close, yld),
         )
     db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price, prev_close)"
-        " VALUES ('N225', '2026-11-25', 58000, 57000)"
-    )
-    db.execute(
         "INSERT INTO dividend_changes(run_id, code, old_div, new_div)"
         " VALUES (%s, '9999', 40, 50)",
         (run_id,),

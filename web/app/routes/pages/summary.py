@@ -54,10 +54,8 @@ def _latest_fetch_run(conn):
 
 
 def _snapshot_dates(conn):
-    # マイグレーション前に残った指数行（N225）が銘柄の最新日を
-    # ずらさないよう、日付の判定からは除く。
     dates = conn.execute(
-        "SELECT DISTINCT snap_date FROM daily_snapshots WHERE code <> 'N225'"
+        "SELECT DISTINCT snap_date FROM daily_snapshots"
         " ORDER BY snap_date DESC LIMIT 2"
     ).fetchall()
     latest_date = dates[0]["snap_date"] if dates else None

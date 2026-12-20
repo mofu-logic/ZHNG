@@ -5,7 +5,6 @@
 
 # 個人の金融データ（絶対にコミットしない）
 db/seed.sql
-tools/gen_seed.py
 *.xlsx
 *.csv
 
