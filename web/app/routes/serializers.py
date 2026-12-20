@@ -53,6 +53,8 @@ def _benefit_out(r):
         benefit_value=fnum(r["benefit_value"]),
         benefit_desc=r["benefit_desc"],
         benefit_status=r.get("benefit_status") or "未設定",
+        benefit_record_months=list(r.get("benefit_record_months") or []),
+        benefit_official_url=r.get("benefit_official_url"),
         created_on=_date_out(r["created_on"]),
     )
 

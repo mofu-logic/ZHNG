@@ -5,12 +5,15 @@ settings.py（設定の既定値・パターン）にのみ依存し、main.py �
 import しない（循環 import を作らない）。
 """
 
+import re
 from datetime import date, datetime
 from typing import Annotated
+from urllib.parse import urlparse
 
 from pydantic import (
     BaseModel,
     Field,
+    StrictInt,
     StringConstraints,
     field_validator,
     model_validator,
@@ -33,6 +36,48 @@ def _validate_benefit_status(v):
             "優待は" + "・".join(BENEFIT_STATUSES)
             + "のいずれかを指定してください"
         )
+    return v
+
+
+def _validate_benefit_record_months(v):
+    """権利確定月は1〜12の整数の配列だけを受け付け、正規形にそろえる。
+
+    未入力（None）は空配列へのクリアとして扱う。並びは昇順にし、
+    重複は取り除く（チェックボックス入力では重複・順序は生じない
+    ため、保存側で正規形にそろえる、Issue #579）。整数でない値
+    （文字列・小数など）は StrictInt が弾く。
+    """
+    if v is None:
+        return []
+    if any(not 1 <= m <= 12 for m in v):
+        raise ValueError("権利確定月は1月から12月の間で指定してください")
+    return sorted(set(v))
+
+
+def _validate_benefit_official_url(v):
+    """公式優待ページURLは http／https の絶対URLだけを受け付ける。
+
+    空文字と None は未入力へのクリアとして扱う（他の優待項目の
+    null クリアと同じ、Issue #579）。それ以外でURLとして読めない
+    値・http／https 以外のスキームは弾き、何も保存しない。
+    """
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        return None
+    parsed = urlparse(v)
+    try:
+        # 不正なポート表記は .port の参照で ValueError になる
+        _ = parsed.port
+        host = parsed.hostname
+    except ValueError:
+        host = None
+    if (parsed.scheme not in ("http", "https") or not host
+            or re.search(r"[\s<>\"\\]", v)):
+        raise ValueError(
+            "公式優待ページURLは http:// または https:// で始まる"
+            "URLで入力してください")
     return v
 
 
@@ -179,11 +224,23 @@ class BenefitIn(BaseModel):
     benefit_value: float | None = Field(default=None, ge=0)
     benefit_desc: str | None = None
     benefit_status: str | None = None
+    benefit_record_months: list[StrictInt] | None = None
+    benefit_official_url: str | None = None
 
     @field_validator("benefit_status")
     @classmethod
     def _benefit_status_allowed(cls, v):
         return _validate_benefit_status(v)
+
+    @field_validator("benefit_record_months")
+    @classmethod
+    def _benefit_record_months_valid(cls, v):
+        return _validate_benefit_record_months(v)
+
+    @field_validator("benefit_official_url")
+    @classmethod
+    def _benefit_official_url_valid(cls, v):
+        return _validate_benefit_official_url(v)
 
 
 class BenefitCreateIn(BaseModel):
@@ -275,6 +332,8 @@ class BenefitOut(BaseModel):
     benefit_value: float | None
     benefit_desc: str | None
     benefit_status: str | None
+    benefit_record_months: list[int] = Field(default_factory=list)
+    benefit_official_url: str | None = None
     created_on: date | None
 
 

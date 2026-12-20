@@ -430,6 +430,23 @@
   });
   window.addEventListener('scroll', hideTip, true);
 
+  // Labeled checkbox (control left, text right; DESIGN.md
+  // チェックボックス): generation lives only here so editors do not
+  // duplicate the label layout. Returns the checkbox input; its
+  // label element is the input's parent.
+  function buildLabeledCheckbox(text, value) {
+    const lab = document.createElement('label');
+    lab.style.fontWeight = '400';
+    lab.style.display = 'inline-flex';
+    lab.style.flexDirection = 'row';
+    lab.style.alignItems = 'center';
+    lab.style.gap = '5px';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.value = value;
+    lab.append(cb, document.createTextNode(text));
+    return cb;
+  }
   // Policy checkboxes, shared by the policy editors (candidates /
   // dividend-benefit master): the parts list, the checkbox
   // generation and the save join live only here.
@@ -440,18 +457,9 @@
   function buildPolicyChecks(policy, box) {
     const currentParts = (policy || '').split('・');
     return POLICY_PARTS.map(p => {
-      const lab = document.createElement('label');
-      lab.style.fontWeight = '400';
-      lab.style.display = 'inline-flex';
-      lab.style.flexDirection = 'row';
-      lab.style.alignItems = 'center';
-      lab.style.gap = '5px';
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.value = p;
+      const cb = buildLabeledCheckbox(p, p);
       cb.checked = currentParts.includes(p);
-      lab.append(cb, document.createTextNode(p));
-      box.appendChild(lab);
+      box.appendChild(cb.parentElement);
       return cb;
     });
   }
