@@ -40,21 +40,11 @@ Red / Green の区別（実装前の現行コードに対する結果）:
   テストの中に前提・保持確認として含める。
 """
 import inspect
-import os
 import re
-import subprocess
-import sys
 from pathlib import Path
 
-import psycopg
-import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from psycopg.rows import dict_row
-
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
-    WEB_DIR,
+    run_alembic,
     run_alembic_upgrade,
     scratch_db_url,
 )
@@ -75,44 +65,6 @@ KEPT_BUY_COLUMNS = (
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    """まっさらな使い捨てデータベース（テストごとに作り直す）。"""
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_drop_purchase_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch), row_factory=dict_row)
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
-def _run_alembic(dbname, *args):
-    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c",
-         str(WEB_DIR / "alembic.ini"), *args],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic {' '.join(args)} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-    return result
 
 
 def _columns(conn, table):
@@ -136,10 +88,10 @@ def _seed_stock(conn, code="9999"):
 # ------------------------------------------------------- schema: fresh DB
 
 
-def test_fresh_schema_has_no_buy_purchase_date(scratch_db):
+def test_fresh_schema_has_no_buy_purchase_date(scratch_db_dict):
     """新規DB（upgrade head）に buy_lots.purchase_date が無いこと。"""
-    run_alembic_upgrade(scratch_db_url(scratch_db.info.dbname))
-    cols = _columns(scratch_db, "buy_lots")
+    run_alembic_upgrade(scratch_db_url(scratch_db_dict.info.dbname))
+    cols = _columns(scratch_db_dict, "buy_lots")
     assert "purchase_date" not in cols, (
         "新規スキーマに buy_lots.purchase_date が残っています"
     )
@@ -152,14 +104,14 @@ def test_fresh_schema_has_no_buy_purchase_date(scratch_db):
 # ------------------------------------------------- schema: migration
 
 
-def test_migration_drops_purchase_date_and_keeps_rows(scratch_db):
+def test_migration_drops_purchase_date_and_keeps_rows(scratch_db_dict):
     """既存DBへ head を適用すると列だけが落ち、行は残ること。
 
     downgrade では列だけが空で戻り、値は復元されないこと。
     再度 upgrade すると再び落ちること。
     """
-    db = scratch_db
-    _run_alembic(db.info.dbname, "upgrade", _PRE_DROP_REVISION)
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname), "upgrade", _PRE_DROP_REVISION)
     assert "purchase_date" in _columns(db, "buy_lots"), (
         "前提条件: 削除前リビジョンでは列が存在するはずです"
     )
@@ -194,7 +146,8 @@ def test_migration_drops_purchase_date_and_keeps_rows(scratch_db):
     # 直前の SELECT のトランザクションが共有ロックを保持した
     # ままだと ALTER TABLE が待たされるため、先に確定する。
     db.commit()
-    _run_alembic(db.info.dbname, "downgrade", _PRE_DROP_REVISION)
+    run_alembic(scratch_db_url(db.info.dbname),
+                "downgrade", _PRE_DROP_REVISION)
     assert "purchase_date" in _columns(db, "buy_lots")
     row = db.execute(
         "SELECT purchase_date, executed_date FROM buy_lots"
@@ -210,14 +163,14 @@ def test_migration_drops_purchase_date_and_keeps_rows(scratch_db):
     assert "purchase_date" not in _columns(db, "buy_lots")
 
 
-def test_legacy_backfill_still_runs_and_column_is_dropped(scratch_db):
+def test_legacy_backfill_still_runs_and_column_is_dropped(scratch_db_dict):
     """旧形状DBのバックフィルは保たれ、最終形では列が落ちること。
 
     baseline 0001 は触らない前提の固定: purchase_date のみを持つ
     旧形状の buy_lots へ upgrade head を適用すると、executed_date
     は旧値から埋まり（Green）、purchase_date 自体は残らない（Red）。
     """
-    db = scratch_db
+    db = scratch_db_dict
     db.execute(
         "CREATE TABLE buy_lots("
         " id serial PRIMARY KEY, code text, name text,"

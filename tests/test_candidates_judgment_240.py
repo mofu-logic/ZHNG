@@ -37,22 +37,12 @@
   しない（freeze の流儀は conftest.freeze_fetch_time に倣い、
   candidates まわりのモジュールの datetime を固定する）。
 """
-import os
 import re
-import subprocess
-import sys
 from datetime import date, datetime
 from pathlib import Path
 
-import psycopg
-import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
-
 from conftest import (
-    ALEMBIC_INI,
-    DB_AVAILABLE,
-    TEST_DB_URL,
-    WEB_DIR,
+    run_alembic,
     scratch_db_url,
 )
 
@@ -176,43 +166,6 @@ def _acceptable_today(conn):
     return {FROZEN_MOMENT.date(), datetime.now(JST).date(), db_today}
 
 
-def _run_alembic(db_url, revision):
-    env = dict(os.environ, DATABASE_URL=db_url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
-         "upgrade", revision],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade {revision} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    """まっさらな使い捨てデータベース（test_migrations.py の流儀）。"""
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_judge240_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(scratch_db_url(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
 def _scratch_columns(conn):
     return {
         row[0]
@@ -250,17 +203,17 @@ def test_exactly_one_new_revision_chained_from_baseline():
 
 def test_upgrade_from_baseline_adds_judgment_column(scratch_db):
     url = scratch_db_url(scratch_db.info.dbname)
-    _run_alembic(url, "0001_baseline")
+    run_alembic(url, "upgrade", "0001_baseline")
     assert _scratch_columns(scratch_db) == KNOWN_CANDIDATE_COLUMNS
 
-    _run_alembic(url, "head")
+    run_alembic(url, "upgrade", "head")
     column = _judgment_column(scratch_db)
     assert column in _scratch_columns(scratch_db)
 
 
 def test_upgrade_backfills_only_candidates_with_memo(scratch_db):
     url = scratch_db_url(scratch_db.info.dbname)
-    _run_alembic(url, "0001_baseline")
+    run_alembic(url, "upgrade", "0001_baseline")
     # 実装時点の既存データを baseline の形で用意する。
     scratch_db.execute(
         "INSERT INTO candidates(code, policy, memo, target_price) VALUES"
@@ -271,7 +224,7 @@ def test_upgrade_backfills_only_candidates_with_memo(scratch_db):
     )
     scratch_db.commit()
 
-    _run_alembic(url, "head")
+    run_alembic(url, "upgrade", "head")
 
     column = _judgment_column(scratch_db)
     values = {

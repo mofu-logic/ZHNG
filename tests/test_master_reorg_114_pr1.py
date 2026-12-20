@@ -67,26 +67,20 @@ PR1 の範囲（判断データの移行と保有株一覧での表示・編集�
 ため決定的）。実ネットワークは使わない（Yahoo はフェイク）。
 """
 import asyncio
-import os
 import re
-import subprocess
-import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
 from conftest import (
-    ALEMBIC_INI,
-    DB_AVAILABLE,
     FROZEN_FETCH_TIME,
-    TEST_DB_URL,
-    WEB_DIR,
     freeze_fetch_time,
+    run_alembic,
+    scratch_conninfo,
     scratch_db_url,
     seed_settings,
 )
@@ -222,42 +216,6 @@ def _memo_status(row):
 # 適用して旧データを入れ、upgrade head で移行を検証する。
 
 
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_mig114_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
-def _run_alembic(db_url, target):
-    env = dict(os.environ, DATABASE_URL=db_url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
-         "upgrade", target],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade {target} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-
-
 def _revision_0004():
     files = sorted(VERSIONS_DIR.glob("0004_*.py"))
     assert len(files) == 1, (
@@ -302,7 +260,8 @@ _HELD_CODES = ("1001", "1002", "1003", "1005")
 
 
 def _seed_old_db(conn):
-    _run_alembic(scratch_db_url(conn.info.dbname), PREV_REVISION)
+    run_alembic(scratch_db_url(conn.info.dbname),
+                "upgrade", PREV_REVISION)
     for code in ("1001", "1002", "1003", "1004", "1005", "1006"):
         conn.execute(
             "INSERT INTO stocks(code, name, market)"
@@ -338,7 +297,7 @@ def _seed_old_db(conn):
 
 def _upgrade_old_db(conn):
     _seed_old_db(conn)
-    _run_alembic(scratch_db_url(conn.info.dbname), "head")
+    run_alembic(scratch_db_url(conn.info.dbname), "upgrade", "head")
 
 
 def test_migration_creates_new_tables_and_drops_old(scratch_db):
@@ -439,7 +398,7 @@ def test_migration_memo_targets_match_old_rule(scratch_db):
     # 内容あり、かつ保有中 = {1001, 1003}）と一致すること。
     # 銘柄名は stocks から引く。
     conn = psycopg.connect(
-        _conninfo(scratch_db.info.dbname), row_factory=dict_row
+        scratch_conninfo(scratch_db.info.dbname), row_factory=dict_row
     )
     try:
         from app.core.benefits import (
@@ -464,7 +423,8 @@ def test_migration_memo_targets_match_old_rule(scratch_db):
 
 def test_migration_upgrade_head_is_idempotent(scratch_db):
     _upgrade_old_db(scratch_db)
-    _run_alembic(scratch_db_url(scratch_db.info.dbname), "head")
+    run_alembic(scratch_db_url(scratch_db.info.dbname),
+                "upgrade", "head")
     assert scratch_db.execute(
         "SELECT count(*) FROM benefits"
     ).fetchone()[0] == 6
@@ -732,7 +692,6 @@ def fake_fetch(monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", make_fake_client()
     )
-
 
 
 def _seed_jquants_dividend(db, code, dividend=50):
