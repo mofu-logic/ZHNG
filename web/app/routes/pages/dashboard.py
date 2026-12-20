@@ -9,9 +9,15 @@ from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
 )
+from app.core.yield_change import (
+    benefit_yield,
+    benefit_yield_sql,
+    dividend_yield,
+    dividend_yield_sql,
+    premise_shares_sql,
+)
 from app.db import db
 from app.formatting import fnum
-from app.routes.pages.common import _dividend_value
 from app.settings import DEFAULT_TAX_RATE, app_config, get_settings, settings_view
 from app.templating import templates
 
@@ -30,19 +36,18 @@ def _average_and_excluded(values):
 # （Issue #582）。買い履歴からの合成はしない。
 _POLICY_SQL = "j.policy"
 
+# 年間配当予想額は配当予想が無い銘柄を0として扱うが、利回りは
+# 配当予想が無い銘柄を空欄（NULL）とし平均・フィルタから外す
+# （Issue #586）。利回りの式は core.yield_change に集約する。
+# 優待込みの前提株数は行ごとの株数ではなく保有合計株数。
 _DIV_SQL = dividend_value_sql()
 _BENEFIT_SQL = "COALESCE(bn.benefit_value, 0)"
 _PNL_SQL = "((l.price - h.avg_price) * h.shares)"
-_Y_BUY_SQL = f"(CASE WHEN h.avg_price <> 0 THEN {_DIV_SQL} / h.avg_price END)"
-_Y_NOW_SQL = (
-    f"(CASE WHEN l.price IS NOT NULL AND l.price <> 0"
-    f" THEN {_DIV_SQL} / l.price END)"
-)
-_YB_NOW_SQL = (
-    f"(CASE WHEN l.price IS NOT NULL AND l.price <> 0 AND h.shares <> 0"
-    f" THEN ({_DIV_SQL} * h.shares + {_BENEFIT_SQL})"
-    f" / (l.price * h.shares) END)"
-)
+_Y_BUY_SQL = dividend_yield_sql("div.dividend_forecast", "h.avg_price")
+_Y_NOW_SQL = dividend_yield_sql("div.dividend_forecast", "l.price")
+_YB_NOW_SQL = benefit_yield_sql(
+    "div.dividend_forecast", "bn.benefit_value", "l.price",
+    premise_shares_sql("tot.total_shares"))
 _YIELD_SQL = {"ynow": _Y_NOW_SQL, "ybuy": _Y_BUY_SQL, "ybnow": _YB_NOW_SQL}
 
 # ソート列キー -> ORDER BY 式。数値列は表示文字列ではなく生の値で
@@ -80,12 +85,15 @@ _SELECT_SQL = f"""
            bn.benefit_value, bn.benefit_status,
            j.judgment_on, j.judgment_note, j.funding_target,
            l.price AS cur_price, l.captured_at AS price_at,
+           tot.total_shares,
            {_POLICY_SQL} AS policy
     FROM holdings h
     JOIN stocks s ON s.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
     LEFT JOIN current_prices l ON l.code = h.code
+    LEFT JOIN (SELECT code, SUM(shares) AS total_shares
+               FROM holdings GROUP BY code) tot ON tot.code = h.code
 """ + dividend_join_sql("h.code")
 
 
@@ -134,11 +142,13 @@ def _filter_sql(filters):
                                _Y_NOW_SQL)
     yield_min = _float_or_none(filters.get("yield_min"))
     yield_max = _float_or_none(filters.get("yield_max"))
+    # 利回りが空欄（配当予想なし等）の行は、0としてではなく
+    # 条件に合わないものとして外す（Issue #586）。
     if yield_min is not None:
-        clauses.append(f"COALESCE({yield_sql}, 0) * 100 >= %s")
+        clauses.append(f"{yield_sql} * 100 >= %s")
         params.append(yield_min)
     if yield_max is not None:
-        clauses.append(f"COALESCE({yield_sql}, 0) * 100 <= %s")
+        clauses.append(f"{yield_sql} * 100 <= %s")
         params.append(yield_max)
     if not clauses:
         return "", params
@@ -161,20 +171,24 @@ def _build_items(rows):
         price = fnum(r["cur_price"])
         avg = fnum(r["avg_price"])
         shares = r["shares"]
-        div = _dividend_value(r)
-        benefit = fnum(r["benefit_value"]) or 0.0
+        dividend = fnum(r["dividend_forecast"])
+        benefit = fnum(r["benefit_value"])
         value = price * shares if price is not None else None
         pnl = (price - avg) * shares if price is not None else None
-        div_amt = div * shares
+        # 年間配当予想額は配当予想が無い銘柄を0とする。利回りは
+        # 配当予想が無い銘柄を空欄とし、優待込みは保有合計株数を
+        # 前提に配当0として計算する（Issue #586）。
+        div_amt = (dividend or 0.0) * shares
         item = dict(r)
         item.update(
             value=value,
             pnl=pnl,
             pnl_ratio=(price - avg) / avg if price is not None and avg else None,
             div_amt=div_amt,
-            y_buy=div / avg if avg else None,
-            y_now=div / price if price else None,
-            yb_now=(div_amt + benefit) / (price * shares) if price else None,
+            y_buy=dividend_yield(dividend, avg),
+            y_now=dividend_yield(dividend, price),
+            yb_now=benefit_yield(
+                dividend, benefit, price, r.get("total_shares")),
         )
         items.append(item)
         if r["price_at"] and (price_at is None or r["price_at"] > price_at):

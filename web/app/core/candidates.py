@@ -19,6 +19,7 @@ from decimal import Decimal
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
 from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.yield_change import dividend_yield_sql, price_change_pct_sql
 
 
 # ------------------------------------------------------------- candidates
@@ -36,11 +37,8 @@ _CLOSE_SQL = "COALESCE(cp.price, snap.prev_close)"
 # 配当利回りはその配当を現在値で割って求め、スナップショット行に
 # 保存された利回りには依存しない。相場表取り込み直後で最新行の
 # 配当・指標が空でも消えない（Issue #577）。
-_DIV_YIELD_SQL = (
-    f"(CASE WHEN {_CLOSE_SQL} IS NOT NULL AND {_CLOSE_SQL} <> 0"
-    " AND snap.dividend_forecast IS NOT NULL"
-    f" THEN snap.dividend_forecast / {_CLOSE_SQL} * 100 END)"
-)
+_DIV_YIELD_SQL = dividend_yield_sql(
+    "snap.dividend_forecast", _CLOSE_SQL, percent=True)
 
 # 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
 # サマリーの到達候補の並びで同じ式を使う。
@@ -62,10 +60,7 @@ _SORT_SQL = {
     "benefit": 'COALESCE(ben.benefit_status, \'未設定\') COLLATE "C"',
     "close_price": f"COALESCE({_CLOSE_SQL}, 0)",
     "change": (
-        f"COALESCE(CASE WHEN {_CLOSE_SQL} IS NOT NULL"
-        " AND snap.prev_close IS NOT NULL AND snap.prev_close <> 0"
-        f" THEN ({_CLOSE_SQL} - snap.prev_close)"
-        " / snap.prev_close * 100 END, 0)"
+        f"COALESCE({price_change_pct_sql(_CLOSE_SQL, 'snap.prev_close')}, 0)"
     ),
     "dividend": "COALESCE(snap.dividend_forecast, 0)",
     "dividend_disc_date": "snap.dividend_disc_date",

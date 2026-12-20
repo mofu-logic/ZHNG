@@ -71,8 +71,8 @@ def test_dashboard_avg_yield_now_excludes_missing_price(client, db):
     assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "4.00%"
     assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
     section = _kpi_section(body)
-    assert "価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
-    assert "平均取得単価がないため" not in body
+    assert "現在値または配当予想がないため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
+    assert "平均取得単価または配当予想がないため" not in body
 
 
 def test_dashboard_avg_yield_buy_excludes_missing_avg_price(client, db):
@@ -87,8 +87,8 @@ def test_dashboard_avg_yield_buy_excludes_missing_avg_price(client, db):
     assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
     assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "4.50%"
     section = _kpi_section(body)
-    assert "平均取得単価がないため、平均配当利回り（買値ベース）に含まれていない保有が1件あります。" in section
-    assert "価格未取得のため" not in body
+    assert "平均取得単価または配当予想がないため、平均配当利回り（買値ベース）に含まれていない保有が1件あります。" in section
+    assert "現在値または配当予想がないため" not in body
 
 
 def test_dashboard_avg_yield_includes_zero_dividend(client, db):
@@ -101,8 +101,8 @@ def test_dashboard_avg_yield_includes_zero_dividend(client, db):
     body = r.text
     assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "2.00%"
     assert _kpi_value(body, "平均配当利回り（買値ベース）") == "2.50%"
-    assert "価格未取得のため" not in body
-    assert "平均取得単価がないため" not in body
+    assert "現在値または配当予想がないため" not in body
+    assert "平均取得単価または配当予想がないため" not in body
 
 
 def test_dashboard_avg_yield_now_all_missing_shows_dash(client, db):
@@ -116,7 +116,7 @@ def test_dashboard_avg_yield_now_all_missing_shows_dash(client, db):
     assert value_now != "0.00%"
     assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
     section = _kpi_section(body)
-    assert "価格未取得のため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
+    assert "現在値または配当予想がないため、平均配当利回り（現在値ベース）に含まれていない保有が1件あります。" in section
 
 
 def test_history_buy_create_and_delete(client, db):

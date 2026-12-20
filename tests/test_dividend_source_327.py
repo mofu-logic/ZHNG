@@ -3,8 +3,11 @@
 配当の出所はその後 Issue #577 で「最新開示の配当予想」に
 一元化された（マスタの二列は削除）。ここでは利回り・年間配当
 予想額・KPI がその配当で計算されることと、優待込み利回りの
-定義（単元100株仮定）を固定する。配当が無い場合は 0 として
-扱い、価格が無い銘柄のマスタ利回りは None（表示「―」）。
+定義を固定する。優待込みの前提株数は Issue #586 で保有合計
+株数（保有が無ければ100株）に統一され、配当予想が無い銘柄の
+配当利回りは空欄（平均から除外）、優待だけある銘柄の優待込み
+は配当0として計算する。価格が無い銘柄のマスタ利回りは None
+（表示「―」）。
 """
 import re
 
@@ -133,20 +136,21 @@ def test_dashboard_uses_dividend_value(client, db):
 @pytest.mark.parametrize("dividend_row", [True, False])
 def test_dashboard_no_dividend_is_zero(client, db, dividend_row):
     seed_settings(db)
-    # 配当なし／マスタ行のみ: 配当は 0。優待込みは優待体感額だけが残る
-    # (5000 / (1000×100) = 5.00%)。
+    # 配当なし／マスタ行のみ（Issue #586）: 配当利回りは空欄で
+    # 平均から除外し、年間配当予想額は 0。優待込みは優待体感額
+    # だけが残る (5000 / (1000×100) = 5.00%)。
     _seed_holding_with_dividends(
         db, dividend=None, dividend_row=dividend_row)
     body = client.get("/").text
     cells = _row_num_cells(body, "テスト銘柄")
-    assert cells[_Y_BUY] == "0.00%"
-    assert cells[_Y_NOW] == "0.00%"
+    assert cells[_Y_BUY] == "―"
+    assert cells[_Y_NOW] == "―"
     assert cells[_DIV_AMT] == "0"
     assert cells[_YB_NOW] == "5.00%"
     assert _kpi_value(body, "年間配当予想（税引き前）") == "¥0"
 
 
-# --- B. マスタ: 優待込み利回りは単元100株仮定 -----------------------
+# --- B. マスタ: 優待込み利回りの前提株数 ---------------------------
 
 def _master_row(code="9999", dividend_forecast=140,
                 benefit_value=3000, cur_price=2780):
@@ -161,12 +165,16 @@ def _master_row(code="9999", dividend_forecast=140,
 def test_master_yield_benefit_assumes_100_shares():
     from app.routes.pages.master import _with_yields
 
+    # 保有情報（total_shares）が無い行は100株前提（Issue #586）。
     r = _with_yields(_master_row())
     # 利回り（現在値）は不変: 140 / 2780
     assert r["yield_now"] == pytest.approx(140 / 2780)
     # 優待込み: (140×100 + 3000) / (2780×100) ≒ 6.115%
-    # 現行式 (140 + 3000) / 2780 ≒ 112.9% が是正対象。
     assert r["yield_benefit"] == pytest.approx((140 * 100 + 3000) / (2780 * 100))
+    # 保有合計株数がある行はその株数を前提にする。
+    r = _with_yields(dict(_master_row(), total_shares=300))
+    assert r["yield_benefit"] == pytest.approx(
+        (140 * 300 + 3000) / (2780 * 300))
 
 
 def test_master_yield_benefit_uses_dividend():
@@ -185,7 +193,8 @@ def test_master_yields_none_without_price():
     assert r["yield_benefit"] is None
 
 
-def test_master_page_yield_benefit_assumes_100_shares(client, db):
+def test_master_page_yield_benefit_uses_total_shares(client, db):
+    # 保有100株のため前提株数は100株となり、従来と同じ値になる。
     seed_settings(db)
     _seed_holding_with_dividends(
         db, avg_price=2000, price=2780,

@@ -7,6 +7,7 @@ routes/pages.py に、他が main.py にあった。定義はこの1か所だけ
 利用側はここから import する（このモジュールから main.py を
 import する方向は作らない）。
 """
+from app.core.yield_change import price_change
 from app.formatting import fnum
 from app.services import derive_trade_status
 
@@ -118,10 +119,7 @@ def _benefit_memo_out(r):
 def _candidate_out(r):
     close = fnum(r["close_price"])
     prev = fnum(r["prev_close"])
-    change = change_pct = None
-    if close is not None and prev:
-        change = close - prev
-        change_pct = change / prev * 100
+    change, change_pct = price_change(close, prev)
     target = fnum(r["target_price"])
     return dict(
         code=r["code"], name=r["name"],
