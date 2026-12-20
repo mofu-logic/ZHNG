@@ -17,7 +17,8 @@ _SELECT_SQL = """
     SELECT d.code, div.dividend_forecast,
            div.dividend_disc_date,
            d.created_on, s.name, b.benefit_value, b.benefit_desc,
-           b.benefit_status, l.price AS cur_price,
+           b.benefit_status, b.benefit_record_months,
+           b.benefit_official_url, l.price AS cur_price,
            EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)
            AS held
     FROM dividend_benefits d
@@ -115,6 +116,8 @@ def _editor(rows):
             benefit_value=fnum(r["benefit_value"]),
             benefit_desc=r["benefit_desc"],
             benefit_status=r["benefit_status"] or "未設定",
+            benefit_record_months=list(r["benefit_record_months"] or []),
+            benefit_official_url=r["benefit_official_url"],
         )
         for r in rows
     }

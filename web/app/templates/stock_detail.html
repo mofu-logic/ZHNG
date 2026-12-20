@@ -125,10 +125,12 @@
     <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
     <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
     <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
-    <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
-    <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>
     <tr><th>優待の状態</th><td>{{ benefit_cell(facts.benefit_status) }}</td></tr>
+    <tr><th>権利確定月</th><td>{% if facts.benefit_record_months %}{% for m in facts.benefit_record_months %}{{ m }}月{% if not loop.last %}・{% endif %}{% endfor %}{% else %}―{% endif %}</td></tr>
+    <tr><th>公式URL</th><td>{% if facts.benefit_official_url %}<a href="{{ facts.benefit_official_url }}" target="_blank" rel="noopener noreferrer">{{ facts.benefit_official_url }}</a>{% else %}―{% endif %}</td></tr>
     <tr><th>優待の内容</th><td>{{ facts.benefit_desc or '―' }}</td></tr>
+    <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>
+    <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
   </tbody>
 </table>
 </div>

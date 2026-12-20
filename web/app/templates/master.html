@@ -156,6 +156,33 @@
         statusSelect.appendChild(opt);
       });
       statusLabel.appendChild(statusSelect);
+      // 権利確定月は複数月可のため、12か月のチェックボックスを
+      // 6個×2段で並べる（Issue #579）。保存済みの月を初期チェック
+      // とし、保存はチェックした月を昇順の配列で送る。
+      const monthsWrap = document.createElement('div');
+      const monthsTitle = document.createElement('div');
+      monthsTitle.textContent = '権利確定月';
+      monthsTitle.style.fontSize = '13px';
+      monthsTitle.style.color = 'var(--color-ink-sub)';
+      monthsTitle.style.marginBottom = '2px';
+      const monthsGrid = document.createElement('div');
+      monthsGrid.style.display = 'grid';
+      monthsGrid.style.gridTemplateColumns = 'repeat(6, 1fr)';
+      monthsGrid.style.gap = '6px 8px';
+      const monthChecks = [];
+      for (let m = 1; m <= 12; m++) {
+        const monthCb = buildLabeledCheckbox(m + '月', m);
+        monthCb.checked = (cur.benefit_record_months || []).includes(m);
+        monthsGrid.appendChild(monthCb.parentElement);
+        monthChecks.push(monthCb);
+      }
+      monthsWrap.append(monthsTitle, monthsGrid);
+      const urlLabel = mkLabel('公式優待ページURL');
+      const urlInput = document.createElement('input');
+      urlInput.type = 'url';
+      urlInput.placeholder = 'https://…';
+      urlInput.value = cur.benefit_official_url || '';
+      urlLabel.appendChild(urlInput);
       const valueLabel = mkLabel('優待体感額（円）');
       const valueInput = document.createElement('input');
       valueInput.type = 'number';
@@ -169,7 +196,7 @@
       descInput.style.width = '100%';
       descInput.value = cur.benefit_desc || '';
       descLabel.appendChild(descInput);
-      form.append(statusLabel, valueLabel, descLabel);
+      form.append(statusLabel, monthsWrap, urlLabel, descLabel, valueLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -189,8 +216,12 @@
         const vv = valueInput.value.trim();
         close({
           benefit_status: statusSelect.value,
-          benefit_value: vv === '' ? null : Number(vv),
+          benefit_record_months: monthChecks
+            .filter(cb => cb.checked)
+            .map(cb => Number(cb.value)),
+          benefit_official_url: urlInput.value.trim() || null,
           benefit_desc: descInput.value.trim() || null,
+          benefit_value: vv === '' ? null : Number(vv),
         });
       });
       btns.append(cancel, save);
@@ -320,11 +351,21 @@
       // Only a string detail is shown as-is: a 422 from the API carries
       // an array of validation errors, which would otherwise reach the
       // dialog as "[object Object]".
+      const fieldMessages = {
+        benefit_value: '優待体感額は0以上で入力してください',
+        benefit_record_months: '権利確定月は1月から12月の間で指定してください',
+        benefit_official_url: '公式優待ページURLは http:// または https:// で始まるURLで入力してください',
+      };
+      const badField = Array.isArray(d.detail)
+        ? d.detail.map(e => (e.loc || [])[1]).find(f => fieldMessages[f])
+        : null;
       const message = (typeof d.detail === 'string' && d.detail)
         ? d.detail
-        : r.status === 422
-          ? '優待体感額は0以上で入力してください'
-          : ('エラーが発生しました（' + r.status + '）');
+        : badField
+          ? fieldMessages[badField]
+          : r.status === 422
+            ? '入力内容を確認してください'
+            : ('エラーが発生しました（' + r.status + '）');
       await showDialog({
         title: '保存できませんでした',
         message,
