@@ -1,9 +1,10 @@
 """取得結果の保存と fetch run の記録。
 
-fetch_service.py から切り出した（Issue #441）。スナップ
-ショット・価格・配当マスタ自動更新の保存、取得対象の選定、
-run の開始・進捗・完了の記録を持つ。配当予想の正は
-J-Quants最新予想で、開示日も併せて保存する（#502）。
+fetch_service.py から切り出した（Issue #441）。候補登録時の
+指標反映、取得対象の選定、run の開始・進捗・完了の記録を
+持つ。現在値・配当予想の保存はここでは行わない（現在値は
+daily_snapshots の直近の終値から導出し、配当予想の反映と
+配当変化の記録は jquants_apply が担う）。
 """
 import asyncio
 import logging
@@ -11,59 +12,6 @@ import logging
 from app.db import db as _default_db
 
 logger = logging.getLogger("stock-app")
-
-
-def _store_snapshot(conn, code, price, fields, snap_date):
-    """Upsert one row of daily_snapshots from parsed page fields.
-
-    Missing fields are stored (and, on a same-day refetch, overwritten)
-    as NULL: the stock path has always replaced the whole row."""
-    volume = fields.get("出来高")
-    conn.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close, open_price, day_high, day_low, volume,"
-        " market_cap_m, dividend_forecast, dividend_yield, per, pbr,"
-        " equity_ratio, dividend_disc_date, pbr_disc_date,"
-        " equity_ratio_disc_date, market_cap_disc_date, roe,"
-        " roe_disc_date)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
-        " ON CONFLICT (code, snap_date) DO UPDATE SET"
-        " close_price=EXCLUDED.close_price,"
-        " prev_close=EXCLUDED.prev_close,"
-        " open_price=EXCLUDED.open_price, day_high=EXCLUDED.day_high,"
-        " day_low=EXCLUDED.day_low, volume=EXCLUDED.volume,"
-        " market_cap_m=EXCLUDED.market_cap_m,"
-        " dividend_forecast=EXCLUDED.dividend_forecast,"
-        " dividend_yield=EXCLUDED.dividend_yield, per=EXCLUDED.per,"
-        " pbr=EXCLUDED.pbr, equity_ratio=EXCLUDED.equity_ratio,"
-        " dividend_disc_date=EXCLUDED.dividend_disc_date,"
-        " pbr_disc_date=EXCLUDED.pbr_disc_date,"
-        " equity_ratio_disc_date=EXCLUDED.equity_ratio_disc_date,"
-        " market_cap_disc_date=EXCLUDED.market_cap_disc_date,"
-        " roe=EXCLUDED.roe, roe_disc_date=EXCLUDED.roe_disc_date",
-        (
-            code,
-            snap_date,
-            price,
-            fields.get("前日終値"),
-            fields.get("始値"),
-            fields.get("高値"),
-            fields.get("安値"),
-            int(volume) if volume is not None else None,
-            fields.get("時価総額"),
-            fields.get("1株配当（会社予想）"),
-            fields.get("配当利回り（会社予想）"),
-            fields.get("PER（会社予想）"),
-            fields.get("PBR（実績）"),
-            fields.get("自己資本比率（実績）"),
-            fields.get("配当予想開示日"),
-            fields.get("PBR開示日"),
-            fields.get("自己資本比率開示日"),
-            fields.get("時価総額開示日"),
-            fields.get("ROE（実績）"),
-            fields.get("ROE開示日"),
-        ),
-    )
 
 
 def _update_latest_snapshot_indicators(conn, code, fields):
@@ -92,87 +40,9 @@ def _update_latest_snapshot_indicators(conn, code, fields):
     )
 
 
-def _store_quote(conn, code, price, fields, snap_date, run_id=None,
-                 update_dividend=True, store_snapshot=True):
-    """Save one fetched quote: the raw price point, the daily
-    snapshot, and (for held stocks only) the dividend master
-    auto-update with its change record. Candidates pass
-    update_dividend=False so research stocks never enter the
-    dividend/benefit master. The caller commits."""
-    div = fields.get("1株配当（会社予想）")
-    # 候補の配当変化の参照元は直前の日次スナップショット (#114)。
-    # スナップショットを上書きする前に前回値を控える。当日分が
-    # 既にある場合はそれが直前値になる（同日2回目の取得でも
-    # 保有銘柄の現在値比較と同じ意味になるよう、当日行も含める）。
-    prev_snap_div = None
-    if store_snapshot and snap_date is not None:
-        prev_row = conn.execute(
-            "SELECT dividend_forecast FROM daily_snapshots"
-            " WHERE code = %s AND snap_date <= %s"
-            " ORDER BY snap_date DESC LIMIT 1",
-            (code, snap_date),
-        ).fetchone()
-        if prev_row is not None:
-            prev_snap_div = prev_row["dividend_forecast"]
-    volume = fields.get("出来高")
-    conn.execute(
-        "INSERT INTO price_points(code, captured_at, price,"
-        " day_high, day_low, volume)"
-        " VALUES (%s, now(), %s, %s, %s, %s)",
-        (
-            code,
-            price,
-            fields.get("高値"),
-            fields.get("安値"),
-            int(volume) if volume is not None else None,
-        ),
-    )
-    if store_snapshot:
-        _store_snapshot(conn, code, price, fields, snap_date)
-    if div is not None and update_dividend:
-        old_row = conn.execute(
-            "SELECT dividend_forecast FROM dividend_benefits"
-            " WHERE code = %s",
-            (code,),
-        ).fetchone()
-        if (
-            old_row
-            and old_row["dividend_forecast"] is not None
-            and float(old_row["dividend_forecast"]) != float(div)
-        ):
-            conn.execute(
-                "INSERT INTO dividend_changes(run_id, code,"
-                " old_div, new_div) VALUES (%s, %s, %s, %s)",
-                (run_id, code, old_row["dividend_forecast"], div),
-            )
-        conn.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto, dividend_disc_date)"
-            " VALUES (%s, %s, %s, %s)"
-            " ON CONFLICT (code) DO UPDATE SET"
-            " dividend_auto=EXCLUDED.dividend_auto,"
-            " dividend_forecast=EXCLUDED.dividend_forecast,"
-            " dividend_disc_date=EXCLUDED.dividend_disc_date",
-            (code, div, div, fields.get("配当予想開示日")),
-        )
-    elif div is not None and store_snapshot:
-        # 購入候補はマスタに乗せない代わりに、前回スナップショットと
-        # 比較して配当変化を記録する (#114)。前回値が無い初回取得
-        # では記録しない。
-        if (
-            prev_snap_div is not None
-            and float(prev_snap_div) != float(div)
-        ):
-            conn.execute(
-                "INSERT INTO dividend_changes(run_id, code,"
-                " old_div, new_div) VALUES (%s, %s, %s, %s)",
-                (run_id, code, prev_snap_div, div),
-            )
-
-
 def _load_fetch_targets(conn):
-    """取得対象（保有銘柄＋購入候補）をコード順に返す。候補も
-    価格は更新するが、配当マスタには入れない（呼び出し側で判定）。"""
+    """取得対象（保有銘柄＋購入候補）をコード順に返す。候補は
+    配当マスタには入れない（呼び出し側で判定）。"""
     return conn.execute(
         "SELECT code, market FROM ("
         " SELECT DISTINCT h.code, s.market FROM holdings h"

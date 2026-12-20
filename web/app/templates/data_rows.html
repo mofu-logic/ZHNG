@@ -7,6 +7,6 @@
       <td class="num">{{ p.dividend_forecast|price }}</td>
       <td class="date">{{ p.dividend_disc_date or '―' }}</td>
       <td class="num">{{ p.dividend_yield|pctv }}</td>
-      <td class="date">{{ p.captured_at.strftime('%Y/%m/%d %H:%M') }}</td>
+      <td class="date">{{ p.captured_at.strftime('%Y/%m/%d %H:%M') if p.captured_at else '―' }}</td>
     </tr>
   {% endfor %}

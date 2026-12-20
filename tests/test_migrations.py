@@ -62,7 +62,6 @@ DROPPED_COLUMNS = {
     "holding_events": ["custody_type_before", "lent_shares_before",
                        "ordered_shares_before"],
     "sales": ["purchase_date", "shares"],
-    "price_points": ["prev_close", "source"],
     "daily_snapshots": ["source", "captured_at"],
     "dividend_benefits": ["info_updated_on"],
 }
@@ -113,11 +112,14 @@ def _upgrade(conn):
 
 
 def _tables(conn):
+    # 実テーブルだけを数える。現在値 VIEW（#441）はテーブルでは
+    # ないため、TABLES（TRUNCATE 対象）との一致には含めない。
     return {
         row[0]
         for row in conn.execute(
             "SELECT table_name FROM information_schema.tables"
             " WHERE table_schema = 'public'"
+            " AND table_type = 'BASE TABLE'"
         ).fetchall()
     }
 

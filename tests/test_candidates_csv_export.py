@@ -154,10 +154,10 @@ def _seed(db, codes=None):
                 (code, close, prev, div, yld, per, pbr, eq),
             )
         else:
-            # スナップショットが無い候補は価格ポイントが現在値になる。
+            # 終値だけあるスナップショット（指標なし）が現在値になる。
             db.execute(
-                "INSERT INTO price_points(code, captured_at, price)"
-                " VALUES (%s, now(), 500)",
+                "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+                " VALUES (%s, '2026-04-01', 500)",
                 (code,),
             )
     db.commit()

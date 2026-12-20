@@ -77,10 +77,6 @@ _SORT_SQL = {
 }
 
 _SELECT_SQL = f"""
-    WITH latest AS (
-      SELECT DISTINCT ON (code) code, price, captured_at
-      FROM price_points ORDER BY code, captured_at DESC
-    )
     SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
            s.name, s.market,
            d.dividend_forecast, d.dividend_auto,
@@ -100,7 +96,7 @@ _SELECT_SQL = f"""
     LEFT JOIN dividend_benefits d ON d.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
-    LEFT JOIN latest l ON l.code = h.code
+    LEFT JOIN current_prices l ON l.code = h.code
 """
 
 

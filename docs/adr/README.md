@@ -40,3 +40,4 @@
 | 025 | [新規登録の銘柄コード解決は既存・J-Quants・相場表由来の優先順位とし、正式名はEDINET提出者名で寄せる](025-stock-resolve.md) | Accepted | 2026-12-18 |  |
 | 026 | [J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする](026-jquants-daily-bars.md) | Accepted | 2026-12-19 |  |
 | 027 | [イメージは dev／prod の2ターゲットとし、prod から実行に不要な道具を除く](027-dev-prod-images.md) | Accepted | 2026-12-20 |  |
+| 028 | [現在値の正を日次スナップショットの直近の終値に一本化する](028-current-price-from-snapshots.md) | Accepted | 2026-12-20 |  |

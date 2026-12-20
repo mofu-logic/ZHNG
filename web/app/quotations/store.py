@@ -7,17 +7,16 @@
 
 保存は部分更新: daily_snapshots の相場表で取れる列（終値・前日終値・
 始値・高値・安値・出来高）だけを更新し、配当予想・PER・PBR・時価総額・
-自己資本比率は既存値を残す（従来の _store_snapshot は行全体を
-上書きするため、相場表経路では使わない）。
+自己資本比率は既存値を残す。
 
 売買なし行は前日終値を引き継ぐ。引き継ぎ元は取り込み日より前の
 直近スナップショットの終値で、無ければ同日既存行の終値、それも
 無ければ終値なし（NULL）のままにする。
 
-現在値履歴（price_points）は登録銘柄だけに入れる。全銘柄分は
-daily_snapshots が正であり、履歴を全件分持つ意味は無いためである。
-captured_at は相場表の日の15:30 JSTに固定し、同じ日時の既存行を
-置き換えることで再取り込みを冪等にする。
+現在値は daily_snapshots の直近の終値から導出する
+（current_prices VIEW、取得日時は終値の日の15:30 JST）。
+現在値の複製は保存しない。再取り込みは同じ銘柄×日の行を
+部分更新するため冪等である。
 
 重複上場銘柄は複数市場の相場表に現れる。日次スナップショットは
 銘柄×日で1行のため、東証を優先し、他市場は同日の行が既にある
@@ -25,9 +24,6 @@ captured_at は相場表の日の15:30 JSTに固定し、同じ日時の既存�
 だけ上書きする）。東証分がまだ無い日は他市場が補完し、後から
 東証分が来ればそちらで上書きされる。
 """
-from datetime import datetime, time
-
-from app.config import JST
 from app.quotations.parse import MARKETS
 
 _UPSERT_SQL = (
@@ -78,7 +74,6 @@ def store_rows(conn, market, snap_date, rows):
         for r in conn.execute(
             "SELECT code, market FROM stocks").fetchall()
     }
-    captured_at = datetime.combine(snap_date, time(15, 30), tzinfo=JST)
     no_trade = 0
     with conn.cursor() as cur:
         for row in rows:
@@ -99,19 +94,6 @@ def store_rows(conn, market, snap_date, rows):
                 (row.code, snap_date, close, prev_close, row.open,
                  row.high, row.low, row.volume),
             )
-            if row.code in registered and close is not None:
-                cur.execute(
-                    "DELETE FROM price_points"
-                    " WHERE code = %s AND captured_at = %s",
-                    (row.code, captured_at),
-                )
-                cur.execute(
-                    "INSERT INTO price_points(code, captured_at, price,"
-                    " day_high, day_low, volume)"
-                    " VALUES (%s,%s,%s,%s,%s,%s)",
-                    (row.code, captured_at, close, row.high, row.low,
-                     row.volume),
-                )
     _store_master(conn, market, snap_date, rows)
     return {"row_count": len(rows), "no_trade_count": no_trade}
 

@@ -15,7 +15,7 @@
 
 既存データで決定的に作れる範囲（本ファイルで確定する指標）:
 
-  現在値（price_points 最新、無ければ daily_snapshots の終値）・
+  現在値（daily_snapshots の最新終値）・
   配当マスタの1株配当・EDINET 財務系列の直近年度（と前年度）から、
   PER（実績）／PBR／配当利回り／ROE（期末株主資本ベース）／
   自己資本比率／営業利益率／売上高・営業利益・純利益の前年比
@@ -43,8 +43,8 @@
   含む。入力が欠ける指標も行を落とさず不足として明示する。
 - ``app.core.ai_context.collect_indicator_inputs(conn, code)`` が
   DB の事実から ``{"price": ..., "dividend": ...}`` を返す。
-  現在値は build_context と同じ優先順（price_points 最新 →
-  daily_snapshots 終値）で、時点と出所を付ける。1株配当は
+  現在値は build_context と同じく daily_snapshots の最新終値で、
+  時点（snap_date の15:30 JST）と出所を付ける。1株配当は
   dividend_auto 優先、無ければ dividend_forecast で、どちらを
   使ったか出所に明示する。無いものは None。
 - EDINET の構造化データは、テキストを解析し直さずに渡す。
@@ -386,13 +386,13 @@ def _require_collect():
     return func
 
 
-def test_collect_inputs_prefers_latest_price_point_and_auto_dividend(db):
+def test_collect_inputs_uses_latest_close_and_auto_dividend(db):
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES (%s, '2026-12-10', 1900)", (CODE,))
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, '2026-12-11T01:00:00+09:00', 2000)", (CODE,))
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-11', 2000)", (CODE,))
     db.execute(
         "INSERT INTO dividend_benefits"
         "(code, dividend_forecast, dividend_auto) VALUES (%s, 45, 50)",
@@ -401,6 +401,7 @@ def test_collect_inputs_prefers_latest_price_point_and_auto_dividend(db):
     inputs = _require_collect()(db, CODE)
     assert float(inputs["price"]["value"]) == 2000
     assert "2026-12-11" in str(inputs["price"]["as_of"])
+    assert "15:30" in str(inputs["price"]["as_of"])
     assert "現在値" in inputs["price"]["source"]
     # dividend_auto を優先し、出所（会社予想・開示日未記録）を明示する
     assert float(inputs["dividend"]["value"]) == 50
@@ -408,7 +409,7 @@ def test_collect_inputs_prefers_latest_price_point_and_auto_dividend(db):
     assert "会社予想" in inputs["dividend"]["source"]
 
 
-def test_collect_inputs_falls_back_to_snapshot_close_and_forecast(db):
+def test_collect_inputs_single_snapshot_close_and_forecast(db):
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES (%s, '2026-12-10', 1900)", (CODE,))
@@ -420,6 +421,7 @@ def test_collect_inputs_falls_back_to_snapshot_close_and_forecast(db):
     inputs = _require_collect()(db, CODE)
     assert float(inputs["price"]["value"]) == 1900
     assert "2026-12-10" in str(inputs["price"]["as_of"])
+    assert "15:30" in str(inputs["price"]["as_of"])
     assert "終値" in inputs["price"]["source"]
     assert float(inputs["dividend"]["value"]) == 45
     assert "配当マスタ" in inputs["dividend"]["source"]

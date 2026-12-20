@@ -6,7 +6,7 @@
 本書は列の詳細だけを持つ。
 
 スキーマの正は、本体DBが Alembic マイグレーション
-（`web/migrations/`、本書執筆時点の最新は `0027`）、
+（`web/migrations/`、本書執筆時点の最新は `0028`）、
 解析用DBがサービス側の冪等なスキーマ作成
 （`web/app/edinet_documents.py` の `ensure_schema` から
 辿る各 `ensure_*_schema`）である。本書と食い違う場合は
@@ -251,20 +251,21 @@
 | `judgment_updated_on` | date | | 判断更新日。方針・メモ・希望購入価格・優先度のいずれかが変化した日 |
 | `priority` | text | | 優先度（A／B／C。NULL＝未設定。検証はAPI側で、DB制約はない） |
 
-### price_points（株価履歴）
+### current_prices（現在値、VIEW）
 
-取得のたびに残す価格の履歴。現在値はこの表の直近行で、
-無ければ日次スナップショットの終値で補う。
+現在値の導出（VIEW）。実テーブルではなく、日次
+スナップショットから銘柄ごとに1行を返す。値は終値が
+入っている直近の `snap_date` の終値で、直近行の終値が
+NULL の銘柄はそれより前の終値を採用する。終値が一度も
+無い銘柄は行を持たない（現在値なし＝未取得）。正は
+`daily_snapshots` であり、この VIEW へ書き込む経路はない
+（ADR 028）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
-| `id` | serial | PK | 行ID |
-| `code` | text | NN | 銘柄コード |
-| `captured_at` | timestamptz | NN | 取得日時 |
-| `price` | numeric | NN | 現在値（円） |
-| `day_high` | numeric | | 当日高値（円） |
-| `day_low` | numeric | | 当日安値（円） |
-| `volume` | bigint | | 出来高（株） |
+| `code` | text | | 銘柄コード |
+| `price` | numeric | | 現在値（円）。直近の終値 |
+| `captured_at` | timestamptz | | 取得日時。終値の日の15:30 JST |
 
 ### daily_snapshots（日次スナップショット）
 

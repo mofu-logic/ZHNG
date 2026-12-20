@@ -1,26 +1,26 @@
 """未使用カラム削除（refactor/drop-unused-columns）の仕様テスト。
 
 カラム棚卸し（コードでの読み書きと本番データの実態を突き合わせた
-調査）で削除が決まった全14列について、スキーマ・移行・API・
+調査）で削除が決まった列のうち price_points の2列を除く12列について（price_points 自体は #441 で廃止）、スキーマ・移行・API・
 インポート・ソースの各面から「もう存在しない」ことを固定する。
 
-削除対象（14列）:
+削除対象（12列）:
 - holdings: custody_type（保管区分）、lent_shares（貸株数）、
   ordered_shares（発注数）、updated_at
 - holding_events: custody_type_before、lent_shares_before、
   ordered_shares_before
 - sales: purchase_date、shares
 - daily_snapshots: source、captured_at
-- price_points: prev_close、source
 - dividend_benefits: info_updated_on
 
 残すもの（削除対象と取り違えやすいもの）:
 - buy_lots の purchase_date / shares（買い履歴では現役）
 - daily_snapshots の prev_close と日次データ列一式（将来のグラフ用）
-- price_points の captured_at / volume / day_high / day_low
-  （出来高と日中の高値・安値は将来のAI解析の材料として保持）
+- daily_snapshots の day_high / day_low / volume
+  （price_points 自体は #441 で廃止され、現在値は
+  daily_snapshots 由来 VIEW になった）
 
-株価取得の保存処理（price_points / daily_snapshots への INSERT）が
+株価取得の保存処理（daily_snapshots への INSERT）が
 対象カラムなしで動くことは、既存の tests/test_fetch.py（フェイク
 HTTPでの通しテスト）が新しいスキーマに対して通ることで担保される
 ため、このファイルでは専用テストを持たない。新しいスキーマでは
@@ -30,7 +30,7 @@ HTTPでの通しテスト）が新しいスキーマに対して通ることで�
 Red / Green の区別（実装前の現行コードに対する結果）:
 
 - Red（このPRの実装で初めて満たされる）:
-  - 新規DB（Alembic の baseline を適用した素のスキーマ）に対象14列が
+  - 新規DB（Alembic の baseline を適用した素のスキーマ）に対象12列が
     存在しないこと
   - 旧スキーマ相当（対象列あり＋データあり）のDBへ baseline を
     適用すると、対象列だけが落ち、行数と残りのカラムの値が
@@ -43,7 +43,7 @@ Red / Green の区別（実装前の現行コードに対する結果）:
     schema.sql を除く）に対象カラム名が残っていないこと
 - Green（回帰防止。現行コードでも満たされ、変更後も保たれる）:
   - 保持対象のカラム（buy_lots.purchase_date、daily_snapshots.
-    prev_close、price_points.captured_at / volume 等）が新規
+    prev_close 等）が新規
     スキーマに存在すること
   - 買いAPIの応答に purchase_date / shares が従来どおり含まれる
     こと（sales 側だけが削除対象）
@@ -79,7 +79,6 @@ DROPPED = {
                        "ordered_shares_before"),
     "sales": ("purchase_date", "shares"),
     "daily_snapshots": ("source", "captured_at"),
-    "price_points": ("prev_close", "source"),
     "dividend_benefits": ("info_updated_on",),
 }
 
@@ -104,10 +103,6 @@ _OLD_COLUMN_DEFS = {
         ("source", "text"),
         ("captured_at", "timestamptz"),
     ),
-    "price_points": (
-        ("prev_close", "numeric"),
-        ("source", "text"),
-    ),
     "dividend_benefits": (
         ("info_updated_on", "date"),
     ),
@@ -118,7 +113,6 @@ KEPT = {
     "buy_lots": ("purchase_date", "shares"),
     "sales": ("buy_price", "sell_price", "sell_shares",
               "executed_shares"),
-    "price_points": ("captured_at", "volume", "day_high", "day_low"),
     "daily_snapshots": ("close_price", "prev_close", "open_price",
                         "day_high", "day_low", "volume",
                         "market_cap_m"),
@@ -223,11 +217,6 @@ def _seed_old_rows(conn):
         " VALUES ('9999', 'テスト銘柄', 800, 100, '2026-01-05', '約定済')"
     )
     conn.execute(
-        "INSERT INTO price_points(code, captured_at, price,"
-        " prev_close, day_high, day_low, volume, source)"
-        " VALUES ('9999', now(), 1000, 990, 1010, 980, 12345, 'test')"
-    )
-    conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, open_price, day_high, day_low, volume,"
         " captured_at, source)"
@@ -260,7 +249,7 @@ def _seed_stock(conn, code="9999"):
 
 
 def test_fresh_schema_has_no_unused_columns(scratch_db):
-    """新規DB（素のスキーマ）に対象14列がなく、保持列はあること。"""
+    """新規DB（素のスキーマ）に対象12列がなく、保持列はあること。"""
     _apply_baseline(scratch_db)
     for table, names in DROPPED.items():
         cols = _columns(scratch_db, table)
@@ -320,12 +309,6 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db):
         "SELECT purchase_date FROM buy_lots WHERE code = '9999'"
     ).fetchone()
     assert buy["purchase_date"].isoformat() == "2026-01-05"
-    point = db.execute(
-        "SELECT price, volume, day_high, day_low FROM price_points"
-        " WHERE code = '9999'"
-    ).fetchone()
-    assert float(point["price"]) == 1000
-    assert point["volume"] == 12345
     snap = db.execute(
         "SELECT close_price, prev_close FROM daily_snapshots"
         " WHERE code = '9999'"

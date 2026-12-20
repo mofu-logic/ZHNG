@@ -217,11 +217,8 @@ def holdings_value_yen(conn):
     保有銘柄一覧の評価額合計と同じ定義。円未満は四捨五入する。
     """
     row = conn.execute(
-        "WITH latest AS ("
-        " SELECT DISTINCT ON (code) code, price FROM price_points"
-        " ORDER BY code, captured_at DESC)"
-        " SELECT COALESCE(sum(l.price * h.shares), 0) AS total"
-        " FROM holdings h JOIN latest l ON l.code = h.code"
+        "SELECT COALESCE(sum(l.price * h.shares), 0) AS total"
+        " FROM holdings h JOIN current_prices l ON l.code = h.code"
     ).fetchone()
     return int(float(row["total"]) + 0.5)
 

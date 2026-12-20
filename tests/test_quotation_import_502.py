@@ -272,25 +272,23 @@ def test_store_partial_update_preserves_dividend_and_per(db):
     assert row["close_price"] is None
 
 
-def test_store_idempotent_and_price_points_registered_only(db):
+def test_store_idempotent_snapshots_are_the_only_price_store(db):
     seed_stock_holding(db, code="1301", name="極洋", price=None)
     _, rows = qparse.parse_quotations("東証", TSE_TEXT)
     qstore.store_rows(db, "東証", date(2026, 12, 16), rows)
     db.commit()
     qstore.store_rows(db, "東証", date(2026, 12, 16), rows)
     db.commit()
-    points = db.execute(
-        "SELECT code, price FROM price_points ORDER BY code"
-    ).fetchall()
-    # 登録銘柄だけ現在値履歴へ。2回取り込んでも増えない
-    assert [(p["code"], float(p["price"])) for p in points] == [
-        ("1301", 4570),
-    ]
+    # 現在値は daily_snapshots の終値だけが正（#441）。登録銘柄も
+    # 未登録銘柄も同じスナップショットに入り、2回取り込んでも
+    # 行は増えない。
     snaps = db.execute(
-        "SELECT COUNT(*) AS n FROM daily_snapshots"
-        " WHERE snap_date='2026-12-16'"
-    ).fetchone()
-    assert snaps["n"] == 5
+        "SELECT code, close_price FROM daily_snapshots"
+        " WHERE snap_date='2026-12-16' ORDER BY code"
+    ).fetchall()
+    assert len(snaps) == 5
+    by_code = {s["code"]: s["close_price"] for s in snaps}
+    assert float(by_code["1301"]) == 4570
 
 
 def test_store_other_market_does_not_overwrite_tse_close(db):

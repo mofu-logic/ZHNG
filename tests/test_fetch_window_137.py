@@ -21,7 +21,8 @@ Behavioural specification, written before the implementation:
 4. The batch writes no daily_snapshots (stock snapshots come
    from the quotation import).
 5. Candidate registration fetches a quote immediately but must not
-   write daily_snapshots (price_points are still recorded); the
+   write daily_snapshots or any price store (#441: the current
+   price is read from the quotation-imported snapshot); the
    candidate preview still saves nothing.
 
 Time is frozen by replacing the ``datetime`` class of the two modules
@@ -279,7 +280,6 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
     asyncio.run(main.fetch_all("batch"))
     db.execute("DELETE FROM fetch_runs")
     db.execute("DELETE FROM daily_snapshots")
-    db.execute("DELETE FROM price_points")
     db.commit()
     # The stored holidays stay loaded for the trading-day judgement
     # (quotation import), and the batch runs on the holiday too.
@@ -307,11 +307,8 @@ def test_candidate_registration_writes_no_snapshot(
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     assert r.json()["close_price"] == 1000.0
-    # The immediate quote is kept as a price point (as today)...
-    assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code = '7777'"
-    ).fetchone()["c"] == 1
-    # ...but no daily snapshot is written for a candidate registration.
+    # No price store is written for a candidate registration (#441):
+    # no daily snapshot either.
     assert db.execute(
         "SELECT count(*) c FROM daily_snapshots WHERE code = '7777'"
     ).fetchone()["c"] == 0
@@ -327,9 +324,6 @@ def test_candidate_registration_not_blocked_by_market_hours(
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code = '7777'"
-    ).fetchone()["c"] == 1
-    assert db.execute(
         "SELECT count(*) c FROM daily_snapshots WHERE code = '7777'"
     ).fetchone()["c"] == 0
 
@@ -340,7 +334,7 @@ def test_candidate_preview_still_saves_nothing(client, db, monkeypatch):
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
     assert r.json()["close_price"] == 1000.0
-    for table in ("candidates", "price_points", "daily_snapshots"):
+    for table in ("candidates", "daily_snapshots"):
         assert db.execute(
             f"SELECT count(*) c FROM {table} WHERE code = '7777'"
         ).fetchone()["c"] == 0

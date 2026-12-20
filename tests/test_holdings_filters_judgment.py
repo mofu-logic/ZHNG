@@ -78,8 +78,8 @@ def _seed(db):
             (code, account, broker, avg, shares),
         )
         db.execute(
-            "INSERT INTO price_points(code, captured_at, price)"
-            " VALUES (%s, now(), %s)",
+            "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+            " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
         db.execute(

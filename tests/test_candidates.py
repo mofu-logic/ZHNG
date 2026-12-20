@@ -40,6 +40,11 @@ def no_sleep(monkeypatch):
 
 
 def test_candidate_register_fetches_info(client, db, monkeypatch):
+    # 価格の出所は相場表取り込み済みのスナップショット（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -47,19 +52,20 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     assert body["code"] == "7777"
     assert body["name"] == "テスト候補(株)"
     assert body["close_price"] == 1000.0  # from the JP_PAGE fixture
-    assert body["snap_date"] is not None
-    # Registered, without a snapshot (Issue #137: candidate registration
-    # keeps only the price point; the listed date/price come from it),
-    # and NOT in the dividend master.
+    assert body["snap_date"] == "2026-11-25"
+    # Registered without writing any price store (Issue #137/#441:
+    # the listed date/price come from the imported snapshot, which
+    # registration must not create or overwrite), and NOT in the
+    # dividend master.
     assert db.execute(
         "SELECT count(*) c FROM candidates WHERE code='7777'"
     ).fetchone()["c"] == 1
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
-    ).fetchone()["c"] == 0
-    assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
-    ).fetchone()["c"] == 1
+    snaps = db.execute(
+        "SELECT snap_date, close_price FROM daily_snapshots"
+        " WHERE code='7777'"
+    ).fetchall()
+    assert len(snaps) == 1
+    assert float(snaps[0]["close_price"]) == 1000
     assert db.execute(
         "SELECT count(*) c FROM dividend_benefits WHERE code='7777'"
     ).fetchone()["c"] == 0
@@ -71,6 +77,8 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     # List endpoint and page show it.
     listed = client.get("/api/v1/candidates").json()
     assert [c["code"] for c in listed] == ["7777"]
+    assert listed[0]["close_price"] == 1000.0
+    assert listed[0]["snap_date"] == "2026-11-25"
     page = client.get("/candidates").text
     assert "7777" in page and "テスト候補" in page
     assert "https://finance.yahoo.co.jp/quote/7777" in page
@@ -200,6 +208,11 @@ def test_candidate_preview_not_found(client, db, monkeypatch):
 
 
 def test_candidate_update_and_target_alert(client, db, monkeypatch):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
@@ -244,6 +257,11 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
 def test_candidate_partial_update_keeps_unspecified_fields(
     client, db, monkeypatch
 ):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
@@ -274,6 +292,11 @@ def test_candidate_partial_update_keeps_unspecified_fields(
 def test_candidate_explicit_null_clears_only_that_field(
     client, db, monkeypatch
 ):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
@@ -299,6 +322,11 @@ def test_candidate_explicit_null_clears_only_that_field(
 
 
 def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
