@@ -816,18 +816,26 @@ J-Quants API v2 `/equities/master` の最新基準日分を銘柄ごとに
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
-| `code` | text | PK | 銘柄コード（4桁英数字へ正規化した値） |
-| `raw_code` | text | | APIの生値（5桁形式） |
-| `as_of` | date | NN | 基準日（12週間遅延） |
-| `name` | text | | 銘柄名 |
-| `name_en` | text | | 銘柄名（英語） |
-| `market_code` | text | | 市場区分コード |
-| `market_name` | text | | 市場区分名（プライム等） |
-| `sector33_code` | text | | 33業種コード |
-| `sector33_name` | text | | 33業種名 |
-| `scale_category` | text | | 規模区分 |
+| `code` | text | PK | 銘柄コード（APIの生値、5桁形式。Code） |
+| `stock_code` | text | | 導出：`code` を4桁英数字の銘柄コードへ正規化した値。検索キー |
+| `as_of_date` | date | NN | 基準日（Date、12週間遅延） |
+| `name` | text | NN | 銘柄名（CoName） |
+| `name_en` | text | | 銘柄名（英語、CoNameEn） |
+| `sector17` | text | | 17業種コード（S17） |
+| `sector17_name` | text | | 17業種名（S17Nm） |
+| `sector33` | text | | 33業種コード（S33） |
+| `sector33_name` | text | | 33業種名（S33Nm） |
+| `scale_category` | text | | 規模区分（ScaleCat） |
+| `market_code` | text | | 市場区分コード（Mkt） |
+| `market_name` | text | | 市場区分名（MktNm、プライム等） |
+| `margin_code` | text | | 信用区分コード（Mrgn） |
+| `margin_name` | text | | 信用区分名（MrgnNm） |
+| `product_category` | text | | 商品区分（ProdCat） |
 | `payload` | jsonb | NN | 応答の全項目 |
-| `fetched_at` | timestamptz | NN、既定 now() | 取得日時 |
+| `fetched_at` | timestamptz | NN、既定 now() | 取得日時（再取得で更新） |
+
+インデックス：`jquants_equities_master_stock_idx`
+（`stock_code`, `as_of_date` 降順）。
 
 ### jquants_fetch_progress（J-Quants取得の進捗）
 
