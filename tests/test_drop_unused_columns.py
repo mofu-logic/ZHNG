@@ -51,7 +51,10 @@ Red / Green の区別（実装前の現行コードに対する結果）:
     （現行の HoldingEventOut にもともと含まれていない）
   - 対応付けなし項目を除いたCSVインポートが従来どおり動くこと
 """
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import psycopg
@@ -62,6 +65,7 @@ from psycopg.rows import dict_row
 from conftest import (
     DB_AVAILABLE,
     TEST_DB_URL,
+    WEB_DIR,
     run_alembic_upgrade,
     scratch_db_url,
     seed_settings,
@@ -525,3 +529,299 @@ def test_app_source_has_no_dropped_column_names():
         "削除対象カラム名がソースに残っています: "
         + ", ".join(offenders)
     )
+
+
+# ------------------------------------------- 2026-12-20 追加の削除対象2列
+#
+# カラム棚卸しの判断待ちから、ろじさんが2026-12-20に削除を決めた2列。
+# 他の削除候補には触らない。
+#
+# 削除対象:
+# - ai_connections.base_instruction（全行NULL。接続ごとのプロンプト
+#   廃止済みで、読み書きは無い）
+# - stocks.industry_fetched_on（業種反映時の出典基準日の書き込みのみ
+#   jquants_apply.py に残り、読み取りは無い）
+#
+# 残すもの（取り違え防止）:
+# - ai_consultations.base_instruction（実際に使った固定 system の
+#   控え。現役で、接続側の削除と取り違えて消さない）
+# - ai_connections.max_tool_rounds、stocks.industry など周辺の列
+#
+# 移行の形（仕様）: 本体DBは Alembic の新規リビジョン0030
+# （現行最新0029の次）で DROP COLUMN IF EXISTS する。baseline
+# 0001は触らない。downgrade では列だけが空で戻り、値は復元しない。
+# data-dictionary 等の文書追随も実装範囲。
+#
+# 業種の反映そのもの（stocks.name / market / industry の更新）が
+# 列削除後も動くことは、既存の tests/test_jquants_unify_502.py と
+# tests/test_quotation_master_502.py が新しいスキーマに対して通る
+# ことで担保される。書き込みが旧カラムを参照したままなら、そちらが
+# SQLエラーで失敗する。
+#
+# Red / Green の区別（実装前の現行コードに対する結果）:
+# - Red: 新規スキーマに2列が無いこと、0029時点のDBへ upgrade すると
+#   2列だけが落ちて行と保持列の値が残ること（downgrade で列だけが
+#   空で戻ることも含む）、リビジョン0030が存在すること、
+#   web/app に industry_fetched_on が残っていないこと、
+#   data-dictionary の該当節に2列の行が無いこと。
+# - Green（回帰防止）: 2列が既に無いDBへの upgrade が安全なこと
+#   （実装後は DROP COLUMN IF EXISTS の担保になる）、
+#   web/app の base_instruction 参照が ai_consultations の控えへの
+#   書き込みだけであること。
+
+_DROPPED_20261220 = {
+    "ai_connections": ("base_instruction",),
+    "stocks": ("industry_fetched_on",),
+}
+
+_KEPT_20261220 = {
+    "ai_connections": ("name", "endpoint", "model", "max_tool_rounds"),
+    "ai_consultations": ("base_instruction", "max_tool_rounds"),
+    "stocks": ("code", "name", "market", "industry"),
+}
+
+_REPO_ROOT_20261220 = Path(__file__).resolve().parent.parent
+
+
+def _run_alembic_20261220(dbname, *args):
+    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c",
+         str(WEB_DIR / "alembic.ini"), *args],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, (
+        f"alembic {' '.join(args)} が失敗しました:\n"
+        f"{result.stdout}\n{result.stderr}"
+    )
+    return result
+
+
+def _assert_dropped_20261220(conn):
+    for table, names in _DROPPED_20261220.items():
+        cols = _columns(conn, table)
+        for name in names:
+            assert name not in cols, (
+                f"削除対象カラムが残っています: {table}.{name}"
+            )
+    for table, names in _KEPT_20261220.items():
+        cols = _columns(conn, table)
+        for name in names:
+            assert name in cols, (
+                f"保持対象カラムがありません: {table}.{name}"
+            )
+
+
+def test_fresh_schema_has_no_dropped_columns_20261220(scratch_db):
+    """新規DB（upgrade head）に対象2列がなく、保持列はあること。"""
+    _apply_baseline(scratch_db)
+    _assert_dropped_20261220(scratch_db)
+
+
+def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db):
+    """0029時点のDBを upgrade すると対象2列だけが落ちること。
+
+    行そのものと保持列の値（stocks.industry、
+    ai_connections.max_tool_rounds、ai_consultations の
+    base_instruction の控え）は残る。downgrade では列だけが
+    空で戻り、削除前の値は復元しない。
+    """
+    db = scratch_db
+    _run_alembic_20261220(db.info.dbname, "upgrade",
+                          "0029_current_price_index")
+    db.execute(
+        "INSERT INTO stocks(code, name, market, industry,"
+        " industry_fetched_on)"
+        " VALUES ('9999', 'テスト銘柄', '東証', '情報・通信業',"
+        " '2026-12-18')"
+    )
+    db.execute(
+        "INSERT INTO ai_connections(name, endpoint, model,"
+        " base_instruction, max_tool_rounds)"
+        " VALUES ('既存接続', 'https://ai.example.test/v1',"
+        " 'fake-model-1', '旧い接続ごとの指示', 7)"
+    )
+    db.execute(
+        "INSERT INTO ai_consultations(code, status, base_instruction)"
+        " VALUES ('9999', 'succeeded', '固定systemの控え')"
+    )
+    db.commit()
+
+    run_alembic_upgrade(scratch_db_url(db.info.dbname))
+
+    _assert_dropped_20261220(db)
+    stock = db.execute(
+        "SELECT name, market, industry FROM stocks WHERE code = '9999'"
+    ).fetchone()
+    assert stock["name"] == "テスト銘柄"
+    assert stock["industry"] == "情報・通信業"
+    connection = db.execute(
+        "SELECT name, model, max_tool_rounds FROM ai_connections"
+    ).fetchone()
+    assert connection["name"] == "既存接続"
+    assert connection["max_tool_rounds"] == 7
+    consultation = db.execute(
+        "SELECT base_instruction FROM ai_consultations"
+    ).fetchone()
+    assert consultation["base_instruction"] == "固定systemの控え"
+
+    # downgrade では列だけが空で戻る（値は復元しない）。
+    # 直前の SELECT のトランザクションが共有ロックを保持した
+    # ままだと ALTER TABLE が待たされるため、先に確定する。
+    db.commit()
+    _run_alembic_20261220(db.info.dbname, "downgrade",
+                          "0029_current_price_index")
+    for table, names in _DROPPED_20261220.items():
+        cols = _columns(db, table)
+        for name in names:
+            assert name in cols, (
+                f"downgrade で列が戻っていません: {table}.{name}"
+            )
+    stock = db.execute(
+        "SELECT industry, industry_fetched_on FROM stocks"
+        " WHERE code = '9999'"
+    ).fetchone()
+    assert stock["industry"] == "情報・通信業"
+    assert stock["industry_fetched_on"] is None
+    connection = db.execute(
+        "SELECT base_instruction, max_tool_rounds FROM ai_connections"
+    ).fetchone()
+    assert connection["base_instruction"] is None
+    assert connection["max_tool_rounds"] == 7
+
+
+def test_migration_0030_tolerates_columns_already_dropped(scratch_db):
+    """対象2列が既に無いDBへ upgrade しても安全なこと。
+
+    DROP COLUMN IF EXISTS の担保（実装前は head が0029のため
+    そのまま通る回帰防止）。
+    """
+    db = scratch_db
+    _run_alembic_20261220(db.info.dbname, "upgrade",
+                          "0029_current_price_index")
+    db.execute(
+        "ALTER TABLE ai_connections DROP COLUMN base_instruction"
+    )
+    db.execute(
+        "ALTER TABLE stocks DROP COLUMN industry_fetched_on"
+    )
+    db.commit()
+
+    run_alembic_upgrade(scratch_db_url(db.info.dbname))
+
+    _assert_dropped_20261220(db)
+
+
+def test_revision_0030_drops_only_the_two_columns():
+    """リビジョン0030が0029の次にあり、対象2列だけを落とすこと。
+
+    baseline 0001は履歴として触らない（industry_fetched_on を
+    足す記述が残り、削除は0030側で行う）。
+    """
+    versions = _REPO_ROOT_20261220 / "web" / "migrations" / "versions"
+    files = sorted(versions.glob("0030_*.py"))
+    assert len(files) == 1, (
+        f"0030のリビジョンファイルが1件ではありません: {files}"
+    )
+    text = files[0].read_text(encoding="utf-8")
+    revision = re.search(r'^revision\s*=\s*"([^"]+)"', text, re.M)
+    assert revision and revision.group(1).startswith("0030"), (
+        "0030のリビジョンIDが読めません"
+    )
+    down = re.search(r'^down_revision\s*=\s*"([^"]+)"', text, re.M)
+    assert down and down.group(1) == "0029_current_price_index", (
+        "0030の down_revision は 0029_current_price_index でなければ"
+        "なりません"
+    )
+    assert "DROP COLUMN IF EXISTS" in text
+    for table, names in _DROPPED_20261220.items():
+        assert table in text, f"0030に {table} がありません"
+        for name in names:
+            assert name in text, f"0030に {name} がありません"
+    # 明示形の DROP COLUMN は対象2列以外を指さない
+    # （他の削除候補には触らない）。
+    explicit = set(re.findall(r"DROP COLUMN IF EXISTS\s+(\w+)", text))
+    assert explicit <= {"base_instruction", "industry_fetched_on"}, (
+        f"0030が対象外の列も落としています: {sorted(explicit)}"
+    )
+    baseline = (versions / "0001_baseline.py").read_text(
+        encoding="utf-8")
+    assert "industry_fetched_on" in baseline, (
+        "baseline 0001が書き換えられています（履歴は触らない）"
+    )
+
+
+def _app_source_files_20261220():
+    suffixes = {".py", ".html", ".sql", ".css", ".js"}
+    for path in sorted(APP_DIR.rglob("*")):
+        if "__pycache__" in path.parts or path.suffix not in suffixes:
+            continue
+        yield path
+
+
+def test_app_source_has_no_industry_fetched_on():
+    """業種反映の書き込みコードが削除対象列を参照しないこと。"""
+    pattern = re.compile(r"\bindustry_fetched_on\b")
+    offenders = [
+        str(path.relative_to(APP_DIR))
+        for path in _app_source_files_20261220()
+        if pattern.search(path.read_text(encoding="utf-8"))
+    ]
+    assert not offenders, (
+        "industry_fetched_on がソースに残っています: "
+        + ", ".join(offenders)
+    )
+
+
+def test_app_source_base_instruction_is_only_consultations_snapshot():
+    """base_instruction 参照は相談側の控えへの書き込みだけなこと。
+
+    ai_consultations.base_instruction は現役のため名前だけでは
+    判定できない。出現箇所の直前に ai_consultations への
+    書き込み文脈があるものだけを許し、ai_connections 側の
+    読み書き（SELECT / INSERT / UPDATE / フォーム項目など）が
+    残っていないことを固定する（現行でも満たされる回帰防止）。
+    """
+    pattern = re.compile(r"\bbase_instruction\b")
+    offenders = []
+    for path in _app_source_files_20261220():
+        text = path.read_text(encoding="utf-8")
+        for match in pattern.finditer(text):
+            window = text[max(0, match.start() - 300):match.start()]
+            if "ai_consultations" not in window:
+                offenders.append(
+                    f"{path.relative_to(APP_DIR)}:"
+                    f"{text.count(chr(10), 0, match.start()) + 1}"
+                )
+    assert not offenders, (
+        "ai_consultations の控え以外で base_instruction を"
+        "参照しています: " + ", ".join(offenders)
+    )
+
+
+def _dictionary_section_20261220(text, table):
+    match = re.search(
+        rf"^### {re.escape(table)}(?:（|\s|$)(.*?)(?=^### |\Z)",
+        text, re.M | re.S,
+    )
+    assert match, f"data-dictionary に {table} の節がありません"
+    return match.group(1)
+
+
+def test_data_dictionary_has_no_dropped_columns_20261220():
+    """data-dictionary の該当節から対象2列の行が消えていること。
+
+    ai_consultations 節の base_instruction の行は残る。
+    """
+    text = (_REPO_ROOT_20261220 / "docs" / "data-dictionary.md"
+            ).read_text(encoding="utf-8")
+    stocks = _dictionary_section_20261220(text, "stocks")
+    assert "| `industry_fetched_on` |" not in stocks
+    assert "| `industry` |" in stocks
+    connections = _dictionary_section_20261220(text, "ai_connections")
+    assert "| `base_instruction` |" not in connections
+    assert "| `max_tool_rounds` |" in connections
+    consultations = _dictionary_section_20261220(
+        text, "ai_consultations")
+    assert "| `base_instruction` |" in consultations

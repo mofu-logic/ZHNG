@@ -46,13 +46,11 @@ def _apply_quotation_master(main_conn, stock, quotation):
     market = quotation["market"]
     if quotation["segment"]:
         market = f"{market}（{quotation['segment']}）"
-    fetched_on = quotation["snap_date"] if quotation["industry"] else None
     main_conn.execute(
         "UPDATE stocks SET market = %s,"
-        " industry = COALESCE(%s, industry),"
-        " industry_fetched_on = COALESCE(%s, industry_fetched_on)"
+        " industry = COALESCE(%s, industry)"
         " WHERE code = %s",
-        (market, quotation["industry"], fetched_on, stock["code"]))
+        (market, quotation["industry"], stock["code"]))
 
 
 def _apply_master(main_conn, master_by_code):
@@ -74,10 +72,9 @@ def _apply_master(main_conn, master_by_code):
             industry = stock["industry"]
         main_conn.execute(
             "UPDATE stocks SET name = %s, market = %s,"
-            " industry = COALESCE(%s, industry),"
-            " industry_fetched_on = %s WHERE code = %s",
+            " industry = COALESCE(%s, industry) WHERE code = %s",
             (master["name"], market_label(master), industry,
-             master["as_of_date"], stock["code"]))
+             stock["code"]))
         updated += 1
     return updated
 
