@@ -22,10 +22,13 @@ for a real stock. The confirmed spec (policy B):
   verbatim except for 404, which keeps the not-found wording.
 - Candidate registration (POST /api/v1/candidates): the fallback
   registers without writing any price store (#441; no daily
-  snapshot, as before) and answers price_is_prev_close=true; the
-  list shows the snapshot's previous close as the price until a
-  close arrives, and list/update responses always answer false.
-  Neither price -> 422 with the same detail and nothing is
+  snapshot, as before). The response price is the listed price
+  (current_prices close, or the latest snapshot's previous close
+  as substitute, answering price_is_prev_close=true only for that
+  substitute); list/update responses always answer false. A
+  fetched price alone is not stored, so with no snapshot the
+  response price is None like the list. Neither a fetched price
+  nor a listed price -> 422 with the same detail and nothing is
   registered. Unknown code -> 502 as before and nothing is
   registered. The success dialog says the candidate was registered
   with the previous close when the fallback applied.
@@ -233,7 +236,9 @@ def test_register_with_current_price_is_not_prev_close(
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
-    assert body["close_price"] == 1000.0
+    # 取得価格（1000）は保存されないため、スナップショットが無い
+    # 応答価格は一覧と同じ価格なしになる（#441）。
+    assert body["close_price"] is None
     assert body["price_is_prev_close"] is False
 
 

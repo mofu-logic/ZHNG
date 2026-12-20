@@ -133,12 +133,13 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     """
     where, params = _filter_sql(filters)
     return conn.execute(
-        """
+        f"""
         SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
                c.priority,
                c.judgment_updated_on, s.name, ben.benefit_status,
                snap.snap_date,
-               COALESCE(cp.price, snap.prev_close) AS close_price,
+               {_CLOSE_SQL} AS close_price,
+               cp.price AS current_price,
                snap.prev_close,
                snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
                snap.dividend_disc_date, snap.pbr_disc_date,
@@ -157,6 +158,27 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
         + _order_sql(sort_key, sort_dir),
         params,
     ).fetchall()
+
+
+def candidate_list_price(conn, code):
+    """一覧表示と同じ出所の現在値（無ければ None）。
+
+    登録前でも引けるよう candidates 行には依存しない。式は
+    一覧表示（list_candidate_rows）と同じ _CLOSE_SQL を使う。
+    """
+    row = conn.execute(
+        f"""
+        SELECT {_CLOSE_SQL} AS close_price
+        FROM (SELECT %s::text AS code) c
+        LEFT JOIN LATERAL (
+            SELECT * FROM daily_snapshots d
+            WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
+        ) snap ON true
+        LEFT JOIN current_prices cp ON cp.code = c.code
+        """,
+        (code,),
+    ).fetchone()
+    return row["close_price"]
 
 
 def candidate_exists(conn, code):
