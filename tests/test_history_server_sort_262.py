@@ -56,12 +56,18 @@ def _seed_buys(db):
         db.execute(
             "INSERT INTO buy_lots(code, name, avg_price, shares,"
             " executed_shares, order_start_date, executed_date, status,"
-            " account_type, policy, trigger_note, note, cancelled_at)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " account_type, trigger_note, note, cancelled_at)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
             " CASE WHEN %s THEN now() END)",
             (code, name, avg, shares, executed, od, ed, status, acct,
-             policy, trigger, note, cancelled),
+             trigger, note, cancelled),
         )
+        if policy is not None:
+            db.execute(
+                "INSERT INTO stock_judgments(code, policy)"
+                " VALUES (%s, %s)",
+                (code, policy),
+            )
     db.commit()
 
 

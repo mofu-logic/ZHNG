@@ -8,8 +8,8 @@ SonarQube の Web:InputWithoutLabelCheck 等の指摘への是正を固定する
    保存期間・OTel スイッチ・OTel エンドポイント・Swagger スイッチ
    （システムタブ、#567）の12件）に、
    プログラムから辿れるラベルが付いていること。
-2. 銘柄詳細画面（/stocks/{code}）の対象入力（保有の判断の判断メモ、
-   購入候補の判断の希望購入価格とメモ、保有状態の訂正の表の
+2. 銘柄詳細画面（/stocks/{code}）の対象入力（判断の判断メモ、
+   判断の希望購入価格とメモ、保有状態の訂正の表の
    発生日・株数・平均取得単価、実績に合わせる表の株数・
    平均取得単価と優待 select）にラベルが付いていること。
 3. 部品見本画面（/component-catalog）の対象入力（タイポグラフィ節の
@@ -209,8 +209,13 @@ def _seed_detail_stock(db):
         (DETAIL_CODE, DETAIL_BROKER),
     )
     db.execute(
-        "INSERT INTO candidates(code, policy, memo, target_price,"
-        " priority) VALUES (%s, '優待', '下がったら買う', 950, 'B')",
+        "INSERT INTO candidates(code, memo, target_price,"
+        " priority) VALUES (%s, '下がったら買う', 950, 'B')",
+        (DETAIL_CODE,),
+    )
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy) VALUES (%s, '優待')"
+        " ON CONFLICT(code) DO UPDATE SET policy = EXCLUDED.policy",
         (DETAIL_CODE,),
     )
     db.commit()
@@ -226,29 +231,29 @@ def _detail_soup(client, db):
 def test_stock_detail_judgment_note_has_label(client, db):
     soup = _detail_soup(client, db)
     form = soup.find("form", id="judgment-form")
-    assert form is not None, "保有の判断のフォームがありません"
+    assert form is not None, "判断のフォームがありません"
     el = form.find("textarea", attrs={"name": "judgment_note"})
     assert el is not None, "判断メモの textarea がありません"
     assert _has_programmatic_label(el, soup), (
-        "保有の判断の判断メモ（textarea[name=judgment_note]）に"
+        "判断の判断メモ（textarea[name=judgment_note]）に"
         "ラベルが紐付いていません"
     )
 
 
 def test_stock_detail_candidate_inputs_have_labels(client, db):
     soup = _detail_soup(client, db)
-    form = soup.find("form", id="candidate-form")
-    assert form is not None, "購入候補の判断のフォームがありません"
+    form = soup.find("form", id="judgment-form")
+    assert form is not None, "判断のフォームがありません"
     targets = {
         "c_target_price": form.find(
             "input", attrs={"name": "c_target_price"}),
         "c_memo": form.find("textarea", attrs={"name": "c_memo"}),
     }
     for name, el in targets.items():
-        assert el is not None, f"購入候補の判断の入力 {name} がありません"
+        assert el is not None, f"判断の入力 {name} がありません"
     unlabeled = _unlabeled(list(targets.values()), soup)
     assert not unlabeled, (
-        "購入候補の判断でラベルが紐付いていない入力があります: "
+        "判断でラベルが紐付いていない入力があります: "
         f"{unlabeled}（希望購入価格・メモ）"
     )
 

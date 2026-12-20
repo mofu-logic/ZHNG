@@ -64,16 +64,16 @@ def test_sidebar_layout(client, db):
 
 def test_judgment_policy_roundtrip_and_dashboard_precedence(client, db):
     seed_stock_holding(db)
-    # The lot says 値上がり; no judgment yet, so the dashboard falls
-    # back to the lot value.
+    # 方針は銘柄に対して1つ（#582）。買い履歴に方針の複写は無く、
+    # 未設定なら保有一覧の方針は空。
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " executed_date, policy, status)"
+        " executed_date, status)"
         " VALUES ('9999', 'テスト銘柄', 800, 100, '2026-01-01',"
-        " '値上がり', '約定済')"
+        " '約定済')"
     )
     db.commit()
-    assert '<td class="nowrap">値上がり</td>' in client.get("/").text
+    assert '<td class="nowrap">値上がり</td>' not in client.get("/").text
     # Setting the policy on the judgment makes it authoritative.
     r = client.put(
         "/api/v1/stock-judgments/9999",

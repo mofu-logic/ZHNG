@@ -159,18 +159,20 @@ def _judgment_lines(conn, code):
     j = conn.execute(
         "SELECT * FROM stock_judgments WHERE code = %s", (code,),
     ).fetchone()
+    # 方針は銘柄に対して1つ（Issue #582）。保有・候補の判断とは
+    # 分けて1回だけ出す。
+    if j is not None and j["policy"]:
+        lines.append(f"方針={j['policy']}")
     if j is not None:
         lines.append(
-            f"保有の判断: 方針={j['policy'] or '―'}、"
-            f"判断メモ={j['judgment_note'] or '―'}、"
+            f"保有の判断: 判断メモ={j['judgment_note'] or '―'}、"
             f"売却候補={'はい' if j['funding_target'] else 'いいえ'}")
     c = conn.execute(
         "SELECT * FROM candidates WHERE code = %s", (code,),
     ).fetchone()
     if c is not None:
         lines.append(
-            f"購入候補の判断: 方針={c['policy'] or '―'}、"
-            f"メモ={c['memo'] or '―'}、"
+            f"購入候補の判断: メモ={c['memo'] or '―'}、"
             f"希望購入価格={fmt_price(c['target_price'])}円、"
             f"優先度={c['priority'] or '―'}")
     return lines or ["既存の判断は未登録"]

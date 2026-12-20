@@ -100,6 +100,8 @@ class BuyIn(BaseModel):
     name: str | None = None
     avg_price: float | None = Field(default=None, ge=0)
     shares: int | None = Field(default=None, ge=0)
+    # 銘柄の方針（Issue #582）。送れば銘柄の方針へ反映し
+    # （空文字は消す）、送らなければ既存の方針を引き継ぐ。
     policy: str | None = None
     trigger_note: str | None = None
     note: str | None = None
@@ -509,6 +511,8 @@ class CandidateOut(BaseModel):
     policy: str | None
     memo: str | None
     target_price: float | None
+    # 銘柄詳細の保存後に判断更新日の表示を更新するために返す
+    judgment_updated_on: date | None = None
     reached: bool
 
 

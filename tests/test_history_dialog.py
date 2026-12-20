@@ -267,7 +267,7 @@ def test_buy_form_field_hints(client, db):
     block_text = re.sub(r"\s+", "", re.sub(r"<[^>]+>", "", block))
     assert "方針" in block_text
     assert "購入方針" not in block_text
-    assert "この銘柄を買う目的" in block_text
+    assert "銘柄の現在の方針を表示します" in block_text
 
 
 def test_sell_form_field_hints(client, db):
