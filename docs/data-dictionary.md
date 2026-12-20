@@ -152,7 +152,6 @@
 | `status` | text | 既定 '約定済' | 約定状態。語彙は注文中／一部約定／約定済の3つ（`TRADE_STATUSES`） |
 | `order_start_date` | date | | 注文日 |
 | `executed_date` | date | | 約定日 |
-| `purchase_date` | date | | 旧「買付日」。移行元として残し、現行は `executed_date` が正 |
 | `account_type` | text | CHECK（NULLまたは許可リスト） | 口座区分。NULL＝保有に連動しない履歴 |
 | `broker` | text | | 証券会社名 |
 | `cancelled_at` | timestamptz | | 取消日時。NULL でない行は取消済み |

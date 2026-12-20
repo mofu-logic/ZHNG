@@ -303,6 +303,13 @@ def test_migration_replaces_two_column_unique_index(scratch_db):
     # Alembic では適用済みリビジョンは再実行されないため、旧形状の
     # DB は「baseline 未適用」として提示し直してから適用する
     # （baseline の SQL が旧定義を張り替えること自体は従来どおり固定する）。
+    # 旧形状のDBには buy_lots.purchase_date があり baseline の
+    # バックフィルが参照するため、0031 で落ちた列を足し戻す
+    # （再適用の最後に 0031 が再び落とす）。
+    scratch_db.execute(
+        "ALTER TABLE buy_lots ADD COLUMN IF NOT EXISTS"
+        " purchase_date date"
+    )
     scratch_db.execute("DROP TABLE alembic_version")
     scratch_db.commit()
 

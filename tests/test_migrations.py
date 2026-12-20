@@ -62,6 +62,7 @@ DROPPED_COLUMNS = {
     "holding_events": ["custody_type_before", "lent_shares_before",
                        "ordered_shares_before"],
     "sales": ["purchase_date", "shares"],
+    "buy_lots": ["purchase_date"],
     "daily_snapshots": ["source", "captured_at"],
     "dividend_benefits": ["info_updated_on"],
 }
