@@ -37,7 +37,7 @@
 - 購入候補画面・CSVの列見出しは「PBRの開示日」「自己資本比率の開示日」。
   候補API（CandidateOut）にも pbr_disc_date / equity_ratio_disc_date
   を含める（dividend_disc_date と同じ扱い）。
-- 銘柄解決の fields キーは既存の保存経路（fetch_store._store_snapshot）
+- 銘柄解決の fields キーは既存の保存経路（fetch_store._update_latest_snapshot_indicators）
   が読む「PBR（実績）」「自己資本比率（実績）」「時価総額」を使い、
   開示日は「PBR開示日」「自己資本比率開示日」「時価総額開示日」で渡す。
   候補登録では、相場表取り込み済みの最新スナップショットへ指標と
@@ -450,18 +450,6 @@ def test_resolve_without_close_keeps_equity_only(db, monkeypatch):
     assert fields["自己資本比率開示日"] == date(2026, 9, 24)
 
 
-def test_store_snapshot_persists_indicator_disc_dates(db):
-    from app.fetch_store import _store_snapshot
-    disc = date(2026, 9, 24)
-    _store_snapshot(db, "9999", 1100, {
-        "PBR（実績）": 2.0, "自己資本比率（実績）": 42.5,
-        "時価総額": 9900, "PBR開示日": disc,
-        "自己資本比率開示日": disc, "時価総額開示日": disc,
-    }, date(2026, 12, 17))
-    db.commit()
-    _assert_indicators(_snap(db), 2.0, 42.5, 9900, disc, disc, disc)
-
-
 def test_candidate_registration_saves_indicators(client, db, monkeypatch):
     """候補登録時に最新終値で計算した指標がスナップショットへ保存される。"""
     from app import stock_resolve
@@ -631,16 +619,6 @@ def test_resolve_fields_include_roe(db, monkeypatch):
     _market, _name, _price, fields = _resolve(db, monkeypatch)
     assert fields["ROE（実績）"] == pytest.approx(5.4)
     assert fields["ROE開示日"] == date(2026, 9, 24)
-
-
-def test_store_snapshot_persists_roe(db):
-    from app.fetch_store import _store_snapshot
-    disc = date(2026, 9, 24)
-    _store_snapshot(db, "9999", 1100, {
-        "ROE（実績）": 5.4, "ROE開示日": disc,
-    }, date(2026, 12, 17))
-    db.commit()
-    _assert_roe(_snap(db), 5.4, disc)
 
 
 def _seed_candidate_with_roe(db):

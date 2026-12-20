@@ -208,6 +208,11 @@ def test_candidate_preview_not_found(client, db, monkeypatch):
 
 
 def test_candidate_update_and_target_alert(client, db, monkeypatch):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
@@ -252,6 +257,11 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
 def test_candidate_partial_update_keeps_unspecified_fields(
     client, db, monkeypatch
 ):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
@@ -282,6 +292,11 @@ def test_candidate_partial_update_keeps_unspecified_fields(
 def test_candidate_explicit_null_clears_only_that_field(
     client, db, monkeypatch
 ):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
@@ -307,6 +322,11 @@ def test_candidate_explicit_null_clears_only_that_field(
 
 
 def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
+    # 現在値は取り込み済みスナップショットの終値から読む（#441）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES ('7777', '2026-11-25', 1000)")
+    db.commit()
     monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
