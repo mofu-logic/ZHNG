@@ -160,27 +160,6 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     ).fetchall()
 
 
-def candidate_list_price(conn, code):
-    """一覧表示と同じ出所の現在値（無ければ None）。
-
-    登録前でも引けるよう candidates 行には依存しない。式は
-    一覧表示（list_candidate_rows）と同じ _CLOSE_SQL を使う。
-    """
-    row = conn.execute(
-        f"""
-        SELECT {_CLOSE_SQL} AS close_price
-        FROM (SELECT %s::text AS code) c
-        LEFT JOIN LATERAL (
-            SELECT * FROM daily_snapshots d
-            WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
-        ) snap ON true
-        LEFT JOIN current_prices cp ON cp.code = c.code
-        """,
-        (code,),
-    ).fetchone()
-    return row["close_price"]
-
-
 def candidate_exists(conn, code):
     return (
         conn.execute(

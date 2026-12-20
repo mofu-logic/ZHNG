@@ -14,9 +14,11 @@ for a real stock. The confirmed spec (policy B):
   current price present -> 200, close_price=current price,
   price_is_prev_close=false. No current price but a positive
   previous close in the page fields -> 200, close_price=previous
-  close, price_is_prev_close=true. Neither -> 422 with detail
-  "株価が表示されていません。時間をおいて再度お試しください。".
-  Unknown code -> 404 "銘柄が見つかりませんでした" as before.
+  close, price_is_prev_close=true. Neither -> 200 with no price
+  (close_price=None, price_is_prev_close=false; 2026-12-20
+  decision: having no price is not a reason to block preview or
+  registration). Unknown code -> 404 "銘柄が見つかりませんでした"
+  as before.
   The page labels the preview price "（前日終値 X円）" on fallback
   and "（現在値 X円）" otherwise, and shows the error detail
   verbatim except for 404, which keeps the not-found wording.
@@ -28,8 +30,9 @@ for a real stock. The confirmed spec (policy B):
   substitute); list/update responses always answer false. A
   fetched price alone is not stored, so with no snapshot the
   response price is None like the list. Neither a fetched price
-  nor a listed price -> 422 with the same detail and nothing is
-  registered. Unknown code -> 502 as before and nothing is
+  nor a listed price -> registered with no price (close_price=None,
+  price_is_prev_close=false; the list shows "―"). Unknown code
+  -> 502 as before and nothing is
   registered. The success dialog says the candidate was registered
   with the previous close when the fallback applied.
 - Name resolution routes (buy registration via _fetch_stock_info,
@@ -63,7 +66,6 @@ from test_parse import JP_PAGE, JP_PAGE_NO_TRADE
 
 from app import main
 
-NO_PRICE_DETAIL = "株価が表示されていません。時間をおいて再度お試しください。"
 NOT_FOUND_DETAIL = "銘柄が見つかりませんでした"
 
 _TITLE = (
@@ -209,13 +211,18 @@ def test_preview_no_price_falls_back_to_prev_close(
     ).fetchone()["c"] == 0
 
 
-def test_preview_no_price_no_prev_close_is_422(client, db, monkeypatch):
+def test_preview_no_price_no_prev_close_returns_no_price(
+    client, db, monkeypatch
+):
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
     )
     r = client.get("/api/v1/candidates/preview/7777")
-    assert r.status_code == 422
-    assert r.json()["detail"] == NO_PRICE_DETAIL
+    assert r.status_code == 200
+    body = r.json()
+    assert body["name"] == "テスト候補(株)"
+    assert body["close_price"] is None
+    assert body["price_is_prev_close"] is False
 
 
 def test_preview_unknown_code_still_404(client, db, monkeypatch):
@@ -304,24 +311,35 @@ def test_register_no_price_list_and_update_report_false(
     assert updated.json()["price_is_prev_close"] is False
 
 
-def test_register_no_price_no_prev_close_is_422_not_registered(
+def test_register_no_price_no_prev_close_registers_without_price(
     client, db, monkeypatch
 ):
+    # 価格が無いこと自体は登録を止める理由にならない
+    # （2026-12-20決定）。価格なしで登録し、一覧も価格なし。
     monkeypatch.setattr(
         httpx, "AsyncClient", _named_page_client(NO_PRICE_NO_PREV_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
-    assert r.status_code == 422
-    assert r.json()["detail"] == NO_PRICE_DETAIL
+    assert r.status_code == 201
+    body = r.json()
+    assert body["code"] == "7777"
+    assert body["name"] == "テスト候補(株)"
+    assert body["close_price"] is None
+    assert body["price_is_prev_close"] is False
     assert db.execute(
-        "SELECT count(*) c FROM candidates"
-    ).fetchone()["c"] == 0
+        "SELECT count(*) c FROM candidates WHERE code='7777'"
+    ).fetchone()["c"] == 1
     assert db.execute(
         "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
-    assert db.execute(
-        "SELECT count(*) c FROM stocks WHERE code='7777'"
-    ).fetchone()["c"] == 0
+    stock = db.execute(
+        "SELECT name, market FROM stocks WHERE code='7777'"
+    ).fetchone()
+    assert stock["name"] == "テスト候補(株)"
+    assert stock["market"] == "東証"
+    listed = client.get("/api/v1/candidates").json()
+    assert [c["code"] for c in listed] == ["7777"]
+    assert listed[0]["close_price"] is None
 
 
 def test_register_unknown_code_still_502_not_registered(

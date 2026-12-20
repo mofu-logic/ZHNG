@@ -37,9 +37,6 @@ from app.routes.master_brokers import (
     api_brokers_list as api_brokers_list,
     api_brokers_rename as api_brokers_rename,
 )
-from app.routes.master_candidates import (
-    _price_or_prev_close as _price_or_prev_close,
-)
 from app.routes.master_judgments import (
     api_stock_judgments_update as api_stock_judgments_update,
 )
