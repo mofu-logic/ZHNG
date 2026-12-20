@@ -1,9 +1,10 @@
-"""Issue #114 PR1 レビュー要対応（A-1／B-1／B-2）の回帰テスト。"""
-from datetime import date
+"""Issue #114 PR1 レビュー要対応（B-1／B-2）の回帰テスト。
 
+A-1（候補の配当変化を _store_quote で記録する経路）は、
+配当変化の記録が jquants_apply へ移り _store_quote 自体が
+デッドコードとして除去されたため、テストも除去した。
+"""
 from conftest import seed_settings
-
-from app import fetch_service
 
 
 def _seed_stock(db, code, name):
@@ -13,34 +14,6 @@ def _seed_stock(db, code, name):
         (code, name, "東証"),
     )
     db.commit()
-
-
-def test_candidate_same_day_double_change(db):
-    # A-1: 同一 snap_date の2回目の取得では、当日スナップショットの
-    # 直前値（50）を old_div とする。
-    _seed_stock(db, "7777", "候補銘柄")
-    db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close, dividend_forecast)"
-        " VALUES (%s, %s, 990, 980, 40)",
-        ("7777", date(2026, 11, 24)),
-    )
-    db.commit()
-    snap = date(2026, 11, 25)
-    for div in (50, 60):
-        fetch_service._store_quote(
-            db, "7777", 1000, {"1株配当（会社予想）": div}, snap,
-            update_dividend=False, store_snapshot=True,
-        )
-        db.commit()
-    changes = db.execute(
-        "SELECT old_div, new_div FROM dividend_changes"
-        " WHERE code = %s ORDER BY id",
-        ("7777",),
-    ).fetchall()
-    assert [(float(c["old_div"]), float(c["new_div"])) for c in changes] == [
-        (40.0, 50.0), (50.0, 60.0),
-    ]
 
 
 def test_judgment_editor_initial_values_are_stock_judgments_only(client, db):

@@ -55,24 +55,27 @@ def make_router(*, get_fetch_lock, get_fetch_all):
         )
 
 
+    # 一覧の範囲は登録銘柄（stocks）。daily_snapshots には
+    # 全銘柄分が入るため、未登録銘柄は出さない。現在値
+    # （current_prices＝直近の終値）が無い登録銘柄も行を出し、
+    # 現在値・取得日時は「―」になる。
     _DATA_SELECT_SQL = """
-        SELECT p.code, s.name, p.price, p.captured_at,
+        SELECT s.code, s.name, p.price, p.captured_at,
                ds.dividend_forecast, ds.dividend_yield,
                ds.dividend_disc_date
-        FROM (SELECT DISTINCT ON (code) code, price, captured_at
-              FROM price_points ORDER BY code, captured_at DESC) p
-        LEFT JOIN stocks s ON s.code = p.code
+        FROM stocks s
+        LEFT JOIN current_prices p ON p.code = s.code
         LEFT JOIN (SELECT DISTINCT ON (code) code, dividend_forecast,
                           dividend_yield, dividend_disc_date
                    FROM daily_snapshots ORDER BY code, snap_date DESC) ds
-          ON ds.code = p.code
+          ON ds.code = s.code
     """
 
     # ソート列キー -> ORDER BY 式（ホワイトリスト方式、配当マスタの
     # _SORT_SQL と同じ型）。文字列列は C 照合でコードポイント順に合わせる。
     # 配当・利回りが無い銘柄の並び位置は NULL の既定の扱いに任せる。
     _DATA_SORT_SQL = {
-        "code": 'p.code COLLATE "C"',
+        "code": 's.code COLLATE "C"',
         "name": 'COALESCE(s.name, \'\') COLLATE "C"',
         "price": "p.price",
         "dividend": "ds.dividend_forecast",
@@ -85,14 +88,15 @@ def make_router(*, get_fetch_lock, get_fetch_all):
     def _data_order_sql(sort_key, sort_dir):
         expr = _DATA_SORT_SQL.get(sort_key or "")
         if expr is None:
-            return " ORDER BY p.code"
+            return " ORDER BY s.code"
         direction = "DESC" if sort_dir == "desc" else "ASC"
-        return f" ORDER BY {expr} {direction}, p.code"
+        return f" ORDER BY {expr} {direction}, s.code"
 
 
     def _latest_prices(conn, sort_key, sort_dir):
-        """最新の取得値（銘柄ごとの直近の価格と、直近スナップショットの
-        配当・利回り）を取得する。既定の並びは銘柄コード順。"""
+        """最新の取得値（登録銘柄ごとの現在値＝直近の終値と、
+        直近スナップショットの配当・利回り）を取得する。
+        既定の並びは銘柄コード順。"""
         return conn.execute(
             _DATA_SELECT_SQL + _data_order_sql(sort_key, sort_dir)
         ).fetchall()

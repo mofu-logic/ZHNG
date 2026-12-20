@@ -21,13 +21,14 @@ for a real stock. The confirmed spec (policy B):
   and "（現在値 X円）" otherwise, and shows the error detail
   verbatim except for 404, which keeps the not-found wording.
 - Candidate registration (POST /api/v1/candidates): the fallback
-  registers with the previous close as the price point (no daily
+  registers without writing any price store (#441; no daily
   snapshot, as before) and answers price_is_prev_close=true; the
-  list and update responses always answer false. Neither price ->
-  422 with the same detail and nothing is registered. Unknown code
-  -> 502 as before and nothing is registered. The success dialog
-  says the candidate was registered with the previous close when
-  the fallback applied.
+  list shows the snapshot's previous close as the price until a
+  close arrives, and list/update responses always answer false.
+  Neither price -> 422 with the same detail and nothing is
+  registered. Unknown code -> 502 as before and nothing is
+  registered. The success dialog says the candidate was registered
+  with the previous close when the fallback applied.
 - Name resolution routes (buy registration via _fetch_stock_info,
   POST /api/v1/holdings for an unknown code, holdings import rows
   with an unknown code) must succeed when the page is fetchable
@@ -237,6 +238,11 @@ def test_register_with_current_price_is_not_prev_close(
 
 
 def test_register_no_price_uses_prev_close(client, db, monkeypatch):
+    # 前日終値の出所は取り込み済みスナップショット（終値なし）。
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close) VALUES ('7777', '2026-11-25', NULL, 3029)")
+    db.commit()
     monkeypatch.setattr(
         main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
@@ -247,15 +253,15 @@ def test_register_no_price_uses_prev_close(client, db, monkeypatch):
     assert body["name"] == "テスト候補(株)"
     assert body["close_price"] == 3029.0
     assert body["price_is_prev_close"] is True
-    # The price point carries the previous close; no daily snapshot
-    # is written for a candidate (the existing Issue #137 policy).
-    points = db.execute(
-        "SELECT price FROM price_points WHERE code='7777'"
+    # Registration writes no price store (#441): the seeded snapshot
+    # (previous close only) is neither created nor overwritten.
+    snaps = db.execute(
+        "SELECT close_price, prev_close FROM daily_snapshots"
+        " WHERE code='7777'"
     ).fetchall()
-    assert [float(p["price"]) for p in points] == [3029.0]
-    assert db.execute(
-        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
-    ).fetchone()["c"] == 0
+    assert len(snaps) == 1
+    assert snaps[0]["close_price"] is None
+    assert float(snaps[0]["prev_close"]) == 3029
     assert db.execute(
         "SELECT count(*) c FROM candidates WHERE code='7777'"
     ).fetchone()["c"] == 1
@@ -271,6 +277,10 @@ def test_register_no_price_list_and_update_report_false(
 ):
     # price_is_prev_close describes the registration fetch only:
     # the list and update responses always answer false.
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close) VALUES ('7777', '2026-11-25', NULL, 3029)")
+    db.commit()
     monkeypatch.setattr(
         main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
@@ -301,7 +311,7 @@ def test_register_no_price_no_prev_close_is_422_not_registered(
         "SELECT count(*) c FROM candidates"
     ).fetchone()["c"] == 0
     assert db.execute(
-        "SELECT count(*) c FROM price_points WHERE code='7777'"
+        "SELECT count(*) c FROM daily_snapshots WHERE code='7777'"
     ).fetchone()["c"] == 0
     assert db.execute(
         "SELECT count(*) c FROM stocks WHERE code='7777'"

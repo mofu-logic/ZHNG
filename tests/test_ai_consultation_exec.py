@@ -653,8 +653,8 @@ def test_prompt_context_for_not_held_stock_says_no_holding(
         "INSERT INTO stocks(code, name, market) VALUES (%s, '無保有銘柄',"
         " '東証')", (OTHER_CODE,))
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, now(), 500)", (OTHER_CODE,))
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', 500)", (OTHER_CODE,))
     db.commit()
     _start_and_wait(consult_client, db, fake_ai, code=OTHER_CODE)
     prompt = _prompt_text(fake_ai)

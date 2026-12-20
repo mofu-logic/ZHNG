@@ -516,10 +516,6 @@ def test_data_page_date_cells_use_nowrap_class(client, db):
         " VALUES ('9999', 'テスト銘柄', '東証')"
     )
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES ('9999', '2026-11-25 09:30:00+09', 1000)"
-    )
-    db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('9999', '2026-11-25', 1000)"
     )
@@ -527,15 +523,9 @@ def test_data_page_date_cells_use_nowrap_class(client, db):
     page = client.get("/data").text
     # The snapshot date and the latest-price timestamp carry the .date
     # (white-space: nowrap) class so they never wrap onto two lines.
+    # The price timestamp is the snap_date at 15:30 JST (#441).
     assert '<td class="date">2026-11-25</td>' in page
-    captured = db.execute(
-        "SELECT captured_at FROM price_points WHERE code='9999'"
-    ).fetchone()["captured_at"]
-    # The app reads timestamps back in JST (its session timezone).
-    expected = captured.astimezone(ZoneInfo("Asia/Tokyo")).strftime(
-        "%Y/%m/%d %H:%M"
-    )
-    assert '<td class="date">%s</td>' % expected in page
+    assert '<td class="date">2026/11/25 15:30</td>' in page
 
 
 def test_fetch_status_api(client, db):
@@ -558,7 +548,7 @@ def test_summary_single_snapshot_fallbacks(client, db):
     # Only one snapshot date so far: the old dividend yield is expressed
     # at the latest price, and movers fall back to each snapshot's own
     # prev_close.
-    seed_stock_holding(db)
+    seed_stock_holding(db, price=None)
     run_id = db.execute(
         "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
         " note, total_count, done_count) VALUES (now(), now(), 1, 0,"
@@ -584,7 +574,7 @@ def test_summary_single_snapshot_fallbacks(client, db):
 def test_summary_change_without_any_price(client, db):
     # A dividend change whose snapshot carries neither a yield nor a
     # close price: both yields render as placeholders.
-    seed_stock_holding(db)
+    seed_stock_holding(db, price=None)
     run_id = db.execute(
         "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
         " note, total_count, done_count) VALUES (now(), now(), 1, 0,"

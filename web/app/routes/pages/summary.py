@@ -136,7 +136,7 @@ def _priceless_count(conn):
     # how many such codes exist.
     return conn.execute(
         "SELECT COUNT(DISTINCT h.code) AS n FROM holdings h"
-        " WHERE NOT EXISTS (SELECT 1 FROM price_points p"
+        " WHERE NOT EXISTS (SELECT 1 FROM current_prices p"
         "                   WHERE p.code = h.code)"
     ).fetchone()["n"]
 

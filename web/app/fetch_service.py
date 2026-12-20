@@ -38,7 +38,6 @@ from app.fetch_store import (
     _load_fetch_targets,
     _record_fetch_progress,
     _start_fetch_run,
-    _store_quote as _store_quote,
     _update_latest_snapshot_indicators as _update_latest_snapshot_indicators,
 )
 from app.jquants_apply import apply_jquants_updates

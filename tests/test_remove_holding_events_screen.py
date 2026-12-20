@@ -85,8 +85,8 @@ def _seed_held_stock(db):
         (HELD_CODE, "詳細テスト銘柄"),
     )
     db.execute(
-        "INSERT INTO price_points(code, captured_at, price)"
-        " VALUES (%s, '2026-12-01T15:00:00+09:00', %s)",
+        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
+        " VALUES (%s, '2026-12-01', %s)",
         (HELD_CODE, 1100),
     )
     db.execute(

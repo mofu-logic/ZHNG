@@ -42,8 +42,9 @@ def industry_breakdown(conn):
     are ordered by their total value (the sum of the code's rows)
     descending, and rows inside one code are ordered by their own
     value descending, so the chart can stack one segment per
-    holding row. The latest price is the newest price_points row,
-    the same source the dashboard treats as the current price.
+    holding row. The latest price is the current_prices view
+    (the latest daily_snapshots close), the same source the
+    dashboard treats as the current price.
     Industry names are normalized first (see normalize_industry),
     so variant spellings merge into the official name; a code with
     no fetched price contributes 0 to the value and still counts
@@ -52,10 +53,6 @@ def industry_breakdown(conn):
     """
     rows = conn.execute(
         """
-        WITH latest AS (
-          SELECT DISTINCT ON (code) code, price
-          FROM price_points ORDER BY code, captured_at DESC
-        )
         SELECT s.code AS code,
                s.name AS name,
                s.industry AS industry,
@@ -64,7 +61,7 @@ def industry_breakdown(conn):
                l.price AS price
         FROM holdings h
         JOIN stocks s ON s.code = h.code
-        LEFT JOIN latest l ON l.code = h.code
+        LEFT JOIN current_prices l ON l.code = h.code
         """
     ).fetchall()
     groups = {}

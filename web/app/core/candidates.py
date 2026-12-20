@@ -20,7 +20,10 @@ from app.config import JST
 _UPDATE_FIELDS = ("policy", "memo", "target_price", "priority")
 
 
-_CLOSE_SQL = "COALESCE(snap.close_price, pp.price)"
+# 現在値は current_prices（直近の終値）。終値が一度も無く
+# 前日終値だけある候補は、前日終値を現在値として表示する
+# （前日終値代替の維持）。
+_CLOSE_SQL = "COALESCE(cp.price, snap.prev_close)"
 
 # 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
 # サマリーの到達候補の並びで同じ式を使う。
@@ -32,7 +35,7 @@ _PRIORITY_ORDER_SQL = (
 # ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補画面の
 # サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
 # 値が無い行は現行のクライアント側ソートの data-v と同じく 0 扱い
-# （現在値はスナップショット優先・無ければ価格ポイント、前日比は
+# （現在値は直近の終値・無ければ前日終値、前日比は
 # change_pct）。文字列列はクライアント側ソートのコードポイント順に
 # 合わせ C 照合とし、優待は benefits 行が無い銘柄を表示どおり
 # 「未設定」、判断更新日が無い行は表示どおり「―」として並べる。
@@ -118,9 +121,10 @@ def _filter_sql(filters):
 def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     """Purchase candidates with their latest daily snapshot.
 
-    A candidate registered before any batch fetch has no snapshot
-    yet (registration itself writes none, Issue #137); its latest
-    price point stands in for the close price and the fetch date.
+    Registration writes no price store (Issue #137/#441); the
+    current price is the latest imported close (current_prices),
+    or the latest snapshot's previous close when no close exists
+    yet.
 
     sort_key / sort_dir are only used by the candidates page for
     server-side sorting (Issue #262); the default keeps the
@@ -133,8 +137,8 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
         SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
                c.priority,
                c.judgment_updated_on, s.name, ben.benefit_status,
-               COALESCE(snap.snap_date, pp.captured_date) AS snap_date,
-               COALESCE(snap.close_price, pp.price) AS close_price,
+               snap.snap_date,
+               COALESCE(cp.price, snap.prev_close) AS close_price,
                snap.prev_close,
                snap.dividend_forecast, snap.dividend_yield, snap.per, snap.pbr,
                snap.dividend_disc_date, snap.pbr_disc_date,
@@ -147,11 +151,7 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
             SELECT * FROM daily_snapshots d
             WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
         ) snap ON true
-        LEFT JOIN LATERAL (
-            SELECT price, captured_at::date AS captured_date
-            FROM price_points p
-            WHERE p.code = c.code ORDER BY p.captured_at DESC LIMIT 1
-        ) pp ON true
+        LEFT JOIN current_prices cp ON cp.code = c.code
         """
         + where
         + _order_sql(sort_key, sort_dir),
@@ -246,10 +246,7 @@ def candidates_at_target(conn):
             SELECT * FROM daily_snapshots d
             WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
         ) snap ON true
-        LEFT JOIN LATERAL (
-            SELECT price FROM price_points p
-            WHERE p.code = c.code ORDER BY p.captured_at DESC LIMIT 1
-        ) pp ON true
+        LEFT JOIN current_prices cp ON cp.code = c.code
         WHERE c.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
           AND {_CLOSE_SQL} <= c.target_price

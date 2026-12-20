@@ -10,10 +10,6 @@ from app.templating import templates
 router = APIRouter()
 
 _SELECT_SQL = """
-    WITH latest AS (
-      SELECT DISTINCT ON (code) code, price
-      FROM price_points ORDER BY code, captured_at DESC
-    )
     SELECT d.code, d.dividend_forecast, d.dividend_auto,
            d.dividend_disc_date,
            d.created_on, s.name, b.benefit_value, b.benefit_desc,
@@ -23,7 +19,7 @@ _SELECT_SQL = """
     FROM dividend_benefits d
     LEFT JOIN stocks s ON s.code = d.code
     LEFT JOIN benefits b ON b.code = d.code
-    LEFT JOIN latest l ON l.code = d.code
+    LEFT JOIN current_prices l ON l.code = d.code
 """
 
 _DIV_SQL = "COALESCE(d.dividend_auto, d.dividend_forecast, 0)"
