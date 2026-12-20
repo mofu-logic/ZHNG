@@ -24,6 +24,10 @@
   銘柄は上書きせず、無い銘柄だけ相場表由来で market / industry
   を埋める。市場間の優先は東証＞名証＞福証＞札証。銘柄名は
   略称で上書きしない。業種が無いカテゴリでは既存業種を消さない。
+  （Issue #587 で、相場表取り込み時にも登録済み銘柄の市場・
+  業種を反映し、夜間反映でマスタに無い銘柄の名前を EDINET
+  正式名で更新する形に広がった。仕様は
+  tests/test_freshness_587.py。）
 - tests/conftest.py の TABLES に quotation_master を足し、
   テスト間でマスタ行が漏れないようにする（このファイルの
   DBテストは自前でも空にするが、他テストの取り込み分が
@@ -632,13 +636,15 @@ def test_quotation_master_older_import_does_not_roll_back(db):
 
 def test_quotation_master_latest_import_only_is_valid(db):
     _clean_master(db)
-    _seed_stock(db, "8228", "(株)マルイチ産商", "名証")
     _seed_jquants(db, [("9999", "無関係銘柄", "プライム", "化学")])
     _import(db, "名証", NSE_TEXT, day=17)
-    # 翌日の取り込みに8228が無ければ、古い行で反映しない
+    # 翌日の取り込みに8228が無ければ、古い行で反映しない。
+    # 取り込み時の反映（#587）と切り分けるため、8228の登録は
+    # 取り込みの後にする
     _import(db, "名証", _nse_minimal("1111", "左小売", day=18),
             day=18, pdf=b"%PDF-fake-next")
     assert [r[0] for r in _master_rows(db, "名証")] == ["1111"]
+    _seed_stock(db, "8228", "(株)マルイチ産商", "名証")
     _apply(db)
     stock = _stock(db, "8228")
     assert stock["market"] == "名証"

@@ -3,12 +3,15 @@
 夜間バッチ／手動取得（fetch_service.fetch_all）から呼ばれ、
 解析用DBの銘柄マスタと財務サマリー最新予想を本体DBへ反映する。
 
-- 銘柄名・市場・業種: 登録済み全銘柄のうちマスタにあるものだけ
-  更新する。マスタに無い銘柄（東証以外・上場直後など）は相場表
-  由来マスタ（quotation_master）で市場・業種だけを埋める。
-  市場間の優先は東証＞名証＞福証＞札証で、銘柄名は略称で
-  上書きしない。業種が無いカテゴリでは既存の業種を消さない。
-  業種が「その他」の銘柄は既存の業種（REIT等）を残す。
+- 銘柄名・市場・業種: 登録済み全銘柄のうちマスタにあるものは
+  マスタで更新する。マスタに無い銘柄（東証以外・上場直後など）は
+  相場表由来マスタ（quotation_master）で市場・業種を埋め、名前は
+  EDINET蓄積の発行者本人の最新提出の提出者名（法人格除去、
+  stock_resolve.edinet_formal_name）で更新する（Issue #587）。
+  EDINETで引けない場合は既存の名前を変えない。市場間の優先は
+  東証＞名証＞福証＞札証で、銘柄名は略称で上書きしない。業種が
+  無いカテゴリでは既存の業種を消さない。業種が「その他」の銘柄は
+  既存の業種（REIT等）を残す。
 - 配当予想: 日次スナップショットだけに反映する（表示元は
   最新開示の配当予想の入口に一元化し、マスタへは二重保存
   しない、Issue #577）。対象は登録銘柄全体（stocks）。
@@ -34,6 +37,7 @@ from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
+from app.stock_resolve import edinet_formal_name
 
 
 _QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
@@ -64,7 +68,7 @@ def _apply_quotation_master(main_conn, stock, quotation):
         (market, quotation["industry"], stock["code"]))
 
 
-def _apply_master(main_conn, master_by_code):
+def _apply_master(main_conn, analysis_conn, master_by_code):
     """銘柄名・市場・業種を反映し、更新した銘柄数を返す。"""
     updated = 0
     quotation_by_code = _quotation_master_by_code(main_conn)
@@ -73,9 +77,20 @@ def _apply_master(main_conn, master_by_code):
     for stock in stocks:
         master = master_by_code.get(stock["code"])
         if master is None:
+            changed = False
             quotation = quotation_by_code.get(stock["code"])
             if quotation is not None:
                 _apply_quotation_master(main_conn, stock, quotation)
+                changed = True
+            # マスタに無い銘柄の名前はEDINET正式名で鮮度を上げる
+            # （#587）。引けない場合は既存の名前を変えない
+            name = edinet_formal_name(analysis_conn, stock["code"])
+            if name is not None:
+                main_conn.execute(
+                    "UPDATE stocks SET name = %s WHERE code = %s",
+                    (name, stock["code"]))
+                changed = True
+            if changed:
                 updated += 1
             continue
         industry = industry_label(master)
@@ -162,7 +177,8 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
     全体は落とさない。
     progress(code) は進捗記録用に銘柄ごとに呼ぶ。
     """
-    _apply_master(main_conn, list_latest_master(analysis_conn))
+    _apply_master(main_conn, analysis_conn,
+                  list_latest_master(analysis_conn))
     targets = [r["code"] for r in main_conn.execute(
         "SELECT code FROM stocks ORDER BY code").fetchall()]
     ok = ng = 0

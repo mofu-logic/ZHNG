@@ -112,11 +112,13 @@ def _latest_quotation_date(conn):
     return row["snap_date"] if row else None
 
 
-def _edinet_formal_name(analysis_conn, code):
+def edinet_formal_name(analysis_conn, code):
     """EDINET蓄積の発行者提出から正式名（法人格除去）を返す。
 
     蓄積テーブル自体が無い・発行者提出が無い・提出者名が空の
-    場合は None（呼び出し側が相場表の略称へ落とす）。
+    場合は None（呼び出し側が既存の名前・相場表の略称へ落とす）。
+    新規登録の解決と、夜間反映（jquants_apply、Issue #587）で
+    共用する。
     """
     exists = analysis_conn.execute(
         "SELECT to_regclass('public.edinet_documents') AS reg"
@@ -239,7 +241,7 @@ async def fetch_one_quote(code, *, allow_no_price=False):
             # 相場表由来の名前だけEDINET正式名へ寄せる（既存・
             # J-Quantsの名前は置き換えない）。
             name = _first(
-                _edinet_formal_name(analysis_conn, code),
+                edinet_formal_name(analysis_conn, code),
                 _clean(quotation["short_name"]))
         if name is None:
             raise _not_found_error(code, latest_quotation_date)
