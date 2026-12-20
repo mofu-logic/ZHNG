@@ -43,7 +43,7 @@ from conftest import seed_settings, seed_stock_holding
 from test_candidates import _named_fake_client
 from test_history_sort import _table_by_id
 
-from app import main
+import httpx
 
 TEMPLATES_DIR = (
     Path(__file__).resolve().parent.parent / "web" / "app" / "templates"
@@ -210,7 +210,7 @@ def test_candidates_table_markup_unchanged(client, db, monkeypatch):
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201, r.text
     page = client.get("/candidates").text

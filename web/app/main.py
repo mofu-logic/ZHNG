@@ -12,25 +12,13 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from datetime import date, datetime
 
-import httpx
 from fastapi import FastAPI
 
 from app import fetch_service
 from app.quotations.service import quotation_watcher
 from app.config import DATABASE_URL
 from app.db import db, initialize_database
-from app.formatting import (
-    fnum,
-    fmt_pct,
-    fmt_pct_signed,
-    fmt_pct_value,
-    fmt_price,
-    fmt_signed,
-    fmt_yen,
-    round_half_up,
-)
 from app.observability import (
     OtelBridgeHandler,
     configure_otlp,
@@ -43,85 +31,10 @@ from app.settings import (
     prune_app_logs,
 )
 
-from app.routes.pages import _prev_trading_date
 from app.routes.pages import router as _pages_router
-from app.routes.serializers import (
-    _benefit_memo_out,
-    _benefit_out,
-    _buy_out,
-    _candidate_out,
-    _date_out,
-    _holding_event_out,
-    _holding_out,
-    _sale_out,
-)
-from app.routes.trades import (
-    _add_execution,
-    _apply_correction_endpoint,
-    _fetch_stock_info,
-    _preview_correction,
-    _raise_baseline_choice,
-    _raise_for_cancel_outcome,
-    _resolve_trade_name,
-    api_buys_add_execution,
-    api_buys_cancel,
-    api_buys_correction_apply,
-    api_buys_correction_preview,
-    api_buys_create,
-    api_buys_delete,
-    api_buys_delete_preview,
-    api_buys_list,
-    api_sales_add_execution,
-    api_sales_cancel,
-    api_sales_correction_apply,
-    api_sales_correction_preview,
-    api_sales_create,
-    api_sales_delete,
-    api_sales_delete_preview,
-    api_sales_list,
-)
 from app.routes.trades import router as _trades_router
-from app.routes.holdings import (
-    _import_baseline_date,
-    _require_registered_broker,
-    api_holding_event_correction_apply,
-    api_holding_event_correction_preview,
-    api_holdings_align,
-    api_holdings_create,
-    api_holdings_events,
-    api_holdings_import,
-)
 from app.routes.holdings import router as _holdings_router
-from app.routes.stock_events import (
-    api_stock_events_create,
-    api_stock_events_delete,
-    api_stock_events_delete_preview,
-)
 from app.routes.stock_events import router as _stock_events_router
-from app.routes.master import (
-    _broker_out,
-    _price_or_prev_close,
-    _raise_broker_duplicate,
-    _raise_broker_not_found,
-    api_benefit_memos_list,
-    api_benefit_memos_update,
-    api_stock_judgments_update,
-    api_benefits_create,
-    api_benefits_get,
-    api_benefits_list,
-    api_benefits_update,
-    api_brokers_create,
-    api_brokers_delete,
-    api_brokers_list,
-    api_brokers_rename,
-    api_candidates_create,
-    api_candidates_delete,
-    api_candidates_list,
-    api_candidates_preview,
-    api_candidates_update,
-    api_settings_get,
-    api_settings_update,
-)
 from app.routes.master import router as _master_router
 from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
@@ -133,98 +46,12 @@ from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
 
-# formatting.py / config.py / db.py / settings.py /
-# fetch_service.py へ移したもののうち、main.py 内のコードでは直接
-# 使わないものもテストが app.main 経由で import しているため、
-# ここで再エクスポートする。__all__ に載せることで未使用 import
-# として lint に指摘されないようにする。httpx はテストが
-# main.httpx.AsyncClient をフェイクに差し替えるための接点である。
-# routes/serializers.py /
-# routes/trades.py / routes/holdings.py / routes/stock_events.py /
-# routes/master.py へ
-# 移したシリアライザ・ハンドラ・ヘルパーも同じ理由でここで
-# 再エクスポートする（#78 単位2b-1／2b-2）。datetime は tests/conftest.py の
-# freeze_fetch_time が差し替えるための接点として残す（datetime の
-# 実利用箇所は routes/holdings.py の _import_baseline_date で、
-# freeze_fetch_time はそちらの datetime もあわせて差し替える）。
+# fetch_one_quote はテストが app.main 経由で触る接点として残す
+# （フェイク配線の整理は後段で行う）。実体は app.stock_resolve に
+# あり、main.py 内のコードでは直接使わないため、__all__ に載せて
+# 未使用 import として lint に指摘されないようにする。
 __all__ = [
-    "_add_execution",
-    "_apply_correction_endpoint",
-    "_benefit_memo_out",
-    "_benefit_out",
-    "_broker_out",
-    "_buy_out",
-    "_candidate_out",
-    "_date_out",
-    "_fetch_stock_info",
-    "_holding_event_out",
-    "_holding_out",
-    "_import_baseline_date",
-    "_prev_trading_date",
-    "_price_or_prev_close",
-    "_preview_correction",
-    "_raise_baseline_choice",
-    "_raise_broker_duplicate",
-    "_raise_broker_not_found",
-    "_raise_for_cancel_outcome",
-    "_require_registered_broker",
-    "_resolve_trade_name",
-    "_sale_out",
-    "api_benefit_memos_list",
-    "api_benefit_memos_update",
-    "api_stock_judgments_update",
-    "api_benefits_create",
-    "api_benefits_get",
-    "api_benefits_list",
-    "api_benefits_update",
-    "api_brokers_create",
-    "api_brokers_delete",
-    "api_brokers_list",
-    "api_brokers_rename",
-    "api_buys_add_execution",
-    "api_buys_cancel",
-    "api_buys_correction_apply",
-    "api_buys_correction_preview",
-    "api_buys_create",
-    "api_buys_delete",
-    "api_buys_delete_preview",
-    "api_buys_list",
-    "api_holding_event_correction_apply",
-    "api_holding_event_correction_preview",
-    "api_candidates_create",
-    "api_candidates_delete",
-    "api_candidates_list",
-    "api_candidates_preview",
-    "api_candidates_update",
-    "api_holdings_align",
-    "api_holdings_create",
-    "api_holdings_events",
-    "api_holdings_import",
-    "api_sales_add_execution",
-    "api_sales_cancel",
-    "api_sales_correction_apply",
-    "api_sales_correction_preview",
-    "api_sales_create",
-    "api_sales_delete",
-    "api_sales_delete_preview",
-    "api_sales_list",
-    "api_settings_get",
-    "api_settings_update",
-    "api_stock_events_create",
-    "api_stock_events_delete",
-    "api_stock_events_delete_preview",
     "fetch_one_quote",
-    "fnum",
-    "fmt_pct",
-    "fmt_pct_signed",
-    "fmt_pct_value",
-    "fmt_price",
-    "fmt_signed",
-    "fmt_yen",
-    "httpx",
-    "round_half_up",
-    "date",
-    "datetime",
 ]
 
 tracer = setup_observability(DATABASE_URL)

@@ -12,14 +12,13 @@ price_is_prev_close は応答価格が前日終値の代替である場合にだ
 し、取得価格が無くても一覧の出所に価格があれば登録できる。
 どちらにも価格が無い場合は従来どおり 422 で登録しない。
 """
+import httpx
 from test_candidates import _named_fake_client
 from test_prev_close_fallback import (
     NO_PRICE_NO_PREV_PAGE,
     NO_PRICE_PAGE,
     _named_page_client,
 )
-
-from app import main
 
 
 def _seed_snapshot(db, snap_date, close_price, prev_close=None):
@@ -44,7 +43,7 @@ def test_register_response_price_matches_list_earlier_close(
     # 取得価格（フェイクページの 1000）ではなく 900 を返す。
     _seed_snapshot(db, "2026-12-17", 900, prev_close=920)
     _seed_snapshot(db, "2026-12-18", None, prev_close=950)
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
@@ -58,7 +57,7 @@ def test_register_response_price_none_when_list_has_no_price(
 ):
     # スナップショットが無ければ一覧の現在値は価格なし。取得価格
     # （1000）は保存されないため、応答も価格なしに揃える。
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
@@ -75,7 +74,7 @@ def test_register_response_price_is_list_prev_close(
     # 前日終値代替であることを示す。
     _seed_snapshot(db, "2026-12-18", None, prev_close=500)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
+        httpx, "AsyncClient", _named_page_client(NO_PRICE_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -92,7 +91,7 @@ def test_register_without_fetched_price_uses_list_price(
     # 500 がある場合は登録でき、応答は一覧と同じ 500 になる。
     _seed_snapshot(db, "2026-12-18", None, prev_close=500)
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(NO_PRICE_NO_PREV_PAGE),
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
@@ -107,7 +106,7 @@ def test_register_without_any_price_is_422(client, db, monkeypatch):
     # 取得価格・取得した前日終値・一覧の出所の価格のいずれも
     # 無ければ従来どおり 422 で、登録しない。
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(NO_PRICE_NO_PREV_PAGE),
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})

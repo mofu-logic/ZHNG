@@ -41,14 +41,13 @@ registration is a baseline event, like an import baseline.
 """
 import datetime
 
+import httpx
 import pytest
 from conftest import seed_stock_holding
 
 from app.config import JST
 from test_fetch import make_fake_client
 from test_parse import JP_PAGE
-
-from app import main
 
 _TITLE = "<html><head><title>テスト候補(株)【7777】：株価・株式情報 - Yahoo!ファイナンス</title></head>"
 UNKNOWN_CODE_PAGE = JP_PAGE.replace("<html>", _TITLE, 1)
@@ -262,7 +261,7 @@ def test_add_holding_existing_key_replaces_with_baseline(client, db):
 
 
 def test_add_holding_unknown_code_fetches_stock(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = _add(client, db, code="7777")
     assert r.status_code == 201
     assert r.json()["name"] == "テスト候補(株)"
@@ -280,7 +279,7 @@ def test_add_holding_unknown_code_fetches_stock(client, db, monkeypatch):
 
 def test_add_holding_unknown_code_fetch_failure_is_502(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = _add(client, db, code="0000")
     assert r.status_code == 502

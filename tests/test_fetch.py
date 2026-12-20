@@ -12,6 +12,7 @@ make_fake_client / JP_PAGE は登録系テストの銘柄解決差し替え
 """
 import asyncio
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -83,7 +84,7 @@ def fake_fetch(monkeypatch):
 
     def install(**kwargs):
         monkeypatch.setattr(
-            main.httpx, "AsyncClient", make_fake_client(**kwargs)
+            httpx, "AsyncClient", make_fake_client(**kwargs)
         )
 
     return install

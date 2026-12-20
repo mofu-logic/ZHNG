@@ -35,12 +35,11 @@ Conventions pinned here for the event log: delta_shares is signed
 when the holding did not exist, and avg_price_after is NULL when
 the holding no longer exists after the event.
 """
+import httpx
 import pytest
 from conftest import seed_stock_holding
 from test_fetch import FakeResponse, make_fake_client
 from test_parse import JP_PAGE
-
-from app import main
 
 _TITLE = "<html><head><title>テスト候補(株)【7777】：株価・株式情報 - Yahoo!ファイナンス</title></head>"
 UNKNOWN_CODE_PAGE = JP_PAGE.replace("<html>", _TITLE, 1)
@@ -263,7 +262,7 @@ def test_buy_unknown_code_fetches_stock_info(client, db, monkeypatch):
     # in the payload; when a name is supplied the
     # resolution-vs-supplied-name precedence is not pinned by the
     # spec.)
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/buys",
         json={
@@ -290,7 +289,7 @@ def test_buy_unknown_code_fetches_stock_info(client, db, monkeypatch):
 
 def test_buy_unknown_code_fetch_failure_is_502(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/buys",
@@ -737,7 +736,7 @@ def test_buy_named_unknown_code_fetches_stock_info(client, db, monkeypatch):
     # and market (a market-less master row would fail every
     # nightly fetch).
     # buy_lots itself keeps the name as supplied.
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/buys",
         json={
@@ -767,7 +766,7 @@ def test_buy_named_unknown_code_fetches_stock_info(client, db, monkeypatch):
 def test_buy_named_unknown_code_nagoya_market(client, db, monkeypatch):
     # The market comes from the fetched page, so a code listed only
     # in Nagoya registers as 名証 (not NULL, not 東証).
-    monkeypatch.setattr(main.httpx, "AsyncClient", _nagoya_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _nagoya_fake_client())
     r = client.post(
         "/api/v1/buys",
         json={
@@ -792,7 +791,7 @@ def test_buy_named_unknown_code_fetch_failure_is_502(client, db, monkeypatch):
     # nothing is registered (no buy, no master row, no holding,
     # no event).
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/buys",
@@ -819,7 +818,7 @@ def test_buy_named_unknown_code_without_linkage_skips_fetch(
     # existing behavior: no stock resolution happens, so even a
     # code that could not be resolved registers as before.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/buys",
