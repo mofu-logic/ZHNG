@@ -55,7 +55,6 @@ class BuyIn(BaseModel):
     name: str | None = None
     avg_price: float | None = Field(default=None, ge=0)
     shares: int | None = Field(default=None, ge=0)
-    purchase_date: date | None = None
     policy: str | None = None
     trigger_note: str | None = None
     note: str | None = None
@@ -238,7 +237,6 @@ class BuyOut(BaseModel):
     name: str | None
     avg_price: float | None
     shares: int | None
-    purchase_date: date | None
     policy: str | None
     trigger_note: str | None
     note: str | None

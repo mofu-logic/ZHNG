@@ -112,6 +112,12 @@ _OLD_COLUMN_DEFS = {
     "dividend_benefits": (
         ("info_updated_on", "date"),
     ),
+    # buy_lots.purchase_date は 0031 で削除済みだが、旧形状のDBには
+    # あり baseline 0001 のバックフィルが参照する。再適用の最後に
+    # 0031 が再び落とす（固定は test_drop_purchase_date.py）。
+    "buy_lots": (
+        ("purchase_date", "date"),
+    ),
 }
 
 # 保持対象: テーブル名 -> 残るはずのカラム名の列

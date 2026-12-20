@@ -38,18 +38,13 @@ from app.core.linkage import (
 )
 
 
-def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
+def create_buy(conn, *, code, name, avg_price, shares,
                policy, trigger_note, note, status, account_type=None,
                order_start_date=None, executed_date=None,
                executed_shares=None, broker=None,
                baseline_included=None):
     broker = broker or None
     final_status = final_buy_status(status)
-    # Legacy callers that still send only purchase_date keep its
-    # meaning: the old 買付日 is the executed date (same fallback as
-    # the schema migration for existing rows).
-    if executed_date is None:
-        executed_date = purchase_date
     linkage = buy_linkage_applies(
         account_type=account_type, status=status, shares=shares,
         avg_price=avg_price, executed_shares=executed_shares)
@@ -70,12 +65,12 @@ def create_buy(conn, *, code, name, avg_price, shares, purchase_date,
                         executed_date=executed_date)
     _upsert_stock(conn, code, name)
     row = conn.execute(
-        "INSERT INTO buy_lots(code, name, avg_price, shares, purchase_date,"
+        "INSERT INTO buy_lots(code, name, avg_price, shares,"
         " policy, trigger_note, note, status, account_type,"
         " order_start_date, executed_date, executed_shares, broker)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " RETURNING *",
-        (code, name, avg_price, shares, purchase_date, policy,
+        (code, name, avg_price, shares, policy,
          trigger_note, note, final_status, account_type,
          order_start_date, executed_date, executed_shares, broker),
     ).fetchone()
