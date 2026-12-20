@@ -74,7 +74,7 @@ def _create_code_change_event(payload: StockEventIn):
             detail="新しい銘柄コード・割り当てられた株数"
                    "（全口座・全証券会社の合計）が必要です")
     # The new code's name resolves like a trade's (existing master
-    # first, then fetch_one_quote; a failure aborts with 502).
+    # first, then resolve_stock_info; a failure aborts with 502).
     name, fetched = _resolve_trade_name(payload.new_code, None)
     try:
         with db() as conn:

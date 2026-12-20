@@ -47,7 +47,8 @@ from app.services import (
     upsert_stock_info,
 )
 from app.fetch_store import save_resolved_snapshot
-from app.stock_resolve import fetch_one_quote, stock_info_incomplete
+from app import stock_resolve
+from app.stock_resolve import stock_info_incomplete
 
 router = APIRouter()
 
@@ -79,7 +80,9 @@ def _fetch_stock_info(code):
     A code that cannot be resolved is a 502; the caller registers
     nothing then."""
     try:
-        market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
+        market, name, price, fields = asyncio.run(
+            stock_resolve.resolve_stock_info(
+                code, allow_no_price=True))
     except RuntimeError as e:
         raise HTTPException(
             status_code=502,
@@ -95,7 +98,7 @@ def _resolve_trade_name(code, supplied_name, *, fetch_unknown=False):
     # supplied name wins as-is for the trade record. Without one,
     # the name in the stock master fills in. A code the master
     # does not know, or knows only incompletely (empty name /
-    # market / industry), is resolved via fetch_one_quote so the
+    # market / industry), is resolved via resolve_stock_info so the
     # empty fields are filled the same way at every entrance
     # (#502); non-empty existing values win in resolution, and a
     # failure aborts the registration with a 502 so nothing is
@@ -155,7 +158,7 @@ def _display_out(out_fn, row):
 @router.post("/api/v1/buys", status_code=201, response_model=BuyOut, tags=["buys"])
 def api_buys_create(payload: BuyIn):
     # The server fills the name in when none was supplied (stock
-    # master, or fetch_one_quote for an unknown code); a linked buy
+    # master, or resolve_stock_info for an unknown code); a linked buy
     # resolves an
     # unknown code even when a name was supplied, so the master row
     # exists with its market. See _resolve_trade_name.

@@ -4,7 +4,7 @@ Before the market opens (and at other times when the Yahoo quote
 page's price board shows "---"), parse_jp_page yields price=None even
 for a real stock. The confirmed spec (policy B):
 
-- fetch_one_quote(code, *, allow_no_price=False): the default keeps
+- resolve_stock_info(code, *, allow_no_price=False): the default keeps
   the current behaviour (price None -> RuntimeError). With
   allow_no_price=True a fetched page whose price is None returns
   (market, name, None, fields) instead of raising; a price <= 0 is
@@ -62,7 +62,7 @@ from test_fetch import FakeResponse, make_fake_client
 from test_holdings_import import FULL_MAPPING, _csv, _import, _seed_broker
 from test_parse import JP_PAGE, JP_PAGE_NO_TRADE
 
-from app import main
+from app import stock_resolve
 
 NOT_FOUND_DETAIL = "銘柄が見つかりませんでした"
 
@@ -116,26 +116,26 @@ def _named_page_client(page):
     return NamedPageClient
 
 
-# ------------------------------------------------------- fetch_one_quote
+# ------------------------------------------------------- resolve_stock_info
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"allow_no_price": False}])
-def test_fetch_one_quote_default_raises_when_no_price(monkeypatch, kwargs):
+def test_resolve_stock_info_default_raises_when_no_price(monkeypatch, kwargs):
     # The default (and an explicit False) keep the current contract:
     # a fetched page without a price is an error.
     monkeypatch.setattr(
         httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
     )
     with pytest.raises(RuntimeError, match="price not found in page"):
-        asyncio.run(main.fetch_one_quote("7777", **kwargs))
+        asyncio.run(stock_resolve.resolve_stock_info("7777", **kwargs))
 
 
-def test_fetch_one_quote_allow_no_price_returns_none_price(monkeypatch):
+def test_resolve_stock_info_allow_no_price_returns_none_price(monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", _fixed_page_client(NO_PRICE_PAGE)
     )
     market, name, price, fields = asyncio.run(
-        main.fetch_one_quote("7777", allow_no_price=True)
+        stock_resolve.resolve_stock_info("7777", allow_no_price=True)
     )
     assert market == "東証"
     assert name == "テスト候補(株)"
@@ -143,20 +143,20 @@ def test_fetch_one_quote_allow_no_price_returns_none_price(monkeypatch):
     assert fields["前日終値"] == 3029.0
 
 
-def test_fetch_one_quote_allow_no_price_with_price_returns_price(
+def test_resolve_stock_info_allow_no_price_with_price_returns_price(
     monkeypatch
 ):
     monkeypatch.setattr(
         httpx, "AsyncClient", _fixed_page_client(JP_PAGE)
     )
     market, name, price, fields = asyncio.run(
-        main.fetch_one_quote("7777", allow_no_price=True)
+        stock_resolve.resolve_stock_info("7777", allow_no_price=True)
     )
     assert price == 1000.0
     assert fields["前日終値"] == 990.0
 
 
-def test_fetch_one_quote_allow_no_price_zero_price_still_raises(
+def test_resolve_stock_info_allow_no_price_zero_price_still_raises(
     monkeypatch
 ):
     # A non-positive price is abnormal data, not "not displayed":
@@ -165,15 +165,15 @@ def test_fetch_one_quote_allow_no_price_zero_price_still_raises(
         httpx, "AsyncClient", _fixed_page_client(ZERO_PRICE_PAGE)
     )
     with pytest.raises(RuntimeError, match="price not found in page"):
-        asyncio.run(main.fetch_one_quote("7777", allow_no_price=True))
+        asyncio.run(stock_resolve.resolve_stock_info("7777", allow_no_price=True))
 
 
-def test_fetch_one_quote_allow_no_price_all_404_still_raises(monkeypatch):
+def test_resolve_stock_info_allow_no_price_all_404_still_raises(monkeypatch):
     monkeypatch.setattr(
         httpx, "AsyncClient", make_fake_client(fail_codes=("7777",))
     )
     with pytest.raises(RuntimeError, match="銘柄が見つかりませんでした"):
-        asyncio.run(main.fetch_one_quote("7777", allow_no_price=True))
+        asyncio.run(stock_resolve.resolve_stock_info("7777", allow_no_price=True))
 
 
 # ------------------------------------------------------- name resolution

@@ -57,7 +57,8 @@ from app.services import (
     upsert_stock_info,
 )
 from app.fetch_store import save_resolved_snapshot
-from app.stock_resolve import fetch_one_quote, stock_info_incomplete
+from app import stock_resolve
+from app.stock_resolve import stock_info_incomplete
 
 router = APIRouter()
 
@@ -93,13 +94,15 @@ def api_holdings_create(payload: HoldingIn):
     if stock_info_incomplete(known):
         # A code the stock master does not know yet, or knows
         # only incompletely (empty name / market / industry), is
-        # resolved via fetch_one_quote first, like
+        # resolved via resolve_stock_info first, like
         # purchase-candidate registration and linked buys, so the
         # empty fields are filled the same way at every entrance
         # (#502); non-empty existing values win in resolution.
         # When resolution fails nothing is registered.
         try:
-            market, name, price, fields = asyncio.run(fetch_one_quote(code, allow_no_price=True))
+            market, name, price, fields = asyncio.run(
+                stock_resolve.resolve_stock_info(
+                    code, allow_no_price=True))
         except RuntimeError as e:
             raise HTTPException(
                 status_code=502,
@@ -274,12 +277,12 @@ def api_holdings_import(
         if stock_info_incomplete(known):
             # Same path as the manual add: a code the stock master
             # does not know, or knows only incompletely, is
-            # resolved via fetch_one_quote first so empty fields
+            # resolved via resolve_stock_info first so empty fields
             # are filled; when resolution fails the row fails and
             # nothing is registered.
             try:
                 market, name, price, fields = asyncio.run(
-                    fetch_one_quote(code, allow_no_price=True))
+                    stock_resolve.resolve_stock_info(code, allow_no_price=True))
             except RuntimeError as e:
                 failures.append(HoldingImportFailureOut(
                     row=number,

@@ -2,7 +2,7 @@
 
 背景（仕様）:
 - 他画面の現在値は current_prices（終値のある直近行の終値）だが、
-  銘柄解決（stock_resolve.fetch_one_quote）の価格は最新行の終値
+  銘柄解決（stock_resolve.resolve_stock_info）の価格は最新行の終値
   のみだった。最新行の終値が NULL の日（売買なし・相場表の部分
   取り込み等）は、現在値が出ている銘柄でも解決価格が無く、
   配当利回り・PER・PBR・時価総額が計算されず、登録時保存
@@ -20,7 +20,7 @@
   利回り・PER・PBR・時価総額が空で上書きされる。
 
 このテストが固定する契約（実装担当向け）:
-- fetch_one_quote の価格は current_prices（終値のある直近行）。
+- resolve_stock_info の価格は current_prices（終値のある直近行）。
   最新行の終値が NULL でも直近終値を返し、その価格で配当
   利回り・PER・PBR・時価総額を計算する。allow_no_price=False
   でも直近終値があれば失敗しない。
@@ -32,7 +32,7 @@
   current_prices。最新行の終値が NULL でも直近終値で利回り・
   PER・PBR・時価総額を計算して最新行へ反映し、空で上書き
   しない。
-- 候補登録の前日終値代替ガードは実経路（実 fetch_one_quote）で
+- 候補登録の前日終値代替ガードは実経路（実 resolve_stock_info）で
   発火する: 終値が無く前日終値代替が異常値（出来高と同値）の
   場合は 502 で登録しない。直近終値が前日終値比 ±30% 超の
   異常値の場合も、最新行の終値が NULL でもガードで 502。
@@ -42,6 +42,7 @@ from datetime import date
 
 import pytest
 
+from conftest import use_real_resolve_stock_info
 from test_jquants_487 import _row
 
 CODE = "9999"
@@ -64,13 +65,11 @@ def _conn(db):
 
 
 def _wire_real_resolve(db, monkeypatch):
-    """実解決をテストDBへ向け、候補入口の差し替えも実体に戻す。"""
+    """実解決をテストDBへ向け、差し替えを実体に戻す。"""
     from app import stock_resolve
-    from app.routes import master as master_routes
     monkeypatch.setattr(stock_resolve, "_analysis_db", lambda: _conn(db))
     monkeypatch.setattr(stock_resolve, "_main_db", lambda: _conn(db))
-    monkeypatch.setattr(
-        master_routes, "fetch_one_quote", stock_resolve.fetch_one_quote)
+    use_real_resolve_stock_info(monkeypatch)
     return stock_resolve
 
 
@@ -125,7 +124,7 @@ def test_resolve_uses_current_prices_when_latest_close_null(
     _seed_latest_null_with_earlier_close(db)
     stock_resolve = _wire_real_resolve(db, monkeypatch)
     _market, _name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote(CODE, allow_no_price=True))
+        stock_resolve.resolve_stock_info(CODE, allow_no_price=True))
     # 価格は current_prices（終値のある直近行）の 1100
     assert price == 1100.0
     # 前日終値・四本値・出来高は最新行の値（終値 NULL でも入る）
@@ -148,7 +147,7 @@ def test_resolve_price_required_succeeds_with_current_prices(
     _seed_latest_null_with_earlier_close(db)
     stock_resolve = _wire_real_resolve(db, monkeypatch)
     _market, _name, price, _fields = asyncio.run(
-        stock_resolve.fetch_one_quote(CODE))
+        stock_resolve.resolve_stock_info(CODE))
     assert price == 1100.0
 
 
@@ -162,7 +161,7 @@ def test_resolve_no_close_ever_still_puts_prev_close_in_fields(
                    volume=777)
     stock_resolve = _wire_real_resolve(db, monkeypatch)
     _market, _name, price, fields = asyncio.run(
-        stock_resolve.fetch_one_quote(CODE, allow_no_price=True))
+        stock_resolve.resolve_stock_info(CODE, allow_no_price=True))
     assert price is None
     assert fields["前日終値"] == 500.0
     assert fields["始値"] == 510.0
