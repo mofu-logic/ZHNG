@@ -40,7 +40,7 @@
 <div class="section-body">
 <div class="tblwrap">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">{{ prev_date.strftime('%m/%d') }} 終値</th><th class="num">{{ latest_date.strftime('%m/%d') }} 終値</th><th class="num">騰落率</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">前日終値</th><th class="num">現在値</th><th class="num">騰落率</th></tr></thead>
   <tbody>
   {% for m in movers %}
     <tr>
