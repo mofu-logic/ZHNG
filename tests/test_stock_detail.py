@@ -265,10 +265,10 @@ def _seed_history(db):
     """
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, policy, trigger_note, note, status,"
+        " policy, trigger_note, note, status,"
         " account_type, broker, order_start_date, executed_date,"
         " executed_shares) VALUES (%s, '詳細テスト銘柄', 900, 100,"
-        " '2026-01-06', '配当', '決算', '買いメモ', '約定済', '特定',"
+        " '配当', '決算', '買いメモ', '約定済', '特定',"
         " %s, '2026-01-05', '2026-01-06', 100)",
         (HELD_CODE, BROKER_A),
     )
@@ -812,10 +812,10 @@ def test_history_long_memos_use_memo_tip(client, db):
     long_memo = "う" * 30
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, policy, trigger_note, note, status,"
+        " policy, trigger_note, note, status,"
         " account_type, broker, order_start_date, executed_date,"
         " executed_shares) VALUES (%s, '詳細テスト銘柄', 900, 100,"
-        " '2026-01-06', '配当', %s, %s, '約定済', '特定',"
+        " '配当', %s, %s, '約定済', '特定',"
         " %s, '2026-01-05', '2026-01-06', 100)",
         (HELD_CODE, long_trigger, long_note, BROKER_A),
     )

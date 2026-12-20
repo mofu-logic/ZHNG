@@ -500,7 +500,7 @@ def test_buy_and_sale_resolve_unknown_regional_stock(
     _wire(db, monkeypatch)
     r = client.post("/api/v1/buys", json={
         "code": "8228", "avg_price": 900, "shares": 100,
-        "purchase_date": "2026-12-18", "status": "約定済",
+        "executed_date": "2026-12-18", "status": "約定済",
         "account_type": "特定"})
     assert r.status_code == 201, r.text
     assert r.json()["name"] == "マルイチ産商"
@@ -755,7 +755,7 @@ def test_buy_with_supplied_name_fills_incomplete_existing_stock(
     _wire(db, monkeypatch)
     r = client.post("/api/v1/buys", json={
         "code": "8228", "name": "指定された名称", "avg_price": 900,
-        "shares": 100, "purchase_date": "2026-12-18",
+        "shares": 100, "executed_date": "2026-12-18",
         "status": "約定済", "account_type": "特定"})
     assert r.status_code == 201, r.text
     assert tuple(_stock(db, "8228").values()) == (
@@ -771,7 +771,7 @@ def test_buy_and_sale_without_name_fill_incomplete_existing_stock(
     _wire(db, monkeypatch)
     r = client.post("/api/v1/buys", json={
         "code": "8228", "avg_price": 900, "shares": 100,
-        "purchase_date": "2026-12-18", "status": "約定済",
+        "executed_date": "2026-12-18", "status": "約定済",
         "account_type": "特定"})
     assert r.status_code == 201, r.text
     assert tuple(_stock(db, "8228").values()) == (

@@ -81,7 +81,7 @@ def _candidate_delete_handler(page):
 def _seed_history_rows(db):
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " purchase_date, status)"
+        " executed_date, status)"
         " VALUES ('9999', 'テスト銘柄', 1000, 50, '2026-11-20', '約定済')"
     )
     db.execute(

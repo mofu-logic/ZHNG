@@ -127,7 +127,7 @@ def test_history_buy_create_and_delete(client, db):
             "name": "テスト銘柄",
             "avg_price": 900,
             "shares": 50,
-            "purchase_date": "2026-11-20",
+            "executed_date": "2026-11-20",
             "status": "一部約定",
         },
     )
@@ -229,7 +229,7 @@ def test_history_page_date_cells_use_nowrap_class(client, db):
     client.post(
         "/api/v1/buys",
         json={"code": "9999", "name": "テスト銘柄",
-              "purchase_date": "2026-01-05"},
+              "executed_date": "2026-01-05"},
     )
     client.post(
         "/api/v1/sales",

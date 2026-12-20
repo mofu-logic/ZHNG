@@ -144,7 +144,7 @@ def _sale_payload(**over):
 def _buy_kwargs(**over):
     kwargs = dict(
         code="9999", name="テスト銘柄", avg_price=1000, shares=100,
-        purchase_date=None, policy=None, trigger_note=None, note=None,
+        policy=None, trigger_note=None, note=None,
         status="約定済", account_type="特定",
         executed_date=d(-10), executed_shares=100,
     )
