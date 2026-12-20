@@ -12,7 +12,7 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
   12週間遅延）だけから引き、マスタに無いコードは理由付き
   RuntimeError。価格は daily_snapshots の最新終値、配当予想・
   PER・指標はJ-Quants財務サマリーから fields に入れる。
-- 入口は保有追加・保有インポート、購入候補登録／プレビュー、
+- 入口は保有追加・保有インポート、購入候補登録、
   配当・優待マスタ登録、売買・銘柄変更イベント、
   GET /api/v1/stocks/resolve/{code}（既存名優先、無ければ解決）。
   優先順位は fetch_one_quote 自体に実装し、全入口で同じ結果に
@@ -54,10 +54,10 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
   （良いメッセージ条件: 納得できる・対処が分かる）。相場表が
   未取り込み（マスタ空）の場合も、その旨と対処が分かる文に
   する。登録入口では従来どおり502で理由を detail に出し、
-  何も登録しない。プレビュー／名前解決は404のまま detail に
-  解決失敗の理由（取り込み日と対処）を出す。ただし候補価格
-  ガードによる拒否は従来どおり「銘柄が見つかりませんでした」
-  のまま（既存テストの契約）。
+  何も登録しない。名前解決は404のまま detail に解決失敗の
+  理由（取り込み日と対処）を出す。候補価格ガードは購入候補の
+  登録入口のみにあり（名前解決には適用しない）、拒否は502で
+  detail に implausible quote rejected を含む理由を出す。
 - ETF・REIT等のカテゴリ銘柄も解決対象に含める（判断記録:
   現行のJ-Quants経路はETF・REITを除外していない。市場区分
   「その他」は「東証」。業種「その他」は空扱いとし、下位
@@ -538,7 +538,7 @@ def test_holdings_import_registers_unknown_regional_stock(
         "マルイチ産商", "名証（メイン）", "卸売業")
 
 
-def test_resolve_endpoint_and_preview_regional_stock(
+def test_resolve_endpoint_and_candidate_create_regional_stock(
         client, db, monkeypatch):
     _clean_edinet(db)
     _seed_known(db, "2928")
@@ -547,25 +547,25 @@ def test_resolve_endpoint_and_preview_regional_stock(
     r = client.get("/api/v1/stocks/resolve/2928")
     assert r.status_code == 200, r.text
     assert r.json() == {"code": "2928", "name": "ＲＩＺＡＰ Ｇ"}
-    r = client.get("/api/v1/candidates/preview/2928")
-    assert r.status_code == 200, r.text
-    assert r.json()["name"] == "ＲＩＺＡＰ Ｇ"
-    assert r.json()["close_price"] == 500.0
     # 名前解決だけではマスタへ登録しない（従来契約）
     assert _stock(db, "2928") is None
+    # 候補登録では名前と一覧の価格（スナップショット終値）が返る
+    # （旧プレビューが返していた名前・価格の検証の移行先）。
+    r = client.post("/api/v1/candidates", json={"code": "2928"})
+    assert r.status_code == 201, r.text
+    assert r.json()["name"] == "ＲＩＺＡＰ Ｇ"
+    assert r.json()["close_price"] == 500.0
 
 
-def test_preview_and_resolve_unknown_detail_has_date_and_action(
+def test_resolve_unknown_detail_has_date_and_action(
         client, db, monkeypatch):
     _seed_known(db, "8228")
     _wire(db, monkeypatch)
-    for path in ("/api/v1/stocks/resolve/0000",
-                 "/api/v1/candidates/preview/0000"):
-        r = client.get(path)
-        assert r.status_code == 404, (path, r.text)
-        detail = r.json()["detail"]
-        assert "2026-12-17" in detail, path
-        assert "確認" in detail, path
+    r = client.get("/api/v1/stocks/resolve/0000")
+    assert r.status_code == 404, r.text
+    detail = r.json()["detail"]
+    assert "2026-12-17" in detail
+    assert "確認" in detail
 
 
 def test_candidate_create_existing_stock_without_any_master(
