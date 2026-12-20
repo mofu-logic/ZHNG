@@ -78,6 +78,40 @@ def test_detail_uses_latest_disclosure_not_latest_row(client, db):
     assert "2026-08-07" in page
 
 
+def test_same_value_without_disc_date_does_not_hide_disc_date(client, db):
+    """同値の開示日NULL行が前後に並んでも開示日表示が消えない。
+
+    本番の実例（1301）: 開示日付き160円の行の前後に、同値で
+    開示日NULLの行が並ぶと、NULL行の実効日（行の日付）が開示日
+    より新しく選ばれ、開示日が「―」になっていた。同値なら
+    開示日付き行を優先する。値が異なる開示日NULL行（移行した
+    マスタ値など）は従来どおり実効日で競い、表示を保つ。
+    """
+    _seed_stock(db)
+    db.execute("INSERT INTO candidates(code) VALUES ('1301')")
+    _seed_snapshot(db, "1301", "2026-12-15", close=3900, dividend=160)
+    _seed_snapshot(db, "1301", "2026-12-16", close=3920, dividend=160)
+    _seed_snapshot(db, "1301", "2026-12-17", close=3950,
+                   dividend=160, disc_date="2026-08-07")
+    _seed_snapshot(db, "1301", "2026-12-18", close=4000, dividend=160)
+    _seed_stock(db, code="9999")
+    _seed_snapshot(db, "9999", "2026-12-17", close=1000,
+                   dividend=10, disc_date="2026-01-01")
+    _seed_snapshot(db, "9999", "2026-12-18", close=1000, dividend=99)
+    db.commit()
+
+    page = client.get("/stocks/1301").text
+    assert "160" in page
+    assert "2026-08-07" in page
+    from app.core.dividend_forecast import latest_dividend
+    selected = latest_dividend(db, "1301")
+    assert selected["value"] == 160.0
+    assert selected["disc_date"] == date(2026, 8, 7)
+    selected = latest_dividend(db, "9999")
+    assert selected["value"] == 99.0
+    assert selected["disc_date"] is None
+
+
 # ------------------------------------------------- マスタ・一覧・API・AI
 
 def test_master_dashboard_api_ai_use_snapshot_dividend(client, db):
