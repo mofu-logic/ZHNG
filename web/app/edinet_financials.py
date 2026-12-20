@@ -27,9 +27,8 @@ from app.edinet_financial_csv import (
     extract_main_csv as extract_main_csv,
     parse_financial_csv as parse_financial_csv,
 )
-from app.edinet_financial_items import ITEM_ELEMENTS as ITEM_ELEMENTS
 from app.edinet_financial_jobs import (
-    DEFAULT_INTERVAL_SECONDS as DEFAULT_INTERVAL_SECONDS,
+    DEFAULT_INTERVAL_SECONDS as _DEFAULT_INTERVAL_SECONDS,
     DOCUMENT_URL as DOCUMENT_URL,
     FINANCIAL_LOCK_KEY as FINANCIAL_LOCK_KEY,
     process_pending_jobs as _process_pending_jobs_impl,
@@ -46,7 +45,7 @@ from app.observability import emit_event
 
 
 async def process_pending_jobs(*, db=None, api_key=None,
-                               interval_seconds=DEFAULT_INTERVAL_SECONDS,
+                               interval_seconds=_DEFAULT_INTERVAL_SECONDS,
                                sleep=None):
     """解析サービス側のジョブ処理。待機中の依頼をすべて処理する。"""
     return await _process_pending_jobs_impl(
