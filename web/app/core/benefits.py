@@ -16,7 +16,6 @@ from app.core.benefit_memos import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
     benefit_memo_display_dates as benefit_memo_display_dates,
-    benefit_memo_display_round as benefit_memo_display_round,
     get_benefit_memo_row as get_benefit_memo_row,
     list_benefit_memo_rows as list_benefit_memo_rows,
     upsert_benefit_memo as upsert_benefit_memo,

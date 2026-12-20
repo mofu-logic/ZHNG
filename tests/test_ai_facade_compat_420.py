@@ -1,37 +1,28 @@
 """Issue #420 分割後のファサード互換の回帰テスト（PR #422 レビュー R1）。
 
-分割前の ai_consultation / ai_tools 経由で使えた名前・旧来の呼び方・
+分割前の ai_consultation / ai_tools 経由で使えた旧来の呼び方・
 差し替え境界（emit_event、往復上限や検索上限などの定数）が、分割後も
 従来どおり効くことを固定する。将来のテストが「静かに効かない差し替え」
-を書く事故を防ぐためのもの。
+を書く事故を防ぐためのもの。実使用が無く名前の存在だけを固定していた
+互換名は、2026-12-20 の決定で再エクスポートごと削除した。
 """
 import pytest
 
 from app.core import ai_consultation as ac
 from app.core import ai_tools as at
 
-# 分割前（main 87b8042）にファサード経由で参照できたが、分割直後に
-# 欠落していた名前（レビュー R1-a）。
-AC_MISSING_NAMES = [
-    "TOOL_DEFINITIONS", "CALCULATE_TOOL_DEFINITIONS",
-    "DEFAULT_TIMEOUT_SECONDS", "_FinalRetryNeeded", "_emit_final_retry",
-    "_emit_unparseable_round", "_execute_tool_calls", "_format_kind",
-    "_healed_assistant_message", "_parse_text_tool_calls_or_raise",
-    "_raise_if_disallowed_tool_calls", "_remaining_or_raise",
-    "_retry_final_generation", "_run_generation_phase", "httpx", "json",
-    "parse_skill_frontmatter", "parse_text_tool_calls",
-    "request_template_out",
-]
-AT_MISSING_NAMES = [
-    "_to_int", "evaluate_expression", "format_chunk", "get_result", "re",
+# 分割前（main 87b8042）にファサード経由で参照できた旧来の呼び方の
+# ラッパー名（レビュー R1-a）。下のテストで実際に呼ぶものだけを残す。
+AC_WRAPPER_NAMES = [
+    "_emit_final_retry", "_emit_unparseable_round", "_execute_tool_calls",
+    "_parse_text_tool_calls_or_raise", "_remaining_or_raise",
+    "_retry_final_generation", "_run_generation_phase",
 ]
 
 
 def test_facade_names_restored():
-    for name in AC_MISSING_NAMES:
+    for name in AC_WRAPPER_NAMES:
         assert hasattr(ac, name), f"ai_consultation.{name} が無い"
-    for name in AT_MISSING_NAMES:
-        assert hasattr(at, name), f"ai_tools.{name} が無い"
 
 
 def test_emit_round_old_style_call_uses_patched_emit_event(monkeypatch):
