@@ -49,7 +49,6 @@
 | `name` | text | NN | 銘柄名 |
 | `market` | text | | 市場（区分を含む表示形。例: 東証（プライム）、名証（メイン）、福証（PRO）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ） |
 | `industry` | text | | 業種（東証33業種の正式名、REITのみ「REIT」）。正は J-Quants 銘柄マスタで、無い銘柄は相場表由来マスタ。業種が無いカテゴリでは既存値を消さない |
-| `industry_fetched_on` | date | | 業種の出典の基準日（J-Quantsマスタの基準日、または相場表の日付） |
 
 ### brokers（証券会社マスタ）
 
@@ -405,7 +404,6 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `top_p` | double precision | | 生成パラメータ |
 | `top_k` | integer | | 生成パラメータ |
 | `repeat_penalty` | double precision | | 生成パラメータ |
-| `base_instruction` | text | | 廃止済みの未使用列。接続ごとのプロンプト廃止後も列だけ残り、読み書きしない |
 | `max_tool_rounds` | integer | | ツール往復上限。NULL＝既定上限 |
 
 ### ai_skills（AIスキル）
