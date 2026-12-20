@@ -30,7 +30,10 @@ os.environ["QUOTATION_WATCHER_DISABLED"] = "1"
 import psycopg  # noqa: E402
 import pytest  # noqa: E402
 from hypothesis import settings as _hypothesis_settings  # noqa: E402
-from psycopg.conninfo import conninfo_to_dict  # noqa: E402
+from psycopg.conninfo import (  # noqa: E402
+    conninfo_to_dict,
+    make_conninfo,
+)
 from psycopg.rows import dict_row  # noqa: E402
 
 from app import fetch_service, main  # noqa: E402
@@ -141,25 +144,79 @@ def test_db_url():
     return scratch_db_url(dbname)
 
 
-def run_alembic_upgrade(db_url):
-    """指定した DB へ alembic upgrade head を適用する（Issue #239）。
+def scratch_conninfo(dbname):
+    """TEST_DB_URL と同じ接続先で DB 名だけ差し替えた conninfo を返す。"""
+    parts = conninfo_to_dict(TEST_DB_URL)
+    parts["dbname"] = dbname
+    return make_conninfo(**parts)
+
+
+def run_alembic(db_url, *args):
+    """指定した DB へ alembic の任意のコマンドを実行する。
 
     Alembic 設定は web/alembic.ini、env.py は DB URL を
     app.config.DATABASE_URL（環境変数 DATABASE_URL）から取る前提で、
     対象 DB の URL を環境変数で渡してサブプロセスで実行する。
+    マイグレーション経路のテスト（特定リビジョンへの upgrade /
+    downgrade / stamp など）はこのヘルパーを使うこと。各テスト
+    ファイルに実行手順を複写しない。
     """
-    env = dict(os.environ, DATABASE_URL=db_url)
+    env = dict(os.environ)
+    env["DATABASE_URL"] = db_url
     result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI),
-         "upgrade", "head"],
+        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), *args],
         cwd=WEB_DIR, env=env, capture_output=True, text=True,
         timeout=180,
     )
     assert result.returncode == 0, (
-        "alembic upgrade head が失敗しました:\n"
+        f"alembic {' '.join(args)} が失敗しました:\n"
         f"{result.stdout}\n{result.stderr}"
     )
     return result
+
+
+def run_alembic_upgrade(db_url):
+    """指定した DB へ alembic upgrade head を適用する（Issue #239）。"""
+    return run_alembic(db_url, "upgrade", "head")
+
+
+def _scratch_db(row_factory=None, suffix="_mig_scratch"):
+    """まっさらな使い捨てデータベースをテストごとに作り直す。
+
+    DB 名は TEST_DB_URL の DB 名に接尾辞を付けたもの
+    （タプル行版 "_mig_scratch"、dict 行版 "_mig_scratch_dict"。
+    両フィクスチャを同時に使っても衝突しない）。
+    並行作業とぶつからないよう、実行時は専用テスト DB を
+    TEST_DATABASE_URL に指定すること（共有 DB を使うと scratch の
+    作り直しが他作業と競合する）。
+    """
+    if not DB_AVAILABLE:
+        pytest.skip("test database not available (set TEST_DATABASE_URL)")
+    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
+    scratch = f"{base}{suffix}"
+    with psycopg.connect(scratch_conninfo("postgres"),
+                         autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+        admin.execute(f'CREATE DATABASE "{scratch}"')
+    kwargs = {"row_factory": row_factory} if row_factory else {}
+    conn = psycopg.connect(scratch_conninfo(scratch), **kwargs)
+    yield conn
+    conn.close()
+    with psycopg.connect(scratch_conninfo("postgres"),
+                         autocommit=True) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
+
+
+@pytest.fixture()
+def scratch_db():
+    """マイグレーション経路テスト用の使い捨て DB（タプル行）。"""
+    yield from _scratch_db()
+
+
+@pytest.fixture()
+def scratch_db_dict():
+    """マイグレーション経路テスト用の使い捨て DB（dict 行）。"""
+    yield from _scratch_db(dict_row, suffix="_mig_scratch_dict")
 
 
 @pytest.fixture(scope="session", autouse=True)

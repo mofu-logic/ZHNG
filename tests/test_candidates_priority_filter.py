@@ -56,22 +56,12 @@
   サマリー側の未設定は画面仕様 summary.md の「未設定の場合は
   その旨」に従い「未設定」の文言が出ることまでを確認する。
 """
-import os
 import re
-import subprocess
-import sys
 from datetime import date, datetime
 from pathlib import Path
 
-import psycopg
-import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
-
 from conftest import (
-    ALEMBIC_INI,
-    DB_AVAILABLE,
-    TEST_DB_URL,
-    WEB_DIR,
+    run_alembic,
     scratch_db_url,
 )
 
@@ -300,45 +290,9 @@ def test_new_revision_uses_idempotent_guards():
 # ------------------------------------------- マイグレーションの振る舞い
 
 
-def _run_alembic(db_url, *args):
-    env = dict(os.environ, DATABASE_URL=db_url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(ALEMBIC_INI), *args],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic {' '.join(args)} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    """まっさらな使い捨てデータベース（test_migrations.py の流儀）。"""
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_prio_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(scratch_db_url(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
 def test_upgrade_from_0004_adds_priority_column(scratch_db):
     url = scratch_db_url(scratch_db.info.dbname)
-    _run_alembic(url, "upgrade", "0004_master_reorg_114")
+    run_alembic(url, "upgrade", "0004_master_reorg_114")
     # 0004 時点では優先度カラムはまだ無い。
     assert _column_names(scratch_db) == KNOWN_CANDIDATE_COLUMNS
     scratch_db.execute(
@@ -347,7 +301,7 @@ def test_upgrade_from_0004_adds_priority_column(scratch_db):
     )
     scratch_db.commit()
 
-    _run_alembic(url, "upgrade", "head")
+    run_alembic(url, "upgrade", "head")
 
     column = _priority_column(scratch_db)
     assert column in _column_names(scratch_db)
@@ -361,12 +315,12 @@ def test_upgrade_from_0004_adds_priority_column(scratch_db):
 
 def test_upgrade_is_repeatable_after_stamp_back(scratch_db):
     url = scratch_db_url(scratch_db.info.dbname)
-    _run_alembic(url, "upgrade", "head")
+    run_alembic(url, "upgrade", "head")
     _priority_column(scratch_db)
     # alembic_version を 0004 に戻して head を当て直しても壊れない
     # （既存リビジョンの冪等な流儀）。
-    _run_alembic(url, "stamp", "0004_master_reorg_114")
-    _run_alembic(url, "upgrade", "head")
+    run_alembic(url, "stamp", "0004_master_reorg_114")
+    run_alembic(url, "upgrade", "head")
     _priority_column(scratch_db)
 
 

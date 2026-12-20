@@ -53,21 +53,11 @@ Red / Green の区別（実装前の現行コードに対する結果）:
     （現行の HoldingEventOut にもともと含まれていない）
   - 対応付けなし項目を除いたCSVインポートが従来どおり動くこと
 """
-import os
 import re
-import subprocess
-import sys
 from pathlib import Path
 
-import psycopg
-import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
-from psycopg.rows import dict_row
-
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
-    WEB_DIR,
+    run_alembic,
     run_alembic_upgrade,
     scratch_db_url,
     seed_settings,
@@ -134,29 +124,6 @@ KEPT = {
 
 
 # ---------------------------------------------------------------- helpers
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    """まっさらな使い捨てデータベース（テストごとに作り直す）。"""
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_drop_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch), row_factory=dict_row)
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
 
 
 def _apply_baseline(conn):
@@ -260,18 +227,18 @@ def _seed_stock(conn, code="9999"):
 # ------------------------------------------------------- schema: fresh DB
 
 
-def test_fresh_schema_has_no_unused_columns(scratch_db):
+def test_fresh_schema_has_no_unused_columns(scratch_db_dict):
     """新規DB（素のスキーマ）に対象12列がなく、保持列はあること。"""
-    _apply_baseline(scratch_db)
+    _apply_baseline(scratch_db_dict)
     for table, names in DROPPED.items():
-        cols = _columns(scratch_db, table)
+        cols = _columns(scratch_db_dict, table)
         for name in names:
             assert name not in cols, (
                 f"新規スキーマに削除対象カラムが残っています:"
                 f" {table}.{name}"
             )
     for table, names in KEPT.items():
-        cols = _columns(scratch_db, table)
+        cols = _columns(scratch_db_dict, table)
         for name in names:
             assert name in cols, (
                 f"保持対象カラムが新規スキーマにありません:"
@@ -282,9 +249,9 @@ def test_fresh_schema_has_no_unused_columns(scratch_db):
 # ------------------------------------------------- schema: migration of old DB
 
 
-def test_initialize_drops_unused_columns_and_preserves_data(scratch_db):
+def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
     """旧スキーマ相当のDBへ baseline を適用すると対象列だけが落ちること。"""
-    db = scratch_db
+    db = scratch_db_dict
     _apply_baseline(db)
     _recreate_old_columns(db)
     _seed_old_rows(db)
@@ -334,9 +301,9 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db):
     assert float(benefit["dividend_forecast"]) == 40
 
 
-def test_drop_migration_is_idempotent(scratch_db):
+def test_drop_migration_is_idempotent(scratch_db_dict):
     """対象列を落とす移行は、繰り返し適用しても安全なこと。"""
-    db = scratch_db
+    db = scratch_db_dict
     _apply_baseline(db)
     _recreate_old_columns(db)
     _seed_old_rows(db)
@@ -593,21 +560,6 @@ _KEPT_20261220 = {
 _REPO_ROOT_20261220 = Path(__file__).resolve().parent.parent
 
 
-def _run_alembic_20261220(dbname, *args):
-    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c",
-         str(WEB_DIR / "alembic.ini"), *args],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True,
-        timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic {' '.join(args)} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-    return result
-
-
 def _assert_dropped_20261220(conn):
     for table, names in _DROPPED_20261220.items():
         cols = _columns(conn, table)
@@ -623,13 +575,13 @@ def _assert_dropped_20261220(conn):
             )
 
 
-def test_fresh_schema_has_no_dropped_columns_20261220(scratch_db):
+def test_fresh_schema_has_no_dropped_columns_20261220(scratch_db_dict):
     """新規DB（upgrade head）に対象2列がなく、保持列はあること。"""
-    _apply_baseline(scratch_db)
-    _assert_dropped_20261220(scratch_db)
+    _apply_baseline(scratch_db_dict)
+    _assert_dropped_20261220(scratch_db_dict)
 
 
-def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db):
+def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db_dict):
     """0029時点のDBを upgrade すると対象2列だけが落ちること。
 
     行そのものと保持列の値（stocks.industry、
@@ -637,8 +589,8 @@ def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db):
     base_instruction の控え）は残る。downgrade では列だけが
     空で戻り、削除前の値は復元しない。
     """
-    db = scratch_db
-    _run_alembic_20261220(db.info.dbname, "upgrade",
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname), "upgrade",
                           "0029_current_price_index")
     db.execute(
         "INSERT INTO stocks(code, name, market, industry,"
@@ -680,7 +632,7 @@ def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db):
     # 直前の SELECT のトランザクションが共有ロックを保持した
     # ままだと ALTER TABLE が待たされるため、先に確定する。
     db.commit()
-    _run_alembic_20261220(db.info.dbname, "downgrade",
+    run_alembic(scratch_db_url(db.info.dbname), "downgrade",
                           "0029_current_price_index")
     for table, names in _DROPPED_20261220.items():
         cols = _columns(db, table)
@@ -701,14 +653,14 @@ def test_migration_0030_drops_two_columns_and_preserves_rows(scratch_db):
     assert connection["max_tool_rounds"] == 7
 
 
-def test_migration_0030_tolerates_columns_already_dropped(scratch_db):
+def test_migration_0030_tolerates_columns_already_dropped(scratch_db_dict):
     """対象2列が既に無いDBへ upgrade しても安全なこと。
 
     DROP COLUMN IF EXISTS の担保（実装前は head が0029のため
     そのまま通る回帰防止）。
     """
-    db = scratch_db
-    _run_alembic_20261220(db.info.dbname, "upgrade",
+    db = scratch_db_dict
+    run_alembic(scratch_db_url(db.info.dbname), "upgrade",
                           "0029_current_price_index")
     db.execute(
         "ALTER TABLE ai_connections DROP COLUMN base_instruction"
