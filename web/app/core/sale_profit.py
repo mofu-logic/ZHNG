@@ -2,7 +2,9 @@
 
 core/corrections.py から切り出した（Issue #441）。導出の処理順に
 沿った平均取得単価の算出と、売却の profit / buy_price の再計算を
-置く。関数は接続済みの conn を受け取り、呼び出し側がコミットする。
+置く。保有の再導出（linkage._rebuild_key）の後の再計算もここが
+担う（Issue #588）。関数は接続済みの conn を受け取り、呼び出し側が
+コミットする。
 """
 
 from decimal import Decimal
@@ -113,6 +115,25 @@ def _recalculate_sale_profit(conn, sale):
             "UPDATE sales SET profit = %s, buy_price = %s WHERE id = %s",
             (profit, buy_price, sale["id"]),
         )
+
+
+def _recalculate_key_sale_profits(conn, code, account_type, broker):
+    """Recalculate profit / buy_price of every sale of one key
+    (Issue #588). Called by linkage._rebuild_key after the key's
+    holdings row is re-derived, so any operation that changes
+    the events before a sale also brings that sale's profit in
+    step; events after a sale (a later split / consolidation /
+    baseline) never enter its average, so its profit stands.
+    Sales without delta events (unlinked manual sales, orders
+    with no execution) are left untouched by
+    _recalculate_sale_profit."""
+    sales = conn.execute(
+        "SELECT * FROM sales WHERE code = %s"
+        " AND account_type = %s AND broker IS NOT DISTINCT FROM %s",
+        (code, account_type, broker),
+    ).fetchall()
+    for sale in sales:
+        _recalculate_sale_profit(conn, sale)
 
 
 def _sale_profit(key_events, sale_events, sale_row):
