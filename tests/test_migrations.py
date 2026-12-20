@@ -23,7 +23,10 @@ schema.sql がまだ存在するため自己適用の否定テストも失敗す
 いずれも「alembic パッケージが無い」ではなく仕様側の理由で
 失敗すること。
 """
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import psycopg
@@ -248,6 +251,78 @@ def test_upgrade_head_creates_current_price_index(scratch_db):
     assert "INCLUDE (CLOSE_PRICE)" in indexdef, row[0]
     assert "WHERE (CLOSE_PRICE IS NOT NULL)" in indexdef, row[0]
     assert "UNIQUE" not in indexdef, row[0]
+
+
+def _run_alembic(dbname, *args):
+    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "-c",
+         str(WEB_DIR / "alembic.ini"), *args],
+        cwd=WEB_DIR, env=env, capture_output=True, text=True,
+        timeout=180,
+    )
+    assert result.returncode == 0, (
+        f"alembic {' '.join(args)} が失敗しました:\n"
+        f"{result.stdout}\n{result.stderr}"
+    )
+    return result
+
+
+def _current_price_indexdef(conn):
+    row = conn.execute(
+        "SELECT indexdef FROM pg_indexes"
+        " WHERE indexname = 'daily_snapshots_current_price_idx'"
+        " AND tablename = 'daily_snapshots'"
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _assert_current_price_indexdef(indexdef):
+    assert indexdef is not None, (
+        "daily_snapshots_current_price_idx がありません"
+    )
+    upper = indexdef.upper()
+    assert "(CODE, SNAP_DATE DESC)" in upper, indexdef
+    assert "INCLUDE (CLOSE_PRICE)" in upper, indexdef
+    assert "WHERE (CLOSE_PRICE IS NOT NULL)" in upper, indexdef
+    assert "UNIQUE" not in upper, indexdef
+
+
+def test_upgrade_0029_with_preexisting_current_price_index(scratch_db):
+    # 本番ではデプロイ後の応急措置として同名インデックスを先に
+    # 手作業で作成し、0029 の IF NOT EXISTS で取り込んだ。
+    # その経路（既存インデックスがある状態から upgrade する）を
+    # 回帰テストに固定する。IF NOT EXISTS を外すと既存と衝突して
+    # 失敗し、インデックス定義を壊すと downgrade 後の再 upgrade
+    # で作り直された定義の照合で失敗する。
+    db = scratch_db
+    _run_alembic(db.info.dbname, "upgrade", "0028_current_prices_view")
+    assert _current_price_indexdef(db) is None, (
+        "前提条件: 0028 時点ではインデックスが無いはずです"
+    )
+    db.execute(
+        "CREATE INDEX daily_snapshots_current_price_idx"
+        " ON daily_snapshots (code, snap_date DESC)"
+        " INCLUDE (close_price)"
+        " WHERE close_price IS NOT NULL"
+    )
+    db.commit()
+
+    _run_alembic(db.info.dbname, "upgrade", "0029_current_price_index")
+
+    _assert_current_price_indexdef(_current_price_indexdef(db))
+    version = db.execute(
+        "SELECT version_num FROM alembic_version"
+    ).fetchone()[0]
+    assert version == "0029_current_price_index", version
+
+    # downgrade で落ち、再 upgrade で定義どおり作り直されること。
+    _run_alembic(db.info.dbname, "downgrade", "0028_current_prices_view")
+    assert _current_price_indexdef(db) is None, (
+        "downgrade 後もインデックスが残っています"
+    )
+    _run_alembic(db.info.dbname, "upgrade", "0029_current_price_index")
+    _assert_current_price_indexdef(_current_price_indexdef(db))
 
 
 # ------------------------------------------- 許可値を複写しないこと
