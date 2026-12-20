@@ -1,7 +1,7 @@
 """指標・配当の読み口 current_indicators への結合（Issue #577）。
 
 定義（項目ごとに値のある直近行、配当は最新開示）は
-current_indicators VIEW（マイグレーション 0033）に集約する。
+current_indicators VIEW（マイグレーション 0033・0034）に集約する。
 ここはその読み口への結合の形だけを持つ。
 
 一覧系の結合は LATERAL で銘柄ごとに評価させる。VIEW を直接
