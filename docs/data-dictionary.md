@@ -320,7 +320,7 @@ NULL。
 | `per` | numeric | | PER（終値÷予想EPS） |
 | `pbr` | numeric | | PBR（終値÷BPS、J-Quants財務サマリー） |
 | `pbr_disc_date` | date | | PBRの根拠開示日（J-Quants）。計算できない場合はNULL |
-| `equity_ratio` | numeric | | 自己資本比率（%、J-Quants財務サマリーのEqAR、無ければEq÷TA×100） |
+| `equity_ratio` | numeric | | 自己資本比率（%値。J-Quants財務サマリーのEqARは比率単位（例 0.735）のため%値（73.5）で保存する。無ければEq÷TA×100） |
 | `equity_ratio_disc_date` | date | | 自己資本比率の根拠開示日（J-Quants）。計算できない場合はNULL |
 | `roe` | numeric | | ROE（%値。J-Quants財務サマリーの通期ROE項目は比率単位（例 0.054）のため、自己資本比率と揃えて%値（5.4）で保存する） |
 | `roe_disc_date` | date | | ROEの根拠開示日（J-Quants）。値が無い場合はNULL |

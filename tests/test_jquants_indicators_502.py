@@ -8,8 +8,10 @@
   （stock_resolve.fetch_one_quote）でも最新終値で同じ指標を保存する。
 - 項目ごとに値が空でない最新の開示を使う（開示日・開示時刻・開示番号順）。
   - PBR = 最新終値 ÷ BPS。BPS無し／0以下／終値無しは空欄。
-  - 自己資本比率 = EqAR。EqAR無しなら同じ開示のEqとTAが両方ある
-    場合のみ Eq ÷ TA × 100。無ければ空欄。
+  - 自己資本比率 = EqAR × 100。payloadのEqARは比率（例 0.735 =
+    73.5%）のため、保存単位の%値へ変換する（#584追随修正。
+    EqAR=0は0のまま保持）。EqAR無しなら同じ開示のEqとTAが両方
+    ある場合のみ Eq ÷ TA × 100。無ければ空欄。
   - 時価総額（百万円） = 最新終値 × (ShOutFY − TrShFY) ÷ 1,000,000。
     TrShFY空なら0とみなさず空欄。株式数0以下／終値無しも空欄。
 - 使った開示日を項目ごとに日次スナップショットへ保持する
@@ -69,7 +71,7 @@ OLD = dict(pbr=9.9, equity_ratio=88.8, market_cap_m=777777)
 NO_DIV = dict(FDivAnn="", FDivFY="", NxFDivAnn="", NxFDivFY="")
 EMPTY_IND = dict(BPS="", EqAR="", Eq="", TA="", ShOutFY="", TrShFY="")
 FULL_IND = dict(
-    BPS="550", EqAR="42.5", Eq="42500000000", TA="100000000000",
+    BPS="550", EqAR="0.425", Eq="42500000000", TA="100000000000",
     ShOutFY="10000000", TrShFY="1000000",
 )
 # close=1100 のとき: PBR=2.0 / 自己資本比率=42.5 / 時価総額=9,900百万円
@@ -215,10 +217,10 @@ def test_apply_uses_latest_disclosure_per_item(db):
     _seed_stock(db, "9999", kind="candidate")
     _seed_fins(db, [
         _fin(disc_no="202605010001", disc_date="2026-05-01",
-             BPS="1000", EqAR="10", ShOutFY="20000000", TrShFY="0"),
+             BPS="1000", EqAR="0.1", ShOutFY="20000000", TrShFY="0"),
         _fin(disc_no="202606010001", disc_date="2026-06-01", BPS="550"),
         _fin(disc_no="202607010001", disc_date="2026-07-01",
-             EqAR="42.5"),
+             EqAR="0.425"),
         _fin(disc_no="202608010001", disc_date="2026-08-01",
              ShOutFY="10000000", TrShFY="1000000"),
     ])
@@ -233,11 +235,11 @@ def test_apply_ordering_by_time_then_disc_no(db):
     _seed_stock(db, "9999", kind="holding")
     _seed_fins(db, [
         _fin(disc_no="202609010001", disc_date="2026-09-01",
-             disc_time="15:00:00", BPS="1100", EqAR="10"),
+             disc_time="15:00:00", BPS="1100", EqAR="0.1"),
         _fin(disc_no="202609010002", disc_date="2026-09-01",
-             disc_time="16:00:00", BPS="550", EqAR="20"),
+             disc_time="16:00:00", BPS="550", EqAR="0.2"),
         _fin(disc_no="202609010003", disc_date="2026-09-01",
-             disc_time="16:00:00", EqAR="42.5"),
+             disc_time="16:00:00", EqAR="0.425"),
     ])
     _apply(db)
     snap = _snap(db)
@@ -261,7 +263,7 @@ def test_apply_no_fins_overwrites_old_yahoo_values_with_null(db):
 def test_apply_nc_fields_are_not_used(db):
     """NC系だけの開示では全項目空欄（古い値も消す）。"""
     _seed_stock(db, "9999", kind="holding")
-    _seed_fins(db, [_fin(NCBPS="550", NCEqAR="42.5",
+    _seed_fins(db, [_fin(NCBPS="550", NCEqAR="0.425",
                          NCEq="42500000000", NCTA="100000000000")])
     _apply(db)
     _assert_indicators(_snap(db), None, None, None, None, None, None)
@@ -308,9 +310,10 @@ def _apply_after_seed(db, rows):
 
 def test_equity_ratio_eqar_and_fallback(db):
     cases = {
-        # EqARがあればEq/TAと食い違ってもEqARを正とする
-        "2001": ([dict(EqAR="42.5", Eq="10000000000",
-                       TA="100000000000")], 42.5, date(2026, 9, 24)),
+        # EqARがあればEq/TAと食い違ってもEqARを正とし、比率を
+        # %値へ変換する（0.735 -> 73.5。Eq/TAは10%で食い違う）
+        "2001": ([dict(EqAR="0.735", Eq="10000000000",
+                       TA="100000000000")], 73.5, date(2026, 9, 24)),
         # EqAR無し・EqとTAが両方あれば計算で補う
         "2002": ([dict(Eq="42500000000", TA="100000000000")],
                  42.5, date(2026, 9, 24)),
@@ -321,17 +324,17 @@ def test_equity_ratio_eqar_and_fallback(db):
         # EqAR=0は空ではない値
         "2005": ([dict(EqAR="0")], 0.0, date(2026, 9, 24)),
         # 新しいEq/TAのみの開示が古いEqARより優先される
-        "2006": ([dict(EqAR="42.5", disc_date="2026-08-01",
+        "2006": ([dict(EqAR="0.425", disc_date="2026-08-01",
                        disc_no="202608010021"),
                   dict(Eq="50000000000", TA="100000000000")],
                  50.0, date(2026, 9, 24)),
         # 計算できない新しい開示は古いEqARを塞がない
-        "2007": ([dict(EqAR="42.5", disc_date="2026-08-01",
+        "2007": ([dict(EqAR="0.425", disc_date="2026-08-01",
                        disc_no="202608010022"),
                   dict(Eq="50000000000")],
                  42.5, date(2026, 8, 1)),
         # NC系は使わない
-        "2008": ([dict(NCEqAR="42.5")], None, None),
+        "2008": ([dict(NCEqAR="0.425")], None, None),
     }
     rows = []
     for code, (fins, _value, _disc) in cases.items():
@@ -488,7 +491,7 @@ def _seed_candidate_with_indicators(db):
     _seed_fins(db, [
         _fin(disc_no="202606010001", disc_date="2026-06-01", BPS="550"),
         _fin(disc_no="202607010001", disc_date="2026-07-01",
-             EqAR="42.5"),
+             EqAR="0.425"),
         _fin(disc_no="202608010001", disc_date="2026-08-01",
              ShOutFY="10000000", TrShFY="1000000"),
     ])

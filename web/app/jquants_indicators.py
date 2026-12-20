@@ -7,8 +7,10 @@
 項目は使わない。
 
 - PBR = 終値 ÷ BPS。BPS無し／0以下／終値無しは空欄（None）。
-- 自己資本比率 = EqAR。EqAR無しなら同じ開示のEqとTAが両方ある
-  場合のみ Eq ÷ TA × 100。EqAR=0は値として保持する。
+- 自己資本比率 = EqAR × 100。payload のEqARの単位は比率
+  （例 0.735=73.5%）のため、保存単位は%値（73.5）に変換して
+  返す。EqAR=0は0のまま値として保持する。EqAR無しなら同じ
+  開示のEqとTAが両方ある場合のみ Eq ÷ TA × 100。
 - ROE = payload のROE項目そのもの（計算不要）。通期
   （CurPerType=FY）行のみで、最新の非空ROEを使う。payload の
   単位は比率（例 0.054=5.4%）のため、保存単位は自己資本比率と
@@ -68,7 +70,7 @@ def _equity_ratio(rows):
         if eqar is not None:
             if eqar.is_nan():
                 return None, None
-            return float(eqar), disc_date
+            return float(eqar * 100), disc_date
         if eq.is_nan() or ta.is_nan() or ta <= 0:
             return None, None
         return float(eq / ta * 100), disc_date
