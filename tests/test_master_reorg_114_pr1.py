@@ -447,11 +447,11 @@ def test_dashboard_shows_judgment_from_stock_judgments(client, db):
         judgment_note="判断テーブルのメモ", policy="配当・優待",
         funding_target=True,
     )
-    # 買付ロットの方針より判断テーブルの方針が優先される。
+    # 方針は判断テーブルの1つだけ（買い履歴の複写は無い、#582）。
     db.execute(
-        "INSERT INTO buy_lots(code, name, avg_price, shares, policy,"
+        "INSERT INTO buy_lots(code, name, avg_price, shares,"
         " executed_date, account_type, status)"
-        " VALUES ('9999', 'テスト銘柄', 800, 100, '値上がり',"
+        " VALUES ('9999', 'テスト銘柄', 800, 100,"
         " '2026-01-01', '特定', '約定済')"
     )
     db.commit()

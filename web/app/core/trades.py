@@ -13,6 +13,7 @@ from app.config import (
     JST,
     TRADE_STATUSES,
 )
+from app.core.judgments import get_stock_judgment, set_stock_policy
 from app.core.legacy_linkage import (
     _delete_legacy_trade,
 )
@@ -64,16 +65,27 @@ def create_buy(conn, *, code, name, avg_price, shares,
                         executed_shares=executed_shares,
                         executed_date=executed_date)
     _upsert_stock(conn, code, name)
+    # 方針は銘柄に対して1つ（Issue #582）。買い注文で方針が
+    # 送られたら（空文字は「消す」）銘柄の方針へ反映し、送られ
+    # なければ（None）既存の方針をそのまま引き継ぐ。候補を
+    # 買っても方針が消えないのはこのため。
+    if policy is not None:
+        set_stock_policy(conn, code, policy)
+        effective_policy = policy or None
+    else:
+        judgment = get_stock_judgment(conn, code)
+        effective_policy = judgment["policy"] if judgment else None
     row = conn.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares,"
-        " policy, trigger_note, note, status, account_type,"
+        " trigger_note, note, status, account_type,"
         " order_start_date, executed_date, executed_shares, broker)"
-        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
+        " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)"
         " RETURNING *",
-        (code, name, avg_price, shares, policy,
+        (code, name, avg_price, shares,
          trigger_note, note, final_status, account_type,
          order_start_date, executed_date, executed_shares, broker),
     ).fetchone()
+    row = dict(row, policy=effective_policy)
     if linkage:
         _apply_buy_delta(conn, row,
                          not_in_baseline=baseline_included is False)

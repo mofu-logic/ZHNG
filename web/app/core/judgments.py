@@ -1,5 +1,25 @@
 """銘柄の判断（stock_judgments）のサービス層。
 
+方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
+購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
+反映する（set_stock_policy）。
+
+方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
+購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
+反映する（set_stock_policy）。
+
+方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
+購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
+反映する（set_stock_policy）。
+
+方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
+購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
+反映する（set_stock_policy）。
+
+方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
+購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
+反映する（set_stock_policy）。
+
 #114 で配当・優待マスタ（dividend_benefits）から判断列を分離した
 際に benefits 節へ置いた判断の読み書きを、関心事を分けるため
 独立モジュールへ切り出した（純粋な移動、振る舞いは変えない）。
@@ -79,5 +99,29 @@ def upsert_stock_judgment(conn, code, **fields):
         " ON CONFLICT(code) DO UPDATE SET "
         + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),
         (code, *fields.values()),
+    )
+    return True
+
+
+def set_stock_policy(conn, code, policy):
+    """銘柄の方針を設定する（Issue #582）。
+
+    空文字は未設定（None）として扱う。実際に変わったときだけ
+    judgment_on を当日（JST）へ進め、変わったかどうかを返す。
+    銘柄マスタの有無は問わない（購入候補・買い履歴だけの銘柄
+    でも方針を持てるようにするため）。
+    """
+    policy = policy or None
+    current = get_stock_judgment(conn, code)
+    if current is None and policy is None:
+        return False
+    if current is not None and (current["policy"] or None) == policy:
+        return False
+    conn.execute(
+        "INSERT INTO stock_judgments(code, policy, judgment_on)"
+        " VALUES (%s, %s, %s)"
+        " ON CONFLICT(code) DO UPDATE SET"
+        " policy = EXCLUDED.policy, judgment_on = EXCLUDED.judgment_on",
+        (code, policy, datetime.now(JST).date()),
     )
     return True

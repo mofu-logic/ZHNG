@@ -1,5 +1,25 @@
 """購入候補のサービス層。
 
+方針は候補では持たず、銘柄の方針（stock_judgments.policy、
+Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
+方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+
+方針は候補では持たず、銘柄の方針（stock_judgments.policy、
+Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
+方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+
+方針は候補では持たず、銘柄の方針（stock_judgments.policy、
+Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
+方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+
+方針は候補では持たず、銘柄の方針（stock_judgments.policy、
+Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
+方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+
+方針は候補では持たず、銘柄の方針（stock_judgments.policy、
+Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
+方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+
 services.py から切り出した candidates 節（Issue #181 単位2）。
 振る舞いは変えない（純粋な移動）。
 
@@ -14,6 +34,11 @@ from decimal import Decimal
 
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
+from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import get_stock_judgment, set_stock_policy
 
 
 # ------------------------------------------------------------- candidates
@@ -72,7 +97,7 @@ _SORT_SQL = {
     "equity_ratio_disc_date": "snap.equity_ratio_disc_date",
     "roe": "COALESCE(snap.roe, 0)",
     "roe_disc_date": "snap.roe_disc_date",
-    "policy": 'COALESCE(c.policy, \'\') COLLATE "C"',
+    "policy": 'COALESCE(j.policy, \'\') COLLATE "C"',
     "priority": _PRIORITY_ORDER_SQL,
     "memo": 'COALESCE(c.memo, \'\') COLLATE "C"',
     "target_price": "COALESCE(c.target_price, 0)",
@@ -112,10 +137,12 @@ def _filter_sql(filters):
         )
     if filters.get("benefit"):
         clauses.append("ben.benefit_status = 'あり'")
-    for field in ("policy", "priority"):
-        if filters.get(field):
-            clauses.append(f"c.{field} = %s")
-            params.append(filters[field])
+    if filters.get("policy"):
+        clauses.append("j.policy = %s")
+        params.append(filters["policy"])
+    if filters.get("priority"):
+        clauses.append("c.priority = %s")
+        params.append(filters["priority"])
     for key, column in _METRIC_COLUMNS.items():
         low = filters.get(f"{key}_min")
         if low is not None:
@@ -148,7 +175,7 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     where, params = _filter_sql(filters)
     return conn.execute(
         f"""
-        SELECT c.code, c.added_at, c.policy, c.memo, c.target_price,
+        SELECT c.code, c.added_at, j.policy, c.memo, c.target_price,
                c.priority,
                c.judgment_updated_on, s.name, ben.benefit_status,
                snap.snap_date,
@@ -163,6 +190,7 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN benefits ben ON ben.code = c.code
+        LEFT JOIN stock_judgments j ON j.code = c.code
         LEFT JOIN current_prices cp ON cp.code = c.code
         """ + indicators_join_sql("c.code", "snap")
         + where
@@ -208,10 +236,13 @@ def update_candidate(conn, code, **fields):
     Fields omitted by the caller keep their stored value; a field
     explicitly set to None is cleared. An empty update only checks
     that the row exists (so PUT {} keeps the row unchanged).
+    policy is the stock's policy (stock_judgments, Issue #582):
+    changing it here reflects to the stock, and the candidate's
+    judgment_updated_on advances when any field actually changes.
     """
     fields = {k: v for k, v in fields.items() if k in _UPDATE_FIELDS}
     row = conn.execute(
-        f"SELECT {', '.join(_UPDATE_FIELDS)} FROM candidates"
+        "SELECT memo, target_price, priority FROM candidates"
         " WHERE code = %s",
         (code,),
     ).fetchone()
@@ -219,19 +250,30 @@ def update_candidate(conn, code, **fields):
         return False
     if not fields:
         return True
+    policy_given = "policy" in fields
+    policy = fields.pop("policy", None)
+    changed = any(
+        _field_changed(key, row[key], value)
+        for key, value in fields.items())
+    if policy_given:
+        judgment = get_stock_judgment(conn, code)
+        current_policy = judgment["policy"] if judgment else None
+        if (current_policy or None) != (policy or None):
+            changed = True
+        set_stock_policy(conn, code, policy)
     sets = [f"{key} = %s" for key in fields]
     params = list(fields.values())
-    if any(_field_changed(key, row[key], value)
-           for key, value in fields.items()):
+    if changed:
         sets.append("judgment_updated_on = %s")
         params.append(datetime.now(JST).date())
+    if not sets:
+        return True
     params.append(code)
     cur = conn.execute(
         f"UPDATE candidates SET {', '.join(sets)} WHERE code = %s",
         tuple(params),
     )
     return cur.rowcount > 0
-
 
 def _field_changed(key, current, new):
     """保存値と新しい値が実際に異なるか（判断更新日の更新判定）。

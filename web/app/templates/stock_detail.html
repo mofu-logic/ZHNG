@@ -59,46 +59,26 @@
 {% endif %}
 </div>
 
-<h2>保有の判断</h2>
+<h2>判断</h2>
 <div class="section-body">
 {% if not holdings %}
-<div class="note">保有していないため、保有の判断は編集できません。</div>
+<div class="note">保有していないため、判断メモと売却候補は編集できません。方針は銘柄に対して1つで、保有・購入候補のどちらでも編集できます。</div>
 {% endif %}
-<form id="judgment-form" data-code="{{ code }}">
+<form id="judgment-form" data-code="{{ code }}"{% if candidate %} data-candidate="1"{% endif %}>
 <div class="tblwrap">
 <table>
   <tbody>
     <tr><th style="width:160px">方針</th><td>
       <div style="display:flex; align-items:center; gap:20px">
         {% for part in policy_parts %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %} {% if not holdings %}disabled{% endif %}> {{ part }}</label>
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
         {% endfor %}
       </div>
     </td></tr>
     <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea id="judgment-note" name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
     <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
     <tr><th>判断日</th><td class="date" id="judgment-on">{{ judgment.judgment_on if judgment and judgment.judgment_on else '―' }}</td></tr>
-  </tbody>
-</table>
-</div>
-<div class="save-error" id="judgment-save-error" style="display:none"></div>
-</form>
-</div>
-
-{% if candidate %}
-<h2>購入候補の判断</h2>
-<div class="section-body">
-<form id="candidate-form" data-code="{{ code }}">
-<div class="tblwrap">
-<table>
-  <tbody>
-    <tr><th style="width:160px">方針</th><td>
-      <div style="display:flex; align-items:center; gap:20px">
-        {% for part in policy_parts %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="c_policy_part" value="{{ part }}" {% if part in (candidate.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
-        {% endfor %}
-      </div>
-    </td></tr>
+    {% if candidate %}
     <tr><th>優先度</th><td>
       <div style="display:flex; align-items:center; gap:20px">
         {% for p in ['', 'A', 'B', 'C'] %}
@@ -109,13 +89,14 @@
     <tr><th><label for="candidate-target-price">希望購入価格</label></th><td><input type="number" id="candidate-target-price" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
     <tr><th><label for="candidate-memo">メモ</label></th><td><textarea id="candidate-memo" name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
     <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ candidate.judgment_updated_on or '―' }}</td></tr>
+    {% endif %}
   </tbody>
 </table>
 </div>
+<div class="save-error" id="judgment-save-error" style="display:none"></div>
 <div class="save-error" id="candidate-save-error" style="display:none"></div>
 </form>
 </div>
-{% endif %}
 
 <h2>配当・優待の事実</h2>
 <div class="section-body">
@@ -627,7 +608,7 @@
       el.textContent = message;
       el.style.display = message ? '' : 'none';
     }
-    async function saveByApi(url, payload, errorId) {
+    async function saveByApi(url, payload, errorId, quiet) {
       var r;
       try {
         r = await fetch(url, {
@@ -647,7 +628,7 @@
         return null;
       }
       showSaveError(errorId, '');
-      showToast('保存しました');
+      if (!quiet) showToast('保存しました');
       return r.json();
     }
     var code = {{ code|tojson }};
@@ -664,22 +645,17 @@
         if (view && view.judgment_on) {
           document.getElementById('judgment-on').textContent = view.judgment_on;
         }
-      });
-    }
-    var candidateForm = document.getElementById('candidate-form');
-    if (candidateForm) {
-      candidateForm.addEventListener('submit', function (e) { e.preventDefault(); });
-      candidateForm.addEventListener('change', async function () {
-        var priority = candidateForm.querySelector('[name="c_priority"]:checked');
-        var payload = {
-          policy: policyFromChecks(candidateForm.querySelectorAll('[name="c_policy_part"]')),
-          memo: strOrNull(candidateForm.querySelector('[name="c_memo"]').value),
-          target_price: numOrNull(candidateForm.querySelector('[name="c_target_price"]').value),
-          priority: priority && priority.value ? priority.value : null,
-        };
-        var view = await saveByApi('/api/v1/candidates/' + encodeURIComponent(code), payload, 'candidate-save-error');
-        if (view && view.judgment_updated_on) {
-          document.getElementById('candidate-judgment-updated-on').textContent = view.judgment_updated_on;
+        if (judgmentForm.dataset.candidate) {
+          var priority = judgmentForm.querySelector('[name="c_priority"]:checked');
+          var candidatePayload = {
+            memo: strOrNull(judgmentForm.querySelector('[name="c_memo"]').value),
+            target_price: numOrNull(judgmentForm.querySelector('[name="c_target_price"]').value),
+            priority: priority && priority.value ? priority.value : null,
+          };
+          var candidateView = await saveByApi('/api/v1/candidates/' + encodeURIComponent(code), candidatePayload, 'candidate-save-error', true);
+          if (candidateView && candidateView.judgment_updated_on) {
+            document.getElementById('candidate-judgment-updated-on').textContent = candidateView.judgment_updated_on;
+          }
         }
       });
     }

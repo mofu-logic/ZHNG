@@ -42,3 +42,4 @@
 | 027 | [イメージは dev／prod の2ターゲットとし、prod から実行に不要な道具を除く](027-dev-prod-images.md) | Accepted | 2026-12-20 |  |
 | 028 | [現在値の正を日次スナップショットの直近の終値に一本化する](028-current-price-from-snapshots.md) | Accepted | 2026-12-20 |  |
 | 029 | [配当予想の表示元を「最新開示の配当予想」に一元化する](029-dividend-forecast-source.md) | Accepted | 2026-12-20 |  |
+| 030 | [方針は銘柄に対して1つとし、正を stock_judgments.policy に一元化する](030-policy-per-stock.md) | Accepted | 2026-12-20 |  |

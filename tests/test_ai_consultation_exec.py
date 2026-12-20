@@ -350,8 +350,8 @@ def _seed_rich_stock(db):
         " '保有判断メモマーカー', '配当・優待', false)",
         (CODE,))
     db.execute(
-        "INSERT INTO candidates(code, policy, memo, target_price,"
-        " priority) VALUES (%s, '配当', '候補判断メモマーカー', 900, 'A')",
+        "INSERT INTO candidates(code, memo, target_price,"
+        " priority) VALUES (%s, '候補判断メモマーカー', 900, 'A')",
         (CODE,))
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares, status,"

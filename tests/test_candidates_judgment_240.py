@@ -127,10 +127,15 @@ def _seed_candidate(conn, code="7777", policy="配当・優待",
         (code,),
     )
     conn.execute(
-        "INSERT INTO candidates(code, policy, memo, target_price)"
-        " VALUES (%s, %s, %s, %s)",
-        (code, policy, memo, target_price),
+        "INSERT INTO candidates(code, memo, target_price)"
+        " VALUES (%s, %s, %s)",
+        (code, memo, target_price),
     )
+    if policy is not None:
+        conn.execute(
+            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)",
+            (code, policy),
+        )
     conn.commit()
 
 

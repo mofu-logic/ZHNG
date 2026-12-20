@@ -54,12 +54,18 @@ def _seed(db):
             (code, name),
         )
         db.execute(
-            "INSERT INTO candidates(code, added_at, policy, memo,"
+            "INSERT INTO candidates(code, added_at, memo,"
             " target_price, judgment_updated_on) VALUES"
             " (%s, '2026-01-01 10:00:00+09'::timestamptz"
-            " + (%s || ' days')::interval, %s, %s, %s, %s)",
-            (code, seq, policy, memo, target, judgment),
+            " + (%s || ' days')::interval, %s, %s, %s)",
+            (code, seq, memo, target, judgment),
         )
+        if policy is not None:
+            db.execute(
+                "INSERT INTO stock_judgments(code, policy)"
+                " VALUES (%s, %s)",
+                (code, policy),
+            )
         if benefit is not None:
             db.execute(
                 "INSERT INTO benefits(code, benefit_status)"

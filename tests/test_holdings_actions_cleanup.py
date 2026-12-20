@@ -9,7 +9,7 @@
 2. 保有銘柄一覧の画面（dashboard.html）には、判断の編集ダイアログと
    実績に合わせるダイアログのマークアップ、およびそれらを開く配線
    （data-edit-judgment / data-holding-align のハンドラ等）が無い。
-3. 銘柄詳細画面（/stocks/{コード}）の「保有の判断」と「購入候補の
+3. 銘柄詳細画面（/stocks/{コード}）の「判断」節の
    判断」の方針行には、保存済みの方針文字列をそのまま表示する要素
    （方針チェックボックス群の後ろの <span class="note">…</span>）が
    無い。方針チェックボックス群自体と、保存済み方針がチェック状態
@@ -37,7 +37,6 @@ OTHER_CODE = "1111"
 OTHER_NAME = "別銘柄"
 DETAIL_CODE = "1111"
 JUDGMENT_POLICY = "配当・優待"
-CANDIDATE_POLICY = "値上がり"
 
 
 # ---------------------------------------------------------------- helpers
@@ -60,7 +59,7 @@ def _seed_two_holdings(db):
 
 
 def _seed_detail(db):
-    """銘柄詳細用: 保有＋保有の判断（配当・優待）＋購入候補（値上がり）。"""
+    """銘柄詳細用: 保有＋判断（方針は配当・優待）＋購入候補。"""
     seed_settings(db)
     seed_stock_holding(db, code=DETAIL_CODE, name="詳細対象銘柄")
     db.execute(
@@ -69,9 +68,9 @@ def _seed_detail(db):
         (DETAIL_CODE, JUDGMENT_POLICY),
     )
     db.execute(
-        "INSERT INTO candidates(code, policy, memo, priority)"
-        " VALUES (%s, %s, '候補メモ', 'B')",
-        (DETAIL_CODE, CANDIDATE_POLICY),
+        "INSERT INTO candidates(code, memo, priority)"
+        " VALUES (%s, '候補メモ', 'B')",
+        (DETAIL_CODE,),
     )
     db.commit()
 
@@ -182,7 +181,7 @@ def test_dashboard_page_has_no_judgment_or_align_dialogs(client, db):
 
 def test_stock_detail_judgment_policy_row_has_no_policy_string_span(client, db):
     _seed_detail(db)
-    section = _section(client.get(f"/stocks/{DETAIL_CODE}").text, "保有の判断")
+    section = _section(client.get(f"/stocks/{DETAIL_CODE}").text, "判断")
     td = _policy_cell(section)
     boxes = td.find_all("input", attrs={"name": "policy_part"})
     assert len(boxes) == 3, "方針チェックボックス群がありません"
@@ -197,27 +196,11 @@ def test_stock_detail_judgment_policy_row_has_no_policy_string_span(client, db):
     assert JUDGMENT_POLICY not in td.get_text(), "方針行に方針文字列そのものが表示されています"
 
 
-def test_stock_detail_candidate_policy_row_has_no_policy_string_span(client, db):
-    _seed_detail(db)
-    section = _section(client.get(f"/stocks/{DETAIL_CODE}").text, "購入候補の判断")
-    td = _policy_cell(section)
-    boxes = td.find_all("input", attrs={"name": "c_policy_part"})
-    assert len(boxes) == 3, "購入候補の方針チェックボックス群がありません"
-    assert _checked_values(td, "c_policy_part") == {"値上がり"}, (
-        "保存済み方針がチェック状態に反映されていません"
-    )
-    spans = td.find_all("span", class_="note")
-    assert spans == [], (
-        "購入候補の方針行に span.note が残っています: "
-        f"{[s.get_text(strip=True) for s in spans]}"
-    )
-
-
 def test_stock_detail_template_has_no_policy_string_span():
     src = (TEMPLATES / "stock_detail.html").read_text(encoding="utf-8")
     assert not re.search(r'<span class="note">\{\{\s*judgment\.policy\s*\}\}</span>', src), (
-        "stock_detail.html に保有の判断の方針文字列 span が残っています"
+        "stock_detail.html に判断の方針文字列 span が残っています"
     )
     assert not re.search(r'<span class="note">\{\{\s*candidate\.policy\s*\}\}</span>', src), (
-        "stock_detail.html に購入候補の判断の方針文字列 span が残っています"
+        "stock_detail.html に候補の方針文字列 span が残っています"
     )
