@@ -34,7 +34,7 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from conftest import seed_settings, seed_stock_holding
+from conftest import seed_settings, seed_stock_holding, seed_dividend
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = REPO_ROOT / "web" / "app" / "templates" / "dashboard.html"
@@ -82,11 +82,7 @@ def _seed(db):
             " VALUES (%s, '2026-12-01', %s)",
             (code, price),
         )
-        db.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES (%s, %s, %s)",
-            (code, div, div),
-        )
+        seed_dividend(db, code, div)
     db.execute("INSERT INTO brokers(name) VALUES ('B証券'), ('A証券')")
     db.execute(
         "INSERT INTO stock_judgments(code, policy, funding_target)"

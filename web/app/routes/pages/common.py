@@ -8,12 +8,10 @@ from datetime import timedelta
 
 
 def _dividend_value(row):
-    """1株配当を返す。dividend_auto を優先し、無ければ
-    dividend_forecast、どちらも無ければ 0（Issue #327 の統一規則）。
+    """1株配当を返す。値は最新開示の配当予想（core.dividend_forecast
+    の入口で引いた dividend_forecast）で、無ければ 0。
     """
-    value = row["dividend_auto"]
-    if value is None:
-        value = row["dividend_forecast"]
+    value = row["dividend_forecast"]
     return float(value) if value is not None else 0.0
 
 

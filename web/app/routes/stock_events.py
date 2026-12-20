@@ -11,6 +11,7 @@ import は生じない。
 from fastapi import APIRouter, HTTPException
 
 from app.db import db
+from app.fetch_store import save_resolved_snapshot
 from app.formatting import fnum
 from app.observability import emit_event
 from app.routes.serializers import _date_out
@@ -81,6 +82,8 @@ def _create_code_change_event(payload: StockEventIn):
                 upsert_stock_info(
                     conn, payload.new_code, fetched[0], fetched[1],
                     fetched[2])
+                save_resolved_snapshot(
+                    conn, payload.new_code, fetched[3])
             result = create_code_change_stock_event(
                 conn, code=payload.code, new_code=payload.new_code,
                 event_date=payload.event_date,

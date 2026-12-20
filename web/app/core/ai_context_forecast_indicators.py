@@ -77,7 +77,7 @@ def _payout_dividend(ctx):
     """予想配当性向に使う配当（値, 注記）。使えなければ (None, 理由)。
 
     配当予想の正はJ-Quantsで、予想EPSと同じ表示期間の年間配当
-    予想を使う（#502）。それが無い場合だけ配当マスタの値
+    予想を使う（#502）。それが無い場合だけ最新開示の配当予想
     （同じくJ-Quants反映分）を使い、対象期間が一致するか
     確認できない旨を明示する。
     """
@@ -94,7 +94,7 @@ def _payout_dividend(ctx):
             "無料枠は12週間遅延）")
     master = dividend_value(ctx)
     if master is not None and master >= 0:
-        source = (ctx["dividend"] or {}).get("source") or "配当マスタ"
+        source = (ctx["dividend"] or {}).get("source") or "最新開示の配当予想"
         return master, (
             f"1株配当（会社予想） {yen(master)}（{source}。"
             "予想EPSと対象期間が一致するか確認できないため"

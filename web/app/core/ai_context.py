@@ -8,6 +8,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from app.core.ai_context_indicators import build_indicator_section
+from app.core.dividend_forecast import latest_dividend
 from app.core.ai_context_series_indicators import TRADING_DAYS
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
@@ -56,32 +57,6 @@ def _latest_price(conn, code):
         captured_at = captured_at.astimezone(JST)
     return ({"value": value, "as_of": captured_at,
              "source": "現在値（株式相場表の終値）"}, prev)
-
-
-def _select_dividend(row):
-    """1株配当の選択（dividend_auto 優先）と出所。無ければ None。
-
-    文脈の配当表示と計算済み指標の入力で共用する（#472）。
-    配当予想の正はJ-Quants最新予想で、開示日と12週間遅延を
-    出所に明示する（#502）。開示日が無い行は移行前の値として
-    その旨を明示する。
-    """
-    if row is None:
-        return None
-    value = fnum(row["dividend_auto"])
-    if value is None:
-        value = fnum(row["dividend_forecast"])
-    if value is None:
-        return None
-    disc = row.get("dividend_disc_date") if hasattr(row, "get") else None
-    if disc is not None:
-        source = ("配当マスタ（J-Quantsの年間配当予想・会社予想、"
-                  f"開示日: {disc.isoformat()}、無料枠は12週間遅延）")
-    else:
-        source = ("配当マスタ（会社予想、開示日は未記録。"
-                  "J-Quants反映後に開示日が入ります）")
-    return {"value": value, "source": source,
-            "disc_date": disc}
 
 
 def _price_lines(conn, code):
@@ -135,26 +110,19 @@ def _holding_lines(conn, code, price):
 
 
 def _benefit_lines(conn, code, price=None):
+    """配当・優待の事実。配当は最新開示の配当予想（入口）から、
+    優待は手入力の benefits から引く（Issue #577）。
+    """
     row = conn.execute(
-        "SELECT d.dividend_forecast, d.dividend_auto,"
-        " d.dividend_disc_date,"
-        " b.benefit_value, b.benefit_desc, b.benefit_status"
-        " FROM dividend_benefits d"
-        " LEFT JOIN benefits b ON b.code = d.code WHERE d.code = %s",
+        "SELECT benefit_value, benefit_desc, benefit_status"
+        " FROM benefits WHERE code = %s",
         (code,),
     ).fetchone()
-    if row is None:
-        row = conn.execute(
-            "SELECT NULL AS dividend_forecast, NULL AS dividend_auto,"
-            " NULL AS dividend_disc_date,"
-            " benefit_value, benefit_desc, benefit_status"
-            " FROM benefits WHERE code = %s", (code,),
-        ).fetchone()
-    if row is None:
+    selected = latest_dividend(conn, code)
+    if row is None and selected is None:
         return ["配当・優待の情報は未登録"]
-    selected = _select_dividend(row)
     dividend = selected["value"] if selected is not None else None
-    benefit_value = fnum(row["benefit_value"])
+    benefit_value = fnum(row["benefit_value"]) if row else None
     lines = []
     if dividend is not None:
         disc = selected.get("disc_date") if selected else None
@@ -167,7 +135,7 @@ def _benefit_lines(conn, code, price=None):
             lines.append(
                 f"配当利回り: {dividend / price * 100:.2f}%"
                 "（会社予想配当で計算）")
-    # 優待込み利回りは詳細画面（Issue #327 の統一式）に合わせ、配当が
+    # 優待込み利回りは詳細画面の統一式に合わせ、配当が
     # 無い優待のみの銘柄でも配当0として現在値があれば出す。
     if price and (dividend is not None or benefit_value is not None):
         total_shares = conn.execute(
@@ -177,11 +145,11 @@ def _benefit_lines(conn, code, price=None):
         yb = ((dividend or 0.0) * total_shares
               + (benefit_value or 0.0)) / (price * total_shares)
         lines.append(f"優待込み利回り: {yb * 100:.2f}%")
-    if row["benefit_value"] is not None:
+    if row is not None and row["benefit_value"] is not None:
         lines.append(f"優待体感額: {fmt_price(row['benefit_value'])}円")
-    if row["benefit_status"]:
+    if row is not None and row["benefit_status"]:
         lines.append(f"優待の状態: {row['benefit_status']}")
-    if row["benefit_desc"]:
+    if row is not None and row["benefit_desc"]:
         lines.append(f"優待の内容: {row['benefit_desc']}")
     return lines or ["配当・優待の情報は未登録"]
 
@@ -263,7 +231,7 @@ def collect_indicator_inputs(conn, code):
     """計算済み指標の入力をDBの事実から集める。
 
     現在値・1株配当とも文脈表示と共用の選択（_latest_price／
-    _select_dividend）で集め、時点と出所を付ける。無いものは
+    最新開示の配当予想の入口）で集め、時点と出所を付ける。無いものは
     None（#472）。trading_days は株式相場表の日次データで
     終値・出来高のそろう直近20営業日分を古い順に返し、無ければ
     空list（#535）。
@@ -287,11 +255,7 @@ def _collect_trading_days(conn, code):
 
 
 def _collect_dividend(conn, code):
-    row = conn.execute(
-        "SELECT dividend_auto, dividend_forecast, dividend_disc_date"
-        " FROM dividend_benefits WHERE code = %s", (code,),
-    ).fetchone()
-    return _select_dividend(row)
+    return latest_dividend(conn, code)
 
 
 def stock_exists(conn, code):

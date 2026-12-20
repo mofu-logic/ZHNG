@@ -101,6 +101,11 @@ _OLD_COLUMN_DEFS = {
     ),
     "dividend_benefits": (
         ("info_updated_on", "date"),
+        # 配当列は 0032 で削除済みだが、旧形状のDBにはあり
+        # 再適用時にスナップショットへ移して落とす（#577）。
+        ("dividend_forecast", "numeric"),
+        ("dividend_auto", "numeric"),
+        ("dividend_disc_date", "date"),
     ),
     # buy_lots.purchase_date は 0031 で削除済みだが、旧形状のDBには
     # あり baseline 0001 のバックフィルが参照する。再適用の最後に
@@ -119,7 +124,7 @@ KEPT = {
                         "day_high", "day_low", "volume",
                         "market_cap_m"),
     "holdings": ("avg_price", "shares"),
-    "dividend_benefits": ("dividend_forecast", "created_on"),
+    "dividend_benefits": ("code", "created_on"),
 }
 
 
@@ -267,7 +272,11 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
                 f"移行後も削除対象カラムが残っています: {table}.{name}"
             )
     for table in tables:
-        assert _count(db, table) == counts_before[table], (
+        # daily_snapshots はマスタ配当の移行行が1行増える（#577。
+        # 既存行は書き換えず別行として移す）
+        expected = counts_before[table] + (
+            1 if table == "daily_snapshots" else 0)
+        assert _count(db, table) == expected, (
             f"{table} の行数が移行で変わりました"
         )
     # 保持対象カラムの値は移行前と変わらない。
@@ -290,13 +299,14 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
     assert buy["executed_date"].isoformat() == "2026-01-05"
     snap = db.execute(
         "SELECT close_price, prev_close FROM daily_snapshots"
-        " WHERE code = '9999'"
+        " WHERE code = '9999' AND snap_date = '2026-11-27'"
     ).fetchone()
     assert float(snap["close_price"]) == 1000
     assert float(snap["prev_close"]) == 990
+    # 配当はマスタ列削除（#577）で日次スナップショットへ移る
     benefit = db.execute(
-        "SELECT dividend_forecast FROM dividend_benefits"
-        " WHERE code = '9999'"
+        "SELECT dividend_forecast FROM daily_snapshots"
+        " WHERE code = '9999' AND dividend_forecast IS NOT NULL"
     ).fetchone()
     assert float(benefit["dividend_forecast"]) == 40
 
@@ -405,9 +415,7 @@ def test_buys_api_keeps_executed_date_and_shares(client, db):
 def test_dividend_benefits_api_has_no_info_updated_on(client, db):
     _seed_stock(db)
     db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast)"
-        " VALUES ('9999', 40)"
-    )
+        "INSERT INTO dividend_benefits(code) VALUES ('9999')")
     db.commit()
     listed = client.get("/api/v1/dividend-benefits").json()
     assert listed, "配当マスタの一覧が空です（前提条件）"

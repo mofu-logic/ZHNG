@@ -13,7 +13,7 @@
 
 | 番号 | タイトル | ステータス | 日付 | 備考 |
 | --- | --- | --- | --- | --- |
-| 001 | [配当は自動取得の値を唯一の正とする](001-dividend-auto-only.md) | Accepted | 2026-11-26 |  |
+| 001 | [配当は自動取得の値を唯一の正とする](001-dividend-auto-only.md) | Accepted | 2026-11-26 | 保存・表示の流れは ADR 029 で置き換え（部分） |
 | 002 | [PostgreSQL は 19 ではなく 18 を採用する](002-postgresql-18.md) | Accepted | 2026-11-26 |  |
 | 003 | [テストカバレッジの合格線は分岐カバレッジ 95% とする](003-coverage-gate-95.md) | Accepted | 2026-11-26 |  |
 | 004 | [Playwright の e2e テストは CI に入れずイベント実行とする](004-playwright-e2e-event-only.md) | Accepted | 2026-11-28 |  |
@@ -33,7 +33,7 @@
 | 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |  |
 | 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |  |
 | 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 | 取得元の整理は ADR 021・023 で決定（PER を除く）。夜間バッチ廃止時期は ADR 021・023 で実質解消 |
-| 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
+| 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 1 の保存先の一部は ADR 029、項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
 | 022 | [PBR・自己資本比率・時価総額・ROEはJ-Quants財務サマリーから反映する](022-jquants-indicators.md) | Accepted | 2026-12-18 |  |
 | 023 | [日経平均の表示・取得を削除し、開始拒否を廃止する](023-remove-nikkei.md) | Accepted | 2026-12-18 |  |
 | 024 | [相場表由来マスタを保持し、J-Quantsに無い銘柄の市場・業種を埋める](024-quotation-master.md) | Accepted | 2026-12-18 | 新規登録解決への利用は ADR 025 で決定 |
@@ -41,3 +41,4 @@
 | 026 | [J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする](026-jquants-daily-bars.md) | Accepted | 2026-12-19 |  |
 | 027 | [イメージは dev／prod の2ターゲットとし、prod から実行に不要な道具を除く](027-dev-prod-images.md) | Accepted | 2026-12-20 |  |
 | 028 | [現在値の正を日次スナップショットの直近の終値に一本化する](028-current-price-from-snapshots.md) | Accepted | 2026-12-20 |  |
+| 029 | [配当予想の表示元を「最新開示の配当予想」に一元化する](029-dividend-forecast-source.md) | Accepted | 2026-12-20 |  |

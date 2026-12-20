@@ -64,7 +64,7 @@ import asyncio
 
 import httpx
 import pytest
-from conftest import seed_stock_holding
+from conftest import seed_stock_holding, seed_dividend
 from test_candidates import CANDIDATE_PAGE
 from test_fetch import make_fake_client
 
@@ -95,12 +95,7 @@ def _seed_master(db, code="9999", name="テスト銘柄", status=None,
         " ON CONFLICT(code) DO NOTHING",
         (code, name),
     )
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, 40, 40)"
-        " ON CONFLICT(code) DO NOTHING",
-        (code,),
-    )
+    seed_dividend(db, code, 40)
     if status is not None:
         db.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"

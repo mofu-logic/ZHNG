@@ -10,6 +10,8 @@ import asyncio
 
 from fastapi import APIRouter, HTTPException
 
+from app import fetch_service
+from app.core.dividend_forecast import dividend_join_sql
 from app.db import db
 from app.observability import emit_event
 from app.routes.serializers import _benefit_out
@@ -25,14 +27,17 @@ from app.services import (
 
 
 # 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
+# 配当予想は最新開示の配当予想（core.dividend_forecast の入口）から
+# 引く。マスタ自体は配当を持たない（Issue #577）。
 _MASTER_ROW_SELECT = (
-    "SELECT d.code, d.dividend_forecast, d.dividend_auto,"
-    " d.dividend_disc_date,"
+    "SELECT d.code, div.dividend_forecast,"
+    " div.dividend_disc_date,"
     " d.created_on, s.name, b.benefit_value, b.benefit_desc,"
     " b.benefit_status"
     " FROM dividend_benefits d"
     " LEFT JOIN stocks s ON s.code = d.code"
     " LEFT JOIN benefits b ON b.code = d.code"
+    + dividend_join_sql("d.code")
 )
 
 
@@ -89,6 +94,10 @@ def make_router(*, get_fetch_one_quote):
         with db() as conn:
             upsert_stock_info(conn, code, name, market,
                               fields.get("業種"))
+            # 解決済みの配当・指標を日次スナップショットへ保存し、
+            # 登録直後の空欄とマスタのみ銘柄の古い配当を解消する
+            # （Issue #577）。
+            fetch_service.save_resolved_snapshot(conn, code, fields)
             conn.execute(
                 "INSERT INTO dividend_benefits(code) VALUES (%s)"
                 " ON CONFLICT(code) DO NOTHING",

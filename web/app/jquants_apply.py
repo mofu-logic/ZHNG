@@ -9,17 +9,27 @@
   市場間の優先は東証＞名証＞福証＞札証で、銘柄名は略称で
   上書きしない。業種が無いカテゴリでは既存の業種を消さない。
   業種が「その他」の銘柄は既存の業種（REIT等）を残す。
-- 配当予想: 保有銘柄と配当・優待マスタ登録済み銘柄の
-  dividend_benefits を更新し、開示日を保持する。購入候補は
-  マスタへ入れず、日次スナップショット側だけ更新する。
-  J-Quantsに予想が無い銘柄の既存値は消さない。
-- 日次スナップショット: 保有＋候補の最新行に配当予想・配当
-  利回り・PER（終値÷予想EPS）・開示日を反映する。PBR・自己
-  資本比率・時価総額・ROEは、配当予想の有無にかかわらず財務
+- 配当予想: 日次スナップショットだけに反映する（表示元は
+  最新開示の配当予想の入口に一元化し、マスタへは二重保存
+  しない、Issue #577）。対象は登録銘柄全体（stocks）。
+  日次スナップショットが表示データのマスターデータであり、
+  保有・候補・マスタのどれでもない登録銘柄の配当・指標も
+  古いままにしないためである。J-Quantsに予想が無い銘柄の
+  既存値は消さない。
+  配当変化は反映前の最新開示の配当予想と比べて記録する。
+  反映する開示より新しい実効日（開示日、未記録なら行の日付）の
+  配当が既にある場合は、古い開示で上書きも変化記録もしない
+  （移行で入れた新しい開示の値や開示日未記録の表示値を、
+  12週間遅延の古い開示で消さないため。指標の反映は行う）。
+- 日次スナップショット: 対象銘柄の最新行に配当予想・配当
+  利回り・PER（終値÷予想EPS）・開示日を反映する。スナップ
+  ショット行が無い銘柄は開示日の行を作って配当予想を残す。
+  PBR・自己資本比率・時価総額・ROEは、配当予想の有無にかかわらず財務
   サマリーから計算して反映し（jquants_indicators）、項目ごとの
   開示日も保持する。計算できない項目はNULLへ上書きし、古い
   Yahoo値を引き継がない。
 """
+from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
@@ -86,36 +96,30 @@ def _record_change(main_conn, run_id, code, old, new):
             " VALUES (%s, %s, %s, %s)", (run_id, code, old, new))
 
 
-def _apply_dividend_master(main_conn, code, dividend, disc_date, run_id):
-    old = main_conn.execute(
-        "SELECT dividend_forecast FROM dividend_benefits"
-        " WHERE code = %s", (code,)).fetchone()
-    if old is not None:
-        _record_change(main_conn, run_id, code,
-                       old["dividend_forecast"], dividend)
-    main_conn.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, dividend_disc_date) VALUES (%s, %s, %s, %s)"
-        " ON CONFLICT (code) DO UPDATE SET"
-        " dividend_forecast = EXCLUDED.dividend_forecast,"
-        " dividend_auto = EXCLUDED.dividend_auto,"
-        " dividend_disc_date = EXCLUDED.dividend_disc_date",
-        (code, dividend, dividend, disc_date))
-
-
 def _apply_snapshot(main_conn, analysis_conn, code, dividend,
-                    disc_date, eps, record_change, run_id):
+                    disc_date, eps):
     """最新行へ配当予想（ある場合）と指標を反映する。
 
     指標は配当予想の有無にかかわらず毎回反映し、計算できない
     項目はNULLへ上書きする。配当予想が無い場合は配当まわりの
-    列には触らない（既存値を消さない）。
+    列には触らない（既存値を消さない）。スナップショット行が
+    無い銘柄は、配当予想がある場合だけ開示日の行を作って残す
+    （終値が無いため現在値には影響しない）。
     """
     snap = main_conn.execute(
         "SELECT snap_date, close_price, dividend_forecast"
         " FROM daily_snapshots WHERE code = %s"
         " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
     if snap is None:
+        if dividend is not None:
+            main_conn.execute(
+                "INSERT INTO daily_snapshots(code, snap_date,"
+                " dividend_forecast, dividend_disc_date)"
+                " VALUES (%s, COALESCE(%s, CURRENT_DATE), %s, %s)"
+                " ON CONFLICT (code, snap_date) DO UPDATE SET"
+                " dividend_forecast = EXCLUDED.dividend_forecast,"
+                " dividend_disc_date = EXCLUDED.dividend_disc_date",
+                (code, disc_date, dividend, disc_date))
         return
     indicators = latest_indicators(
         analysis_conn, code, snap["close_price"])
@@ -130,9 +134,6 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
               indicators["market_cap_disc_date"],
               indicators["roe"], indicators["roe_disc_date"]]
     if dividend is not None:
-        if record_change:
-            _record_change(main_conn, run_id, code,
-                           snap["dividend_forecast"], dividend)
         close = float(snap["close_price"]) if snap["close_price"] else None
         yield_pct = dividend / close * 100 if close else None
         per = close / eps if close and eps and eps > 0 else None
@@ -149,20 +150,15 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                           progress=None):
     """J-Quants蓄積分を反映し、{ok, ng, first_error} を返す。
 
-    対象は保有＋購入候補。銘柄単位の失敗は数えて続け、全体は
-    落とさない。progress(code) は進捗記録用に銘柄ごとに呼ぶ。
+    対象は登録銘柄全体（stocks。日次スナップショットが表示
+    データのマスターデータのため、保有・候補・マスタのどれでも
+    ない登録銘柄も反映する）。銘柄単位の失敗は数えて続け、
+    全体は落とさない。
+    progress(code) は進捗記録用に銘柄ごとに呼ぶ。
     """
     _apply_master(main_conn, list_latest_master(analysis_conn))
-    holding_codes = {
-        r["code"] for r in main_conn.execute(
-            "SELECT DISTINCT code FROM holdings").fetchall()}
-    master_codes = {
-        r["code"] for r in main_conn.execute(
-            "SELECT code FROM dividend_benefits").fetchall()}
     targets = [r["code"] for r in main_conn.execute(
-        "SELECT code FROM ("
-        " SELECT DISTINCT code FROM holdings"
-        " UNION SELECT code FROM candidates) ORDER BY code").fetchall()]
+        "SELECT code FROM stocks ORDER BY code").fetchall()]
     ok = ng = 0
     first_error = None
     for code in targets:
@@ -176,15 +172,22 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                 disc_date = inputs["dividend_disc_date"]
                 eps = inputs["eps"]
                 eps = float(eps) if eps is not None else None
-                if code in holding_codes or code in master_codes:
-                    _apply_dividend_master(
-                        main_conn, code, dividend, disc_date, run_id)
+                # 配当変化は反映前の最新開示の配当予想と比べる。
+                # 最新行の配当列が空でも取りこぼさない。反映する
+                # 開示より新しい実効日の値が既にある場合は、古い
+                # 開示で上書きも変化記録もしない。
+                before = latest_dividend(main_conn, code)
+                if (before is not None and disc_date is not None
+                        and before["effective_date"] > disc_date):
+                    dividend = None
+                else:
+                    _record_change(
+                        main_conn, run_id, code,
+                        before["value"] if before is not None else None,
+                        dividend)
             _apply_snapshot(
                 main_conn, analysis_conn, code, dividend, disc_date,
-                eps,
-                record_change=code not in holding_codes
-                and code not in master_codes,
-                run_id=run_id)
+                eps)
             ok += 1
         except Exception as e:
             ng += 1

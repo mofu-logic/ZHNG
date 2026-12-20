@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from app import main
-from conftest import TEST_DB_URL, freeze_fetch_time
+from conftest import TEST_DB_URL, freeze_fetch_time, seed_dividend
 from test_fetch import make_fake_client
 from test_jquants_487 import _row
 
@@ -135,9 +135,8 @@ def test_fetch_all_applies_jquants_only(db, monkeypatch):
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES ('9999', '特定', 800, 100), ('7777', '特定', 800, 100)")
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES ('9999', 50, 50), ('7777', 30, 30)")
+    seed_dividend(db, "9999", 50)
+    seed_dividend(db, "7777", 30)
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('9999', '2026-11-25', 1100)")
@@ -169,14 +168,11 @@ def test_fetch_all_applies_jquants_only(db, monkeypatch):
         "SELECT * FROM stocks WHERE code = '7777'").fetchone()
     assert other["name"] == "東証外銘柄"
     assert other["market"] == "名証"
-    div = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'").fetchone()
-    assert float(div["dividend_auto"]) == 55.0
-    assert div["dividend_disc_date"] == date(2026, 9, 24)
     # J-Quantsに無い銘柄の配当は消さない
     div2 = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '7777'").fetchone()
-    assert float(div2["dividend_auto"]) == 30.0
+        "SELECT * FROM daily_snapshots WHERE code = '7777'"
+        " AND dividend_forecast IS NOT NULL").fetchone()
+    assert float(div2["dividend_forecast"]) == 30.0
     change = db.execute(
         "SELECT * FROM dividend_changes WHERE code = '9999'").fetchone()
     assert float(change["old_div"]) == 50.0
@@ -198,10 +194,7 @@ def test_fetch_all_applies_jquants_only(db, monkeypatch):
 
 def test_ai_context_dividend_wording_is_jquants(db):
     from app.core.ai_context import _benefit_lines, _collect_dividend
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, dividend_disc_date)"
-        " VALUES ('9999', 55, 55, '2026-09-24')")
+    seed_dividend(db, "9999", 55, disc_date="2026-09-24")
     db.commit()
     selected = _collect_dividend(db, "9999")
     assert "J-Quants" in selected["source"]
@@ -231,10 +224,7 @@ def test_master_page_shows_dividend_disc_date(client, db):
     db.execute(
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('9999', 'テスト銘柄', '東証（プライム）')")
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto, dividend_disc_date)"
-        " VALUES ('9999', 55, 55, '2026-09-24')")
+    seed_dividend(db, "9999", 55, disc_date="2026-09-24")
     db.commit()
     page = client.get("/master").text
     assert "1株配当（会社予想）" in page

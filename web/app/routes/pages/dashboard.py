@@ -5,6 +5,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES
+from app.core.dividend_forecast import (
+    dividend_join_sql,
+    dividend_value_sql,
+)
 from app.db import db
 from app.formatting import fnum
 from app.routes.pages.common import _dividend_value
@@ -33,7 +37,7 @@ COALESCE(j.policy,
             b.executed_date DESC NULLS LAST, b.id DESC LIMIT 1))
 """
 
-_DIV_SQL = "COALESCE(d.dividend_auto, d.dividend_forecast, 0)"
+_DIV_SQL = dividend_value_sql()
 _BENEFIT_SQL = "COALESCE(bn.benefit_value, 0)"
 _PNL_SQL = "((l.price - h.avg_price) * h.shares)"
 _Y_BUY_SQL = f"(CASE WHEN h.avg_price <> 0 THEN {_DIV_SQL} / h.avg_price END)"
@@ -79,7 +83,7 @@ _SORT_SQL = {
 _SELECT_SQL = f"""
     SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
            s.name, s.market,
-           d.dividend_forecast, d.dividend_auto,
+           div.dividend_forecast,
            bn.benefit_value, bn.benefit_status,
            j.judgment_on, j.judgment_note, j.funding_target,
            j.policy AS judgment_policy,
@@ -87,11 +91,10 @@ _SELECT_SQL = f"""
            {_POLICY_SQL} AS policy
     FROM holdings h
     JOIN stocks s ON s.code = h.code
-    LEFT JOIN dividend_benefits d ON d.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
     LEFT JOIN current_prices l ON l.code = h.code
-"""
+""" + dividend_join_sql("h.code")
 
 
 def _float_or_none(value):

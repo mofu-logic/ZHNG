@@ -45,7 +45,7 @@ from datetime import date
 import pytest
 from bs4 import BeautifulSoup
 
-from conftest import seed_settings
+from conftest import seed_dividend, seed_settings
 
 CODE = "6666"
 BROKER_A = "テスト証券"
@@ -179,12 +179,7 @@ def _seed_baseline_key(db, code=CODE, account_type="特定", broker=BROKER_A,
 
 
 def _seed_master(db, code=CODE, benefit_status="あり", benefit_value=5000):
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, 40, 50)"
-        " ON CONFLICT(code) DO NOTHING",
-        (code,),
-    )
+    seed_dividend(db, code, 50)
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value,"
         " benefit_desc) VALUES (%s, %s, %s, 'クオカード500円分')"

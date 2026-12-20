@@ -38,7 +38,7 @@ from app.fetch_store import (
     _load_fetch_targets,
     _record_fetch_progress,
     _start_fetch_run,
-    _update_latest_snapshot_indicators as _update_latest_snapshot_indicators,
+    save_resolved_snapshot as save_resolved_snapshot,
 )
 from app.jquants_apply import apply_jquants_updates
 from app.observability import emit_event

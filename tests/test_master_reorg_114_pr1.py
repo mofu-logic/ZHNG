@@ -82,6 +82,7 @@ from conftest import (
     run_alembic,
     scratch_conninfo,
     scratch_db_url,
+    seed_dividend,
     seed_settings,
 )
 from test_fetch import make_fake_client
@@ -164,11 +165,7 @@ def _seed_holding_row(db, code, shares=100):
 
 
 def _seed_master_row(db, code, dividend=40):
-    db.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES (%s, %s, %s)",
-        (code, dividend, dividend),
-    )
+    seed_dividend(db, code, dividend)
     db.commit()
 
 
@@ -310,14 +307,18 @@ def test_migration_creates_new_tables_and_drops_old(scratch_db):
     cols = _columns(scratch_db, "dividend_benefits")
     for dropped in JUDGMENT_FIELDS + ("benefit_value", "benefit_desc"):
         assert dropped not in cols, f"dividend_benefits.{dropped} が残っています"
-    for kept in ("code", "dividend_forecast", "dividend_auto",
-                 "created_on"):
+    for kept in ("code", "created_on"):
         assert kept in cols, f"dividend_benefits.{kept} がありません"
-    # 配当データ自体は全件残る。
+    # 配当列は削除され（#577）、配当データは日次スナップショットへ
+    # 移って全件残る。
+    for dropped in ("dividend_forecast", "dividend_auto",
+                    "dividend_disc_date"):
+        assert dropped not in cols
     rows = {
         r[0]: r[1]
         for r in scratch_db.execute(
-            "SELECT code, dividend_forecast FROM dividend_benefits"
+            "SELECT code, dividend_forecast FROM daily_snapshots"
+            " WHERE dividend_forecast IS NOT NULL"
         ).fetchall()
     }
     assert rows == {r[0]: r[1] for r in _OLD_MASTER}
@@ -645,7 +646,8 @@ def test_holding_create_keeps_existing_master_row(client, db):
     assert r.status_code == 201, r.text
     assert _master_count(db, "9999") == 1
     row = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM daily_snapshots WHERE code = '9999'"
+        " AND dividend_forecast IS NOT NULL"
     ).fetchone()
     assert float(row["dividend_forecast"]) == 40.0
 
@@ -719,16 +721,18 @@ def test_fetch_for_candidate_creates_no_master_row(db, fake_fetch):
     )
 
 
-def test_fetch_for_holding_creates_master_row(db, fake_fetch):
-    # 保有銘柄は取得時に配当が取れればマスタ行ができる（メンバー
-    # 規則の取得経路側のピン）。
+def test_fetch_for_holding_writes_snapshot_not_master(db, fake_fetch):
+    # 配当予想の反映先は日次スナップショットだけで、取得経路では
+    # マスタ行を作らない（#577。マスタ行は保有になった時点で
+    # メンバー規則により作られる）。
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_holding_row(db, "9999")
     _seed_jquants_dividend(db, "9999")
     asyncio.run(main.fetch_all("batch"))
-    assert _master_count(db, "9999") == 1
+    assert _master_count(db, "9999") == 0
     row = db.execute(
-        "SELECT * FROM dividend_benefits WHERE code = '9999'"
+        "SELECT * FROM daily_snapshots WHERE code = '9999'"
+        " AND dividend_forecast IS NOT NULL"
     ).fetchone()
     assert float(row["dividend_forecast"]) == 50.0  # J-Quants配当予想
 
@@ -741,10 +745,11 @@ def test_fetch_candidate_dividend_change_recorded_from_snapshot(
     _seed_stock(db, "7777", "候補銘柄")
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
     prev_date = FROZEN_FETCH_TIME.date() - timedelta(days=1)
+    # 前回反映の配当には開示日が入っている（反映は開示日も書く）
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close, dividend_forecast)"
-        " VALUES ('7777', %s, 990, 980, 40)",
+        " prev_close, dividend_forecast, dividend_disc_date)"
+        " VALUES ('7777', %s, 990, 980, 40, '2026-05-01')",
         (prev_date,),
     )
     db.commit()
