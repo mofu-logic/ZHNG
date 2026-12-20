@@ -498,37 +498,38 @@ def _seed_candidate_with_indicators(db):
     _apply(db)
 
 
-def test_candidates_page_shows_indicator_disc_dates(client, db):
+def test_candidates_page_hides_indicator_disc_dates(client, db):
+    # Issue #604: 一覧から開示日列を削除（開示日は銘柄詳細で見る）。
+    # API の開示日フィールドは残る。
     _seed_candidate_with_indicators(db)
     page = client.get("/candidates")
     assert page.status_code == 200, page.text[:400]
-    assert "PBRの開示日" in page.text
-    assert "自己資本比率の開示日" in page.text
-    assert "2026-06-01" in page.text
-    assert "2026-07-01" in page.text
+    assert "PBRの開示日" not in page.text
+    assert "自己資本比率の開示日" not in page.text
+    assert "2026-06-01" not in page.text
+    assert "2026-07-01" not in page.text
     assert "J-Quants" in page.text
     assert "12週間遅延" in page.text
     rows = client.get("/candidates/rows")
     assert rows.status_code == 200, rows.text[:400]
-    assert "2026-06-01" in rows.text
-    assert "2026-07-01" in rows.text
+    assert "2026-06-01" not in rows.text
+    assert "2026-07-01" not in rows.text
     listed = client.get("/api/v1/candidates").json()
     assert listed[0]["pbr_disc_date"] == "2026-06-01"
     assert listed[0]["equity_ratio_disc_date"] == "2026-07-01"
 
 
-def test_candidates_csv_includes_indicator_disc_dates(client, db):
+def test_candidates_csv_excludes_indicator_disc_dates(client, db):
+    # Issue #604: CSV の列は画面と揃えるため開示日列も消える。
     _seed_candidate_with_indicators(db)
     response = client.get("/candidates/export.csv")
     assert response.status_code == 200, response.text[:400]
     rows = list(csv.reader(io.StringIO(
         response.content.decode("utf-8-sig"), newline="")))
     header, body = rows[0], rows[1:]
-    assert "PBRの開示日" in header
-    assert "自己資本比率の開示日" in header
-    row = dict(zip(header, body[0]))
-    assert row["PBRの開示日"] == "2026-06-01"
-    assert row["自己資本比率の開示日"] == "2026-07-01"
+    assert "PBRの開示日" not in header
+    assert "自己資本比率の開示日" not in header
+    assert len(body[0]) == len(header)
 
 
 def test_stock_detail_shows_indicators_and_disc_dates(client, db):
@@ -636,12 +637,13 @@ def test_candidates_page_csv_api_show_roe(client, db):
     page = client.get("/candidates")
     assert page.status_code == 200, page.text[:400]
     assert ">ROE<" in page.text or "ROE" in page.text
-    assert "ROEの開示日" in page.text
+    # Issue #604: ROEの開示日列は一覧から削除（API には残る）。
+    assert "ROEの開示日" not in page.text
     assert "5.40%" in page.text
-    assert "2026-09-01" in page.text
+    assert "2026-09-01" not in page.text
     rows = client.get("/candidates/rows")
     assert "5.40%" in rows.text
-    assert "2026-09-01" in rows.text
+    assert "2026-09-01" not in rows.text
     listed = client.get("/api/v1/candidates").json()
     assert listed[0]["roe"] == pytest.approx(5.4)
     assert listed[0]["roe_disc_date"] == "2026-09-01"
@@ -650,10 +652,9 @@ def test_candidates_page_csv_api_show_roe(client, db):
         response.content.decode("utf-8-sig"), newline="")))
     header, body = csv_rows[0], csv_rows[1:]
     assert "ROE" in header
-    assert "ROEの開示日" in header
+    assert "ROEの開示日" not in header
     row = dict(zip(header, body[0]))
     assert row["ROE"] == "5.40%"
-    assert row["ROEの開示日"] == "2026-09-01"
 
 
 def test_stock_detail_shows_roe(client, db):
