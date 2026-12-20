@@ -74,6 +74,7 @@ import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
@@ -711,7 +712,7 @@ def test_sold_all_keeps_master_row(client, db):
 
 def test_candidate_registration_creates_no_master_row(client, db,
                                                       monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201, r.text
     assert _master_count(db, "7777") == 0, (
@@ -729,7 +730,7 @@ def fake_fetch(monkeypatch):
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     main._fetch_lock = asyncio.Lock()
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client()
+        httpx, "AsyncClient", make_fake_client()
     )
 
 

@@ -38,6 +38,7 @@ stored holidays are not part of conftest's truncated TABLES.
 import asyncio
 from datetime import date, datetime
 
+import httpx
 import pytest
 
 from app import main
@@ -103,7 +104,7 @@ def fake_fetch(monkeypatch):
 
     def install(client_class=None, **kwargs):
         cls = client_class or make_fake_client(**kwargs)
-        monkeypatch.setattr(main.httpx, "AsyncClient", cls)
+        monkeypatch.setattr(httpx, "AsyncClient", cls)
 
     return install
 
@@ -302,7 +303,7 @@ def test_stored_holidays_make_holiday_a_non_trading_day(
 def test_candidate_registration_writes_no_snapshot(
     client, db, monkeypatch
 ):
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -321,7 +322,7 @@ def test_candidate_registration_not_blocked_by_market_hours(
 ):
     # The fetch window governs fetch_all only; registering a single
     # candidate during market hours still fetches its quote at once.
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -331,7 +332,7 @@ def test_candidate_registration_not_blocked_by_market_hours(
 
 
 def test_candidate_preview_still_saves_nothing(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     freeze_fetch_time(monkeypatch, _at(WED, 16, 0))
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200

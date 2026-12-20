@@ -2,6 +2,7 @@
 inclusion, and isolation from the dividend master and the summary."""
 import asyncio
 
+import httpx
 import pytest
 from conftest import freeze_fetch_time, seed_stock_holding
 from test_fetch import make_fake_client
@@ -45,7 +46,7 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
     body = r.json()
@@ -86,7 +87,7 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
 
 
 def test_candidate_duplicate_and_delete(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     assert client.post(
         "/api/v1/candidates", json={"code": "7778"}
     ).status_code == 201
@@ -99,7 +100,7 @@ def test_candidate_duplicate_and_delete(client, db, monkeypatch):
 
 def test_candidate_unknown_code_not_registered(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post("/api/v1/candidates", json={"code": "0000"})
     assert r.status_code == 502
@@ -144,7 +145,7 @@ def test_batch_includes_candidates_without_master_pollution(
         "FOP": "100000000", "FNP": "70000000", "FEPS": "100",
         "FDivAnn": "50"}]}))
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     asyncio.run(main.fetch_all("batch"))
     run = db.execute("SELECT * FROM fetch_runs").fetchone()
     assert run["total_count"] == 2  # holding + candidate
@@ -183,7 +184,7 @@ def test_summary_counts_holdings_only(client, db):
 
 
 def test_candidate_preview(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
     body = r.json()
@@ -201,7 +202,7 @@ def test_candidate_preview(client, db, monkeypatch):
 
 def test_candidate_preview_not_found(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     assert client.get("/api/v1/candidates/preview/0000").status_code == 404
     assert client.get("/api/v1/candidates/preview/ab").status_code == 422
@@ -213,7 +214,7 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
         "/api/v1/candidates/7777",
@@ -262,7 +263,7 @@ def test_candidate_partial_update_keeps_unspecified_fields(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     r = client.put(
         "/api/v1/candidates/7777",
@@ -297,7 +298,7 @@ def test_candidate_explicit_null_clears_only_that_field(
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
         "/api/v1/candidates/7777",
@@ -327,7 +328,7 @@ def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
         "INSERT INTO daily_snapshots(code, snap_date, close_price)"
         " VALUES ('7777', '2026-11-25', 1000)")
     db.commit()
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})  # close 1000
     client.put(
         "/api/v1/candidates/7777",
@@ -357,7 +358,7 @@ def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
 
 
 def test_candidate_long_memo_truncated_with_hover(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})
     memo = "これはテスト用の長いメモです。決算内容を確認してから判断します。"
     client.put(
@@ -384,7 +385,7 @@ def test_candidate_page_editor_and_sorting(client, db):
 
 
 def test_candidate_page_date_cell_uses_nowrap_class(client, db, monkeypatch):
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})
     db.execute(
         "UPDATE candidates SET judgment_updated_on = DATE '2026-12-01'"

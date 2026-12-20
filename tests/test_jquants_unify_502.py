@@ -11,6 +11,7 @@
 import asyncio
 from datetime import date
 
+import httpx
 import pytest
 
 from app import main
@@ -150,7 +151,7 @@ def test_fetch_all_applies_jquants_only(db, monkeypatch):
             requested.append(url)
             return await super().get(url)
 
-    monkeypatch.setattr(main.httpx, "AsyncClient", RecordingClient)
+    monkeypatch.setattr(httpx, "AsyncClient", RecordingClient)
     from app import fetch_service
     monkeypatch.setattr(
         fetch_service, "_analysis_db_factory", lambda: (lambda: _conn(db)))

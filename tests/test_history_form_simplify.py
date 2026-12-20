@@ -37,7 +37,7 @@ from conftest import seed_stock_holding
 from test_fetch import make_fake_client
 from test_parse import JP_PAGE
 
-from app import main
+import httpx
 
 _TITLE = "<html><head><title>テスト候補(株)【7777】：株価・株式情報 - Yahoo!ファイナンス</title></head>"
 UNKNOWN_CODE_PAGE = JP_PAGE.replace("<html>", _TITLE, 1)
@@ -167,7 +167,7 @@ def test_buy_name_omitted_unknown_code_fetches_and_registers(
 ):
     # A code the master does not know: fetched like candidate
     # registration, even though this buy is not linked to holdings.
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/buys",
         json={"code": "7777", "avg_price": 900, "shares": 10},
@@ -188,7 +188,7 @@ def test_buy_name_omitted_unknown_code_fetch_failure_is_502(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/buys",
@@ -243,7 +243,7 @@ def test_sale_name_filled_from_master_when_omitted(client, db):
 def test_sale_name_omitted_unknown_code_fetches_and_registers(
     client, db, monkeypatch
 ):
-    monkeypatch.setattr(main.httpx, "AsyncClient", _named_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
     r = client.post(
         "/api/v1/sales",
         json={
@@ -271,7 +271,7 @@ def test_sale_name_omitted_unknown_code_fetch_failure_is_502(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
+        httpx, "AsyncClient", make_fake_client(fail_codes=("0000",))
     )
     r = client.post(
         "/api/v1/sales",

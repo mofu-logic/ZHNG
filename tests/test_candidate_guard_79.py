@@ -39,10 +39,9 @@ Each implausible page below is built (with the ``_quote_page``
 builder from test_fetch) so that exactly one applicable guard
 condition trips.
 """
+import httpx
 import pytest
 from test_fetch import _quote_page, make_fake_client
-
-from app import main
 
 _TITLE = (
     "<html><head><title>"
@@ -132,7 +131,7 @@ NO_PRICE_PLAUSIBLE_FIELDS_PAGE = _quote_page(
 @pytest.mark.parametrize("case", sorted(IMPLAUSIBLE_PAGES))
 def test_preview_rejects_implausible_quote(client, db, monkeypatch, case):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(IMPLAUSIBLE_PAGES[case]),
     )
     r = client.get("/api/v1/candidates/preview/7777")
@@ -155,7 +154,7 @@ def test_register_rejects_implausible_quote_not_stored(
     client, db, monkeypatch, case
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(IMPLAUSIBLE_PAGES[case]),
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
@@ -186,7 +185,7 @@ def test_preview_rejects_implausible_prev_close_fallback(
     # J1: the price-plausibility conditions also apply to the #176
     # fallback price. Here the previous close equals the volume.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(NO_PRICE_FALLBACK_EQUALS_VOLUME_PAGE),
     )
     r = client.get("/api/v1/candidates/preview/7777")
@@ -201,7 +200,7 @@ def test_register_rejects_implausible_prev_close_fallback_not_stored(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(NO_PRICE_FALLBACK_EQUALS_VOLUME_PAGE),
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
@@ -225,7 +224,7 @@ def test_register_rejects_implausible_prev_close_fallback_not_stored(
 
 def test_preview_plausible_quote_still_succeeds(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
+        httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
     )
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
@@ -237,7 +236,7 @@ def test_preview_plausible_quote_still_succeeds(client, db, monkeypatch):
 
 def test_register_plausible_quote_still_succeeds(client, db, monkeypatch):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
+        httpx, "AsyncClient", _named_page_client(PLAUSIBLE_PAGE)
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201
@@ -257,7 +256,7 @@ def test_preview_move_exactly_30_percent_still_succeeds(
     # The guard condition is a strict > 0.30 (see _quote_rejection);
     # exactly +30% is a legitimate (limit-up) move, not a rejection.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", _named_page_client(AT_THRESHOLD_PAGE)
+        httpx, "AsyncClient", _named_page_client(AT_THRESHOLD_PAGE)
     )
     r = client.get("/api/v1/candidates/preview/7777")
     assert r.status_code == 200
@@ -271,7 +270,7 @@ def test_prev_close_fallback_with_plausible_fields_still_succeeds(
     # Every applicable guard condition passes for the substituted
     # price on this page, so the fallback succeeds.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(NO_PRICE_PLAUSIBLE_FIELDS_PAGE),
     )
     r = client.get("/api/v1/candidates/preview/7777")
@@ -291,7 +290,7 @@ def test_preview_ohlc_volume_all_missing_still_succeeds(
     # so their all-missing condition does not apply there. A board
     # price equal to the previous close must be accepted as-is.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(OHLC_VOLUME_ALL_MISSING_PAGE),
     )
     r = client.get("/api/v1/candidates/preview/7777")
@@ -305,7 +304,7 @@ def test_register_ohlc_volume_all_missing_still_succeeds(
     client, db, monkeypatch
 ):
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(OHLC_VOLUME_ALL_MISSING_PAGE),
     )
     r = client.post("/api/v1/candidates", json={"code": "7777"})
@@ -340,7 +339,7 @@ def test_holding_create_name_resolution_ignores_implausible_price(
     # fetch_one_quote for name/market resolution only; the price is
     # not used there, so an implausible price must not block it.
     monkeypatch.setattr(
-        main.httpx, "AsyncClient",
+        httpx, "AsyncClient",
         _named_page_client(IMPLAUSIBLE_PAGES["price_equals_volume"]),
     )
     r = client.post(

@@ -24,6 +24,8 @@ clock.
 import asyncio
 from datetime import datetime, timedelta
 
+import httpx
+
 from app.config import JST
 from conftest import freeze_fetch_time
 from test_fetch import make_fake_client
@@ -195,7 +197,7 @@ def test_fetch_all_batch_retry_records_note_in_fetch_runs(
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     main._fetch_lock = asyncio.Lock()
     monkeypatch.setattr(
-        main.httpx, "AsyncClient", make_fake_client()
+        httpx, "AsyncClient", make_fake_client()
     )
 
     db.execute(

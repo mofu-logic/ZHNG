@@ -59,7 +59,7 @@ FROZEN_FETCH_TIME = datetime(2026, 11, 25, 20, 0, tzinfo=JST)
 
 
 def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
-    """Pin datetime.now() in fetch_service, main and routes/holdings
+    """Pin datetime.now() in fetch_service and routes/holdings
     to the given moment."""
 
     class FrozenDateTime(datetime):
@@ -70,7 +70,6 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
             return moment.astimezone(tz)
 
     monkeypatch.setattr(fetch_service, "datetime", FrozenDateTime)
-    monkeypatch.setattr(main, "datetime", FrozenDateTime)
     monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
 
 TABLES = [

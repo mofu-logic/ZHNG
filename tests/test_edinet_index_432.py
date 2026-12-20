@@ -1049,7 +1049,7 @@ def test_nightly_batch_does_not_sync_edinet(
 
     monkeypatch.setattr(asyncio, "sleep", no_sleep)
     main._fetch_lock = asyncio.Lock()
-    monkeypatch.setattr(main.httpx, "AsyncClient", make_fake_client())
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     _seed_progress(edinet_db, date(2026, 11, 24))
     db.execute(
         "INSERT INTO stocks(code, name, market)"
