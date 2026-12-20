@@ -4,22 +4,6 @@
 購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
 反映する（set_stock_policy）。
 
-方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
-購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
-反映する（set_stock_policy）。
-
-方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
-購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
-反映する（set_stock_policy）。
-
-方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
-購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
-反映する（set_stock_policy）。
-
-方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
-購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
-反映する（set_stock_policy）。
-
 #114 で配当・優待マスタ（dividend_benefits）から判断列を分離した
 際に benefits 節へ置いた判断の読み書きを、関心事を分けるため
 独立モジュールへ切り出した（純粋な移動、振る舞いは変えない）。
@@ -51,6 +35,19 @@ def get_stock_judgment(conn, code):
         " FROM stock_judgments WHERE code = %s",
         (code,),
     ).fetchone()
+
+
+def _advance_candidate_judgment_date(conn, code, today):
+    """候補銘柄なら候補の判断更新日を進める。
+
+    方針は銘柄に対して1つ（Issue #582）なので、どの画面で
+    方針を変えても購入候補画面経由と同じく候補の判断更新日が
+    進むようにする。候補でなければ何もしない。
+    """
+    conn.execute(
+        "UPDATE candidates SET judgment_updated_on = %s WHERE code = %s",
+        (today, code),
+    )
 
 
 def _field_changed(key, current, new):
@@ -87,11 +84,13 @@ def upsert_stock_judgment(conn, code, **fields):
         )
         return True
     current = get_stock_judgment(conn, code)
-    if any(
-        _field_changed(k, current[k] if current else None, v)
-        for k, v in fields.items()
-    ):
-        fields["judgment_on"] = datetime.now(JST).date()
+    changed = [
+        k for k, v in fields.items()
+        if _field_changed(k, current[k] if current else None, v)
+    ]
+    today = datetime.now(JST).date()
+    if changed:
+        fields["judgment_on"] = today
     cols = list(fields)
     conn.execute(
         f"INSERT INTO stock_judgments(code, {', '.join(cols)})"
@@ -100,6 +99,8 @@ def upsert_stock_judgment(conn, code, **fields):
         + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),
         (code, *fields.values()),
     )
+    if "policy" in changed:
+        _advance_candidate_judgment_date(conn, code, today)
     return True
 
 
@@ -107,7 +108,8 @@ def set_stock_policy(conn, code, policy):
     """銘柄の方針を設定する（Issue #582）。
 
     空文字は未設定（None）として扱う。実際に変わったときだけ
-    judgment_on を当日（JST）へ進め、変わったかどうかを返す。
+    judgment_on を当日（JST）へ進め、候補銘柄なら候補の
+    判断更新日も進める。変わったかどうかを返す。
     銘柄マスタの有無は問わない（購入候補・買い履歴だけの銘柄
     でも方針を持てるようにするため）。
     """
@@ -117,11 +119,13 @@ def set_stock_policy(conn, code, policy):
         return False
     if current is not None and (current["policy"] or None) == policy:
         return False
+    today = datetime.now(JST).date()
     conn.execute(
         "INSERT INTO stock_judgments(code, policy, judgment_on)"
         " VALUES (%s, %s, %s)"
         " ON CONFLICT(code) DO UPDATE SET"
         " policy = EXCLUDED.policy, judgment_on = EXCLUDED.judgment_on",
-        (code, policy, datetime.now(JST).date()),
+        (code, policy, today),
     )
+    _advance_candidate_judgment_date(conn, code, today)
     return True

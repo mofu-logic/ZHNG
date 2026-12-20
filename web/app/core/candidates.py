@@ -4,22 +4,6 @@
 Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
 方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
 
-方針は候補では持たず、銘柄の方針（stock_judgments.policy、
-Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
-方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
-
-方針は候補では持たず、銘柄の方針（stock_judgments.policy、
-Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
-方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
-
-方針は候補では持たず、銘柄の方針（stock_judgments.policy、
-Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
-方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
-
-方針は候補では持たず、銘柄の方針（stock_judgments.policy、
-Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
-方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
-
 services.py から切り出した candidates 節（Issue #181 単位2）。
 振る舞いは変えない（純粋な移動）。
 
@@ -270,6 +254,7 @@ def update_candidate(conn, code, **fields):
         tuple(params),
     )
     return cur.rowcount > 0
+
 
 def _field_changed(key, current, new):
     """保存値と新しい値が実際に異なるか（判断更新日の更新判定）。

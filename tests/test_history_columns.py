@@ -366,8 +366,11 @@ def test_history_page_uses_shared_policy_checks(client, db):
     assert page.count("buildPolicyChecks(") >= 2
     assert page.count("policyFromChecks(") >= 2
     # The submit handler no longer reads a free-text policy field.
+    # buyPolicyToSend reads the shared checkboxes via policyFromChecks
+    # and sends null when the policy is unchanged (Issue #582), so
+    # out-of-vocabulary parts are not dropped by an untouched submit.
     js = _handler_js(page, "buy-form", "getElementById('sell-form')")
-    assert "policyFromChecks" in js
+    assert "buyPolicyToSend()" in js
     assert "strOrNull(f.get('policy'))" not in js
 
 

@@ -222,3 +222,84 @@ def test_ai_context_policy_appears_once(db):
     assert text.count("方針=") == 1
     assert "方針=配当・優待" in text
     assert "判断メモ" in text and "候補メモ" in text
+
+
+# ------------------------------------------- レビュー修正（PR #593）
+
+def test_buy_dialog_unchanged_policy_sends_null(client, db):
+    # 語彙外部分を含む方針はチェックボックスに写らないため、
+    # 方針に触れていない購入では null（送らない）にして落とさない。
+    _seed_stock(db)
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy)"
+        " VALUES ('5820', '配当・長期保有')")
+    db.commit()
+    page = client.get("/orders-and-stock-events").text
+    assert "buyPolicyToSend" in page
+    assert "policy: buyPolicyToSend()" in page
+    # null で買えば語彙外部分も含め方針は残る（API 側の契約）
+    r = client.post("/api/v1/buys", json=_buy_payload(policy=None))
+    assert r.status_code == 201, r.text
+    assert r.json()["policy"] == "配当・長期保有"
+    assert _policy_of(db, "5820") == "配当・長期保有"
+
+
+def _candidate_updated_on(db, code="5820"):
+    row = db.execute(
+        "SELECT judgment_updated_on FROM candidates WHERE code = %s",
+        (code,)).fetchone()
+    return row["judgment_updated_on"]
+
+
+def test_stock_detail_policy_change_advances_candidate_date(client, db):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    _seed_stock(db)
+    db.execute(
+        "INSERT INTO candidates(code, judgment_updated_on)"
+        " VALUES ('5820', '2026-12-01')")
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
+    db.commit()
+    # 変わらない方針の保存では候補の判断更新日は進まない
+    r = client.put("/api/v1/stock-judgments/5820", json={"policy": "配当"})
+    assert r.status_code == 200, r.text
+    assert str(_candidate_updated_on(db)) == "2026-12-01"
+    # 銘柄詳細で方針を変えたら、購入候補画面経由と同じく
+    # 候補の判断更新日も当日へ進む
+    r = client.put("/api/v1/stock-judgments/5820", json={"policy": "優待"})
+    assert r.status_code == 200, r.text
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    assert _candidate_updated_on(db) == today
+    rows = client.get("/api/v1/candidates").json()
+    assert rows[0]["judgment_updated_on"] == today.isoformat()
+
+
+def test_buy_policy_change_advances_candidate_date(client, db):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    _seed_stock(db)
+    db.execute(
+        "INSERT INTO candidates(code, judgment_updated_on)"
+        " VALUES ('5820', '2026-12-01')")
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
+    db.commit()
+    r = client.post("/api/v1/buys", json=_buy_payload(policy="優待"))
+    assert r.status_code == 201, r.text
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    assert _candidate_updated_on(db) == today
+
+
+def test_stock_detail_judgment_failure_skips_candidate_save(client, db):
+    _seed_stock(db)
+    db.execute("INSERT INTO candidates(code) VALUES ('5820')")
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy)"
+        " VALUES ('5820', '配当・長期保有')")
+    db.commit()
+    page = client.get("/stocks/5820").text
+    # 判断側の保存に失敗したら候補側の保存へ進まない（部分保存回避）
+    assert "if (!view) return;" in page
+    # 方針に触れていない保存では方針を送らず、語彙外部分を落とさない
+    assert "delete payload.policy;" in page

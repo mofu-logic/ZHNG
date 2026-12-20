@@ -511,6 +511,8 @@ class CandidateOut(BaseModel):
     policy: str | None
     memo: str | None
     target_price: float | None
+    # 銘柄詳細の保存後に判断更新日の表示を更新するために返す
+    judgment_updated_on: date | None = None
     reached: bool
 
 

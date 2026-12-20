@@ -632,17 +632,35 @@
       return r.json();
     }
     var code = {{ code|tojson }};
+    // 保存済みの方針。語彙（値上がり／配当／優待）外の部分は
+    // チェックに写らないため、方針に触れていない保存では方針を
+    // 送らず、語彙外部分を落とさない。
+    var savedPolicy = {{ ((judgment.policy or '') if judgment else '')|tojson }};
+    function policyVocab(policy) {
+      return POLICY_PARTS.filter(function (p) {
+        return (policy || '').split('・').indexOf(p) >= 0;
+      }).join('・');
+    }
     var judgmentForm = document.getElementById('judgment-form');
     if (judgmentForm) {
       judgmentForm.addEventListener('submit', function (e) { e.preventDefault(); });
       judgmentForm.addEventListener('change', async function () {
+        var checkedPolicy = policyFromChecks(judgmentForm.querySelectorAll('[name="policy_part"]'));
         var payload = {
-          policy: policyFromChecks(judgmentForm.querySelectorAll('[name="policy_part"]')),
+          policy: checkedPolicy,
           judgment_note: strOrNull(judgmentForm.querySelector('[name="judgment_note"]').value),
           funding_target: judgmentForm.querySelector('[name="funding_target"]').checked,
         };
+        var policyChanged = checkedPolicy !== policyVocab(savedPolicy);
+        if (!policyChanged) {
+          delete payload.policy;
+        }
         var view = await saveByApi('/api/v1/stock-judgments/' + encodeURIComponent(code), payload, 'judgment-save-error');
-        if (view && view.judgment_on) {
+        // 判断側の保存に失敗したら候補側の保存へ進まない
+        // （片方だけ保存される形を避ける）。
+        if (!view) return;
+        if (policyChanged) savedPolicy = checkedPolicy;
+        if (view.judgment_on) {
           document.getElementById('judgment-on').textContent = view.judgment_on;
         }
         if (judgmentForm.dataset.candidate) {
