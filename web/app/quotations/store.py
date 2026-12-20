@@ -89,9 +89,9 @@ def store_rows(conn, market, snap_date, rows):
     no_trade = 0
     with conn.cursor() as cur:
         for row in rows:
+            current_market = (registered.get(row.code) or "").strip()
             if market != "東証" and row.code in same_day \
-                    and not (registered.get(row.code) or "").startswith(
-                        market):
+                    and not current_market.startswith(market):
                 continue  # 東証優先。他市場は補完だけする
             close = row.close
             prev_close = row.prev_close
@@ -114,18 +114,18 @@ def store_rows(conn, market, snap_date, rows):
 def _reflect_registered(conn, market, rows, registered):
     """登録済み銘柄の市場・業種を stocks へ反映する（#587）。
 
-    対象は取り込んだ行に含まれる登録済み銘柄で、現在の市場が空、
-    または取り込み市場名で始まる銘柄のみ。業種が無い行では
-    既存業種を消さない。呼び出し側がコミットする。
+    対象は取り込んだ行に含まれる登録済み銘柄で、現在の市場が空
+    （空白のみを含む）、または取り込み市場名で始まる銘柄のみ。
+    業種が無い行では既存業種を消さない。呼び出し側がコミットする。
     """
     with conn.cursor() as cur:
         for row in rows:
-            current = registered.get(row.code)
-            if row.code not in registered or (
-                    current and not current.startswith(market)):
+            if row.code not in registered:
                 continue
-            segment = (row.segment or "").strip()
-            label = quotation_market_label(market, segment)
+            current = (registered[row.code] or "").strip()
+            if current and not current.startswith(market):
+                continue
+            label = quotation_market_label(market, row.segment)
             industry = (row.industry or "").strip() or None
             if industry is not None:
                 industry = INDUSTRY_ALIASES.get(industry, industry)

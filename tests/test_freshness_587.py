@@ -23,6 +23,10 @@
   別名表記（情報・通信等）が入っていても、夜間反映が正式名化
   済みの業種を別名表記へ戻したり、新規登録が別名表記で
   登録したりしない。
+- 空白・空文字の前処理も3経路で揃える。区分・業種の前後空白は
+  除去し、空文字・空白のみの業種は「業種が無い」として既存業種を
+  消さず、空白のみの区分は市場名のみとし、空白のみの
+  stocks.market は空として取り込み時反映の対象にする。
 
 解析用DBは既存テスト（test_jquants_487 等）の流儀に従い、
 本体テストDB名に "_analysis" を付けた別DBを使う。
@@ -100,9 +104,10 @@ def test_store_rows_updates_market_and_industry_of_registered(db):
         "対象外銘柄", "東証", "化学")
 
 
-@pytest.mark.parametrize("empty_market", [None, ""])
+@pytest.mark.parametrize("empty_market", [None, "", " "])
 def test_store_rows_fills_empty_market_from_any_market(db, empty_market):
-    # 市場が空の登録銘柄は、取り込んだ市場の表示で埋める
+    # 市場が空（空白のみを含む）の登録銘柄は、取り込んだ市場の
+    # 表示で埋める
     _seed_stock(db, "8228", "マルイチ産商", empty_market, None)
     qstore.store_rows(db, "名証", SNAP, [
         _row("8228", segment="メイン", industry="卸売業")])
@@ -422,3 +427,63 @@ def test_resolve_normalizes_quotation_industry_aliases(
     assert market == "東証（プライム）"
     assert name == "別名テスト"
     assert fields["業種"] == expected
+
+
+# -------------------------------------- 空白・空文字の前処理の一致
+
+@pytest.mark.parametrize("blank_industry", ["", " "])
+def test_apply_quotation_blank_industry_keeps_existing(
+        db, analysis_db, blank_industry):
+    # 夜間反映でも、空文字・空白のみの業種は「業種が無い」として
+    # 既存業種を上書きしない。区分の前後空白も除去する
+    _seed_stock(db, "1234", "空白テスト", "東証", "化学")
+    _seed_quotation_master(
+        db, "1234", "東証", " プライム ", blank_industry)
+    result = _apply(db, analysis_db)
+    assert result["ng"] == 0
+    assert tuple(_stock(db, "1234").values()) == (
+        "空白テスト", "東証（プライム）", "化学")
+
+
+def test_apply_quotation_padded_alias_and_segment_normalized(
+        db, analysis_db):
+    # 空白付きの別名業種も正式名へ寄せ、区分の空白も表示に入れない
+    _seed_stock(db, "1234", "空白テスト", "東証", "化学")
+    _seed_quotation_master(
+        db, "1234", "東証", " プライム ", " 情報・通信 ")
+    result = _apply(db, analysis_db)
+    assert result["ng"] == 0
+    assert tuple(_stock(db, "1234").values()) == (
+        "空白テスト", "東証（プライム）", "情報・通信業")
+
+
+def test_apply_quotation_blank_segment_is_market_only(db, analysis_db):
+    # 空白のみの区分は区分が無いものとして市場名のみにする
+    _seed_stock(db, "1234", "空白テスト", "東証（プライム）", "小売業")
+    _seed_quotation_master(db, "1234", "東証", " ", "化学")
+    result = _apply(db, analysis_db)
+    assert result["ng"] == 0
+    assert tuple(_stock(db, "1234").values()) == (
+        "空白テスト", "東証", "化学")
+
+
+def test_resolve_quotation_padded_alias_and_segment_normalized(
+        db, analysis_db, monkeypatch):
+    # 新規登録の解決でも空白付きの区分・別名業種を寄せて返す
+    # （3経路の前処理を揃える守りのテスト）
+    from app import stock_resolve
+    from app.jquants_fins import ensure_jquants_schema
+    ensure_jquants_schema(analysis_db)
+    analysis_db.commit()
+    _seed_quotation_master(
+        db, "1234", "東証", " プライム ", " 情報・通信 ",
+        short_name="空白テスト")
+    monkeypatch.setattr(
+        stock_resolve, "_analysis_db", lambda: _conn_ctx(analysis_db))
+    monkeypatch.setattr(
+        stock_resolve, "_main_db", lambda: _conn_ctx(db))
+    market, name, price, fields = asyncio.run(
+        stock_resolve.fetch_one_quote("1234", allow_no_price=True))
+    assert market == "東証（プライム）"
+    assert name == "空白テスト"
+    assert fields["業種"] == "情報・通信業"

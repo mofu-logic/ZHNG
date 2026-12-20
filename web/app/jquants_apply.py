@@ -65,11 +65,12 @@ def _apply_quotation_master(main_conn, stock, quotation):
     """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。
 
     業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時反映と
-    揃える）。業種が無い行では既存の業種を消さない。
+    揃える）。業種の前後空白は除去し、空文字・空白のみの業種は
+    業種が無いものとして既存の業種を消さない。
     """
     market = quotation_market_label(
         quotation["market"], quotation["segment"])
-    industry = quotation["industry"]
+    industry = (quotation["industry"] or "").strip() or None
     if industry is not None:
         industry = INDUSTRY_ALIASES.get(industry, industry)
     main_conn.execute(

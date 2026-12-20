@@ -15,9 +15,11 @@ QUOTATION_MARKET_PRIORITY = {
 def quotation_market_label(market, segment):
     """stocks.market に保持する市場表示。区分が空なら市場名のみ。
 
-    区分はそのまま埋め込む（前後空白の除去は呼び出し側の扱いに
-    任せる）。
+    区分の前後空白はここで除去し、空文字・空白のみの区分は
+    区分が無いものとして市場名のみにする（取り込み時反映・
+    夜間反映・新規登録の解決で前処理を揃える）。
     """
+    segment = (segment or "").strip()
     if segment:
         return f"{market}（{segment}）"
     return market
