@@ -266,6 +266,31 @@ NULL の銘柄はそれより前の終値を採用する。終値が一度も
 | `price` | numeric | | 現在値（円）。直近の終値 |
 | `captured_at` | timestamptz | | 取得日時。終値の日の15:30 JST |
 
+### current_indicators（指標・配当の読み口、VIEW）
+
+指標・配当の表示用導出（VIEW）。実テーブルではなく、日次
+スナップショットから銘柄ごとに1行を返す。指標（PER・PBR・
+自己資本比率・時価総額・ROE）は項目ごとに値が入っている
+直近の行の値と根拠開示日を組で返し、配当は最新開示の配当
+予想（開示日が最も新しい値。開示日未記録の行は行の日付を
+実効日として比べる）を返す。相場表取り込み直後で最新行の
+指標・配当が空でも、候補・詳細・データ更新・AI文脈の表示が
+空欄にならないための読み口で、定義はこの VIEW に集約する
+（ADR 029）。`snap_date`／`prev_close` は最新行のもの。
+正は `daily_snapshots` であり、この VIEW へ書き込む経路はない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | | 銘柄コード |
+| `snap_date` | date | | 最新スナップショット行の日付 |
+| `prev_close` | numeric | | 最新行の前日終値（円） |
+| `dividend_forecast` | numeric | | 最新開示の配当予想（円） |
+| `dividend_disc_date` | date | | その配当予想の開示日（未記録はNULL） |
+| `dividend_yield` | numeric | | その配当行に保存された配当利回り |
+| `dividend_effective_date` | date | | 配当の実効日（開示日、未記録なら行の日付） |
+| `per`／`pbr`／`equity_ratio`／`market_cap_m`／`roe` | numeric | | 項目ごとに値のある直近行の指標 |
+| `pbr_disc_date`／`equity_ratio_disc_date`／`market_cap_disc_date`／`roe_disc_date` | date | | 各指標の根拠開示日（値を取った行のもの） |
+
 ### daily_snapshots（日次スナップショット）
 
 日次の終値と指標。時系列グラフや前日比較の土台。

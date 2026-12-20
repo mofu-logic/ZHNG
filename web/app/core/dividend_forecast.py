@@ -6,7 +6,10 @@
 開示日が未記録の行は、その行の日付時点で表示されていた値と
 して扱い、行の日付を実効日として開示日と比べる（移行前の
 マスタ値など、開示日が分からないまま表示されていた値を、
-古い開示の値で無言に置き換えないため）。
+古い開示の値で無言に置き換えないため）。定義の実体は指標と
+共通の読み口 current_indicators VIEW（項目ごとに値のある
+直近行を返す、マイグレーション 0033）に集約し、ここはその
+配当列への入口だけを持つ。
 
 - 流れは「蓄積データ（J-Quants財務サマリー）→ 日次
   スナップショット → 配当・優待画面」。マスタ
@@ -20,33 +23,20 @@
   新しい方を返す上書き層にする。日次スナップショットの履歴
   自体は書き換えない（Issue #538）。
 """
+from app.core.current_indicators import indicators_join_sql
 from app.formatting import fnum
-
-# 実効日の新しい順。同日なら開示日付きを優先し、次に行の日付。
-_ORDER_SQL = (
-    " ORDER BY COALESCE(dividend_disc_date, snap_date) DESC,"
-    "  dividend_disc_date DESC NULLS LAST, snap_date DESC LIMIT 1"
-)
 
 
 def dividend_join_sql(code_expr, alias="div"):
-    """最新開示の配当予想を引く LEFT JOIN LATERAL の SQL。
+    """最新開示の配当予想を引く LEFT JOIN の SQL。
 
-    結合先は {alias}.dividend_forecast / {alias}.dividend_disc_date /
-    {alias}.dividend_yield（配当行に保存された利回り）。
-    code_expr は結合元の銘柄コード式（例: "h.code"）。一覧系の
-    画面・APIはこの結合を通してだけ配当予想を見る。
+    結合先は読み口 current_indicators で、{alias}.dividend_forecast
+    / {alias}.dividend_disc_date / {alias}.dividend_yield（配当行に
+    保存された利回り）が使える。code_expr は結合元の銘柄コード式
+    （例: "h.code"）。一覧系の画面・APIはこの結合を通してだけ
+    配当予想を見る。
     """
-    return (
-        " LEFT JOIN LATERAL ("
-        "  SELECT dividend_forecast, dividend_disc_date,"
-        "         dividend_yield"
-        "  FROM daily_snapshots"
-        f"  WHERE code = {code_expr}"
-        "   AND dividend_forecast IS NOT NULL"
-        + _ORDER_SQL +
-        f" ) {alias} ON true"
-    )
+    return indicators_join_sql(code_expr, alias)
 
 
 def dividend_value_sql(alias="div"):
@@ -62,10 +52,9 @@ def latest_dividend(conn, code):
     "source": 出所の文言}。AI相談文脈と銘柄詳細が使う。
     """
     row = conn.execute(
-        "SELECT dividend_forecast, dividend_disc_date, snap_date"
-        " FROM daily_snapshots"
-        " WHERE code = %s AND dividend_forecast IS NOT NULL"
-        + _ORDER_SQL,
+        "SELECT dividend_forecast, dividend_disc_date,"
+        " dividend_effective_date FROM current_indicators"
+        " WHERE code = %s AND dividend_forecast IS NOT NULL",
         (code,),
     ).fetchone()
     if row is None:
@@ -80,5 +69,5 @@ def latest_dividend(conn, code):
                   "J-Quants反映後に開示日が入ります）")
     return {"value": fnum(row["dividend_forecast"]),
             "disc_date": disc,
-            "effective_date": disc or row["snap_date"],
+            "effective_date": row["dividend_effective_date"],
             "source": source}

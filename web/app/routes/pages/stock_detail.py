@@ -11,6 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.core.ai_consultation import load_ai_section
+from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
 from app.core.derivation_trace import derive_trace
 from app.db import db
@@ -238,17 +239,14 @@ def _benefit_facts(conn, code, holdings, price):
 
 
 def _indicator_facts(conn, code):
-    """最新スナップショットの指標（PBR・自己資本比率・時価総額・ROE）。
+    """指標（PBR・自己資本比率・時価総額・ROE）を読み口から引く。
 
-    値はJ-Quants財務サマリーから反映されたもので（ROEは通期ROE項目そのもの）、
-    項目ごとの根拠開示日を併せて返す。行が無ければ全てNone。
+    値はJ-Quants財務サマリーから反映されたもので（ROEは通期ROE項目
+    そのもの）、項目ごとに値のある直近行の値と根拠開示日を返す
+    （current_indicators、相場表取り込み直後の空欄の窓でも消えない、
+    Issue #577）。行が無ければ全てNone。
     """
-    row = conn.execute(
-        "SELECT pbr, pbr_disc_date, equity_ratio,"
-        " equity_ratio_disc_date, market_cap_m, market_cap_disc_date,"
-        " roe, roe_disc_date"
-        " FROM daily_snapshots WHERE code = %s"
-        " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
+    row = fetch_indicators(conn, code)
     if row is None:
         return dict(pbr=None, pbr_disc_date=None, equity_ratio=None,
                     equity_ratio_disc_date=None, market_cap_m=None,

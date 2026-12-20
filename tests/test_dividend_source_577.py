@@ -15,6 +15,11 @@
   銘柄のスナップショットだけを更新する。配当変化は反映前の
   「最新開示の配当予想」と比べて記録し、古い開示の反映では
   新しい実効日の値を上書きも変化記録もしない。
+- 指標（PER・PBR・自己資本比率・時価総額・ROE）と配当の
+  読み取りは、項目ごとに値のある直近行を返す読み口
+  current_indicators VIEW に寄せる。相場表取り込みから夜間
+  バッチまでの間、最新行に終値しか無くても候補・詳細で
+  空欄にならない。価格依存指標は表示時に再計算しない。
 """
 from datetime import date
 
@@ -415,3 +420,98 @@ def test_apply_does_not_overwrite_newer_disclosure(db):
     changes = db.execute(
         "SELECT count(*) AS n FROM dividend_changes").fetchone()
     assert changes["n"] == 0
+
+
+# -------------------------------------- 指標・配当の空欄の窓（追加決定）
+
+def _seed_indicator_row(db, code, snap_date, close, prev_close=None,
+                        dividend=None, disc_date=None, per=None,
+                        pbr=None, pbr_disc=None, equity=None,
+                        equity_disc=None, market_cap=None,
+                        market_cap_disc=None, roe=None, roe_disc=None):
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close, dividend_forecast, dividend_disc_date, per,"
+        " pbr, pbr_disc_date, equity_ratio, equity_ratio_disc_date,"
+        " market_cap_m, market_cap_disc_date, roe, roe_disc_date)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+        " %s, %s, %s)",
+        (code, snap_date, close, prev_close, dividend, disc_date, per,
+         pbr, pbr_disc, equity, equity_disc, market_cap,
+         market_cap_disc, roe, roe_disc))
+
+
+def test_indicators_survive_quotation_import_window(client, db):
+    """相場表取り込み直後（最新行の指標・配当が空）でも消えない。
+
+    夜間バッチの反映までは最新行に終値しか無いため、候補・詳細の
+    指標と配当は項目ごとに値のある直近行から出す。価格依存指標は
+    表示時に再計算せず、直近の保存値をそのまま出す。
+    """
+    _seed_stock(db, code="9999")
+    db.execute("INSERT INTO candidates(code) VALUES ('9999')")
+    _seed_indicator_row(
+        db, "9999", "2026-12-17", 1000, dividend=55,
+        disc_date="2026-09-24", per=10, pbr=2.0,
+        pbr_disc="2026-09-24", equity=42.5, equity_disc="2026-09-24",
+        market_cap=9900, market_cap_disc="2026-09-24", roe=12.3,
+        roe_disc="2026-09-24")
+    # 相場表取り込み直後の行: 終値・前日終値だけ
+    _seed_indicator_row(db, "9999", "2026-12-18", 1100,
+                        prev_close=1000)
+    db.commit()
+
+    from app.core.candidates import list_candidate_rows
+    rows = list_candidate_rows(db)
+    assert len(rows) == 1
+    row = rows[0]
+    assert float(row["per"]) == 10.0
+    assert float(row["pbr"]) == 2.0
+    assert row["pbr_disc_date"] == date(2026, 9, 24)
+    assert float(row["equity_ratio"]) == 42.5
+    assert float(row["roe"]) == 12.3
+    assert float(row["dividend_forecast"]) == 55.0
+    # フィルタも読み口の値で効く（空欄扱いで落ちない）
+    filtered = list_candidate_rows(db, filters={"pbr_min": 1.5})
+    assert [r["code"] for r in filtered] == ["9999"]
+
+    listed = client.get("/api/v1/candidates").json()
+    assert listed[0]["per"] == 10.0
+    assert listed[0]["pbr"] == 2.0
+    assert listed[0]["equity_ratio"] == 42.5
+    assert listed[0]["roe"] == 12.3
+
+    page = client.get("/stocks/9999").text
+    assert "9,900" in page
+    assert "42.50%" in page
+    assert "12.30%" in page
+    assert "2026-09-24" in page
+
+
+def test_indicators_come_from_latest_row_having_each_item(client, db):
+    """項目ごとに、値のある直近行から値と開示日を組で出す。"""
+    _seed_stock(db, code="9999")
+    db.execute("INSERT INTO candidates(code) VALUES ('9999')")
+    _seed_indicator_row(
+        db, "9999", "2026-12-15", 900, equity=40.0,
+        equity_disc="2026-06-01", market_cap=8000,
+        market_cap_disc="2026-06-01")
+    _seed_indicator_row(
+        db, "9999", "2026-12-17", 1000, per=10, pbr=2.0,
+        pbr_disc="2026-09-24", roe=12.3, roe_disc="2026-09-24")
+    _seed_indicator_row(db, "9999", "2026-12-18", 1100,
+                        prev_close=1000)
+    db.commit()
+
+    from app.core.candidates import list_candidate_rows
+    row = list_candidate_rows(db)[0]
+    assert float(row["pbr"]) == 2.0
+    assert row["pbr_disc_date"] == date(2026, 9, 24)
+    assert float(row["equity_ratio"]) == 40.0
+    assert row["equity_ratio_disc_date"] == date(2026, 6, 1)
+    assert float(row["roe"]) == 12.3
+
+    page = client.get("/stocks/9999").text
+    assert "8,000" in page
+    assert "2026-06-01" in page
+    assert "2026-09-24" in page

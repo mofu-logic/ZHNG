@@ -13,7 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from app.config import JST
-from app.core.dividend_forecast import dividend_join_sql
+from app.core.current_indicators import indicators_join_sql
 
 
 # ------------------------------------------------------------- candidates
@@ -26,14 +26,15 @@ _UPDATE_FIELDS = ("policy", "memo", "target_price", "priority")
 # （前日終値代替の維持）。
 _CLOSE_SQL = "COALESCE(cp.price, snap.prev_close)"
 
-# 配当予想は最新開示の配当予想（core.dividend_forecast の入口、
-# div 結合）から引く。配当利回りはその配当を現在値で割って求め、
-# スナップショット行に保存された利回りには依存しない（最新行の
-# 配当列が空でも配当・利回りが消えない、Issue #577）。
+# 配当・指標は読み口 current_indicators（項目ごとに値のある
+# 直近行、snap 結合）から引く。配当は最新開示の配当予想で、
+# 配当利回りはその配当を現在値で割って求め、スナップショット行に
+# 保存された利回りには依存しない。相場表取り込み直後で最新行の
+# 配当・指標が空でも消えない（Issue #577）。
 _DIV_YIELD_SQL = (
     f"(CASE WHEN {_CLOSE_SQL} IS NOT NULL AND {_CLOSE_SQL} <> 0"
-    " AND div.dividend_forecast IS NOT NULL"
-    f" THEN div.dividend_forecast / {_CLOSE_SQL} * 100 END)"
+    " AND snap.dividend_forecast IS NOT NULL"
+    f" THEN snap.dividend_forecast / {_CLOSE_SQL} * 100 END)"
 )
 
 # 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
@@ -61,8 +62,8 @@ _SORT_SQL = {
         f" THEN ({_CLOSE_SQL} - snap.prev_close)"
         " / snap.prev_close * 100 END, 0)"
     ),
-    "dividend": "COALESCE(div.dividend_forecast, 0)",
-    "dividend_disc_date": "div.dividend_disc_date",
+    "dividend": "COALESCE(snap.dividend_forecast, 0)",
+    "dividend_disc_date": "snap.dividend_disc_date",
     "dividend_yield": f"COALESCE({_DIV_YIELD_SQL}, 0)",
     "per": "COALESCE(snap.per, 0)",
     "pbr": "COALESCE(snap.pbr, 0)",
@@ -130,12 +131,14 @@ def _filter_sql(filters):
 
 
 def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
-    """Purchase candidates with their latest daily snapshot.
+    """Purchase candidates with their current indicators.
 
     Registration writes no price store (Issue #137/#441); the
     current price is the latest imported close (current_prices),
     or the latest snapshot's previous close when no close exists
-    yet.
+    yet. Dividend and indicators come from the current_indicators
+    view (latest row having each item), so they do not blank out
+    between quotation import and the nightly reflect (Issue #577).
 
     sort_key / sort_dir are only used by the candidates page for
     server-side sorting (Issue #262); the default keeps the
@@ -152,20 +155,16 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
                {_CLOSE_SQL} AS close_price,
                cp.price AS current_price,
                snap.prev_close,
-               div.dividend_forecast,
+               snap.dividend_forecast,
                {_DIV_YIELD_SQL} AS dividend_yield, snap.per, snap.pbr,
-               div.dividend_disc_date, snap.pbr_disc_date,
+               snap.dividend_disc_date, snap.pbr_disc_date,
                snap.equity_ratio, snap.equity_ratio_disc_date,
                snap.roe, snap.roe_disc_date
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN benefits ben ON ben.code = c.code
-        LEFT JOIN LATERAL (
-            SELECT * FROM daily_snapshots d
-            WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
-        ) snap ON true
         LEFT JOIN current_prices cp ON cp.code = c.code
-        """ + dividend_join_sql("c.code")
+        """ + indicators_join_sql("c.code", "snap")
         + where
         + _order_sql(sort_key, sort_dir),
         params,
@@ -255,11 +254,8 @@ def candidates_at_target(conn):
                {_CLOSE_SQL} AS close_price
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
-        LEFT JOIN LATERAL (
-            SELECT * FROM daily_snapshots d
-            WHERE d.code = c.code ORDER BY d.snap_date DESC LIMIT 1
-        ) snap ON true
         LEFT JOIN current_prices cp ON cp.code = c.code
+        """ + indicators_join_sql("c.code", "snap") + """
         WHERE c.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
           AND {_CLOSE_SQL} <= c.target_price
