@@ -106,14 +106,23 @@ def delete_benefit(conn, code):
 
 def update_benefit(conn, code, **fields):
     """Partial update of the benefit fields (benefit_value /
-    benefit_desc), whose source of truth is now the benefits table
-    (#114). Fields omitted by the caller keep their stored value; a
-    field explicitly set to None is cleared. Judgment fields are not
-    handled here anymore (they live in stock_judgments). An empty
-    update only checks that the master row exists.
+    benefit_desc / benefit_record_months / benefit_official_url),
+    whose source of truth is now the benefits table (#114, #579).
+    Fields omitted by the caller keep their stored value; a field
+    explicitly set to None is cleared (record months clear to []).
+    Judgment fields are not handled here anymore (they live in
+    stock_judgments). An empty update only checks that the master
+    row exists. Value validation (months range, URL scheme) is the
+    API schema's job; here the stored form is only normalized.
     """
     fields = {k: v for k, v in fields.items()
-              if k in ("benefit_value", "benefit_desc", "benefit_status")}
+              if k in ("benefit_value", "benefit_desc", "benefit_status",
+                       "benefit_record_months", "benefit_official_url")}
+    if "benefit_record_months" in fields:
+        fields["benefit_record_months"] = sorted(
+            set(fields["benefit_record_months"] or []))
+    if fields.get("benefit_official_url") == "":
+        fields["benefit_official_url"] = None
     row = conn.execute(
         "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
     ).fetchone()

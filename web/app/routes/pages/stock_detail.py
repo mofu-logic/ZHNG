@@ -209,7 +209,8 @@ def _benefit_facts(conn, code, holdings, price):
     （購入候補のみの銘柄でも配当が出る、Issue #577）。
     """
     row = conn.execute(
-        "SELECT benefit_value, benefit_desc, benefit_status"
+        "SELECT benefit_value, benefit_desc, benefit_status,"
+        " benefit_record_months, benefit_official_url"
         " FROM benefits WHERE code = %s",
         (code,),
     ).fetchone()
@@ -218,7 +219,8 @@ def _benefit_facts(conn, code, holdings, price):
         return dict(dividend=None, dividend_disc_date=None,
                     dividend_yield=None, yb_yield=None,
                     benefit_value=None, benefit_desc=None,
-                    benefit_status=None)
+                    benefit_status=None, benefit_record_months=[],
+                    benefit_official_url=None)
     dividend = selected["value"] if selected is not None else None
     benefit_value = fnum(row["benefit_value"]) if row else None
     total_shares = sum(h["shares"] for h in holdings) or 100
@@ -235,6 +237,10 @@ def _benefit_facts(conn, code, holdings, price):
         benefit_value=benefit_value,
         benefit_desc=row["benefit_desc"] if row else None,
         benefit_status=row["benefit_status"] if row else None,
+        benefit_record_months=(
+            list(row["benefit_record_months"] or []) if row else []),
+        benefit_official_url=(
+            row["benefit_official_url"] if row else None),
     )
 
 
