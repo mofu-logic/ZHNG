@@ -32,7 +32,7 @@ def _quotation_master_by_code(main_conn):
     """相場表由来マスタを市場間優先で1銘柄1行に絞って返す。"""
     best = {}
     for row in main_conn.execute(
-            "SELECT code, market, segment, industry, snap_date"
+            "SELECT code, market, segment, industry"
             " FROM quotation_master").fetchall():
         current = best.get(row["code"])
         if current is None or _QUOTATION_PRIORITY[row["market"]] \
