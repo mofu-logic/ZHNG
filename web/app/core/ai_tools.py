@@ -22,10 +22,7 @@ _fetch_text_and_title／_extract_text／_trafilatura_result／
 _convert_pdf_via_sidecar と、検索上限などの定数）はここに置き、
 分割先へは呼び出し時点でこのモジュールの名前を渡す。注入が
 必要な分割先の関数は、分割前の署名のラッパーをここに置いて
-旧来の呼び方を保つ。他モジュールが正の import 名（re／
-evaluate_expression／format_chunk／get_result）は名前の
-再エクスポートのみで、このモジュール経由の差し替えは
-分割先の内部には効かない。web_fetch は SSRF 対策
+旧来の呼び方を保つ。web_fetch は SSRF 対策
 として http/https のみを許可し、名前解決後の IP を取得前と
 リダイレクト先で判定する。あわせて、利用規約で自動取得を
 禁止するサイトへの取得を同じ検証ゲートで拒否する（Issue #429、
@@ -33,7 +30,6 @@ evaluate_expression／format_chunk／get_result）は名前の
 """
 import ipaddress
 import json
-import re as re
 import socket
 import time as time
 from urllib.parse import urljoin, urlparse
@@ -42,9 +38,6 @@ import httpx
 import trafilatura as trafilatura
 from ddgs import DDGS
 
-from app.core.ai_calculator import (
-    evaluate_expression as evaluate_expression,
-)
 from app.core.ai_html_extract import (
     _extract_text,
     _extract_title,
@@ -69,8 +62,6 @@ from app.core.ai_tool_definitions import (
 from app.core.ai_tool_results import (
     find_result_by_url,
     format_card,
-    format_chunk as format_chunk,
-    get_result as get_result,
     save_result,
 )
 from app.core.ai_tool_runners import (
@@ -79,7 +70,6 @@ from app.core.ai_tool_runners import (
     _run_jgb_yield as _run_jgb_yield_impl,
     _run_read_result as _run_read_result_impl,
     _run_tool as _run_tool_impl,
-    _to_int as _to_int,
 )
 from app.core.ai_web_fetch_blocklist import validate_fetch_not_blocked
 from app.core.ai_web_search import (

@@ -48,7 +48,6 @@ from app.core.sale_profit import (
     _derived_avg_before_event as _derived_avg_before_event,
     _recalculate_sale_profit,
     _sale_profit,
-    _sale_profit_totals as _sale_profit_totals,
 )
 
 
