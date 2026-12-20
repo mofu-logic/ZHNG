@@ -573,6 +573,7 @@ class AssetCategoryOut(BaseModel):
 class AssetViewOut(BaseModel):
     categories: list[AssetCategoryOut]
     total_yen: int
+    stock_value_diff_yen: int | None
 
 
 class AssetMutationOut(AssetViewOut):
