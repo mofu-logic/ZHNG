@@ -53,13 +53,9 @@ import re
 from decimal import Decimal
 from pathlib import Path
 
-import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
     run_alembic_upgrade,
     scratch_db_url,
     seed_settings,
@@ -154,28 +150,6 @@ def _assert_holding(db, shares, avg_price, **key):
 def _apply_schema(conn):
     """スクラッチDBへ Alembic の baseline（upgrade head）を適用する。"""
     run_alembic_upgrade(scratch_db_url(conn.info.dbname))
-
-
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_events133a_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
 
 
 def test_schema_adds_event_group_id_column_to_holding_events(scratch_db):

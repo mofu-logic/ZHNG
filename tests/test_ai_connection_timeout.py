@@ -29,20 +29,14 @@ Red の確認（想定）: 現行コードには timeout_seconds 列も入力項
 """
 
 import json
-import os
 import re
-import subprocess
-import sys
 from pathlib import Path
 
 import httpx
-import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
+    run_alembic,
     run_alembic_upgrade,
     scratch_db_url,
 )
@@ -144,44 +138,6 @@ def _assert_timeout_rejected(response):
 # ------------------------------------------------------------- migration
 
 
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-@pytest.fixture()
-def scratch_db():
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_ai_timeout_scratch"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    conn = psycopg.connect(_conninfo(scratch))
-    yield conn
-    conn.close()
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
-def _run_alembic(dbname, target):
-    """指定リビジョンまで alembic upgrade する（conftest の head 版の
-    対象指定版）。"""
-    env = dict(os.environ, DATABASE_URL=scratch_db_url(dbname))
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c", str(WEB_DIR / "alembic.ini"),
-         "upgrade", target],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True, timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic upgrade {target} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-    return result
-
-
 def _scratch_columns(conn, table):
     return {
         row[0]
@@ -234,7 +190,8 @@ def test_migration_adds_timeout_seconds_column_with_default_600(scratch_db):
 def test_migration_backfills_existing_connections_with_600(scratch_db):
     # timeout 列が無い 0008 の状態で既存の接続を1件作り、head へ
     # 上げたときにその行にも 600 が入ること（既存接続のバックフィル）。
-    _run_alembic(scratch_db.info.dbname, "0008_ai_consultations")
+    run_alembic(scratch_db_url(scratch_db.info.dbname),
+                "upgrade", "0008_ai_consultations")
     cols_before = _scratch_columns(scratch_db, "ai_connections")
     assert "timeout_seconds" not in cols_before
     scratch_db.execute(

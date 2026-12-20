@@ -34,24 +34,20 @@
 """
 import asyncio
 import importlib.util
-import os
 import re
-import subprocess
-import sys
 from datetime import date, datetime
 from pathlib import Path
 
 import httpx
 import psycopg
 import pytest
-from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from app import fetch_service, main
 from app.config import JST
 from conftest import (
-    DB_AVAILABLE,
-    TEST_DB_URL,
     freeze_fetch_time,
+    run_alembic,
+    scratch_conninfo,
     scratch_db_url,
     seed_settings,
     seed_stock_holding,
@@ -369,43 +365,10 @@ def test_migration_0026_documents_irreversible_n225_delete():
     assert re.search(r"復元でき(ない|ません)|復元不可", text), text
 
 
-def _conninfo(dbname):
-    parts = conninfo_to_dict(TEST_DB_URL)
-    parts["dbname"] = dbname
-    return make_conninfo(**parts)
-
-
-def _alembic(db_url, *args):
-    env = dict(os.environ, DATABASE_URL=db_url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "-c",
-         str(WEB_DIR / "alembic.ini"), *args],
-        cwd=WEB_DIR, env=env, capture_output=True, text=True, timeout=180,
-    )
-    assert result.returncode == 0, (
-        f"alembic {' '.join(args)} が失敗しました:\n"
-        f"{result.stdout}\n{result.stderr}"
-    )
-
-
-@pytest.fixture()
-def migration_scratch_db():
-    if not DB_AVAILABLE:
-        pytest.skip("test database not available (set TEST_DATABASE_URL)")
-    base = conninfo_to_dict(TEST_DB_URL).get("dbname") or "stock_test"
-    scratch = f"{base}_mig502"
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-        admin.execute(f'CREATE DATABASE "{scratch}"')
-    yield scratch
-    with psycopg.connect(_conninfo("postgres"), autocommit=True) as admin:
-        admin.execute(f'DROP DATABASE IF EXISTS "{scratch}"')
-
-
-def test_migration_0026_deletes_only_n225_snapshots(migration_scratch_db):
-    db_url = scratch_db_url(migration_scratch_db)
-    _alembic(db_url, "upgrade", "0025_indicator_disc_dates")
-    with psycopg.connect(_conninfo(migration_scratch_db)) as conn:
+def test_migration_0026_deletes_only_n225_snapshots(scratch_db):
+    db_url = scratch_db_url(scratch_db.info.dbname)
+    run_alembic(db_url, "upgrade", "0025_indicator_disc_dates")
+    with psycopg.connect(scratch_conninfo(scratch_db.info.dbname)) as conn:
         conn.execute(
             "INSERT INTO daily_snapshots(code, snap_date, close_price)"
             " VALUES ('N225', '2026-11-25', 58000),"
@@ -413,8 +376,8 @@ def test_migration_0026_deletes_only_n225_snapshots(migration_scratch_db):
             " ('9999', '2026-12-17', 1000)"
         )
         conn.commit()
-    _alembic(db_url, "upgrade", "head")
-    with psycopg.connect(_conninfo(migration_scratch_db)) as conn:
+    run_alembic(db_url, "upgrade", "head")
+    with psycopg.connect(scratch_conninfo(scratch_db.info.dbname)) as conn:
         codes = [
             r[0]
             for r in conn.execute(
@@ -424,8 +387,8 @@ def test_migration_0026_deletes_only_n225_snapshots(migration_scratch_db):
     assert codes == ["9999"]
     # downgrade しても削除した N225 行は復元されない（エラーにも
     # ならない）。
-    _alembic(db_url, "downgrade", "0025_indicator_disc_dates")
-    with psycopg.connect(_conninfo(migration_scratch_db)) as conn:
+    run_alembic(db_url, "downgrade", "0025_indicator_disc_dates")
+    with psycopg.connect(scratch_conninfo(scratch_db.info.dbname)) as conn:
         codes = [
             r[0]
             for r in conn.execute(
