@@ -324,6 +324,14 @@ def _rebuild_key(conn, code, account_type, broker):
             " ON CONFLICT(code) DO NOTHING",
             (code,),
         )
+        # 優待レコード (#605): 保有銘柄は benefits 行を持つ。
+        # 初期値は「未設定」（benefit_status の既定値）。既存行は
+        # 上書きしない。
+        conn.execute(
+            "INSERT INTO benefits(code) VALUES (%s)"
+            " ON CONFLICT(code) DO NOTHING",
+            (code,),
+        )
     # 循環 import 回避のため遅延 import する（冒頭の注記参照）。
     from app.core.sale_profit import _recalculate_key_sale_profits
     _recalculate_key_sale_profits(conn, code, account_type, broker)
