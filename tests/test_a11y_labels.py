@@ -4,8 +4,9 @@ SonarQube の Web:InputWithoutLabelCheck 等の指摘への是正を固定する
 テスト。期待する振る舞い（仕様）:
 
 1. 設定画面（/settings）の全ての入力コントロール（KPI 6項目・
-   夜間バッチ開始時刻・優待期限アラート日数・動作ログ保存期間・
-   OTel スイッチ・OTel エンドポイント・Swagger スイッチの12件）に、
+   夜間バッチ開始時刻・優待期限アラート日数（一般タブ）・動作ログ
+   保存期間・OTel スイッチ・OTel エンドポイント・Swagger スイッチ
+   （システムタブ、#567）の12件）に、
    プログラムから辿れるラベルが付いていること。
 2. 銘柄詳細画面（/stocks/{code}）の対象入力（保有の判断の判断メモ、
    購入候補の判断の希望購入価格とメモ、保有状態の訂正の表の
@@ -144,16 +145,26 @@ SETTINGS_FIELDS = [
 
 def test_settings_all_inputs_have_labels(client, db):
     seed_settings(db)
-    r = client.get("/settings")
-    assert r.status_code == 200, r.status_code
-    soup = _soup(r.text)
-    form = soup.find("form", id="settings-form")
-    assert form is not None, "設定フォーム（id=settings-form）がありません"
+    # 設定フォームは一般／システムの2タブに分かれる（#567）。
+    tab_soups = []
+    for path in ("/settings", "/settings?tab=system"):
+        r = client.get(path)
+        assert r.status_code == 200, r.status_code
+        soup = _soup(r.text)
+        form = soup.find("form", id="settings-form")
+        assert form is not None, (
+            "設定フォーム（id=settings-form）がありません")
+        tab_soups.append((soup, form))
 
     missing = []
     for name in SETTINGS_FIELDS:
-        el = form.find(attrs={"name": name})
-        assert el is not None, f"設定項目 {name} の入力がありません"
+        found = [
+            (soup, form.find(attrs={"name": name}))
+            for soup, form in tab_soups
+        ]
+        found = [(soup, el) for soup, el in found if el is not None]
+        assert found, f"設定項目 {name} の入力がありません"
+        soup, el = found[0]
         if not _has_programmatic_label(el, soup):
             missing.append(name)
     assert not missing, (
@@ -162,8 +173,13 @@ def test_settings_all_inputs_have_labels(client, db):
         "aria-labelledby のいずれかでラベルを付けること）"
     )
 
-    # 対象12件以外も含め、フォーム内の全入力にラベルがあること。
-    unlabeled = _unlabeled(_form_controls(form), soup)
+    # 対象12件以外も含め、両タブのフォーム内の全入力に
+    # ラベルがあること。
+    unlabeled = [
+        name
+        for soup, form in tab_soups
+        for name in _unlabeled(_form_controls(form), soup)
+    ]
     assert not unlabeled, (
         f"設定フォーム内にラベルの無い入力があります: {unlabeled}"
     )

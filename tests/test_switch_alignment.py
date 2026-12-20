@@ -88,7 +88,7 @@ def _cell_tag(page, name):
 
 @pytest.mark.parametrize("name", SWITCH_NAMES)
 def test_switch_input_sits_in_a_switch_cell(client, db, name):
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     tag = _cell_tag(page, name)
     m = re.search(r'class="([^"]*)"', tag)
     assert m and "switch-cell" in m.group(1).split(), tag
@@ -97,7 +97,7 @@ def test_switch_input_sits_in_a_switch_cell(client, db, name):
 def test_only_the_switch_rows_use_switch_cells(client, db):
     # The alignment hook belongs to the three switch rows only:
     # no other settings row may pick it up, and none may miss it.
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     assert page.count("switch-cell") == len(SWITCH_NAMES)
 
 
@@ -123,7 +123,7 @@ def test_reference_row_keeps_its_label_and_switch(client, db):
     # contract: type, switch class, name) are unchanged.
     # (Issue #295: the confirm_dialogs_enabled switch was abolished
     # and confirmation dialogs are now always shown.)
-    page = client.get("/settings").text
+    page = client.get("/settings?tab=system").text
     assert REFERENCE_LABEL in page
     m = re.search(
         r'<input[^>]*name="otel_enabled"[^>]*>', page

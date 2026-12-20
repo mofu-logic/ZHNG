@@ -146,7 +146,11 @@ def test_settings_page_day_maxima_follow_constants(client, db):
 
     from app import settings
 
-    page = client.get("/settings").text
+    # 日数項目は一般（優待）とシステム（ログ）の両タブにある（#567）。
+    page = (
+        client.get("/settings").text
+        + client.get("/settings?tab=system").text
+    )
     for field_id, maximum in (
             ("settings-log_retention_days",
              settings.MAX_LOG_RETENTION_DAYS),
