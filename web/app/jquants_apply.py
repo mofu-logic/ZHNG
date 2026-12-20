@@ -9,7 +9,9 @@
   EDINET蓄積の発行者本人の最新提出の提出者名（法人格除去、
   stock_resolve.edinet_formal_name）で更新する（Issue #587）。
   EDINETで引けない場合は既存の名前を変えない。市場間の優先は
-  東証＞名証＞福証＞札証で、銘柄名は略称で上書きしない。業種が
+  東証＞名証＞福証＞札証で、銘柄名は略称で上書きしない。相場表
+  由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時
+  反映・新規登録の解決と揃え、別名表記へ戻さない）。業種が
   無いカテゴリでは既存の業種を消さない。業種が「その他」の銘柄は
   既存の業種（REIT等）を残す。
 - 配当予想: 日次スナップショットだけに反映する（表示元は
@@ -33,6 +35,7 @@
   開示日も保持する。計算できない項目はNULLへ上書きし、古い
   Yahoo値を引き継がない。
 """
+from app.config import INDUSTRY_ALIASES
 from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
@@ -59,14 +62,21 @@ def _quotation_master_by_code(main_conn):
 
 
 def _apply_quotation_master(main_conn, stock, quotation):
-    """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。"""
+    """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。
+
+    業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時反映と
+    揃える）。業種が無い行では既存の業種を消さない。
+    """
     market = quotation_market_label(
         quotation["market"], quotation["segment"])
+    industry = quotation["industry"]
+    if industry is not None:
+        industry = INDUSTRY_ALIASES.get(industry, industry)
     main_conn.execute(
         "UPDATE stocks SET market = %s,"
         " industry = COALESCE(%s, industry)"
         " WHERE code = %s",
-        (market, quotation["industry"], stock["code"]))
+        (market, industry, stock["code"]))
 
 
 def _apply_master(main_conn, analysis_conn, master_by_code):

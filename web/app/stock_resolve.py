@@ -4,6 +4,8 @@
 （解析用DBに蓄積済み、東証上場銘柄のみ、無料枠は12週間遅延）→
 相場表由来マスタ（quotation_master、東証＞名証＞福証＞札証）で、
 項目ごとに空でない上位の値を正とし、空の項目だけ下位で埋める。
+相場表由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み
+時反映・夜間反映と揃える）。
 銘柄名が相場表由来になる場合は、EDINET書類蓄積の発行者本人の
 提出（有価証券報告書・四半期／半期報告書・臨時報告書とその訂正）
 の提出者名から法人格「株式会社」を除いた正式名に寄せ、引けない
@@ -24,6 +26,7 @@ fields のキーは日次スナップショットの列に対応する日本語�
 加えたもの。業種が引けない場合は「業種」キー自体を入れない。
 """
 from app.analysis_db import analysis_db_conn
+from app.config import INDUSTRY_ALIASES
 from app.db import db as _main_db
 from app.edinet_documents import normalize_stock_code
 from app.jquants_fins import forecast_inputs, latest_forecast
@@ -61,6 +64,18 @@ def _industry(value):
     """
     value = _clean(value)
     return None if value == "その他" else value
+
+
+def _quotation_industry(value):
+    """相場表由来の業種を INDUSTRY_ALIASES で正式名へ寄せて返す。
+
+    空の値は None（下位で埋める材料が無い）。対応表に無い値は
+    そのまま使う（取り込み時反映・夜間反映と揃える）。
+    """
+    value = _clean(value)
+    if value is None:
+        return None
+    return INDUSTRY_ALIASES.get(value, value)
 
 
 def stock_info_incomplete(row):
@@ -249,7 +264,8 @@ async def fetch_one_quote(code, *, allow_no_price=False):
         industry = _first(
             _industry(existing["industry"]) if existing else None,
             _industry(industry_label(master)) if master else None,
-            _clean(quotation["industry"]) if quotation else None)
+            _quotation_industry(quotation["industry"])
+            if quotation else None)
         fields = {}
         if snap is not None:
             # 前日終値・四本値・出来高は最新行の値で、最新行の

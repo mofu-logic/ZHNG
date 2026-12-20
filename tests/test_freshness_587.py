@@ -18,11 +18,17 @@
   除去・最新提出）。EDINETで引けない場合は既存の名前を変えない。
   J-Quantsマスタにある銘柄は従来どおりマスタの名前が正で、
   EDINETで上書きしない。
+- 相場表由来の業種の正式名化（INDUSTRY_ALIASES）は取り込み時
+  反映・夜間反映・新規登録の解決で揃える。quotation_master に
+  別名表記（情報・通信等）が入っていても、夜間反映が正式名化
+  済みの業種を別名表記へ戻したり、新規登録が別名表記で
+  登録したりしない。
 
 解析用DBは既存テスト（test_jquants_487 等）の流儀に従い、
 本体テストDB名に "_analysis" を付けた別DBを使う。
 実時刻・実ネットワークには依存しない。
 """
+import asyncio
 from datetime import date
 
 import psycopg
@@ -362,3 +368,57 @@ def test_apply_jquants_master_name_wins_over_edinet(db, analysis_db):
     assert result["ng"] == 0
     assert tuple(_stock(db, "1234").values()) == (
         "正式名称", "東証（プライム）", "化学")
+
+
+# ------------------------------------ 相場表由来業種の正式名化の一致
+
+_ALIASES = [
+    ("情報・通信", "情報・通信業"),
+    ("証券業", "証券、商品先物取引業"),
+    ("REIT銘柄一覧", "REIT"),
+]
+
+
+@pytest.mark.parametrize("raw,expected", _ALIASES)
+def test_apply_normalizes_quotation_industry_aliases(
+        db, analysis_db, raw, expected):
+    # 夜間反映でも相場表由来の業種を正式名へ寄せる。取り込み時
+    # 反映で正式名化した業種を、quotation_master の別名表記へ
+    # 戻さない
+    _seed_stock(db, "1234", "別名テスト", "東証（プライム）", expected)
+    _seed_quotation_master(db, "1234", "東証", "プライム", raw)
+    result = _apply(db, analysis_db)
+    assert result["ng"] == 0
+    assert tuple(_stock(db, "1234").values()) == (
+        "別名テスト", "東証（プライム）", expected)
+
+
+def _conn_ctx(conn):
+    class _Ctx:
+        def __enter__(self):
+            return conn
+
+        def __exit__(self, *exc):
+            return False
+    return _Ctx()
+
+
+@pytest.mark.parametrize("raw,expected", _ALIASES)
+def test_resolve_normalizes_quotation_industry_aliases(
+        db, analysis_db, monkeypatch, raw, expected):
+    # 新規登録の解決でも相場表由来の業種を正式名へ寄せて返す
+    from app import stock_resolve
+    from app.jquants_fins import ensure_jquants_schema
+    ensure_jquants_schema(analysis_db)
+    analysis_db.commit()
+    _seed_quotation_master(
+        db, "1234", "東証", "プライム", raw, short_name="別名テスト")
+    monkeypatch.setattr(
+        stock_resolve, "_analysis_db", lambda: _conn_ctx(analysis_db))
+    monkeypatch.setattr(
+        stock_resolve, "_main_db", lambda: _conn_ctx(db))
+    market, name, price, fields = asyncio.run(
+        stock_resolve.fetch_one_quote("1234", allow_no_price=True))
+    assert market == "東証（プライム）"
+    assert name == "別名テスト"
+    assert fields["業種"] == expected
