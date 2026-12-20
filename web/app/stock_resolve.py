@@ -29,8 +29,10 @@ from app.edinet_documents import normalize_stock_code
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, lookup_master, market_label
-
-_QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
+from app.quotations.labels import (
+    QUOTATION_MARKET_PRIORITY,
+    quotation_market_label,
+)
 
 # 発行者本人の提出とみなす書類種別（有価証券報告書・四半期報告書・
 # 半期報告書・臨時報告書とその訂正）。大量保有報告書（350）等、
@@ -94,15 +96,8 @@ def _quotation_row(conn, code):
         " FROM quotation_master WHERE code = %s", (code,)).fetchall()
     if not rows:
         return None
-    return min(rows, key=lambda r: _QUOTATION_PRIORITY.get(
-        r["market"], len(_QUOTATION_PRIORITY)))
-
-
-def _quotation_market_label(row):
-    segment = _clean(row["segment"])
-    if segment:
-        return f"{row['market']}（{segment}）"
-    return row["market"]
+    return min(rows, key=lambda r: QUOTATION_MARKET_PRIORITY.get(
+        r["market"], len(QUOTATION_MARKET_PRIORITY)))
 
 
 def _latest_quotation_date(conn):
@@ -248,7 +243,9 @@ async def fetch_one_quote(code, *, allow_no_price=False):
         market = _first(
             _clean(existing["market"]) if existing else None,
             market_label(master) if master else None,
-            _quotation_market_label(quotation) if quotation else None)
+            quotation_market_label(
+                quotation["market"], _clean(quotation["segment"]))
+            if quotation else None)
         industry = _first(
             _industry(existing["industry"]) if existing else None,
             _industry(industry_label(master)) if master else None,

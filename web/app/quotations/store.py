@@ -35,6 +35,7 @@
 略称で上書きしない。
 """
 from app.config import INDUSTRY_ALIASES
+from app.quotations.labels import quotation_market_label
 from app.quotations.parse import MARKETS
 
 _UPSERT_SQL = (
@@ -124,7 +125,7 @@ def _reflect_registered(conn, market, rows, registered):
                     current and not current.startswith(market)):
                 continue
             segment = (row.segment or "").strip()
-            label = f"{market}（{segment}）" if segment else market
+            label = quotation_market_label(market, segment)
             industry = (row.industry or "").strip() or None
             if industry is not None:
                 industry = INDUSTRY_ALIASES.get(industry, industry)

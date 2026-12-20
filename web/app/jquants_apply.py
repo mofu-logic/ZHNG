@@ -37,10 +37,11 @@ from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.jquants_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
+from app.quotations.labels import (
+    QUOTATION_MARKET_PRIORITY,
+    quotation_market_label,
+)
 from app.stock_resolve import edinet_formal_name
-
-
-_QUOTATION_PRIORITY = {"東証": 0, "名証": 1, "福証": 2, "札証": 3}
 
 
 def _quotation_master_by_code(main_conn):
@@ -50,17 +51,17 @@ def _quotation_master_by_code(main_conn):
             "SELECT code, market, segment, industry"
             " FROM quotation_master").fetchall():
         current = best.get(row["code"])
-        if current is None or _QUOTATION_PRIORITY[row["market"]] \
-                < _QUOTATION_PRIORITY[current["market"]]:
+        if current is None \
+                or QUOTATION_MARKET_PRIORITY[row["market"]] \
+                < QUOTATION_MARKET_PRIORITY[current["market"]]:
             best[row["code"]] = row
     return best
 
 
 def _apply_quotation_master(main_conn, stock, quotation):
     """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。"""
-    market = quotation["market"]
-    if quotation["segment"]:
-        market = f"{market}（{quotation['segment']}）"
+    market = quotation_market_label(
+        quotation["market"], quotation["segment"])
     main_conn.execute(
         "UPDATE stocks SET market = %s,"
         " industry = COALESCE(%s, industry)"
