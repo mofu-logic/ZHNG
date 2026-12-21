@@ -1,4 +1,5 @@
-"""Benefit value range: BenefitIn.benefit_value must be 0 or more (#160).
+"""Benefit value range: BenefitIn.benefit_value must be between
+0 and 1,000,000 yen inclusive (#160, #616).
 
 Maintenance finding S4 (2026-12-01): the dividend/benefit master's
 ``benefit_value`` (the yen-equivalent value of a shareholder benefit)
@@ -11,7 +12,11 @@ the same lower bound the input implies:
 - positive values are accepted as before;
 - None (unset / explicit null) is accepted as before.
 
-There is no upper bound.
+Issue #616 adds an upper bound of 1,000,000 yen (100万円): values
+above it, and infinity, are rejected with 422, nothing is stored,
+and the error detail names the ``benefit_value`` field and the
+limit (or that the value must be finite), so the reason is clear.
+Exactly 1,000,000 is the boundary and is accepted.
 """
 import pytest
 
@@ -59,6 +64,65 @@ def test_benefit_value_positive_accepted(client, db):
     assert r.status_code == 200
     assert r.json()["benefit_value"] == 6000.0
     assert _stored_benefit_value(db) == 6000.0
+
+
+def _assert_rejected_with_reason(r, *, limit_in_reason):
+    assert r.status_code == 422, r.text
+    detail = r.json().get("detail")
+    assert isinstance(detail, list), detail
+    entries = [
+        e for e in detail
+        if isinstance(e, dict)
+        and e.get("loc", [None])[-1] == "benefit_value"
+    ]
+    assert entries, detail
+    reason = str(entries).lower().replace(",", "").replace("_", "")
+    if limit_in_reason:
+        # 上限を超えた理由が分かること（上限額がエラーに含まれる）。
+        assert "1000000" in reason, detail
+    else:
+        assert "1000000" in reason or "finite" in reason, detail
+
+
+@pytest.mark.parametrize("bad", [1_000_000.01, 1_000_001, 1_000_000_000])
+def test_benefit_value_over_upper_bound_rejected_and_not_stored(
+        client, db, bad):
+    seed_stock_holding(db)  # seed benefit_value is 5000
+    assert _stored_benefit_value(db) == 5000.0
+    r = client.put(
+        "/api/v1/dividend-benefits/9999", json={"benefit_value": bad}
+    )
+    _assert_rejected_with_reason(r, limit_in_reason=True)
+    assert _stored_benefit_value(db) == 5000.0
+    assert client.get("/api/v1/dividend-benefits/9999").json()[
+        "benefit_value"
+    ] == 5000.0
+
+
+def test_benefit_value_at_upper_bound_accepted(client, db):
+    seed_stock_holding(db)
+    r = client.put(
+        "/api/v1/dividend-benefits/9999", json={"benefit_value": 1_000_000}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["benefit_value"] == 1_000_000.0
+    assert _stored_benefit_value(db) == 1_000_000.0
+
+
+@pytest.mark.parametrize(
+    "body", [b'{"benefit_value": Infinity}', b'{"benefit_value": 1e400}'])
+def test_benefit_value_infinity_rejected_and_not_stored(client, db, body):
+    seed_stock_holding(db)  # seed benefit_value is 5000
+    assert _stored_benefit_value(db) == 5000.0
+    r = client.put(
+        "/api/v1/dividend-benefits/9999", content=body,
+        headers={"Content-Type": "application/json"},
+    )
+    _assert_rejected_with_reason(r, limit_in_reason=False)
+    assert _stored_benefit_value(db) == 5000.0
+    assert client.get("/api/v1/dividend-benefits/9999").json()[
+        "benefit_value"
+    ] == 5000.0
 
 
 def test_benefit_value_none_accepted(client, db):
