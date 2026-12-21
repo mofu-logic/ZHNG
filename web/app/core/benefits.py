@@ -70,17 +70,21 @@ def _upsert_benefit_status(conn, code, new_status):
     配当・優待マスタの一覧は benefits の優待「あり」で絞る
     （Issue #614）ため、状態を書くことがそのまま一覧への
     出入りになる。「あり」になったとき登録日が空ならその日を
-    入れる（従来マスタ行を作った日の表示を保つ）。
+    入れる（従来マスタ行を作った日の表示を保つ）。新規行でも
+    「あり」のときだけ登録日を入れ、それ以外は空のままにする
+    （created_on に既定値は無い）。
     """
     conn.execute(
-        "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)"
+        "INSERT INTO benefits(code, benefit_status, created_on)"
+        " VALUES (%s, %s,"
+        " CASE WHEN %s = 'あり' THEN CURRENT_DATE END)"
         " ON CONFLICT(code) DO UPDATE SET"
         " benefit_status = EXCLUDED.benefit_status,"
         " created_on = CASE"
         " WHEN EXCLUDED.benefit_status = 'あり'"
         " THEN COALESCE(benefits.created_on, CURRENT_DATE)"
         " ELSE benefits.created_on END",
-        (code, new_status),
+        (code, new_status, new_status),
     )
 
 

@@ -110,7 +110,7 @@ def make_router():
                 _MASTER_ROW_SELECT + " WHERE b.code = %s",
                 (code,),
             ).fetchone()
-        emit_event("master.added", code=code, name=name)
+        emit_event("benefit.added", code=code, name=name)
         return _benefit_out(row)
 
 

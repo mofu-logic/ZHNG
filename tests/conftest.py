@@ -504,11 +504,15 @@ def seed_stock_holding(
             (code, dividend),
         )
         if benefit is not None:
+            # 登録日は「あり」になったときに入る（既定値なし、
+            # Issue #614）。シードの「あり」行にもその形で入れる。
             conn.execute(
-                "INSERT INTO benefits(code, benefit_status, benefit_value)"
-                " VALUES (%s, %s, %s)",
+                "INSERT INTO benefits(code, benefit_status, benefit_value,"
+                " created_on) VALUES (%s, %s, %s,"
+                " CASE WHEN %s = 'あり' THEN CURRENT_DATE END)",
                 (code, "あり" if benefit and benefit > 0 else "未設定",
-                 benefit),
+                 benefit,
+                 "あり" if benefit and benefit > 0 else "未設定"),
             )
     conn.commit()
 

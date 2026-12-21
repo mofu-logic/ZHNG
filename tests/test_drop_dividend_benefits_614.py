@@ -315,3 +315,93 @@ def test_stock_detail_still_works_without_master_table(client, db):
     r = client.get("/stocks/9999")
     assert r.status_code == 200, r.text
     assert "テスト銘柄9999" in r.text
+
+
+# ------------------------------------------- 登録日は「あり」化で入れる
+# レビュー要対応（PR #617）: created_on に DEFAULT CURRENT_DATE が
+# あると、「なし」「未設定」の時点で登録日が入り、後日「あり」に
+# なっても前倒しの日付が残る。登録日は「あり」になったときにのみ
+# 入れ、マスタ行が無かった銘柄はマイグレーションでも空のままにする。
+
+
+def test_migration_keeps_created_on_empty_without_master_row(scratch_db):
+    url = scratch_db_url(scratch_db.info.dbname)
+    run_alembic(url, "upgrade", CURRENT_HEAD)
+    for code in ("9001", "9002", "9003", "9004"):
+        scratch_db.execute(
+            "INSERT INTO stocks(code, name) VALUES (%s, %s)",
+            (code, f"テスト銘柄{code}"))
+    # 9001: マスタ行＋「あり」、9002: マスタ行のみ、
+    # 9003: 「なし」のみ、9004: 「あり」のみ（マスタ行なし）。
+    scratch_db.execute(
+        "INSERT INTO dividend_benefits(code, created_on)"
+        " VALUES ('9001', '2026-01-20'), ('9002', '2026-02-01')")
+    scratch_db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9001', 'あり'), ('9003', 'なし'), ('9004', 'あり')")
+    scratch_db.commit()
+
+    run_alembic(url, "upgrade", "head")
+
+    rows = {
+        r[0]: r[1] for r in scratch_db.execute(
+            "SELECT code, created_on FROM benefits").fetchall()
+    }
+    assert str(rows["9001"]) == "2026-01-20"
+    assert str(rows["9002"]) == "2026-02-01"
+    assert rows["9003"] is None, (
+        f"マスタ行が無かった「なし」銘柄に移行日が入っています: {rows['9003']!r}"
+    )
+    assert rows["9004"] is None, (
+        f"マスタ行が無かった「あり」銘柄に移行日が入っています: {rows['9004']!r}"
+    )
+    default = scratch_db.execute(
+        "SELECT column_default FROM information_schema.columns"
+        " WHERE table_name = 'benefits' AND column_name = 'created_on'"
+    ).fetchone()[0]
+    assert default is None, (
+        f"benefits.created_on に既定値が残っています: {default!r}"
+    )
+
+
+def test_created_on_stays_empty_until_benefit_becomes_ari(client, db):
+    today = db.execute("SELECT CURRENT_DATE AS today").fetchone()["today"]
+    # 既存の「なし」行: 登録日は空のままで、「あり」化した日が入る。
+    _seed_benefit(db, "1001", "なし")
+    assert _benefit_row(db, "1001")["created_on"] is None
+    r = client.put(
+        "/api/v1/dividend-benefits/1001", json={"benefit_status": "あり"})
+    assert r.status_code == 200, r.text
+    assert _benefit_row(db, "1001")["created_on"] == today
+    # 行が無い銘柄を「なし」で作っても登録日は入らない。
+    _seed_stock(db, "1002")
+    db.commit()
+    r = client.put(
+        "/api/v1/dividend-benefits/1002", json={"benefit_status": "なし"})
+    assert r.status_code == 200, r.text
+    assert _benefit_row(db, "1002")["created_on"] is None
+    # 行が無い銘柄を直接「あり」にしたらその日が入る。
+    _seed_stock(db, "1003")
+    db.commit()
+    r = client.put(
+        "/api/v1/dividend-benefits/1003", json={"benefit_status": "あり"})
+    assert r.status_code == 200, r.text
+    assert _benefit_row(db, "1003")["created_on"] == today
+
+
+def test_benefit_add_logs_benefit_added_not_master(
+        client, db, monkeypatch):
+    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
+    r = client.post("/api/v1/dividend-benefits", json={"code": "7777"})
+    assert r.status_code == 201, r.text
+    bodies = [
+        row["body"] for row in db.execute(
+            "SELECT body FROM app_logs"
+            " WHERE body IN ('benefit.added', 'master.added')"
+        ).fetchall()
+    ]
+    assert bodies == ["benefit.added"], (
+        f"優待追加のログが benefit.added になっていません: {bodies!r}"
+    )
+    # 「あり」でない追加では登録日は入らない。
+    assert _benefit_row(db, "7777")["created_on"] is None

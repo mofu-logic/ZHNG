@@ -5,7 +5,11 @@
 落とす。登録日（created_on）は見え方を変えないため benefits 側
 へ移して保持する。マスタ行だけあって benefits 行が無い銘柄は、
 登録日を失わないよう「未設定」の benefits 行を作って引き継ぐ
-（一覧には「あり」でないため出ない）。
+（一覧には「あり」でないため出ない）。created_on に既定値は
+付けない。マスタ行が無かった既存 benefits 行に移行日が入ると、
+後日「あり」になったとき登録日が前倒しで固定されてしまうため、
+その銘柄の登録日は空のままにし、「あり」になったときに
+アプリ側でその日を入れる。
 
 downgrade は dividend_benefits を作り直し、benefits の登録日を
 戻して benefits.created_on を落とす。優待「あり」でない銘柄の
@@ -22,7 +26,13 @@ depends_on = None
 def upgrade() -> None:
     op.execute(
         "ALTER TABLE benefits"
-        " ADD COLUMN IF NOT EXISTS created_on date DEFAULT CURRENT_DATE"
+        " ADD COLUMN IF NOT EXISTS created_on date"
+    )
+    # 再適用時に既定値付きの列が残っていても外す（既定値があると
+    # 「なし」「未設定」の行にも登録日が入ってしまう）。
+    op.execute(
+        "ALTER TABLE benefits"
+        " ALTER COLUMN created_on DROP DEFAULT"
     )
     # 再適用（alembic_version を落として head を当て直す既存テストの
     # 流儀）でも壊れないよう、移行元テーブルがある場合だけ移す。
