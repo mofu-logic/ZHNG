@@ -43,7 +43,11 @@ from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
 from app.routes.ai_ir_checks import router as _ai_ir_router
 from app.routes.pages.data import make_router as _make_data_router
-from app.routes.system import install_request_logging, mount_static
+from app.routes.system import (
+    install_request_logging,
+    install_validation_error_handler,
+    mount_static,
+)
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
@@ -134,6 +138,7 @@ app = FastAPI(
 
 
 mount_static(app)
+install_validation_error_handler(app)
 
 # /api/v1 is the single interface for trades, the dividend/benefit
 # master and the settings: the web UI uses it, and future external

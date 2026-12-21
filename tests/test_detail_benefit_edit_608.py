@@ -605,7 +605,9 @@ def test_clearing_fields_reflected_on_detail(client, db):
     assert _input_value(page, "優待体感額", "benefit_value") == ""
 
 
-@pytest.mark.parametrize("value", [1234567, 12345.67])
+# 上限100万円（#616）以内の大きな整数で見る。1234567 は上限を
+# 超えるため API が弾く値になり、この精度の検証には使えない。
+@pytest.mark.parametrize("value", [123456, 12345.67])
 def test_large_benefit_value_not_rounded_on_unrelated_edit(
         client, db, value):
     """体感額の描画で精度を落とさない（レビュー要対応）。

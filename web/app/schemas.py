@@ -223,7 +223,10 @@ class CorrectionPreviewOut(TradeDeletePreviewOut):
 class BenefitIn(BaseModel):
     # 判断項目（judgment_on 等）は #114 で stock_judgments 側へ移った
     # ため、ここでは扱わない（送られても Pydantic が無視する）。
-    benefit_value: float | None = Field(default=None, ge=0)
+    # 優待体感額の上限は100万円（#616）。inf（溢れ含む）も弾く。
+    benefit_value: float | None = Field(
+        default=None, ge=0, le=1_000_000, allow_inf_nan=False
+    )
     benefit_desc: str | None = None
     benefit_status: str | None = None
     benefit_record_months: list[StrictInt] | None = None
