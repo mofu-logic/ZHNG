@@ -88,8 +88,8 @@ GRAY_MARKERS = ("gray", "grey", "muted", "グレー", "haishi", "abolished")
 
 def _seed_master(db, code="9999", name="テスト銘柄", status=None,
                  benefit_value=5000):
-    """stocks + dividend_benefits を置く。status があれば benefits
-    行も置く（None なら benefits 行なし）。"""
+    """stocks を置く。status があれば benefits 行も置く
+    （None なら benefits 行なし）。"""
     db.execute(
         "INSERT INTO stocks(code, name, market) VALUES (%s, %s, '東証')"
         " ON CONFLICT(code) DO NOTHING",
@@ -143,7 +143,10 @@ def test_master_list_includes_benefit_status(client, db):
     assert r.status_code == 200
     by_code = {row["code"]: row for row in r.json()}
     assert by_code["1001"]["benefit_status"] == "あり"
-    assert by_code["1002"]["benefit_status"] == "廃止"
+    # 一覧は優待「あり」だけ（#614）。「廃止」は単体取得で引く。
+    assert "1002" not in by_code
+    one = client.get("/api/v1/dividend-benefits/1002")
+    assert one.json()["benefit_status"] == "廃止"
 
 
 def test_master_get_includes_benefit_status(client, db):
@@ -153,15 +156,12 @@ def test_master_get_includes_benefit_status(client, db):
     assert r.json()["benefit_status"] == "なし"
 
 
-def test_master_get_without_benefits_row_reports_unset(client, db):
-    # benefits 行が無い銘柄でも benefit_status の項目自体は応答に
-    # 含まれ、値は「未設定」（または未設定を表す null）である。
+def test_master_get_without_benefits_row_is_404(client, db):
+    # benefits 行が無い銘柄は優待レコード自体が無いため 404
+    # （#614 でマスタ行だけの銘柄という形が無くなった）。
     _seed_master(db, code="1001", status=None)
     r = client.get("/api/v1/dividend-benefits/1001")
-    assert r.status_code == 200
-    body = r.json()
-    assert "benefit_status" in body
-    assert body["benefit_status"] in (None, "未設定")
+    assert r.status_code == 404
 
 
 def test_master_openapi_exposes_benefit_status(client):
@@ -301,9 +301,6 @@ def test_master_add_creates_master_and_benefits_rows(
     # 銘柄名は既存の銘柄解決の流儀で引かれる。
     assert body["name"] == "テスト候補(株)"
     assert body["benefit_status"] == "あり"
-    assert db.execute(
-        "SELECT count(*) c FROM dividend_benefits WHERE code='7777'"
-    ).fetchone()["c"] == 1
     assert _status(db, "7777") == "あり"
     # 一覧にもステータス付きで現れる。
     listed = client.get("/api/v1/dividend-benefits").json()
@@ -316,7 +313,7 @@ def test_master_add_unknown_code_creates_nothing(
     client, db, monkeypatch, no_sleep
 ):
     # 存在しないコードは既存フローと同じ扱い: エラーになり、
-    # マスタ行も benefits 行も作られない。
+    # benefits 行も作られない。
     monkeypatch.setattr(
         httpx, "AsyncClient", make_fake_client(fail_codes=("7778",))
     )
@@ -325,9 +322,6 @@ def test_master_add_unknown_code_creates_nothing(
         json={"code": "7778", "benefit_status": "あり"},
     )
     assert r.status_code >= 400
-    assert db.execute(
-        "SELECT count(*) c FROM dividend_benefits WHERE code='7778'"
-    ).fetchone()["c"] == 0
     assert _status(db, "7778") is None
 
 
@@ -537,14 +531,13 @@ def test_candidates_page_shows_benefit_status(client, db):
 # ------------------------------------------------------------ 8. 画面の描画
 
 
-def test_master_page_shows_status_and_haishi_tag(client, db):
+def test_master_page_shows_ari_and_hides_haishi(client, db):
     _seed_master(db, code="1001", name="優待あり銘柄", status="あり")
     _seed_master(db, code="1002", name="優待廃止銘柄", status="廃止")
     page = client.get("/master").text
     assert "あり" in _row_chunk(page, "1001")
-    haishi_row = _row_chunk(page, "1002")
-    assert "廃止" in haishi_row
-    assert _has_gray_marker(haishi_row)
+    # 「廃止」はマスタ一覧に出ない（#614）。
+    assert 'data-edit-benefit="1002"' not in page
 
 
 def test_master_page_editor_has_status_field(client, db):

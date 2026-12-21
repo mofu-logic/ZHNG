@@ -14,9 +14,15 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # dividend_benefits は 0039 で廃止されるため、stamp を戻して
+    # 当て直す場合はテーブルが無いことがある（冪等）。
     op.execute(
-        "ALTER TABLE dividend_benefits"
-        " ADD COLUMN IF NOT EXISTS dividend_disc_date date")
+        "DO $$ BEGIN"
+        " IF EXISTS (SELECT 1 FROM information_schema.tables"
+        " WHERE table_name = 'dividend_benefits') THEN"
+        " ALTER TABLE dividend_benefits"
+        " ADD COLUMN IF NOT EXISTS dividend_disc_date date;"
+        " END IF; END $$")
     op.execute(
         "ALTER TABLE daily_snapshots"
         " ADD COLUMN IF NOT EXISTS dividend_disc_date date")
@@ -24,8 +30,12 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
-        "ALTER TABLE dividend_benefits"
-        " DROP COLUMN IF EXISTS dividend_disc_date")
+        "DO $$ BEGIN"
+        " IF EXISTS (SELECT 1 FROM information_schema.tables"
+        " WHERE table_name = 'dividend_benefits') THEN"
+        " ALTER TABLE dividend_benefits"
+        " DROP COLUMN IF EXISTS dividend_disc_date;"
+        " END IF; END $$")
     op.execute(
         "ALTER TABLE daily_snapshots"
         " DROP COLUMN IF EXISTS dividend_disc_date")

@@ -71,7 +71,7 @@ def _settings(conn):
 
 def _master_row(conn, code):
     master = conn.execute(
-        "SELECT created_on FROM dividend_benefits WHERE code = %s",
+        "SELECT created_on FROM benefits WHERE code = %s",
         (code,),
     ).fetchone()
     judgment = conn.execute(
@@ -193,7 +193,7 @@ def test_created_on_backfill_no_longer_runs(db):
     # フラグが無い状態でも、created_on が NULL のマスタ行が一括で
     # 埋められることは二度とない。フラグ行も作られない。
     db.execute(
-        "INSERT INTO dividend_benefits(code, created_on)"
+        "INSERT INTO benefits(code, created_on)"
         " VALUES ('9999', NULL)"
     )
     db.commit()
@@ -209,7 +209,7 @@ def test_policy_copy_no_longer_runs(db):
     # フラグが無い状態でも、方針がマスタへコピーされることはない
     # （方針の正は stock_judgments のみ、#582）。
     db.execute(
-        "INSERT INTO dividend_benefits(code) VALUES ('9999')"
+        "INSERT INTO benefits(code) VALUES ('9999')"
     )
     db.execute(
         "INSERT INTO buy_lots(code, executed_date)"
@@ -236,7 +236,7 @@ def test_already_migrated_data_is_unchanged_by_initialize(db):
     for flag in FLAG_KEYS:
         _put_setting(db, flag, "1")
     db.execute(
-        "INSERT INTO dividend_benefits(code, created_on)"
+        "INSERT INTO benefits(code, created_on)"
         " VALUES ('9998', DATE '2026-11-25')"
     )
     db.execute(
@@ -244,7 +244,7 @@ def test_already_migrated_data_is_unchanged_by_initialize(db):
         " VALUES ('9998', '配当')"
     )
     db.execute(
-        "INSERT INTO dividend_benefits(code, created_on)"
+        "INSERT INTO benefits(code, created_on)"
         " VALUES ('9999', DATE '2026-12-01')"
     )
     db.execute(

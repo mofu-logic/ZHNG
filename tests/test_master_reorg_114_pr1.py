@@ -195,8 +195,17 @@ def _seed_judgment(db, code, **fields):
 
 
 def _master_count(db, code):
+    # マスタ一覧に載る = benefits の優待「あり」（#614）。
     return db.execute(
-        "SELECT count(*) c FROM dividend_benefits WHERE code = %s",
+        "SELECT count(*) c FROM benefits WHERE code = %s"
+        " AND benefit_status = 'あり'",
+        (code,),
+    ).fetchone()["c"]
+
+
+def _benefit_count(db, code):
+    return db.execute(
+        "SELECT count(*) c FROM benefits WHERE code = %s",
         (code,),
     ).fetchone()["c"]
 
@@ -303,17 +312,10 @@ def test_migration_creates_new_tables_and_drops_old(scratch_db):
     assert "stock_judgments" in tables
     assert "benefits" in tables
     assert "benefit_memos" not in tables, "benefit_memos が残っています"
-    # dividend_benefits から判断列と優待列が無くなる。
-    cols = _columns(scratch_db, "dividend_benefits")
-    for dropped in JUDGMENT_FIELDS + ("benefit_value", "benefit_desc"):
-        assert dropped not in cols, f"dividend_benefits.{dropped} が残っています"
-    for kept in ("code", "created_on"):
-        assert kept in cols, f"dividend_benefits.{kept} がありません"
-    # 配当列は削除され（#577）、配当データは日次スナップショットへ
-    # 移って全件残る。
-    for dropped in ("dividend_forecast", "dividend_auto",
-                    "dividend_disc_date"):
-        assert dropped not in cols
+    # dividend_benefits 自体が廃止され（#614）、登録日は
+    # benefits.created_on へ移る。
+    assert "dividend_benefits" not in tables
+    assert "created_on" in _columns(scratch_db, "benefits")
     rows = {
         r[0]: r[1]
         for r in scratch_db.execute(
@@ -429,9 +431,7 @@ def test_migration_upgrade_head_is_idempotent(scratch_db):
     assert scratch_db.execute(
         "SELECT count(*) FROM benefits"
     ).fetchone()[0] == 6
-    assert scratch_db.execute(
-        "SELECT count(*) FROM dividend_benefits"
-    ).fetchone()[0] == 5
+    assert "dividend_benefits" not in _tables(scratch_db)
 
 
 # ======================================================= 1. 判断データ
@@ -523,6 +523,7 @@ def test_master_api_does_not_expose_judgment(client, db):
     _require_new_tables(db, "stock_judgments", "benefits")
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_master_row(db, "9999")
+    _seed_benefit(db, "9999")
     _seed_judgment(
         db, "9999", judgment_on="2026-03-15",
         judgment_note="マスタに出さないメモ", policy="配当・優待",
@@ -617,10 +618,10 @@ def _seed_broker(db, name="テスト証券"):
     db.commit()
 
 
-def test_holding_create_creates_master_row(client, db):
+def test_holding_create_creates_benefit_record(client, db):
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_broker(db)
-    assert _master_count(db, "9999") == 0
+    assert _benefit_count(db, "9999") == 0
     r = client.post(
         "/api/v1/holdings",
         json={"code": "9999", "broker": "テスト証券",
@@ -628,15 +629,17 @@ def test_holding_create_creates_master_row(client, db):
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201, r.text
-    assert _master_count(db, "9999") == 1, (
-        "保有になった銘柄のマスタ行が作られていません"
-    )
+    # 保有銘柄は優待レコード（「未設定」）を持つ（#605）。
+    # 「あり」ではないためマスタ一覧には出ない（#614）。
+    assert _benefit_count(db, "9999") == 1
+    assert _master_count(db, "9999") == 0
 
 
-def test_holding_create_keeps_existing_master_row(client, db):
+def test_holding_create_keeps_existing_benefit_record(client, db):
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_broker(db)
     _seed_master_row(db, "9999", dividend=40)
+    _seed_benefit(db, "9999")
     r = client.post(
         "/api/v1/holdings",
         json={"code": "9999", "broker": "テスト証券",
@@ -644,6 +647,7 @@ def test_holding_create_keeps_existing_master_row(client, db):
               "avg_price": 800, "shares": 100},
     )
     assert r.status_code == 201, r.text
+    assert _benefit_count(db, "9999") == 1
     assert _master_count(db, "9999") == 1
     row = db.execute(
         "SELECT * FROM daily_snapshots WHERE code = '9999'"
@@ -652,10 +656,11 @@ def test_holding_create_keeps_existing_master_row(client, db):
     assert float(row["dividend_forecast"]) == 40.0
 
 
-def test_sold_all_keeps_master_row(client, db):
+def test_sold_all_keeps_benefit_record(client, db):
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_holding_row(db, "9999")
     _seed_master_row(db, "9999")
+    _seed_benefit(db, "9999")
     holding_id = db.execute(
         "SELECT id FROM holdings WHERE code = '9999'"
     ).fetchone()["id"]
@@ -668,7 +673,7 @@ def test_sold_all_keeps_master_row(client, db):
         "SELECT count(*) c FROM holdings WHERE code = '9999'"
     ).fetchone()["c"] == 0
     assert _master_count(db, "9999") == 1, (
-        "全部売った銘柄のマスタ行が消えています"
+        "全部売った銘柄の優待レコードが消えています"
     )
 
 
@@ -678,7 +683,7 @@ def test_candidate_registration_creates_no_master_row(client, db,
     r = client.post("/api/v1/candidates", json={"code": "7777"})
     assert r.status_code == 201, r.text
     assert _master_count(db, "7777") == 0, (
-        "購入候補だけの銘柄にマスタ行が作られています"
+        "購入候補だけの銘柄がマスタ一覧に載っています"
     )
 
 
@@ -717,14 +722,13 @@ def test_fetch_for_candidate_creates_no_master_row(db, fake_fetch):
     db.commit()
     asyncio.run(main.fetch_all("batch"))
     assert _master_count(db, "7777") == 0, (
-        "取得経路で購入候補のマスタ行が作られています"
+        "取得経路で購入候補がマスタ一覧に載っています"
     )
 
 
 def test_fetch_for_holding_writes_snapshot_not_master(db, fake_fetch):
     # 配当予想の反映先は日次スナップショットだけで、取得経路では
-    # マスタ行を作らない（#577。マスタ行は保有になった時点で
-    # メンバー規則により作られる）。
+    # 優待「あり」にはならない（#577）。
     _seed_stock(db, "9999", "テスト銘柄")
     _seed_holding_row(db, "9999")
     _seed_jquants_dividend(db, "9999")
@@ -741,7 +745,7 @@ def test_fetch_candidate_dividend_change_recorded_from_snapshot(
     db, fake_fetch
 ):
     # 候補の配当変化は候補側（前回の daily_snapshots の配当）を
-    # 参照して検出・記録される。マスタ行は作られない。
+    # 参照して検出・記録される。マスタ一覧には載らない。
     _seed_stock(db, "7777", "候補銘柄")
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
     prev_date = FROZEN_FETCH_TIME.date() - timedelta(days=1)
@@ -816,7 +820,8 @@ def test_master_page_has_top_filters(client, db):
 # クライアント側の即時絞り込みで行う。そちらは
 # tests_e2e/test_master_filter_252.py と
 # tests/test_benefit_display_252.py で担保する）。
-_ALL_FILTER_CODES = {"3001", "3002", "3003", "3004"}
+# 母集団は優待「あり」だけ（#614）。
+_ALL_FILTER_CODES = {"3001", "3003"}
 
 
 def test_master_filter_dividend_only(client, db):

@@ -180,8 +180,8 @@ def _seed_master_created_on(db):
             (code, f"銘柄{code}"),
         )
         db.execute(
-            "INSERT INTO dividend_benefits(code, created_on)"
-            " VALUES (%s, %s)",
+            "INSERT INTO benefits(code, benefit_status, created_on)"
+            " VALUES (%s, 'あり', %s)",
             (code, created),
         )
         seed_dividend(db, code, 0)

@@ -50,6 +50,9 @@ def test_master_filtered_empty_message(client, db):
     # 出ない（クライアント側で絞った結果の表示は JS 側の責務）。
     _seed_stock(db, "8888", "銘柄8888")
     seed_dividend(db, "8888", 40)
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('8888', 'あり')")
     db.commit()
     page = client.get("/master?benefit_only=1").text
     assert "銘柄8888" in page

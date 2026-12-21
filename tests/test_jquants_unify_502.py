@@ -232,6 +232,9 @@ def test_master_page_shows_dividend_disc_date(client, db):
         "INSERT INTO stocks(code, name, market)"
         " VALUES ('9999', 'テスト銘柄', '東証（プライム）')")
     seed_dividend(db, "9999", 55, disc_date="2026-09-24")
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9999', 'あり')")
     db.commit()
     page = client.get("/master").text
     assert "1株配当（会社予想）" in page

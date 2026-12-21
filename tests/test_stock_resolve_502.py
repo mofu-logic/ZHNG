@@ -612,7 +612,7 @@ def test_register_unknown_code_502_with_date_and_nothing_stored(
         assert "2026-12-17" in detail
         assert "確認" in detail
     assert _stock(db, "0000") is None
-    for table in ("holdings", "candidates", "dividend_benefits",
+    for table in ("holdings", "candidates", "benefits",
                   "buy_lots"):
         count = db.execute(
             f"SELECT count(*) c FROM {table} WHERE code = '0000'"

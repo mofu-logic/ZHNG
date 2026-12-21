@@ -124,7 +124,8 @@ KEPT = {
                         "day_high", "day_low", "volume",
                         "market_cap_m"),
     "holdings": ("avg_price", "shares"),
-    "dividend_benefits": ("code", "created_on"),
+    # 登録日は benefits へ移った（#614）。
+    "benefits": ("code", "created_on"),
 }
 
 
@@ -158,7 +159,15 @@ def _columns(conn, table, schema="public"):
 
 
 def _recreate_old_columns(conn):
-    """削除対象カラムを旧定義で足し戻し、旧スキーマ相当にする。"""
+    """削除対象カラムを旧定義で足し戻し、旧スキーマ相当にする。
+
+    dividend_benefits は #614 で廃止済みのため、旧形状として
+    テーブル自体から作り直す。"""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS dividend_benefits("
+        " code text PRIMARY KEY,"
+        " created_on date DEFAULT CURRENT_DATE)"
+    )
     for table, defs in _OLD_COLUMN_DEFS.items():
         for name, type_def in defs:
             conn.execute(
@@ -272,6 +281,10 @@ def test_initialize_drops_unused_columns_and_preserves_data(scratch_db_dict):
                 f"移行後も削除対象カラムが残っています: {table}.{name}"
             )
     for table in tables:
+        if table == "dividend_benefits":
+            # テーブル自体が廃止される（#614）。
+            assert _columns(db, table) == set()
+            continue
         # daily_snapshots はマスタ配当の移行行が1行増える（#577。
         # 既存行は書き換えず別行として移す）
         expected = counts_before[table] + (
@@ -415,7 +428,8 @@ def test_buys_api_keeps_executed_date_and_shares(client, db):
 def test_dividend_benefits_api_has_no_info_updated_on(client, db):
     _seed_stock(db)
     db.execute(
-        "INSERT INTO dividend_benefits(code) VALUES ('9999')")
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9999', 'あり')")
     db.commit()
     listed = client.get("/api/v1/dividend-benefits").json()
     assert listed, "配当マスタの一覧が空です（前提条件）"

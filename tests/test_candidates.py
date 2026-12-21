@@ -57,7 +57,7 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     # Registered without writing any price store (Issue #137/#441:
     # the listed date/price come from the imported snapshot, which
     # registration must not create or overwrite), and NOT in the
-    # dividend master.
+    # dividend/benefit master list (benefit record is 未設定, #605).
     assert db.execute(
         "SELECT count(*) c FROM candidates WHERE code='7777'"
     ).fetchone()["c"] == 1
@@ -67,9 +67,8 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     ).fetchall()
     assert len(snaps) == 1
     assert float(snaps[0]["close_price"]) == 1000
-    assert db.execute(
-        "SELECT count(*) c FROM dividend_benefits WHERE code='7777'"
-    ).fetchone()["c"] == 0
+    assert [r["code"] for r in
+            client.get("/api/v1/dividend-benefits").json()] == []
     stock = db.execute(
         "SELECT name, market FROM stocks WHERE code='7777'"
     ).fetchone()
@@ -154,9 +153,11 @@ def test_batch_includes_candidates_without_master_pollution(
         "SELECT dividend_forecast FROM daily_snapshots"
         " WHERE code='7777'").fetchone()
     assert float(snap["dividend_forecast"]) == 50.0
-    # The candidate got no dividend master row and no change record.
+    # The batch does not put the candidate in the master list
+    # (no あり benefit record) and records no dividend change.
     assert db.execute(
-        "SELECT count(*) c FROM dividend_benefits WHERE code='7777'"
+        "SELECT count(*) c FROM benefits"
+        " WHERE code='7777' AND benefit_status='あり'"
     ).fetchone()["c"] == 0
     assert db.execute(
         "SELECT count(*) c FROM dividend_changes WHERE code='7777'"

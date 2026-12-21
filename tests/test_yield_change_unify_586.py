@@ -54,13 +54,18 @@ def _snap(db, code, snap_date, close=None, prev_close=None,
 def _benefit(db, code, value):
     db.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value)"
-        " VALUES (%s, %s, %s)",
+        " VALUES (%s, %s, %s)"
+        " ON CONFLICT(code) DO UPDATE SET"
+        " benefit_status = EXCLUDED.benefit_status,"
+        " benefit_value = EXCLUDED.benefit_value",
         (code, "あり" if value else "未設定", value))
 
 
 def _master(db, code):
+    # マスタ一覧は優待「あり」で引く（#614）。
     db.execute(
-        "INSERT INTO dividend_benefits(code) VALUES (%s)"
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES (%s, 'あり')"
         " ON CONFLICT(code) DO NOTHING", (code,))
 
 

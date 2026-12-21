@@ -120,7 +120,9 @@ def test_master_dashboard_api_ai_use_snapshot_dividend(client, db):
     db.execute(
         "INSERT INTO holdings(code, account_type, avg_price, shares)"
         " VALUES ('9999', '特定', 800, 100)")
-    db.execute("INSERT INTO dividend_benefits(code) VALUES ('9999')")
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9999', 'あり')")
     _seed_snapshot(db, "9999", "2026-12-18", close=1000,
                    dividend=55, disc_date="2026-09-24")
     db.commit()
@@ -191,11 +193,13 @@ def _seed_fins(db, code="9999", dividend="55", disc="2026-09-24"):
 
 
 def test_apply_updates_master_only_stock_snapshot(db):
-    """マスタ登録のみ（保有・候補でない）銘柄も反映対象になる。"""
+    """優待「あり」のみ（保有・候補でない）銘柄も反映対象になる。"""
     from app.jquants_apply import apply_jquants_updates
     _seed_fins(db)
     _seed_stock(db, code="9999")
-    db.execute("INSERT INTO dividend_benefits(code) VALUES ('9999')")
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9999', 'あり')")
     _seed_snapshot(db, "9999", "2026-12-18", close=1100,
                    dividend=50, disc_date="2026-05-01")
     _seed_snapshot(db, "9999", "2026-12-19", close=1100)
@@ -254,11 +258,9 @@ def test_migration_backfills_master_dividend_then_drops(scratch_db_dict):
     db.commit()
 
     run_alembic_upgrade(scratch_db_url(db.info.dbname))
-    cols = _columns(db, "dividend_benefits")
-    for name in ("dividend_forecast", "dividend_auto",
-                 "dividend_disc_date"):
-        assert name not in cols
-    assert "code" in cols and "created_on" in cols
+    # dividend_benefits 自体が廃止され（#614）、登録日は benefits へ。
+    assert _columns(db, "dividend_benefits") == set()
+    assert "created_on" in _columns(db, "benefits")
     rows = {
         r["code"]: r for r in db.execute(
             "SELECT code, dividend_forecast, dividend_disc_date"
@@ -268,9 +270,9 @@ def test_migration_backfills_master_dividend_then_drops(scratch_db_dict):
     assert rows["9999"]["dividend_disc_date"] == date(2026, 5, 1)
     assert float(rows["8888"]["dividend_forecast"]) == 35.0
     assert float(rows["7777"]["dividend_forecast"]) == 20.0
-    # マスタ登録自体は残る
+    # 旧マスタ銘柄の優待レコードは残る（#614 の引き継ぎ）。
     codes = {r["code"] for r in db.execute(
-        "SELECT code FROM dividend_benefits").fetchall()}
+        "SELECT code FROM benefits").fetchall()}
     assert codes == {"9999", "8888", "7777"}
 
 
@@ -442,7 +444,8 @@ def test_apply_does_not_overwrite_newer_disclosure(db):
     for code, disc_date in (("9999", "2026-10-01"), ("8888", None)):
         _seed_stock(db, code=code)
         db.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)", (code,))
+            "INSERT INTO benefits(code, benefit_status)"
+            " VALUES (%s, 'あり')", (code,))
         _seed_snapshot(db, code, "2026-12-18", close=1100,
                        dividend=99, disc_date=disc_date)
     db.commit()

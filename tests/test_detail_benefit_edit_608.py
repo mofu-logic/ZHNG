@@ -11,8 +11,8 @@
   は削除する。
 - 編集対象は優待の状態・権利確定月（12か月チェックボックス
   6個×2段、マスタ画面と揃える）・公式URL・優待の内容・
-  優待体感額。保存先は benefits。優待「あり」にしたらマスタ行
-  （dividend_benefits）も作る（既存の中央入口）。
+  優待体感額。保存先は benefits。優待「あり」にしたらマスタ
+  一覧にも載る（#614）。
 - 合意済みの見え方以外は変えない（配当・開示日・利回りは
   参照表示のまま）。
 
@@ -32,13 +32,11 @@
 - 優待の状態の選択肢は遷移制約で選べる値だけを出す（マスタ画面の
   編集ダイアログと同じ: 現在「あり」「廃止」は あり／廃止、
   それ以外は 未設定／なし／あり）。
-- マスタ行が無い銘柄（購入候補のみ等）でも詳細から編集できる。
-  そのため PUT は、銘柄が存在する（stocks 等に居る）限り
-  マスタ行が無くても受け付ける: 「あり」なら中央入口でマスタ行を
-  作り、「なし」「未設定」なら benefits だけに保存してマスタ行は
-  作らない。存在しない銘柄コードは従来どおり 404 で何も作らない。
-  遷移違反・入力不正は 422 で、他の項目も含め何も保存しない
-  （マスタ行も作らない）。
+- 購入候補のみ等の銘柄でも詳細から編集できる。PUT は銘柄が
+  存在する（stocks 等に居る）限り受け付ける: 「あり」なら
+  マスタ一覧に載り、「なし」「未設定」なら一覧には出ない。
+  存在しない銘柄コードは従来どおり 404 で何も作らない。
+  遷移違反・入力不正は 422 で、他の項目も含め何も保存しない。
 
 Red の確認（想定）: 現行は参照表示のみで入力欄が無く、注記が
 残り、マスタ行が無い銘柄への PUT は 404 のため、新規の期待は
@@ -120,7 +118,6 @@ def _seed_held_with_master(db):
         " VALUES (%s, '特定', 1500, 100)",
         (CODE,),
     )
-    db.execute("INSERT INTO dividend_benefits(code) VALUES (%s)", (CODE,))
     _seed_benefits(db)
     db.commit()
 
@@ -267,8 +264,10 @@ def _stored(db, code=CODE):
 
 
 def _master_exists(db, code=CODE):
+    # マスタ一覧に載る = benefits の優待「あり」（#614）。
     return db.execute(
-        "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
+        "SELECT 1 FROM benefits WHERE code = %s"
+        " AND benefit_status = 'あり'", (code,)
     ).fetchone() is not None
 
 
@@ -385,9 +384,6 @@ def test_record_months_are_twelve_checkboxes_six_by_two(client, db):
 def test_status_options_are_transition_allowed_only(client, db, status):
     seed_settings(db)
     _seed_stock(db)
-    if status in ("あり", "廃止"):
-        db.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)", (CODE,))
     _seed_benefits(db, status=status)
     db.commit()
     page = _detail_page(client)
@@ -480,8 +476,7 @@ def test_put_ari_without_master_creates_master_and_saves(client, db):
         "benefit_value": 3000.0,
     }
     assert _master_exists(db), (
-        "優待「あり」にしてもマスタ行（dividend_benefits）が"
-        "作られていません（既存の中央入口で作ること）")
+        "優待「あり」にしてもマスタ一覧に載っていません")
     got = client.get(API)
     assert got.status_code == 200, got.text
     assert got.json()["benefit_status"] == "あり"

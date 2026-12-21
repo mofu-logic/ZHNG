@@ -560,8 +560,10 @@ def test_benefit_cell_rendered_tag_only(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     db.execute("UPDATE benefits SET benefit_status = '廃止' WHERE code = '9999'")
+    db.execute("INSERT INTO candidates(code) VALUES ('9999')")
     db.commit()
-    page = client.get("/master").text
+    # 「廃止」はマスタ一覧に出ない（#614）ため候補画面で見る。
+    page = client.get("/candidates").text
     assert '<span class="tag">廃止</span>' in page
     assert '<span class="muted-gray">廃止</span>' not in page
 

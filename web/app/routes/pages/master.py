@@ -13,22 +13,20 @@ from app.templating import templates
 
 router = APIRouter()
 
+# 一覧の母集団は benefits の優待「あり」（Issue #614）。
 _SELECT_SQL = """
-    SELECT d.code, div.dividend_forecast,
+    SELECT b.code, div.dividend_forecast,
            div.dividend_disc_date,
-           d.created_on, s.name, b.benefit_value, b.benefit_desc,
+           b.created_on, s.name, b.benefit_value, b.benefit_desc,
            b.benefit_status, b.benefit_record_months,
            b.benefit_official_url, l.price AS cur_price,
-           tot.total_shares,
-           EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)
-           AS held
-    FROM dividend_benefits d
-    LEFT JOIN stocks s ON s.code = d.code
-    LEFT JOIN benefits b ON b.code = d.code
-    LEFT JOIN current_prices l ON l.code = d.code
+           tot.total_shares
+    FROM benefits b
+    LEFT JOIN stocks s ON s.code = b.code
+    LEFT JOIN current_prices l ON l.code = b.code
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
-               FROM holdings GROUP BY code) tot ON tot.code = d.code
-""" + dividend_join_sql("d.code")
+               FROM holdings GROUP BY code) tot ON tot.code = b.code
+""" + dividend_join_sql("b.code")
 
 
 _DIV_SQL = dividend_value_sql()
@@ -36,12 +34,11 @@ _DIV_SQL = dividend_value_sql()
 # ソート列キー -> ORDER BY 式。数値列は表示文字列ではなく生の値で
 # 並べ、文字列列はクライアント側ソートのコードポイント順に合わせ
 # C 照合とする。1株配当は最新開示の配当予想（無い銘柄は 0）。
-# 優待は benefits 行が無い銘柄を表示どおり「未設定」として並べる。
 _SORT_SQL = {
-    "code": 'd.code COLLATE "C"',
-    "created_on": "d.created_on",
+    "code": 'b.code COLLATE "C"',
+    "created_on": "b.created_on",
     "name": 'COALESCE(s.name, \'\') COLLATE "C"',
-    "benefit": 'COALESCE(b.benefit_status, \'未設定\') COLLATE "C"',
+    "benefit": 'b.benefit_status COLLATE "C"',
     "dividend": _DIV_SQL,
     "dividend_disc_date": "div.dividend_disc_date",
     "benefit_value": "COALESCE(b.benefit_value, 0)",
@@ -50,34 +47,32 @@ _SORT_SQL = {
 
 
 def _filter_sql(filters):
-    """フィルタ条件（現行クライアント側の意味のまま）を WHERE 句にする。
+    """フィルタ条件を WHERE 句にする（母集団は優待「あり」）。
 
-    (WHERE 句, パラメータ) の組を返す。優待の状態は benefits 行が
-    無い銘柄を表示どおり「未設定」として照合する。
+    (WHERE 句, パラメータ) の組を返す。状態フィルタは「あり」の
+    母集団の中で効くため、「あり」以外では0件になる。
     """
-    clauses = []
+    clauses = ["b.benefit_status = 'あり'"]
     params = []
     if filters.get("dividend"):
         clauses.append(f"{_DIV_SQL} > 0")
     if filters.get("benefit"):
         clauses.append("b.benefit_status = 'あり'")
     if filters.get("benefit_status"):
-        clauses.append("COALESCE(b.benefit_status, '未設定') = %s")
+        clauses.append("b.benefit_status = %s")
         params.append(filters["benefit_status"])
     if filters.get("held"):
         clauses.append(
-            "EXISTS (SELECT 1 FROM holdings h WHERE h.code = d.code)")
-    if not clauses:
-        return "", ()
+            "EXISTS (SELECT 1 FROM holdings h WHERE h.code = b.code)")
     return " WHERE " + " AND ".join(clauses), tuple(params)
 
 
 def _order_sql(sort_key, sort_dir):
     expr = _SORT_SQL.get(sort_key or "")
     if expr is None:
-        return " ORDER BY d.code"
+        return " ORDER BY b.code"
     direction = "DESC" if sort_dir == "desc" else "ASC"
-    return f" ORDER BY {expr} {direction}, d.code"
+    return f" ORDER BY {expr} {direction}, b.code"
 
 
 def _with_yields(row):

@@ -182,9 +182,6 @@ def _seed_master(db, code, dividend=None, benefit_value=None,
                  benefit_status=None, benefit_desc=None):
     if dividend is not None:
         seed_dividend(db, code, dividend)
-    else:
-        db.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)", (code,))
     if benefit_status is not None or benefit_value is not None \
             or benefit_desc is not None:
         db.execute(

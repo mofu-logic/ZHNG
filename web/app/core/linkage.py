@@ -318,12 +318,6 @@ def _rebuild_key(conn, code, account_type, broker):
                 " avg_price, shares) VALUES (%s, %s, %s, %s, %s)",
                 (code, account_type, broker, avg, shares),
             )
-        # メンバー規則 (#114): 保有になった銘柄はマスタに乗る。
-        conn.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)"
-            " ON CONFLICT(code) DO NOTHING",
-            (code,),
-        )
         # 優待レコード (#605): 保有銘柄は benefits 行を持つ。
         # 初期値は「未設定」（benefit_status の既定値）。既存行は
         # 上書きしない。

@@ -20,10 +20,16 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # dividend_benefits は 0039 で廃止されるため、stamp を戻して
+    # 当て直す場合はテーブルが無いことがある（冪等）。
     op.execute(
-        "INSERT INTO dividend_benefits(code)"
+        "DO $$ BEGIN"
+        " IF EXISTS (SELECT 1 FROM information_schema.tables"
+        " WHERE table_name = 'dividend_benefits') THEN"
+        " INSERT INTO dividend_benefits(code)"
         " SELECT code FROM benefits WHERE benefit_status = 'あり'"
-        " ON CONFLICT(code) DO NOTHING"
+        " ON CONFLICT(code) DO NOTHING;"
+        " END IF; END $$"
     )
 
 

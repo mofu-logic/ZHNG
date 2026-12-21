@@ -8,10 +8,8 @@
    ある。計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、
    （配当＋優待体感額）÷現在値）。価格（daily_snapshots の最新終値、
    保有銘柄一覧の現在値と同じ出所）が無い銘柄は両列とも「―」。
-2. 行の操作に「削除」がある（編集の隣）。保有している銘柄は
-   ボタンが見えたまま無効化され、API（DELETE
-   /api/v1/dividend-benefits/{code}）でも削除が拒否される
-   （409）。保有していない銘柄は削除できる（204）。
+2. 行の操作は「編集」のみで削除操作は無い（#614 で廃止。
+   一覧は benefits の優待「あり」で引く）。
 3. 主アクション「配当・優待マスタに追加」はフィルタ群より上
    （表の塊の外・上）にあり、件数表示は表直上のツールバー行の
    左端にある（共通スクリプトが .tbltoolbar へ移す前提として、
@@ -19,16 +17,15 @@
 4. 優待の状態フィルタ（id="mf-benefit-status" のセレクト）が
    新設され、選択肢は未設定／なし／あり／廃止。サーバ側で
    絞り込み（GET /master/rows?benefit_status=…）、部分更新で
-   差し替わる（ADR-008）。benefits 行が無い銘柄は「未設定」
-   として扱う（現行の表示・ソートと同じ）。
+   差し替わる（ADR-008）。母集団は優待「あり」のため、
+   「あり」以外の選択では0件になる（#614）。
 5. 追加フォームの銘柄コード入力に共通の型「銘柄コードの入力」
    を適用する: GET /api/v1/stocks/resolve/{code} で名前解決し
    （解決表示は id="master-add-preview"）、引けないコードでは
    追加の確定ボタンを押せない（初期状態は無効）。
 
-注: 2 のエンドポイント・状態コード、4 のパラメータ名と
-セレクトの id、5 の解決表示の id は、仕様書に明記がないため
-既存の型（候補・証券会社の DELETE、mf- 接頭辞、保有銘柄一覧の
+注: 4 のパラメータ名とセレクトの id、5 の解決表示の id は、
+仕様書に明記がないため既存の型（mf- 接頭辞、保有銘柄一覧の
 holding-add-preview）に合わせて本テストで定義した。
 """
 import re
@@ -147,61 +144,24 @@ def test_master_rows_fragment_has_yield_values(client, db):
     assert cells[headers.index("優待込み（現在値）")] == "―"
 
 
-# ------------------------------------------------------------ 2. 削除
+# ------------------------------------------------- 2. 削除操作なし
 
-def test_master_row_has_delete_button_next_to_edit(client, db):
+def test_master_row_has_edit_only_no_delete(client, db):
     _seed(db, "4001", "未保有銘柄")
-    row = _row(client.get("/master").text, "4001")
-    edit = _button(row, "data-edit-benefit", "4001")
-    delete = _button(row, "data-delete-benefit", "4001")
-    assert delete.group(1).strip() == "削除"
-    # 編集の隣（同じ操作セルで編集より後）。
-    assert row.index(edit.group(0)) < row.index(delete.group(0))
-    # 保有していない銘柄の削除ボタンは有効。
-    assert "disabled" not in delete.group(0)
-
-
-def test_master_row_delete_button_disabled_when_held(client, db):
-    _seed(db, "4001", "保有銘柄", held_shares=100)
-    row = _row(client.get("/master").text, "4001")
-    delete = _button(row, "data-delete-benefit", "4001")
-    # 隠さず表示したまま無効化する（型どおり）。
-    assert delete.group(1).strip() == "削除"
-    assert "disabled" in delete.group(0)
-
-
-def test_master_rows_fragment_delete_button_state(client, db):
-    _seed(db, "4001", "保有銘柄", held_shares=100)
-    _seed(db, "4002", "未保有銘柄")
+    _seed(db, "4002", "保有銘柄", held_shares=100)
+    page = client.get("/master").text
+    assert 'data-edit-benefit="4001"' in page
+    assert "data-delete-benefit" not in page
     frag = client.get("/master/rows").text
-    held = _button(_row(frag, "4001"), "data-delete-benefit", "4001")
-    assert "disabled" in held.group(0)
-    unheld = _button(_row(frag, "4002"), "data-delete-benefit", "4002")
-    assert "disabled" not in unheld.group(0)
+    assert "data-delete-benefit" not in frag
 
 
-def test_delete_master_api_removes_unheld(client, db):
+def test_delete_master_api_is_not_accepted(client, db):
     _seed(db, "4001", "未保有銘柄")
     r = client.delete("/api/v1/dividend-benefits/4001")
-    assert r.status_code == 204, r.text
-    assert client.get("/api/v1/dividend-benefits/4001").status_code == 404
-    codes = [b["code"] for b in client.get(
-        "/api/v1/dividend-benefits").json()]
-    assert "4001" not in codes
-
-
-def test_delete_master_api_rejects_held(client, db):
-    _seed(db, "4001", "保有銘柄", held_shares=100)
-    r = client.delete("/api/v1/dividend-benefits/4001")
-    assert r.status_code == 409, r.text
-    assert r.json().get("detail")
-    # 拒否された行は残る。
+    assert r.status_code in (404, 405), r.text
+    # 優待レコードは消えずに残る。
     assert client.get("/api/v1/dividend-benefits/4001").status_code == 200
-
-
-def test_delete_master_api_not_found(client, db):
-    r = client.delete("/api/v1/dividend-benefits/4009")
-    assert r.status_code == 404, r.text
 
 
 # ------------------------------------------------------------ 3. 配置
@@ -259,25 +219,21 @@ def test_rows_benefit_status_filter(client, db):
     base = "/master/rows"
     assert _row_codes(client.get(
         base, params={"benefit_status": "あり"}).text) == ["5001"]
-    assert _row_codes(client.get(
-        base, params={"benefit_status": "なし"}).text) == ["5002"]
-    assert _row_codes(client.get(
-        base, params={"benefit_status": "廃止"}).text) == ["5003"]
-    # benefits 行が無い銘柄も「未設定」として絞り込める。
-    assert _row_codes(client.get(
-        base, params={"benefit_status": "未設定"}).text) == ["5004", "5005"]
-    # 未指定は全件。
-    assert _row_codes(client.get(base).text) == [
-        "5001", "5002", "5003", "5004", "5005"]
+    # 母集団は優待「あり」のため、他状態の選択では0件（#614）。
+    for status in ("なし", "廃止", "未設定"):
+        assert _row_codes(client.get(
+            base, params={"benefit_status": status}).text) == []
+    # 未指定は「あり」の全件。
+    assert _row_codes(client.get(base).text) == ["5001"]
 
 
 def test_rows_benefit_status_filter_combines_with_dividend(client, db):
     _seed_statuses(db)
-    _seed(db, "5006", "廃止で配当なし", dividend=0,
-          benefit_status="廃止")
+    _seed(db, "5006", "ありで配当なし", dividend=0,
+          benefit_status="あり")
     frag = client.get("/master/rows", params={
-        "benefit_status": "廃止", "dividend": "1"}).text
-    assert _row_codes(frag) == ["5003"]
+        "benefit_status": "あり", "dividend": "1"}).text
+    assert _row_codes(frag) == ["5001"]
 
 
 def test_master_script_wires_benefit_status_filter():
@@ -341,14 +297,6 @@ def test_rows_dividend_filter_uses_latest_dividend(client, db):
     _seed_dividend_row(db, "6004", "配当あり2", dividend=50)
     frag = client.get("/master/rows", params={"dividend": "1"}).text
     assert _row_codes(frag) == ["6001", "6004"], _row_codes(frag)
-
-
-def test_master_delete_button_uses_delbtn_class(client, db):
-    _seed(db, "4001", "未保有銘柄")
-    row = _row(client.get("/master").text, "4001")
-    delete = _button(row, "data-delete-benefit", "4001")
-    assert 'class="delbtn"' in delete.group(0), delete.group(0)
-    assert "rowbtn" not in delete.group(0), delete.group(0)
 
 
 def test_master_refresh_does_not_clear_tbody_before_fetch():

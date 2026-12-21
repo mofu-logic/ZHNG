@@ -34,10 +34,11 @@ def _seed(db):
     # code, name, dividend, status, value, desc, held
     rows = [
         ("3001", "ガンマ", 40, "あり", 5000, "クオカード", True),
-        ("3002", "アルファ", 0, "なし", 0, None, True),
+        ("3002", "アルファ", 0, "あり", 0, None, True),
         ("3003", "ベータ", 10, "あり", 3000, "自社製品", False),
-        ("3004", "デルタ", 40, "なし", 1000, "割引券", True),
-        ("3005", "イプシロン", 0, None, None, None, False),
+        ("3004", "デルタ", 40, "あり", 1000, "割引券", True),
+        # 優待「あり」でない銘柄は母集団に入らない（#614）。
+        ("3005", "イプシロン", 0, "なし", None, None, False),
     ]
     for code, name, dividend, status, value, desc, held in rows:
         db.execute(
@@ -74,7 +75,7 @@ def _rows(client, **params):
 
 def test_rows_no_params_returns_all_in_initial_order(client, db):
     _seed(db)
-    assert _rows(client) == ["3001", "3002", "3003", "3004", "3005"]
+    assert _rows(client) == ["3001", "3002", "3003", "3004"]
 
 
 def test_rows_dividend_filter(client, db):
@@ -85,7 +86,7 @@ def test_rows_dividend_filter(client, db):
 
 def test_rows_benefit_filter(client, db):
     _seed(db)
-    assert _rows(client, benefit="1") == ["3001", "3003"]
+    assert _rows(client, benefit="1") == ["3001", "3002", "3003", "3004"]
 
 
 def test_rows_held_filter(client, db):
@@ -96,8 +97,8 @@ def test_rows_held_filter(client, db):
 def test_rows_combined_filters_are_and(client, db):
     _seed(db)
     assert _rows(client, dividend="1", held="1") == ["3001", "3004"]
-    assert _rows(client, dividend="1", benefit="1", held="1") == ["3001"]
-    assert _rows(client, benefit="1", held="1") == ["3001"]
+    assert _rows(client, dividend="1", benefit="1", held="1") == ["3001", "3004"]
+    assert _rows(client, benefit="1", held="1") == ["3001", "3002", "3004"]
 
 
 def test_rows_fragment_is_clean_markup_with_edit_button(client, db):
@@ -116,49 +117,49 @@ def test_rows_fragment_is_clean_markup_with_edit_button(client, db):
 def test_rows_sort_code_and_name(client, db):
     _seed(db)
     assert _rows(client, sort="code", dir="desc") == [
-        "3005", "3004", "3003", "3002", "3001"]
+        "3004", "3003", "3002", "3001"]
     assert _rows(client, sort="name", dir="asc") == [
-        "3002", "3005", "3001", "3004", "3003"]
+        "3002", "3001", "3004", "3003"]
 
 
 def test_rows_sort_benefit_status(client, db):
     _seed(db)
-    # あり < なし < 未設定（コードポイント順、同値はコード昇順）。
+    # 母集団は全員「あり」のため同値でコード昇順に落ちる。
     assert _rows(client, sort="benefit", dir="asc") == [
-        "3001", "3003", "3002", "3004", "3005"]
+        "3001", "3002", "3003", "3004"]
     assert _rows(client, sort="benefit", dir="desc") == [
-        "3005", "3002", "3004", "3001", "3003"]
+        "3001", "3002", "3003", "3004"]
 
 
 def test_rows_sort_dividend_numeric(client, db):
     _seed(db)
-    # 並べ替え値: 3001=40, 3002=0, 3003=10, 3004=40, 3005=0。
+    # 並べ替え値: 3001=40, 3002=0, 3003=10, 3004=40。
     # 同値はコード昇順。
     assert _rows(client, sort="dividend", dir="asc") == [
-        "3002", "3005", "3003", "3001", "3004"]
+        "3002", "3003", "3001", "3004"]
     assert _rows(client, sort="dividend", dir="desc") == [
-        "3001", "3004", "3003", "3002", "3005"]
+        "3001", "3004", "3003", "3002"]
 
 
 def test_rows_sort_benefit_value_numeric(client, db):
     _seed(db)
     assert _rows(client, sort="benefit_value", dir="asc") == [
-        "3002", "3005", "3004", "3003", "3001"]
+        "3002", "3004", "3003", "3001"]
 
 
 def test_rows_sort_benefit_desc(client, db):
     _seed(db)
-    # 空（3002/3005）< クオカード < 割引券 < 自社製品
+    # 空（3002）< クオカード < 割引券 < 自社製品
     assert _rows(client, sort="benefit_desc", dir="asc") == [
-        "3002", "3005", "3001", "3004", "3003"]
+        "3002", "3001", "3004", "3003"]
 
 
 def test_rows_sort_invalid_falls_back_to_initial_order(client, db):
     _seed(db)
     assert _rows(client, sort="bogus", dir="asc") == [
-        "3001", "3002", "3003", "3004", "3005"]
+        "3001", "3002", "3003", "3004"]
     assert _rows(client, sort="code", dir="bogus") == [
-        "3001", "3002", "3003", "3004", "3005"]
+        "3001", "3002", "3003", "3004"]
 
 
 def test_rows_combined_filter_and_sort(client, db):
@@ -172,7 +173,7 @@ def test_rows_combined_filter_and_sort(client, db):
 def test_master_count_is_standard_wording_outside_filters(client, db):
     _seed(db)
     page = client.get("/master").text
-    assert "データ数：5件" in page
+    assert "データ数：4件" in page
     filters = page[page.index('class="filters"'):page.index('id="master-add-form"')]
     assert 'id="mf-count"' not in filters, (
         "件数表示はフィルタ行に置かず、表のツールバー行の左端に置く"

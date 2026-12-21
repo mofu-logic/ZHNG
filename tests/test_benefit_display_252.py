@@ -78,7 +78,9 @@ def _seed_filter_matrix(db):
     for code, held, dividend, status in matrix:
         _seed_master(db, code, f"銘柄{code}", status=status,
                      dividend=dividend, held=held)
-    return {code for code, *_ in matrix}
+    # マスタ一覧の母集団は優待「あり」だけ（#614）。
+    return {code for code, _h, _d, status in matrix
+            if status == "あり"}
 
 
 def _seed_candidate(db, code, status=None):
@@ -181,11 +183,11 @@ def test_master_filter_is_server_side_structure(client, db):
     # 件数表示は標準文言で、表のツールバー行の左端に置く前提の場所
     # （フィルタ行の外）にある。
     assert "fcount" in page
-    assert "データ数：5件" in page
+    assert "データ数：2件" in page
     # 絞り込みはサーバ側（/master/rows）で行い、行にクライアント側
     # 判定用の data 属性は埋め込まない。
     assert "/master/rows" in page
-    for code in ("3001", "3002", "3003", "3004", "3005"):
+    for code in ("3001", "3003"):
         tr_tag, _body, _cells = _row_for(page, "master", code)
         assert "data-dividend" not in tr_tag, tr_tag
         assert "data-held" not in tr_tag, tr_tag
@@ -204,29 +206,22 @@ def test_master_page_has_benefit_column(client, db):
     assert "優待" in headers, f"「優待」カラムがありません: {headers}"
     col = headers.index("優待")
     name_col = headers.index("銘柄名")
-    expected = {"1001": "あり", "1002": "なし",
-                "1003": "未設定", "1004": "廃止"}
-    for code, status in expected.items():
-        _tag, _body, cells = _row_for(page, "master", code)
-        # 優待カラムに設定値が出る。
-        assert status in cells[col], (code, cells)
-        if status != "廃止":
-            assert cells[col] == status, (code, cells)
-        # 銘柄名セルにステータス文字列も値も入れない。
-        assert status not in cells[name_col], (code, cells)
-        assert "優待" not in cells[name_col], (code, cells)
+    # 一覧は優待「あり」だけ（#614）。他は行自体が出ない。
+    _tag, _body, cells = _row_for(page, "master", "1001")
+    assert cells[col] == "あり", cells
+    assert "あり" not in cells[name_col], cells
+    assert "優待" not in cells[name_col], cells
+    for code in ("1002", "1003", "1004"):
+        assert f'data-edit-benefit="{code}"' not in page
 
 
-def test_master_page_haishi_row_gray_and_tag_in_benefit_column(client, db):
+def test_master_page_haishi_row_not_listed(client, db):
+    # 「廃止」はマスタ一覧に出ない（#614）。廃止タグ・グレー表示は
+    # 購入候補など他画面で担保する。
     _seed_master(db, code="1001", name="銘柄1001", status="あり")
     _seed_master(db, code="1002", name="銘柄1002", status="廃止")
     page = client.get("/master").text
-    headers = _headers(page, "master")
-    col = headers.index("優待")
-    _tag, body, cells = _row_for(page, "master", "1002")
-    assert "廃止" in cells[col]
-    assert '<span class="tag">廃止</span>' in body
-    assert _has_gray_marker(body)
+    assert 'data-edit-benefit="1002"' not in page
     _t2, body1, _c1 = _row_for(page, "master", "1001")
     assert "廃止" not in body1
 

@@ -102,7 +102,7 @@ def _seed_two_stocks(db):
             (code,),
         )
     db.execute(
-        "INSERT INTO dividend_benefits(code) VALUES ('9999')")
+        "INSERT INTO benefits(code) VALUES ('9999')")
     db.commit()
 
 
