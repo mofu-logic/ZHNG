@@ -529,9 +529,10 @@ def test_dividend_and_yields_held(client, db):
     assert "50" in text
     assert "4.55%" in text  # 配当利回り: 50 / 1,100
     assert "9.09%" in text  # 優待込み: (50*100+5000) / (1,100*100)
-    assert "5,000" in text  # 優待体感額
+    # 優待体感額・内容はその場編集の入力欄の値（Issue #608）
+    assert 'name="benefit_value" min="0" step="any" value="5000"' in section
     assert "あり" in text  # 優待の状態
-    assert "クオカード500円分" in text  # 優待の内容
+    assert 'value="クオカード500円分"' in section  # 優待の内容
 
 
 def test_dividend_and_yields_not_held(client, db):
@@ -544,9 +545,10 @@ def test_dividend_and_yields_not_held(client, db):
     assert "1.50%" in text  # 配当利回り: 30 / 2,000
     # 優待込みは単元100株仮定: (30*100+3000) / (2,000*100)
     assert "3.00%" in text
-    assert "3,000" in text  # 優待体感額
+    # 優待体感額・内容はその場編集の入力欄の値（Issue #608）
+    assert 'name="benefit_value" min="0" step="any" value="3000"' in section
     assert "あり" in text
-    assert "食事券" in text
+    assert 'value="食事券"' in section
 
 
 # ------------------------------------------------------------ 履歴

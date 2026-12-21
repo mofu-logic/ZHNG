@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, benefit_cell, help_tip, memo_tip %}
+{% from "_macros.html" import code_link, help_tip, memo_tip %}
 {% block title %}{{ stock.name if stock else code }}（{{ code }}）銘柄詳細{% endblock %}
 {% block content %}
 {% if not exists %}
@@ -100,22 +100,26 @@
 
 <h2>配当・優待の事実</h2>
 <div class="section-body">
+<form id="benefit-facts-form" data-code="{{ code }}">
 <div class="tblwrap">
 <table>
   <tbody>
     <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
     <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
     <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
-    <tr><th>優待の状態</th><td>{{ benefit_cell(facts.benefit_status) }}</td></tr>
-    <tr><th>権利確定月</th><td>{% if facts.benefit_record_months %}{% for m in facts.benefit_record_months %}{{ m }}月{% if not loop.last %}・{% endif %}{% endfor %}{% else %}―{% endif %}</td></tr>
-    <tr><th>公式URL</th><td>{% if facts.benefit_official_url %}<a href="{{ facts.benefit_official_url }}" target="_blank" rel="noopener noreferrer">{{ facts.benefit_official_url }}</a>{% else %}―{% endif %}</td></tr>
-    <tr><th>優待の内容</th><td>{{ facts.benefit_desc or '―' }}</td></tr>
-    <tr><th>優待体感額</th><td>{% if facts.benefit_value is not none %}{{ facts.benefit_value|yen }}円{% else %}―{% endif %}</td></tr>
+    {% set benefit_status = facts.benefit_status or '未設定' %}
+    {% set benefit_status_options = ['あり', '廃止'] if benefit_status in ('あり', '廃止') else ['未設定', 'なし', 'あり'] %}
+    <tr><th><label for="benefit-status">優待の状態</label></th><td><select id="benefit-status" name="benefit_status">{% for s in benefit_status_options %}<option value="{{ s }}" {% if s == benefit_status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></td></tr>
+    <tr><th>権利確定月</th><td><div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px 8px; max-width:480px">{% for m in range(1, 13) %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
+    <tr><th><label for="benefit-official-url">公式URL</label></th><td><input type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" style="width:100%" placeholder="https://…"></td></tr>
+    <tr><th><label for="benefit-desc">優待の内容</label></th><td><input type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}" style="width:100%"></td></tr>
+    <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ '%g'|format(facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
     <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
   </tbody>
 </table>
 </div>
-<div class="note">配当・優待の編集は<a href="/master">配当・優待マスタ</a>で行います。</div>
+<div class="save-error" id="benefit-save-error" style="display:none"></div>
+</form>
 </div>
 
 <h2>指標</h2>
@@ -675,6 +679,24 @@
             document.getElementById('candidate-judgment-updated-on').textContent = candidateView.judgment_updated_on;
           }
         }
+      });
+    }
+    // 配当・優待の事実（Issue #608）: 判断節と同じ即時保存。
+    // 優待の5項目を既存 API へまとめて送り、失敗は節内に残す。
+    var benefitForm = document.getElementById('benefit-facts-form');
+    if (benefitForm) {
+      benefitForm.addEventListener('submit', function (e) { e.preventDefault(); });
+      benefitForm.addEventListener('change', async function () {
+        var payload = {
+          benefit_status: benefitForm.querySelector('[name="benefit_status"]').value,
+          benefit_record_months: Array.from(
+            benefitForm.querySelectorAll('[name="benefit_record_months"]:checked')
+          ).map(function (cb) { return Number(cb.value); }),
+          benefit_official_url: strOrNull(benefitForm.querySelector('[name="benefit_official_url"]').value),
+          benefit_desc: strOrNull(benefitForm.querySelector('[name="benefit_desc"]').value),
+          benefit_value: numOrNull(benefitForm.querySelector('[name="benefit_value"]').value),
+        };
+        await saveByApi('/api/v1/dividend-benefits/' + encodeURIComponent(code), payload, 'benefit-save-error');
       });
     }
     var opForms = document.querySelectorAll('.stock-op-form');

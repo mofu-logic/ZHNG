@@ -8,8 +8,9 @@
   1株配当（会社予想）・配当予想の開示日・配当利回り（現在値）・
   優待の状態・権利確定月・公式URL・優待の内容・優待体感額・
   優待込み利回り（現在値）。
-- 公式URLはリンク表示、未入力は「―」。権利確定月表示は
-  「3月・9月」形式、未入力は「―」。
+- 銘柄詳細ではその場編集の入力欄で出す（Issue #608）: 権利確定月は
+  保存済みの月がチェックされた12か月チェックボックス、公式URLは
+  URL入力欄の値。未入力はチェックなし・空欄。
 
 APIのフィールド名は benefit_record_months（1〜12の整数の配列）と
 benefit_official_url（文字列または null）とする。未入力は
@@ -259,6 +260,14 @@ def test_detail_facts_order(client, db):
     assert labels == FACT_LABELS, labels
 
 
+def _checked_months(page):
+    months_html = _fact(page, "権利確定月")
+    return sorted(
+        int(m) for m in re.findall(
+            r'name="benefit_record_months" value="(\d+)"[^>]*checked',
+            months_html))
+
+
 def test_detail_record_months_and_url_display(client, db):
     _seed(client, db)
     _put(client, {
@@ -266,26 +275,28 @@ def test_detail_record_months_and_url_display(client, db):
         "benefit_official_url": OFFICIAL_URL,
     })
     page = client.get(f"/stocks/{CODE}").text
-    assert _text(_fact(page, "権利確定月")) == "3月・9月"
+    # その場編集（Issue #608）: 保存済みの月だけがチェックされる
+    assert _checked_months(page) == [3, 9]
     url_html = _fact(page, "公式URL")
-    # リンク表示（href が公式URLで、表示テキストにもURLが見える）
-    assert f'href="{OFFICIAL_URL}"' in url_html, url_html
-    assert OFFICIAL_URL in _text(url_html), url_html
+    # URL入力欄の値として公式URLが見える
+    assert 'name="benefit_official_url"' in url_html, url_html
+    assert f'value="{OFFICIAL_URL}"' in url_html, url_html
 
 
 def test_detail_single_record_month_display(client, db):
     _seed(client, db)
     _put(client, {"benefit_record_months": [12]})
     page = client.get(f"/stocks/{CODE}").text
-    assert _text(_fact(page, "権利確定月")) == "12月"
+    assert _checked_months(page) == [12]
 
 
 def test_detail_unset_months_and_url_show_dash(client, db):
     _seed(client, db)
     page = client.get(f"/stocks/{CODE}").text
-    assert _text(_fact(page, "権利確定月")) == "―"
+    # 未入力はチェックなし・URL入力欄は空（Issue #608 の入力欄化）
+    assert _checked_months(page) == []
     url_html = _fact(page, "公式URL")
-    assert _text(url_html) == "―", url_html
+    assert 'name="benefit_official_url" value=""' in url_html, url_html
     assert "<a " not in url_html, url_html
 
 
