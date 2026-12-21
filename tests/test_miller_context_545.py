@@ -422,9 +422,10 @@ def test_price_to_sales():
     # 保存時価総額160,000百万円÷売上高80,000百万円＝2.00倍（#584）。
     assert "2.00倍" in line, line
     for word in ("160,000百万円", "80,000百万円", "保存値",
-                 "自己株式を除く", "2026-02-12", "12週間遅延",
+                 "自己株式を除く", "2026-02-12",
                  "2026-03-31", "EDINET"):
         assert word in line, line
+    assert "J-Quants" not in line, line
     assert "自己株式を含む" not in line, line
 
 

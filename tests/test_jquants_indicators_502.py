@@ -1,61 +1,20 @@
-"""Issue #502: PBR・自己資本比率・時価総額のJ-Quants計算反映。
+"""Issue #502/#585: PBR・自己資本比率・時価総額・ROEの反映経路。
 
-仕様（Issue #502コメント 2026-12-18、ろじさん依頼）:
+当初（#502）はJ-Quants財務サマリーの実績項目から計算していたが、
+#585で計算元はEDINET財務系列の直近年度と最新終値へ変わり、
+J-Quants依存は予想系（配当予想）だけになった。指標の定義・
+入力欠落・IFRS分岐の検証は tests/test_indicator_edinet_585.py が
+正で、本ファイルは反映経路（夜間反映・銘柄解決・候補登録・
+画面・CSV・API）が保存値を運ぶことを固定する。
 
-- 保有＋購入候補の最新日次スナップショットへ、夜間バッチ／手動更新の
-  J-Quants反映（apply_jquants_updates）で、配当予想の有無にかかわらず
-  PBR・自己資本比率・時価総額を反映する。新規登録時の銘柄解決
-  （stock_resolve.resolve_stock_info）でも最新終値で同じ指標を保存する。
-- 項目ごとに値が空でない最新の開示を使う（開示日・開示時刻・開示番号順）。
-  - PBR = 最新終値 ÷ BPS。BPS無し／0以下／終値無しは空欄。
-  - 自己資本比率 = EqAR × 100。payloadのEqARは比率（例 0.735 =
-    73.5%）のため、保存単位の%値へ変換する（#584追随修正。
-    EqAR=0は0のまま保持）。EqAR無しなら同じ開示のEqとTAが両方
-    ある場合のみ Eq ÷ TA × 100。無ければ空欄。
-  - 時価総額（百万円） = 最新終値 × (ShOutFY − TrShFY) ÷ 1,000,000。
-    TrShFY空なら0とみなさず空欄。株式数0以下／終値無しも空欄。
-- 使った開示日を項目ごとに日次スナップショットへ保持する
-  （別々の日付になり得る）。
-- 購入候補画面でPBR・自己資本比率の根拠開示日と
-  「J-Quants・無料枠は12週間遅延」を表示。銘柄詳細画面でPBR・
-  自己資本比率・時価総額と各根拠開示日・12週間遅延を表示。
-  CSVは一覧表表示項目と揃える。
-- 値が無い銘柄は空欄。反映対象の最新行では計算できない項目を
-  NULLへ上書きし、古いYahoo値を引き継がない。
-- NC系（NCBPS・NCEqAR等）は使わない。
-- ROE（2026-12-18追加指示）: 財務サマリー payload のROE項目
-  そのもの（計算不要）。通期（CurPerType=FY）行のみで、銘柄ごとに
-  最新の非空ROEと開示日を保持・表示し、12週間遅延を明示する。
-  payload の単位は比率（例 0.054=5.4%）で、保存単位は既存の
-  自己資本比率（equity_ratio、%値）と揃えて%値（5.4）とする。
-  表示も%とする。NCROEは使わない。値が無い銘柄は空欄で、
-  古い値を引き継がない。AI相談文脈のEDINET ROE計算は変更しない。
-
-テスト側の契約として固定する点（実装担当への申し送り）:
-
-- 開示日列名は配当予想の dividend_disc_date に倣い、
-  pbr_disc_date / equity_ratio_disc_date / market_cap_disc_date とする。
-  計算できない項目の開示日はNULL（使っていない開示の日付を残さない）。
-- 購入候補画面・CSVの列見出しは「PBRの開示日」「自己資本比率の開示日」。
-  候補API（CandidateOut）にも pbr_disc_date / equity_ratio_disc_date
-  を含める（dividend_disc_date と同じ扱い）。
-- 銘柄解決の fields キーは既存の保存経路（fetch_store.save_resolved_snapshot）
-  が読む「PBR（実績）」「自己資本比率（実績）」「時価総額」を使い、
-  開示日は「PBR開示日」「自己資本比率開示日」「時価総額開示日」で渡す。
-  候補登録では、相場表取り込み済みの最新スナップショットへ指標と
-  開示日が保存され、登録応答にも反映されること。
-- 「項目ごとに値が空でない最新の開示」の解釈: 自己資本比率は
-  EqARがある開示、またはEqとTAが両方あって計算できる開示のうち
-  最新のものを使う（Eqだけ等、計算できない新しい開示は古い値を
-  塞がない）。時価総額もShOutFYとTrShFYが両方ある開示のうち
-  最新のものを使う（TrShFY空の新しい開示だけでは0扱いにせず、
-  計算できる開示が無ければ空欄）。一方、BPSが0以下・株式数が
-  0以下など「値はあるが計算できない」開示は最新の値として扱い、
-  古い開示へ遡らず空欄にする。EqAR=0は空ではない値として保持する。
-
-前提の確認: payload項目（BPS/EqAR/Eq/TA/ShOutFY/TrShFY）は
-parse_fins_payload が payload にそのまま保持し、store_rows が
-jsonbへ保存する（test_payload_keeps_indicator_fields で固定）。
+- 夜間反映（apply_jquants_updates）は配当予想の有無にかかわらず
+  登録銘柄全体の最新日次スナップショットへ指標を反映し、計算
+  できない項目はNULLへ上書きする（古い値を引き継がない）。
+- 新規登録時の銘柄解決（stock_resolve.resolve_stock_info）でも
+  最新終値で同じ指標と根拠開示日（使った年度の提出日）を
+  fields に入れる。候補登録ではスナップショットへ保存される。
+- 購入候補一覧・CSVに根拠開示日列は出さない（#604。APIには
+  残る）。銘柄詳細では指標と各根拠開示日・出典（EDINET）を出す。
 """
 import asyncio
 import csv
@@ -64,6 +23,7 @@ import re
 from datetime import date
 
 import pytest
+from psycopg.types.json import Jsonb
 
 from conftest import use_real_resolve_stock_info
 from test_jquants_487 import _row
@@ -75,7 +35,19 @@ FULL_IND = dict(
     BPS="550", EqAR="0.425", Eq="42500000000", TA="100000000000",
     ShOutFY="10000000", TrShFY="1000000",
 )
-# close=1100 のとき: PBR=2.0 / 自己資本比率=42.5 / 時価総額=9,900百万円
+# EDINET直近年度（日本基準）。自己資本 = 34,000 + 10,000 =
+# 44,000百万円、総資産110,000百万円、純利益2,376百万円、
+# 発行済10,000,000株、自己株式2,000,000株。終値1,100円で
+# PBR 0.2倍・自己資本比率40%・時価総額8,800百万円・ROE 5.4%。
+EDINET_VALUES = {
+    "shareholders_equity": 34_000_000_000,
+    "valuation_and_translation_adjustments": 10_000_000_000,
+    "total_assets": 110_000_000_000,
+    "profit_attributable_to_owners": 2_376_000_000,
+    "issued_shares": 10_000_000,
+    "treasury_shares": 2_000_000,
+}
+DISC = date(2026, 9, 24)
 
 
 def _seed_fins(db, rows):
@@ -94,6 +66,27 @@ def _fin(code="9999", disc_no="202609240001", disc_date="2026-09-24",
     return row
 
 
+def _seed_edinet(db, code="9999", *, values=None):
+    from app.edinet_financials import ensure_financial_schema
+    ensure_financial_schema(db)
+    merged = dict(EDINET_VALUES)
+    if values:
+        merged.update(values)
+    db.execute(
+        "INSERT INTO edinet_financial_series"
+        "(stock_code, period_kind, period_start, period_end, basis,"
+        " accounting_standard, values, absent_items, source_doc_id,"
+        " source_doc_description, source_submit_datetime)"
+        " VALUES (%s, 'annual', '2025-04-01', '2026-03-31',"
+        " 'consolidated', 'japanese', %s, %s, 'S100TEST1',"
+        " '有価証券報告書', '2026-09-24 15:00:00+09')"
+        " ON CONFLICT (stock_code, period_kind, period_end)"
+        " DO UPDATE SET values = EXCLUDED.values,"
+        " absent_items = EXCLUDED.absent_items",
+        (code, Jsonb(merged), Jsonb([])))
+    db.commit()
+
+
 def _seed_stock(db, code="9999", *, kind="holding", close=1100,
                 snap_date="2026-12-17", prev_close=1000, old=True):
     db.execute(
@@ -109,10 +102,11 @@ def _seed_stock(db, code="9999", *, kind="holding", close=1100,
         pbr=None, equity_ratio=None, market_cap_m=None)
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close, pbr, equity_ratio, market_cap_m)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        " prev_close, pbr, equity_ratio, market_cap_m, roe)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
         (code, snap_date, close, prev_close, values["pbr"],
-         values["equity_ratio"], values["market_cap_m"]))
+         values["equity_ratio"], values["market_cap_m"],
+         66.6 if old else None))
     db.commit()
 
 
@@ -133,17 +127,20 @@ def _snap(db, code="9999", snap_date=None):
         " AND snap_date = %s", (code, snap_date)).fetchone()
 
 
-def _assert_indicators(snap, pbr, equity, market_cap,
-                       pbr_date, equity_date, market_date):
+def _assert_indicators(snap, pbr, equity, market_cap, roe, disc):
     for key, expected in (("pbr", pbr), ("equity_ratio", equity),
-                          ("market_cap_m", market_cap)):
+                          ("market_cap_m", market_cap), ("roe", roe)):
         if expected is None:
             assert snap[key] is None, (key, snap[key])
         else:
             assert float(snap[key]) == pytest.approx(expected), key
-    assert snap.get("pbr_disc_date") == pbr_date
-    assert snap.get("equity_ratio_disc_date") == equity_date
-    assert snap.get("market_cap_disc_date") == market_date
+    for value_key, date_key in (
+            ("pbr", "pbr_disc_date"),
+            ("equity_ratio", "equity_ratio_disc_date"),
+            ("market_cap_m", "market_cap_disc_date"),
+            ("roe", "roe_disc_date")):
+        expected = disc if snap[value_key] is not None else None
+        assert snap.get(date_key) == expected, date_key
 
 
 # ------------------------------------------------------------ 前提
@@ -158,237 +155,77 @@ def test_payload_keeps_indicator_fields(db):
         assert payload[key] == expected, key
 
 
-def test_snapshot_has_indicator_disc_date_columns(db):
+def test_snapshot_has_indicator_columns(db):
     rows = db.execute(
         "SELECT column_name, data_type FROM information_schema.columns"
         " WHERE table_schema = 'public'"
         " AND table_name = 'daily_snapshots'").fetchall()
     columns = {r["column_name"]: r["data_type"] for r in rows}
     for name in ("pbr_disc_date", "equity_ratio_disc_date",
-                 "market_cap_disc_date"):
+                 "market_cap_disc_date", "roe_disc_date"):
         assert columns.get(name) == "date", name
+    assert columns.get("roe") == "numeric"
 
 
 # ------------------------------------------------------------ 反映の基本
 
 def test_apply_indicators_without_dividend_forecast(db):
     """配当予想が無くても登録銘柄全体の最新行へ指標を反映する。"""
-    _seed_stock(db, "9999", kind="holding")
-    _seed_stock(db, "8888", kind="candidate")
-    _seed_stock(db, "7777", kind=None)  # 登録のみでも反映対象
+    for code, kind in (("9999", "holding"), ("8888", "candidate"),
+                       ("7777", None)):
+        _seed_stock(db, code, kind=kind)
+        _seed_edinet(db, code)
     # 最新行より古い行は触らない
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " pbr, equity_ratio, market_cap_m)"
         " VALUES ('9999', '2026-12-16', 1000, 1.1, 11.1, 111)")
     db.commit()
-    _seed_fins(db, [
-        _fin("9999", **FULL_IND),
-        _fin("8888", disc_no="202609240002", **FULL_IND),
-        _fin("7777", disc_no="202609240003", **FULL_IND),
-    ])
     _apply(db)
-    disc = date(2026, 9, 24)
-    _assert_indicators(_snap(db, "9999"), 2.0, 42.5, 9900,
-                       disc, disc, disc)
-    _assert_indicators(_snap(db, "8888"), 2.0, 42.5, 9900,
-                       disc, disc, disc)
-    # 登録のみの銘柄も反映され、古い行の既存値はそのまま
-    _assert_indicators(_snap(db, "7777"), 2.0, 42.5, 9900,
-                       disc, disc, disc)
+    for code in ("9999", "8888", "7777"):
+        _assert_indicators(_snap(db, code), 0.2, 40.0, 8800, 5.4, DISC)
     old_row = _snap(db, "9999", "2026-12-16")
     assert float(old_row["pbr"]) == pytest.approx(1.1)
     assert float(old_row["market_cap_m"]) == pytest.approx(111)
 
 
 def test_apply_indicators_with_dividend_forecast(db):
-    """配当予想がある場合も指標と配当の両方を反映する。"""
+    """配当予想（J-Quants）がある場合も指標と配当の両方を反映する。"""
     _seed_stock(db, "9999", kind="holding")
+    _seed_edinet(db)
     _seed_fins(db, [_fin(FDivAnn="55", FEPS="110", **FULL_IND)])
     _apply(db)
     snap = _snap(db)
-    disc = date(2026, 9, 24)
-    _assert_indicators(snap, 2.0, 42.5, 9900, disc, disc, disc)
+    _assert_indicators(snap, 0.2, 40.0, 8800, 5.4, DISC)
     assert float(snap["dividend_forecast"]) == pytest.approx(55)
-    assert snap["dividend_disc_date"] == disc
+    assert snap["dividend_disc_date"] == DISC
 
 
-def test_apply_uses_latest_disclosure_per_item(db):
-    """項目ごとに別々の最新開示・開示日を使える。"""
-    _seed_stock(db, "9999", kind="candidate")
-    _seed_fins(db, [
-        _fin(disc_no="202605010001", disc_date="2026-05-01",
-             BPS="1000", EqAR="0.1", ShOutFY="20000000", TrShFY="0"),
-        _fin(disc_no="202606010001", disc_date="2026-06-01", BPS="550"),
-        _fin(disc_no="202607010001", disc_date="2026-07-01",
-             EqAR="0.425"),
-        _fin(disc_no="202608010001", disc_date="2026-08-01",
-             ShOutFY="10000000", TrShFY="1000000"),
-    ])
-    _apply(db)
-    _assert_indicators(
-        _snap(db), 2.0, 42.5, 9900,
-        date(2026, 6, 1), date(2026, 7, 1), date(2026, 8, 1))
-
-
-def test_apply_ordering_by_time_then_disc_no(db):
-    """同日開示は開示時刻、次に開示番号の新しい方を使う。"""
-    _seed_stock(db, "9999", kind="holding")
-    _seed_fins(db, [
-        _fin(disc_no="202609010001", disc_date="2026-09-01",
-             disc_time="15:00:00", BPS="1100", EqAR="0.1"),
-        _fin(disc_no="202609010002", disc_date="2026-09-01",
-             disc_time="16:00:00", BPS="550", EqAR="0.2"),
-        _fin(disc_no="202609010003", disc_date="2026-09-01",
-             disc_time="16:00:00", EqAR="0.425"),
-    ])
-    _apply(db)
-    snap = _snap(db)
-    assert float(snap["pbr"]) == pytest.approx(2.0)
-    assert float(snap["equity_ratio"]) == pytest.approx(42.5)
-    assert snap.get("pbr_disc_date") == date(2026, 9, 1)
-    assert snap.get("equity_ratio_disc_date") == date(2026, 9, 1)
-
-
-def test_apply_no_fins_overwrites_old_yahoo_values_with_null(db):
-    """蓄積が無い銘柄は古いYahoo値を残さずNULLへ上書きする。"""
+def test_apply_without_edinet_cache_overwrites_with_null(db):
+    """EDINET蓄積が無い銘柄は古い値を残さずNULLへ上書きする。"""
     _seed_stock(db, "9999", kind="holding")
     _seed_stock(db, "8888", kind="candidate")
     _apply(db)
-    _assert_indicators(_snap(db, "9999"), None, None, None,
-                       None, None, None)
-    _assert_indicators(_snap(db, "8888"), None, None, None,
-                       None, None, None)
+    _assert_indicators(_snap(db, "9999"), None, None, None, None, None)
+    _assert_indicators(_snap(db, "8888"), None, None, None, None, None)
 
 
-def test_apply_nc_fields_are_not_used(db):
-    """NC系だけの開示では全項目空欄（古い値も消す）。"""
+def test_apply_jquants_actuals_are_not_used(db):
+    """J-Quants実績項目（NC系含む）では指標を補わない（#585）。"""
     _seed_stock(db, "9999", kind="holding")
-    _seed_fins(db, [_fin(NCBPS="550", NCEqAR="0.425",
-                         NCEq="42500000000", NCTA="100000000000")])
+    _seed_fins(db, [_fin(CurPerType="FY", ROE="0.054", **FULL_IND),
+                    _fin(disc_no="202609240002", NCBPS="550",
+                         NCEqAR="0.425", NCROE="0.054")])
     _apply(db)
-    _assert_indicators(_snap(db), None, None, None, None, None, None)
+    _assert_indicators(_snap(db), None, None, None, None, None)
 
 
 def test_apply_without_close_price(db):
-    """終値が無ければPBR・時価総額は空欄、自己資本比率は反映する。"""
+    """終値が無ければPBR・時価総額は空欄、自己資本比率・ROEは反映する。"""
     _seed_stock(db, "9999", kind="candidate", close=None)
-    _seed_fins(db, [_fin(**FULL_IND)])
+    _seed_edinet(db)
     _apply(db)
-    _assert_indicators(_snap(db), None, 42.5, None,
-                       None, date(2026, 9, 24), None)
-
-
-# ------------------------------------------------------------ 項目ごとの端
-
-def test_pbr_invalid_bps_is_blank(db):
-    cases = {
-        "1001": [dict(BPS="550", disc_date="2026-08-01",
-                      disc_no="202608010011"),
-                 dict(BPS="0")],          # 0以下は遡らず空欄
-        "1002": [dict(BPS="-100")],
-        "1003": [dict(NCBPS="550")],      # NC系は使わない
-        "1004": [dict()],                 # BPS無し
-    }
-    rows = []
-    for code, fins in cases.items():
-        _seed_stock(db, code, kind="holding")
-        for i, fin in enumerate(fins):
-            fin.setdefault("disc_date", "2026-09-24")
-            fin.setdefault("disc_no", f"20260924{code}{i}")
-            rows.append(_fin(code, **fin))
-    _apply_after_seed(db, rows)
-    for code in cases:
-        snap = _snap(db, code)
-        assert snap["pbr"] is None, code
-        assert snap.get("pbr_disc_date") is None, code
-
-
-def _apply_after_seed(db, rows):
-    _seed_fins(db, rows)
-    _apply(db)
-
-
-def test_equity_ratio_eqar_and_fallback(db):
-    cases = {
-        # EqARがあればEq/TAと食い違ってもEqARを正とし、比率を
-        # %値へ変換する（0.735 -> 73.5。Eq/TAは10%で食い違う）
-        "2001": ([dict(EqAR="0.735", Eq="10000000000",
-                       TA="100000000000")], 73.5, date(2026, 9, 24)),
-        # EqAR無し・EqとTAが両方あれば計算で補う
-        "2002": ([dict(Eq="42500000000", TA="100000000000")],
-                 42.5, date(2026, 9, 24)),
-        # Eqだけでは補わない
-        "2003": ([dict(Eq="42500000000")], None, None),
-        # TA=0では計算しない
-        "2004": ([dict(Eq="42500000000", TA="0")], None, None),
-        # EqAR=0は空ではない値
-        "2005": ([dict(EqAR="0")], 0.0, date(2026, 9, 24)),
-        # 新しいEq/TAのみの開示が古いEqARより優先される
-        "2006": ([dict(EqAR="0.425", disc_date="2026-08-01",
-                       disc_no="202608010021"),
-                  dict(Eq="50000000000", TA="100000000000")],
-                 50.0, date(2026, 9, 24)),
-        # 計算できない新しい開示は古いEqARを塞がない
-        "2007": ([dict(EqAR="0.425", disc_date="2026-08-01",
-                       disc_no="202608010022"),
-                  dict(Eq="50000000000")],
-                 42.5, date(2026, 8, 1)),
-        # NC系は使わない
-        "2008": ([dict(NCEqAR="0.425")], None, None),
-    }
-    rows = []
-    for code, (fins, _value, _disc) in cases.items():
-        _seed_stock(db, code, kind="candidate")
-        for i, fin in enumerate(fins):
-            fin.setdefault("disc_date", "2026-09-24")
-            fin.setdefault("disc_no", f"20260924{code}{i}")
-            rows.append(_fin(code, **fin))
-    _apply_after_seed(db, rows)
-    for code, (_fins, value, disc) in cases.items():
-        snap = _snap(db, code)
-        if value is None:
-            assert snap["equity_ratio"] is None, code
-        else:
-            assert float(snap["equity_ratio"]) == pytest.approx(value), code
-        assert snap.get("equity_ratio_disc_date") == disc, code
-
-
-def test_market_cap_share_counts(db):
-    cases = {
-        # TrShFY空は0とみなさず空欄
-        "3001": ([dict(ShOutFY="10000000")], None, None),
-        # TrShFY=0は値として計算する
-        "3002": ([dict(ShOutFY="10000000", TrShFY="0")],
-                 11000, date(2026, 9, 24)),
-        # 自己株式控除後0以下は空欄
-        "3003": ([dict(ShOutFY="1000000", TrShFY="1000000")],
-                 None, None),
-        "3004": ([dict(ShOutFY="1000000", TrShFY="2000000")],
-                 None, None),
-        # TrShFY空の新しい開示は計算できる古い開示を塞がない
-        "3005": ([dict(ShOutFY="10000000", TrShFY="1000000",
-                       disc_date="2026-08-01", disc_no="202608010031"),
-                  dict(ShOutFY="20000000")],
-                 9900, date(2026, 8, 1)),
-        # ShOutFY無しは空欄
-        "3006": ([dict(TrShFY="0")], None, None),
-    }
-    rows = []
-    for code, (fins, _value, _disc) in cases.items():
-        _seed_stock(db, code, kind="holding")
-        for i, fin in enumerate(fins):
-            fin.setdefault("disc_date", "2026-09-24")
-            fin.setdefault("disc_no", f"20260924{code}{i}")
-            rows.append(_fin(code, **fin))
-    _apply_after_seed(db, rows)
-    for code, (_fins, value, disc) in cases.items():
-        snap = _snap(db, code)
-        if value is None:
-            assert snap["market_cap_m"] is None, code
-        else:
-            assert float(snap["market_cap_m"]) == pytest.approx(value), code
-        assert snap.get("market_cap_disc_date") == disc, code
+    _assert_indicators(_snap(db), None, 40.0, None, 5.4, DISC)
 
 
 # ------------------------------------------------------------ 新規登録時の解決
@@ -425,42 +262,42 @@ def _resolve(db, monkeypatch):
         stock_resolve.resolve_stock_info("9999", allow_no_price=True))
 
 
-def test_resolve_fields_include_indicators_without_dividend(db, monkeypatch):
+def test_resolve_fields_include_indicators(db, monkeypatch):
     _seed_master(db)
-    _seed_fins(db, [_fin(**FULL_IND)])
+    _seed_edinet(db)
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close) VALUES ('9999', '2026-12-17', 1100, 1000)")
     db.commit()
     _market, _name, price, fields = _resolve(db, monkeypatch)
     assert price == 1100.0
-    assert fields["PBR（実績）"] == pytest.approx(2.0)
-    assert fields["自己資本比率（実績）"] == pytest.approx(42.5)
-    assert fields["時価総額"] == pytest.approx(9900)
-    disc = date(2026, 9, 24)
-    assert fields["PBR開示日"] == disc
-    assert fields["自己資本比率開示日"] == disc
-    assert fields["時価総額開示日"] == disc
+    assert fields["PBR（実績）"] == pytest.approx(0.2)
+    assert fields["自己資本比率（実績）"] == pytest.approx(40.0)
+    assert fields["時価総額"] == pytest.approx(8800)
+    assert fields["ROE（実績）"] == pytest.approx(5.4)
+    for key in ("PBR開示日", "自己資本比率開示日", "時価総額開示日",
+                "ROE開示日"):
+        assert fields[key] == DISC, key
 
 
-def test_resolve_without_close_keeps_equity_only(db, monkeypatch):
+def test_resolve_without_close_keeps_equity_and_roe(db, monkeypatch):
     _seed_master(db)
-    _seed_fins(db, [_fin(**FULL_IND)])
+    _seed_edinet(db)
     _market, _name, price, fields = _resolve(db, monkeypatch)
     assert price is None
     assert fields.get("PBR（実績）") is None
     assert fields.get("時価総額") is None
-    assert fields["自己資本比率（実績）"] == pytest.approx(42.5)
-    assert fields["自己資本比率開示日"] == date(2026, 9, 24)
+    assert fields["自己資本比率（実績）"] == pytest.approx(40.0)
+    assert fields["ROE（実績）"] == pytest.approx(5.4)
+    assert fields["自己資本比率開示日"] == DISC
+    assert fields["ROE開示日"] == DISC
 
 
 def test_candidate_registration_saves_indicators(client, db, monkeypatch):
     """候補登録時に最新終値で計算した指標がスナップショットへ保存される。"""
     from app import stock_resolve
     _seed_master(db)
-    _seed_fins(db, [_fin(**FULL_IND),
-                    _fin(disc_no="202609010051", disc_date="2026-09-01",
-                         CurPerType="FY", ROE="0.054")])
+    _seed_edinet(db)
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " prev_close, pbr, equity_ratio, market_cap_m)"
@@ -471,52 +308,46 @@ def test_candidate_registration_saves_indicators(client, db, monkeypatch):
     use_real_resolve_stock_info(monkeypatch)
     response = client.post("/api/v1/candidates", json={"code": "9999"})
     assert response.status_code == 201, response.text
-    disc = date(2026, 9, 24)
-    _assert_indicators(_snap(db), 2.0, 42.5, 9900, disc, disc, disc)
+    _assert_indicators(_snap(db), 0.2, 40.0, 8800, 5.4, DISC)
     body = response.json()
-    assert body["pbr"] == pytest.approx(2.0)
-    assert body["equity_ratio"] == pytest.approx(42.5)
+    assert body["pbr"] == pytest.approx(0.2)
+    assert body["equity_ratio"] == pytest.approx(40.0)
     assert body["pbr_disc_date"] == "2026-09-24"
     assert body["equity_ratio_disc_date"] == "2026-09-24"
     assert body["roe"] == pytest.approx(5.4)
-    assert body["roe_disc_date"] == "2026-09-01"
-    _assert_roe(_snap(db), 5.4, date(2026, 9, 1))
+    assert body["roe_disc_date"] == "2026-09-24"
 
 
 # ------------------------------------------------------------ 画面・CSV
 
 def _seed_candidate_with_indicators(db):
-    """項目ごとに開示日が違う候補を反映済み状態にする。"""
+    """指標を反映済みの候補にする。"""
     _seed_stock(db, "9999", kind="candidate")
-    _seed_fins(db, [
-        _fin(disc_no="202606010001", disc_date="2026-06-01", BPS="550"),
-        _fin(disc_no="202607010001", disc_date="2026-07-01",
-             EqAR="0.425"),
-        _fin(disc_no="202608010001", disc_date="2026-08-01",
-             ShOutFY="10000000", TrShFY="1000000"),
-    ])
+    _seed_edinet(db)
     _apply(db)
 
 
 def test_candidates_page_hides_indicator_disc_dates(client, db):
     # Issue #604: 一覧から開示日列を削除（開示日は銘柄詳細で見る）。
-    # API の開示日フィールドは残る。
+    # API の開示日フィールドは残る。定義の補足は付けない（#585）。
     _seed_candidate_with_indicators(db)
     page = client.get("/candidates")
     assert page.status_code == 200, page.text[:400]
     assert "PBRの開示日" not in page.text
     assert "自己資本比率の開示日" not in page.text
-    assert "2026-06-01" not in page.text
-    assert "2026-07-01" not in page.text
-    assert "J-Quants" in page.text
-    assert "12週間遅延" in page.text
+    assert "ROEの開示日" not in page.text
+    assert "2026-09-24" not in page.text
+    assert "EDINET" in page.text
+    assert "評価・換算差額等" not in page.text
     rows = client.get("/candidates/rows")
     assert rows.status_code == 200, rows.text[:400]
-    assert "2026-06-01" not in rows.text
-    assert "2026-07-01" not in rows.text
+    assert "2026-09-24" not in rows.text
+    assert "5.40%" in rows.text
     listed = client.get("/api/v1/candidates").json()
-    assert listed[0]["pbr_disc_date"] == "2026-06-01"
-    assert listed[0]["equity_ratio_disc_date"] == "2026-07-01"
+    assert listed[0]["pbr_disc_date"] == "2026-09-24"
+    assert listed[0]["equity_ratio_disc_date"] == "2026-09-24"
+    assert listed[0]["roe"] == pytest.approx(5.4)
+    assert listed[0]["roe_disc_date"] == "2026-09-24"
 
 
 def test_candidates_csv_excludes_indicator_disc_dates(client, db):
@@ -529,7 +360,11 @@ def test_candidates_csv_excludes_indicator_disc_dates(client, db):
     header, body = rows[0], rows[1:]
     assert "PBRの開示日" not in header
     assert "自己資本比率の開示日" not in header
+    assert "ROE" in header
+    assert "ROEの開示日" not in header
     assert len(body[0]) == len(header)
+    row = dict(zip(header, body[0]))
+    assert row["ROE"] == "5.40%"
 
 
 def test_stock_detail_shows_indicators_and_disc_dates(client, db):
@@ -537,131 +372,10 @@ def test_stock_detail_shows_indicators_and_disc_dates(client, db):
     page = client.get("/stocks/9999")
     assert page.status_code == 200, page.text[:400]
     text = re.sub(r"<[^>]+>", " ", page.text)
-    assert re.search(r"PBR[^0-9]{0,40}2(?:\.0+)?\b", text), text
-    assert re.search(r"自己資本比率[^0-9]{0,40}42\.50?%", text), text
-    assert re.search(r"時価総額[^0-9]{0,40}9,900\s*百万円", text), text
-    for disc in ("2026-06-01", "2026-07-01", "2026-08-01"):
-        assert disc in text, disc
-    assert "12週間遅延" in text
-
-
-# ------------------------------------------------------------ ROE
-
-def _assert_roe(snap, value, disc):
-    if value is None:
-        assert snap.get("roe") is None, snap.get("roe")
-    else:
-        assert float(snap["roe"]) == pytest.approx(value)
-    assert snap.get("roe_disc_date") == disc
-
-
-def test_snapshot_has_roe_columns(db):
-    rows = db.execute(
-        "SELECT column_name, data_type FROM information_schema.columns"
-        " WHERE table_schema = 'public'"
-        " AND table_name = 'daily_snapshots'").fetchall()
-    columns = {r["column_name"]: r["data_type"] for r in rows}
-    assert columns.get("roe") == "numeric"
-    assert columns.get("roe_disc_date") == "date"
-
-
-def test_apply_roe_latest_fy_disclosure(db):
-    """通期行の最新非空ROEを%値で保存し、四半期行は使わない。"""
-    _seed_stock(db, "9999", kind="holding")
-    _seed_stock(db, "8888", kind="candidate")
-    _seed_fins(db, [
-        # 古い通期ROE
-        _fin("9999", disc_no="202605010041", disc_date="2026-05-01",
-             CurPerType="FY", ROE="0.10"),
-        # 新しい四半期行にROEがあっても使わない
-        _fin("9999", disc_no="202608010041", disc_date="2026-08-01",
-             CurPerType="1Q", ROE="0.99"),
-        # 最新の通期ROE（比率0.054 → 保存は%値5.4）
-        _fin("9999", disc_no="202606010041", disc_date="2026-06-01",
-             CurPerType="FY", ROE="0.054"),
-        # 空の通期開示は古いROEを塞がない
-        _fin("8888", disc_no="202605010042", disc_date="2026-05-01",
-             CurPerType="FY", ROE="-0.032"),
-        _fin("8888", disc_no="202606010042", disc_date="2026-06-01",
-             CurPerType="FY", ROE=""),
-    ])
-    _apply(db)
-    _assert_roe(_snap(db, "9999"), 5.4, date(2026, 6, 1))
-    _assert_roe(_snap(db, "8888"), -3.2, date(2026, 5, 1))
-
-
-def test_apply_roe_zero_and_nc_not_used(db):
-    cases = {
-        "4001": (dict(CurPerType="FY", ROE="0"), 0.0,
-                 date(2026, 9, 24)),
-        "4002": (dict(CurPerType="FY", NCROE="0.054"), None, None),
-        "4003": (dict(CurPerType="2Q", ROE="0.054"), None, None),
-        "4004": (dict(CurPerType="FY", ROE=""), None, None),
-    }
-    rows = []
-    for code, (fin, _value, _disc) in cases.items():
-        _seed_stock(db, code, kind="candidate")
-        # 古いROE値を置き、計算できない場合はNULL上書きを確認する
-        db.execute(
-            "UPDATE daily_snapshots SET roe = 88.8 WHERE code = %s",
-            (code,))
-        db.commit()
-        rows.append(_fin(code, disc_no=f"20260924{code}1", **fin))
-    _apply_after_seed(db, rows)
-    for code, (_fin_kw, value, disc) in cases.items():
-        _assert_roe(_snap(db, code), value, disc)
-
-
-def test_resolve_fields_include_roe(db, monkeypatch):
-    _seed_master(db)
-    _seed_fins(db, [_fin(CurPerType="FY", ROE="0.054", **FULL_IND)])
-    db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
-        " prev_close) VALUES ('9999', '2026-12-17', 1100, 1000)")
-    db.commit()
-    _market, _name, _price, fields = _resolve(db, monkeypatch)
-    assert fields["ROE（実績）"] == pytest.approx(5.4)
-    assert fields["ROE開示日"] == date(2026, 9, 24)
-
-
-def _seed_candidate_with_roe(db):
-    _seed_candidate_with_indicators(db)
-    _seed_fins(db, [_fin(disc_no="202609010041",
-                         disc_date="2026-09-01",
-                         CurPerType="FY", ROE="0.054")])
-    _apply(db)
-
-
-def test_candidates_page_csv_api_show_roe(client, db):
-    _seed_candidate_with_roe(db)
-    page = client.get("/candidates")
-    assert page.status_code == 200, page.text[:400]
-    assert ">ROE<" in page.text or "ROE" in page.text
-    # Issue #604: ROEの開示日列は一覧から削除（API には残る）。
-    assert "ROEの開示日" not in page.text
-    assert "5.40%" in page.text
-    assert "2026-09-01" not in page.text
-    rows = client.get("/candidates/rows")
-    assert "5.40%" in rows.text
-    assert "2026-09-01" not in rows.text
-    listed = client.get("/api/v1/candidates").json()
-    assert listed[0]["roe"] == pytest.approx(5.4)
-    assert listed[0]["roe_disc_date"] == "2026-09-01"
-    response = client.get("/candidates/export.csv")
-    csv_rows = list(csv.reader(io.StringIO(
-        response.content.decode("utf-8-sig"), newline="")))
-    header, body = csv_rows[0], csv_rows[1:]
-    assert "ROE" in header
-    assert "ROEの開示日" not in header
-    row = dict(zip(header, body[0]))
-    assert row["ROE"] == "5.40%"
-
-
-def test_stock_detail_shows_roe(client, db):
-    _seed_candidate_with_roe(db)
-    page = client.get("/stocks/9999")
-    assert page.status_code == 200, page.text[:400]
-    text = re.sub(r"<[^>]+>", " ", page.text)
+    assert re.search(r"PBR[^0-9]{0,40}0\.2\b", text), text
+    assert re.search(r"自己資本比率[^0-9]{0,40}40\.00%", text), text
+    assert re.search(r"時価総額[^0-9]{0,40}8,800\s*百万円", text), text
     assert re.search(r"ROE[^0-9]{0,40}5\.40%", text), text
-    assert "2026-09-01" in text
-    assert "12週間遅延" in text
+    assert "2026-09-24" in text
+    assert "EDINET" in text
+    assert "評価・換算差額等" in text

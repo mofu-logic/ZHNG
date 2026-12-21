@@ -56,6 +56,10 @@ _ITEM_LABELS = [
     ("cash_and_deposits", "現金及び預金", "japanese"),
     ("net_assets", "純資産", "both"),
     ("shareholders_equity", "株主資本", "both"),
+    # 評価・換算差額等は日本基準だけ（IFRSは親会社帰属持分に
+    # その他の資本の構成要素が含まれるため行を出さない、#585）。
+    ("valuation_and_translation_adjustments", "評価・換算差額等",
+     "japanese"),
     ("dividends_paid", "配当金支払額", "both"),
     ("short_term_loans", "有利子負債：短期借入金", "japanese"),
     ("current_portion_of_long_term_loans",
@@ -76,6 +80,7 @@ _ITEM_LABELS = [
     ("basic_eps", "1株当たり当期純利益（EPS、円）", "both"),
     ("diluted_eps", "希薄化後1株当たり当期純利益（円）", "both"),
     ("issued_shares", "発行済株式総数（自己株式を含む、株）", "both"),
+    ("treasury_shares", "自己株式数（株）", "both"),
 ]
 
 _STANDARD_LABELS = {
@@ -88,7 +93,7 @@ _STANDARD_LABELS = {
 def format_financial_series(result):
     """get_cached_series の結果をモデル向け文字列にする純粋関数。
 
-    単位は百万円と明示し（EPSは円、発行済株式総数は株で
+    単位は百万円と明示し（EPSは円、発行済株式総数・自己株式数は株で
     ラベルに明示）、項目×期間の表で年度系列と直近の中間期を
     示す。単体の期間はその旨を明示し、行が無い項目は「行なし」、
     値が「－」の項目は「－」と示す（0と断定しない）。新項目を
@@ -101,7 +106,7 @@ def format_financial_series(result):
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
         "（出典: EDINET、単位: 百万円。ただしEPSは円、"
-        "発行済株式総数は株）",
+        "発行済株式総数・自己株式数は株）",
         "連結を優先し、単体しか無い期間は「単体」と明示しています。"
         "書類に項目の行が無い場合はその旨を、行があって値が"
         "示されていない場合は横棒で示します（0と断定しません）。",
@@ -201,7 +206,8 @@ def _value_text(period, key):
     value = values.get(key)
     if value is None:
         return "－"
-    if key in ("basic_eps", "diluted_eps", "issued_shares"):
+    if key in ("basic_eps", "diluted_eps", "issued_shares",
+               "treasury_shares"):
         # 発行済株式総数は端数のある口数（REIT等）を切り捨て
         # ない（#523修正）。
         return f"{Decimal(str(value)).normalize():,f}"

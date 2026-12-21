@@ -9,11 +9,12 @@
 実績はEDINETを正、予想・配当予想はJ-Quantsを正とする
 （#489、#502）。予想の行には予想であること・対象期間・開示日・
 12週間遅延を明示する。PBR・自己資本比率・時価総額・ROEは
-EDINET財務系列から再計算せず、日次スナップショット保存値
-（current_indicators、J-Quants財務サマリーから反映）をそのまま
-使い、項目ごとの開示日・出典・12週間遅延を明示する（#584、
-ADR 031）。保存値が無い項目は不足として明示し、再計算へ
-フォールバックしない。P/Sの時価総額も同じ保存値を使う。
+文脈側で再計算せず、日次スナップショット保存値
+（current_indicators、EDINET財務系列の直近年度と最新終値から
+一般的な定義で計算して反映）をそのまま使い、項目ごとの
+根拠開示日・出典と自己資本の定義（基準分岐）を明示する
+（#584、#585）。保存値が無い項目は不足として明示する。
+P/Sの時価総額も同じ保存値を使う。
 """
 from datetime import date
 from decimal import Decimal
@@ -148,13 +149,27 @@ def _per_line(ctx):
             f"{price_note(ctx)}、{_edinet_note(ctx, 'EPS')}）")
 
 
-# 保存値（#584、ADR 031）: PBR・自己資本比率・時価総額・ROEは
+# 保存値（#584、#585）: PBR・自己資本比率・時価総額・ROEは
 # 日次スナップショット保存値（current_indicators）をそのまま使い、
-# EDINET財務系列から再計算しない。時価総額は自己株式を除く
-# 画面側保存値が正（ADR 022）。
+# 文脈側で再計算しない。保存値はEDINET財務系列の直近年度と
+# 最新終値から一般的な定義で計算した値で、時価総額は自己株式を
+# 除く。自己資本の定義は直近年度の会計基準で出し分ける。
 _SAVED_SOURCE = (
     "日次スナップショット保存値（current_indicators）。"
-    "出典: J-Quants財務サマリーから反映した値で、無料枠12週間遅延")
+    "出典: EDINET財務系列の直近年度と最新終値から計算した値")
+
+
+def _equity_definition(ctx):
+    standard = (ctx["latest"] or {}).get("accounting_standard")
+    if standard == "ifrs":
+        return ("自己資本はIFRSの親会社帰属持分そのもの"
+                "（その他の資本の構成要素を含むため"
+                "評価・換算差額等は足しません）")
+    if standard == "japanese":
+        return "自己資本は株主資本＋評価・換算差額等"
+    return ("自己資本は日本基準では株主資本＋評価・換算差額等、"
+            "IFRSでは親会社帰属持分そのもの"
+            "（その他の資本の構成要素を含む）")
 
 
 def _saved_raw(ctx, key):
@@ -176,9 +191,9 @@ def _saved_note(ctx, disc_key):
 def _saved_missing(label):
     return missing_line(
         label,
-        ["日次スナップショット保存値（current_indicators）が"
-         "無いため算出できません"
-         "（EDINET財務系列からの再計算はしません）"])
+        ["EDINET財務系列の直近年度から計算した"
+         "日次スナップショット保存値（current_indicators）が"
+         "無いため算出できません"])
 
 
 def _saved_millions(value):
@@ -191,7 +206,8 @@ def _saved_ratio_line(ctx, label, key, unit):
     if value is None:
         return _saved_missing(label)
     return (f"- {label}: {value:.2f}{unit}"
-            f"（{_saved_note(ctx, f'{key}_disc_date')}）")
+            f"（{_equity_definition(ctx)}。"
+            f"{_saved_note(ctx, f'{key}_disc_date')}）")
 
 
 def _pbr_line(ctx):
@@ -424,8 +440,8 @@ def _price_to_sales_line(ctx):
     if cap_m is None:
         reasons.append(
             "時価総額の日次スナップショット保存値"
-            "（current_indicators）が無いため算出できません"
-            "（現在値×発行済株式総数での再計算はしません）")
+            "（current_indicators、出典: EDINET財務系列）が"
+            "無いため算出できません")
     if sales is None:
         reasons.append(_item_missing(ctx, "売上高"))
     if reasons:

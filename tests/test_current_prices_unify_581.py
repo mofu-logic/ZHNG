@@ -44,14 +44,12 @@ import pytest
 
 from conftest import use_real_resolve_stock_info
 from test_jquants_487 import _row
+from test_jquants_indicators_502 import _seed_edinet
 
 CODE = "9999"
 # close=1100 のとき: 配当55→利回り5.0% / FEPS110→PER10 /
-# BPS550→PBR2.0 / 時価総額9,900百万円（#502 指標テストと同じ種）
-FULL_IND = dict(
-    BPS="550", EqAR="0.425", Eq="42500000000", TA="100000000000",
-    ShOutFY="10000000", TrShFY="1000000",
-)
+# PBR0.2 / 時価総額8,800百万円（EDINET直近年度、#585。
+# #502 指標テストと同じ種）
 
 
 def _conn(db):
@@ -85,9 +83,11 @@ def _seed_fins(db, code=CODE):
         ensure_jquants_schema, parse_fins_payload, store_rows)
     ensure_jquants_schema(db)
     row = _row(code=code + "0", disc_date="2026-09-24", FEPS="110",
-               FDivAnn="55", **FULL_IND)
+               FDivAnn="55")
     store_rows(db, parse_fins_payload({"data": [row]}))
     db.commit()
+    # 指標の計算元はEDINET財務系列の直近年度（#585）。
+    _seed_edinet(db, code)
 
 
 def _seed_snapshot(db, snap_date, close, prev_close=None, open_price=None,
@@ -136,8 +136,8 @@ def test_resolve_uses_current_prices_when_latest_close_null(
     # 価格依存の配当・指標も直近終値で計算される
     assert fields["配当利回り（会社予想）"] == pytest.approx(5.0)
     assert fields["PER（会社予想）"] == pytest.approx(10.0)
-    assert fields["PBR（実績）"] == pytest.approx(2.0)
-    assert fields["時価総額"] == pytest.approx(9900)
+    assert fields["PBR（実績）"] == pytest.approx(0.2)
+    assert fields["時価総額"] == pytest.approx(8800)
 
 
 def test_resolve_price_required_succeeds_with_current_prices(
@@ -186,8 +186,8 @@ def test_apply_uses_current_prices_when_latest_close_null(db):
     # 空で上書きせず、直近終値 1100 で計算した値が入る
     assert float(snap["dividend_yield"]) == pytest.approx(5.0)
     assert float(snap["per"]) == pytest.approx(10.0)
-    assert float(snap["pbr"]) == pytest.approx(2.0)
-    assert float(snap["market_cap_m"]) == pytest.approx(9900)
+    assert float(snap["pbr"]) == pytest.approx(0.2)
+    assert float(snap["market_cap_m"]) == pytest.approx(8800)
 
 
 def test_save_resolved_snapshot_yield_uses_current_prices(db):
@@ -223,8 +223,8 @@ def test_candidate_registration_saves_indicators_from_current_prices(
     snap = _latest(db)
     assert float(snap["dividend_yield"]) == pytest.approx(5.0)
     assert float(snap["per"]) == pytest.approx(10.0)
-    assert float(snap["pbr"]) == pytest.approx(2.0)
-    assert float(snap["market_cap_m"]) == pytest.approx(9900)
+    assert float(snap["pbr"]) == pytest.approx(0.2)
+    assert float(snap["market_cap_m"]) == pytest.approx(8800)
 
 
 # ------------------------------------------ 候補登録の前日終値代替ガード

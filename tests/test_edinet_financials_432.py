@@ -487,6 +487,10 @@ CURRENT_VALUES = {
     "interest_bearing_liabilities_noncurrent": None,
     "lease_liabilities_current": None,
     "lease_liabilities_noncurrent": None,
+    # Issue #585の新項目。このフィクスチャでは行を出さないため
+    # 行なし（None）。
+    "valuation_and_translation_adjustments": None,
+    "treasury_shares": None,
 }
 PRIOR_VALUES = {
     key: (None if value is None else value - 1_000_000_000)
@@ -503,6 +507,8 @@ NEW_ITEM_KEYS = [
     "capex_combined", "interest_bearing_liabilities_current",
     "interest_bearing_liabilities_noncurrent",
     "lease_liabilities_current", "lease_liabilities_noncurrent",
+    # Issue #585の新項目（このフィクスチャでは行なし）。
+    "valuation_and_translation_adjustments", "treasury_shares",
 ]
 
 

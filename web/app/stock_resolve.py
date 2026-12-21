@@ -12,9 +12,9 @@
 場合は相場表の略称を使う。価格は current_prices（終値のある直近行の
 終値、Issue #581）、配当予想はJ-Quants財務サマリーの最新予想
 から引く（引けない銘柄は配当キーを入れず空欄で登録できる）。
-PBR・自己資本比率・時価総額は同じ財務サマリーと直近終値から
-計算し、ROEは財務サマリーの通期ROE項目そのものを使って、項目ごとの開示日と
-併せて fields に入れる。fields の配当・指標は登録入口
+PBR・自己資本比率・時価総額・ROEはEDINET財務系列の直近年度と
+直近終値から一般的な定義で計算し（#585。J-Quants依存は予想系
+だけ）、根拠開示日と併せて fields に入れる。fields の配当・指標は登録入口
 （候補・マスタ・保有・売買等）が日次スナップショットへ保存する
 （fetch_store.save_resolved_snapshot、Issue #577）。webは
 APIキーを持たず、外部取得も行わない
@@ -30,7 +30,7 @@ from app.config import INDUSTRY_ALIASES
 from app.db import db as _main_db
 from app.edinet_documents import normalize_stock_code
 from app.jquants_fins import forecast_inputs, latest_forecast
-from app.jquants_indicators import latest_indicators
+from app.edinet_indicators import latest_indicators
 from app.jquants_master import industry_label, lookup_master, market_label
 from app.quotations.labels import (
     QUOTATION_MARKET_PRIORITY,
@@ -187,7 +187,7 @@ def _current_price(conn, code):
 
 
 def _indicator_fields(analysis_conn, code, price):
-    """財務サマリーから求めた指標（ROEは項目そのもの）と開示日の fields を作る。
+    """EDINET財務系列から求めた指標と根拠開示日の fields を作る。
 
     計算できない項目はキー自体を入れない（保存側はNULLになる）。
     """

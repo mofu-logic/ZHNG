@@ -533,15 +533,18 @@ def _snap(db, code="9999"):
 
 
 def _assert_indicators(snap, pbr, equity, cap, roe, disc=SUBMIT_DATE):
-    for key, expected in (("pbr", pbr), ("equity_ratio", equity),
-                          ("market_cap_m", cap), ("roe", roe)):
+    for key, date_key, expected in (
+            ("pbr", "pbr_disc_date", pbr),
+            ("equity_ratio", "equity_ratio_disc_date", equity),
+            ("market_cap_m", "market_cap_disc_date", cap),
+            ("roe", "roe_disc_date", roe)):
         if expected is None:
             assert snap[key] is None, (key, snap[key])
-            assert snap[f"{key}_disc_date"] is None, key
+            assert snap[date_key] is None, key
         else:
             assert snap[key] is not None, (key, snap[key])
             assert float(snap[key]) == pytest.approx(expected), key
-            assert snap[f"{key}_disc_date"] == disc, key
+            assert snap[date_key] == disc, key
 
 
 def test_apply_japanese_indicators_from_edinet_not_jquants(db):

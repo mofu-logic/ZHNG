@@ -1,10 +1,13 @@
 ---
 id: "022"
-status: Accepted
+status: Superseded by ADR-032
 date: "2026-12-18"
 ---
 
 # ADR 022: PBR・自己資本比率・時価総額・ROEはJ-Quants財務サマリーから反映する
+
+> 本 ADR は ADR-032 により置き換えられた（Superseded）。
+> 決定の内容は書き換えず、履歴として残す。
 
 ## Context
 

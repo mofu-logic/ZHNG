@@ -115,7 +115,10 @@ def parse_financial_csv(content):
     返し、半期報告書では空listにする（#523）。定性情報4件
     （配当政策・事業の内容・大株主・所有者別状況・経営方針）は
     qualitative に併せて返し、半期報告書では全項目を行なしに
-    する（#541）。
+    する（#541）。評価・換算差額等は日本基準だけ抽出し、IFRSでは
+    行なしにする（親会社帰属持分へ足さない、#585）。自己株式数は
+    両基準で同じタグのメンバーなし合計行だけを拾い、連結期間でも
+    拾う（所有者別行はメンバー付きのため除かれる、#585）。
     """
     rows = _read_rows(content)
     dei_standard, dei_dates = _read_dei(rows)
@@ -227,9 +230,9 @@ def _parse_date(value):
 def _collect_candidates(rows):
     """基準ごとの候補行を集める（要素ID, 項目, 順位, 連結・単体,
     コンテキスト基底, 値）。セグメント別行と、項目の期待単位
-    （円／円・株／株）に合わない行は除く。発行済株式総数と
-    1株配当は両基準で同じ要素IDのため両方の候補に入れる
-    （#472、#523）。"""
+    （円／円・株／株）に合わない行は除く。発行済株式総数・
+    自己株式数と1株配当は両基準で同じ要素IDのため両方の候補に
+    入れる（#472、#523、#585）。"""
     japanese, ifrs = [], []
     for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
@@ -270,8 +273,9 @@ def _extension_candidate(element):
 
 
 # 両基準で同じ要素IDの項目。タグ体系による基準判定の材料に
-# ならない（発行済株式総数 #472、1株配当 #523）。
-_SHARED_ITEMS = {"issued_shares", *DIVIDEND_ITEM_KEYS}
+# ならない（発行済株式総数 #472、1株配当 #523、自己株式数 #585）。
+_SHARED_ITEMS = {"issued_shares", "treasury_shares",
+                 *DIVIDEND_ITEM_KEYS}
 
 
 def _has_consolidated(candidates):
@@ -333,7 +337,7 @@ def _extract_values(candidates, family):
 
 
 def _basis_of(standard, found):
-    # 例外項目（発行済株式総数・配当）の接尾辞なし行は、書類の
+    # 例外項目（発行済株式総数・自己株式数・配当）の接尾辞なし行は、書類の
     # 連結・単体の別を決める材料にしない（単体書類で配当の
     # 接尾辞なし行だけがある場合に連結と誤判定しないため）。
     if any(basis == "consolidated" and item not in _SHARED_ITEMS
@@ -362,9 +366,17 @@ def _value_key(found, basis, period, item):
     発行済株式総数と1株配当は提出会社（単体）の表にしか無い
     ため、連結期間でも単体行を正とする例外（#472、#523修正）。
     配当は単体行が無い期間だけ接尾辞なしの行で補う（単体行の
-    「－」は行ありとして確定し、補わない）。
+    「－」は行ありとして確定し、補わない）。自己株式数は
+    メンバーなし合計行（接尾辞なし）が正で、単体書類でもその行を
+    拾い、無い場合だけ単体行で補う（#585）。
     """
     if basis is None:
+        return None
+    if item == "treasury_shares":
+        for item_basis in ("consolidated", "non_consolidated"):
+            key = (item_basis, period, item)
+            if key in found:
+                return key
         return None
     if item == "issued_shares":
         key = ("non_consolidated", period, item)
@@ -432,7 +444,7 @@ def _parse_value(value, item):
             # EPS・1株配当は円銭の小数（#472、#523）。JSONへ
             # そのまま保存できる float で保持する。
             return float(text.replace(",", ""))
-        if item == "issued_shares":
+        if item in ("issued_shares", "treasury_shares"):
             # 小数表記の書類がある（4896500.00、REITの口数
             # 2544.81。#523修正）。整数値なら従来どおり int、
             # 端数がある場合だけ float で保持する。
