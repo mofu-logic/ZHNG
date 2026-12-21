@@ -209,12 +209,12 @@ def _seed_detail_stock(db):
         (DETAIL_CODE, DETAIL_BROKER),
     )
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price,"
-        " priority) VALUES (%s, '下がったら買う', 950, 'B')",
+        "INSERT INTO candidates(code, priority) VALUES (%s, 'B')",
         (DETAIL_CODE,),
     )
     db.execute(
-        "INSERT INTO stock_judgments(code, policy) VALUES (%s, '優待')"
+        "INSERT INTO stock_judgments(code, policy, memo, target_price)"
+        " VALUES (%s, '優待', '下がったら買う', 950)"
         " ON CONFLICT(code) DO UPDATE SET policy = EXCLUDED.policy",
         (DETAIL_CODE,),
     )

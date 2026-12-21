@@ -212,10 +212,10 @@ def test_ai_context_policy_appears_once(db):
     _seed_stock(db)
     db.execute(
         "INSERT INTO stock_judgments(code, policy, judgment_note,"
-        " funding_target) VALUES ('5820', '配当・優待', '判断メモ', false)")
+        " funding_target, memo, target_price) VALUES ('5820',"
+        " '配当・優待', '判断メモ', false, '候補メモ', 900)")
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price, priority)"
-        " VALUES ('5820', '候補メモ', 900, 'A')")
+        "INSERT INTO candidates(code, priority) VALUES ('5820', 'A')")
     db.commit()
     lines = _judgment_lines(db, "5820")
     text = "\n".join(lines)
@@ -246,7 +246,7 @@ def test_buy_dialog_unchanged_policy_sends_null(client, db):
 
 def _candidate_updated_on(db, code="5820"):
     row = db.execute(
-        "SELECT judgment_updated_on FROM candidates WHERE code = %s",
+        "SELECT judgment_updated_on FROM stock_judgments WHERE code = %s",
         (code,)).fetchone()
     return row["judgment_updated_on"]
 
@@ -256,10 +256,10 @@ def test_stock_detail_policy_change_advances_candidate_date(client, db):
     from zoneinfo import ZoneInfo
     _seed_stock(db)
     db.execute(
-        "INSERT INTO candidates(code, judgment_updated_on)"
-        " VALUES ('5820', '2026-12-01')")
+        "INSERT INTO candidates(code) VALUES ('5820')")
     db.execute(
-        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
+        "INSERT INTO stock_judgments(code, policy, judgment_updated_on)"
+        " VALUES ('5820', '配当', '2026-12-01')")
     db.commit()
     # 変わらない方針の保存では候補の判断更新日は進まない
     r = client.put("/api/v1/stock-judgments/5820", json={"policy": "配当"})
@@ -280,10 +280,10 @@ def test_buy_policy_change_advances_candidate_date(client, db):
     from zoneinfo import ZoneInfo
     _seed_stock(db)
     db.execute(
-        "INSERT INTO candidates(code, judgment_updated_on)"
-        " VALUES ('5820', '2026-12-01')")
+        "INSERT INTO candidates(code) VALUES ('5820')")
     db.execute(
-        "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
+        "INSERT INTO stock_judgments(code, policy, judgment_updated_on)"
+        " VALUES ('5820', '配当', '2026-12-01')")
     db.commit()
     r = client.post("/api/v1/buys", json=_buy_payload(policy="優待"))
     assert r.status_code == 201, r.text

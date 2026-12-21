@@ -1,8 +1,11 @@
 """購入候補のサービス層。
 
-方針は候補では持たず、銘柄の方針（stock_judgments.policy、
-Issue #582）を読み書きする。候補の編集で方針を変えたら銘柄の
-方針へ反映し、一覧・フィルタ・ソートも同じ値を引く。
+判断の事実（方針・メモ・希望購入価格・判断更新日）は候補では
+持たず、銘柄の判断（stock_judgments、Issue #582・#624）を
+読み書きする。candidates は検討中という状態と優先度だけを
+持つ。候補の編集で判断を変えたら銘柄の判断へ反映し、一覧・
+フィルタ・ソートも同じ値を引く。候補削除は状態変更に徹し、
+判断の記録は消えない。
 
 services.py から切り出した candidates 節（Issue #181 単位2）。
 振る舞いは変えない（純粋な移動）。
@@ -18,7 +21,7 @@ from decimal import Decimal
 
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
-from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import get_stock_judgment
 from app.core.yield_change import dividend_yield_sql, price_change_pct_sql
 
 
@@ -71,9 +74,9 @@ _SORT_SQL = {
     "roe": "COALESCE(snap.roe, 0)",
     "policy": 'COALESCE(j.policy, \'\') COLLATE "C"',
     "priority": _PRIORITY_ORDER_SQL,
-    "memo": 'COALESCE(c.memo, \'\') COLLATE "C"',
-    "target_price": "COALESCE(c.target_price, 0)",
-    "judgment": 'COALESCE(c.judgment_updated_on::text, \'―\') COLLATE "C"',
+    "memo": 'COALESCE(j.memo, \'\') COLLATE "C"',
+    "target_price": "COALESCE(j.target_price, 0)",
+    "judgment": 'COALESCE(j.judgment_updated_on::text, \'―\') COLLATE "C"',
 }
 
 
@@ -104,8 +107,8 @@ def _filter_sql(filters):
         return "", ()
     if filters.get("reached"):
         clauses.append(
-            f"{_CLOSE_SQL} IS NOT NULL AND c.target_price IS NOT NULL"
-            f" AND {_CLOSE_SQL} <= c.target_price"
+            f"{_CLOSE_SQL} IS NOT NULL AND j.target_price IS NOT NULL"
+            f" AND {_CLOSE_SQL} <= j.target_price"
         )
     if filters.get("benefit"):
         clauses.append("ben.benefit_status = 'あり'")
@@ -147,9 +150,9 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     where, params = _filter_sql(filters)
     return conn.execute(
         f"""
-        SELECT c.code, c.added_at, j.policy, c.memo, c.target_price,
+        SELECT c.code, c.added_at, j.policy, j.memo, j.target_price,
                c.priority,
-               c.judgment_updated_on, s.name, ben.benefit_status,
+               j.judgment_updated_on, s.name, ben.benefit_status,
                snap.snap_date,
                {_CLOSE_SQL} AS close_price,
                cp.price AS current_price,
@@ -216,44 +219,59 @@ def update_candidate(conn, code, **fields):
     Fields omitted by the caller keep their stored value; a field
     explicitly set to None is cleared. An empty update only checks
     that the row exists (so PUT {} keeps the row unchanged).
-    policy is the stock's policy (stock_judgments, Issue #582):
-    changing it here reflects to the stock, and the candidate's
-    judgment_updated_on advances when any field actually changes.
+    policy / memo / target_price are the stock's judgment
+    (stock_judgments, Issue #582 / #624): changing them here
+    reflects to the stock, so deleting the candidate does not
+    erase the judgment. priority alone stays on candidates.
+    judgment_updated_on (on stock_judgments) advances when any
+    field actually changes.
     """
     fields = {k: v for k, v in fields.items() if k in _UPDATE_FIELDS}
     row = conn.execute(
-        "SELECT memo, target_price, priority FROM candidates"
-        " WHERE code = %s",
+        "SELECT priority FROM candidates WHERE code = %s",
         (code,),
     ).fetchone()
     if row is None:
         return False
     if not fields:
         return True
-    policy_given = "policy" in fields
-    policy = fields.pop("policy", None)
-    changed = any(
-        _field_changed(key, row[key], value)
-        for key, value in fields.items())
-    if policy_given:
-        judgment = get_stock_judgment(conn, code)
-        current_policy = judgment["policy"] if judgment else None
-        if (current_policy or None) != (policy or None):
-            changed = True
-        set_stock_policy(conn, code, policy)
-    sets = [f"{key} = %s" for key in fields]
-    params = list(fields.values())
-    if changed:
-        sets.append("judgment_updated_on = %s")
-        params.append(datetime.now(JST).date())
-    if not sets:
+    judgment = get_stock_judgment(conn, code)
+    current = {
+        "policy": judgment["policy"] if judgment else None,
+        "memo": judgment["memo"] if judgment else None,
+        "target_price": judgment["target_price"] if judgment else None,
+        "priority": row["priority"],
+    }
+    changed = {
+        key for key, value in fields.items()
+        if _field_changed(key, current[key], value)
+    }
+    if not changed:
         return True
-    params.append(code)
-    cur = conn.execute(
-        f"UPDATE candidates SET {', '.join(sets)} WHERE code = %s",
-        tuple(params),
+    today = datetime.now(JST).date()
+    if "priority" in fields:
+        conn.execute(
+            "UPDATE candidates SET priority = %s WHERE code = %s",
+            (fields["priority"], code),
+        )
+    judgment_fields = {
+        key: fields[key]
+        for key in ("memo", "target_price") if key in fields
+    }
+    if "policy" in fields:
+        judgment_fields["policy"] = fields["policy"] or None
+        if "policy" in changed:
+            judgment_fields["judgment_on"] = today
+    judgment_fields["judgment_updated_on"] = today
+    cols = list(judgment_fields)
+    conn.execute(
+        f"INSERT INTO stock_judgments(code, {', '.join(cols)})"
+        f" VALUES ({', '.join(['%s'] * (len(cols) + 1))})"
+        " ON CONFLICT(code) DO UPDATE SET "
+        + ", ".join(f"{c} = EXCLUDED.{c}" for c in cols),
+        (code, *judgment_fields.values()),
     )
-    return cur.rowcount > 0
+    return True
 
 
 def _field_changed(key, current, new):
@@ -266,6 +284,8 @@ def _field_changed(key, current, new):
         if current is None or new is None:
             return (current is None) != (new is None)
         return Decimal(str(current)) != Decimal(str(new))
+    if key == "policy":
+        return (current or None) != (new or None)
     return current != new
 
 
@@ -273,15 +293,16 @@ def candidates_at_target(conn):
     """Candidates whose latest close has reached their target price."""
     return conn.execute(
         f"""
-        SELECT c.code, s.name, c.target_price, c.priority,
+        SELECT c.code, s.name, j.target_price, c.priority,
                {_CLOSE_SQL} AS close_price
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
+        LEFT JOIN stock_judgments j ON j.code = c.code
         LEFT JOIN current_prices cp ON cp.code = c.code
         """ + indicators_join_sql("c.code", "snap") + f"""
-        WHERE c.target_price IS NOT NULL
+        WHERE j.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
-          AND {_CLOSE_SQL} <= c.target_price
+          AND {_CLOSE_SQL} <= j.target_price
         ORDER BY {_PRIORITY_ORDER_SQL}, c.code
         """
     ).fetchall()

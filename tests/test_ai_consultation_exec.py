@@ -346,12 +346,12 @@ def _seed_rich_stock(db):
         (CODE,))
     db.execute(
         "INSERT INTO stock_judgments(code, judgment_on, judgment_note,"
-        " policy, funding_target) VALUES (%s, '2026-11-20',"
-        " '保有判断メモマーカー', '配当・優待', false)",
+        " policy, funding_target, memo, target_price)"
+        " VALUES (%s, '2026-11-20', '保有判断メモマーカー',"
+        " '配当・優待', false, '候補判断メモマーカー', 900)",
         (CODE,))
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price,"
-        " priority) VALUES (%s, '候補判断メモマーカー', 900, 'A')",
+        "INSERT INTO candidates(code, priority) VALUES (%s, 'A')",
         (CODE,))
     db.execute(
         "INSERT INTO buy_lots(code, name, avg_price, shares, status,"

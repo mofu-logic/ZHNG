@@ -179,9 +179,11 @@ def _judgment_lines(conn, code):
         "SELECT * FROM candidates WHERE code = %s", (code,),
     ).fetchone()
     if c is not None:
+        # メモ・希望購入価格は銘柄の判断（#624）、優先度は候補側。
         lines.append(
-            f"購入候補の判断: メモ={c['memo'] or '―'}、"
-            f"希望購入価格={fmt_price(c['target_price'])}円、"
+            f"購入候補の判断: メモ={(j['memo'] if j else None) or '―'}、"
+            f"希望購入価格="
+            f"{fmt_price(j['target_price'] if j else None)}円、"
             f"優先度={c['priority'] or '―'}")
     return lines or ["既存の判断は未登録"]
 

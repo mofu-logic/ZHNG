@@ -94,8 +94,12 @@ def _column_names(conn):
 
 
 def _priority_column(conn):
-    """優先度のカラム名を information_schema から発見する。"""
-    extra = _column_names(conn) - KNOWN_CANDIDATE_COLUMNS
+    """優先度のカラム名を information_schema から発見する。
+
+    #624 で candidates は検討中という状態と優先度だけを持つ形に
+    なったため、既知カラムは code／added_at で、残りが優先度。
+    """
+    extra = _column_names(conn) - {"code", "added_at"}
     assert len(extra) == 1, (
         "candidates に優先度の追加カラムがちょうど1つ必要です"
         f"（既知カラム以外: {sorted(extra)}）"
@@ -123,18 +127,21 @@ def _set_priority(conn, code, value):
 
 def _get_judgment(conn, code):
     row = conn.execute(
-        "SELECT judgment_updated_on AS judgment FROM candidates"
+        "SELECT judgment_updated_on AS judgment FROM stock_judgments"
         " WHERE code = %s",
         (code,),
     ).fetchone()
+    if row is None:
+        return None
     return row["judgment"] if isinstance(row, dict) else row[0]
 
 
 def _set_judgment(conn, code, value):
     conn.execute(
-        "UPDATE candidates SET judgment_updated_on = %s"
-        " WHERE code = %s",
-        (value, code),
+        "INSERT INTO stock_judgments(code, judgment_updated_on)"
+        " VALUES (%s, %s) ON CONFLICT(code) DO UPDATE SET"
+        " judgment_updated_on = EXCLUDED.judgment_updated_on",
+        (code, value),
     )
     conn.commit()
 
@@ -171,15 +178,14 @@ def _seed_one(db, code="7777", policy="配当・優待", memo="決算を見る",
         (code,),
     )
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price)"
-        " VALUES (%s, %s, %s)",
-        (code, memo, target_price),
+        "INSERT INTO candidates(code) VALUES (%s)",
+        (code,),
     )
-    if policy is not None:
-        db.execute(
-            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)",
-            (code, policy),
-        )
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy, memo, target_price)"
+        " VALUES (%s, %s, %s, %s)",
+        (code, policy, memo, target_price),
+    )
     db.commit()
 
 
@@ -210,17 +216,16 @@ def _seed(db, with_priorities=False):
             (code, name),
         )
         db.execute(
-            "INSERT INTO candidates(code, added_at, target_price)"
+            "INSERT INTO candidates(code, added_at)"
             " VALUES (%s, '2026-01-01 10:00:00+09'::timestamptz"
-            " + (%s || ' days')::interval, %s)",
-            (code, seq, target),
+            " + (%s || ' days')::interval)",
+            (code, seq),
         )
-        if policy is not None:
-            db.execute(
-                "INSERT INTO stock_judgments(code, policy)"
-                " VALUES (%s, %s)",
-                (code, policy),
-            )
+        db.execute(
+            "INSERT INTO stock_judgments(code, policy, target_price)"
+            " VALUES (%s, %s, %s)",
+            (code, policy, target),
+        )
         if benefit is not None:
             db.execute(
                 "INSERT INTO benefits(code, benefit_status)"
@@ -318,8 +323,9 @@ def test_upgrade_from_0004_adds_priority_column(scratch_db):
     assert column in _column_names(scratch_db)
     # 既存行は残り、優先度は未設定（NULL）で始まる。
     assert _get_priority(scratch_db, "1111") is None
+    # メモは #624 で銘柄側へ移ったが、既存行の値は残る。
     row = scratch_db.execute(
-        "SELECT memo FROM candidates WHERE code = '1111'"
+        "SELECT memo FROM stock_judgments WHERE code = '1111'"
     ).fetchone()
     assert (row["memo"] if isinstance(row, dict) else row[0]) == "既存メモ"
 
@@ -589,7 +595,12 @@ def _seed_target(db):
             (code, f"銘柄{code}"),
         )
         db.execute(
-            "INSERT INTO candidates(code, target_price) VALUES (%s, %s)",
+            "INSERT INTO candidates(code) VALUES (%s)",
+            (code,),
+        )
+        db.execute(
+            "INSERT INTO stock_judgments(code, target_price)"
+            " VALUES (%s, %s)",
             (code, target),
         )
         db.execute(

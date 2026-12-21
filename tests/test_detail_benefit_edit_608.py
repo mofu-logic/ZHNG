@@ -131,8 +131,12 @@ def _seed_candidate_without_master(db, status="未設定", benefits=True):
     seed_settings(db)
     _seed_stock(db)
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price, priority)"
-        " VALUES (%s, '候補メモ', 1800, 'B')",
+        "INSERT INTO candidates(code, priority) VALUES (%s, 'B')",
+        (CODE,),
+    )
+    db.execute(
+        "INSERT INTO stock_judgments(code, memo, target_price)"
+        " VALUES (%s, '候補メモ', 1800)",
         (CODE,),
     )
     if benefits:

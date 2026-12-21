@@ -61,15 +61,11 @@ ROWS_TEMPLATE = (
 )
 DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
+# baseline（0001）時点の candidates の列。判断更新日は #624 で
+# 銘柄側（stock_judgments）へ移ったため、head では candidates に
+# 無いことを _judgment_column で確認する。
 KNOWN_CANDIDATE_COLUMNS = {"code", "added_at", "policy", "memo",
                            "target_price"}
-# 判断更新日の発見では、後続リビジョンで追加された既知カラムも
-# 除外する。優先度（priority、Alembic 0005 で追加。発見方式は
-# tests/test_candidates_priority_filter.py の既知カラム集合と
-# 矛盾しない）もその1つで、判断更新日ではない。
-KNOWN_COLUMNS_FOR_JUDGMENT_DISCOVERY = KNOWN_CANDIDATE_COLUMNS | {
-    "priority",
-}
 BACKFILL_DATE = date(2026, 12, 4)
 SENTINEL_DATE = date(2020, 1, 1)
 FROZEN_MOMENT = datetime(2026, 12, 10, 12, 0, tzinfo=JST)
@@ -79,42 +75,45 @@ FROZEN_MOMENT = datetime(2026, 12, 10, 12, 0, tzinfo=JST)
 
 
 def _judgment_column(conn):
-    """判断更新日のカラム名を information_schema から発見する。"""
+    """判断更新日のカラムを確認する。
+
+    #624 で判断更新日は銘柄側（stock_judgments.judgment_updated_on）
+    へ移った。candidates 側に残っていないことも併せて見る。
+    """
     rows = conn.execute(
-        "SELECT column_name, data_type FROM information_schema.columns"
-        " WHERE table_schema = 'public' AND table_name = 'candidates'"
+        "SELECT table_name, column_name, data_type"
+        " FROM information_schema.columns"
+        " WHERE table_schema = 'public'"
+        " AND table_name IN ('candidates', 'stock_judgments')"
+        " AND column_name = 'judgment_updated_on'"
     ).fetchall()
-    if isinstance(rows[0], dict):
-        pairs = [(r["column_name"], r["data_type"]) for r in rows]
-    else:
-        pairs = [(r[0], r[1]) for r in rows]
-    extra = [(name, dtype) for name, dtype in pairs
-             if name not in KNOWN_COLUMNS_FOR_JUDGMENT_DISCOVERY]
-    assert len(extra) == 1, (
-        "candidates に判断更新日の追加カラムがちょうど1つ必要です"
-        f"（既知カラム以外: {extra}）"
+    pairs = [
+        (r["table_name"], r["data_type"]) if isinstance(r, dict)
+        else (r[0], r[2])
+        for r in rows
+    ]
+    assert pairs == [("stock_judgments", "date")], (
+        f"判断更新日は stock_judgments の date 列だけのはずです: {pairs}"
     )
-    name, dtype = extra[0]
-    assert dtype == "date", (
-        f"判断更新日のカラム {name} は date 型であるべきです: {dtype}"
-    )
-    return name
+    return "judgment_updated_on"
 
 
 def _get_judgment(conn, code):
     column = _judgment_column(conn)
     row = conn.execute(
-        f'SELECT "{column}" AS judgment FROM candidates WHERE code = %s',
+        f'SELECT "{column}" AS judgment FROM stock_judgments'
+        " WHERE code = %s",
         (code,),
     ).fetchone()
-    return row["judgment"]
+    return row["judgment"] if row is not None else None
 
 
 def _set_judgment(conn, code, value):
     column = _judgment_column(conn)
     conn.execute(
-        f'UPDATE candidates SET "{column}" = %s WHERE code = %s',
-        (value, code),
+        f'INSERT INTO stock_judgments(code, "{column}") VALUES (%s, %s)'
+        f' ON CONFLICT(code) DO UPDATE SET "{column}" = EXCLUDED."{column}"',
+        (code, value),
     )
     conn.commit()
 
@@ -127,15 +126,14 @@ def _seed_candidate(conn, code="7777", policy="配当・優待",
         (code,),
     )
     conn.execute(
-        "INSERT INTO candidates(code, memo, target_price)"
-        " VALUES (%s, %s, %s)",
-        (code, memo, target_price),
+        "INSERT INTO candidates(code) VALUES (%s)",
+        (code,),
     )
-    if policy is not None:
-        conn.execute(
-            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)",
-            (code, policy),
-        )
+    conn.execute(
+        "INSERT INTO stock_judgments(code, policy, memo, target_price)"
+        " VALUES (%s, %s, %s, %s)",
+        (code, policy, memo, target_price),
+    )
     conn.commit()
 
 
@@ -171,12 +169,13 @@ def _acceptable_today(conn):
     return {FROZEN_MOMENT.date(), datetime.now(JST).date(), db_today}
 
 
-def _scratch_columns(conn):
+def _scratch_columns(conn, table="candidates"):
     return {
         row[0]
         for row in conn.execute(
             "SELECT column_name FROM information_schema.columns"
-            " WHERE table_schema = 'public' AND table_name = 'candidates'"
+            " WHERE table_schema = 'public' AND table_name = %s",
+            (table,),
         ).fetchall()
     }
 
@@ -213,7 +212,8 @@ def test_upgrade_from_baseline_adds_judgment_column(scratch_db):
 
     run_alembic(url, "upgrade", "head")
     column = _judgment_column(scratch_db)
-    assert column in _scratch_columns(scratch_db)
+    assert column in _scratch_columns(scratch_db, "stock_judgments")
+    assert column not in _scratch_columns(scratch_db)
 
 
 def test_upgrade_backfills_only_candidates_with_memo(scratch_db):
@@ -235,7 +235,8 @@ def test_upgrade_backfills_only_candidates_with_memo(scratch_db):
     values = {
         row[0]: row[1]
         for row in scratch_db.execute(
-            f'SELECT code, "{column}" FROM candidates'
+            f'SELECT c.code, j."{column}" FROM candidates c'
+            " LEFT JOIN stock_judgments j ON j.code = c.code"
         ).fetchall()
     }
     # メモが空でない行だけが 2026-12-04 で埋まる。

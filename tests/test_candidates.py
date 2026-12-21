@@ -234,7 +234,7 @@ def test_candidate_update_and_target_alert(client, db, monkeypatch):
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200
     row = db.execute(
-        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        "SELECT j.policy, j.memo, j.target_price FROM candidates c"
         " LEFT JOIN stock_judgments j ON j.code = c.code"
         " WHERE c.code='7777'"
     ).fetchone()
@@ -289,7 +289,7 @@ def test_candidate_partial_update_keeps_unspecified_fields(
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200 still holds
     row = db.execute(
-        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        "SELECT j.policy, j.memo, j.target_price FROM candidates c"
         " LEFT JOIN stock_judgments j ON j.code = c.code"
         " WHERE c.code='7777'"
     ).fetchone()
@@ -322,7 +322,7 @@ def test_candidate_explicit_null_clears_only_that_field(
     assert body["target_price"] == 1200.0
     assert body["reached"] is True
     row = db.execute(
-        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        "SELECT j.policy, j.memo, j.target_price FROM candidates c"
         " LEFT JOIN stock_judgments j ON j.code = c.code"
         " WHERE c.code='7777'"
     ).fetchone()
@@ -354,7 +354,7 @@ def test_candidate_empty_update_keeps_all_fields(client, db, monkeypatch):
     assert body["target_price"] == 1200.0
     assert body["reached"] is True  # 1000 <= 1200 still holds
     row = db.execute(
-        "SELECT j.policy, c.memo, c.target_price FROM candidates c"
+        "SELECT j.policy, j.memo, j.target_price FROM candidates c"
         " LEFT JOIN stock_judgments j ON j.code = c.code"
         " WHERE c.code='7777'"
     ).fetchone()
@@ -398,8 +398,10 @@ def test_candidate_page_date_cell_uses_nowrap_class(client, db, monkeypatch):
     monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
     client.post("/api/v1/candidates", json={"code": "7777"})
     db.execute(
-        "UPDATE candidates SET judgment_updated_on = DATE '2026-12-01'"
-        " WHERE code = '7777'"
+        "INSERT INTO stock_judgments(code, judgment_updated_on)"
+        " VALUES ('7777', DATE '2026-12-01')"
+        " ON CONFLICT(code) DO UPDATE SET"
+        " judgment_updated_on = EXCLUDED.judgment_updated_on"
     )
     db.commit()
     page = client.get("/candidates").text
