@@ -128,6 +128,21 @@ def make_router():
                 _MASTER_ROW_SELECT + " WHERE d.code = %s",
                 (code,),
             ).fetchone()
+            if row is None:
+                # マスタ行を作らない保存（「なし」「未設定」の詳細
+                # 編集、Issue #608）では benefits の保存値を返す。
+                row = conn.execute(
+                    "SELECT base.code, div.dividend_forecast,"
+                    " div.dividend_disc_date, NULL AS created_on,"
+                    " s.name, b.benefit_value, b.benefit_desc,"
+                    " b.benefit_status, b.benefit_record_months,"
+                    " b.benefit_official_url"
+                    " FROM (SELECT %s AS code) base"
+                    " LEFT JOIN stocks s ON s.code = base.code"
+                    " LEFT JOIN benefits b ON b.code = base.code"
+                    + dividend_join_sql("base.code"),
+                    (code,),
+                ).fetchone()
         emit_event("master.updated", code=code)
         return _benefit_out(row)
 

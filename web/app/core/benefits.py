@@ -133,9 +133,14 @@ def update_benefit(conn, code, **fields):
     Fields omitted by the caller keep their stored value; a field
     explicitly set to None is cleared (record months clear to []).
     Judgment fields are not handled here anymore (they live in
-    stock_judgments). An empty update only checks that the master
-    row exists. Value validation (months range, URL scheme) is the
-    API schema's job; here the stored form is only normalized.
+    stock_judgments). An empty update only checks that the stock
+    exists. A stock without a master row (candidate-only etc.) is
+    accepted too, so the detail page can edit benefit facts in
+    place (Issue #608): saving "あり" creates the master row via
+    the central entry, other statuses save to benefits only.
+    Unknown codes return False. Value validation (months range,
+    URL scheme) is the API schema's job; here the stored form is
+    only normalized.
     """
     fields = {k: v for k, v in fields.items()
               if k in ("benefit_value", "benefit_desc", "benefit_status",
@@ -145,21 +150,33 @@ def update_benefit(conn, code, **fields):
             set(fields["benefit_record_months"] or []))
     if fields.get("benefit_official_url") == "":
         fields["benefit_official_url"] = None
+    # 銘柄詳細に出る銘柄（stocks／候補／保有／マスタ／benefits の
+    # いずれかに居る）を受け付ける。どれにも居ないコードは未知。
     row = conn.execute(
-        "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
+        "SELECT 1 FROM stocks WHERE code = %s"
+        " UNION ALL SELECT 1 FROM candidates WHERE code = %s"
+        " UNION ALL SELECT 1 FROM holdings WHERE code = %s"
+        " UNION ALL SELECT 1 FROM dividend_benefits WHERE code = %s"
+        " UNION ALL SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
+        (code, code, code, code, code),
     ).fetchone()
     if row is None:
         return False
     if "benefit_status" in fields:
         # 遷移制約は他の項目の保存より先に検証し、違反時は
-        # 何も保存しない。現在と同じ値なら行は作らない。
+        # 何も保存しない。現在と同じ値の「あり」でも、マスタ行が
+        # 無ければ中央入口で作る（メンバー規則 #583）。
         new_status = fields.pop("benefit_status")
         current = current_benefit_status(conn, code)
         validate_benefit_status_transition(current, new_status)
-        if new_status != current:
+        if new_status != current or new_status == "あり":
             fields["benefit_status"] = new_status
     if not fields:
         return True
+    if fields.get("benefit_status") == "あり":
+        # マスタ行の作成は中央入口に寄せる（#583）。benefits への
+        # 他項目の保存は下の upsert がまとめて行う。
+        _upsert_benefit_status(conn, code, "あり")
     cols = list(fields)
     conn.execute(
         f"INSERT INTO benefits(code, {', '.join(cols)})"
