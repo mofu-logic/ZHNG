@@ -79,6 +79,7 @@ from psycopg.types.json import Jsonb
 
 import app.core.ai_tools as ai_tools
 from app.core import ai_consultation as ac
+from app.edinet_financial_csv import parse_financial_csv
 from conftest import DB_AVAILABLE
 from test_edinet_financials_432 import (
     CURRENT_VALUES,
@@ -174,8 +175,7 @@ def _seed_csv(env, conn, doc_id, rows, **doc_overrides):
 
 
 def _parse(rows):
-    module = _require_financials_module()
-    return module.parse_financial_csv(_financial_csv_bytes(rows))
+    return parse_financial_csv(_financial_csv_bytes(rows))
 
 
 # ------------------------------------------------- 抽出: 日本基準

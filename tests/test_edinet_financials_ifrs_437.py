@@ -84,6 +84,7 @@ import pytest
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from app.edinet_financial_csv import parse_financial_csv
 from test_edinet_financials_432 import (
     CURRENT_VALUES,
     EXPECTED_ELEMENTS,
@@ -409,10 +410,9 @@ def _seed_csv(env, conn, doc_id, rows, **doc_overrides):
 
 def test_parse_ifrs_annual_with_non_consolidated_japanese_rows():
     """IFRS有報（連結IFRS＋単体日本基準の同居）で単体を拾わない。"""
-    module = _require_financials_module()
     rows = _ifrs_rows(IFRS_VALUES, IFRS_PRIOR_VALUES)
     rows += _non_consolidated_trap_rows()
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "ifrs"
     assert result["basis"] == "consolidated"
     assert result["current"] == _expected_ifrs_values(IFRS_VALUES)
@@ -423,8 +423,7 @@ def test_parse_ifrs_annual_with_non_consolidated_japanese_rows():
 
 
 def test_parse_ifrs_dei_dates_are_period():
-    module = _require_financials_module()
-    result = module.parse_financial_csv(
+    result = parse_financial_csv(
         _financial_csv_bytes(_ifrs_rows(IFRS_VALUES)))
     assert result["period_start"] == date(2025, 4, 1)
     assert result["period_end"] == date(2026, 3, 31)
@@ -434,7 +433,6 @@ def test_parse_ifrs_dei_dates_are_period():
 
 def test_parse_japan_gaap_dei_ignores_ifrs_rows():
     """DEIがJapan GAAPなら、jpigp_cor行があっても日本基準で取る。"""
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
     # 発行済株式総数と配当は提出会社の表1つだけの行なので片方
     # だけ出す（食い違う重複は抽出失敗になる、#472、#523）。
@@ -443,7 +441,7 @@ def test_parse_japan_gaap_dei_ignores_ifrs_rows():
         omit=("issued_shares", "dividend_per_share",
               "interim_dividend_per_share"))
     rows += _dei_rows("Japan GAAP")
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "japanese"
     assert result["basis"] == "consolidated"
     assert result["current"] == CURRENT_VALUES
@@ -452,10 +450,9 @@ def test_parse_japan_gaap_dei_ignores_ifrs_rows():
 
 def test_parse_japan_gaap_non_consolidated_only_still_extracted():
     """回帰ガード: 日本基準で単体しか無い企業は単体で取る。"""
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, basis="個別")
     rows += _dei_rows("Japan GAAP")
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "japanese"
     assert result["basis"] == "non_consolidated"
     assert result["current"] == CURRENT_VALUES
@@ -463,10 +460,9 @@ def test_parse_japan_gaap_non_consolidated_only_still_extracted():
 
 def test_parse_us_gaap_dei_does_not_pick_non_consolidated():
     """米国基準期は連結タグが無く単体だけ。単体で補わず欠損にする。"""
-    module = _require_financials_module()
     rows = _non_consolidated_trap_rows()
     rows += _dei_rows("US GAAP")
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "us_gaap"
     assert result["basis"] is None
     assert result["current"] == {key: None for key in ALL_ITEM_KEYS}
@@ -476,17 +472,16 @@ def test_parse_us_gaap_dei_does_not_pick_non_consolidated():
 @pytest.mark.parametrize("standard", [None, "未知の基準"])
 def test_parse_without_known_dei_falls_back_to_tag_family(standard):
     """DEIが無い・未知の値ならタグ体系で判定する（従来フィクスチャ互換）。"""
-    module = _require_financials_module()
     ifrs_rows = _ifrs_rows(
         IFRS_VALUES, dei_kwargs={"standard": standard})
-    result = module.parse_financial_csv(_financial_csv_bytes(ifrs_rows))
+    result = parse_financial_csv(_financial_csv_bytes(ifrs_rows))
     assert result["accounting_standard"] == "ifrs"
     assert result["current"]["net_sales"] == IFRS_VALUES["net_sales"]
 
     japanese_rows = _annual_rows(CURRENT_VALUES)
     if standard is not None:
         japanese_rows += _dei_rows(standard)
-    result = module.parse_financial_csv(
+    result = parse_financial_csv(
         _financial_csv_bytes(japanese_rows))
     assert result["accounting_standard"] == "japanese"
     assert result["current"] == CURRENT_VALUES
@@ -494,7 +489,6 @@ def test_parse_without_known_dei_falls_back_to_tag_family(standard):
 
 def test_parse_ifrs_interim_contexts_and_dei_period():
     """半期IFRS: 中間期コンテキストで取り、期間はDEIの中間期範囲。"""
-    module = _require_financials_module()
     rows = _ifrs_rows(
         IFRS_VALUES, IFRS_PRIOR_VALUES, interim=True,
         dei_kwargs={
@@ -507,7 +501,7 @@ def test_parse_ifrs_interim_contexts_and_dei_period():
         IFRS_ELEMENTS["cash_and_cash_equivalents"],
         "Prior1YearInstant", 999_000_000_000, basis="その他",
         relative="前期末", kind="時点"))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "ifrs"
     assert result["current"] == _expected_ifrs_values(IFRS_VALUES)
     assert result["prior"] == _expected_ifrs_values(IFRS_PRIOR_VALUES)
@@ -519,9 +513,8 @@ def test_parse_ifrs_interim_contexts_and_dei_period():
 # ------------------------------------------- 純粋関数: 候補タグの優先順
 
 def _parse_ifrs_with_extra(extra_rows, omit=()):
-    module = _require_financials_module()
     rows = _ifrs_rows(IFRS_VALUES, omit=omit, extra_rows=extra_rows)
-    return module.parse_financial_csv(_financial_csv_bytes(rows))
+    return parse_financial_csv(_financial_csv_bytes(rows))
 
 
 @pytest.mark.parametrize("element", [
@@ -684,13 +677,12 @@ def test_parse_ifrs_without_operating_income_is_absent():
 
 
 def test_parse_ifrs_conflicting_duplicate_of_chosen_tag_rejected():
-    module = _require_financials_module()
     rows = _ifrs_rows(IFRS_VALUES)
     rows.append(_csv_row(
         IFRS_ELEMENTS["net_sales"], "CurrentYearDuration",
         IFRS_VALUES["net_sales"] + 1_000_000, basis="その他"))
     with pytest.raises(ValueError):
-        module.parse_financial_csv(_financial_csv_bytes(rows))
+        parse_financial_csv(_financial_csv_bytes(rows))
 
 
 # ------------------------------------------------- ジョブ処理とキャッシュ

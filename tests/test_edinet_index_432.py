@@ -73,9 +73,11 @@
 
 本ファイルが固定する命名・配置の契約（実装担当への引き渡し）:
 
-- 実体は新規モジュール ``web/app/edinet_index.py``。
+- 入口は ``web/app/edinet_index.py``。取得定数は実体
+  ``app.edinet_index_fetch`` の
   ``DOCUMENTS_URL = "https://api.edinet-fsa.go.jp/api/v2/documents.json"``、
-  ``DEFAULT_INTERVAL_SECONDS = 1.0``、``ADVISORY_LOCK_KEY``（int）。
+  ``DEFAULT_INTERVAL_SECONDS = 1.0``、``ADVISORY_LOCK_KEY``（int）
+  を参照する（#615: 入口から再エクスポートしない）。
 - 純粋関数 ``normalize_stock_code(sec_code) -> str | None``:
   5桁で末尾が "0" なら先頭4桁、4桁はそのまま、それ以外の非空は
   大文字化して保持、None／空は None。前後空白は除去し大文字化する。
@@ -106,7 +108,8 @@
   返却dictは status（"ok"／"skipped"／"failed"）、fetched_days、
   stored_documents（upsertした件数）、from_date、to_date、reason
   （成功時は None）を含む。失敗・スキップでも例外は投げない。
-- ``next_daily_sync_at(now) -> datetime``: 次の01:00 JST。
+- ``app.edinet_index_serve.next_daily_sync_at(now) -> datetime``:
+  次の01:00 JST（#615: 入口から再エクスポートしない）。
   ``async serve(*, db=None, api_key=None,
   interval_seconds=DEFAULT_INTERVAL_SECONDS, sleep=None,
   now_fn=None, max_cycles=None)``: 常駐ループ。起動時に
@@ -181,6 +184,12 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 
+from app.edinet_index_fetch import (
+    ADVISORY_LOCK_KEY,
+    DEFAULT_INTERVAL_SECONDS,
+    DOCUMENTS_URL,
+)
+from app.edinet_index_serve import next_daily_sync_at
 from conftest import (
     DB_AVAILABLE,
     TEST_DB_URL,
@@ -205,10 +214,8 @@ def _require_edinet_module():
     for name in ("normalize_stock_code", "parse_documents_payload",
                  "ensure_schema", "build_edinet_index",
                  "sync_edinet_index_daily", "serve",
-                 "next_daily_sync_at", "search_edinet_documents",
-                 "search_edinet_documents_from_env", "main",
-                 "DOCUMENTS_URL", "DEFAULT_INTERVAL_SECONDS",
-                 "ADVISORY_LOCK_KEY"):
+                 "search_edinet_documents",
+                 "search_edinet_documents_from_env", "main"):
         assert hasattr(edinet_index, name), (
             f"app.edinet_index に {name} がありません")
     return edinet_index
@@ -580,10 +587,9 @@ def test_parse_error_reason_includes_api_message():
 
 
 def test_module_constants():
-    module = _require_edinet_module()
-    assert module.DOCUMENTS_URL == (
+    assert DOCUMENTS_URL == (
         "https://api.edinet-fsa.go.jp/api/v2/documents.json")
-    assert module.DEFAULT_INTERVAL_SECONDS == 1.0
+    assert DEFAULT_INTERVAL_SECONDS == 1.0
 
 
 # ------------------------------------------------------------- 日次差分
@@ -635,7 +641,7 @@ def test_daily_fetches_from_last_date_inclusive_and_stores(
     assert edinet_env.http.requested_dates() == [
         "2026-06-24", "2026-06-25", "2026-06-26"]
     for request in edinet_env.http.requests:
-        assert request["url"].startswith(module.DOCUMENTS_URL)
+        assert request["url"].startswith(DOCUMENTS_URL)
         assert request["params"]["type"] == "2"
         assert request["params"]["Subscription-Key"] == TEST_KEY
     # 間隔はリクエストの間だけ（最後の後には空けない）。
@@ -768,14 +774,14 @@ def test_daily_skips_when_another_sync_holds_lock(edinet_db, edinet_env):
     with _db_factory() as holder:
         locked = holder.execute(
             "SELECT pg_try_advisory_lock(%s) AS locked",
-            (module.ADVISORY_LOCK_KEY,)).fetchone()["locked"]
+            (ADVISORY_LOCK_KEY,)).fetchone()["locked"]
         assert locked
         try:
             summary = _run_daily(module, edinet_env)
         finally:
             holder.execute(
                 "SELECT pg_advisory_unlock(%s)",
-                (module.ADVISORY_LOCK_KEY,))
+                (ADVISORY_LOCK_KEY,))
             holder.commit()
     assert summary["status"] == "skipped"
     assert summary["reason"]
@@ -948,15 +954,14 @@ def test_daily_without_analysis_db_url_skips(edinet_env):
 
 
 def test_next_daily_sync_at():
-    module = _require_edinet_module()
     from app.config import JST
-    assert module.next_daily_sync_at(
+    assert next_daily_sync_at(
         datetime(2026, 6, 26, 0, 30, tzinfo=JST)) == datetime(
             2026, 6, 26, 1, 0, tzinfo=JST)
-    assert module.next_daily_sync_at(
+    assert next_daily_sync_at(
         datetime(2026, 6, 26, 1, 0, tzinfo=JST)) == datetime(
             2026, 6, 27, 1, 0, tzinfo=JST)
-    assert module.next_daily_sync_at(
+    assert next_daily_sync_at(
         datetime(2026, 6, 26, 23, 59, tzinfo=JST)) == datetime(
             2026, 6, 27, 1, 0, tzinfo=JST)
 

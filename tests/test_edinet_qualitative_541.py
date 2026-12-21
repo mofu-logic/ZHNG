@@ -173,6 +173,7 @@ from psycopg.types.json import Jsonb
 from app.core import ai_context
 from app.core.ai_prompt import TOOL_CARD_GUIDANCE
 from app.core.ai_tool_definitions import TOOL_DEFINITIONS
+from app.edinet_financial_csv import parse_financial_csv
 from conftest import DB_AVAILABLE
 from test_edinet_financials_432 import (
     CURRENT_VALUES,
@@ -297,8 +298,7 @@ def _qualitative_rows(marker="", *, omit=(), texts=None,
 
 
 def _parse(rows):
-    module = _require_financials_module()
-    result = module.parse_financial_csv(_csv_bytes(rows))
+    result = parse_financial_csv(_csv_bytes(rows))
     assert "qualitative" in result, (
         "parse_financial_csv の結果に qualitative がありません")
     return result
@@ -508,9 +508,8 @@ def test_parse_qualitative_duplicate_rows():
 
     rows.append(_text_row("dividend_policy",
                           "<p>食い違う配当政策です。</p>"))
-    module = _require_financials_module()
     with pytest.raises(ValueError):
-        module.parse_financial_csv(_csv_bytes(rows))
+        parse_financial_csv(_csv_bytes(rows))
 
 
 def test_parse_qualitative_interim_document_has_none():
@@ -589,9 +588,8 @@ def test_parse_major_shareholders_conflicting_duplicate_fails():
     rows = _annual_with_qualitative()
     rows += _shareholder_rows([(1, "テスト信託銀行株式会社（信託口）",
                                 9999999, "0.1234")])
-    module = _require_financials_module()
     with pytest.raises(ValueError):
-        module.parse_financial_csv(_csv_bytes(rows))
+        parse_financial_csv(_csv_bytes(rows))
 
 
 # ------------------------------------------------- 履歴の保持（DB）

@@ -37,9 +37,7 @@ from app.edinet_documents import (
     search_edinet_documents_from_env as search_edinet_documents_from_env,
 )
 from app.edinet_index_fetch import (
-    ADVISORY_LOCK_KEY as ADVISORY_LOCK_KEY,
-    DEFAULT_INTERVAL_SECONDS as DEFAULT_INTERVAL_SECONDS,
-    DOCUMENTS_URL as DOCUMENTS_URL,
+    DEFAULT_INTERVAL_SECONDS as _DEFAULT_INTERVAL_SECONDS,
 )
 from app.edinet_index_fetch import (
     build_edinet_index as _build_edinet_index_impl,
@@ -47,15 +45,13 @@ from app.edinet_index_fetch import (
 from app.edinet_index_fetch import (
     sync_edinet_index_daily as _sync_edinet_index_daily_impl,
 )
-from app.edinet_index_serve import next_daily_sync_at as next_daily_sync_at
 from app.edinet_index_serve import serve as _serve_impl
 from app.edinet_index_serve import _job_loop as _job_loop_impl
 from app.observability import emit_event, setup_stdout_observability
 from app.timezones import JST
 
 __all__ = [
-    "ADVISORY_LOCK_KEY", "DEFAULT_INTERVAL_SECONDS", "DOCUMENTS_URL",
-    "build_edinet_index", "ensure_schema", "main", "next_daily_sync_at",
+    "build_edinet_index", "ensure_schema", "main",
     "normalize_stock_code", "parse_documents_payload",
     "search_edinet_documents", "search_edinet_documents_from_env", "serve",
     "sync_edinet_index_daily",
@@ -67,7 +63,7 @@ def _now_jst():
 
 
 async def build_edinet_index(*, db=None, api_key=None, today=None,
-                             interval_seconds=DEFAULT_INTERVAL_SECONDS,
+                             interval_seconds=_DEFAULT_INTERVAL_SECONDS,
                              sleep=None):
     """初期構築（過去10年分）またはその再開を1回実行する。"""
     return await _build_edinet_index_impl(
@@ -77,7 +73,7 @@ async def build_edinet_index(*, db=None, api_key=None, today=None,
 
 
 async def sync_edinet_index_daily(*, db=None, api_key=None, today=None,
-                                  interval_seconds=DEFAULT_INTERVAL_SECONDS,
+                                  interval_seconds=_DEFAULT_INTERVAL_SECONDS,
                                   sleep=None):
     """日次差分を1回実行する（前回取得日を含めて当日まで）。"""
     return await _sync_edinet_index_daily_impl(
@@ -96,7 +92,7 @@ async def _job_loop(*, db, api_key, interval_seconds, sleep,
 
 
 async def serve(*, db=None, api_key=None,
-                interval_seconds=DEFAULT_INTERVAL_SECONDS,
+                interval_seconds=_DEFAULT_INTERVAL_SECONDS,
                 sleep=None, now_fn=None, max_cycles=None,
                 job_poll_seconds=5, job_sleep=None):
     """常駐ループ。起動時に初期構築（再開含む）、以後は毎日01:00に
@@ -122,7 +118,7 @@ def main(argv=None):
             ("serve", "常駐し、初期構築の再開と日次差分を行う")):
         sub = subparsers.add_parser(name, help=help_text)
         sub.add_argument("--interval-seconds", type=float,
-                         default=DEFAULT_INTERVAL_SECONDS,
+                         default=_DEFAULT_INTERVAL_SECONDS,
                          help="リクエスト間隔（秒）")
     args = parser.parse_args(argv)
     # 構造化ログは標準出力へだけ出す（本体DBの app_logs へは書かない）。

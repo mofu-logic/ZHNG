@@ -69,8 +69,9 @@
   固定しない）。旧キャッシュの期間dictに ``dividend_window`` が
   無い形でも整形は落ちない。
 - 系列化の純粋関数は
-  ``app.core.ai_edinet_financials.build_dividend_history(annual)``
-  とする。annual は get_cached_series の annual 期間dict列。
+  ``app.core.ai_dividend_history.build_dividend_history(annual)``
+  とする（#615: ``ai_edinet_financials`` から再エクスポート
+  しない）。annual は get_cached_series の annual 期間dict列。
   返却は古い順の list で、各要素は
   ``{"period_end": date, "dividend_per_share": float|None,
   "interim_dividend_per_share": float|None,
@@ -124,8 +125,10 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.core import ai_context
+from app.core.ai_dividend_history import build_dividend_history
 from app.core.ai_prompt import TOOL_CARD_GUIDANCE
 from app.core.ai_tool_definitions import TOOL_DEFINITIONS
+from app.edinet_financial_csv import parse_financial_csv
 from conftest import DB_AVAILABLE
 from test_edinet_financials_432 import (
     CURRENT_VALUES,
@@ -165,8 +168,7 @@ WINDOW_CONTEXTS = [
 
 
 def _parse(rows):
-    module = _require_financials_module()
-    return module.parse_financial_csv(_financial_csv_bytes(rows))
+    return parse_financial_csv(_financial_csv_bytes(rows))
 
 
 def _window_rows(window, *, suffix="_NonConsolidatedMember",
@@ -199,12 +201,8 @@ def _dividend_row(key, context, value, *, basis="個別",
 
 
 def _require_build():
-    tool = _require_tool_module()
-    func = getattr(tool, "build_dividend_history", None)
-    assert callable(func), (
-        "app.core.ai_edinet_financials.build_dividend_history が"
-        "ありません（系列化の入口）")
-    return func
+    # #615: 系列化の入口は実体モジュールから直接参照する。
+    return build_dividend_history
 
 
 def _period(end_year, window, *, submit=None, absent=()):
