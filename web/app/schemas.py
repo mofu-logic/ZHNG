@@ -19,7 +19,12 @@ from pydantic import (
     model_validator,
 )
 
-from app.config import ACCOUNT_TYPES, BENEFIT_STATUSES
+from app.config import (
+    ACCOUNT_TYPES,
+    BENEFIT_APPLICATION_STATUSES,
+    BENEFIT_STATUSES,
+    BENEFIT_TYPES,
+)
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
     DEFAULT_FETCH_START_TIME,
@@ -456,17 +461,42 @@ class HoldingAlignIn(BaseModel):
         return v
 
 
+def _validate_benefit_type(v):
+    if v is not None and v not in BENEFIT_TYPES:
+        raise ValueError(
+            "型は" + "・".join(BENEFIT_TYPES)
+            + "のいずれかを指定してください"
+        )
+    return v
+
+
+def _validate_benefit_application_status(v):
+    if v is not None and v not in BENEFIT_APPLICATION_STATUSES:
+        raise ValueError(
+            "申込状態は" + "・".join(BENEFIT_APPLICATION_STATUSES)
+            + "のいずれかを指定してください"
+        )
+    return v
+
+
 class BenefitMemoIn(BaseModel):
     shareholder_no: str | None = None
-    deadline_1: date | None = None
-    deadline_2: date | None = None
-    delivery_waiting: bool | None = None
-    status: str | None = None
-    handling_status: str | None = None
-    form_arrival_1: date | None = None
-    form_arrival_2: date | None = None
-    item_arrival_1: date | None = None
-    item_arrival_2: date | None = None
+    benefit_type: str | None = None
+    form_arrival_date: date | None = None
+    application_deadline: date | None = None
+    item_arrival_date: date | None = None
+    application_status: str | None = None
+    memo: str | None = None
+
+    @field_validator("benefit_type")
+    @classmethod
+    def _benefit_type_allowed(cls, v):
+        return _validate_benefit_type(v)
+
+    @field_validator("application_status")
+    @classmethod
+    def _application_status_allowed(cls, v):
+        return _validate_benefit_application_status(v)
 
 
 class BenefitMemoOut(BaseModel):
@@ -474,15 +504,12 @@ class BenefitMemoOut(BaseModel):
     name: str | None
     benefit_status: str | None
     shareholder_no: str | None
-    deadline_1: date | None
-    deadline_2: date | None
-    delivery_waiting: bool
-    status: str | None
-    handling_status: str | None
-    form_arrival_1: date | None
-    form_arrival_2: date | None
-    item_arrival_1: date | None
-    item_arrival_2: date | None
+    benefit_type: str | None
+    form_arrival_date: date | None
+    application_deadline: date | None
+    item_arrival_date: date | None
+    application_status: str | None
+    memo: str | None
 
 
 class CandidateIn(BaseModel):

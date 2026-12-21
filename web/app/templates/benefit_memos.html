@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <h1>優待メモ</h1>
-  {{ help_tip("株主優待の申込書・優待品の到着日やチケットの期限を管理します。表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。", tip_right=true) }}
+  {{ help_tip("株主優待の型・申込書や優待品の届いた日・申込期限・申込状態を管理します。表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。", tip_right=true) }}
 </div>
 {% if deadline_alerts %}
 <h2>優待期限アラート</h2>
@@ -32,10 +32,9 @@
 </div>
 <div class="tbltoolbar"><span class="fcount" id="memo-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap" style="margin-top:10px">
-<table id="benefit-memos" data-sort-mode="server">
+<table id="benefit-memos">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="deadline">期限</th>
-    <th class="sortable" data-type="str" data-sort="delivery_waiting">配達待ち</th><th class="sortable" data-type="str" data-sort="status">ステータス</th><th class="sortable" data-type="str" data-sort="form_arrival">申込書到着日</th><th class="sortable" data-type="str" data-sort="item_arrival">優待品到着日</th><th></th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="benefit_type">型</th><th class="sortable" data-type="str" data-sort="form_arrival_date">申込書が届いた日</th><th class="sortable" data-type="str" data-sort="application_deadline">申込期限</th><th class="sortable" data-type="str" data-sort="item_arrival_date">優待品が届いた日</th><th class="sortable" data-type="str" data-sort="application_status">申込状態</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="benefit-memos-tbody">
 {% include "benefit_memos_rows.html" %}
@@ -152,43 +151,44 @@
         input.value = value || '';
         return input;
       };
+      const mkSelect = (value, options) => {
+        const select = document.createElement('select');
+        select.style.width = '100%';
+        for (const opt of ['', ...options]) {
+          const o = document.createElement('option');
+          o.value = opt;
+          o.textContent = opt || '未設定';
+          select.appendChild(o);
+        }
+        select.value = value || '';
+        return select;
+      };
       const noLabel = mkLabel('株主番号');
       const noInput = mkText(cur.shareholder_no);
       noInput.autofocus = true;
       noLabel.appendChild(noInput);
-      const d1Label = mkLabel('期限');
-      const d1Input = mkDate(cur.deadline_1);
-      d1Label.appendChild(d1Input);
-      const d2Label = mkLabel('期限2');
-      const d2Input = mkDate(cur.deadline_2);
-      d2Label.appendChild(d2Input);
-      const waitLabel = document.createElement('label');
-      waitLabel.style.fontWeight = '400';
-      waitLabel.style.display = 'inline-flex';
-      waitLabel.style.flexDirection = 'row';
-      waitLabel.style.alignItems = 'center';
-      waitLabel.style.gap = '5px';
-      const waitCheck = document.createElement('input');
-      waitCheck.type = 'checkbox';
-      waitCheck.checked = !!cur.delivery_waiting;
-      waitLabel.append(waitCheck, document.createTextNode('配達待ち'));
-      const statusLabel = mkLabel('ステータス');
-      const statusInput = mkText(cur.status);
-      statusLabel.appendChild(statusInput);
-      const f1Label = mkLabel('申込書到着日');
-      const f1Input = mkDate(cur.form_arrival_1);
-      f1Label.appendChild(f1Input);
-      const f2Label = mkLabel('申込書到着日2');
-      const f2Input = mkDate(cur.form_arrival_2);
-      f2Label.appendChild(f2Input);
-      const i1Label = mkLabel('優待品到着日');
-      const i1Input = mkDate(cur.item_arrival_1);
-      i1Label.appendChild(i1Input);
-      const i2Label = mkLabel('優待品到着日2');
-      const i2Input = mkDate(cur.item_arrival_2);
-      i2Label.appendChild(i2Input);
-      form.append(noLabel, d1Label, d2Label, waitLabel, statusLabel,
-                  f1Label, f2Label, i1Label, i2Label);
+      const typeLabel = mkLabel('型');
+      const typeSelect = mkSelect(cur.benefit_type,
+                                  ['自動送付型', '申込型']);
+      typeLabel.appendChild(typeSelect);
+      const formLabel = mkLabel('申込書到着日');
+      const formInput = mkDate(cur.form_arrival_date);
+      formLabel.appendChild(formInput);
+      const deadlineLabel = mkLabel('申込期限');
+      const deadlineInput = mkDate(cur.application_deadline);
+      deadlineLabel.appendChild(deadlineInput);
+      const itemLabel = mkLabel('優待品到着日');
+      const itemInput = mkDate(cur.item_arrival_date);
+      itemLabel.appendChild(itemInput);
+      const appStatusLabel = mkLabel('申込状態');
+      const appStatusSelect = mkSelect(
+        cur.application_status, ['未申込', '配達待ち', '到着済']);
+      appStatusLabel.appendChild(appStatusSelect);
+      const memoLabel = mkLabel('メモ');
+      const memoInput = mkText(cur.memo);
+      memoLabel.appendChild(memoInput);
+      form.append(noLabel, typeLabel, formLabel, deadlineLabel,
+                  itemLabel, appStatusLabel, memoLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -207,14 +207,12 @@
       save.addEventListener('click', () => {
         close({
           shareholder_no: strOrNull(noInput.value),
-          deadline_1: d1Input.value || null,
-          deadline_2: d2Input.value || null,
-          delivery_waiting: waitCheck.checked,
-          status: strOrNull(statusInput.value),
-          form_arrival_1: f1Input.value || null,
-          form_arrival_2: f2Input.value || null,
-          item_arrival_1: i1Input.value || null,
-          item_arrival_2: i2Input.value || null,
+          benefit_type: typeSelect.value || null,
+          form_arrival_date: formInput.value || null,
+          application_deadline: deadlineInput.value || null,
+          item_arrival_date: itemInput.value || null,
+          application_status: appStatusSelect.value || null,
+          memo: strOrNull(memoInput.value),
         });
       });
       btns.append(cancel, save);

@@ -118,15 +118,16 @@ CANDIDATES_HEADERS = [
     (None, None),
 ]
 
+# 単一レコード化（Issue #625）後の列構成。
 BENEFIT_MEMO_HEADERS = [
-    ("銘柄コード", "str"),
-    ("銘柄名", "str"),
+    ("銘柄", "str"),
     ("株主番号", "str"),
-    ("期限", "str"),
-    ("配達待ち", "str"),
-    ("ステータス", "str"),
-    ("申込書到着日", "str"),
-    ("優待品到着日", "str"),
+    ("型", "str"),
+    ("申込書が届いた日", "str"),
+    ("申込期限", "str"),
+    ("優待品が届いた日", "str"),
+    ("申込状態", "str"),
+    ("メモ", "str"),
     (None, None),
 ]
 
@@ -262,7 +263,7 @@ def test_memo_snippet_lives_in_one_shared_macro():
 def test_benefit_memo_long_status_truncated_with_hover(client, db):
     seed_stock_holding(db, code="1001", name="優待あり銘柄", benefit=5000)
     status = "カタログから好きな商品を選んで申し込む形式の優待です"
-    r = client.put("/api/v1/benefit-memos/1001", json={"status": status})
+    r = client.put("/api/v1/benefit-memos/1001", json={"memo": status})
     assert r.status_code == 200, r.text
     page = client.get("/benefit-memos").text
     # The cell shows only the first 20 chars; the full text rides in

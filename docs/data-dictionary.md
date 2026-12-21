@@ -185,8 +185,9 @@
 ### benefits（優待）
 
 優待の有無・権利確定月・公式優待ページURL・体感額・
-内容と、申込・到着・期限の実務メモを1つの概念として
-持つ。自動取得できないため手編集する（編集は配当・
+内容と、申込・到着・期限の手続きを1つの概念として
+持つ。手続きは銘柄に紐づいた単一レコードで履歴は取らず、
+年2回は上書きで回す（Issue #625）。自動取得できないため手編集する（編集は配当・
 優待マスタの画面、Issue #579）。優待体感額は銘柄ごとに
 受け取る総額（株数に比例しない）として扱う。
 購入候補と保有銘柄（重複なし）分の行を持つ。候補登録時と
@@ -206,14 +207,12 @@
 | `benefit_record_months` | integer[] | NN、既定 '{}' | 優待の権利確定月。複数月可で、1〜12の整数配列を昇順・重複なしで保持し、未入力は空配列（検証・正規化はAPI側で、DB制約はない） |
 | `benefit_official_url` | text | | 公式優待ページURL。http／https の絶対URLのみ受け付け、未入力はNULL（検証はAPI側で、DB制約はない） |
 | `shareholder_no` | text | | 株主番号 |
-| `deadline_1` | date | | 申込期限1 |
-| `deadline_2` | date | | 申込期限2 |
-| `delivery_waiting` | boolean | NN、既定 false | 配送待ちかどうか |
-| `handling_status` | text | | 対応状況（自由文） |
-| `form_arrival_1` | date | | 申込書到着日1 |
-| `form_arrival_2` | date | | 申込書到着日2 |
-| `item_arrival_1` | date | | 優待品到着日1 |
-| `item_arrival_2` | date | | 優待品到着日2 |
+| `benefit_type` | text | | 型。許可値は自動送付型／申込型、未設定はNULL（検証はAPI側で、DB制約はない。Issue #625） |
+| `form_arrival_date` | date | | 申込書到着日 |
+| `application_deadline` | date | | 申込期限。優待期限アラート（`benefit_deadline_alert_days`）の対象 |
+| `item_arrival_date` | date | | 優待品到着日 |
+| `application_status` | text | | 申込状態。許可値は未申込／配達待ち／到着済、未設定はNULL（検証はAPI側で、DB制約はない） |
+| `memo` | text | | メモ（自由記載。頼んだ品物など） |
 | `created_on` | date | | 登録日（旧マスタ登録日から引き継ぐ。既定値は無く、優待が「あり」になったときにその日を入れる。それ以外は空） |
 
 ### stock_judgments（判断）
