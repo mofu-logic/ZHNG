@@ -119,6 +119,9 @@ NEW_ITEM_KEYS = [
     "interest_bearing_liabilities_noncurrent",
     "lease_liabilities_current",
     "lease_liabilities_noncurrent",
+    # Issue #585の新項目（このフィクスチャでは行なし）。
+    "valuation_and_translation_adjustments",
+    "treasury_shares",
 ]
 # Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）と
 # Issue #523の配当2項目（会計基準によらず同じタグ）。
@@ -224,7 +227,11 @@ IFRS_PRIOR_VALUES.update({
     "dividend_per_share": 85.0,
     "interim_dividend_per_share": 30.0})
 # IFRS期間で値が無い（行なし）項目。
-IFRS_ABSENT_KEYS = ["cash_and_deposits"] + JAPANESE_DEBT_KEYS
+# 評価・換算差額等はIFRSでは抽出せず行なし、自己株式数は
+# このフィクスチャでは行を出さないため行なし（#585）。
+IFRS_ABSENT_KEYS = (["cash_and_deposits"] + JAPANESE_DEBT_KEYS
+                    + ["valuation_and_translation_adjustments",
+                       "treasury_shares"])
 
 
 def _expected_ifrs_values(values):

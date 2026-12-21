@@ -21,10 +21,10 @@
   自己資本比率／営業利益率／売上高・営業利益・純利益の前年比
   成長率／時価総額 を計算する。
 
-Issue #584 で、PBR・自己資本比率・時価総額・ROE は EDINET 財務
-系列からの再計算ではなく、日次スナップショット保存値
-（current_indicators、J-Quants財務サマリーから反映・無料枠12週間
-遅延）をそのまま使う形に変わった。保存値が無い項目は不足として
+Issue #584 で、PBR・自己資本比率・時価総額・ROE は文脈側の
+再計算ではなく、日次スナップショット保存値
+（current_indicators）をそのまま使う形に変わり、#585 で保存値の
+計算元はEDINET財務系列の直近年度になった。保存値が無い項目は不足として
 明示し、EDINET再計算へフォールバックしない（詳細な検証は
 tests/test_indicator_unify_584.py）。本ファイルの保存値フィクスチャは
 従来の再計算値と同値に置き、数値の検証自体は落とさない。
@@ -205,11 +205,11 @@ def test_section_lists_indicators_with_formula_source_and_date():
     assert "EDINET" in per, per
 
     # PBR は保存値1.60倍をそのまま使う（#584）。開示日と出典
-    # （J-Quants財務サマリーから反映・12週間遅延）を明示する
+    # （EDINET財務系列の直近年度から計算、#585）を明示する
     pbr = _line(section, "PBR")
     assert "1.60" in pbr and "倍" in pbr, pbr
-    assert "保存値" in pbr and "J-Quants財務サマリー" in pbr, pbr
-    assert "12週間遅延" in pbr and "2026-02-10" in pbr, pbr
+    assert "保存値" in pbr and "EDINET" in pbr, pbr
+    assert "J-Quants" not in pbr and "2026-02-10" in pbr, pbr
 
     # 配当利回り = 1株配当50円 ÷ 現在値2,000円 = 2.50%
     yld = _line(section, "配当利回り")
@@ -242,7 +242,7 @@ def test_section_lists_indicators_with_formula_source_and_date():
     assert "25.00%" in profit, profit
     assert "8,000" in profit and "6,400" in profit, profit
 
-    # 時価総額は保存値160,000百万円（自己株式を除く、ADR 022）
+    # 時価総額は保存値160,000百万円（自己株式を除く）
     cap = _line(section, "時価総額")
     assert "160,000" in cap and "百万円" in cap, cap
     assert "自己株式を除く" in cap, cap

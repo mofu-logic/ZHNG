@@ -7,7 +7,7 @@
 
 # 全項目キー（日本基準19項目＋IFRS向け新設5項目（#437）＋
 # 総資産・EPS・発行済株式総数の4項目（#472）＋1株配当2項目
-# （#523））。
+# （#523）＋評価・換算差額等・自己株式数の2項目（#585））。
 # values / absent_items は会計基準によらず常に全キーを対象にする。
 ITEM_KEYS = (
     "operating_cash_flow",
@@ -40,6 +40,8 @@ ITEM_KEYS = (
     "issued_shares",
     "dividend_per_share",
     "interim_dividend_per_share",
+    "valuation_and_translation_adjustments",
+    "treasury_shares",
 )
 
 # 1株配当の項目キー（#523）。有報の経営指標等の表に当期＋過去
@@ -53,6 +55,7 @@ ITEM_UNITS = {
     "basic_eps": "JPYPerShares",
     "diluted_eps": "JPYPerShares",
     "issued_shares": "shares",
+    "treasury_shares": "shares",
     "dividend_per_share": "JPYPerShares",
     "interim_dividend_per_share": "JPYPerShares",
 }
@@ -107,6 +110,13 @@ ITEM_ELEMENTS = {
     "interim_dividend_per_share":
         "jpcrp_cor:InterimDividendPaidPerShare"
         "SummaryOfBusinessResults",
+    # 自己資本の構成（#585）。日本基準の自己資本は株主資本＋
+    # 評価・換算差額等。自己株式数は所有者別状況のメンバーなし
+    # 合計行だけが正で、所有者別行（メンバー付き）は拾わない。
+    "valuation_and_translation_adjustments":
+        "jppfs_cor:ValuationAndTranslationAdjustments",
+    "treasury_shares":
+        "jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc",
 }
 
 # IFRSの項目キー→候補要素ID（優先順、Issue #437着手前検証）。
@@ -186,6 +196,11 @@ IFRS_ELEMENTS = {
     "interim_dividend_per_share": (
         "jpcrp_cor:InterimDividendPaidPerShare"
         "SummaryOfBusinessResults",),
+    # 自己株式数はIFRSでも同じ標準タグ（#585）。評価・換算
+    # 差額等は抽出しない。IFRSの親会社帰属持分にはその他の
+    # 資本の構成要素が既に含まれるため、足すと二重計上になる。
+    "treasury_shares": (
+        "jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc",),
 }
 
 # 会社拡張タグのみで表示する企業向け。接頭辞は書類ごとに変わる
@@ -259,4 +274,6 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # 単体行抽出・発行済株式総数の小数表記対応、版6（#541）の
 # 定性情報4件の抽出は日本基準・IFRSの両方に及ぶため、版が
 # 古いキャッシュは基準によらず stale にして再抽出する。
-EXTRACTION_MAPPING_VERSION = 6
+# 版7（#585）の評価・換算差額等・自己株式数も両基準に及ぶ
+# （IFRSは自己株式数のみ）ため、同じく基準によらず stale。
+EXTRACTION_MAPPING_VERSION = 7

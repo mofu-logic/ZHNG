@@ -5,8 +5,9 @@
 1. AI相談文脈の計算済み指標のうち PBR・自己資本比率・時価総額・ROE は、
    EDINET財務系列からの再計算ではなく、日次スナップショット保存値の
    読み口 current_indicators（fetch_indicators）の値をそのまま使う。
-   項目ごとの開示日と出典（J-Quants財務サマリーから反映、無料枠
-   12週間遅延）を文脈に明示する。保存値が無い項目は不足として理由
+   項目ごとの開示日と出典を文脈に明示する（出典は#585で
+   EDINET財務系列の直近年度から計算した値に変わった）。
+   保存値が無い項目は不足として理由
    付きで明示し、EDINET再計算へフォールバックしない。時価総額の
    自己株式の扱いは画面側保存値（自己株式を除く、ADR 022）を正とする。
 2. P/S（株価売上高倍率）の時価総額も同じ保存値を使う（売上高は
@@ -40,9 +41,9 @@
   saved_indicators キーが無い呼び方でも落ちず、4指標と P/S は
   保存値が無い不足として明示する。
 - 保存値の行は、値・項目ごとの開示日（無ければ「開示日は未記録」）・
-  日次スナップショット保存値であること・出典がJ-Quants財務サマリー
-  から反映した値であること・無料枠12週間遅延を含む。時価総額と P/S
-  の行は自己株式を除く旨を含む。
+  日次スナップショット保存値であること・出典がEDINET財務系列の
+  直近年度から計算した値であることを含む（#585追随）。時価総額と
+  P/S の行は自己株式を除く旨を含む。
 
 フィクスチャの数値は架空。保存値は EDINET 再計算の結果
 （PBR 1.60倍・自己資本比率 40.00%・ROE 8.00%・時価総額
@@ -136,9 +137,9 @@ def _line(section, prefix):
 
 def _assert_saved_source(line, disc_date):
     assert disc_date.isoformat() in line, line
-    for word in ("日次スナップショット", "保存値",
-                 "J-Quants財務サマリー", "12週間遅延"):
+    for word in ("日次スナップショット", "保存値", "EDINET"):
         assert word in line, line
+    assert "J-Quants" not in line, line
 
 
 def _assert_missing_saved(line, *forbidden_values):

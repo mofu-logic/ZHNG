@@ -300,11 +300,11 @@ NULL の銘柄はそれより前の終値を採用する。終値が一度も
 ### daily_snapshots（日次スナップショット）
 
 日次の終値と指標。時系列グラフや前日比較の土台。
-終値は株式相場表から取り込み、配当予想・PER・PBR・自己資本
-比率・時価総額はJ-Quants財務サマリーから計算し、ROEは財務
-サマリーの通期ROE項目そのものを使って最新行へ
-反映する（項目ごとの開示日も保持する）。取れなかった項目は
-NULL。
+終値は株式相場表から取り込み、配当予想・PERはJ-Quantsの
+予想から、PBR・自己資本比率・時価総額・ROEはEDINET財務系列の
+直近年度と最新終値から一般的な定義で計算して最新行へ
+反映する（根拠開示日＝使った年度の提出日も保持する）。
+取れなかった項目はNULL。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -316,18 +316,18 @@ NULL。
 | `day_high` | numeric | | 高値（円） |
 | `day_low` | numeric | | 安値（円） |
 | `volume` | bigint | | 出来高（株） |
-| `market_cap_m` | numeric | | 時価総額（百万円）。終値×(期末発行済株式数−期末自己株式数)÷1,000,000（J-Quants財務サマリー、自己株式を除く） |
-| `market_cap_disc_date` | date | | 時価総額の根拠開示日（J-Quants）。計算できない場合はNULL |
+| `market_cap_m` | numeric | | 時価総額（百万円）。終値×(発行済株式総数−自己株式数)÷1,000,000（EDINET財務系列の直近年度、自己株式を除く） |
+| `market_cap_disc_date` | date | | 時価総額の根拠開示日（使った年度の提出日）。計算できない場合はNULL |
 | `dividend_forecast` | numeric | | その行に反映した時点の1株配当（会社予想、円）。表示は履歴の中で開示日（未記録なら行の日付を実効日とする）が最も新しい行の値を使う（最新開示の配当予想、ADR 029） |
 | `dividend_disc_date` | date | | 配当予想の開示日（J-Quants）。移行前のマスタ値など開示日が分からない値はNULLのまま移し、行の日付を実効日として扱う |
 | `dividend_yield` | numeric | | 配当利回り（1株配当÷終値×100） |
 | `per` | numeric | | PER（終値÷予想EPS） |
-| `pbr` | numeric | | PBR（終値÷BPS、J-Quants財務サマリー） |
-| `pbr_disc_date` | date | | PBRの根拠開示日（J-Quants）。計算できない場合はNULL |
-| `equity_ratio` | numeric | | 自己資本比率（%値。J-Quants財務サマリーのEqARは比率単位（例 0.735）のため%値（73.5）で保存する。無ければEq÷TA×100） |
-| `equity_ratio_disc_date` | date | | 自己資本比率の根拠開示日（J-Quants）。計算できない場合はNULL |
-| `roe` | numeric | | ROE（%値。J-Quants財務サマリーの通期ROE項目は比率単位（例 0.054）のため、自己資本比率と揃えて%値（5.4）で保存する） |
-| `roe_disc_date` | date | | ROEの根拠開示日（J-Quants）。値が無い場合はNULL |
+| `pbr` | numeric | | PBR（終値÷（自己資本÷自己株式を除く株式数）、EDINET財務系列の直近年度。自己資本は日本基準では株主資本＋評価・換算差額等、IFRSでは親会社帰属持分そのもの） |
+| `pbr_disc_date` | date | | PBRの根拠開示日（使った年度の提出日）。計算できない場合はNULL |
+| `equity_ratio` | numeric | | 自己資本比率（%値。自己資本÷総資産×100、EDINET財務系列の直近年度） |
+| `equity_ratio_disc_date` | date | | 自己資本比率の根拠開示日（使った年度の提出日）。計算できない場合はNULL |
+| `roe` | numeric | | ROE（%値。親会社株主に帰属する純利益÷期末自己資本×100、EDINET財務系列の直近年度） |
+| `roe_disc_date` | date | | ROEの根拠開示日（使った年度の提出日）。計算できない場合はNULL |
 
 インデックス：`daily_snapshots_current_price_idx`
 （`code`、`snap_date` 降順、`close_price` を INCLUDE、
@@ -719,7 +719,7 @@ EDINET であり、本表はその抽出結果の保存である。
 | `period_start` | date | | 対象期間の開始日 |
 | `basis` | text | | 連結・単体の別（`consolidated`／`non_consolidated`） |
 | `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
-| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、30項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数は株で、小数表記の書類では端数を保持する） |
+| `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、32項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数・自己株式数は株で、小数表記の書類では端数を保持する）。評価・換算差額等は日本基準だけ抽出し、IFRSでは行なし（親会社帰属持分へ足さない）。自己株式数はメンバーなし合計行だけ |
 | `dividend_window` | jsonb | | 有報の提出会社（単体）の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
 | `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
 | `source_doc_id` | text | | 抽出元の書類（docID） |

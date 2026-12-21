@@ -249,8 +249,8 @@ def _benefit_facts(conn, code, holdings, price):
 def _indicator_facts(conn, code):
     """指標（PBR・自己資本比率・時価総額・ROE）を読み口から引く。
 
-    値はJ-Quants財務サマリーから反映されたもので（ROEは通期ROE項目
-    そのもの）、項目ごとに値のある直近行の値と根拠開示日を返す
+    値はEDINET財務系列の直近年度と最新終値から計算して反映された
+    もので（#585）、項目ごとに値のある直近行の値と根拠開示日を返す
     （current_indicators、相場表取り込み直後の空欄の窓でも消えない、
     Issue #577）。行が無ければ全てNone。
     """

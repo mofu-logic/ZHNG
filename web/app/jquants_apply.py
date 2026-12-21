@@ -30,15 +30,16 @@
   利回り・PER（直近終値÷予想EPS）・開示日を反映する。価格
   入力は current_prices（終値のある直近行、Issue #581）。スナップ
   ショット行が無い銘柄は開示日の行を作って配当予想を残す。
-  PBR・自己資本比率・時価総額・ROEは、配当予想の有無にかかわらず財務
-  サマリーから計算して反映し（jquants_indicators）、項目ごとの
-  開示日も保持する。計算できない項目はNULLへ上書きし、古い
-  Yahoo値を引き継がない。
+  PBR・自己資本比率・時価総額・ROEは、配当予想の有無にかかわらず
+  EDINET財務系列の直近年度と最新終値から一般的な定義で計算して
+  反映し（edinet_indicators、#585。J-Quants依存は予想系だけ）、
+  根拠開示日（使った年度の提出日）も項目ごとに保持する。計算
+  できない項目はNULLへ上書きし、古い値を引き継がない。
 """
 from app.config import INDUSTRY_ALIASES
 from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
-from app.jquants_indicators import latest_indicators
+from app.edinet_indicators import latest_indicators
 from app.jquants_master import industry_label, list_latest_master, market_label
 from app.quotations.labels import (
     QUOTATION_MARKET_PRIORITY,
