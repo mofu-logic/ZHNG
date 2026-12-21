@@ -469,7 +469,10 @@ def test_benefit_memos_page_columns(client, db):
     assert "頼んだ品物は牛肉" in table
     # 日付セルは折り返さない（.date クラス、従来どおり）。
     assert '<td class="date">2026-05-11</td>' in table
-    assert '<td class="date">2026-06-30</td>' in table
+    # 申込期限（2026-06-30、期限切れ）は注意色タグで目立たせる
+    # （従来の見え方。レビュー所見 R1 の回帰防止）。
+    assert ('<td class="date"><span class="tag attention">'
+            '2026-06-30</span></td>') in table
 
 
 def test_benefit_memos_page_editor_is_single_record(client, db):
@@ -527,6 +530,48 @@ def test_benefit_memos_waiting_filter_and_sort(client, db):
 
 
 # ------------------------------------------------------- 期限アラート
+
+
+def test_application_deadline_cell_attention_tag(client, db):
+    # レビュー所見 R1 の回帰防止: 申込期限が設定日数以内
+    # （期限切れを含む）の行では、期限セルの値に注意色タグを
+    # 付ける（従来の見え方）。遠い期限・期限なしは素のセル。
+    _seed_target(db, code="1001", name="期限近い銘柄")
+    _put(client, "1001", {"benefit_type": "申込型",
+                          "application_status": "未申込",
+                          "application_deadline": _in(5)})
+    _seed_target(db, code="1002", name="期限遠い銘柄")
+    _put(client, "1002", {"benefit_type": "申込型",
+                          "application_status": "未申込",
+                          "application_deadline": _in(40)})
+    _seed_target(db, code="1003", name="期限切れ銘柄")
+    _put(client, "1003", {"benefit_type": "申込型",
+                          "application_status": "未申込",
+                          "application_deadline": _in(-3)})
+
+    # 既定30日以内: 近い期限と期限切れにタグ、遠い期限は素のセル。
+    for path in ("/benefit-memos", "/benefit-memos/rows"):
+        page = client.get(path).text
+        assert (f'<td class="date"><span class="tag attention">'
+                f'{_in(5)}</span></td>') in page, path
+        assert (f'<td class="date"><span class="tag attention">'
+                f'{_in(-3)}</span></td>') in page, path
+        assert f'<td class="date">{_in(40)}</td>' in page, path
+        assert "tag attention" not in page.split(_in(40))[0].rsplit(
+            "<td", 1)[-1], path
+
+    # 設定を狭めると、範囲外になった期限のタグは外れる
+    # （期限切れは残り日数が負のため常に対象）。
+    r = client.put("/api/v1/settings", json={
+        "tax_rate_pct": 20.315, "target_dividend_total": 1200000,
+        "target_yield_buy_pct": 3.0, "target_yield_now_pct": 3.5,
+        "target_yield_portfolio_pct": 4.0,
+        "benefit_deadline_alert_days": 3})
+    assert r.status_code == 200, r.text
+    page = client.get("/benefit-memos").text
+    assert f'<td class="date">{_in(5)}</td>' in page
+    assert (f'<td class="date"><span class="tag attention">'
+            f'{_in(-3)}</span></td>') in page
 
 
 def test_application_deadline_drives_alerts(client, db):

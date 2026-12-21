@@ -5,7 +5,7 @@
       <td>{{ r.shareholder_no or '' }}</td>
       <td>{{ r.benefit_type or '' }}</td>
       <td class="date">{{ r.form_arrival_date or '' }}</td>
-      <td class="date">{{ r.application_deadline or '' }}</td>
+      <td class="date">{% if r.application_deadline %}{% if r.deadline_alert %}<span class="tag attention">{{ r.application_deadline }}</span>{% else %}{{ r.application_deadline }}{% endif %}{% endif %}</td>
       <td class="date">{{ r.item_arrival_date or '' }}</td>
       <td>{{ r.application_status or '' }}</td>
       <td>{{ memo_tip(r.memo) }}</td>
