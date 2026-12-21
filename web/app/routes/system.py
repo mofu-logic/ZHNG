@@ -4,10 +4,14 @@ main.py から切り出した、画面でも JSON API でもない基盤系の
 ハンドラと登録処理（Issue #441）。main.py は lifespan と
 router の組み立てだけを持つ。
 """
+import math
 import os
 import time
 
 from fastapi import APIRouter, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.db import db
@@ -32,6 +36,35 @@ class NoCacheStaticFiles(StaticFiles):
         )
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+def _json_safe(value):
+    """検証エラー detail 内の inf/nan を JSON 化できる形にする。"""
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    return value
+
+
+def install_validation_error_handler(app):
+    """422 応答が inf 入力（detail の input）で壊れないようにする。
+
+    FastAPI 既定のハンドラは detail をそのまま JSON 化するため、
+    inf を弾いた検証エラー自体が直列化に失敗して 500 になる
+    （#616）。detail の形は既定のまま、非有限値だけ文字列化する。
+    """
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error_handler(request: Request, exc):
+        return JSONResponse(
+            status_code=422,
+            content={"detail": jsonable_encoder(_json_safe(exc.errors()))},
+        )
+
+    return validation_error_handler
 
 
 def mount_static(app):
