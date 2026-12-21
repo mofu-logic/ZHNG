@@ -129,8 +129,8 @@ def _section(body, start_label, end_label):
 
 
 # 保有一覧の数値セル順: 現在値, 平均取得単価, 株数, 評価額, 損益,
-# 損益率, 利回り（買値）, 利回り（現在値）, 年間配当予想, 優待体感額,
-# 優待込み（現在値）
+# 損益率, 取得利回り, 配当利回り, 年間配当予想, 優待体感額,
+# 優待込み利回り
 _Y_BUY, _Y_NOW, _YB_NOW = 6, 7, 10
 
 
@@ -336,7 +336,7 @@ def test_yield_computed_not_saved_on_other_screens(client, db):
     assert nums[3] == "5.00%"
     detail = client.get("/stocks/1111").text
     assert re.search(
-        r"配当利回り（現在値）</th><td>5\.00%</td>", detail), detail
+        r"配当利回り</th><td>5\.00%</td>", detail), detail
     from app.core.ai_context import build_context
     assert "配当利回り: 5.00%" in build_context(db, "1111")
 
@@ -370,8 +370,8 @@ def test_dashboard_no_dividend_blank_excluded_from_average(client, db):
     assert nums[_Y_NOW] == "0.00%"
     assert nums[_YB_NOW] == "0.00%"
     # 平均は 1111（現在値5.00%／買値10.00%）と 3333（0.00%）だけ。
-    assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "2.50%"
-    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "5.00%"
+    assert _kpi_value(body, "平均配当利回り") == "2.50%"
+    assert _kpi_value(body, "平均取得利回り") == "5.00%"
 
 
 def test_dashboard_benefit_only_yb_total_shares_premise(client, db):
@@ -493,7 +493,7 @@ def test_master_yields_premise_and_no_dividend(client, db):
     db.commit()
 
     body = client.get("/master").text
-    # 数値セルの末尾2列が 利回り（現在値）／優待込み（現在値）。
+    # 数値セルの末尾2列が 配当利回り／優待込み利回り。
     expected = {
         "1111": ("1.00%", "3.00%"),
         "2222": ("1.00%", "7.00%"),
@@ -511,8 +511,8 @@ def test_master_yields_premise_and_no_dividend(client, db):
 
 def _detail_yields(client, code):
     body = client.get(f"/stocks/{code}").text
-    div = re.search(r"配当利回り（現在値）</th><td>([^<]*)</td>", body)
-    yb = re.search(r"優待込み利回り（現在値）</th><td>([^<]*)</td>", body)
+    div = re.search(r"配当利回り</th><td>([^<]*)</td>", body)
+    yb = re.search(r"優待込み利回り</th><td>([^<]*)</td>", body)
     assert div and yb, body
     return div.group(1), yb.group(1)
 

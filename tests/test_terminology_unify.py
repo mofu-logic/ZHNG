@@ -109,9 +109,9 @@ def test_dashboard_yield_headers_unified(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     page = client.get("/").text
-    assert "利回り（買値）" in page
-    assert "利回り（現在値）" in page
-    assert "優待込み（現在値）" in page
+    assert "取得利回り" in page
+    assert "配当利回り" in page
+    assert "優待込み利回り" in page
     assert "利回り(買値)" not in page
     assert "利回り(現在)" not in page
     assert "優待込(現在)" not in page

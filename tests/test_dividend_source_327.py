@@ -69,7 +69,7 @@ def _row_num_cells(body, name):
 
 # ダッシュボードの数値セル順（dashboard_rows.html）:
 # 現在値, 平均取得単価, 株数, 評価額, 損益, 損益率,
-# 利回り（買値）, 利回り（現在値）, 年間配当予想, 優待体感額, 優待込み
+# 取得利回り, 配当利回り, 年間配当予想, 優待体感額, 優待込み
 _Y_BUY, _Y_NOW, _DIV_AMT, _YB_NOW = 6, 7, 8, 10
 
 
@@ -104,9 +104,9 @@ def test_dashboard_kpi_uses_latest_dividend(client, db):
     body = client.get("/").text
     # 年間配当予想 = 50 × 100株、評価額 = 1000 × 100株
     assert _kpi_value(body, "年間配当予想（税引き前）") == "¥5,000"
-    assert _kpi_value(body, "平均配当利回り（現在値ベース）") == "5.00%"
-    assert _kpi_value(body, "平均配当利回り（買値ベース）") == "6.25%"
-    assert _kpi_value(body, "配当利回り（評価額ベース）") == "5.00%"
+    assert _kpi_value(body, "平均配当利回り") == "5.00%"
+    assert _kpi_value(body, "平均取得利回り") == "6.25%"
+    assert _kpi_value(body, ">配当利回り") == "5.00%"
 
 
 def test_dashboard_yield_filter_uses_latest_dividend(client, db):
@@ -167,7 +167,7 @@ def test_master_yield_benefit_assumes_100_shares():
 
     # 保有情報（total_shares）が無い行は100株前提（Issue #586）。
     r = _with_yields(_master_row())
-    # 利回り（現在値）は不変: 140 / 2780
+    # 配当利回りは不変: 140 / 2780
     assert r["yield_now"] == pytest.approx(140 / 2780)
     # 優待込み: (140×100 + 3000) / (2780×100) ≒ 6.115%
     assert r["yield_benefit"] == pytest.approx((140 * 100 + 3000) / (2780 * 100))

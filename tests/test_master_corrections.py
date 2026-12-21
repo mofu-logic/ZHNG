@@ -4,7 +4,7 @@
 第12節、銘柄コードの入力の型は部品の型）。本ファイルは次の5点を
 固定する:
 
-1. 一覧表に「利回り（現在値）」と「優待込み（現在値）」の2列が
+1. 一覧表に「配当利回り」と「優待込み利回り」の2列が
    ある。計算は保有銘柄一覧と同じ考え方（1株配当÷現在値、
    （配当＋優待体感額）÷現在値）。価格（daily_snapshots の最新終値、
    保有銘柄一覧の現在値と同じ出所）が無い銘柄は両列とも「―」。
@@ -98,12 +98,12 @@ def test_master_has_yield_columns_after_benefit_desc(client, db):
     _seed(db, "4001", "利回り銘柄")
     page = client.get("/master").text
     headers = _headers(page)
-    assert "利回り（現在値）" in headers, headers
-    assert "優待込み（現在値）" in headers, headers
+    assert "配当利回り" in headers, headers
+    assert "優待込み利回り" in headers, headers
     # 列順は画面仕様の列挙どおり: 優待内容の後、操作の前。
-    assert headers.index("優待内容") < headers.index("利回り（現在値）")
-    assert headers.index("利回り（現在値）") < headers.index("優待込み（現在値）")
-    assert headers.index("優待込み（現在値）") == len(headers) - 2
+    assert headers.index("優待内容") < headers.index("配当利回り")
+    assert headers.index("配当利回り") < headers.index("優待込み利回り")
+    assert headers.index("優待込み利回り") == len(headers) - 2
 
 
 def test_master_yield_values_use_current_price(client, db):
@@ -116,8 +116,8 @@ def test_master_yield_values_use_current_price(client, db):
     page = client.get("/master").text
     headers = _headers(page)
     cells = _cells(_row(page, "4001"))
-    assert cells[headers.index("利回り（現在値）")] == "4.00%"
-    assert cells[headers.index("優待込み（現在値）")] == "10.00%"
+    assert cells[headers.index("配当利回り")] == "4.00%"
+    assert cells[headers.index("優待込み利回り")] == "10.00%"
 
 
 def test_master_yield_is_dash_without_price(client, db):
@@ -125,8 +125,8 @@ def test_master_yield_is_dash_without_price(client, db):
     page = client.get("/master").text
     headers = _headers(page)
     cells = _cells(_row(page, "4002"))
-    assert cells[headers.index("利回り（現在値）")] == "―"
-    assert cells[headers.index("優待込み（現在値）")] == "―"
+    assert cells[headers.index("配当利回り")] == "―"
+    assert cells[headers.index("優待込み利回り")] == "―"
 
 
 def test_master_rows_fragment_has_yield_values(client, db):
@@ -137,11 +137,11 @@ def test_master_rows_fragment_has_yield_values(client, db):
     frag = client.get("/master/rows").text
     headers = _headers(client.get("/master").text)
     cells = _cells(_row(frag, "4001"))
-    assert cells[headers.index("利回り（現在値）")] == "4.00%"
-    assert cells[headers.index("優待込み（現在値）")] == "10.00%"
+    assert cells[headers.index("配当利回り")] == "4.00%"
+    assert cells[headers.index("優待込み利回り")] == "10.00%"
     cells = _cells(_row(frag, "4002"))
-    assert cells[headers.index("利回り（現在値）")] == "―"
-    assert cells[headers.index("優待込み（現在値）")] == "―"
+    assert cells[headers.index("配当利回り")] == "―"
+    assert cells[headers.index("優待込み利回り")] == "―"
 
 
 # ------------------------------------------------- 2. 削除操作なし

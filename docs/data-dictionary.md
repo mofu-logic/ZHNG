@@ -629,9 +629,9 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | --- | --- | --- | --- |
 | `tax_rate` | 数値（割合） | 0.20315 | 源泉徴収税率。表示は%換算 |
 | `target_dividend_total` | 数値（円） | 0 | 年間配当目標 |
-| `target_yield_buy` | 数値（割合） | 0 | 目標配当利回り（買値ベース） |
-| `target_yield_now` | 数値（割合） | 0 | 目標配当利回り（現在値ベース） |
-| `target_yield_portfolio` | 数値（割合） | 0.04 | 目標配当利回り（評価額ベース） |
+| `target_yield_buy` | 数値（割合） | 0 | 目標：平均取得利回り |
+| `target_yield_now` | 数値（割合） | 0 | 目標：平均配当利回り |
+| `target_yield_portfolio` | 数値（割合） | 0.04 | 目標：配当利回り |
 | `log_retention_days` | 数値（日） | 90 | 動作ログの保持期間 |
 | `benefit_deadline_alert_days` | 数値（日） | 30 | 優待期限アラートの対象日数（0〜3650の範囲外は既定に戻す） |
 | `otel_enabled` | 真偽 | false | OTLP/HTTP での外部送信の有効化 |

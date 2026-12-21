@@ -9,12 +9,12 @@
   <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
   <div class="kpi"><div class="k">月あたり所得（税引き後）{{ help_tip("年間配当予想（税引き前）から税金を引いて、12か月で割った金額です。計算：年間配当予想 ×（1 − 税率）÷ 12。税率は設定タブで変更できます。") }}</div><div class="v">¥{{ kpi.monthly|yen }}</div><div class="t">目標 ¥{{ kpi.target_monthly|yen }}</div></div>
-  <div class="kpi"><div class="k">平均配当利回り（現在値ベース）{{ help_tip("銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均したものです。保有額の大きい・小さいは考慮しません。今買うとした場合の利回りの目安です。") }}</div><div class="v">{{ kpi.avg_y_now|pct }}</div><div class="t">目標 {{ kpi.target_y_now|pct }} ／ 「1株配当 ÷ 現在値」の平均</div></div>
-  <div class="kpi"><div class="k">平均配当利回り（買値ベース）{{ help_tip("銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。") }}</div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
-  <div class="kpi"><div class="k">配当利回り（評価額ベース）{{ help_tip("「年間配当予想 ÷ 評価額合計」で求めた、ポートフォリオ全体としての利回りです。保有額の大きい銘柄ほど大きく効く（加重平均）点が、他の配当利回りとの違いです。") }}</div><div class="v">{{ kpi.div_ratio|pct }}</div><div class="t">目標 {{ kpi.target_y_value|pct }} ／ 年間配当予想 ÷ 評価額合計</div></div>
+  <div class="kpi"><div class="k">平均配当利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均したものです。保有額の大きい・小さいは考慮しません。今買うとした場合の利回りの目安です。") }}</div><div class="v">{{ kpi.avg_y_now|pct }}</div><div class="t">目標 {{ kpi.target_y_now|pct }} ／ 「1株配当 ÷ 現在値」の平均</div></div>
+  <div class="kpi"><div class="k">平均取得利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。") }}</div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
+  <div class="kpi"><div class="k">配当利回り{{ help_tip("「年間配当予想 ÷ 評価額合計」で求めた、ポートフォリオ全体としての利回りです。保有額の大きい銘柄ほど大きく効く（加重平均）点が、他の配当利回りとの違いです。") }}</div><div class="v">{{ kpi.div_ratio|pct }}</div><div class="t">目標 {{ kpi.target_y_value|pct }} ／ 年間配当予想 ÷ 評価額合計</div></div>
 </div>
-{% if kpi.avg_y_now_excluded %}<div class="note">現在値または配当予想がないため、平均配当利回り（現在値ベース）に含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
-{% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価または配当予想がないため、平均配当利回り（買値ベース）に含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
+{% if kpi.avg_y_now_excluded %}<div class="note">現在値または配当予想がないため、平均配当利回りに含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
+{% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価または配当予想がないため、平均取得利回りに含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
 <div style="margin: 6px 0 10px">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
@@ -44,7 +44,7 @@
     <select id="f-pnl"><option value="">すべて</option><option value="pos">含み益</option><option value="neg">含み損</option></select>
   </label>
   <label>利回り
-    <select id="f-yield-type"><option value="ynow">現在値</option><option value="ybuy">買値</option><option value="ybnow">優待込み（現在値）</option></select>
+    <select id="f-yield-type"><option value="ynow">配当利回り</option><option value="ybuy">取得利回り</option><option value="ybnow">優待込み利回り</option></select>
   </label>
   <label>下限（%）
     <input type="number" id="f-yield" step="0.1" min="0" style="width:80px" placeholder="例：4">
@@ -71,11 +71,11 @@
       <th class="sortable num" data-type="num" data-sort="value">評価額</th>
       <th class="sortable num" data-type="num" data-sort="pnl">損益</th>
       <th class="sortable num" data-type="num" data-sort="pnl_ratio">損益率</th>
-      <th class="sortable num" data-type="num" data-sort="y_buy">利回り（買値）</th>
-      <th class="sortable num" data-type="num" data-sort="y_now">利回り（現在値）</th>
+      <th class="sortable num" data-type="num" data-sort="y_buy">取得利回り</th>
+      <th class="sortable num" data-type="num" data-sort="y_now">配当利回り</th>
       <th class="sortable num" data-type="num" data-sort="div_amt">年間配当予想</th>
       <th class="sortable num" data-type="num" data-sort="benefit">優待体感額</th>
-      <th class="sortable num" data-type="num" data-sort="yb_now">優待込み（現在値）</th>
+      <th class="sortable num" data-type="num" data-sort="yb_now">優待込み利回り</th>
       <th class="sortable" data-type="str" data-sort="policy">方針</th>
       <th class="sortable" data-type="str" data-sort="judgment_on">判断日</th>
       <th>判断メモ</th>
