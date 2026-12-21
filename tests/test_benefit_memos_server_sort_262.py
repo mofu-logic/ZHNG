@@ -1,25 +1,24 @@
 """Issue #262 単位G: 優待メモのソートのサーバ側化と件数表示、
 および保有イベントの件数文言の共通仕様への寄せ。
 
-仕様（合意済み）:
-1. 優待メモ表について、現行のクライアント側ソートをサーバ側で
-   並べ替えて部分更新で差し替える方式に変える。エンドポイントは
-   GET /benefit-memos/rows（sort は列キー、dir は asc/desc、
-   未指定・不正なキーは初期順＝銘柄コード昇順、不正な dir は asc）。
-2. ソート可能な列は是正後の8列（銘柄コード／銘柄名／株主番号／
-   期限／配達待ち／ステータス／申込書到着日／優待品到着日）。
-   すべて文字列列で、表示テキストで並べる: 日付なしは空文字列、
-   配達待ちは「〇／―」、ステータスはホバー表示と同じ先頭20字＋
-   「…」への切り詰め後の文字列。統合された日付列（期限／申込書
-   到着日／優待品到着日）のキー名は deadline / form_arrival /
-   item_arrival とし、並べ替えの基準値は表示する回の値とする
-   （是正で削除された deadline_2 等のキーと「優待」列のキーは
-   無くなり、不正なキーとして初期順にフォールバックする）。
-   照合はコードポイント順、同値は銘柄コード昇順で安定。
+単一レコード化（Issue #625）後の列構成に合わせた形:
+1. 優待メモ表はサーバ側で並べ替えて部分更新で差し替える。
+   エンドポイントは GET /benefit-memos/rows（sort は列キー、
+   dir は asc/desc、未指定・不正なキーは初期順＝銘柄コード
+   昇順、不正な dir は asc）。
+2. ソート可能な列は銘柄（code）／株主番号／型／申込書が届いた日／
+   申込期限／優待品が届いた日／申込状態／メモ。すべて文字列列で、
+   表示テキストで並べる: 日付なし・未設定は空文字列、メモは
+   ホバー表示と同じ先頭20字＋「…」への切り詰め後の文字列。
+   キー名は新項目名（benefit_type / form_arrival_date /
+   application_deadline / item_arrival_date / application_status /
+   memo 等）。旧キー（deadline / delivery_waiting / status 等）は
+   不正なキーとして初期順にフォールバックする。照合は
+   コードポイント順、同値は銘柄コード昇順で安定。
 3. 件数表示: ツールバー行の左端に置く前提で表の直前に置き、
    文言は標準の「データ数：〇〇件」。
-4. ページ本体: 表は data-sort-mode="server"、ヘッダは data-sort、
-   行の編集ボタンはイベント委譲で受ける。
+4. ページ本体: ヘッダは data-sort、行の編集ボタンはイベント
+   委譲で受ける。
 5. 保有イベント画面の件数表示は標準文言「データ数：〇〇件」に
    寄せる（フィルタ自体は移行済みなので触らない）。
 """
@@ -29,26 +28,26 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MEMOS = REPO_ROOT / "web" / "app" / "templates" / "benefit_memos.html"
 
-# code, name, benefit, shareholder_no, deadline_1, deadline_2,
-# waiting, status, form_1, form_2, item_1, item_2
+# code, name, benefit, shareholder_no, benefit_type,
+# form_arrival_date, application_deadline, item_arrival_date,
+# application_status, memo
 _ROWS = [
-    ("8001", "ガンマ", "あり", "S-2", "2026-05-01", None,
-     True, "メモB", "2026-01-10", None, "2026-02-01", None),
-    ("8002", "アルファ", "あり", "S-1", "2026-04-01", "2026-06-01",
-     False, "メモA", "2026-01-05", "2026-01-06", "2026-01-20",
-     "2026-01-21"),
-    ("8003", "ベータ", "廃止", None, None, "2026-03-01",
-     False, None, None, None, None, None),
-    ("8004", "デルタ", "あり", "S-1", "2026-04-01", None,
-     True, "あ" * 25, None, None, None, None),
+    ("8001", "ガンマ", "あり", "S-2", "申込型",
+     "2026-01-10", "2026-05-01", "2026-02-01", "配達待ち", "メモB"),
+    ("8002", "アルファ", "あり", "S-1", "申込型",
+     "2026-01-06", "2026-06-01", "2026-01-21", "未申込", "メモA"),
+    ("8003", "ベータ", "廃止", None, "自動送付型",
+     None, "2026-03-01", None, None, None),
+    ("8004", "デルタ", "あり", "S-1", "申込型",
+     None, "2026-04-01", None, "配達待ち", "あ" * 25),
 ]
 
 INITIAL = ["8001", "8002", "8003", "8004"]
 
 
 def _seed(db):
-    for (code, name, benefit, no, d1, d2, waiting, status,
-         f1, f2, i1, i2) in _ROWS:
+    for row in _ROWS:
+        code, name = row[0], row[1]
         db.execute(
             "INSERT INTO stocks(code, name, market) VALUES"
             " (%s, %s, '東証')", (code, name))
@@ -57,12 +56,12 @@ def _seed(db):
             " shares) VALUES (%s, '特定', 1000, 10)", (code,))
         db.execute(
             "INSERT INTO benefits(code, benefit_status,"
-            " shareholder_no, deadline_1, deadline_2,"
-            " delivery_waiting, handling_status, form_arrival_1,"
-            " form_arrival_2, item_arrival_1, item_arrival_2)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (code, benefit, no, d1, d2, waiting, status,
-             f1, f2, i1, i2))
+            " shareholder_no, benefit_type, form_arrival_date,"
+            " application_deadline, item_arrival_date,"
+            " application_status, memo)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (row[0], row[2], row[3], row[4], row[5],
+             row[6], row[7], row[8], row[9]))
     db.commit()
 
 
@@ -94,27 +93,33 @@ def test_rows_sort_shareholder_no(client, db):
 
 def test_rows_sort_deadlines(client, db):
     _seed(db)
-    # 統合された「期限」列は表示する回の期限で並べる。シードの
-    # 期限はすべて過去のため、表示する回は期限の遅い方になる:
-    # 8001=2026-05-01（1回目のみ）、8002=2026-06-01（2回目）、
-    # 8003=2026-03-01（2回目のみ）、8004=2026-04-01（1回目のみ）。
-    assert _rows(client, sort="deadline", dir="asc") == [
+    # 申込期限で並べる: 8003=2026-03-01、8004=2026-04-01、
+    # 8001=2026-05-01、8002=2026-06-01。
+    assert _rows(client, sort="application_deadline", dir="asc") == [
         "8003", "8004", "8001", "8002"]
-    # 削除された列のキーは不正なキーとして初期順に落ちる。
+    # 旧キー（統合列・2回目スロット）は不正なキーとして初期順。
+    assert _rows(client, sort="deadline", dir="asc") == INITIAL
     assert _rows(client, sort="deadline_2", dir="asc") == INITIAL
 
 
-def test_rows_sort_delivery_waiting(client, db):
+def test_rows_sort_benefit_type_and_application_status(client, db):
     _seed(db)
-    # '―'（U+2015）< '〇'（U+3007）。
-    assert _rows(client, sort="delivery_waiting", dir="asc") == [
-        "8002", "8003", "8001", "8004"]
+    # 型: 申込型（申 U+7533）< 自動送付型（自 U+81EA）。
+    assert _rows(client, sort="benefit_type", dir="asc") == [
+        "8001", "8002", "8004", "8003"]
+    # 申込状態: '' < 未申込（未 U+672A）< 配達待ち（配 U+914D、
+    # 同値はコード昇順）。
+    assert _rows(client, sort="application_status", dir="asc") == [
+        "8003", "8002", "8001", "8004"]
+    # 旧キーは不正なキーとして初期順に落ちる。
+    assert _rows(client, sort="delivery_waiting", dir="asc") == INITIAL
+    assert _rows(client, sort="status", dir="asc") == INITIAL
 
 
-def test_rows_sort_status_uses_truncated_text(client, db):
+def test_rows_sort_memo_uses_truncated_text(client, db):
     _seed(db)
-    # '' < あ…（25字のステータスは先頭20字＋…で並べる）< メモA < メモB。
-    assert _rows(client, sort="status", dir="asc") == [
+    # '' < あ…（25字のメモは先頭20字＋…で並べる）< メモA < メモB。
+    assert _rows(client, sort="memo", dir="asc") == [
         "8003", "8004", "8002", "8001"]
 
 
@@ -127,14 +132,12 @@ def test_rows_sort_benefit_key_removed(client, db):
 
 def test_rows_sort_arrival_dates(client, db):
     _seed(db)
-    # 統合された到着日列も表示する回の値で並べる。表示する回は
-    # 期限のテストと同じ（8001=1回目、8002=2回目、8003=2回目、
-    # 8004=1回目）: 申込書到着日は 8001=2026-01-10、
-    # 8002=2026-01-06、8003・8004 は無し。優待品到着日は
-    # 8001=2026-02-01、8002=2026-01-21、8003・8004 は無し。
-    assert _rows(client, sort="form_arrival", dir="asc") == [
+    # 申込書が届いた日: 8001=2026-01-10、8002=2026-01-06、
+    # 8003・8004 は無し。優待品が届いた日: 8001=2026-02-01、
+    # 8002=2026-01-21、8003・8004 は無し。
+    assert _rows(client, sort="form_arrival_date", dir="asc") == [
         "8003", "8004", "8002", "8001"]
-    assert _rows(client, sort="item_arrival", dir="asc") == [
+    assert _rows(client, sort="item_arrival_date", dir="asc") == [
         "8003", "8004", "8002", "8001"]
 
 
@@ -163,13 +166,11 @@ def test_page_count_is_standard_wording(client, db):
 def test_page_table_marks_server_sort_with_column_keys(client, db):
     _seed(db)
     page = client.get("/benefit-memos").text
-    assert 'data-sort-mode="server"' in page
-    # 是正（docs/screens/benefit-memos.md）で優待・期限2・
-    # 申込書到着日2・優待品到着日2の列が表から無くなるため、
-    # それらのキーは要求しない。統合された日付列のソートキー名は
-    # 仕様で未定のため、変わらない列のキーだけを固定する。
-    for key in ("code", "name", "shareholder_no",
-                "delivery_waiting", "status"):
+    # 単一レコード化（Issue #625）後の列キー。銘柄列はコードで
+    # 並べる。
+    for key in ("code", "shareholder_no", "benefit_type",
+                "form_arrival_date", "application_deadline",
+                "item_arrival_date", "application_status", "memo"):
         assert f'data-sort="{key}"' in page, key
 
 

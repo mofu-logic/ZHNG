@@ -8,23 +8,19 @@ and are upserted with partial updates.
 """
 from conftest import seed_stock_holding, seed_dividend
 
+# 単一レコード（Issue #625）: 型・申込書到着日・申込期限・
+# 優待品到着日・申込状態・メモ。
 FULL_MEMO = {
     "shareholder_no": "000123456",
-    "deadline_1": "2027-04-30",
-    "deadline_2": "2027-10-31",
-    "delivery_waiting": True,
-    "status": "カタログ選び",
-    "form_arrival_1": "2026-05-11",
-    "form_arrival_2": "2026-10-19",
-    "item_arrival_1": "2026-06-01",
-    "item_arrival_2": "2026-11-20",
+    "benefit_type": "申込型",
+    "form_arrival_date": "2026-05-11",
+    "application_deadline": "2027-04-30",
+    "item_arrival_date": "2026-06-01",
+    "application_status": "配達待ち",
+    "memo": "カタログ選び",
 }
 
-MEMO_FIELDS = (
-    "shareholder_no", "deadline_1", "deadline_2", "delivery_waiting",
-    "status", "form_arrival_1", "form_arrival_2",
-    "item_arrival_1", "item_arrival_2",
-)
+MEMO_FIELDS = tuple(FULL_MEMO)
 
 
 def _seed_targets(db):
@@ -89,14 +85,10 @@ def test_benefit_memos_list_targets_only(client, db):
     by_code = {row["code"]: row for row in rows}
     assert by_code["1001"]["name"] == "優待あり銘柄"
     assert by_code["1002"]["name"] == "説明のみ銘柄"
-    # No memo registered yet: every memo field is null, and
-    # delivery_waiting falls back to false.
+    # No memo registered yet: every memo field is null.
     for row in rows:
         for field in MEMO_FIELDS:
-            if field == "delivery_waiting":
-                assert row[field] is False
-            else:
-                assert row[field] is None, field
+            assert row[field] is None, field
 
 
 def test_benefit_memos_list_empty_without_targets(client, db):
@@ -124,18 +116,18 @@ def test_benefit_memo_put_creates_and_list_reflects(client, db):
         assert listed["1001"][field] == value, field
     # The other target still has no memo.
     assert listed["1002"]["shareholder_no"] is None
-    assert listed["1002"]["delivery_waiting"] is False
+    assert listed["1002"]["application_status"] is None
     # And the row is really in the new table.
     row = db.execute(
         "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row["shareholder_no"] == "000123456"
-    assert row["deadline_1"].isoformat() == "2027-04-30"
-    assert row["deadline_2"].isoformat() == "2027-10-31"
-    assert row["delivery_waiting"] is True
-    assert row["handling_status"] == "カタログ選び"
-    assert row["form_arrival_1"].isoformat() == "2026-05-11"
-    assert row["item_arrival_2"].isoformat() == "2026-11-20"
+    assert row["benefit_type"] == "申込型"
+    assert row["application_deadline"].isoformat() == "2027-04-30"
+    assert row["application_status"] == "配達待ち"
+    assert row["memo"] == "カタログ選び"
+    assert row["form_arrival_date"].isoformat() == "2026-05-11"
+    assert row["item_arrival_date"].isoformat() == "2026-06-01"
 
 
 def test_benefit_memo_partial_update_keeps_unspecified_fields(client, db):
@@ -143,20 +135,20 @@ def test_benefit_memo_partial_update_keeps_unspecified_fields(client, db):
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     # Sending only one field must keep the rest (partial update).
     r = client.put(
-        "/api/v1/benefit-memos/1001", json={"status": "申込済み"}
+        "/api/v1/benefit-memos/1001", json={"memo": "牛肉を注文"}
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["status"] == "申込済み"
+    assert body["memo"] == "牛肉を注文"
     for field, value in FULL_MEMO.items():
-        if field != "status":
+        if field != "memo":
             assert body[field] == value, field
     row = db.execute(
         "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row["shareholder_no"] == "000123456"
-    assert row["deadline_1"].isoformat() == "2027-04-30"
-    assert row["delivery_waiting"] is True
+    assert row["application_deadline"].isoformat() == "2027-04-30"
+    assert row["application_status"] == "配達待ち"
 
 
 def test_benefit_memo_explicit_null_clears_only_that_field(client, db):
@@ -164,25 +156,25 @@ def test_benefit_memo_explicit_null_clears_only_that_field(client, db):
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     # An explicit null clears that field, and only that field.
     r = client.put(
-        "/api/v1/benefit-memos/1001", json={"deadline_1": None}
+        "/api/v1/benefit-memos/1001", json={"application_deadline": None}
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["deadline_1"] is None
-    assert body["deadline_2"] == "2027-10-31"
+    assert body["application_deadline"] is None
+    assert body["form_arrival_date"] == "2026-05-11"
     assert body["shareholder_no"] == "000123456"
     row = db.execute(
-        "SELECT deadline_1, deadline_2 FROM benefits"
+        "SELECT application_deadline, form_arrival_date FROM benefits"
         " WHERE code='1001'"
     ).fetchone()
-    assert row["deadline_1"] is None
-    assert row["deadline_2"].isoformat() == "2027-10-31"
+    assert row["application_deadline"] is None
+    assert row["form_arrival_date"].isoformat() == "2026-05-11"
 
 
 def test_benefit_memo_put_unknown_code_is_404(client, db):
     _seed_targets(db)
     r = client.put(
-        "/api/v1/benefit-memos/0000", json={"status": "対象なし"}
+        "/api/v1/benefit-memos/0000", json={"memo": "対象なし"}
     )
     assert r.status_code == 404
     assert db.execute(
@@ -194,7 +186,7 @@ def test_benefit_memo_put_invalid_date_is_422(client, db):
     _seed_targets(db)
     for bad in ("2027-13-01", "not-a-date"):
         r = client.put(
-            "/api/v1/benefit-memos/1001", json={"deadline_1": bad}
+            "/api/v1/benefit-memos/1001", json={"application_deadline": bad}
         )
         assert r.status_code == 422, bad
     # Nothing was stored by the rejected requests.
@@ -210,7 +202,7 @@ def test_benefit_memo_put_for_non_target_stock_stays_unlisted(client, db):
     # keyed on the stock, so it succeeds, yet the display rule keeps it
     # off the list.
     r = client.put(
-        "/api/v1/benefit-memos/1003", json={"status": "優待なしメモ"}
+        "/api/v1/benefit-memos/1003", json={"memo": "優待なしメモ"}
     )
     assert r.status_code == 200
     codes = {
@@ -245,65 +237,52 @@ def test_benefit_memos_page_shows_memo_values(client, db):
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     page = client.get("/benefit-memos").text
     assert "000123456" in page  # shareholder number
-    assert "カタログ選び" in page  # status
-    assert "2027-04-30" in page or "2027/04/30" in page  # deadline_1
+    assert "カタログ選び" in page  # memo
+    assert "2027-04-30" in page or "2027/04/30" in page  # 申込期限
 
 
 def test_benefit_memo_empty_put_creates_default_row(client, db):
     _seed_targets(db)
     # An empty body still creates the memo row, with every field at
-    # its default: null everywhere, delivery_waiting false.
+    # its default: null everywhere.
     r = client.put("/api/v1/benefit-memos/1001", json={})
     assert r.status_code == 200
     body = r.json()
     for field in MEMO_FIELDS:
-        if field == "delivery_waiting":
-            assert body[field] is False
-        else:
-            assert body[field] is None, field
+        assert body[field] is None, field
     row = db.execute(
         "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row is not None
-    assert row["delivery_waiting"] is False
     for field in MEMO_FIELDS:
-        if field != "delivery_waiting":
-            db_field = "handling_status" if field == "status" else field
-            assert row[db_field] is None, field
+        assert row[field] is None, field
 
 
-def test_benefit_memo_null_delivery_waiting_clears_to_false(client, db):
+def test_benefit_memo_null_application_status_clears(client, db):
     _seed_targets(db)
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
-    # delivery_waiting is NOT NULL, so an explicit null clears the
-    # flag to false rather than storing null; other fields stay.
+    # An explicit null clears the application status to unset;
+    # other fields stay.
     r = client.put(
-        "/api/v1/benefit-memos/1001", json={"delivery_waiting": None}
+        "/api/v1/benefit-memos/1001", json={"application_status": None}
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["delivery_waiting"] is False
-    assert body["status"] == FULL_MEMO["status"]
+    assert body["application_status"] is None
+    assert body["memo"] == FULL_MEMO["memo"]
     assert body["shareholder_no"] == FULL_MEMO["shareholder_no"]
     row = db.execute(
-        "SELECT delivery_waiting FROM benefits WHERE code='1001'"
+        "SELECT application_status FROM benefits WHERE code='1001'"
     ).fetchone()
-    assert row["delivery_waiting"] is False
+    assert row["application_status"] is None
 
 
 def test_benefit_memos_page_date_cells_use_nowrap_class(client, db):
-    # 是正後の表は表示する回の日付だけを出す（docs/screens/
-    # benefit-memos.md）。FULL_MEMO は期限が 2027-04-30（1回目）と
-    # 2027-10-31（2回目）で、実行日時点では両方とも将来のため、
-    # 表示する回は期限の近い1回目になる。その回の3つの日付セルが
-    # .date（white-space: nowrap）クラスを持ち、2回目の日付は
-    # 表に出ない。
+    # 単一レコードの3つの日付セルが .date（white-space: nowrap）
+    # クラスを持つ（docs/screens/benefit-memos.md）。
     _seed_targets(db)
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     page = client.get("/benefit-memos").text
-    for field in ("deadline_1", "form_arrival_1", "item_arrival_1"):
+    for field in ("form_arrival_date", "application_deadline",
+                  "item_arrival_date"):
         assert '<td class="date">%s</td>' % FULL_MEMO[field] in page
-    tbody = page.split('<tbody id="benefit-memos-tbody">')[1]
-    tbody = tbody.split("</tbody>")[0]
-    for field in ("deadline_2", "form_arrival_2", "item_arrival_2"):
-        assert FULL_MEMO[field] not in tbody

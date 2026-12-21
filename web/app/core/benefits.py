@@ -14,7 +14,6 @@
 from app.core.benefit_memos import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
-    benefit_memo_display_dates as benefit_memo_display_dates,
     get_benefit_memo_row as get_benefit_memo_row,
     list_benefit_memo_rows as list_benefit_memo_rows,
     upsert_benefit_memo as upsert_benefit_memo,
@@ -28,7 +27,7 @@ from app.core.industry import (
 __all__ = [
     "BENEFIT_MEMO_FIELDS", "BENEFIT_STATUS_TRANSITIONS",
     "apply_benefit_status_always", "apply_benefit_status_change",
-    "benefit_deadline_alerts", "benefit_memo_display_dates",
+    "benefit_deadline_alerts",
     "current_benefit_status", "get_benefit_memo_row",
     "industry_breakdown", "industry_colors", "industry_shades",
     "list_benefit_memo_rows", "update_benefit", "upsert_benefit_memo",

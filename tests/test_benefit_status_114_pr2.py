@@ -484,7 +484,7 @@ def test_haishi_stock_still_alerts_near_deadline(client, db):
         datetime.now(JST).date() + timedelta(days=5)
     ).isoformat()
     r = client.put(
-        "/api/v1/benefit-memos/1001", json={"deadline_1": deadline}
+        "/api/v1/benefit-memos/1001", json={"application_deadline": deadline}
     )
     assert r.status_code == 200
     page = client.get("/benefit-memos").text

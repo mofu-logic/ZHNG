@@ -55,10 +55,11 @@ PR1 の範囲（判断データの移行と保有株一覧での表示・編集�
   のみ有効）。画面上部に同名のフィルタ操作部と「配当あり／
   優待あり／保有中のみ」のラベルを置く。「優待あり」は
   benefit_status = 'あり' を指す。
-- 優待メモ API（/api/v1/benefit-memos）の応答項目名は従来どおり
-  status を維持しても、handling_status へ改名してもよい
-  （テストはどちらでも読める形にしてある）。DB 列は
-  handling_status で固定。
+- 優待メモ API（/api/v1/benefit-memos）の項目は、単一レコード化
+  （Issue #625）で shareholder_no／benefit_type／
+  form_arrival_date／application_deadline／item_arrival_date／
+  application_status／memo になった。移行テストは head まで
+  上げた最終形で検証する。
 
 時刻: 取得系は conftest.freeze_fetch_time で固定し、期限
 アラートのサービス判定は today を明示して固定する。画面側の
@@ -96,11 +97,12 @@ PREV_REVISION = "0003_remove_monthly_target"
 
 JUDGMENT_FIELDS = ("judgment_on", "judgment_note", "policy",
                    "funding_target")
+# head まで上げた最終形（単一レコード化 Issue #625 後）の列。
 BENEFIT_COLUMNS = {
     "code", "benefit_status", "benefit_value", "benefit_desc",
-    "shareholder_no", "deadline_1", "deadline_2", "delivery_waiting",
-    "handling_status", "form_arrival_1", "form_arrival_2",
-    "item_arrival_1", "item_arrival_2",
+    "shareholder_no", "benefit_type", "form_arrival_date",
+    "application_deadline", "item_arrival_date",
+    "application_status", "memo",
 }
 JUDGMENT_COLUMNS = {"code", "judgment_on", "judgment_note",
                     "policy", "funding_target"}
@@ -211,10 +213,8 @@ def _benefit_count(db, code):
 
 
 def _memo_status(row):
-    """優待メモ応答の対応状態（status / handling_status どちらでも）。"""
-    if "handling_status" in row:
-        return row["handling_status"]
-    return row.get("status")
+    """優待メモ応答のメモ（単一レコード化後は memo）。"""
+    return row.get("memo")
 
 
 # ============================================================ migration
@@ -254,7 +254,7 @@ _OLD_MASTER = [
 _OLD_MEMOS = [
     # code, shareholder_no, deadline_1, deadline_2, delivery_waiting,
     # status, form_arrival_1, form_arrival_2, item_arrival_1, item_arrival_2
-    ("1001", "000123456", "2027-04-30", "2027-10-31", True,
+    ("1001", "000123456", "2099-04-30", "2099-10-31", True,
      "カタログ選び", "2026-05-11", "2026-10-19",
      "2026-06-01", "2026-11-20"),
     ("1003", None, "2027-05-31", None, False,
@@ -359,9 +359,9 @@ def test_migration_moves_benefits_and_memos(scratch_db):
         r[0]: r
         for r in scratch_db.execute(
             "SELECT code, benefit_status, benefit_value, benefit_desc,"
-            " shareholder_no, deadline_1, deadline_2, delivery_waiting,"
-            " handling_status, form_arrival_1, form_arrival_2,"
-            " item_arrival_1, item_arrival_2 FROM benefits"
+            " shareholder_no, benefit_type, form_arrival_date,"
+            " application_deadline, item_arrival_date,"
+            " application_status, memo FROM benefits"
         ).fetchall()
     }
     # マスタの全銘柄＋メモのみの銘柄（1006）が残る（行数の一致:
@@ -378,21 +378,21 @@ def test_migration_moves_benefits_and_memos(scratch_db):
     assert float(rows["1001"][2]) == 5000.0
     assert rows["1001"][3] == "詰め合わせ"
     assert rows["1003"][3] == "カタログギフト"
-    # メモの全項目が移る（status は handling_status へ改名）。
+    # メモは単一レコードへ移る（Issue #625）: 両回とも将来の
+    # 期限なので近い方の回（1回目）が組のまま移り、配達待ちは
+    # 申込状態へ、自由記述ステータスはメモへ移る。
     r = rows["1001"]
     assert r[4] == "000123456"
-    assert r[5].isoformat() == "2027-04-30"
-    assert r[6].isoformat() == "2027-10-31"
-    assert r[7] is True
-    assert r[8] == "カタログ選び"
-    assert r[9].isoformat() == "2026-05-11"
-    assert r[10].isoformat() == "2026-10-19"
-    assert r[11].isoformat() == "2026-06-01"
-    assert r[12].isoformat() == "2026-11-20"
-    assert rows["1003"][8] == "申込済み"
-    assert rows["1003"][5].isoformat() == "2027-05-31"
+    assert r[5] == "申込型"
+    assert r[6].isoformat() == "2026-05-11"
+    assert r[7].isoformat() == "2099-04-30"
+    assert r[8].isoformat() == "2026-06-01"
+    assert r[9] == "配達待ち"
+    assert r[10] == "カタログ選び"
+    assert rows["1003"][10] == "申込済み"
+    assert rows["1003"][7].isoformat() == "2027-05-31"
     assert rows["1006"][4] == "999"
-    assert rows["1006"][8] == "期限確認中"
+    assert rows["1006"][10] == "期限確認中"
 
 
 def test_migration_memo_targets_match_old_rule(scratch_db):
@@ -416,7 +416,7 @@ def test_migration_memo_targets_match_old_rule(scratch_db):
         assert by_code["1001"]["shareholder_no"] == "000123456"
         # 期限アラートも同じ対象で判定される（today を固定）。
         alerts = benefit_deadline_alerts(
-            conn, 30, today=date(2027, 5, 2)
+            conn, 30, today=date(2099, 4, 2)
         )
         assert {a["code"] for a in alerts} == {"1001", "1003"}
         assert all(a["name"].startswith("銘柄") for a in alerts)
@@ -876,7 +876,7 @@ def test_benefit_memos_targets_are_ari_and_haishi_held(client, db):
     # 2001 にメモ項目を持たせる（benefits 側の値が返ること）。
     db.execute(
         "UPDATE benefits SET shareholder_no = '000123456',"
-        " handling_status = 'カタログ選び' WHERE code = '2001'"
+        " memo = 'カタログ選び' WHERE code = '2001'"
     )
     db.commit()
     rows = client.get("/api/v1/benefit-memos").json()
@@ -893,26 +893,18 @@ def test_benefit_memo_put_updates_benefits_row(client, db):
     _seed_memo_matrix(db)
     r = client.put(
         "/api/v1/benefit-memos/2001",
-        json={"shareholder_no": "000777", "status": "申込済み",
-              "deadline_1": "2027-04-30", "delivery_waiting": True},
+        json={"shareholder_no": "000777", "memo": "牛肉を注文",
+              "application_deadline": "2027-04-30",
+              "application_status": "配達待ち"},
     )
-    if r.status_code == 422:
-        # 対応状態の項目名が handling_status へ改名された場合は
-        # そちらで送り直す（API 項目名はどちらでもよい契約）。
-        r = client.put(
-            "/api/v1/benefit-memos/2001",
-            json={"shareholder_no": "000777",
-                  "handling_status": "申込済み",
-                  "deadline_1": "2027-04-30", "delivery_waiting": True},
-        )
     assert r.status_code == 200, r.text
     row = db.execute(
         "SELECT * FROM benefits WHERE code = '2001'"
     ).fetchone()
     assert row["shareholder_no"] == "000777"
-    assert row["handling_status"] == "申込済み"
-    assert row["deadline_1"].isoformat() == "2027-04-30"
-    assert row["delivery_waiting"] is True
+    assert row["memo"] == "牛肉を注文"
+    assert row["application_deadline"].isoformat() == "2027-04-30"
+    assert row["application_status"] == "配達待ち"
     assert "benefit_memos" not in _tables(db)
 
 
@@ -935,7 +927,7 @@ def _seed_alert_target(db, code, status):
 def test_deadline_alert_for_haishi_status(client, db):
     _seed_alert_target(db, "2002", "廃止")
     r = client.put(
-        "/api/v1/benefit-memos/2002", json={"deadline_1": _in(5)}
+        "/api/v1/benefit-memos/2002", json={"application_deadline": _in(5)}
     )
     assert r.status_code == 200, r.text
     page = client.get("/summary").text
@@ -946,7 +938,7 @@ def test_deadline_alert_for_haishi_status(client, db):
 def test_deadline_alert_for_ari_status(client, db):
     _seed_alert_target(db, "2001", "あり")
     r = client.put(
-        "/api/v1/benefit-memos/2001", json={"deadline_1": _in(5)}
+        "/api/v1/benefit-memos/2001", json={"application_deadline": _in(5)}
     )
     assert r.status_code == 200, r.text
     assert "優待期限アラート" in client.get("/summary").text
@@ -956,7 +948,7 @@ def test_deadline_alert_for_ari_status(client, db):
 def test_deadline_no_alert_for_nashi_status(client, db):
     _seed_alert_target(db, "2003", "なし")
     r = client.put(
-        "/api/v1/benefit-memos/2003", json={"deadline_1": _in(5)}
+        "/api/v1/benefit-memos/2003", json={"application_deadline": _in(5)}
     )
     assert r.status_code == 200, r.text
     # /summary では節は常時表示され、空状態でアラートがないことを示す。

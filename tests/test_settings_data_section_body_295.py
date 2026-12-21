@@ -152,7 +152,7 @@ def test_settings_benefit_section_body_contains_input_and_note(client, db):
     assert body.find("table") is not None
     assert "benefit_deadline_alert_days" in _input_names(body)
     notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert any("優待メモの期限" in n for n in notes), notes
+    assert any("優待メモの申込期限" in n for n in notes), notes
 
 
 def test_settings_log_section_body_contains_input_and_note(client, db):

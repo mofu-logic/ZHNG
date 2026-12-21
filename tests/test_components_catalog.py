@@ -383,7 +383,7 @@ def _seed_deadline_alert(db, client):
     seed_stock_holding(db, code="9999")
     deadline = (datetime.now(JST).date() + timedelta(days=5)).isoformat()
     r = client.put(
-        "/api/v1/benefit-memos/9999", json={"deadline_1": deadline}
+        "/api/v1/benefit-memos/9999", json={"application_deadline": deadline}
     )
     assert r.status_code == 200
 

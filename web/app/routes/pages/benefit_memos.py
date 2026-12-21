@@ -6,11 +6,10 @@ from fastapi.responses import HTMLResponse
 
 from app.config import JST
 from app.db import db
-from app.routes.serializers import _benefit_memo_out, _date_out
+from app.routes.serializers import _benefit_memo_out
 from app.services import (
     BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts,
-    benefit_memo_display_dates,
     list_benefit_memo_rows,
 )
 from app.settings import app_config
@@ -21,21 +20,16 @@ router = APIRouter()
 
 def _load_rows(conn, sort_key=None, sort_dir=None, waiting=False,
                alert_days=0):
-    """表示用に、表示する回の日付と期限の注意タグ要否を付けた行。
+    """表示対象の行をシリアライズし、申込期限の注意タグ要否を付けたもの。
 
-    データ（API が返す2回分）は変えず、表に出す値だけを表示する
-    回のものとして付ける。期限の注意タグは、表示中の回の期限が
-    設定日数以内（期限切れを含む）ときに付ける。
+    申込期限が設定日数以内（期限切れを含む）の行は、期限セルの
+    値に注意色タグを付ける（従来の見え方）。
     """
     today = datetime.now(JST).date()
     rows = []
     for r in list_benefit_memo_rows(conn, sort_key, sort_dir, waiting):
         out = _benefit_memo_out(r)
-        display = benefit_memo_display_dates(r, today)
-        out["display_deadline"] = _date_out(display["deadline"])
-        out["display_form_arrival"] = _date_out(display["form_arrival"])
-        out["display_item_arrival"] = _date_out(display["item_arrival"])
-        deadline = display["deadline"]
+        deadline = r["application_deadline"]
         out["deadline_alert"] = (
             deadline is not None
             and (deadline - today).days <= alert_days
@@ -66,7 +60,7 @@ def benefit_memos_rows(request: Request):
 
     Issue #262 単位G: 条件をクエリで受け取り、表の行部分（<tr> 群）の
     HTML だけを返す。条件はソート（sort / dir）とフィルタ
-    「配達待ちのみ」（waiting=1）。
+    「配達待ちのみ」（waiting=1。申込状態が「配達待ち」の行）。
     """
     qp = request.query_params
     with db() as conn:

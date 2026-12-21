@@ -12,7 +12,8 @@ import os
 from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
 __all__ = [
-    "ACCOUNT_TYPES", "BENEFIT_STATUSES", "DATABASE_URL", "HTTP_USER_AGENT",
+    "ACCOUNT_TYPES", "BENEFIT_APPLICATION_STATUSES", "BENEFIT_STATUSES",
+    "BENEFIT_TYPES", "DATABASE_URL", "HTTP_USER_AGENT",
     "INDUSTRY_ALIASES", "INDUSTRY_PALETTE", "JST", "REIT_INDUSTRY",
     "TRADE_STATUSES", "TSE_INDUSTRIES", "UNCLASSIFIED_INDUSTRY",
 ]
@@ -37,6 +38,11 @@ ACCOUNT_TYPES = ("特定", "NISA", "普通")
 # 優待ステータスの許可リストは「未設定／なし／あり／廃止」の4つに
 # 統一する。口座区分と同じく、値の「正」はここだけに置く。
 BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
+
+# 優待メモの型と申込状態の許可リスト（Issue #625）。未設定は
+# NULL で表し、許可リストには入れない。
+BENEFIT_TYPES = ("自動送付型", "申込型")
+BENEFIT_APPLICATION_STATUSES = ("未申込", "配達待ち", "到着済")
 
 # 業種別比率グラフのカテゴリ色10色（DESIGN.md 第7節のパレット）。
 # 画面側はこの順に割り当て、グラフ側で独自の色を持たない。

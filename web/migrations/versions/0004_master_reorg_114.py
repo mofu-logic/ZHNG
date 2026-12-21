@@ -64,6 +64,22 @@ def upgrade() -> None:
         " ON CONFLICT(code) DO NOTHING;"
         " END IF; END $$"
     )
+    # 再適用時、benefits が単一レコード化（0041）後の形状だと
+    # 旧2回分スロットが無いため、移行元として足し戻す
+    # （0041 が再び移して落とす）。
+    op.execute(
+        "ALTER TABLE benefits"
+        " ADD COLUMN IF NOT EXISTS shareholder_no text,"
+        " ADD COLUMN IF NOT EXISTS deadline_1 date,"
+        " ADD COLUMN IF NOT EXISTS deadline_2 date,"
+        " ADD COLUMN IF NOT EXISTS delivery_waiting"
+        " boolean NOT NULL DEFAULT FALSE,"
+        " ADD COLUMN IF NOT EXISTS handling_status text,"
+        " ADD COLUMN IF NOT EXISTS form_arrival_1 date,"
+        " ADD COLUMN IF NOT EXISTS form_arrival_2 date,"
+        " ADD COLUMN IF NOT EXISTS item_arrival_1 date,"
+        " ADD COLUMN IF NOT EXISTS item_arrival_2 date"
+    )
     op.execute(
         "DO $$ BEGIN"
         " IF EXISTS (SELECT 1 FROM information_schema.tables"

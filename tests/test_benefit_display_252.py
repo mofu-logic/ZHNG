@@ -18,10 +18,9 @@
    「廃止」の行はグレー寄り表示＋「廃止」タグで示す。
    DESIGN.md 第12節では、利用者向けの名称が「優待」で
    「優待ステータス」は内部名である形に書き換える。
-3. 優待メモ（/benefit-memos）では、対応の状態（handling_status）の
-   セルに優待の値を結合表示しない。優待の値は独立した「優待」
-   カラムで表示する（表示のみ）。編集ダイアログから優待の
-   変更欄を外す。
+3. 優待メモ（/benefit-memos）では、メモのセルに優待の値を
+   結合表示しない（単一レコード化 Issue #625 後の形。優待の
+   有無の列は置かない）。編集ダイアログから優待の変更欄を外す。
 4. 買いの追加（POST /api/v1/buys）と実績に合わせる（align）の
    入口整理は test_benefit_status_114_pr2.py 側の書き換えで担保する
    （本ファイルではダイアログの静的 HTML を確認する）。
@@ -305,31 +304,30 @@ def _seed_memo(db, code="1001", status="あり", handling="カタログ選び"):
 def test_benefit_memos_status_cell_not_combined(client, db):
     _seed_memo(db, code="1001", status="あり")
     r = client.put(
-        "/api/v1/benefit-memos/1001", json={"status": "カタログ選び"})
+        "/api/v1/benefit-memos/1001", json={"memo": "カタログ選び"})
     assert r.status_code == 200
     page = client.get("/benefit-memos").text
     headers = _headers(page, "benefit-memos")
     # 是正（docs/screens/benefit-memos.md）で「優待」列は表から
     # 削除された。優待の有無はマスタ側の属性として扱う。
     assert "優待" not in headers, headers
-    status_col = headers.index("ステータス")
+    memo_col = headers.index("メモ")
     _tag, _body, cells = _row_for(page, "benefit-memos", "1001")
-    # 対応の状態のセルは handling_status の値だけ（優待の値を
-    # 結合表示しない）。
-    assert cells[status_col] == "カタログ選び", cells
+    # メモのセルは memo の値だけ（優待の値を結合表示しない）。
+    assert cells[memo_col] == "カタログ選び", cells
 
 
 def test_benefit_memos_haishi_row_benefit_column(client, db):
     # 「優待」列が無くなった後も、「廃止」の銘柄は表示対象として
-    # 行が出て、ステータスセルに優待の値を結合しない。
+    # 行が出て、メモセルに優待の値を結合しない。
     _seed_memo(db, code="1002", status="廃止")
     page = client.get("/benefit-memos").text
     headers = _headers(page, "benefit-memos")
     assert "優待" not in headers, headers
-    status_col = headers.index("ステータス")
+    memo_col = headers.index("メモ")
     _tag, _body, cells = _row_for(page, "benefit-memos", "1002")
-    # ステータス（対応の状態）セル側には優待の値を結合しない。
-    assert "廃止" not in cells[status_col], cells
+    # メモセル側には優待の値を結合しない。
+    assert "廃止" not in cells[memo_col], cells
 
 
 def test_benefit_memos_editor_has_no_benefit_status_field(client, db):

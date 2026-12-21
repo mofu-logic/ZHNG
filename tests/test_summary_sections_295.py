@@ -138,7 +138,7 @@ def _seed_full_scenario(db, client):
         datetime.now(JST).date() + timedelta(days=5)
     ).isoformat()
     r = client.put(
-        "/api/v1/benefit-memos/9999", json={"deadline_1": deadline}
+        "/api/v1/benefit-memos/9999", json={"application_deadline": deadline}
     )
     assert r.status_code == 200
 
@@ -178,7 +178,7 @@ def test_summary_deadline_section_always_shown_with_empty_note(
     # 期限が近い優待が無い状態でも節自体を表示し、
     # .section-body の中の .note で空状態を示す。
     # benefits は conftest の TRUNCATE 対象に含まれるため、
-    # 期限（benefits.deadline_1）は他テストから残らない。
+    # 期限（benefits.application_deadline）は他テストから残らない。
     seed_settings(db)
     seed_stock_holding(db)
     page = client.get("/summary").text

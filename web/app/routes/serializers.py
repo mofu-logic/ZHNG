@@ -105,15 +105,12 @@ def _benefit_memo_out(r):
         code=r["code"], name=r.get("name"),
         benefit_status=r.get("benefit_status"),
         shareholder_no=r["shareholder_no"],
-        deadline_1=_date_out(r["deadline_1"]),
-        deadline_2=_date_out(r["deadline_2"]),
-        delivery_waiting=bool(r["delivery_waiting"]),
-        status=r["status"],
-        handling_status=r.get("handling_status", r["status"]),
-        form_arrival_1=_date_out(r["form_arrival_1"]),
-        form_arrival_2=_date_out(r["form_arrival_2"]),
-        item_arrival_1=_date_out(r["item_arrival_1"]),
-        item_arrival_2=_date_out(r["item_arrival_2"]),
+        benefit_type=r["benefit_type"],
+        form_arrival_date=_date_out(r["form_arrival_date"]),
+        application_deadline=_date_out(r["application_deadline"]),
+        item_arrival_date=_date_out(r["item_arrival_date"]),
+        application_status=r["application_status"],
+        memo=r["memo"],
     )
 
 def _candidate_out(r):
