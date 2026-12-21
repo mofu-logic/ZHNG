@@ -479,12 +479,34 @@ def _validate_benefit_application_status(v):
     return v
 
 
+def _validate_arrival_dates(v):
+    """届いた日は日付（YYYY-MM-DD）の配列だけを受け付ける。
+
+    連結テキストや単一の文字列、数値は弾く（Issue #629）。
+    明示した null は従来どおりその項目を消す意味で通す。
+    """
+    if v is None:
+        return v
+    if not isinstance(v, list):
+        raise ValueError("届いた日は日付の配列で指定してください")
+    for item in v:
+        if isinstance(item, datetime) or not isinstance(
+                item, (str, date)):
+            raise ValueError(
+                "届いた日は日付の配列で指定してください")
+        if isinstance(item, str) and not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}", item):
+            raise ValueError(
+                "届いた日は YYYY-MM-DD 形式の日付で指定してください")
+    return v
+
+
 class BenefitMemoIn(BaseModel):
     shareholder_no: str | None = None
     benefit_type: str | None = None
-    form_arrival_date: date | None = None
+    form_arrival_dates: list[date] | None = None
     application_deadline: date | None = None
-    item_arrival_date: date | None = None
+    item_arrival_dates: list[date] | None = None
     application_status: str | None = None
     memo: str | None = None
 
@@ -498,6 +520,12 @@ class BenefitMemoIn(BaseModel):
     def _application_status_allowed(cls, v):
         return _validate_benefit_application_status(v)
 
+    @field_validator("form_arrival_dates", "item_arrival_dates",
+                     mode="before")
+    @classmethod
+    def _arrival_dates_are_date_list(cls, v):
+        return _validate_arrival_dates(v)
+
 
 class BenefitMemoOut(BaseModel):
     code: str
@@ -505,9 +533,9 @@ class BenefitMemoOut(BaseModel):
     benefit_status: str | None
     shareholder_no: str | None
     benefit_type: str | None
-    form_arrival_date: date | None
+    form_arrival_dates: list[date]
     application_deadline: date | None
-    item_arrival_date: date | None
+    item_arrival_dates: list[date]
     application_status: str | None
     memo: str | None
 

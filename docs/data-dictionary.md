@@ -208,9 +208,9 @@
 | `benefit_official_url` | text | | 公式優待ページURL。http／https の絶対URLのみ受け付け、未入力はNULL（検証はAPI側で、DB制約はない） |
 | `shareholder_no` | text | | 株主番号 |
 | `benefit_type` | text | | 型。許可値は自動送付型／申込型、未設定はNULL（検証はAPI側で、DB制約はない。Issue #625） |
-| `form_arrival_date` | date | | 申込書到着日 |
+| `form_arrival_dates` | date[] | NN、既定 '{}' | 申込書到着日。複数登録可で、時系列（昇順）の日付配列として保持し、未入力は空配列（Issue #629） |
 | `application_deadline` | date | | 申込期限。優待期限アラート（`benefit_deadline_alert_days`）の対象 |
-| `item_arrival_date` | date | | 優待品到着日 |
+| `item_arrival_dates` | date[] | NN、既定 '{}' | 優待品到着日。複数登録可で、時系列（昇順）の日付配列として保持し、未入力は空配列（Issue #629） |
 | `application_status` | text | | 申込状態。許可値は未申込／配達待ち／到着済、未設定はNULL（検証はAPI側で、DB制約はない） |
 | `memo` | text | | メモ（自由記載。頼んだ品物など） |
 | `created_on` | date | | 登録日（旧マスタ登録日から引き継ぐ。既定値は無く、優待が「あり」になったときにその日を入れる。それ以外は空） |

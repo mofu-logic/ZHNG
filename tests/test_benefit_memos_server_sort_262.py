@@ -10,8 +10,8 @@
    申込期限／優待品が届いた日／申込状態／メモ。すべて文字列列で、
    表示テキストで並べる: 日付なし・未設定は空文字列、メモは
    ホバー表示と同じ先頭20字＋「…」への切り詰め後の文字列。
-   キー名は新項目名（benefit_type / form_arrival_date /
-   application_deadline / item_arrival_date / application_status /
+   キー名は新項目名（benefit_type / form_arrival_dates /
+   application_deadline / item_arrival_dates / application_status /
    memo 等）。旧キー（deadline / delivery_waiting / status 等）は
    不正なキーとして初期順にフォールバックする。照合は
    コードポイント順、同値は銘柄コード昇順で安定。
@@ -29,17 +29,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 MEMOS = REPO_ROOT / "web" / "app" / "templates" / "benefit_memos.html"
 
 # code, name, benefit, shareholder_no, benefit_type,
-# form_arrival_date, application_deadline, item_arrival_date,
+# form_arrival_dates, application_deadline, item_arrival_dates,
 # application_status, memo
 _ROWS = [
     ("8001", "ガンマ", "あり", "S-2", "申込型",
-     "2026-01-10", "2026-05-01", "2026-02-01", "配達待ち", "メモB"),
+     ["2026-01-10"], "2026-05-01", ["2026-02-01"], "配達待ち", "メモB"),
     ("8002", "アルファ", "あり", "S-1", "申込型",
-     "2026-01-06", "2026-06-01", "2026-01-21", "未申込", "メモA"),
+     ["2026-01-06"], "2026-06-01", ["2026-01-21"], "未申込", "メモA"),
     ("8003", "ベータ", "廃止", None, "自動送付型",
-     None, "2026-03-01", None, None, None),
+     [], "2026-03-01", [], None, None),
     ("8004", "デルタ", "あり", "S-1", "申込型",
-     None, "2026-04-01", None, "配達待ち", "あ" * 25),
+     [], "2026-04-01", [], "配達待ち", "あ" * 25),
 ]
 
 INITIAL = ["8001", "8002", "8003", "8004"]
@@ -56,8 +56,8 @@ def _seed(db):
             " shares) VALUES (%s, '特定', 1000, 10)", (code,))
         db.execute(
             "INSERT INTO benefits(code, benefit_status,"
-            " shareholder_no, benefit_type, form_arrival_date,"
-            " application_deadline, item_arrival_date,"
+            " shareholder_no, benefit_type, form_arrival_dates,"
+            " application_deadline, item_arrival_dates,"
             " application_status, memo)"
             " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (row[0], row[2], row[3], row[4], row[5],
@@ -135,9 +135,9 @@ def test_rows_sort_arrival_dates(client, db):
     # 申込書が届いた日: 8001=2026-01-10、8002=2026-01-06、
     # 8003・8004 は無し。優待品が届いた日: 8001=2026-02-01、
     # 8002=2026-01-21、8003・8004 は無し。
-    assert _rows(client, sort="form_arrival_date", dir="asc") == [
+    assert _rows(client, sort="form_arrival_dates", dir="asc") == [
         "8003", "8004", "8002", "8001"]
-    assert _rows(client, sort="item_arrival_date", dir="asc") == [
+    assert _rows(client, sort="item_arrival_dates", dir="asc") == [
         "8003", "8004", "8002", "8001"]
 
 
@@ -169,8 +169,8 @@ def test_page_table_marks_server_sort_with_column_keys(client, db):
     # 単一レコード化（Issue #625）後の列キー。銘柄列はコードで
     # 並べる。
     for key in ("code", "shareholder_no", "benefit_type",
-                "form_arrival_date", "application_deadline",
-                "item_arrival_date", "application_status", "memo"):
+                "form_arrival_dates", "application_deadline",
+                "item_arrival_dates", "application_status", "memo"):
         assert f'data-sort="{key}"' in page, key
 
 

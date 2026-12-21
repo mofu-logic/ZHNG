@@ -4,8 +4,9 @@ core/benefits.py から切り出した（Issue #441）。関数は接続済み�
 conn を受け取り、呼び出し側がコミットする。
 
 手続きの記録は銘柄に紐づいた単一レコードで、履歴は取らない
-（Issue #625）。年2回の優待は同じレコードを上書きして回す。
-属性（優待の有無・内容など）と手続きは benefits 1テーブルに
+（Issue #625）。申込書到着日・優待品到着日は複数登録でき、
+date[] 配列で時系列（昇順）に持つ（Issue #629）。属性
+（優待の有無・内容など）と手続きは benefits 1テーブルに
 同居する。
 """
 
@@ -15,22 +16,23 @@ from app.config import JST
 
 
 BENEFIT_MEMO_FIELDS = (
-    "shareholder_no", "benefit_type", "form_arrival_date",
-    "application_deadline", "item_arrival_date",
+    "shareholder_no", "benefit_type", "form_arrival_dates",
+    "application_deadline", "item_arrival_dates",
     "application_status", "memo",
 )
 
 _BENEFIT_MEMO_SELECT = (
     "b.benefit_status AS benefit_status,"
-    " b.shareholder_no, b.benefit_type, b.form_arrival_date,"
-    " b.application_deadline, b.item_arrival_date,"
+    " b.shareholder_no, b.benefit_type, b.form_arrival_dates,"
+    " b.application_deadline, b.item_arrival_dates,"
     " b.application_status, b.memo"
 )
 
 
 # ソート可能な列キー（Issue #262 単位G のサーバ側ソートを、
 # 単一レコード化後の列構成に合わせたもの）。すべて文字列として
-# 表示テキストで並べる: 日付なし・未設定は空文字列、メモは
+# 表示テキストで並べる: 日付なし・未設定は空文字列、届いた日は
+# 表示の先頭（最も古い日付）、メモは
 # ホバー表示と同じ先頭20字＋「…」への切り詰め後の文字列。
 # 照合はコードポイント順とし、同値は銘柄コード昇順で安定させる。
 _BENEFIT_MEMO_SORT_KEYS = frozenset({
@@ -42,6 +44,8 @@ def _benefit_memo_sort_value(row, sort_key):
     value = row.get(sort_key)
     if value is None:
         return ""
+    if isinstance(value, list):
+        return min(value).isoformat() if value else ""
     if sort_key == "memo" and len(value) > 20:
         return value[:20] + "…"
     return value.isoformat() if hasattr(value, "isoformat") else value
@@ -141,6 +145,11 @@ def upsert_benefit_memo(conn, code, **fields):
         return False
     fields = {k: v for k, v in fields.items()
               if k in BENEFIT_MEMO_FIELDS}
+    # 届いた日は時系列（昇順）で持ち、明示した null は
+    # 空配列として消す（Issue #629）。
+    for field in ("form_arrival_dates", "item_arrival_dates"):
+        if field in fields:
+            fields[field] = sorted(fields[field] or [])
     if not fields:
         conn.execute(
             "INSERT INTO benefits(code) VALUES (%s)"

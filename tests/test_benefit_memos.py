@@ -9,13 +9,14 @@ and are upserted with partial updates.
 from conftest import seed_stock_holding, seed_dividend
 
 # 単一レコード（Issue #625）: 型・申込書到着日・申込期限・
-# 優待品到着日・申込状態・メモ。
+# 優待品到着日・申込状態・メモ。届いた日は複数登録できる
+# 日付配列（Issue #629）。
 FULL_MEMO = {
     "shareholder_no": "000123456",
     "benefit_type": "申込型",
-    "form_arrival_date": "2026-05-11",
+    "form_arrival_dates": ["2026-05-11"],
     "application_deadline": "2027-04-30",
-    "item_arrival_date": "2026-06-01",
+    "item_arrival_dates": ["2026-06-01"],
     "application_status": "配達待ち",
     "memo": "カタログ選び",
 }
@@ -85,10 +86,12 @@ def test_benefit_memos_list_targets_only(client, db):
     by_code = {row["code"]: row for row in rows}
     assert by_code["1001"]["name"] == "優待あり銘柄"
     assert by_code["1002"]["name"] == "説明のみ銘柄"
-    # No memo registered yet: every memo field is null.
+    # No memo registered yet: every memo field is unset
+    # (the arrival dates are empty arrays, #629).
     for row in rows:
         for field in MEMO_FIELDS:
-            assert row[field] is None, field
+            expected = [] if field.endswith("_dates") else None
+            assert row[field] == expected, field
 
 
 def test_benefit_memos_list_empty_without_targets(client, db):
@@ -126,8 +129,10 @@ def test_benefit_memo_put_creates_and_list_reflects(client, db):
     assert row["application_deadline"].isoformat() == "2027-04-30"
     assert row["application_status"] == "配達待ち"
     assert row["memo"] == "カタログ選び"
-    assert row["form_arrival_date"].isoformat() == "2026-05-11"
-    assert row["item_arrival_date"].isoformat() == "2026-06-01"
+    assert [d.isoformat() for d in row["form_arrival_dates"]] == [
+        "2026-05-11"]
+    assert [d.isoformat() for d in row["item_arrival_dates"]] == [
+        "2026-06-01"]
 
 
 def test_benefit_memo_partial_update_keeps_unspecified_fields(client, db):
@@ -161,14 +166,15 @@ def test_benefit_memo_explicit_null_clears_only_that_field(client, db):
     assert r.status_code == 200
     body = r.json()
     assert body["application_deadline"] is None
-    assert body["form_arrival_date"] == "2026-05-11"
+    assert body["form_arrival_dates"] == ["2026-05-11"]
     assert body["shareholder_no"] == "000123456"
     row = db.execute(
-        "SELECT application_deadline, form_arrival_date FROM benefits"
+        "SELECT application_deadline, form_arrival_dates FROM benefits"
         " WHERE code='1001'"
     ).fetchone()
     assert row["application_deadline"] is None
-    assert row["form_arrival_date"].isoformat() == "2026-05-11"
+    assert [d.isoformat() for d in row["form_arrival_dates"]] == [
+        "2026-05-11"]
 
 
 def test_benefit_memo_put_unknown_code_is_404(client, db):
@@ -244,18 +250,21 @@ def test_benefit_memos_page_shows_memo_values(client, db):
 def test_benefit_memo_empty_put_creates_default_row(client, db):
     _seed_targets(db)
     # An empty body still creates the memo row, with every field at
-    # its default: null everywhere.
+    # its default: null everywhere (empty arrays for the arrival
+    # dates, #629).
     r = client.put("/api/v1/benefit-memos/1001", json={})
     assert r.status_code == 200
     body = r.json()
     for field in MEMO_FIELDS:
-        assert body[field] is None, field
+        expected = [] if field.endswith("_dates") else None
+        assert body[field] == expected, field
     row = db.execute(
         "SELECT * FROM benefits WHERE code='1001'"
     ).fetchone()
     assert row is not None
     for field in MEMO_FIELDS:
-        assert row[field] is None, field
+        expected = [] if field.endswith("_dates") else None
+        assert row[field] == expected, field
 
 
 def test_benefit_memo_null_application_status_clears(client, db):
@@ -283,6 +292,8 @@ def test_benefit_memos_page_date_cells_use_nowrap_class(client, db):
     _seed_targets(db)
     client.put("/api/v1/benefit-memos/1001", json=FULL_MEMO)
     page = client.get("/benefit-memos").text
-    for field in ("form_arrival_date", "application_deadline",
-                  "item_arrival_date"):
-        assert '<td class="date">%s</td>' % FULL_MEMO[field] in page
+    for field in ("form_arrival_dates", "application_deadline",
+                  "item_arrival_dates"):
+        value = FULL_MEMO[field]
+        text = "、".join(value) if isinstance(value, list) else value
+        assert '<td class="date">%s</td>' % text in page

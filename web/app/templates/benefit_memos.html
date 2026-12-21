@@ -34,7 +34,7 @@
 <div class="tblwrap" style="margin-top:10px">
 <table id="benefit-memos">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="benefit_type">型</th><th class="sortable" data-type="str" data-sort="form_arrival_date">申込書が届いた日</th><th class="sortable" data-type="str" data-sort="application_deadline">申込期限</th><th class="sortable" data-type="str" data-sort="item_arrival_date">優待品が届いた日</th><th class="sortable" data-type="str" data-sort="application_status">申込状態</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
+    <th class="sortable" data-type="str" data-sort="code">銘柄</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="benefit_type">型</th><th class="sortable" data-type="str" data-sort="form_arrival_dates">申込書が届いた日</th><th class="sortable" data-type="str" data-sort="application_deadline">申込期限</th><th class="sortable" data-type="str" data-sort="item_arrival_dates">優待品が届いた日</th><th class="sortable" data-type="str" data-sort="application_status">申込状態</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="benefit-memos-tbody">
 {% include "benefit_memos_rows.html" %}
@@ -151,6 +151,34 @@
         input.value = value || '';
         return input;
       };
+      // 届いた日は複数登録できる（Issue #629）。既存の日付は
+      // 欄ごとに初期表示し、「＋」で空の日付欄を1つ増やす。
+      // 空欄は保存時に送らない（空欄だけなら空配列を送る）。
+      const mkDates = (labelText, values) => {
+        const label = mkLabel(labelText);
+        const box = document.createElement('div');
+        box.style.display = 'grid';
+        box.style.gap = '6px';
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.textContent = '＋';
+        addBtn.style.justifySelf = 'start';
+        addBtn.setAttribute('aria-label', labelText + 'を追加');
+        const add = (value) => {
+          box.insertBefore(mkDate(value), addBtn);
+        };
+        addBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          add('');
+        });
+        box.appendChild(addBtn);
+        (values && values.length ? values : ['']).forEach(add);
+        label.appendChild(box);
+        const collect = () => Array.from(
+          box.querySelectorAll('input[type="date"]'))
+          .map((input) => input.value).filter(Boolean);
+        return {label, collect};
+      };
       const mkSelect = (value, options) => {
         const select = document.createElement('select');
         select.style.width = '100%';
@@ -171,15 +199,13 @@
       const typeSelect = mkSelect(cur.benefit_type,
                                   ['自動送付型', '申込型']);
       typeLabel.appendChild(typeSelect);
-      const formLabel = mkLabel('申込書到着日');
-      const formInput = mkDate(cur.form_arrival_date);
-      formLabel.appendChild(formInput);
+      const formDates = mkDates('申込書到着日',
+                                cur.form_arrival_dates);
       const deadlineLabel = mkLabel('申込期限');
       const deadlineInput = mkDate(cur.application_deadline);
       deadlineLabel.appendChild(deadlineInput);
-      const itemLabel = mkLabel('優待品到着日');
-      const itemInput = mkDate(cur.item_arrival_date);
-      itemLabel.appendChild(itemInput);
+      const itemDates = mkDates('優待品到着日',
+                                cur.item_arrival_dates);
       const appStatusLabel = mkLabel('申込状態');
       const appStatusSelect = mkSelect(
         cur.application_status, ['未申込', '配達待ち', '到着済']);
@@ -187,8 +213,9 @@
       const memoLabel = mkLabel('メモ');
       const memoInput = mkText(cur.memo);
       memoLabel.appendChild(memoInput);
-      form.append(noLabel, typeLabel, formLabel, deadlineLabel,
-                  itemLabel, appStatusLabel, memoLabel);
+      form.append(noLabel, typeLabel, formDates.label,
+                  deadlineLabel, itemDates.label, appStatusLabel,
+                  memoLabel);
       const btns = document.createElement('div');
       btns.className = 'dlg-btns';
       const cancel = document.createElement('button');
@@ -208,9 +235,9 @@
         close({
           shareholder_no: strOrNull(noInput.value),
           benefit_type: typeSelect.value || null,
-          form_arrival_date: formInput.value || null,
+          form_arrival_dates: formDates.collect(),
           application_deadline: deadlineInput.value || null,
-          item_arrival_date: itemInput.value || null,
+          item_arrival_dates: itemDates.collect(),
           application_status: appStatusSelect.value || null,
           memo: strOrNull(memoInput.value),
         });

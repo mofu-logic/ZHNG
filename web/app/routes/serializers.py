@@ -15,6 +15,11 @@ from app.services import derive_trade_status
 def _date_out(v):
     return v.isoformat() if v is not None else None
 
+def _dates_out(v):
+    # 届いた日の配列を時系列（昇順）の ISO 文字列で出す。
+    # benefits 行が無い銘柄（LEFT JOIN の null）は空配列。
+    return sorted(d.isoformat() for d in (v or []))
+
 def _buy_out(r):
     return dict(
         id=r["id"], code=r["code"], name=r["name"],
@@ -106,9 +111,9 @@ def _benefit_memo_out(r):
         benefit_status=r.get("benefit_status"),
         shareholder_no=r["shareholder_no"],
         benefit_type=r["benefit_type"],
-        form_arrival_date=_date_out(r["form_arrival_date"]),
+        form_arrival_dates=_dates_out(r.get("form_arrival_dates")),
         application_deadline=_date_out(r["application_deadline"]),
-        item_arrival_date=_date_out(r["item_arrival_date"]),
+        item_arrival_dates=_dates_out(r.get("item_arrival_dates")),
         application_status=r["application_status"],
         memo=r["memo"],
     )
