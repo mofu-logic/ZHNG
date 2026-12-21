@@ -339,6 +339,25 @@ def test_stock_detail_and_ai_context_keep_memos_distinct(
     assert "優先度=A" in text
 
 
+def test_ai_context_candidate_memo_only_has_no_holding_judgment(
+        client, db, monkeypatch):
+    # 候補のメモ等だけでは保有の判断は未登録。判断行が候補側の
+    # 事実で作られても「保有の判断」行は出さない（#624）。
+    _register(client, monkeypatch)
+    r = client.put(
+        f"/api/v1/candidates/{CODE}",
+        json={"memo": "候補メモだけ", "target_price": 900,
+              "priority": "A"})
+    assert r.status_code == 200, r.text
+
+    from app.core.ai_context import _judgment_lines
+    text = "\n".join(_judgment_lines(db, CODE))
+    assert "保有の判断" not in text
+    assert "購入候補の判断: メモ=候補メモだけ" in text
+    assert "希望購入価格=900円" in text
+    assert "優先度=A" in text
+
+
 def test_candidate_rows_filter_sort_and_csv_read_judgment(
         client, db, monkeypatch):
     # 到達フィルタ・メモ／目標価格ソート・CSV が銘柄側の判断を読む

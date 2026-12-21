@@ -171,7 +171,10 @@ def _judgment_lines(conn, code):
     # 分けて1回だけ出す。
     if j is not None and j["policy"]:
         lines.append(f"方針={j['policy']}")
-    if j is not None:
+    # 保有の判断は、保有側の事実があるときだけ出す。候補の
+    # メモ等で判断行が作られただけでは出さない（#624）。
+    if j is not None and (j["judgment_note"] or j["funding_target"]
+                          or j["judgment_on"]):
         lines.append(
             f"保有の判断: 判断メモ={j['judgment_note'] or '―'}、"
             f"売却候補={'はい' if j['funding_target'] else 'いいえ'}")
