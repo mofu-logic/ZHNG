@@ -212,3 +212,42 @@ def test_crawl_retry_waits_over_holiday(db):
         [(market, "2026-12-21") for market in MARKETS]
         + [(market, "2026-12-22") for market in MARKETS])
     assert len(fetched) == 9  # 初回3件＋次の営業日6件
+
+
+def test_crawl_fetches_before_long_closure_on_next_business_morning(db):
+    # 12/18(金)が最後の取引日で、12/21〜25(月〜金)が祝日、
+    # 12/26・27土日と非取引日が9日続いても、次の営業日
+    # 12/28(月)の朝に前取引日12/18分を各市場1回取得する。
+    # 候補窓（従来は today-7日）から前取引日が外れても取得が
+    # 落ちないこと。未試行のそれ以前の日付は対象にならない
+    for day in range(21, 26):
+        _seed_holiday(db, date(2026, 12, day))
+    fetched = []
+    for day in range(19, 28):  # 土日・祝日は取得しない
+        results = _crawl(
+            db, datetime(2026, 12, day, 9, 5, tzinfo=JST), fetched)
+        assert results == []
+    assert fetched == []
+    assert _attempts(db) == 0
+
+    results = _crawl(
+        db, datetime(2026, 12, 28, 9, 5, tzinfo=JST), fetched)
+    assert _targets(results) == [
+        (market, "2026-12-18") for market in MARKETS]
+    assert len(fetched) == 3
+    assert all("20261218" in url for url in fetched)
+
+
+def test_crawl_skips_fixed_year_end_closure(db):
+    # 年末年始の固定休業日（12/31・1/2・1/3）は、平日でも
+    # trading_holidays への登録なしに取得しない。曜日で落ちない
+    # よう、12/31は2026年(木)、1/2・1/3は2029年(火・水)を使う
+    fetched = []
+    for moment in (
+            datetime(2026, 12, 31, 9, 5, tzinfo=JST),
+            datetime(2029, 1, 2, 9, 5, tzinfo=JST),
+            datetime(2029, 1, 3, 9, 5, tzinfo=JST)):
+        results = _crawl(db, moment, fetched)
+        assert results == []
+    assert fetched == []
+    assert _attempts(db) == 0
