@@ -185,7 +185,7 @@ def test_crawl_retry_waits_over_weekend(db):
     assert _targets(results) == sorted(
         [(market, "2026-12-17") for market in MARKETS]
         + [(market, "2026-12-18") for market in MARKETS])
-    assert len(fetched) == 6
+    assert len(fetched) == 9  # 初回3件＋次の営業日6件
 
 
 def test_crawl_retry_waits_over_holiday(db):
@@ -211,4 +211,4 @@ def test_crawl_retry_waits_over_holiday(db):
     assert _targets(results) == sorted(
         [(market, "2026-12-21") for market in MARKETS]
         + [(market, "2026-12-22") for market in MARKETS])
-    assert len(fetched) == 6
+    assert len(fetched) == 9  # 初回3件＋次の営業日6件

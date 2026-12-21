@@ -2,9 +2,10 @@
 
 東証は自動取得しない。PC側スクリプトが scp した PDF を専用フォルダ
 （volume マウント）で監視して取り込む。名証・福証・札証は日報PDFを
-クロールするが、取得は1日1回程度に留める: 朝9時以降に前取引日分を
-各市場1回だけ試行し、失敗した日付の再試行は翌日以降に1日1回、
-最大3回までとする。
+クロールするが、取得は1日1回程度に留める: 取引日の朝9時以降に
+前取引日分を各市場1回だけ試行し、失敗した日付の再試行は次の取引日
+以降に1日1回、最大3回までとする。土日祝日には自動取得しない
+（Issue #610）。
 
 テキスト化は pdftotext -layout（poppler-utils）で行う。MarkItDown
 （pdf-converter）も検証したが、福証・札証で列・行の欠落があった
@@ -235,6 +236,8 @@ def _due_targets(conn, now):
     """
     holidays = _load_holidays(conn)
     today = now.date()
+    if not _is_trading_day(today, holidays):
+        return []  # 土日祝日（固定休業日を含む）は自動取得しない（#610）
     candidates = []
     day = today - timedelta(days=1)
     while day >= today - timedelta(days=7):
