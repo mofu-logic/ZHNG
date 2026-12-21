@@ -3,7 +3,7 @@
 このPRの内容は2つ。
 
 1. 設定キーの改名: ``target_yield_value`` → ``target_yield_portfolio``
-   （「配当利回り（評価額ベース）の目標値」の意味）。コード側の参照
+   （「配当利回りの目標値」の意味）。コード側の参照
    （settings.py／main.py／templates/settings.html、および派生名の
    ``target_yield_value_pct`` のような API・フォーム項目名を含む
    全箇所）が新キーに揃い、旧キーを持つ既存DBは初期化
@@ -182,7 +182,7 @@ def test_dashboard_kpi_target_uses_new_key(client, db):
     _put_setting(db, NEW_KEY, "0.055")
     r = client.get("/")
     assert r.status_code == 200
-    # 「配当利回り（評価額ベース）」カードの目標表示が新キーの値で出る。
+    # 「配当利回り」カードの目標表示が新キーの値で出る。
     assert "目標 5.50%" in r.text
 
 

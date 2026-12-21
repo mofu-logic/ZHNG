@@ -1,7 +1,7 @@
 """配当・優待マスタ画面の是正（E2E）。
 
 画面仕様 docs/screens/master.md の5点を実ブラウザで確認する:
-1. 利回り（現在値）／優待込み（現在値）の列がある。
+1. 配当利回り／優待込み利回りの列がある。
 2. 削除ボタン: 保有中は表示されたまま無効、未保有は有効。
 3. 主アクション「配当・優待マスタに追加」がフィルタ群より上に
    あり、件数表示が表直上のツールバー行（.tbltoolbar）の左端。
@@ -48,8 +48,8 @@ def test_master_yield_columns_and_delete_buttons(page, app_server, db_url):
     page.goto(app_server + "/master")
     headers = page.locator("#master thead th").all_text_contents()
     headers = [h.strip() for h in headers]
-    assert "利回り（現在値）" in headers, headers
-    assert "優待込み（現在値）" in headers, headers
+    assert "配当利回り" in headers, headers
+    assert "優待込み利回り" in headers, headers
 
     held_row = page.locator(ROWS).filter(has_text="1111")
     delete_held = held_row.locator("button[data-delete-benefit]")

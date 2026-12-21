@@ -106,7 +106,7 @@
   <tbody>
     <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
     <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
-    <tr><th>配当利回り（現在値）</th><td>{{ facts.dividend_yield|pct }}</td></tr>
+    <tr><th>配当利回り</th><td>{{ facts.dividend_yield|pct }}</td></tr>
     {% set benefit_status = facts.benefit_status or '未設定' %}
     {% set benefit_status_options = ['あり', '廃止'] if benefit_status in ('あり', '廃止') else ['未設定', 'なし', 'あり'] %}
     <tr><th><label for="benefit-status">優待の状態</label></th><td><select id="benefit-status" name="benefit_status">{% for s in benefit_status_options %}<option value="{{ s }}" {% if s == benefit_status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></td></tr>
@@ -114,7 +114,7 @@
     <tr><th><label for="benefit-official-url">公式URL</label></th><td><input type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" style="width:100%" placeholder="https://…"></td></tr>
     <tr><th><label for="benefit-desc">優待の内容</label></th><td><input type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}" style="width:100%"></td></tr>
     <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ (facts.benefit_value|int if facts.benefit_value == facts.benefit_value|int else facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
-    <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
+    <tr><th>優待込み利回り</th><td>{{ facts.yb_yield|pct }}</td></tr>
   </tbody>
 </table>
 </div>

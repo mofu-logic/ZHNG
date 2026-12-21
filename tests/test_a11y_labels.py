@@ -131,9 +131,9 @@ SETTINGS_FIELDS = [
     "tax_rate_pct",                # KPI: 源泉徴収税率
     "target_dividend_total",       # KPI: 目標・年間配当予想
     "target_monthly_income",       # KPI: 目標・月あたり所得（自動算出）
-    "target_yield_buy_pct",        # KPI: 平均配当利回り（買値ベース）
-    "target_yield_now_pct",        # KPI: 平均配当利回り（現在値ベース）
-    "target_yield_portfolio_pct",  # KPI: 配当利回り（評価額ベース）
+    "target_yield_buy_pct",        # KPI: 平均取得利回り
+    "target_yield_now_pct",        # KPI: 平均配当利回り
+    "target_yield_portfolio_pct",  # KPI: 配当利回り
     "fetch_start_time",            # 夜間バッチの開始時刻
     "benefit_deadline_alert_days",  # 優待期限アラート日数
     "log_retention_days",          # 動作ログの保存期間
