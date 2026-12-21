@@ -409,7 +409,7 @@ def test_quotation_urls():
         qsvc.quotation_url("東証", d)
 
 
-def test_crawl_due_once_per_day_and_retry_next_day(db):
+def test_crawl_due_once_per_day_and_retry_next_business_day(db):
     # 2026-12-18(金) 09:05 JST: 前取引日 12/17 分を各市場1回
     now = datetime(2026, 12, 18, 9, 5, tzinfo=JST)
     fetched = []
@@ -447,9 +447,17 @@ def test_crawl_due_once_per_day_and_retry_next_day(db):
         lambda: _db_ctx(db), now, fetch_pdf=fetch, convert=convert)
     assert again == []
     assert len(fetched) == 3
-    # 翌日（土曜）は前取引日12/18分を各市場1回＋失敗した福証12/17分の
-    # 再試行。成功済みの日付は再取得しない
-    nxt = datetime(2026, 12, 19, 9, 5, tzinfo=JST)
+    # 土日（12/19・12/20）は自動取得しない（Issue #610）
+    for day in (19, 20):
+        weekend = qsvc.crawl_due(
+            lambda: _db_ctx(db),
+            datetime(2026, 12, day, 9, 5, tzinfo=JST),
+            fetch_pdf=fetch, convert=convert)
+        assert weekend == []
+    assert len(fetched) == 3
+    # 次の営業日（12/21月曜）の朝に、前取引日12/18分を各市場1回＋
+    # 失敗した福証12/17分の再試行。成功済みの日付は再取得しない
+    nxt = datetime(2026, 12, 21, 9, 5, tzinfo=JST)
     results = qsvc.crawl_due(
         lambda: _db_ctx(db), nxt, fetch_pdf=fetch, convert=convert)
     got = sorted((r["market"], str(r["snap_date"])) for r in results)
@@ -586,14 +594,23 @@ def test_crawl_attempts_exhausted(db):
             db, "福証", date(2026, 12, 17), status="failed",
             row_count=0, no_trade_count=0, error="x",
             source="u", file_hash=None)
+    # 試行記録の created_at は実時刻で入るため、最後の試行日
+    # 12/18(金)へ固定し、実日付に依存しないようにする
+    db.execute(
+        "UPDATE quotation_imports SET created_at = %s",
+        (datetime(2026, 12, 18, 9, 5, tzinfo=JST),))
     db.commit()
-    # 記録日時は今日のため、翌日扱いの時刻で確認する
-    now = datetime(2026, 12, 19, 9, 5, tzinfo=JST)
+    # 次の営業日12/21(月曜)の朝: 前取引日12/18分は取得するが、
+    # 3回失敗した福証12/17分は再試行しない（土日は取得自体を
+    # しないため、営業日で確認する。Issue #610）
+    now = datetime(2026, 12, 21, 9, 5, tzinfo=JST)
     fetched = []
     qsvc.crawl_due(
         lambda: _db_ctx(db), now,
         fetch_pdf=lambda url: fetched.append(url) or b"%PDF-",
         convert=_fake_convert(FSE_TEXT))
+    assert len(fetched) == 3
+    assert all("20261218" in u for u in fetched)
     assert not any("20261217" in u and "fse" in u for u in fetched)
 
 
