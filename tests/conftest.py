@@ -96,7 +96,6 @@ TABLES = [
     "fetch_runs",
     "sales",
     "buy_lots",
-    "dividend_benefits",
     "holdings",
     "holding_events",
     "stocks",
@@ -496,11 +495,7 @@ def seed_stock_holding(
         )
     if dividend is not None:
         # 配当予想は日次スナップショット側（最新開示の配当予想の
-        # 入口、#577）。マスタには登録だけを置く。
-        conn.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)",
-            (code,),
-        )
+        # 入口、#577）。優待レコードは下で benefit に応じて置く。
         conn.execute(
             "INSERT INTO daily_snapshots(code, snap_date,"
             " dividend_forecast) VALUES (%s, '2026-01-05', %s)"
@@ -509,11 +504,15 @@ def seed_stock_holding(
             (code, dividend),
         )
         if benefit is not None:
+            # 登録日は「あり」になったときに入る（既定値なし、
+            # Issue #614）。シードの「あり」行にもその形で入れる。
             conn.execute(
-                "INSERT INTO benefits(code, benefit_status, benefit_value)"
-                " VALUES (%s, %s, %s)",
+                "INSERT INTO benefits(code, benefit_status, benefit_value,"
+                " created_on) VALUES (%s, %s, %s,"
+                " CASE WHEN %s = 'あり' THEN CURRENT_DATE END)",
                 (code, "あり" if benefit and benefit > 0 else "未設定",
-                 benefit),
+                 benefit,
+                 "あり" if benefit and benefit > 0 else "未設定"),
             )
     conn.commit()
 
@@ -521,13 +520,10 @@ def seed_stock_holding(
 def seed_dividend(conn, code, value, disc_date=None,
                   snap_date="2026-01-05", master=True):
     """配当予想を日次スナップショットへ入れる（最新開示の配当予想の
-    入口、#577）。master=True ならマスタ登録も置く。呼び出し側が
-    コミットする。
+    入口、#577）。master 引数は互換のため残すが、配当予想だけでは
+    優待レコードを作らない（Issue #614 でマスタ登録を廃止）。
+    呼び出し側がコミットする。
     """
-    if master:
-        conn.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)"
-            " ON CONFLICT(code) DO NOTHING", (code,))
     conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date,"
         " dividend_forecast, dividend_disc_date)"

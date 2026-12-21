@@ -294,7 +294,7 @@ def stock_exists(conn, code):
         "SELECT 1 FROM stocks WHERE code = %s"
         " UNION ALL SELECT 1 FROM holdings WHERE code = %s"
         " UNION ALL SELECT 1 FROM candidates WHERE code = %s"
-        " UNION ALL SELECT 1 FROM dividend_benefits WHERE code = %s"
+        " UNION ALL SELECT 1 FROM benefits WHERE code = %s"
         " LIMIT 1", (code, code, code, code),
     ).fetchone() is not None
 

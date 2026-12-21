@@ -45,9 +45,9 @@ def _seed_holding_with_dividends(
         )
     if dividend_row and dividend is not None:
         seed_dividend(conn, code, dividend)
-    elif dividend_row:
+    elif dividend_row and benefit is None:
         conn.execute(
-            "INSERT INTO dividend_benefits(code) VALUES (%s)", (code,))
+            "INSERT INTO benefits(code) VALUES (%s)", (code,))
     if benefit is not None:
         conn.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"

@@ -89,8 +89,15 @@ def upgrade() -> None:
     op.execute("DROP TABLE IF EXISTS benefit_memos")
     for col in ("benefit_value", "benefit_desc", "judgment_on",
                 "judgment_note", "policy", "funding_target"):
+        # dividend_benefits は 0039 で廃止されるため、stamp を
+        # 戻して当て直す場合はテーブルが無いことがある（冪等）。
         op.execute(
-            f"ALTER TABLE dividend_benefits DROP COLUMN IF EXISTS {col}"
+            "DO $$ BEGIN"
+            " IF EXISTS (SELECT 1 FROM information_schema.tables"
+            " WHERE table_name = 'dividend_benefits') THEN"
+            f" ALTER TABLE dividend_benefits"
+            f" DROP COLUMN IF EXISTS {col};"
+            " END IF; END $$"
         )
 
 

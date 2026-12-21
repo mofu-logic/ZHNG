@@ -280,10 +280,9 @@ def _load_detail(conn, code):
         "SELECT * FROM candidates WHERE code = %s", (code,)).fetchone()
     facts = _benefit_facts(conn, code, holdings, price["price"])
     indicators = _indicator_facts(conn, code)
-    has_master = conn.execute(
-        "SELECT 1 FROM dividend_benefits WHERE code = %s"
-        " UNION ALL SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
-        (code, code)).fetchone()
+    has_benefit = conn.execute(
+        "SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
+        (code,)).fetchone()
     buys = [_buy_out(r) for r in conn.execute(
         "SELECT buy_lots.*, j.policy AS policy FROM buy_lots"
         " LEFT JOIN stock_judgments j ON j.code = buy_lots.code"
@@ -302,7 +301,7 @@ def _load_detail(conn, code):
         candidate=dict(candidate) if candidate else None,
         facts=facts, indicators=indicators,
         buys=buys, sales=sales, events=events,
-        exists=bool(stock or candidate or holdings or has_master),
+        exists=bool(stock or candidate or holdings or has_benefit),
     )
 
 

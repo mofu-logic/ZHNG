@@ -105,7 +105,7 @@ def test_master_created_on_and_help_tip(client, db):
 def test_master_page_date_cells_use_nowrap_class(client, db):
     seed_stock_holding(db)
     db.execute(
-        "UPDATE dividend_benefits SET created_on='2026-01-20'"
+        "UPDATE benefits SET created_on='2026-01-20'"
         " WHERE code='9999'"
     )
     _seed_judgment(db, judgment_on="2026-03-15")

@@ -250,6 +250,9 @@ def test_summary_priceless_count_uses_snapshot_close(client, db):
 def test_master_yield_uses_snapshot_close(client, db):
     _seed_stock(db, "9999")
     seed_dividend(db, "9999", 40)
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status)"
+        " VALUES ('9999', 'あり')")
     _seed_snapshot(db, "9999", "2026-12-17", 1000, prev_close=990)
     db.commit()
     page = client.get("/master").text

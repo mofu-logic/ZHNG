@@ -3,6 +3,10 @@
 routes/master.py から切り出した（Issue #441）。銘柄名の解決は
 app.stock_resolve.resolve_stock_info を、呼び出し時点でモジュール
 経由で引く（テストの差し替え接点は実体側、Issue #601）。
+
+一覧は benefits から優待「あり」で絞って引く（Issue #614）。
+単体取得・更新は状態によらず benefits 行があれば受け付ける
+（銘柄詳細のその場編集、Issue #608）。削除操作は廃止した。
 """
 import asyncio
 
@@ -17,26 +21,24 @@ from app.schemas import BenefitCreateIn, BenefitIn, BenefitOut
 from app.services import (
     apply_benefit_status_change,
     current_benefit_status,
-    delete_benefit,
     update_benefit,
     upsert_stock_info,
     validate_benefit_status_transition,
 )
 
 
-# 配当・優待マスタ1行の取得（#114: 優待項目は benefits 側が正）。
+# 配当・優待マスタ1行の取得（優待項目は benefits 側が正）。
 # 配当予想は最新開示の配当予想（core.dividend_forecast の入口）から
 # 引く。マスタ自体は配当を持たない（Issue #577）。
 _MASTER_ROW_SELECT = (
-    "SELECT d.code, div.dividend_forecast,"
+    "SELECT b.code, div.dividend_forecast,"
     " div.dividend_disc_date,"
-    " d.created_on, s.name, b.benefit_value, b.benefit_desc,"
+    " b.created_on, s.name, b.benefit_value, b.benefit_desc,"
     " b.benefit_status, b.benefit_record_months,"
     " b.benefit_official_url"
-    " FROM dividend_benefits d"
-    " LEFT JOIN stocks s ON s.code = d.code"
-    " LEFT JOIN benefits b ON b.code = d.code"
-    + dividend_join_sql("d.code")
+    " FROM benefits b"
+    " LEFT JOIN stocks s ON s.code = b.code"
+    + dividend_join_sql("b.code")
 )
 
 
@@ -48,7 +50,8 @@ def make_router():
     def api_benefits_list():
         with db() as conn:
             rows = conn.execute(
-                _MASTER_ROW_SELECT + " ORDER BY d.code"
+                _MASTER_ROW_SELECT
+                + " WHERE b.benefit_status = 'あり' ORDER BY b.code"
             ).fetchall()
         return [_benefit_out(r) for r in rows]
 
@@ -57,7 +60,7 @@ def make_router():
     def api_benefits_get(code: str):
         with db() as conn:
             row = conn.execute(
-                _MASTER_ROW_SELECT + " WHERE d.code = %s",
+                _MASTER_ROW_SELECT + " WHERE b.code = %s",
                 (code,),
             ).fetchone()
         if row is None:
@@ -79,7 +82,7 @@ def make_router():
             except ValueError as e:
                 raise HTTPException(status_code=422, detail=str(e))
         # 銘柄名は既存の名称解決（resolve_stock_info）で引く。
-        # 解決できないコードではマスタ行も benefits 行も作らない
+        # 解決できないコードでは benefits 行も作らない
         # （候補登録と同じ）。
         try:
             market, name, price, fields = asyncio.run(
@@ -94,21 +97,20 @@ def make_router():
             upsert_stock_info(conn, code, name, market,
                               fields.get("業種"))
             # 解決済みの配当・指標を日次スナップショットへ保存し、
-            # 登録直後の空欄とマスタのみ銘柄の古い配当を解消する
-            # （Issue #577）。
+            # 登録直後の空欄と古い配当を解消する（Issue #577）。
             fetch_service.save_resolved_snapshot(conn, code, fields)
             conn.execute(
-                "INSERT INTO dividend_benefits(code) VALUES (%s)"
+                "INSERT INTO benefits(code) VALUES (%s)"
                 " ON CONFLICT(code) DO NOTHING",
                 (code,),
             )
             apply_benefit_status_change(conn, code, payload.benefit_status)
             conn.commit()
             row = conn.execute(
-                _MASTER_ROW_SELECT + " WHERE d.code = %s",
+                _MASTER_ROW_SELECT + " WHERE b.code = %s",
                 (code,),
             ).fetchone()
-        emit_event("master.added", code=code, name=name)
+        emit_event("benefit.added", code=code, name=name)
         return _benefit_out(row)
 
 
@@ -124,50 +126,21 @@ def make_router():
                     status_code=404, detail="dividend benefit not found"
                 )
             conn.commit()
+            # 空更新で benefits 行が無い銘柄（銘柄だけ存在）でも
+            # 保存値を返せるよう、コードを起点に左結合で引く。
             row = conn.execute(
-                _MASTER_ROW_SELECT + " WHERE d.code = %s",
+                "SELECT base.code, div.dividend_forecast,"
+                " div.dividend_disc_date, b.created_on,"
+                " s.name, b.benefit_value, b.benefit_desc,"
+                " b.benefit_status, b.benefit_record_months,"
+                " b.benefit_official_url"
+                " FROM (SELECT %s AS code) base"
+                " LEFT JOIN stocks s ON s.code = base.code"
+                " LEFT JOIN benefits b ON b.code = base.code"
+                + dividend_join_sql("base.code"),
                 (code,),
             ).fetchone()
-            if row is None:
-                # マスタ行を作らない保存（「なし」「未設定」の詳細
-                # 編集、Issue #608）では benefits の保存値を返す。
-                row = conn.execute(
-                    "SELECT base.code, div.dividend_forecast,"
-                    " div.dividend_disc_date, NULL AS created_on,"
-                    " s.name, b.benefit_value, b.benefit_desc,"
-                    " b.benefit_status, b.benefit_record_months,"
-                    " b.benefit_official_url"
-                    " FROM (SELECT %s AS code) base"
-                    " LEFT JOIN stocks s ON s.code = base.code"
-                    " LEFT JOIN benefits b ON b.code = base.code"
-                    + dividend_join_sql("base.code"),
-                    (code,),
-                ).fetchone()
-        emit_event("master.updated", code=code)
+        emit_event("benefit.updated", code=code)
         return _benefit_out(row)
-
-
-    @router.delete("/api/v1/dividend-benefits/{code}", status_code=204, tags=["dividend-benefits"])
-    def api_benefits_delete(code: str):
-        code = code.strip().upper()
-        with db() as conn:
-            exists = conn.execute(
-                "SELECT 1 FROM dividend_benefits WHERE code = %s", (code,)
-            ).fetchone()
-            if exists is None:
-                raise HTTPException(
-                    status_code=404, detail="dividend benefit not found")
-            held = conn.execute(
-                "SELECT 1 FROM holdings WHERE code = %s LIMIT 1", (code,)
-            ).fetchone()
-            if held is not None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="保有している銘柄は配当・優待マスタから削除できません",
-                )
-            delete_benefit(conn, code)
-            conn.commit()
-        emit_event("master.deleted", code=code)
-        return None
 
     return router
