@@ -123,8 +123,10 @@ def _seed_full_scenario(db, client):
         " VALUES ('7777', '候補銘柄', '東証')"
     )
     db.execute(
-        "INSERT INTO candidates(code, target_price, priority)"
-        " VALUES ('7777', 1200, 'A')"
+        "INSERT INTO candidates(code, priority) VALUES ('7777', 'A')")
+    db.execute(
+        "INSERT INTO stock_judgments(code, target_price)"
+        " VALUES ('7777', 1200)"
     )
     db.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price, prev_close)"

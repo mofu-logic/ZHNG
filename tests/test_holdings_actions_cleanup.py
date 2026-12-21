@@ -64,12 +64,12 @@ def _seed_detail(db):
     seed_stock_holding(db, code=DETAIL_CODE, name="詳細対象銘柄")
     db.execute(
         "INSERT INTO stock_judgments(code, judgment_on, judgment_note,"
-        " policy, funding_target) VALUES (%s, '2026-11-15', 'メモ', %s, false)",
+        " policy, funding_target, memo)"
+        " VALUES (%s, '2026-11-15', 'メモ', %s, false, '候補メモ')",
         (DETAIL_CODE, JUDGMENT_POLICY),
     )
     db.execute(
-        "INSERT INTO candidates(code, memo, priority)"
-        " VALUES (%s, '候補メモ', 'B')",
+        "INSERT INTO candidates(code, priority) VALUES (%s, 'B')",
         (DETAIL_CODE,),
     )
     db.commit()

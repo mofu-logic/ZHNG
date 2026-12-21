@@ -228,20 +228,22 @@
 | `judgment_on` | date | | 判断日 |
 | `judgment_note` | text | | 判断メモ |
 | `funding_target` | boolean | | 資金確保の対象かどうか |
+| `memo` | text | | 購入候補のメモ（#624。候補削除でも消えない） |
+| `target_price` | numeric | | 希望購入価格（円） |
+| `judgment_updated_on` | date | | 判断更新日。候補のときに方針（銘柄の方針）・メモ・希望購入価格・優先度のいずれかが変化した日 |
 
 ### candidates（購入候補）
 
-買いを検討中の銘柄。保有ではないため、サマリーの集計には
-含めないが、夜間バッチの反映対象には含める。優待レコードは
-候補登録時に「未設定」で作る。
+買いを検討中の銘柄。検討中という状態と優先度だけを持ち、
+判断の事実（メモ・希望購入価格・判断更新日）は
+stock_judgments に持つ（#624）。保有ではないため、サマリーの
+集計には含めないが、夜間バッチの反映対象には含める。
+優待レコードは候補登録時に「未設定」で作る。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `code` | text | PK | 銘柄コード |
 | `added_at` | timestamptz | NN、既定 now() | 候補に追加した日時 |
-| `memo` | text | | メモ |
-| `target_price` | numeric | | 希望購入価格（円） |
-| `judgment_updated_on` | date | | 判断更新日。方針（銘柄の方針）・メモ・希望購入価格・優先度のいずれかが変化した日 |
 | `priority` | text | | 優先度（A／B／C。NULL＝未設定。検証はAPI側で、DB制約はない） |
 
 ### current_prices（現在値、VIEW）

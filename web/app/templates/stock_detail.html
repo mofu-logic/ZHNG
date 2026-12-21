@@ -86,9 +86,9 @@
         {% endfor %}
       </div>
     </td></tr>
-    <tr><th><label for="candidate-target-price">希望購入価格</label></th><td><input type="number" id="candidate-target-price" name="c_target_price" value="{{ candidate.target_price if candidate.target_price is not none else '' }}"> 円</td></tr>
-    <tr><th><label for="candidate-memo">メモ</label></th><td><textarea id="candidate-memo" name="c_memo" rows="3" style="width:100%">{{ candidate.memo or '' }}</textarea></td></tr>
-    <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ candidate.judgment_updated_on or '―' }}</td></tr>
+    <tr><th><label for="candidate-target-price">希望購入価格</label></th><td><input type="number" id="candidate-target-price" name="c_target_price" value="{{ judgment.target_price if judgment and judgment.target_price is not none else '' }}"> 円</td></tr>
+    <tr><th><label for="candidate-memo">メモ</label></th><td><textarea id="candidate-memo" name="c_memo" rows="3" style="width:100%">{{ judgment.memo if judgment and judgment.memo else '' }}</textarea></td></tr>
+    <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ judgment.judgment_updated_on if judgment and judgment.judgment_updated_on else '―' }}</td></tr>
     {% endif %}
   </tbody>
 </table>

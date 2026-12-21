@@ -2,7 +2,10 @@
 
 方針（policy）の正はこのテーブルの1列だけである（Issue #582）。
 購入候補の編集・買い注文の追加で方針が変わったときも、ここへ
-反映する（set_stock_policy）。
+反映する（set_stock_policy）。候補のメモ・希望購入価格・
+判断更新日も銘柄への判断の事実としてここに持ち、candidates は
+検討中という状態と優先度だけを持つ（Issue #624）。候補削除は
+状態変更に徹し、判断の記録は消えない。
 
 #114 で配当・優待マスタ（dividend_benefits）から判断列を分離した
 際に benefits 節へ置いた判断の読み書きを、関心事を分けるため
@@ -31,22 +34,28 @@ JUDGMENT_FIELDS = (
 def get_stock_judgment(conn, code):
     """One stock judgment row (or None when there is no row yet)."""
     return conn.execute(
-        "SELECT code, judgment_on, judgment_note, policy, funding_target"
+        "SELECT code, judgment_on, judgment_note, policy, funding_target,"
+        " memo, target_price, judgment_updated_on"
         " FROM stock_judgments WHERE code = %s",
         (code,),
     ).fetchone()
 
 
 def _advance_candidate_judgment_date(conn, code, today):
-    """候補銘柄なら候補の判断更新日を進める。
+    """候補銘柄なら判断更新日を進める。
 
     方針は銘柄に対して1つ（Issue #582）なので、どの画面で
-    方針を変えても購入候補画面経由と同じく候補の判断更新日が
-    進むようにする。候補でなければ何もしない。
+    方針を変えても購入候補画面経由と同じく判断更新日が進む
+    ようにする。候補でなければ進めない（現行の見え方を保つ。
+    判断更新日は購入候補の判断の更新を表す日付であり、候補で
+    ない銘柄の方針変更で進むと再登録時に理由の分からない
+    日付が出るため）。
     """
     conn.execute(
-        "UPDATE candidates SET judgment_updated_on = %s WHERE code = %s",
-        (today, code),
+        "UPDATE stock_judgments SET judgment_updated_on = %s"
+        " WHERE code = %s"
+        " AND EXISTS (SELECT 1 FROM candidates WHERE code = %s)",
+        (today, code, code),
     )
 
 
@@ -108,8 +117,8 @@ def set_stock_policy(conn, code, policy):
     """銘柄の方針を設定する（Issue #582）。
 
     空文字は未設定（None）として扱う。実際に変わったときだけ
-    judgment_on を当日（JST）へ進め、候補銘柄なら候補の
-    判断更新日も進める。変わったかどうかを返す。
+    judgment_on を当日（JST）へ進め、候補銘柄なら判断更新日も
+    進める。変わったかどうかを返す。
     銘柄マスタの有無は問わない（購入候補・買い履歴だけの銘柄
     でも方針を持てるようにするため）。
     """

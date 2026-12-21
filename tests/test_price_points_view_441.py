@@ -277,8 +277,10 @@ def test_assets_and_industry_use_snapshot_close(db):
 def test_candidates_close_falls_back_to_earlier_close(db):
     _seed_stock(db, "9999", name="候補銘柄")
     db.execute(
-        "INSERT INTO candidates(code, target_price, priority)"
-        " VALUES ('9999', 950, 'A')")
+        "INSERT INTO candidates(code, priority) VALUES ('9999', 'A')")
+    db.execute(
+        "INSERT INTO stock_judgments(code, target_price)"
+        " VALUES ('9999', 950)")
     _seed_snapshot(db, "9999", "2026-12-17", 900, prev_close=920)
     _seed_snapshot(db, "9999", "2026-12-18", None, prev_close=950)
     db.commit()

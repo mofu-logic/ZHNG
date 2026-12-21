@@ -205,17 +205,18 @@ def _seed_candidate(db, code, policy="優待", priority="B",
                     target_price=950, memo="下がったら買う",
                     judgment_updated_on=date(2026, 11, 25)):
     db.execute(
-        "INSERT INTO candidates(code, memo, target_price,"
-        " priority, judgment_updated_on)"
-        " VALUES (%s, %s, %s, %s, %s)",
-        (code, memo, target_price, priority, judgment_updated_on),
+        "INSERT INTO candidates(code, priority) VALUES (%s, %s)",
+        (code, priority),
     )
-    if policy is not None:
-        db.execute(
-            "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)"
-            " ON CONFLICT(code) DO UPDATE SET policy = EXCLUDED.policy",
-            (code, policy),
-        )
+    db.execute(
+        "INSERT INTO stock_judgments(code, policy, memo, target_price,"
+        " judgment_updated_on) VALUES (%s, %s, %s, %s, %s)"
+        " ON CONFLICT(code) DO UPDATE SET"
+        " policy = COALESCE(EXCLUDED.policy, stock_judgments.policy),"
+        " memo = EXCLUDED.memo, target_price = EXCLUDED.target_price,"
+        " judgment_updated_on = EXCLUDED.judgment_updated_on",
+        (code, policy, memo, target_price, judgment_updated_on),
+    )
 
 
 def _seed_held_stock(db):
@@ -725,7 +726,7 @@ def test_judgment_funding_target_toggle_updates_date(client, db,
 
 def _candidate_judgment_updated_on(db, code):
     row = db.execute(
-        "SELECT judgment_updated_on FROM candidates WHERE code = %s",
+        "SELECT judgment_updated_on FROM stock_judgments WHERE code = %s",
         (code,),
     ).fetchone()
     return row["judgment_updated_on"]
@@ -736,7 +737,7 @@ def test_candidate_save_via_api_reflected_and_date_set(client, db,
     _freeze_judgment_clocks(monkeypatch)
     _seed_candidate_only_stock(db)
     db.execute(
-        "UPDATE candidates SET judgment_updated_on = %s WHERE code = %s",
+        "UPDATE stock_judgments SET judgment_updated_on = %s WHERE code = %s",
         (SENTINEL_DATE, CANDIDATE_ONLY_CODE),
     )
     db.commit()
@@ -757,7 +758,7 @@ def test_candidate_no_change_keeps_judgment_updated_on(client, db,
     _freeze_judgment_clocks(monkeypatch)
     _seed_candidate_only_stock(db)
     db.execute(
-        "UPDATE candidates SET judgment_updated_on = %s WHERE code = %s",
+        "UPDATE stock_judgments SET judgment_updated_on = %s WHERE code = %s",
         (SENTINEL_DATE, CANDIDATE_ONLY_CODE),
     )
     db.commit()
@@ -775,7 +776,7 @@ def test_candidate_priority_change_updates_date(client, db, monkeypatch):
     _freeze_judgment_clocks(monkeypatch)
     _seed_candidate_only_stock(db)
     db.execute(
-        "UPDATE candidates SET judgment_updated_on = %s WHERE code = %s",
+        "UPDATE stock_judgments SET judgment_updated_on = %s WHERE code = %s",
         (SENTINEL_DATE, CANDIDATE_ONLY_CODE),
     )
     db.commit()
