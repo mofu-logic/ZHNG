@@ -608,3 +608,40 @@ def test_clearing_fields_reflected_on_detail(client, db):
     assert _input_value(page, "公式URL", "benefit_official_url") == ""
     assert _input_value(page, "優待の内容", "benefit_desc") == ""
     assert _input_value(page, "優待体感額", "benefit_value") == ""
+
+
+@pytest.mark.parametrize("value", [1234567, 12345.67])
+def test_large_benefit_value_not_rounded_on_unrelated_edit(
+        client, db, value):
+    """体感額の描画で精度を落とさない（レビュー要対応）。
+
+    保存は5項目一括送信のため、入力欄の描画が丸められていると、
+    体感額に触れていない編集でも丸めた値が送られて保存値が
+    無言で上書きされる。大きな整数・小数を含む値で、内容だけを
+    編集しても体感額が変わらないことを見る。
+    """
+    _seed_held_with_master(db)
+    db.execute(
+        "UPDATE benefits SET benefit_value = %s WHERE code = %s",
+        (value, CODE),
+    )
+    db.commit()
+    page = _detail_page(client)
+    rendered = _input_value(page, "優待体感額", "benefit_value")
+    # JS と同じ5項目一括送信。体感額は入力欄の値をそのまま送り、
+    # 変更するのは内容だけ。
+    r = client.put(API, json={
+        "benefit_status": _selected_status(page),
+        "benefit_record_months": _checked_months(page),
+        "benefit_official_url": _input_value(
+            page, "公式URL", "benefit_official_url") or None,
+        "benefit_desc": "新しい内容",
+        "benefit_value": float(rendered),
+    })
+    assert r.status_code == 200, r.text
+    stored = _stored(db)
+    assert stored["benefit_desc"] == "新しい内容", stored
+    assert stored["benefit_value"] == value, (
+        f"体感額に触れていない編集で保存値が変わりました: "
+        f"{value} -> {stored['benefit_value']}"
+        f"（描画された入力欄の値: {rendered!r}）")

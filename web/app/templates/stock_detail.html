@@ -113,7 +113,7 @@
     <tr><th>権利確定月</th><td><div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px 8px; max-width:480px">{% for m in range(1, 13) %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
     <tr><th><label for="benefit-official-url">公式URL</label></th><td><input type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" style="width:100%" placeholder="https://…"></td></tr>
     <tr><th><label for="benefit-desc">優待の内容</label></th><td><input type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}" style="width:100%"></td></tr>
-    <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ '%g'|format(facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
+    <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ (facts.benefit_value|int if facts.benefit_value == facts.benefit_value|int else facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
     <tr><th>優待込み利回り（現在値）</th><td>{{ facts.yb_yield|pct }}</td></tr>
   </tbody>
 </table>
