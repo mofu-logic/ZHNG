@@ -68,7 +68,8 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   current_portion_of_bonds / bonds_payable。要素IDは検証結果の
   jppfs_cor 系（有利子負債の5要素は着手前検証の対象外のため、
   実装時に実物で確認し、ずれがあればテスト側も合わせて直すこと）。
-- ``parse_financial_csv(content: bytes) -> dict``: type=5 の本体CSV
+- ``app.edinet_financial_csv.parse_financial_csv``
+  ``(content: bytes) -> dict``: type=5 の本体CSV
   （UTF-16・タブ区切り、列は要素ID／項目名／コンテキストID／
   相対年度／連結・個別／期間・時点／ユニットID／単位／値）を
   抽出する純粋関数。返却は
@@ -89,11 +90,13 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   行だけがあり日本基準の対象行が無ければ accounting_standard は
   "ifrs"、どちらも無ければ "unknown"。形式不正は理由付き
   ValueError。
-- ``extract_main_csv(zip_bytes: bytes) -> bytes``: type=5 のZIPから
+- ``app.edinet_financial_csv.extract_main_csv``
+  ``(zip_bytes: bytes) -> bytes``: type=5 のZIPから
   本体CSV（ファイル名に ``-asr-`` を含むもの。無ければ最大のCSV）
   を取り出す純粋関数。ZIPでない／CSVが無い場合は理由付き
   ValueError。
-- ``select_target_documents(documents) -> dict``: インデックスの
+- ``app.edinet_financial_selection.select_target_documents``
+  ``(documents) -> dict``: インデックスの
   書類dict列（search_edinet_documents と同じキー）から対象を選ぶ
   純粋関数。返却は ``{"annual": [{"document": doc,
   "fallback_documents": [親書類...]}, ...], "interim": 同形|None}``。
@@ -141,8 +144,10 @@ https://github.com/mofu-logic/ZHNG/issues/432#issuecomment-7609716212）:
   ジョブの取り出しは行ロック（SKIP LOCKED）で競合を避け、
   running のまま古くなったジョブ（updated_at が10分超前）は
   再処理できる。全体の排他はインデックス取得とは別の
-  アドバイザリロック（``FINANCIAL_LOCK_KEY``、int、
-  ``edinet_index.ADVISORY_LOCK_KEY`` と異なる値）で、取れなければ
+  アドバイザリロック（実体 ``app.edinet_financial_jobs`` の
+  ``FINANCIAL_LOCK_KEY``、int、``app.edinet_index_fetch`` の
+  ``ADVISORY_LOCK_KEY`` と異なる値。#615: 入口モジュールから
+  再エクスポートしない）で、取れなければ
   理由付きスキップ。書類取得は
   ``https://api.edinet-fsa.go.jp/api/v2/documents/{doc_id}`` へ
   type=5 と Subscription-Key を付ける。HTTP 200 でも
@@ -224,6 +229,13 @@ from psycopg.rows import dict_row
 import app.core.ai_tools as ai_tools
 from app.core import ai_consultation as ac
 from app.core.ai_tool_call_text import parse_text_tool_calls
+from app.edinet_financial_csv import (
+    extract_main_csv,
+    parse_financial_csv,
+)
+from app.edinet_financial_jobs import FINANCIAL_LOCK_KEY
+from app.edinet_financial_selection import select_target_documents
+from app.edinet_index_fetch import ADVISORY_LOCK_KEY
 from conftest import DB_AVAILABLE, TEST_DB_URL, scratch_db_url
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -317,11 +329,8 @@ def _require_financials_module():
         raise AssertionError(
             "app.edinet_financials モジュールがありません"
             f"（実体の置き場所の契約）: {e}")
-    for name in ("parse_financial_csv",
-                 "extract_main_csv", "select_target_documents",
-                 "ensure_financial_schema", "get_cached_series",
-                 "request_extraction", "process_pending_jobs",
-                 "FINANCIAL_LOCK_KEY"):
+    for name in ("ensure_financial_schema", "get_cached_series",
+                 "request_extraction", "process_pending_jobs"):
         assert hasattr(edinet_financials, name), (
             f"app.edinet_financials に {name} がありません")
     return edinet_financials
@@ -716,20 +725,18 @@ def test_japanese_element_mapping_by_extraction():
 
     対応表の内部の形（候補タプル化等、Issue #437）は固定しない。
     """
-    module = _require_financials_module()
     for key, element in EXPECTED_ELEMENTS.items():
         context = ("CurrentYearDuration" if key in DURATION_ITEMS
                    else "CurrentYearInstant")
         rows = [_csv_row(element, context, 123_000_000)]
-        result = module.parse_financial_csv(_financial_csv_bytes(rows))
+        result = parse_financial_csv(_financial_csv_bytes(rows))
         assert result["current"][key] == 123_000_000, key
 
 
 def test_parse_annual_consolidated_current_and_prior():
-    module = _require_financials_module()
     content = _financial_csv_bytes(
         _annual_rows(CURRENT_VALUES, PRIOR_VALUES))
-    result = module.parse_financial_csv(content)
+    result = parse_financial_csv(content)
     assert result["accounting_standard"] == "japanese"
     assert result["basis"] == "consolidated"
     assert result["current"] == CURRENT_VALUES
@@ -740,10 +747,9 @@ def test_parse_annual_consolidated_current_and_prior():
 
 
 def test_parse_interim_contexts():
-    module = _require_financials_module()
     content = _financial_csv_bytes(
         _interim_rows(CURRENT_VALUES, PRIOR_VALUES))
-    result = module.parse_financial_csv(content)
+    result = parse_financial_csv(content)
     assert result["basis"] == "consolidated"
     assert result["current"]["operating_cash_flow"] == \
         CURRENT_VALUES["operating_cash_flow"]
@@ -763,7 +769,6 @@ def test_parse_interim_ignores_prior_year_end_rows():
     として失敗する（Issue #432 本番確認で発生）。前中間期は
     Prior1Interim 系だけから取り、前期末の行は使わない。
     """
-    module = _require_financials_module()
     rows = _interim_rows(CURRENT_VALUES, PRIOR_VALUES)
     rows += [
         _csv_row(EXPECTED_ELEMENTS["cash_and_cash_equivalents"],
@@ -779,65 +784,60 @@ def test_parse_interim_ignores_prior_year_end_rows():
                  PRIOR_VALUES["net_sales"] + 7_000_000_000,
                  relative="前期", kind="期間"),
     ]
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"] == CURRENT_VALUES
     assert result["prior"] == PRIOR_VALUES
 
 
 def test_parse_interim_prior_absent_without_prior_interim_rows():
     """前中間期の行が無い項目は、前期末の値で埋めず行なしにする。"""
-    module = _require_financials_module()
     prior = {key: value for key, value in PRIOR_VALUES.items()
              if key != "net_assets"}
     rows = _interim_rows(CURRENT_VALUES, prior)
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["net_assets"], "Prior1YearInstant",
         PRIOR_VALUES["net_assets"], relative="前期末", kind="時点"))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["prior"]["net_assets"] is None
     assert "net_assets" in result["prior_absent_items"]
 
 
 def test_parse_annual_ignores_prior_interim_rows():
     """有報CSVに前中間期の行があっても前期（Prior1Year系）と混ぜない。"""
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, PRIOR_VALUES)
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["cash_and_cash_equivalents"],
         "Prior1InterimInstant",
         PRIOR_VALUES["cash_and_cash_equivalents"] + 7_000_000_000,
         relative="前中間期末", kind="時点"))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"] == CURRENT_VALUES
     assert result["prior"] == PRIOR_VALUES
 
 
 def test_parse_mixed_current_context_families_rejected():
     """当期と当中間期の行が混在するCSVは、どちらか決められず失敗する。"""
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES)
     rows += _interim_rows(CURRENT_VALUES)
     with pytest.raises(ValueError) as excinfo:
-        module.parse_financial_csv(_financial_csv_bytes(rows))
+        parse_financial_csv(_financial_csv_bytes(rows))
     assert str(excinfo.value)
 
 
 def test_parse_non_consolidated_only():
-    module = _require_financials_module()
     content = _financial_csv_bytes(_annual_rows(
         CURRENT_VALUES, PRIOR_VALUES, basis="個別"))
-    result = module.parse_financial_csv(content)
+    result = parse_financial_csv(content)
     assert result["basis"] == "non_consolidated"
     assert result["current"] == CURRENT_VALUES
 
 
 def test_parse_prefers_consolidated_and_does_not_mix():
-    module = _require_financials_module()
     # 連結には売上高が無く単体にだけある場合も、混ぜずに行なしとする。
     rows = _annual_rows(CURRENT_VALUES, omit=("net_sales",))
     rows += _annual_rows(
         {**CURRENT_VALUES, "net_sales": 1_000_000}, basis="個別")
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["basis"] == "consolidated"
     assert result["current"]["net_sales"] is None
     assert "net_sales" in result["absent_items"]
@@ -846,42 +846,38 @@ def test_parse_prefers_consolidated_and_does_not_mix():
 
 
 def test_parse_excludes_segment_rows():
-    module = _require_financials_module()
     segment = _csv_row(
         EXPECTED_ELEMENTS["net_sales"],
         "CurrentYearDuration_AutomobileSegmentMember", 999_000_000)
     rows = _annual_rows(CURRENT_VALUES, extra_rows=[segment])
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
 
 
 def test_parse_dedupes_identical_rows():
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES)
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["net_sales"], "CurrentYearDuration",
         CURRENT_VALUES["net_sales"]))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
 
 
 def test_parse_conflicting_duplicate_rows_rejected():
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES)
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["net_sales"], "CurrentYearDuration",
         CURRENT_VALUES["net_sales"] + 1_000_000))
     with pytest.raises(ValueError) as excinfo:
-        module.parse_financial_csv(_financial_csv_bytes(rows))
+        parse_financial_csv(_financial_csv_bytes(rows))
     assert str(excinfo.value)
 
 
 def test_parse_dash_value_is_none_but_row_present():
-    module = _require_financials_module()
     values = {**CURRENT_VALUES, "bonds_payable": None}
-    result = module.parse_financial_csv(
+    result = parse_financial_csv(
         _financial_csv_bytes(_annual_rows(values)))
     assert result["current"]["bonds_payable"] is None
     assert "bonds_payable" not in result["absent_items"]
@@ -890,11 +886,10 @@ def test_parse_dash_value_is_none_but_row_present():
 def test_parse_absent_debt_rows_are_absent_items():
     """無借金企業では有利子負債の行自体が無い。「行なし」として
     取得失敗や0と区別できる形で返す。"""
-    module = _require_financials_module()
     debt = ("short_term_loans", "current_portion_of_long_term_loans",
             "long_term_loans", "current_portion_of_bonds",
             "bonds_payable")
-    result = module.parse_financial_csv(_financial_csv_bytes(
+    result = parse_financial_csv(_financial_csv_bytes(
         _annual_rows(CURRENT_VALUES, omit=debt)))
     for key in debt:
         assert result["current"][key] is None
@@ -904,19 +899,17 @@ def test_parse_absent_debt_rows_are_absent_items():
 
 
 def test_parse_ignores_non_jpy_rows():
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES, omit=("net_sales",))
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["net_sales"], "CurrentYearDuration",
         500_000, unit="USD"))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"]["net_sales"] is None
     assert "net_sales" in result["absent_items"]
 
 
 def test_parse_ifrs_only():
     """Issue #437: IFRSタグだけのCSVからも値を抽出する。"""
-    module = _require_financials_module()
     rows = [
         _csv_row("jpigp_cor:RevenueIFRS", "CurrentYearDuration",
                  98_765_000_000),
@@ -924,7 +917,7 @@ def test_parse_ifrs_only():
             "jpigp_cor:NetCashProvidedByUsedInOperatingActivitiesIFRS",
             "CurrentYearDuration", 12_345_000_000),
     ]
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "ifrs"
     assert result["basis"] == "consolidated"
     assert result["current"]["net_sales"] == 98_765_000_000
@@ -932,10 +925,9 @@ def test_parse_ifrs_only():
 
 
 def test_parse_unknown_when_no_target_rows():
-    module = _require_financials_module()
     rows = [_csv_row("jpcrp_cor:SomethingElse",
                      "CurrentYearDuration", 1)]
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["accounting_standard"] == "unknown"
 
 
@@ -947,40 +939,35 @@ def test_parse_unknown_when_no_target_rows():
         "数値でない")]),
 ])
 def test_parse_rejects_malformed(content):
-    module = _require_financials_module()
     with pytest.raises(ValueError) as excinfo:
-        module.parse_financial_csv(content)
+        parse_financial_csv(content)
     assert str(excinfo.value)
 
 
 def test_extract_main_csv_from_zip():
-    module = _require_financials_module()
     main_csv = _financial_csv_bytes(_annual_rows(CURRENT_VALUES))
-    assert module.extract_main_csv(_zip_bytes(main_csv)) == main_csv
+    assert extract_main_csv(_zip_bytes(main_csv)) == main_csv
 
 
 def test_extract_main_csv_falls_back_to_largest_csv():
-    module = _require_financials_module()
     main_csv = _financial_csv_bytes(_annual_rows(CURRENT_VALUES))
     archive = _zip_bytes(
         main_csv, main_name="honbun.csv",
         extra_files={"small.csv": _financial_csv_bytes([])})
-    assert module.extract_main_csv(archive) == main_csv
+    assert extract_main_csv(archive) == main_csv
 
 
 def test_extract_main_csv_rejects_non_zip():
-    module = _require_financials_module()
     with pytest.raises(ValueError):
-        module.extract_main_csv(b"not a zip")
+        extract_main_csv(b"not a zip")
 
 
 def test_extract_main_csv_without_csv_rejected():
-    module = _require_financials_module()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w") as archive:
         archive.writestr("readme.txt", "hello")
     with pytest.raises(ValueError) as excinfo:
-        module.extract_main_csv(buffer.getvalue())
+        extract_main_csv(buffer.getvalue())
     assert str(excinfo.value)
 
 
@@ -1004,13 +991,12 @@ def _doc_dict(doc_id, **overrides):
 
 
 def test_select_annual_latest_correction_wins_with_fallback():
-    module = _require_financials_module()
     original = _doc_dict("S100ORIG")
     correction = _doc_dict(
         "S100CORR", doc_type_code="130", parent_doc_id="S100ORIG",
         submit_datetime=datetime(2026, 8, 1, 15, 0),
         doc_description="有価証券報告書の訂正報告書")
-    selected = module.select_target_documents([original, correction])
+    selected = select_target_documents([original, correction])
     assert len(selected["annual"]) == 1
     assert selected["annual"][0]["document"]["doc_id"] == "S100CORR"
     assert [d["doc_id"] for d in
@@ -1019,7 +1005,6 @@ def test_select_annual_latest_correction_wins_with_fallback():
 
 
 def test_select_excludes_withdrawn_expired_and_no_csv():
-    module = _require_financials_module()
     docs = [
         _doc_dict("S100WITH", withdrawal_status="1"),
         _doc_dict("S100EXPI", legal_status="0",
@@ -1032,13 +1017,12 @@ def test_select_excludes_withdrawn_expired_and_no_csv():
                   period_start=date(2022, 4, 1)),
         _doc_dict("S100OTHR", doc_type_code="180"),
     ]
-    selected = module.select_target_documents(docs)
+    selected = select_target_documents(docs)
     assert [e["document"]["doc_id"] for e in selected["annual"]] == \
         ["S100OKOK"]
 
 
 def test_select_annual_capped_at_ten_documents_newest_first():
-    module = _require_financials_module()
     docs = []
     for year in range(2015, 2027):
         docs.append(_doc_dict(
@@ -1046,7 +1030,7 @@ def test_select_annual_capped_at_ten_documents_newest_first():
             period_start=date(year - 1, 4, 1),
             period_end=date(year, 3, 31),
             submit_datetime=datetime(year, 6, 25, 15, 0)))
-    selected = module.select_target_documents(docs)
+    selected = select_target_documents(docs)
     ends = [e["document"]["period_end"] for e in selected["annual"]]
     assert len(ends) == 10
     assert ends[0] == date(2026, 3, 31)
@@ -1055,13 +1039,12 @@ def test_select_annual_capped_at_ten_documents_newest_first():
 
 
 def test_select_interim_only_after_latest_annual():
-    module = _require_financials_module()
     annual = _doc_dict("S100ANN")
     old_interim = _doc_dict(
         "S100OLDI", doc_type_code="160",
         period_start=date(2025, 4, 1), period_end=date(2025, 9, 30),
         submit_datetime=datetime(2025, 11, 13, 15, 0))
-    selected = module.select_target_documents([annual, old_interim])
+    selected = select_target_documents([annual, old_interim])
     assert selected["interim"] is None
     new_interim = _doc_dict(
         "S100NEWI", doc_type_code="160",
@@ -1071,7 +1054,7 @@ def test_select_interim_only_after_latest_annual():
         "S100NEWC", doc_type_code="170", parent_doc_id="S100NEWI",
         period_start=date(2026, 4, 1), period_end=date(2026, 9, 30),
         submit_datetime=datetime(2026, 12, 1, 15, 0))
-    selected = module.select_target_documents(
+    selected = select_target_documents(
         [annual, old_interim, new_interim, correction])
     assert selected["interim"]["document"]["doc_id"] == "S100NEWC"
     assert [d["doc_id"] for d in
@@ -1419,19 +1402,18 @@ def test_process_reclaims_stale_running_job(
 def test_process_skips_when_financial_lock_held(
         analysis_db, financial_env):
     module = _require_financials_module()
-    from app import edinet_index
-    assert module.FINANCIAL_LOCK_KEY != edinet_index.ADVISORY_LOCK_KEY
+    assert FINANCIAL_LOCK_KEY != ADVISORY_LOCK_KEY
     _seed_annual_with_csv(financial_env, analysis_db)
     module.request_extraction(analysis_db, "9999")
     analysis_db.commit()
     analysis_db.execute(
-        "SELECT pg_advisory_lock(%s)", (module.FINANCIAL_LOCK_KEY,))
+        "SELECT pg_advisory_lock(%s)", (FINANCIAL_LOCK_KEY,))
     try:
         summary = _process(module, financial_env)
     finally:
         analysis_db.execute(
             "SELECT pg_advisory_unlock(%s)",
-            (module.FINANCIAL_LOCK_KEY,))
+            (FINANCIAL_LOCK_KEY,))
         analysis_db.commit()
     assert summary["status"] == "skipped"
     assert summary["reason"]
@@ -1443,18 +1425,17 @@ def test_process_runs_while_index_lock_held(
     """インデックス取得（初期構築・日次差分）とジョブ処理は
     排他を共有せず、互いを止めない。"""
     module = _require_financials_module()
-    from app import edinet_index
     _seed_annual_with_csv(financial_env, analysis_db)
     module.request_extraction(analysis_db, "9999")
     analysis_db.commit()
     analysis_db.execute(
-        "SELECT pg_advisory_lock(%s)", (edinet_index.ADVISORY_LOCK_KEY,))
+        "SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_KEY,))
     try:
         summary = _process(module, financial_env)
     finally:
         analysis_db.execute(
             "SELECT pg_advisory_unlock(%s)",
-            (edinet_index.ADVISORY_LOCK_KEY,))
+            (ADVISORY_LOCK_KEY,))
         analysis_db.commit()
     assert summary["succeeded"] == 1
 
@@ -2055,7 +2036,6 @@ def test_compose_web_has_no_edinet_api_key():
 # 期間を引き継いで訂正を優先し、親の無い期間なし書類は除く。
 
 def test_select_correction_inherits_period_from_parent():
-    module = _require_financials_module()
     original = _doc_dict("S100ORIG")
     correction = _doc_dict(
         "S100CORR", doc_type_code="130", parent_doc_id="S100ORIG",
@@ -2065,7 +2045,7 @@ def test_select_correction_inherits_period_from_parent():
         "S100ORPH", doc_type_code="130", parent_doc_id="S100NONE",
         period_start=None, period_end=None,
         submit_datetime=datetime(2026, 9, 1, 15, 0))
-    selected = module.select_target_documents(
+    selected = select_target_documents(
         [original, correction, orphan])
     assert len(selected["annual"]) == 1
     assert selected["annual"][0]["document"]["doc_id"] == "S100CORR"
@@ -2076,16 +2056,15 @@ def test_select_correction_inherits_period_from_parent():
 
 
 def test_parse_skips_blank_and_unknown_context_rows():
-    module = _require_financials_module()
     rows = _annual_rows(CURRENT_VALUES)
     rows.append([""] * 9)
     rows.append(_csv_row(
         EXPECTED_ELEMENTS["net_sales"], "FilingDateInstant", 1))
-    result = module.parse_financial_csv(_financial_csv_bytes(rows))
+    result = parse_financial_csv(_financial_csv_bytes(rows))
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
     with pytest.raises(ValueError):
-        module.parse_financial_csv(_financial_csv_bytes([["x", "y"]]))
+        parse_financial_csv(_financial_csv_bytes([["x", "y"]]))
 
 
 def test_process_without_analysis_db_url_skips(financial_env):

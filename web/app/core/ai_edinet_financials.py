@@ -16,9 +16,6 @@ from functools import partial
 import psycopg
 from psycopg.rows import dict_row
 
-from app.core.ai_dividend_history import (
-    build_dividend_history as build_dividend_history,
-)
 from app.core.ai_dividend_history import format_dividend_history
 from app.core.ai_qualitative_history import format_qualitative_history
 from app.edinet_financials import get_cached_series, request_extraction
@@ -26,7 +23,7 @@ from app.edinet_index import normalize_stock_code
 
 __all__ = [
     "DEFAULT_POLL_INTERVAL_SECONDS", "DEFAULT_POLL_TIMEOUT_SECONDS",
-    "build_dividend_history", "fetch_financial_series",
+    "fetch_financial_series",
     "format_financial_series",
 ]
 

@@ -59,6 +59,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.core.ai_context_indicators import build_indicator_section
+from app.edinet_financial_csv import parse_financial_csv
 from conftest import DB_AVAILABLE, use_real_resolve_stock_info
 from test_edinet_financials_432 import (
     CURRENT_VALUES,
@@ -103,8 +104,7 @@ IFRS_TREASURY_PRIOR = 1_900_000
 
 
 def _parse(rows):
-    module = _require_financials_module()
-    return module.parse_financial_csv(_financial_csv_bytes(rows))
+    return parse_financial_csv(_financial_csv_bytes(rows))
 
 
 def _new_item_rows(*, oci=JP_OCI, oci_prior=JP_OCI_PRIOR,
