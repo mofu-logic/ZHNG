@@ -389,7 +389,9 @@ def test_benefit_memos_page_editor_adds_date_fields(client, db):
     assert ('"item_arrival_dates": '
             '["2026-06-15", "2026-09-01", "2026-12-01"]') in page
     for field in SINGULAR_FIELDS:
-        assert field not in page, field
+        # 複数形は単数形を部分文字列として含むため、単数形そのもの
+        # （直後が s でない形）が残っていないことを見る。
+        assert not re.search(field + r"(?!s)", page), field
     # 申込書到着日・優待品到着日のそれぞれに「＋」で日付欄を
     # 増やすボタンがある（ラベルは従来の呼称のまま）。
     for label in ("申込書到着日", "優待品到着日"):

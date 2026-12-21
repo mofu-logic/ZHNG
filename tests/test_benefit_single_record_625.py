@@ -22,7 +22,8 @@
 仕様文に無いため、ここで固定する）:
 - benefits の新列と API（BenefitMemoIn / BenefitMemoOut）の
   項目名は共通で shareholder_no（従来どおり）/ benefit_type /
-  form_arrival_date / application_deadline / item_arrival_date /
+  form_arrival_dates / application_deadline / item_arrival_dates /
+  （届いた日の複数登録は Issue #629 で配列化）
   application_status / memo とする。旧列 deadline_1 / deadline_2 /
   form_arrival_1 / form_arrival_2 / item_arrival_1 /
   item_arrival_2 / delivery_waiting / handling_status と、API の
@@ -55,8 +56,8 @@
   合わせ、型と申込状態は選択式にする。
 - 「配達待ちのみ」フィルタとサーバ側ソートは従来どおり残し、
   フィルタは application_status が「配達待ち」の行に効く。
-  ソートキーは新項目名（benefit_type / form_arrival_date /
-  application_deadline / item_arrival_date / application_status /
+  ソートキーは新項目名（benefit_type / form_arrival_dates /
+  application_deadline / item_arrival_dates / application_status /
   memo 等）に合わせる。
 """
 import re
@@ -69,8 +70,8 @@ from conftest import run_alembic, scratch_db_url, seed_stock_holding
 CURRENT_HEAD = "0040_candidate_judgment_to_stock"
 
 NEW_FIELDS = (
-    "shareholder_no", "benefit_type", "form_arrival_date",
-    "application_deadline", "item_arrival_date",
+    "shareholder_no", "benefit_type", "form_arrival_dates",
+    "application_deadline", "item_arrival_dates",
     "application_status", "memo",
 )
 OLD_FIELDS = (
@@ -83,9 +84,9 @@ OLD_COLUMNS = tuple(f for f in OLD_FIELDS if f != "status")
 FULL_MEMO = {
     "shareholder_no": "000123456",
     "benefit_type": "申込型",
-    "form_arrival_date": "2026-05-11",
+    "form_arrival_dates": ["2026-05-11"],
     "application_deadline": "2026-06-30",
-    "item_arrival_date": None,
+    "item_arrival_dates": [],
     "application_status": "配達待ち",
     "memo": "頼んだ品物は牛肉",
 }
@@ -123,6 +124,10 @@ def _columns(db, table="benefits"):
     if rows and isinstance(rows[0], dict):
         return {r["column_name"]: r["data_type"] for r in rows}
     return {r[0]: r[1] for r in rows}
+
+
+def _iso_list(value):
+    return [d.isoformat() for d in value]
 
 
 def _benefit_row(db, code):
@@ -194,8 +199,8 @@ def test_migration_moves_latest_round_to_single_record(scratch_db):
         r[0]: r[1:]
         for r in conn.execute(
             "SELECT code, shareholder_no, benefit_type,"
-            " form_arrival_date, application_deadline,"
-            " item_arrival_date, application_status, memo,"
+            " form_arrival_dates, application_deadline,"
+            " item_arrival_dates, application_status, memo,"
             " benefit_status, benefit_value FROM benefits").fetchall()
     }
     assert set(rows) == {"1111", "2222", "3333", "4444", "5555", "6666"}
@@ -204,9 +209,9 @@ def test_migration_moves_latest_round_to_single_record(scratch_db):
         rows["1111"]
     assert no == "S-1111"
     assert btype == "申込型"
-    assert str(form) == "2099-03-10"
+    assert _iso_list(form) == ["2099-03-10"]
     assert str(deadline) == "2099-04-30"
-    assert item is None
+    assert item == []
     assert status == "未申込"
     assert memo == "カタログ選び"  # 自由記述ステータスはメモへ
     assert bstatus == "あり" and float(value) == 3000
@@ -214,16 +219,16 @@ def test_migration_moves_latest_round_to_single_record(scratch_db):
     no, btype, form, deadline, item, status, memo, _, _ = rows["2222"]
     assert no == "S-2222"
     assert btype == "申込型"
-    assert str(form) == "2025-10-10"
+    assert _iso_list(form) == ["2025-10-10"]
     assert str(deadline) == "2025-11-30"
-    assert str(item) == "2025-12-01"
+    assert _iso_list(item) == ["2025-12-01"]
     assert status == "到着済"
     assert memo == "商品券"
 
     no, btype, form, deadline, item, status, memo, _, _ = rows["3333"]
     assert btype == "自動送付型"
-    assert form is None and deadline is None
-    assert str(item) == "2025-12-15"
+    assert form == [] and deadline is None
+    assert _iso_list(item) == ["2025-12-15"]
     assert status == "到着済"
     assert memo is None
 
@@ -231,8 +236,8 @@ def test_migration_moves_latest_round_to_single_record(scratch_db):
         rows["4444"]
     assert no == "S-4444"
     assert btype == "申込型"
-    assert str(form) == "2026-05-11"
-    assert deadline is None and item is None
+    assert _iso_list(form) == ["2026-05-11"]
+    assert deadline is None and item == []
     assert status == "配達待ち"
     assert memo == "牛肉を注文"
     assert bstatus == "廃止"
@@ -240,15 +245,15 @@ def test_migration_moves_latest_round_to_single_record(scratch_db):
     no, btype, form, deadline, item, status, memo, _, value = \
         rows["5555"]
     assert no is None and btype is None and status is None
-    assert form is None and deadline is None and item is None
+    assert form == [] and deadline is None and item == []
     assert memo is None
     assert float(value) == 1000
 
     _, btype, form, deadline, item, status, _, _, _ = rows["6666"]
     assert btype == "申込型"
-    assert str(form) == "2099-09-10"
+    assert _iso_list(form) == ["2099-09-10"]
     assert str(deadline) == "2099-10-31"
-    assert item is None
+    assert item == []
     assert status == "未申込"
 
 
@@ -258,9 +263,10 @@ def test_benefits_table_has_single_record_columns(db):
         assert field in cols, f"新列 {field} が benefits にありません"
     for field in OLD_COLUMNS:
         assert field not in cols, f"旧列 {field} が残っています"
-    assert cols["form_arrival_date"] == "date"
+    # 届いた日は date[] 配列（Issue #629）。
+    assert cols["form_arrival_dates"] == "ARRAY"
     assert cols["application_deadline"] == "date"
-    assert cols["item_arrival_date"] == "date"
+    assert cols["item_arrival_dates"] == "ARRAY"
 
 
 # ------------------------------------------------------------ API
@@ -293,16 +299,17 @@ def test_benefit_memo_put_and_list_single_record(client, db):
     listed = {row["code"]: row for row in rows}
     for field, value in FULL_MEMO.items():
         assert listed["1001"][field] == value, field
-    # 未入力の対象は全項目が未設定（null）で並ぶ。
+    # 未入力の対象は全項目が未設定で並ぶ（届いた日は空配列）。
     for field in NEW_FIELDS:
-        assert listed["1002"][field] is None, field
+        expected = [] if field.endswith("_dates") else None
+        assert listed["1002"][field] == expected, field
 
     row = _benefit_row(db, "1001")
     assert row["shareholder_no"] == "000123456"
     assert row["benefit_type"] == "申込型"
-    assert row["form_arrival_date"].isoformat() == "2026-05-11"
+    assert _iso_list(row["form_arrival_dates"]) == ["2026-05-11"]
     assert row["application_deadline"].isoformat() == "2026-06-30"
-    assert row["item_arrival_date"] is None
+    assert row["item_arrival_dates"] == []
     assert row["application_status"] == "配達待ち"
     assert row["memo"] == "頼んだ品物は牛肉"
 
@@ -338,9 +345,9 @@ def test_benefit_memo_second_round_overwrites_same_record(client, db):
     second = {
         "shareholder_no": "000123456",
         "benefit_type": "申込型",
-        "form_arrival_date": "2026-10-19",
+        "form_arrival_dates": ["2026-10-19"],
         "application_deadline": "2026-11-30",
-        "item_arrival_date": None,
+        "item_arrival_dates": [],
         "application_status": "未申込",
         "memo": None,
     }
@@ -352,7 +359,7 @@ def test_benefit_memo_second_round_overwrites_same_record(client, db):
     ).fetchone()["c"]
     assert count == 1
     row = _benefit_row(db, "1001")
-    assert row["form_arrival_date"].isoformat() == "2026-10-19"
+    assert _iso_list(row["form_arrival_dates"]) == ["2026-10-19"]
     assert row["application_status"] == "未申込"
     assert row["memo"] is None  # 前回の頼んだ品物は残らない
 
@@ -362,9 +369,9 @@ def test_benefit_memo_partial_update_and_explicit_null(client, db):
     _put(client, "1001", FULL_MEMO)
     # 送らなかった項目は残る（申込状態だけ進める使い方）。
     body = _put(client, "1001", {"application_status": "到着済",
-                                 "item_arrival_date": "2026-07-01"})
+                                 "item_arrival_dates": ["2026-07-01"]})
     assert body["application_status"] == "到着済"
-    assert body["item_arrival_date"] == "2026-07-01"
+    assert body["item_arrival_dates"] == ["2026-07-01"]
     assert body["shareholder_no"] == FULL_MEMO["shareholder_no"]
     assert body["application_deadline"] == "2026-06-30"
     assert body["memo"] == "頼んだ品物は牛肉"
@@ -374,7 +381,7 @@ def test_benefit_memo_partial_update_and_explicit_null(client, db):
     assert body["application_deadline"] is None
     assert body["benefit_type"] is None
     assert body["application_status"] == "到着済"
-    assert body["form_arrival_date"] == "2026-05-11"
+    assert body["form_arrival_dates"] == ["2026-05-11"]
 
 
 def test_benefit_memo_type_and_status_are_selective(client, db):
@@ -407,12 +414,12 @@ def test_benefit_memo_auto_delivery_managed_by_arrival_date(client, db):
     _seed_target(db)
     body = _put(client, "1001", {
         "benefit_type": "自動送付型",
-        "item_arrival_date": "2026-06-15",
+        "item_arrival_dates": ["2026-06-15"],
         "application_status": "到着済",
     })
     assert body["benefit_type"] == "自動送付型"
-    assert body["item_arrival_date"] == "2026-06-15"
-    assert body["form_arrival_date"] is None
+    assert body["item_arrival_dates"] == ["2026-06-15"]
+    assert body["form_arrival_dates"] == []
     assert body["application_deadline"] is None
     page = client.get("/benefit-memos").text
     assert "自動送付型" in page
@@ -507,7 +514,7 @@ def test_benefit_memos_waiting_filter_and_sort(client, db):
     _seed_target(db, code="1003", name="到着済銘柄")
     _put(client, "1003", {"benefit_type": "自動送付型",
                           "application_status": "到着済",
-                          "item_arrival_date": _in(-10)})
+                          "item_arrival_dates": [_in(-10)]})
 
     # 「配達待ちのみ」は申込状態が配達待ちの行だけに絞る。
     rows = client.get("/benefit-memos/rows",
@@ -585,7 +592,7 @@ def test_application_deadline_drives_alerts(client, db):
                           "application_deadline": _in(40)})
     _seed_target(db, code="1003", name="期限なし銘柄")
     _put(client, "1003", {"benefit_type": "自動送付型",
-                          "item_arrival_date": _in(-10),
+                          "item_arrival_dates": [_in(-10)],
                           "application_status": "到着済"})
 
     # 既定30日以内（期限切れ含む）の申込期限だけがアラートになる。

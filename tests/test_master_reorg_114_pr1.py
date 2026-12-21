@@ -57,8 +57,8 @@ PR1 の範囲（判断データの移行と保有株一覧での表示・編集�
   benefit_status = 'あり' を指す。
 - 優待メモ API（/api/v1/benefit-memos）の項目は、単一レコード化
   （Issue #625）で shareholder_no／benefit_type／
-  form_arrival_date／application_deadline／item_arrival_date／
-  application_status／memo になった。移行テストは head まで
+  form_arrival_dates／application_deadline／item_arrival_dates／
+  application_status／memo になった（届いた日の配列化は #629）。移行テストは head まで
   上げた最終形で検証する。
 
 時刻: 取得系は conftest.freeze_fetch_time で固定し、期限
@@ -97,11 +97,12 @@ PREV_REVISION = "0003_remove_monthly_target"
 
 JUDGMENT_FIELDS = ("judgment_on", "judgment_note", "policy",
                    "funding_target")
-# head まで上げた最終形（単一レコード化 Issue #625 後）の列。
+# head まで上げた最終形（単一レコード化 #625・届いた日の
+# 配列化 #629 後）の列。
 BENEFIT_COLUMNS = {
     "code", "benefit_status", "benefit_value", "benefit_desc",
-    "shareholder_no", "benefit_type", "form_arrival_date",
-    "application_deadline", "item_arrival_date",
+    "shareholder_no", "benefit_type", "form_arrival_dates",
+    "application_deadline", "item_arrival_dates",
     "application_status", "memo",
 }
 JUDGMENT_COLUMNS = {"code", "judgment_on", "judgment_note",
@@ -359,8 +360,8 @@ def test_migration_moves_benefits_and_memos(scratch_db):
         r[0]: r
         for r in scratch_db.execute(
             "SELECT code, benefit_status, benefit_value, benefit_desc,"
-            " shareholder_no, benefit_type, form_arrival_date,"
-            " application_deadline, item_arrival_date,"
+            " shareholder_no, benefit_type, form_arrival_dates,"
+            " application_deadline, item_arrival_dates,"
             " application_status, memo FROM benefits"
         ).fetchall()
     }
@@ -384,9 +385,9 @@ def test_migration_moves_benefits_and_memos(scratch_db):
     r = rows["1001"]
     assert r[4] == "000123456"
     assert r[5] == "申込型"
-    assert r[6].isoformat() == "2026-05-11"
+    assert [d.isoformat() for d in r[6]] == ["2026-05-11"]
     assert r[7].isoformat() == "2099-04-30"
-    assert r[8].isoformat() == "2026-06-01"
+    assert [d.isoformat() for d in r[8]] == ["2026-06-01"]
     assert r[9] == "配達待ち"
     assert r[10] == "カタログ選び"
     assert rows["1003"][10] == "申込済み"
