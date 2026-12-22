@@ -11,7 +11,7 @@ Owner decisions pinned here:
   comments.
 
 - The dashboard's account filter always offers the whole
-  allowlist （特定 / NISA / 普通, in ACCOUNT_TYPES order), not
+  allowlist (in ACCOUNT_TYPES order), not
   just the accounts that happen to hold something today: with no
   普通 holding, the filter used to have no 普通 option at all.
   Filtering is server-side: the page re-fetches the rows with the
@@ -85,7 +85,8 @@ def test_buy_rejected_account_message_says_kouza(client, db):
         },
     )
     assert r.status_code == 422
-    assert "口座は特定・NISA・普通のいずれかを指定してください" in r.text
+    assert ("口座は特定・NISA・NISA 成長枠・NISA つみたて枠・"
+            "普通のいずれかを指定してください") in r.text
     assert "口座区分" not in r.text
 
 
@@ -111,7 +112,8 @@ def test_import_rejected_account_reason_says_kouza(client, db):
     body = r.json()
     assert body["failed"] == 1
     reason = body["failures"][0]["reason"]
-    assert "口座が不正です（特定・NISA・普通のいずれか）" in reason
+    assert ("口座が不正です（特定・NISA・NISA 成長枠・"
+            "NISA つみたて枠・普通のいずれか）") in reason
     assert "口座区分" not in reason
 
 
@@ -129,7 +131,9 @@ def test_account_filter_lists_all_types_without_futsu_holding(client, db):
     # whole allowlist, in ACCOUNT_TYPES order.
     _seed_holding(db, account_type="特定")
     page = client.get("/").text
-    assert _filter_options(page) == ["すべて", "特定", "NISA", "普通"]
+    assert _filter_options(page) == [
+        "すべて", "特定", "NISA", "NISA 成長枠",
+        "NISA つみたて枠", "普通"]
 
 
 def test_account_filter_keeps_allowlist_order_with_all_holdings(client, db):
@@ -137,7 +141,9 @@ def test_account_filter_keeps_allowlist_order_with_all_holdings(client, db):
     _seed_holding(db, code="1111", account_type="NISA")
     _seed_holding(db, code="2222", account_type="普通")
     page = client.get("/").text
-    assert _filter_options(page) == ["すべて", "特定", "NISA", "普通"]
+    assert _filter_options(page) == [
+        "すべて", "特定", "NISA", "NISA 成長枠",
+        "NISA つみたて枠", "普通"]
     # Each row shows the account the server-side filter matches
     # against in its 口座 cell, so choosing 普通 keeps exactly
     # the 普通 row.

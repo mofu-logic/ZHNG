@@ -13,6 +13,7 @@ from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
 __all__ = [
     "ACCOUNT_TYPES", "BENEFIT_APPLICATION_STATUSES", "BENEFIT_STATUSES",
+    "DISTRIBUTION_COURSES",
     "BENEFIT_TYPES", "DATABASE_URL", "ETF_INDUSTRY", "HTTP_USER_AGENT",
     "INDUSTRY_ALIASES", "INDUSTRY_PALETTE", "JST", "REIT_INDUSTRY",
     "TRADE_STATUSES", "TSE_INDUSTRIES", "UNCLASSIFIED_INDUSTRY",
@@ -30,10 +31,18 @@ HTTP_USER_AGENT = (
 # 約定状態の語彙は「注文中／一部約定／約定済」の3つに統一する。
 TRADE_STATUSES = ("注文中", "一部約定", "約定済")
 
-# 口座区分の許可リストは「特定／NISA／普通」の3つに統一する。
-# API の検証、画面の選択肢、CSV インポートの検証、DB のチェック
-# 制約はすべてこの定義に一致させる（値の「正」はここだけ）。
-ACCOUNT_TYPES = ("特定", "NISA", "普通")
+# 口座区分の許可リストは「特定／NISA／NISA 成長枠／
+# NISA つみたて枠／普通」に統一する（Issue #653 補足。
+# 「NISA」は従来の保有のために残す）。API の検証、画面の
+# 選択肢、CSV インポートの検証、DB のチェック制約はすべて
+# この定義に一致させる（値の「正」はここだけ）。
+ACCOUNT_TYPES = (
+    "特定", "NISA", "NISA 成長枠", "NISA つみたて枠", "普通")
+
+# 投資信託の分配金の取扱いの許可リスト（Issue #653 補足3）。
+# 同じファンド×証券会社×口座区分でも取扱いが違えば別レコード。
+# 値の「正」はここだけに置く。
+DISTRIBUTION_COURSES = ("受取", "再投資")
 
 # 優待ステータスの許可リストは「未設定／なし／あり／廃止」の4つに
 # 統一する。口座区分と同じく、値の「正」はここだけに置く。

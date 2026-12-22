@@ -7,7 +7,7 @@
 <div class="kpis">
   <div class="kpi"><div class="k">保有株 評価額合計{{ help_tip("保有している全銘柄について「現在値 × 保有株数」を合計した、今の時価での評価額です。") }}</div><div class="v">¥{{ kpi.total_value|yen }}</div><div class="t">{{ kpi.count }}銘柄</div></div>
   <div class="kpi"><div class="k">投資信託 評価額合計{{ help_tip("投資信託の表の評価額（保有口数 × 基準価額（1万口あたり）÷ 10,000）の合計です。基準価額は手入力かCSV取り込みで更新します。") }}</div><div class="v">¥{{ kpi.trust_total_value|yen }}</div><div class="t">{{ kpi.trust_count }}ファンド</div></div>
-  <div class="kpi"><div class="k">損益合計{{ help_tip("保有株の損益（現在値が取得できている銘柄）と投資信託の損益（評価額 − 取得額）の合計です。") }}</div><div class="v">¥{{ kpi.total_pnl|signed }}</div><div class="t">保有株＋投資信託</div></div>
+  <div class="kpi"><div class="k">損益合計{{ help_tip("保有株の損益（現在値が取得できている銘柄）と投資信託の損益（評価額 − 保有口数×平均取得額÷10,000）の合計です。") }}</div><div class="v {{ 'pos' if kpi.total_pnl >= 0 else 'neg' }}">¥{{ kpi.total_pnl|signed }}</div><div class="t">保有株＋投資信託</div></div>
   <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
   <div class="kpi"><div class="k">分配金1年分期待値{{ help_tip("投資信託の表の分配金（毎月分配される額）の合計 × 12 です。分配金の増減は見込んでいません。") }}</div><div class="v">¥{{ kpi.trust_annual_distribution|yen }}</div><div class="t">毎月分配の合計 × 12</div></div>

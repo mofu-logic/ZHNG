@@ -3,13 +3,14 @@
       <td class="nowrap"><span class="name">{{ r.fund_name }}</span></td>
       <td class="nowrap">{{ r.broker }}</td>
       <td class="nowrap">{{ r.account_type }}</td>
+      <td class="nowrap">{{ r.distribution_course }}</td>
       <td class="num">{{ r.units|yen }}</td>
       <td class="num">{{ r.base_price_yen|yen }}</td>
-      <td class="date">{{ r.base_date }}</td>
       <td class="num">{{ r.evaluation_amount_yen|yen }}</td>
-      <td class="num">{{ r.acquisition_amount_yen|yen }}</td>
-      <td class="num">{{ r.profit_yen|signed }}</td>
+      <td class="num">{{ r.avg_acquisition_amount_yen|yen }}</td>
+      <td class="num {{ 'pos' if r.profit_yen >= 0 else 'neg' }}">{{ r.profit_yen|signed }}</td>
       <td class="num">{{ r.monthly_distribution_yen|yen }}</td>
+      <td class="date">{{ r.base_date }}</td>
       <td class="nowrap"><button type="button" class="rowbtn" data-edit-trust="{{ r.id }}">編集</button> <button type="button" class="delbtn" data-delete-trust="{{ r.id }}" data-delete-name="{{ r.fund_name }}">削除</button></td>
     </tr>
   {% endfor %}

@@ -5,9 +5,12 @@
 - 別メニューではなく保有銘柄一覧に株式と投資信託の2つの表を置き、
   カードは上部の共通の場所に株式評価額・投資信託評価額・損益合計・
   分配金1年分期待値等のKPIを一覧化する。表はファンド／証券会社／
-  保有口数／基準価額／基準日／評価額／取得額／損益／分配金。
+  保有口数／基準価額／評価額／平均取得額／損益／分配金／
+  データ更新日。
 - 表の分配金は毎月分配される額、カードはその合計×12。
-- 評価額＝口数×基準価額（1万口あたり）÷10,000、損益＝評価額−取得額。
+- 評価額＝口数×基準価額（1万口あたり）÷10,000、損益＝評価額−
+  （口数×平均取得額（1万口あたり）÷10,000）。平均取得額は
+  CSVの平均取得単価を直接入れる（Issue #653 補足2）。
 - CSVは列番号かヘッダ名で対応付け、失敗行と理由を返す。
 - 資産画面の「保有評価額から取り込む」で投資信託の評価額合計も
   資産項目「投資信託」へ取り込む（時点記録・差額表示つき）。
@@ -33,7 +36,7 @@ def _payload(**overrides):
         "units": 123456,
         "base_price_yen": 20000,
         "base_date": "2026-12-20",
-        "acquisition_amount_yen": 200000,
+        "avg_acquisition_amount_yen": 16200,
         "monthly_distribution_yen": 1000,
     }
     payload.update(overrides)
@@ -49,18 +52,19 @@ def _create(client, **overrides):
 def test_create_list_totals_and_calculation(client, db):
     _seed_brokers(db)
     item = _create(client)
-    # 評価額 = 123456 * 20000 / 10000 = 246912、損益 = 46912
+    # 評価額 = 123456 * 20000 / 10000 = 246912、
+    # 損益 = 246912 - round(123456 * 16200 / 10000) = 46913
     assert item["evaluation_amount_yen"] == 246912
-    assert item["profit_yen"] == 46912
+    assert item["profit_yen"] == 46913
     _create(client, fund_name="テスト債券ファンド", broker=BROKER2,
             units=10000, base_price_yen=10000,
-            acquisition_amount_yen=12000, monthly_distribution_yen=500)
+            avg_acquisition_amount_yen=12000, monthly_distribution_yen=500)
     r = client.get("/api/v1/investment-trusts")
     assert r.status_code == 200, r.text
     view = r.json()
     assert len(view["items"]) == 2
     assert view["evaluation_total_yen"] == 246912 + 10000
-    assert view["profit_total_yen"] == 46912 - 2000
+    assert view["profit_total_yen"] == 46913 - 2000
     # 分配金1年分期待値 = 毎月分配の合計 * 12
     assert view["annual_distribution_yen"] == (1000 + 500) * 12
 
@@ -69,7 +73,7 @@ def test_evaluation_rounds_to_yen(client, db):
     _seed_brokers(db)
     # 1口 * 15000円 / 10000 = 1.5円 -> 2円（四捨五入）
     item = _create(client, units=1, base_price_yen=15000,
-                   acquisition_amount_yen=0, monthly_distribution_yen=0)
+                   avg_acquisition_amount_yen=0, monthly_distribution_yen=0)
     assert item["evaluation_amount_yen"] == 2
 
 
@@ -105,7 +109,7 @@ def test_unregistered_broker_and_validation(client, db):
     assert r.status_code == 422, r.text
     assert "設定画面" in r.json()["detail"]
     for overrides in ({"units": -1}, {"base_price_yen": -1},
-                      {"acquisition_amount_yen": -1},
+                      {"avg_acquisition_amount_yen": -1},
                       {"monthly_distribution_yen": -1},
                       {"fund_name": "  "}):
         r = client.post("/api/v1/investment-trusts",
@@ -120,8 +124,8 @@ def _import(client, csv_text, **form):
         "fund_name_col": "ファンド名",
         "units_col": "保有口数",
         "base_price_col": "基準価額",
-        "base_date_col": "基準日",
-        "acquisition_amount_col": "取得額",
+        "base_date_col": "データ更新日",
+        "avg_acquisition_amount_col": "平均取得額",
         "monthly_distribution_col": "分配金",
     }
     data.update(form)
@@ -134,8 +138,8 @@ def _import(client, csv_text, **form):
 def test_csv_import_by_header_with_failures(client, db):
     _seed_brokers(db)
     csv_text = (
-        "ファンド名,保有口数,基準価額,基準日,取得額,分配金\n"
-        "テスト全世界株式ファンド,\"123,456\",20000,2026/12/20,200000,1000\n"
+        "ファンド名,保有口数,基準価額,データ更新日,平均取得額,分配金\n"
+        "テスト全世界株式ファンド,\"123,456\",20000,2026/12/20,16200,1000\n"
         ",10000,10000,2026-12-20,10000,0\n"
         "壊れたファンド,abc,10000,2026-12-20,10000,0\n"
     )
@@ -160,7 +164,7 @@ def test_csv_import_by_column_number_updates_existing(client, db):
     csv_text = "テスト全世界株式ファンド,200000,21000\n"
     r = _import(client, csv_text, has_header="false",
                 fund_name_col="1", units_col="2", base_price_col="3",
-                base_date_col="", acquisition_amount_col="",
+                base_date_col="", avg_acquisition_amount_col="",
                 monthly_distribution_col="")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 1
@@ -169,8 +173,8 @@ def test_csv_import_by_column_number_updates_existing(client, db):
     assert len(items) == 1
     assert items[0]["units"] == 200000
     assert items[0]["evaluation_amount_yen"] == 420000
-    # 対応付けの無い項目（取得額・分配金）は既存値を保つ
-    assert items[0]["acquisition_amount_yen"] == 200000
+    # 対応付けの無い項目（平均取得額・分配金）は既存値を保つ
+    assert items[0]["avg_acquisition_amount_yen"] == 16200
     assert items[0]["monthly_distribution_yen"] == 1000
 
 
@@ -178,7 +182,7 @@ def test_csv_import_new_row_missing_required_columns_fails(client, db):
     _seed_brokers(db)
     csv_text = "ファンド名\n新規ファンド\n"
     r = _import(client, csv_text, units_col="", base_price_col="",
-                base_date_col="", acquisition_amount_col="",
+                base_date_col="", avg_acquisition_amount_col="",
                 monthly_distribution_col="")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 0
@@ -189,7 +193,7 @@ def test_page_and_server_side_sort(client, db):
     _seed_brokers(db)
     _create(client)
     _create(client, fund_name="テスト債券ファンド", units=10000,
-            base_price_yen=10000, acquisition_amount_yen=12000,
+            base_price_yen=10000, avg_acquisition_amount_yen=12000,
             monthly_distribution_yen=500)
     # 別画面・別メニューは作らず、保有銘柄一覧に2つの表を置く
     assert client.get("/investment-trusts").status_code == 404
@@ -201,8 +205,8 @@ def test_page_and_server_side_sort(client, db):
                  "投資信託 評価額合計", "損益合計",
                  "分配金1年分期待値", "投資信託の追加",
                  "投資信託のインポート", "ファンド", "証券会社",
-                 "保有口数", "基準価額", "基準日", "評価額",
-                 "取得額", "損益", "分配金",
+                 "保有口数", "基準価額", "データ更新日", "評価額",
+                 "平均取得額", "損益", "分配金", "分配金の取扱い",
                  "テスト全世界株式ファンド", "テスト債券ファンド"):
         assert text in html, text
     assert 'class="sortable' in html
@@ -287,7 +291,7 @@ def test_csv_import_format_errors(client, db):
 def test_csv_import_row_value_errors(client, db):
     _seed_brokers(db)
     csv_text = (
-        "ファンド名,保有口数,基準価額,基準日,取得額,分配金\n"
+        "ファンド名,保有口数,基準価額,データ更新日,平均取得額,分配金\n"
         "負のファンド,-1,10000,2026-12-20,10000,0\n"
         "日付が壊れたファンド,10000,10000,2026-13-40,10000,0\n"
         + "あ" * 201 + ",10000,10000,2026-12-20,10000,0\n"
@@ -335,7 +339,7 @@ def test_account_type_column_and_uniqueness(client, db):
     r = client.post("/api/v1/investment-trusts",
                     json=_payload(account_type="NISA"))
     assert r.status_code == 409, r.text
-    # 口座区分は既存の値（特定／NISA／普通）だけ
+    # 口座区分は許可リストの値だけ（#653でNISA枠を追加）
     r = client.post("/api/v1/investment-trusts",
                     json=_payload(fund_name="別ファンド",
                                   account_type="一般"))
@@ -364,7 +368,8 @@ def test_monex_shift_jis_csv(client, db):
             "broker": BROKER, "has_header": "true",
             "fund_name_col": "銘柄名", "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
-            "base_date_col": "日付", "avg_price_col": "平均取得単価",
+            "base_date_col": "日付", "avg_acquisition_amount_col": "平均取得単価",
+            "distribution_course_col": "分配金の取扱い",
         },
         files={"file": ("monex.csv", io.BytesIO(csv_bytes),
                         "text/csv")})
@@ -377,18 +382,20 @@ def test_monex_shift_jis_csv(client, db):
     assert fund["account_type"] == "NISA"
     assert fund["units"] == 123456
     assert fund["base_date"] == "2026-12-20"
-    # 取得額 = 平均取得単価 16200 × 123456口 ÷ 10000 = 199998.72 -> 199999
-    assert fund["acquisition_amount_yen"] == 199999
+    # 平均取得単価を平均取得額として直接入れる
+    assert fund["avg_acquisition_amount_yen"] == 16200
+    assert fund["distribution_course"] == "再投資"
     # 分配金はCSVに無いため新規行は0
     assert fund["monthly_distribution_yen"] == 0
     # 口座区分が空の行は特定
     assert items["テスト債券ファンド"]["account_type"] == "特定"
-    assert items["テスト債券ファンド"]["acquisition_amount_yen"] == 12000
+    assert items["テスト債券ファンド"]["avg_acquisition_amount_yen"] == 12000
+    assert items["テスト債券ファンド"]["distribution_course"] == "受取"
 
 
 def test_csv_invalid_account_type_fails_row(client, db):
     _seed_brokers(db)
-    csv_text = ("ファンド名,口座区分,保有口数,基準価額,取得額\n"
+    csv_text = ("ファンド名,口座区分,保有口数,基準価額,平均取得額\n"
                 "テストファンド,一般,10000,10000,10000\n")
     r = _import(client, csv_text, account_type_col="口座区分",
                 base_date_col="", monthly_distribution_col="")

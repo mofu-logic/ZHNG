@@ -70,10 +70,12 @@ def api_investment_trusts_create(payload: InvestmentTrustIn):
             item = create_investment_trust(
                 conn, fund_name=payload.fund_name, broker=broker,
                 account_type=payload.account_type,
+                distribution_course=payload.distribution_course,
                 units=payload.units,
                 base_price_yen=payload.base_price_yen,
                 base_date=payload.base_date,
-                acquisition_amount_yen=payload.acquisition_amount_yen,
+                avg_acquisition_amount_yen=(
+                    payload.avg_acquisition_amount_yen),
                 monthly_distribution_yen=(
                     payload.monthly_distribution_yen),
             )
@@ -95,10 +97,12 @@ def api_investment_trusts_update(item_id: int,
             item = update_investment_trust(
                 conn, item_id, fund_name=payload.fund_name,
                 broker=broker, account_type=payload.account_type,
+                distribution_course=payload.distribution_course,
                 units=payload.units,
                 base_price_yen=payload.base_price_yen,
                 base_date=payload.base_date,
-                acquisition_amount_yen=payload.acquisition_amount_yen,
+                avg_acquisition_amount_yen=(
+                    payload.avg_acquisition_amount_yen),
                 monthly_distribution_yen=(
                     payload.monthly_distribution_yen),
             )
@@ -131,11 +135,11 @@ def api_investment_trusts_import(
     file: UploadFile = File(...),
     fund_name_col: str = Form(...),
     account_type_col: str | None = Form(None),
+    distribution_course_col: str | None = Form(None),
     units_col: str | None = Form(None),
     base_price_col: str | None = Form(None),
     base_date_col: str | None = Form(None),
-    acquisition_amount_col: str | None = Form(None),
-    avg_price_col: str | None = Form(None),
+    avg_acquisition_amount_col: str | None = Form(None),
     monthly_distribution_col: str | None = Form(None),
     broker: str | None = Form(None),
     has_header: bool | None = Form(None),
@@ -143,11 +147,12 @@ def api_investment_trusts_import(
     specs = {
         "fund_name": fund_name_col,
         "account_type": account_type_col,
+        "distribution_course": distribution_course_col,
         "units": units_col,
         "base_price_yen": base_price_col,
         "base_date": base_date_col,
-        "acquisition_amount_yen": acquisition_amount_col,
-        "avg_price_yen": avg_price_col,
+        "avg_acquisition_amount_yen": (
+            avg_acquisition_amount_col),
         "monthly_distribution_yen": monthly_distribution_col,
     }
     mapping = {
