@@ -12,6 +12,7 @@
     <tr>
       <th class="sortable" data-type="str" data-sort="fund_name" data-column-fixed>ファンド</th>
       <th class="sortable" data-type="str" data-sort="broker">証券会社</th>
+      <th class="sortable" data-type="str" data-sort="account_type">口座区分</th>
       <th class="sortable num" data-type="num" data-sort="units">保有口数</th>
       <th class="sortable num" data-type="num" data-sort="base_price_yen">基準価額</th>
       <th class="sortable" data-type="str" data-sort="base_date">基準日</th>
@@ -41,6 +42,11 @@
     {% if not brokers %}
     <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
     {% endif %}
+    <label>口座区分
+      <select name="account_type">
+        {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+      </select>
+    </label>
     <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
     <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
     <label>基準日 <input type="date" name="base_date" required></label>
@@ -58,12 +64,14 @@
   <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
-    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「ファンド名」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。同じファンドが同じ証券会社に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。新規のファンドには保有口数・基準価額・取得額の列が必要です。基準日の列を指定しない場合は取り込み日を基準日とします。</div>
-    <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：ファンド名"></label>
-    <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有口数"></label>
+    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「ファンド名」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。同じファンドが同じ証券会社・口座区分に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。新規のファンドには保有口数・基準価額と、取得額（平均取得単価からの算出でも可）の列が必要です。基準日の列を指定しない場合は取り込み日を基準日とします。マネックスのCSV（Shift_JIS）なら、ファンド名の列に「銘柄名」、保有口数の列に「保有数」、基準日の列に「日付」、平均取得単価の列に「平均取得単価」を指定できます。分配金はCSVに無いため、列を指定しなければ既存の値を保ち（新規は0円）、あとから編集で訂正してください。</div>
+    <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
+    <label>口座区分の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
+    <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
-    <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：基準日"></label>
+    <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
     <label>取得額の列 <input type="text" name="acquisition_amount_col" placeholder="例：取得額"></label>
+    <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="例：平均取得単価"></label>
     <label>分配金の列 <input type="text" name="monthly_distribution_col" placeholder="例：分配金"></label>
     <label>証券会社
       <select name="broker" required>
@@ -149,7 +157,8 @@
     editTitle.textContent = item ? '投資信託の編集' : '投資信託の追加';
     editSaveBtn.textContent = item ? '保存する' : '追加する';
     const values = item || {
-      fund_name: '', units: '', base_price_yen: '',
+      fund_name: '', account_type: '特定', units: '',
+      base_price_yen: '',
       base_date: new Date().toLocaleDateString('sv-SE'),
       acquisition_amount_yen: '', monthly_distribution_yen: 0,
     };
@@ -159,6 +168,7 @@
       editForm.elements[name].value = values[name];
     }
     if (item) editForm.elements.broker.value = item.broker;
+    editForm.elements.account_type.value = values.account_type;
     openFormDialog(editDialog);
   }
   document.getElementById('trust-add-open').addEventListener(
@@ -171,6 +181,7 @@
       const payload = {
         fund_name: editForm.elements.fund_name.value.trim(),
         broker: editForm.elements.broker.value,
+        account_type: editForm.elements.account_type.value,
         units: Number(editForm.elements.units.value),
         base_price_yen: Number(editForm.elements.base_price_yen.value),
         base_date: editForm.elements.base_date.value,
@@ -236,8 +247,9 @@
   importRunBtn.addEventListener('click', async () => {
     await withBusy(importRunBtn, async () => {
       const fd = new FormData(importForm);
-      ['units_col', 'base_price_col', 'base_date_col',
-       'acquisition_amount_col', 'monthly_distribution_col'
+      ['account_type_col', 'units_col', 'base_price_col',
+       'base_date_col', 'acquisition_amount_col', 'avg_price_col',
+       'monthly_distribution_col'
       ].forEach(name => {
         if (!(fd.get(name) || '').trim()) fd.delete(name);
       });

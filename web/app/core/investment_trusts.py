@@ -9,7 +9,7 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from app.config import JST
+from app.config import ACCOUNT_TYPES, JST
 from app.core.import_parsing import (
     ImportFormatError,
     ImportRowError,
@@ -19,23 +19,28 @@ from app.core.import_parsing import (
 
 # CSVで対応付けできる項目（フォームの並び順）。
 IMPORT_FIELDS = (
-    "fund_name", "units", "base_price_yen", "base_date",
-    "acquisition_amount_yen", "monthly_distribution_yen",
+    "fund_name", "account_type", "units", "base_price_yen",
+    "base_date", "acquisition_amount_yen", "avg_price_yen",
+    "monthly_distribution_yen",
 )
 _FIELD_LABELS = {
     "fund_name": "ファンド名",
+    "account_type": "口座区分",
     "units": "保有口数",
     "base_price_yen": "基準価額",
     "base_date": "基準日",
     "acquisition_amount_yen": "取得額",
+    "avg_price_yen": "平均取得単価",
     "monthly_distribution_yen": "分配金",
 }
-# 新規行で必須の項目（分配金は無ければ0、基準日は取り込み日）。
-_REQUIRED_NEW = ("units", "base_price_yen", "acquisition_amount_yen")
+# 新規行で必須の項目（分配金は無ければ0、基準日は取り込み日、
+# 口座区分は無ければ特定）。取得額は平均取得単価からの算出でも可。
+_REQUIRED_NEW = ("units", "base_price_yen")
 
 _SORT_SQL = {
     "fund_name": "fund_name",
     "broker": "broker",
+    "account_type": "account_type",
     "units": "units",
     "base_price_yen": "base_price_yen",
     "base_date": "base_date",
@@ -70,6 +75,7 @@ def _out(row):
         "id": row["id"],
         "fund_name": row["fund_name"],
         "broker": row["broker"],
+        "account_type": row["account_type"],
         "units": row["units"],
         "base_price_yen": (int(base_price)
                            if base_price == int(base_price)
@@ -109,46 +115,54 @@ def investment_trusts_value_yen(conn):
     return list_investment_trusts(conn)["evaluation_total_yen"]
 
 
-def _check_duplicate(conn, fund_name, broker, exclude_id=None):
+def _check_duplicate(conn, fund_name, broker, account_type,
+                     exclude_id=None):
     row = conn.execute(
         "SELECT id FROM investment_trusts"
-        " WHERE fund_name = %s AND broker = %s",
-        (fund_name, broker),
+        " WHERE fund_name = %s AND broker = %s AND account_type = %s",
+        (fund_name, broker, account_type),
     ).fetchone()
     if row is not None and row["id"] != exclude_id:
         raise InvestmentTrustDuplicateError(
-            "同じファンドが同じ証券会社に既に登録されています。"
-            "既存の行を編集してください")
+            "同じファンドが同じ証券会社・口座区分に既に登録されて"
+            "います。既存の行を編集してください")
 
 
-def create_investment_trust(conn, *, fund_name, broker, units,
+def create_investment_trust(conn, *, fund_name, broker,
+                            account_type, units,
                             base_price_yen, base_date,
                             acquisition_amount_yen,
                             monthly_distribution_yen):
-    _check_duplicate(conn, fund_name, broker)
+    _check_duplicate(conn, fund_name, broker, account_type)
     row = conn.execute(
-        "INSERT INTO investment_trusts(fund_name, broker, units,"
+        "INSERT INTO investment_trusts(fund_name, broker,"
+        " account_type, units,"
         " base_price_yen, base_date, acquisition_amount_yen,"
         " monthly_distribution_yen)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *",
-        (fund_name, broker, units, base_price_yen, base_date,
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+        (fund_name, broker, account_type, units, base_price_yen,
+         base_date,
          acquisition_amount_yen, monthly_distribution_yen),
     ).fetchone()
     conn.commit()
     return _out(row)
 
 
-def update_investment_trust(conn, item_id, *, fund_name, broker, units,
+def update_investment_trust(conn, item_id, *, fund_name, broker,
+                            account_type, units,
                             base_price_yen, base_date,
                             acquisition_amount_yen,
                             monthly_distribution_yen):
-    _check_duplicate(conn, fund_name, broker, exclude_id=item_id)
+    _check_duplicate(conn, fund_name, broker, account_type,
+                     exclude_id=item_id)
     row = conn.execute(
         "UPDATE investment_trusts SET fund_name = %s, broker = %s,"
-        " units = %s, base_price_yen = %s, base_date = %s,"
-        " acquisition_amount_yen = %s, monthly_distribution_yen = %s"
+        " account_type = %s, units = %s, base_price_yen = %s,"
+        " base_date = %s, acquisition_amount_yen = %s,"
+        " monthly_distribution_yen = %s"
         " WHERE id = %s RETURNING *",
-        (fund_name, broker, units, base_price_yen, base_date,
+        (fund_name, broker, account_type, units, base_price_yen,
+         base_date,
          acquisition_amount_yen, monthly_distribution_yen, item_id),
     ).fetchone()
     if row is None:
@@ -201,7 +215,14 @@ def _parse_import_row(cells):
         raise ImportRowError("ファンド名が空です")
     if len(fund_name) > 200:
         raise ImportRowError("ファンド名が長すぎます（200文字まで）")
-    values = {"fund_name": fund_name}
+    account = (cells.get("account_type") or "").strip() or "特定"
+    if account not in ACCOUNT_TYPES:
+        # セルの値は理由に含めない（列の対応付け違いで金額等が
+        # 混ざりうるため。保有インポートと同じ作法）。
+        raise ImportRowError(
+            "口座区分が不正です（"
+            + "・".join(ACCOUNT_TYPES) + "のいずれか）")
+    values = {"fund_name": fund_name, "account_type": account}
     for field in ("units", "acquisition_amount_yen",
                   "monthly_distribution_yen"):
         if field in cells:
@@ -210,6 +231,10 @@ def _parse_import_row(cells):
     if "base_price_yen" in cells:
         values["base_price_yen"] = _parse_number(
             cells["base_price_yen"], _FIELD_LABELS["base_price_yen"],
+            integer=False)
+    if "avg_price_yen" in cells:
+        values["avg_price_yen"] = _parse_number(
+            cells["avg_price_yen"], _FIELD_LABELS["avg_price_yen"],
             integer=False)
     if "base_date" in cells and (cells["base_date"] or "").strip():
         values["base_date"] = _parse_date(cells["base_date"])
@@ -221,7 +246,9 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
     """CSVを取り込む。同じファンド×証券会社は上書き更新する。
 
     対応付けの無い項目は既存行では既存値を保ち、新規行では
-    保有口数・基準価額・取得額が無いと失敗行になる。基準日が
+    保有口数・基準価額と、取得額（平均取得単価からの算出
+    でも可）が無いと失敗行になる。口座区分が無い・空の行は
+    特定とする。基準日が
     無い場合は取り込み日を基準日とする（いつ入れたデータか
     分かるようにするため）。失敗行は理由とともに返し、他の行は
     取り込む（保有インポートと同じ作法）。
@@ -250,33 +277,52 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
             "failures": failures, "header_skipped": header_skipped}
 
 
+def _acquisition_amount(values, units):
+    """取得額。取得額の列があればその値、無ければ平均取得単価
+    ×保有口数÷10,000（円未満は四捨五入）で算出する。"""
+    if "acquisition_amount_yen" in values:
+        return values["acquisition_amount_yen"]
+    return evaluation_amount_yen(units, values["avg_price_yen"])
+
+
 def _apply_import_row(conn, values, broker, today):
     existing = conn.execute(
         "SELECT * FROM investment_trusts"
-        " WHERE fund_name = %s AND broker = %s",
-        (values["fund_name"], broker),
+        " WHERE fund_name = %s AND broker = %s AND account_type = %s",
+        (values["fund_name"], broker, values["account_type"]),
     ).fetchone()
     if existing is None:
         missing = [f for f in _REQUIRED_NEW if f not in values]
+        if ("acquisition_amount_yen" not in values
+                and "avg_price_yen" not in values):
+            missing.append("acquisition_amount_yen")
         if missing:
             raise ImportRowError(
                 "新規のファンドには"
                 + "・".join(_FIELD_LABELS[f] for f in missing)
-                + "の対応付けが必要です")
+                + "の対応付けが必要です（取得額は平均取得単価"
+                "からの算出でも可）")
+        acquisition = _acquisition_amount(values, values["units"])
         conn.execute(
-            "INSERT INTO investment_trusts(fund_name, broker, units,"
+            "INSERT INTO investment_trusts(fund_name, broker,"
+            " account_type, units,"
             " base_price_yen, base_date, acquisition_amount_yen,"
             " monthly_distribution_yen)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (values["fund_name"], broker, values["units"],
-             values["base_price_yen"],
-             values.get("base_date", today),
-             values["acquisition_amount_yen"],
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (values["fund_name"], broker, values["account_type"],
+             values["units"], values["base_price_yen"],
+             values.get("base_date", today), acquisition,
              values.get("monthly_distribution_yen", 0)),
         )
         return
     merged = {field: values.get(field, existing[field])
-              for field in IMPORT_FIELDS[1:]}
+              for field in ("units", "base_price_yen", "base_date",
+                            "acquisition_amount_yen",
+                            "monthly_distribution_yen")}
+    if ("acquisition_amount_yen" not in values
+            and "avg_price_yen" in values):
+        merged["acquisition_amount_yen"] = _acquisition_amount(
+            values, merged["units"])
     if "base_price_yen" in values and "base_date" not in values:
         # 基準価額だけ更新したら基準日も取り込み日に寄せる。
         merged["base_date"] = today

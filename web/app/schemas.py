@@ -678,6 +678,9 @@ class InvestmentTrustIn(BaseModel):
         strip_whitespace=True, min_length=1, max_length=200)]
     broker: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=100)]
+    account_type: str = Field(
+        default="特定",
+        pattern="^(" + "|".join(ACCOUNT_TYPES) + ")$")
     units: int = Field(ge=0)
     base_price_yen: float = Field(ge=0)
     base_date: date
@@ -696,6 +699,7 @@ class InvestmentTrustOut(BaseModel):
     id: int
     fund_name: str
     broker: str
+    account_type: str
     units: int
     base_price_yen: float
     base_date: date

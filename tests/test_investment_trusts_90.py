@@ -324,3 +324,75 @@ def test_assets_import_recreates_missing_trust_item(client, db):
     r = client.delete(f"/api/v1/asset-items/{trust['id']}")
     assert r.status_code == 409, r.text
     assert "取り込み先" in r.json()["detail"]
+
+
+def test_account_type_column_and_uniqueness(client, db):
+    _seed_brokers(db)
+    item = _create(client, account_type="NISA")
+    assert item["account_type"] == "NISA"
+    # 同じファンド×証券会社でも口座区分が違えば別行で持てる
+    _create(client, account_type="特定")
+    r = client.post("/api/v1/investment-trusts",
+                    json=_payload(account_type="NISA"))
+    assert r.status_code == 409, r.text
+    # 口座区分は既存の値（特定／NISA／普通）だけ
+    r = client.post("/api/v1/investment-trusts",
+                    json=_payload(fund_name="別ファンド",
+                                  account_type="一般"))
+    assert r.status_code == 422, r.text
+    # 省略時は特定
+    item = _create(client, fund_name="省略ファンド")
+    assert item["account_type"] == "特定"
+    html = client.get("/").text
+    assert "口座区分" in html
+    assert 'data-sort="account_type"' in html
+
+
+def test_monex_shift_jis_csv(client, db):
+    _seed_brokers(db)
+    header = ("日付,時間,銘柄名,口座区分,預り区分,基準価額,"
+              "分配金の取扱い,保有数,うちマル優,発注数,移動数,"
+              "平均取得単価,概算評価額,概算評価損益")
+    row = ("2026/12/20,15:00,テスト全世界株式ファンド,NISA,預り,"
+           "\"20,000\",再投資,\"123,456\",0,0,0,\"16,200\",246912,46912")
+    row2 = ("2026/12/20,15:00,テスト債券ファンド,,預り,"
+            "10000,受取,10000,0,0,0,12000,10000,-2000")
+    csv_bytes = (header + "\n" + row + "\n" + row2 + "\n").encode("cp932")
+    r = client.post(
+        "/api/v1/investment-trusts/import",
+        data={
+            "broker": BROKER, "has_header": "true",
+            "fund_name_col": "銘柄名", "account_type_col": "口座区分",
+            "units_col": "保有数", "base_price_col": "基準価額",
+            "base_date_col": "日付", "avg_price_col": "平均取得単価",
+        },
+        files={"file": ("monex.csv", io.BytesIO(csv_bytes),
+                        "text/csv")})
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 2, r.json()
+    assert r.json()["failed"] == 0
+    items = {i["fund_name"]: i for i in
+             client.get("/api/v1/investment-trusts").json()["items"]}
+    fund = items["テスト全世界株式ファンド"]
+    assert fund["account_type"] == "NISA"
+    assert fund["units"] == 123456
+    assert fund["base_date"] == "2026-12-20"
+    # 取得額 = 平均取得単価 16200 × 123456口 ÷ 10000 = 199998.72 -> 199999
+    assert fund["acquisition_amount_yen"] == 199999
+    # 分配金はCSVに無いため新規行は0
+    assert fund["monthly_distribution_yen"] == 0
+    # 口座区分が空の行は特定
+    assert items["テスト債券ファンド"]["account_type"] == "特定"
+    assert items["テスト債券ファンド"]["acquisition_amount_yen"] == 12000
+
+
+def test_csv_invalid_account_type_fails_row(client, db):
+    _seed_brokers(db)
+    csv_text = ("ファンド名,口座区分,保有口数,基準価額,取得額\n"
+                "テストファンド,一般,10000,10000,10000\n")
+    r = _import(client, csv_text, account_type_col="口座区分",
+                base_date_col="", monthly_distribution_col="")
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 0
+    assert r.json()["failed"] == 1
+    assert "口座区分" in r.json()["failures"][0]["reason"]
