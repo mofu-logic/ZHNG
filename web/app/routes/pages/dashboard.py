@@ -18,7 +18,8 @@ from app.core.yield_change import (
 )
 from app.db import db
 from app.formatting import fnum
-from app.settings import DEFAULT_TAX_RATE, app_config, get_settings, settings_view
+from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
+from app.settings import DEFAULT_TAX_RATE, get_settings, settings_view
 from app.templating import templates
 
 router = APIRouter()
@@ -208,8 +209,6 @@ def _load_items(conn, filters, sort_key, sort_dir):
 def dashboard(request: Request):
     with db() as conn:
         st = get_settings(conn)
-        config = app_config(conn)
-        fetch_start_time = config["fetch_start_time"]
         items, price_at = _load_items(conn, {}, None, None)
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
@@ -246,7 +245,8 @@ def dashboard(request: Request):
         "dashboard.html",
         dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
              brokers=brokers,
-             fetch_start_time=fetch_start_time, account_types=ACCOUNT_TYPES,
+             nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
+             account_types=ACCOUNT_TYPES,
              ),
     )
 

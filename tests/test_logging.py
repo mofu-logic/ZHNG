@@ -245,7 +245,8 @@ def test_settings_update_event(client, db):
     assert attrs["target_dividend_total_after"] == 1500000.0
     assert attrs["target_dividend_total"] == 1500000.0
     assert attrs["tax_rate_before"] == attrs["tax_rate_after"]
-    assert attrs["fetch_start_time_before"] == attrs["fetch_start_time_after"]
+    # 夜間バッチ開始時刻は設定ではなくなったためログにも含めない（#637）。
+    assert not any(k.startswith("fetch_start_time") for k in attrs)
     # 接続先（OTel エンドポイント）はログに含めない。
     assert "otel_endpoint" not in attrs
     assert not any("example.invalid" in str(v) for v in attrs.values())

@@ -6,7 +6,7 @@
    他画面（summary.html 等）の既存パターンと同じ形で、h2 の次の
    兄弟要素が div.section-body で、その中にその節の表・フォーム・
    注記が入る。
-   - 設定の節: KPI／データ取得／優待／証券会社（一般タブ）、
+   - 設定の節: KPI／優待／証券会社（一般タブ、データ取得節は #637 で廃止）、
      ログ／OpenTelemetry連携／開発者向け（システムタブ、#567）、
      AIモデル接続／AIスキル／要望テンプレート（AIタブ）
    - データ更新の節: 取得履歴（直近3回）／日次データ（直近3回）／
@@ -33,7 +33,6 @@ TEMPLATES = REPO_ROOT / "web" / "app" / "templates"
 
 SETTINGS_SECTIONS = [
     "KPI",
-    "データ取得",
     "優待",
     "ログ",
     "OpenTelemetry連携",
@@ -47,7 +46,7 @@ SETTINGS_SECTIONS = [
 # タブ分割（#419、#567）後の各タブの節。
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
 SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
-GENERAL_SECTIONS = ["KPI", "データ取得", "優待", "証券会社"]
+GENERAL_SECTIONS = ["KPI", "優待", "証券会社"]
 
 DATA_SECTIONS = [
     "取得履歴（直近3回）",
@@ -135,15 +134,6 @@ def test_settings_kpi_section_body_contains_table_and_inputs(client, db):
                  "target_yield_now_pct", "target_yield_portfolio_pct"):
         assert name in _input_names(body), (
             f"KPI 節の入力欄 {name} が .section-body の中にありません")
-
-
-def test_settings_fetch_section_body_contains_input_and_note(client, db):
-    seed_settings(db)
-    body = _section_body(client.get("/settings").text, "データ取得")
-    assert body.find("table") is not None
-    assert "fetch_start_time" in _input_names(body)
-    notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert any("夜間バッチを開始する時刻" in n for n in notes), notes
 
 
 def test_settings_benefit_section_body_contains_input_and_note(client, db):

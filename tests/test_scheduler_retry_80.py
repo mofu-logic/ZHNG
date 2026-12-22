@@ -14,12 +14,12 @@ Specification (agreed 2026-12-04):
    (the first attempt keeps note="batch").
 5. Manual fetches (note="manual") are out of scope.
 
-The scheduler tests follow the pattern of
-tests/test_fetch_start_time.py: a fake db returning the configured
-start time, a controllable clock, asyncio.sleep replaced by a fake
-that advances that clock, and fetch_all replaced by a fake that
-records (note, time) of every call. No test depends on the wall
-clock.
+The scheduler tests use a controllable clock, asyncio.sleep
+replaced by a fake that advances that clock, and fetch_all replaced
+by a fake that records (note, time) of every call. The batch start
+time is fixed at 01:00 JST (Issue #637), so the scheduler must not
+read it from the DB: the fake db raises if called. No test depends
+on the wall clock.
 """
 import asyncio
 from datetime import datetime, timedelta
@@ -41,28 +41,6 @@ _RETRY_AT = _BATCH_AT + timedelta(minutes=30)
 _WINDOW_END = datetime(2026, 11, 27, 3, 0, tzinfo=JST)
 
 
-class _FakeCursor:
-    def __init__(self, value):
-        self._value = value
-
-    def fetchone(self):
-        return {"value": self._value} if self._value is not None else None
-
-
-class _FakeConn:
-    """Minimal connection stand-in: app_config only reads settings."""
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-    def execute(self, sql, params=None):
-        key = params[0] if params else None
-        return _FakeCursor("01:00" if key == "fetch_start_time" else None)
-
-
 def _run_scheduler(monkeypatch, outcomes):
     """Run fetch_service.scheduler against fakes until _WINDOW_END.
 
@@ -78,7 +56,7 @@ def _run_scheduler(monkeypatch, outcomes):
     calls = []
 
     def fake_db():
-        return _FakeConn()
+        raise AssertionError("scheduler must not read settings from DB")
 
     async def fake_fetch_all(note, *, db=None, lock=None):
         calls.append((note, _FakeDateTime.current))

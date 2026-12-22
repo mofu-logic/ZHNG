@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  {{ help_tip("配当予想・銘柄名・市場・業種のJ-Quants反映は、夜間バッチで毎日 " ~ fetch_start_time ~ " JST に自動実行されます。株価は株式相場表の取り込みが正です。
+  {{ help_tip("配当予想・銘柄名・市場・業種のJ-Quants反映は、夜間バッチで毎日 " ~ nightly_batch_start_time ~ " JST に自動実行されます。株価は株式相場表の取り込みが正です。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
 <div class="note" id="run-status">

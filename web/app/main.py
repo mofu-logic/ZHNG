@@ -110,7 +110,12 @@ async def lifespan(app):
         conn.commit()
     configure_otlp(config["otel_enabled"], config["otel_endpoint"])
     emit_event("app.started")
-    task = asyncio.create_task(fetch_service.scheduler(db=db, lock=_fetch_lock))
+    # 夜間バッチのスケジューラ（01:00 JST固定、Issue #637）。
+    # テストでは実取得へ出ないよう環境変数で止められる。
+    task = None
+    if os.environ.get("SCHEDULER_DISABLED") != "1":
+        task = asyncio.create_task(
+            fetch_service.scheduler(db=db, lock=_fetch_lock))
     # 株式相場表の取り込み（Issue #502）: 東証PDFのフォルダ監視と
     # 名証・福証・札証の日報クロール。夜間バッチとは独立に回す。
     # テストでは実ネットワークへ出ないよう環境変数で止められる。
@@ -118,7 +123,8 @@ async def lifespan(app):
     if os.environ.get("QUOTATION_WATCHER_DISABLED") != "1":
         quotation_task = asyncio.create_task(quotation_watcher(db=db))
     yield
-    task.cancel()
+    if task is not None:
+        task.cancel()
     if quotation_task is not None:
         quotation_task.cancel()
 
