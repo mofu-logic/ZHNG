@@ -4,16 +4,22 @@
 状態・最新データ・最終成功・件数・内容・次回予定を導く。
 失敗そのものの記録が無い項目（EDINET書類一覧・J-Quants各項目）は、
 毎日01:00の取得で進むはずの進捗が2日以上遅れていることを
-失敗として見せる。記録が無い項目は正常と出さず「記録なし」とし、
+失敗として見せる。本体DBの項目（蓄積データの反映、名証・福証・
+札証日報、祝日カレンダー）も、直近記録が成功でも次回予定＋猶予を
+過ぎて新しい成功が無ければ、鮮度切れとして失敗に見せる
+（スケジューラやウォッチャーが止まると失敗記録自体が作られない
+ため）。東証は手動ダウンロード前提のため鮮度判定の対象外とする。
+記録が無い項目は正常と出さず「記録なし」とし、
 解析用DBが読めない項目は「確認できません」とする。
 """
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from app.analysis_db import analysis_db_conn
 from app.config import JST
 from app.jquants_fins import DELAY_DAYS
 from app.quotations.parse_common import MARKETS
+from app.trading_calendar import _is_trading_day, _load_holidays
 
 logger = logging.getLogger("stock-app")
 
@@ -22,6 +28,16 @@ logger = logging.getLogger("stock-app")
 _STALE_LAG_DAYS = 2
 
 _DAILY_NEXT = "毎日01:00"
+
+# 鮮度判定の猶予。予定時刻を過ぎても実行中の可能性がある間は
+# 失敗にしない。反映は開始時刻から6時間（バッチの実行と例外時の
+# 30分後再試行を見込む）、相場表は取得開始9:00から3時間
+# （12:00まで。クロール自体は数分程度で終わる）。
+_APPLY_GRACE = timedelta(hours=6)
+_QUOTATION_GRACE = timedelta(hours=3)
+# 祝日カレンダーは最終成功から365日で再取得する。365日ちょうどは
+# 更新予定日として猶予とし、超えたら鮮度切れとする。
+_HOLIDAY_STALE_DAYS = 365
 
 
 def _fmt(value):
@@ -216,7 +232,17 @@ def _analysis_rows_or_unavailable(today):
         }
 
 
-def _apply_row(conn, fetch_start_time):
+def _scheduled_start(now, fetch_start_time):
+    """直近の開始予定時刻（設定時刻の直近の発生）を返す。"""
+    hour, minute = (int(part) for part in fetch_start_time.split(":"))
+    scheduled = datetime.combine(
+        now.date(), time(hour, minute), tzinfo=JST)
+    if scheduled > now:
+        scheduled -= timedelta(days=1)
+    return scheduled
+
+
+def _apply_row(conn, fetch_start_time, now):
     """蓄積データの反映（夜間バッチ）の行。"""
     label = "蓄積データの反映"
     next_plan = f"毎日{fetch_start_time}"
@@ -242,13 +268,22 @@ def _apply_row(conn, fetch_start_time):
             f"・失敗{latest['ng_count']:,}件（未反映）",
             next_plan, failed=True,
         )
+    scheduled = _scheduled_start(now, fetch_start_time)
+    if (latest["finished_at"] < scheduled
+            and now > scheduled + _APPLY_GRACE):
+        return _row(
+            label, "失敗", _fmt(snap_date), _fmt(last_success),
+            f"未取得（再試行待ち）：{_fmt(scheduled)}開始分の"
+            f"反映がありません・前回成功{latest['ok_count'] or 0:,}件",
+            next_plan, failed=True,
+        )
     return _row(
         label, "正常", _fmt(snap_date), _fmt(last_success),
         f"成功{latest['ok_count'] or 0:,}件", next_plan,
     )
 
 
-def _holiday_row(conn):
+def _holiday_row(conn, today):
     label = "祝日カレンダー"
     next_plan = "年1回（最終成功から365日後）"
     state = conn.execute(
@@ -269,6 +304,14 @@ def _holiday_row(conn):
             f"{holidays['count']:,}件・更新できていません（再試行待ち）",
             next_plan, failed=True,
         )
+    if (today - state["last_success_date"]).days > _HOLIDAY_STALE_DAYS:
+        return _row(
+            label, "失敗", _fmt(holidays["latest"]),
+            _fmt(state["last_success_date"]),
+            f"{holidays['count']:,}件・未取得（再試行待ち）："
+            "最終成功から365日を超えています",
+            next_plan, failed=True,
+        )
     return _row(
         label, "正常", _fmt(holidays["latest"]),
         _fmt(state["last_success_date"]),
@@ -276,7 +319,32 @@ def _holiday_row(conn):
     )
 
 
-def _quotation_rows(conn):
+def _previous_trading_day(day, holidays):
+    """day より前の直近の取引日を返す。"""
+    day -= timedelta(days=1)
+    while not _is_trading_day(day, holidays):
+        day -= timedelta(days=1)
+    return day
+
+
+def _expected_quotation_snap_date(now, holidays):
+    """取得できているはずの前取引日分の日付を返す。
+
+    前取引日分は次の取引日の9:00以降に取得する。9:00＋猶予
+    （12:00）を過ぎるまでは、その前取引日分はまだ取得できて
+    いなくてよい。
+    """
+    today = now.date()
+    crawl_deadline = datetime.combine(
+        today, time(9, 0), tzinfo=JST) + _QUOTATION_GRACE
+    if _is_trading_day(today, holidays) and now >= crawl_deadline:
+        anchor = today
+    else:
+        anchor = _previous_trading_day(today, holidays)
+    return _previous_trading_day(anchor, holidays)
+
+
+def _quotation_rows(conn, now):
     """株式相場表の市場ごとの行（MARKETS 順）。"""
     latest = {
         r["market"]: r for r in conn.execute(
@@ -295,6 +363,14 @@ def _quotation_rows(conn):
             " ORDER BY market, id DESC"
         ).fetchall()
     }
+    success_max = {
+        r["market"]: r for r in conn.execute(
+            "SELECT market, max(snap_date) AS snap_date,"
+            " max(created_at) AS created_at FROM quotation_imports"
+            " WHERE status = 'success' GROUP BY market"
+        ).fetchall()
+    }
+    expected_snap = _expected_quotation_snap_date(now, _load_holidays(conn))
     rows = []
     for market in MARKETS:
         manual = market == "東証"
@@ -316,6 +392,14 @@ def _quotation_rows(conn):
                 f"未取得（再試行待ち）：{detail}",
                 next_plan, failed=True,
             ))
+        elif not manual and success_max[market]["snap_date"] < expected_snap:
+            # 東証（手動ダウンロード）は鮮度判定の対象外
+            rows.append(_row(
+                label, "失敗", _fmt(success_max[market]["snap_date"]),
+                _fmt(success_max[market]["created_at"]),
+                f"未取得（再試行待ち）：{expected_snap:%Y/%m/%d}分",
+                next_plan, failed=True,
+            ))
         else:
             rows.append(_row(
                 label, "正常", _fmt(current["snap_date"]),
@@ -334,20 +418,22 @@ def _jgb_row():
     )
 
 
-def data_result_groups(conn, fetch_start_time, today):
-    """区分ごとの行一覧を返す。conn は本体DB接続。"""
+def data_result_groups(conn, fetch_start_time, now):
+    """区分ごとの行一覧を返す。conn は本体DB接続、now は現在時刻
+    （JST。鮮度判定に使う）。"""
+    today = now.date()
     analysis = _analysis_rows_or_unavailable(today)
     daily = [
         analysis["edinet_index"],
         analysis["jquants_fins"],
         analysis["jquants_master"],
         analysis["jquants_bars"],
-        _apply_row(conn, fetch_start_time),
+        _apply_row(conn, fetch_start_time, now),
         _jgb_row(),
-        _holiday_row(conn),
+        _holiday_row(conn, today),
     ]
     return [
         ("毎日の取得・反映", daily),
-        ("株式相場表", _quotation_rows(conn)),
+        ("株式相場表", _quotation_rows(conn, now)),
         ("常時処理", [analysis["extraction"]]),
     ]

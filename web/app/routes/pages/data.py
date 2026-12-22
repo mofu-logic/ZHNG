@@ -20,10 +20,10 @@ router = APIRouter()
 
 @router.get("/data", response_class=HTMLResponse)
 def data_page(request: Request):
-    today = datetime.now(JST).date()
+    now = datetime.now(JST)
     with db() as conn:
         fetch_start_time = app_config(conn)["fetch_start_time"]
-        groups = data_result_groups(conn, fetch_start_time, today)
+        groups = data_result_groups(conn, fetch_start_time, now)
     return templates.TemplateResponse(
         request, "data.html", dict(groups=groups),
     )

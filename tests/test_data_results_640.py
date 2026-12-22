@@ -442,7 +442,8 @@ def test_daily_items_success(client, db, analysis):
     _seed_jquants_fins(analysis, boundary, _at(today, 1, 10), rows=2)
     _seed_jquants_master(analysis, boundary, _at(today, 1, 10), rows=4)
     _seed_daily_bars(analysis, boundary, _at(today, 1, 10), rows=5)
-    _seed_fetch_run(db, _at(today, 1, 5), ok=7, ng=0)
+    # 設定02:30の回として終わった成功（鮮度判定でも正常になる時刻）
+    _seed_fetch_run(db, _at(today, 2, 35), ok=7, ng=0)
     # 反映の次回予定は設定 fetch_start_time に連動する（固定文言にしない）
     db.execute(
         "INSERT INTO settings(key, value) VALUES ('fetch_start_time', '02:30')")
@@ -699,3 +700,83 @@ def test_screen_spec_follows_new_screen():
     for old in ("取得履歴（直近3回）", "日次データ（直近3回）",
                 "最新の取得値", "今すぐ更新"):
         assert old not in text, f"画面仕様に旧表示「{old}」が残っています"
+
+
+# ------------------------------------------------------------ 7. 鮮度判定
+# レビュー要対応1: 直近記録が成功でも、次回予定を過ぎて新しい成功が
+# 無ければ失敗（赤字）として未取得内容と最終成功を出す。
+# 東証（手動ダウンロード）は手動前提のため対象外。
+
+def test_stale_apply_success_is_failure(client, db, analysis):
+    """反映の成功が30日前で止まっていれば、失敗記録が無くても
+    失敗（赤字・未取得）になり最終成功が残る。"""
+    today = _today()
+    stale_day = today - timedelta(days=30)
+    _seed_fetch_run(db, _at(stale_day, 1, 5), ok=7, ng=0)
+
+    soup, _ = _soup(client)
+    cells = _assert_failed_red(soup, "蓄積データの反映")
+    assert "未取得" in str(cells) or "再試行" in str(cells), (
+        f"蓄積データの反映の未取得内容が分かりません: {cells}")
+    _assert_date_in(cells["最終成功"], stale_day, "蓄積データの反映の最終成功")
+
+
+def test_recent_apply_success_is_normal(client, db, analysis):
+    """直近に終わった反映は、開始時刻＋猶予の範囲なら正常のまま。"""
+    _seed_fetch_run(db, _now() - timedelta(hours=2), ok=7, ng=0)
+
+    soup, _ = _soup(client)
+    _assert_normal(_item_cells(soup, "蓄積データの反映"), "蓄積データの反映")
+
+
+def test_stale_quotation_success_is_failure_and_tse_exempt(
+        client, db, analysis):
+    """名証・福証・札証日報の成功が30日前で止まっていれば失敗
+    （赤字・未取得）になり、東証（手動）は対象外で正常のまま。"""
+    today = _today()
+    stale_day = today - timedelta(days=30)
+    for market in ("東証", "名証", "福証", "札証"):
+        _seed_quotation(db, market, stale_day, "success", 100,
+                        _at(stale_day, 9, 30))
+
+    soup, _ = _soup(client)
+    for label in ("名証日報", "福証日報", "札証日報"):
+        cells = _assert_failed_red(soup, label)
+        assert "未取得" in str(cells) or "再試行" in str(cells), (
+            f"{label} の未取得内容が分かりません: {cells}")
+        _assert_date_in(cells["最終成功"], stale_day, f"{label}の最終成功")
+    _assert_normal(_item_cells(soup, "東証"), "東証")
+
+
+def test_stale_holiday_success_is_failure(client, db, analysis):
+    """祝日カレンダーの最終成功が365日を超えて古ければ、
+    更新失敗の記録が無くても失敗（赤字・未取得）になる。"""
+    today = _today()
+    last_success = today - timedelta(days=400)
+    _seed_holidays(db, last_success, False,
+                   [(today + timedelta(days=30), "テスト祝日")])
+
+    soup, _ = _soup(client)
+    cells = _assert_failed_red(soup, "祝日カレンダー")
+    assert "未取得" in str(cells) or "再試行" in str(cells), (
+        f"祝日カレンダーの未取得内容が分かりません: {cells}")
+    _assert_date_in(cells["最終成功"], last_success, "祝日カレンダーの最終成功")
+
+
+def test_holiday_at_365_days_is_not_failure(client, db, analysis):
+    """最終成功からちょうど365日は更新予定日であり、猶予として
+    まだ失敗にしない（365日を超えたら失敗）。"""
+    today = _today()
+    _seed_holidays(db, today - timedelta(days=365), False,
+                   [(today + timedelta(days=30), "テスト祝日")])
+
+    soup, _ = _soup(client)
+    _assert_normal(_item_cells(soup, "祝日カレンダー"), "祝日カレンダー")
+
+
+def test_screen_spec_describes_freshness():
+    """画面仕様に鮮度判定（猶予の置き方）が書かれている。"""
+    text = (REPO_ROOT / "docs" / "screens" / "data-update.md").read_text(
+        encoding="utf-8")
+    for word in ("鮮度", "猶予", "前取引日分", "365日"):
+        assert word in text, f"画面仕様に鮮度判定の「{word}」がありません"
