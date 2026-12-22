@@ -190,20 +190,10 @@ def test_summary_shows_no_market_open_refusal(
 
 
 
-def test_data_page_manual_fetch_during_market_hours_runs(
-    client, db, fake_fetch, monkeypatch
-):
-    _seed_two_stocks(db)
-    fake_fetch()
-    freeze_fetch_time(monkeypatch, _at(WED, 10, 0))
+def test_manual_fetch_endpoint_is_removed(client, db):
+    # #640: 更新ボタン廃止に伴い POST /fetch は無い。
     r = client.post("/fetch", follow_redirects=False)
-    assert r.status_code == 303
-    # The manual fetch ran instead of being refused.
-    run = _only_run(db)
-    assert run["total_count"] == 2
-    assert run["ok_count"] == 2
-    page = client.get("/data").text
-    assert "市場が開いているため取得を開始しませんでした" not in page
+    assert r.status_code == 404
 
 
 # --- 1. Holiday CSV failure (before any successful load, see header) ---

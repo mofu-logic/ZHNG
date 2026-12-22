@@ -159,18 +159,6 @@ def test_template_does_not_use_sub_or_foot_class(template_name):
         )
 
 
-def test_data_run_status_uses_note_without_size_override():
-    text = _template("data.html")
-    m = re.search(r"<div[^>]*id=\"run-status\"[^>]*>", text)
-    assert m, "data.html lost its run-status element"
-    tag = m.group(0)
-    assert "note" in _class_tokens(tag), tag
-    assert "font-size" not in tag, (
-        "the run status must take its size from .note, "
-        "not from an inline font-size override"
-    )
-
-
 # ------------------------------------------------------- attention colour
 
 
@@ -302,9 +290,8 @@ def test_data_page_has_no_inline_disabled_styling():
     assert "style.cursor" not in text and "cursor:not-allowed" not in text, (
         "the polling script must not set the cursor inline either"
     )
-    # The disabled state itself stays: the button is still
-    # rendered disabled while a fetch is running.
-    assert "disabled" in text
+    # #640: 更新ボタン自体が廃止された。
+    assert "fetch-btn" not in text
 
 
 # ------------------------------------------------------------- code macro
@@ -365,12 +352,6 @@ def test_master_code_is_yahoo_link(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     _assert_code_link(client.get("/master").text)
-
-
-def test_data_code_is_yahoo_link(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    _assert_code_link(client.get("/data").text)
 
 
 def _seed_deadline_alert(db, client):

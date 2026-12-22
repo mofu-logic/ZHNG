@@ -9,8 +9,7 @@
    - 設定の節: KPI／優待／証券会社（一般タブ、データ取得節は #637 で廃止）、
      ログ／OpenTelemetry連携／開発者向け（システムタブ、#567）、
      AIモデル接続／AIスキル／要望テンプレート（AIタブ）
-   - データ更新の節: 取得履歴（直近3回）／日次データ（直近3回）／
-     最新の取得値
+   - データ更新の節: データ取得結果（#640 で1節に作り替え）
 2. 両テンプレート内のインライン余白（style 属性内の margin 指定）が
    無くなり、共通CSS（app.css）側へ移る。余白以外のインライン指定
    （width、display、color 等）は対象外。
@@ -49,9 +48,7 @@ SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
 GENERAL_SECTIONS = ["KPI", "優待", "証券会社"]
 
 DATA_SECTIONS = [
-    "取得履歴（直近3回）",
-    "日次データ（直近3回）",
-    "最新の取得値",
+    "データ取得結果",
 ]
 
 
@@ -203,57 +200,15 @@ def test_data_each_section_has_section_body(client, db, heading):
     assert body is not None
 
 
-def test_data_runs_section_body_contains_table(client, db):
+def test_data_results_section_body_contains_table(client, db):
     seed_settings(db)
-    body = _section_body(client.get("/data").text, "取得履歴（直近3回）")
+    body = _section_body(client.get("/data").text, "データ取得結果")
     table = body.find("table")
-    assert table is not None, "取得履歴の表が .section-body の中にありません"
-    headers = [th.get_text(strip=True) for th in table.find_all("th")]
-    assert headers == ["開始", "終了", "進捗", "結果", "種別"], headers
-
-
-def test_data_runs_section_body_contains_empty_note(client, db):
-    # 取得履歴が無い状態では、空状態の注記も .section-body の中に出る。
-    seed_settings(db)
-    body = _section_body(client.get("/data").text, "取得履歴（直近3回）")
-    notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert "取得履歴はまだありません。" in notes, notes
-
-
-def test_data_daily_section_body_contains_note_and_table(client, db):
-    seed_settings(db)
-    body = _section_body(client.get("/data").text, "日次データ（直近3回）")
-    notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert any("日毎に別テーブルへ保存しています" in n for n in notes), notes
-    table = body.find("table")
-    assert table is not None, "日次データの表が .section-body の中にありません"
-    headers = [th.get_text(strip=True) for th in table.find_all("th")]
-    assert headers == ["日付", "銘柄数"], headers
-
-
-def test_data_daily_section_body_contains_empty_note(client, db):
-    seed_settings(db)
-    body = _section_body(client.get("/data").text, "日次データ（直近3回）")
-    notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert "日次データはまだありません。" in notes, notes
-
-
-def test_data_latest_section_body_contains_table(client, db):
-    seed_settings(db)
-    body = _section_body(client.get("/data").text, "最新の取得値")
-    table = body.find("table", id="latest-prices")
-    assert table is not None, "最新の取得値の表が .section-body の中にありません"
-    headers = [th.get_text(strip=True) for th in table.find_all("th")]
-    assert headers == ["銘柄コード", "銘柄名", "現在値",
-                       "1株配当（会社予想）", "配当予想の開示日",
-                       "配当利回り", "取得日時"], headers
-
-
-def test_data_latest_section_body_contains_empty_note(client, db):
-    seed_settings(db)
-    body = _section_body(client.get("/data").text, "最新の取得値")
-    notes = [n.get_text(strip=True) for n in body.find_all(class_="note")]
-    assert "最新の取得値はまだありません。" in notes, notes
+    assert table is not None, "データ取得結果の表が .section-body の中にありません"
+    headers = [th.get_text(strip=True)
+               for th in table.find("tr").find_all("th")]
+    assert headers == ["項目", "状態", "最新データ", "最終成功",
+                       "件数・内容", "次回予定"], headers
 
 
 # ============================================ インライン余白（style 属性）
@@ -316,6 +271,5 @@ def test_data_page_still_shows_headings_and_tables(client, db):
     assert [h.get_text(strip=True) for h in soup.find_all("h1")] == ["データ更新"]
     assert _h2_titles(r.text) == DATA_SECTIONS
     tables = soup.find_all("table")
-    assert len(tables) == 3, f"表の数が変わっています: {len(tables)}"
-    assert soup.find("table", id="latest-prices") is not None
-    assert "J-Quantsの配当予想と銘柄情報を今すぐ更新" in r.text
+    assert len(tables) == 1, f"表の数が変わっています: {len(tables)}"
+    assert "今すぐ更新" not in r.text

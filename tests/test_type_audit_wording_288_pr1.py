@@ -38,33 +38,6 @@ def test_settings_readonly_monthly_income_uses_surface_hover_bg():
 
 # ------------------------------------------------- 6. data 進捗表記
 
-def test_data_history_progress_uses_fullwidth_slash_format():
-    src = _read("data.html")
-    # 件の前に空白がある書式が正なので、空白なしの形が原文に無い
-    # ことを見る（_compact は空白を消すため、この区別には使えない）。
-    assert "／{{ r.total_count }}件" not in src
-    assert "／{{r.total_count}}件" in src or "／" in src
-    # 表セル: 「n／総数 件 完了」（全角スラッシュ、件の前に空白）
-    assert re.search(
-        r"\{\{\s*r\.done_count or 0\s*\}\}／\{\{\s*r\.total_count\s*\}\} 件 完了",
-        src,
-    ), "取得履歴の進捗は『n／総数 件 完了』形式にする"
-    assert not re.search(
-        r"\{\{\s*r\.done_count or 0\s*\}\}/\{\{\s*r\.total_count", src
-    ), "半角スラッシュの進捗表記が残っている"
-
-
-def test_data_status_line_progress_uses_fullwidth_slash_format():
-    src = _read("data.html")
-    m = re.search(r"statusEl\.textContent[^\n]*", src)
-    assert m, "data.html に状態行の進捗表記がない"
-    line = m.group(0)
-    assert "／" in line, "状態行の進捗も全角スラッシュを使う"
-    assert " 件 完了" in line, "状態行の進捗は『n／総数 件 完了』形式にする"
-    assert "'/'" not in line and '"/"' not in line and "+ '/' +" not in line
-    assert "'/' +" not in line and "/'" not in line.replace("／", "")
-
-
 # ------------------------------------------------- 7・8. dashboard 文言
 
 def test_dashboard_column_heading_is_annual_dividend_forecast():

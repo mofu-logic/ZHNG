@@ -335,7 +335,7 @@ def test_data_page_button_and_description_are_jquants_only(client, db):
     seed_settings(db)
     r = client.get("/data")
     assert r.status_code == 200
-    assert "J-Quantsの配当予想と銘柄情報を今すぐ更新" in r.text
+    assert "今すぐ更新" not in r.text  # #640: 更新ボタン廃止
     assert "日経平均" not in r.text
     assert "J-Quants" in r.text
 
@@ -425,7 +425,8 @@ def test_data_update_screen_spec_names_the_new_button():
     text = (REPO_ROOT / "docs/screens/data-update.md").read_text(
         encoding="utf-8"
     )
-    assert "J-Quantsの配当予想と銘柄情報を今すぐ更新" in text
+    assert "データ取得結果" in text
+    assert "今すぐ更新" not in text
 
 
 def test_adr_023_replaces_nikkei_parts_of_adr_021_and_022():

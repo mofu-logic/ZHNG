@@ -106,18 +106,6 @@ def _seed_two_stocks(db):
     db.commit()
 
 
-def test_fetch_now_endpoint_schedules_manual_fetch(client, monkeypatch):
-    calls = []
-
-    async def fake_fetch_all(note="manual"):
-        calls.append(note)
-
-    monkeypatch.setattr(main, "fetch_all", fake_fetch_all)
-    r = client.post("/fetch", follow_redirects=False)
-    assert r.status_code == 303
-    assert calls == ["manual"]
-
-
 def test_fetch_all_skips_when_locked(db, fake_fetch):
     _seed_two_stocks(db)
     fake_fetch()

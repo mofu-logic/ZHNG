@@ -42,7 +42,6 @@ from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
 from app.routes.ai_ir_checks import router as _ai_ir_router
-from app.routes.pages.data import make_router as _make_data_router
 from app.routes.system import (
     install_request_logging,
     install_validation_error_handler,
@@ -75,13 +74,12 @@ if not logger.handlers:
 # (tests/test_fetch.py が main.db / main._fetch_lock を差し替えて
 # 取得の失敗・ロックを再現する) ため、fetch_all / _finish_run は
 # ここで薄く包み、呼び出し時点の db とロックを fetch_service へ
-# 渡す。手動取得 (/fetch) と夜間バッチ (scheduler) が同じロックを
-# 共有する、という振る舞いは変わらない。
+# 渡す。夜間バッチ (scheduler) はこのロックを使う。
 _fetch_lock = asyncio.Lock()
 
 
 async def fetch_all(note="manual"):
-    """手動・夜間を問わず全銘柄を取得する。実装は fetch_service 側。"""
+    """蓄積データの反映を実行する。実装は fetch_service 側。"""
     return await fetch_service.fetch_all(note, db=db, lock=_fetch_lock)
 
 
@@ -163,13 +161,5 @@ app.include_router(_ai_ir_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
 app.include_router(_expenses_router)
-# データ更新画面は取得ロックと fetch_all の現在の実体を引く必要が
-# あるため、getter を注入して組み立てる（routes/pages/data.py）。
-app.include_router(
-    _make_data_router(
-        get_fetch_lock=lambda: _fetch_lock,
-        get_fetch_all=lambda: fetch_all,
-    )
-)
 
 install_request_logging(app, tracer)

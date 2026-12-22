@@ -156,7 +156,7 @@ def test_data_page_title_h1_inside_pagehead_sections_stay_h2():
     text = _tpl("data.html")
     m = re.search(r'<div class="pagehead">(.*?)</div>', text, re.S)
     assert m and "<h1>データ更新</h1>" in m.group(1), text[:400]
-    for section in ("取得履歴（直近3回）", "日次データ（直近3回）", "最新の取得値"):
+    for section in ("データ取得結果",):
         assert f"<h2>{section}</h2>" in text
 
 

@@ -258,64 +258,6 @@ def test_detail_candidate_ai_change_uses_adjusted_prev_close(client, db):
 
 # ------------------------------------------------- 2. データ更新の利回り
 
-def test_data_yield_computed_not_saved(client, db):
-    """データ更新画面の配当利回りは保存値ではなく、最新開示の
-    1株配当÷現在値で都度計算する。配当0円は0.00%、配当予想が無い
-    銘柄と現在値が無い銘柄は空欄（―）。"""
-    _stock(db, "1111")
-    _snap(db, "1111", "2026-12-18", close=1000, dividend=50,
-          disc_date="2026-09-01", saved_yield=9.99)
-    _stock(db, "2222")
-    _snap(db, "2222", "2026-12-18", close=1000, dividend=0,
-          disc_date="2026-09-01", saved_yield=5.00)
-    _stock(db, "3333")
-    _snap(db, "3333", "2026-12-18", close=1000, dividend=None,
-          saved_yield=7.77)
-    _stock(db, "4444")
-    _snap(db, "4444", "2026-12-18", close=None, dividend=50,
-          disc_date="2026-09-01", saved_yield=5.00)
-    db.commit()
-
-    body = client.get("/data").text
-    # セル順: コード, 銘柄名, 現在値, 1株配当, 開示日, 配当利回り, 取得日時
-    assert _row(body, "1111")[0][5] == "5.00%"
-    assert _row(body, "2222")[0][5] == "0.00%"
-    assert _row(body, "3333")[0][5] == "―"
-    assert _row(body, "4444")[0][5] == "―"
-
-
-def test_data_yield_sort_uses_computed_yield(client, db):
-    """データ更新画面の配当利回りソートも都度計算の値で並べる
-    （保存値の順とは逆になる並びで確かめる）。"""
-    _stock(db, "1111")
-    _snap(db, "1111", "2026-12-18", close=1000, dividend=50,
-          disc_date="2026-09-01", saved_yield=1.00)   # 都度計算 5.00%
-    _stock(db, "2222")
-    _snap(db, "2222", "2026-12-18", close=1000, dividend=30,
-          disc_date="2026-09-01", saved_yield=9.00)   # 都度計算 3.00%
-    _stock(db, "3333")
-    _snap(db, "3333", "2026-12-18", close=500, dividend=10,
-          disc_date="2026-09-01", saved_yield=0.10)   # 都度計算 2.00%
-    db.commit()
-
-    # ソートキーは画面の見出しから読み取る（キー名自体は実装の裁量）。
-    page = client.get("/data").text
-    key = None
-    for attrs, label in re.findall(
-            r"<th(?=[\s>])([^>]*)>(.*?)</th>", page, re.S):
-        if _TAG_RE.sub("", label).strip() == "配当利回り":
-            m = re.search(r'data-sort="([^"]+)"', attrs)
-            key = m.group(1) if m else None
-    assert key, "配当利回りの見出しがソート可能になっていません"
-
-    desc = client.get(
-        "/data/rows", params={"sort": key, "dir": "desc"}).text
-    assert _code_order(desc) == ["1111", "2222", "3333"]
-    asc = client.get(
-        "/data/rows", params={"sort": key, "dir": "asc"}).text
-    assert _code_order(asc) == ["3333", "2222", "1111"]
-
-
 def test_yield_computed_not_saved_on_other_screens(client, db):
     """保有一覧・マスタ・銘柄詳細・候補・AI文脈の配当利回りも
     保存値ではなく都度計算（既に揃っている箇所の回帰固定）。"""

@@ -89,10 +89,9 @@ ORDERS_TIP = (
     "その他の取得：相続や贈与など、購入以外の方法で手に入れたとき"
 )
 DATA_TIP_LINES = [
-    "配当予想・銘柄名・市場・業種のJ-Quants反映は、"
-    "夜間バッチで毎日",
-    "JST に自動実行されます。株価は株式相場表の取り込みが正です。",
-    "1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。",
+    "銘柄名はEDINETの最新提出者名、配当予想はJ-Quants"
+    "（無料枠は12週間遅延）、PBRなどの指標はEDINETの財務系列から"
+    "計算しています。株価は各取引所の相場表の取り込みが正です。",
 ]
 
 
@@ -265,10 +264,8 @@ def test_multiline_tip_text_preserved_in_data_template():
     text = _template("data.html")
     for line in DATA_TIP_LINES:
         assert line in text, f"data.html から文言が欠けています: {line}"
-    assert "nightly_batch_start_time" in text, (
-        "data.html の data-tip 内の夜間バッチ開始時刻の差し込み"
-        "（nightly_batch_start_time、固定時刻の定数）が失われています"
-    )
+    # #640: 開始時刻は表の次回予定（設定連動）で出すため、
+    # ヘルプ文言への差し込みは無い。
 
 
 # ------------------------------------------------- 画面描画（回帰担保）
@@ -305,14 +302,12 @@ def test_data_renders_multiline_tip_right_help(client, db):
     spans = _help_spans(client.get("/data").text)
     tip_right = [tip for cls, tip in spans if cls == "help tip-right"]
     assert len(tip_right) == 1, spans
-    normalized = re.sub(r"\d{2}:\d{2}", "HH:MM", tip_right[0])
     expected = (
-        "配当予想・銘柄名・市場・業種のJ-Quants反映は、"
-        "夜間バッチで毎日 HH:MM JST に自動実行されます。"
-        "株価は株式相場表の取り込みが正です。\n"
-        "1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。"
+        "銘柄名はEDINETの最新提出者名、配当予想はJ-Quants"
+        "（無料枠は12週間遅延）、PBRなどの指標はEDINETの財務系列から"
+        "計算しています。株価は各取引所の相場表の取り込みが正です。"
     )
-    assert normalized == expected, tip_right[0]
+    assert tip_right[0] == expected, tip_right[0]
 
 
 def test_orders_renders_multiline_help(client, db):

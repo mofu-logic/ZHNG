@@ -165,7 +165,8 @@ def test_ai_context_without_master_or_benefit(client, db):
 
 
 def test_candidates_and_data_keep_dividend_on_new_row(client, db):
-    """最新行の配当が空でも候補・データ更新で配当が消えない。"""
+    """最新行の配当が空でも候補で配当が消えない（#640 で
+    データ更新画面の最新取得値は廃止）。"""
     _seed_stock(db)
     db.execute("INSERT INTO candidates(code) VALUES ('1301')")
     _seed_snapshot(db, "1301", "2026-12-17", close=3950,
@@ -175,9 +176,6 @@ def test_candidates_and_data_keep_dividend_on_new_row(client, db):
     candidates = client.get("/candidates").text
     assert "160" in candidates
     assert "2026-08-07" in candidates
-    data = client.get("/data").text
-    assert "160" in data
-    assert "2026-08-07" in data
 
 
 # ------------------------------------------------------------ J-Quants反映
