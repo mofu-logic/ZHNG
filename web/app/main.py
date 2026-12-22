@@ -50,6 +50,9 @@ from app.routes.system import (
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
+from app.routes.investment_trusts import (
+    router as _investment_trusts_router,
+)
 
 __all__ = ["app", "fetch_all"]
 
@@ -161,5 +164,6 @@ app.include_router(_ai_ir_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
 app.include_router(_expenses_router)
+app.include_router(_investment_trusts_router)
 
 install_request_logging(app, tracer)

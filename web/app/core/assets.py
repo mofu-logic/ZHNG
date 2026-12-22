@@ -12,6 +12,7 @@ iDeCoが月額のため月額で持つ）を持つ。年金資産で追加した
 from datetime import datetime
 
 from app.config import JST
+from app.core.investment_trusts import investment_trusts_value_yen
 
 CATEGORIES = (
     {"key": "investing", "label": "運用資産",
@@ -25,10 +26,10 @@ CATEGORY_KEYS = tuple(c["key"] for c in CATEGORIES)
 
 # 金額が残高ではなく年額の見込額で、小計・合計に含めない種別。
 ANNUAL_ESTIMATE_KINDS = ("public_pension",)
-# 削除できない種別。株は保有評価額の取り込み先（Issue #532）。
-# 公的年金は国民の義務のため基礎値として必須（無い場合は0円）。
-# 確定拠出年金・iDeCo・投資信託（将来の取り込み対象）は、消すと
-# 種別を復活できない。
+# 削除できない種別。株と投資信託は評価額の取り込み先
+# （Issue #532・#90）。公的年金は国民の義務のため基礎値として
+# 必須（無い場合は0円）。確定拠出年金・iDeCoは、消すと種別を
+# 復活できない。
 PROTECTED_KINDS = ("stock", "public_pension", "dc", "ideco",
                    "investment_trust")
 
@@ -115,8 +116,8 @@ def _item_out(row):
 def asset_view(conn):
     """属性ごとの項目・小計・合計と保有評価額との差を返す。
 
-    画面とAPIで共通。差は現在の保有評価額合計から資産項目「株」の
-    金額を引いたもので、株項目が無い場合はNone（Issue #589）。
+    画面とAPIで共通。差は現在の評価額合計から資産項目の金額を
+    引いたもので、項目が無い場合はNone（Issue #589・#90）。
     """
     ensure_defaults(conn)
     rows = conn.execute(
@@ -135,8 +136,14 @@ def asset_view(conn):
     stock = next((r for r in rows if r["kind"] == "stock"), None)
     diff = (None if stock is None
             else holdings_value_yen(conn) - stock["amount_yen"])
+    trust = next((r for r in rows
+                  if r["kind"] == "investment_trust"), None)
+    trust_diff = (
+        None if trust is None
+        else investment_trusts_value_yen(conn) - trust["amount_yen"])
     return {"categories": categories, "total_yen": total,
-            "stock_value_diff_yen": diff}
+            "stock_value_diff_yen": diff,
+            "investment_trust_value_diff_yen": trust_diff}
 
 
 def create_item(conn, category):
@@ -189,6 +196,9 @@ def _protected_delete_message(row):
     if row["kind"] == "stock":
         return (f"{name}は保有評価額の取り込み先のため削除"
                 "できません。保有が無い場合は0円にしてください。")
+    if row["kind"] == "investment_trust":
+        return (f"{name}は投資信託の評価額の取り込み先のため削除"
+                "できません。保有が無い場合は0円にしてください。")
     if row["kind"] == "public_pension":
         return (f"{name}は削除できません。国民の義務のため基礎値"
                 "として必須です。無い場合は0円を入れてください。")
@@ -196,8 +206,8 @@ def _protected_delete_message(row):
         return (f"{name}は削除できません。削除するとこの種別の"
                 "項目を復活できません。使わない場合は金額と"
                 "掛け金を0円にしてください。")
-    return (f"{name}は削除できません。将来の取り込み対象で、"
-            "削除すると復活できません。使わない場合は0円を"
+    return (f"{name}は削除できません。削除するとこの種別の"
+            "項目を復活できません。使わない場合は0円を"
             "入れてください。")
 
 
@@ -231,36 +241,64 @@ def holdings_value_yen(conn):
     return int(float(row["total"]) + 0.5)
 
 
-def import_stock_value(conn):
-    """保有評価額合計を「株」へ取り込み、取り込み時点を記録する。
+def _import_value_into(conn, kind, name, amount, now, after_kind=None):
+    """評価額合計を取り込み先の項目へ入れ、取り込み時点を記録する。
 
-    株の項目が無い場合（削除可だった頃に消えた既存DB）は
-    運用資産の先頭に作り直す。
+    項目が無い場合（削除可だった頃に消えた既存DB）は作り直す。
+    after_kind があればその項目の次に、無ければ運用資産の先頭に置く。
     """
-    ensure_defaults(conn)
-    amount = holdings_value_yen(conn)
-    now = datetime.now(JST)
     row = conn.execute(
-        "SELECT * FROM asset_items WHERE kind = 'stock'"
-        " ORDER BY sort_order, id LIMIT 1"
+        "SELECT * FROM asset_items WHERE kind = %s"
+        " ORDER BY sort_order, id LIMIT 1",
+        (kind,),
     ).fetchone()
-    if row is None:
-        first = conn.execute(
-            "SELECT COALESCE(min(sort_order), 1) AS m FROM asset_items"
-            " WHERE category = 'investing'"
-        ).fetchone()
-        row = conn.execute(
-            "INSERT INTO asset_items"
-            "(category, kind, name, amount_yen, imported_at, sort_order)"
-            " VALUES ('investing', 'stock', '株', %s, %s, %s)"
-            " RETURNING *",
-            (amount, now, first["m"] - 1),
-        ).fetchone()
-    else:
-        row = conn.execute(
+    if row is not None:
+        return conn.execute(
             "UPDATE asset_items SET amount_yen = %s, imported_at = %s"
             " WHERE id = %s RETURNING *",
             (amount, now, row["id"]),
         ).fetchone()
+    if after_kind is not None:
+        anchor = conn.execute(
+            "SELECT sort_order FROM asset_items WHERE kind = %s"
+            " ORDER BY sort_order, id LIMIT 1",
+            (after_kind,),
+        ).fetchone()
+    else:
+        anchor = None
+    if anchor is not None:
+        sort_order = anchor["sort_order"] + 1
+        conn.execute(
+            "UPDATE asset_items SET sort_order = sort_order + 1"
+            " WHERE category = 'investing' AND sort_order >= %s",
+            (sort_order,),
+        )
+    else:
+        first = conn.execute(
+            "SELECT COALESCE(min(sort_order), 1) AS m FROM asset_items"
+            " WHERE category = 'investing'"
+        ).fetchone()
+        sort_order = first["m"] - 1
+    return conn.execute(
+        "INSERT INTO asset_items"
+        "(category, kind, name, amount_yen, imported_at, sort_order)"
+        " VALUES ('investing', %s, %s, %s, %s, %s) RETURNING *",
+        (kind, name, amount, now, sort_order),
+    ).fetchone()
+
+
+def import_stock_value(conn):
+    """保有評価額と投資信託の評価額を「株」「投資信託」へ取り込む。
+
+    同じボタンで両方を取り込み、取り込み時点を記録する
+    （Issue #90）。戻り値は「株」の項目（従来の形）。
+    """
+    ensure_defaults(conn)
+    now = datetime.now(JST)
+    row = _import_value_into(
+        conn, "stock", "株", holdings_value_yen(conn), now)
+    _import_value_into(
+        conn, "investment_trust", "投資信託",
+        investment_trusts_value_yen(conn), now, after_kind="stock")
     conn.commit()
     return _item_out(row)

@@ -48,7 +48,10 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
     labels = re.findall(r'<div class="k">([^<]+)', page)
     assert labels == [
         "保有株 評価額合計",
+        "投資信託 評価額合計",
+        "損益合計",
         "年間配当予想（税引き前）",
+        "分配金1年分期待値",
         "月あたり所得（税引き後）",
         "平均配当利回り",
         "平均取得利回り",

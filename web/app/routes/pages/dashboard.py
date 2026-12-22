@@ -9,6 +9,7 @@ from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
 )
+from app.core.investment_trusts import list_investment_trusts
 from app.core.yield_change import (
     benefit_yield,
     benefit_yield_sql,
@@ -213,6 +214,7 @@ def dashboard(request: Request):
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
+        trust_view = list_investment_trusts(conn)
 
     n = len(items)
     total_value = sum(i["value"] for i in items if i["value"] is not None)
@@ -223,9 +225,15 @@ def dashboard(request: Request):
         i["y_buy"] for i in items)
     avg_y_now, avg_y_now_excluded = _average_and_excluded(
         i["y_now"] for i in items)
+    stock_pnl = sum(i["pnl"] for i in items if i["pnl"] is not None)
     kpi = dict(
         count=n,
         total_value=total_value,
+        trust_count=len(trust_view["items"]),
+        trust_total_value=trust_view["evaluation_total_yen"],
+        total_pnl=stock_pnl + trust_view["profit_total_yen"],
+        trust_annual_distribution=(
+            trust_view["annual_distribution_yen"]),
         total_div=total_div,
         monthly=monthly,
         avg_y_buy=avg_y_buy,
@@ -244,7 +252,10 @@ def dashboard(request: Request):
         request,
         "dashboard.html",
         dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
-             brokers=brokers,
+             brokers=brokers, trust_rows=trust_view["items"],
+             editor=[{**item,
+                      "base_date": item["base_date"].isoformat()}
+                     for item in trust_view["items"]],
              nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
              account_types=ACCOUNT_TYPES,
              ),
@@ -276,4 +287,21 @@ def holdings_rows(request: Request):
             conn, filters, qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
         request, "dashboard_rows.html", dict(items=items),
+    )
+
+
+@router.get("/investment-trusts/rows", response_class=HTMLResponse)
+def investment_trusts_rows(request: Request):
+    """投資信託の表の行フラグメント（サーバ側ソート、ADR-008）。
+
+    保有銘柄一覧の投資信託の表だけを並べ替えて差し替える。
+    条件はソート（sort / dir）だけを受け取る。
+    """
+    qp = request.query_params
+    with db() as conn:
+        view = list_investment_trusts(
+            conn, qp.get("sort") or "", qp.get("dir") or "")
+    return templates.TemplateResponse(
+        request, "investment_trusts_rows.html",
+        dict(trust_rows=view["items"]),
     )

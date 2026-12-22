@@ -1,0 +1,326 @@
+"""Issue #90: 保有銘柄一覧の投資信託の表の仕様テスト。
+
+仕様は Issue #90 のコメント（ろじさん決定・モック合意済み）が正。
+- 対象は非上場の一般投資信託。手入力＋CSV取り込みのみで自動取得しない。
+- 別メニューではなく保有銘柄一覧に株式と投資信託の2つの表を置き、
+  カードは上部の共通の場所に株式評価額・投資信託評価額・損益合計・
+  分配金1年分期待値等のKPIを一覧化する。表はファンド／証券会社／
+  保有口数／基準価額／基準日／評価額／取得額／損益／分配金。
+- 表の分配金は毎月分配される額、カードはその合計×12。
+- 評価額＝口数×基準価額（1万口あたり）÷10,000、損益＝評価額−取得額。
+- CSVは列番号かヘッダ名で対応付け、失敗行と理由を返す。
+- 資産画面の「保有評価額から取り込む」で投資信託の評価額合計も
+  資産項目「投資信託」へ取り込む（時点記録・差額表示つき）。
+- 表のソートは他画面と統一（サーバ側ソート・行フラグメント）。
+"""
+
+import io
+
+BROKER = "テスト証券"
+BROKER2 = "サンプル証券"
+
+
+def _seed_brokers(db):
+    for name in (BROKER, BROKER2):
+        db.execute("INSERT INTO brokers(name) VALUES (%s)", (name,))
+    db.commit()
+
+
+def _payload(**overrides):
+    payload = {
+        "fund_name": "テスト全世界株式ファンド",
+        "broker": BROKER,
+        "units": 123456,
+        "base_price_yen": 20000,
+        "base_date": "2026-12-20",
+        "acquisition_amount_yen": 200000,
+        "monthly_distribution_yen": 1000,
+    }
+    payload.update(overrides)
+    return payload
+
+
+def _create(client, **overrides):
+    r = client.post("/api/v1/investment-trusts", json=_payload(**overrides))
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_create_list_totals_and_calculation(client, db):
+    _seed_brokers(db)
+    item = _create(client)
+    # 評価額 = 123456 * 20000 / 10000 = 246912、損益 = 46912
+    assert item["evaluation_amount_yen"] == 246912
+    assert item["profit_yen"] == 46912
+    _create(client, fund_name="テスト債券ファンド", broker=BROKER2,
+            units=10000, base_price_yen=10000,
+            acquisition_amount_yen=12000, monthly_distribution_yen=500)
+    r = client.get("/api/v1/investment-trusts")
+    assert r.status_code == 200, r.text
+    view = r.json()
+    assert len(view["items"]) == 2
+    assert view["evaluation_total_yen"] == 246912 + 10000
+    assert view["profit_total_yen"] == 46912 - 2000
+    # 分配金1年分期待値 = 毎月分配の合計 * 12
+    assert view["annual_distribution_yen"] == (1000 + 500) * 12
+
+
+def test_evaluation_rounds_to_yen(client, db):
+    _seed_brokers(db)
+    # 1口 * 15000円 / 10000 = 1.5円 -> 2円（四捨五入）
+    item = _create(client, units=1, base_price_yen=15000,
+                   acquisition_amount_yen=0, monthly_distribution_yen=0)
+    assert item["evaluation_amount_yen"] == 2
+
+
+def test_update_and_delete(client, db):
+    _seed_brokers(db)
+    item = _create(client)
+    r = client.put(f"/api/v1/investment-trusts/{item['id']}",
+                   json=_payload(units=200000, base_price_yen=21000,
+                                 base_date="2026-12-21"))
+    assert r.status_code == 200, r.text
+    assert r.json()["evaluation_amount_yen"] == 420000
+    assert r.json()["base_date"] == "2026-12-21"
+    r = client.delete(f"/api/v1/investment-trusts/{item['id']}")
+    assert r.status_code == 204, r.text
+    assert client.get("/api/v1/investment-trusts").json()["items"] == []
+    r = client.delete(f"/api/v1/investment-trusts/{item['id']}")
+    assert r.status_code == 404
+
+
+def test_duplicate_fund_and_broker_rejected(client, db):
+    _seed_brokers(db)
+    _create(client)
+    r = client.post("/api/v1/investment-trusts", json=_payload())
+    assert r.status_code == 409, r.text
+    # 同じファンドでも証券会社が違えば登録できる
+    _create(client, broker=BROKER2)
+
+
+def test_unregistered_broker_and_validation(client, db):
+    _seed_brokers(db)
+    r = client.post("/api/v1/investment-trusts",
+                    json=_payload(broker="未登録証券"))
+    assert r.status_code == 422, r.text
+    assert "設定画面" in r.json()["detail"]
+    for overrides in ({"units": -1}, {"base_price_yen": -1},
+                      {"acquisition_amount_yen": -1},
+                      {"monthly_distribution_yen": -1},
+                      {"fund_name": "  "}):
+        r = client.post("/api/v1/investment-trusts",
+                        json=_payload(**overrides))
+        assert r.status_code == 422, (overrides, r.text)
+
+
+def _import(client, csv_text, **form):
+    data = {
+        "broker": BROKER,
+        "has_header": "true",
+        "fund_name_col": "ファンド名",
+        "units_col": "保有口数",
+        "base_price_col": "基準価額",
+        "base_date_col": "基準日",
+        "acquisition_amount_col": "取得額",
+        "monthly_distribution_col": "分配金",
+    }
+    data.update(form)
+    return client.post(
+        "/api/v1/investment-trusts/import", data=data,
+        files={"file": ("trusts.csv", io.BytesIO(csv_text.encode()),
+                        "text/csv")})
+
+
+def test_csv_import_by_header_with_failures(client, db):
+    _seed_brokers(db)
+    csv_text = (
+        "ファンド名,保有口数,基準価額,基準日,取得額,分配金\n"
+        "テスト全世界株式ファンド,\"123,456\",20000,2026/12/20,200000,1000\n"
+        ",10000,10000,2026-12-20,10000,0\n"
+        "壊れたファンド,abc,10000,2026-12-20,10000,0\n"
+    )
+    r = _import(client, csv_text)
+    assert r.status_code == 200, r.text
+    result = r.json()
+    assert result["imported"] == 1
+    assert result["failed"] == 2
+    assert result["header_skipped"] is True
+    assert [f["row"] for f in result["failures"]] == [3, 4]
+    assert all(f["reason"] for f in result["failures"])
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert len(items) == 1
+    assert items[0]["units"] == 123456
+    assert items[0]["base_date"] == "2026-12-20"
+
+
+def test_csv_import_by_column_number_updates_existing(client, db):
+    _seed_brokers(db)
+    _create(client)
+    # ヘッダなし・列番号指定。既存（ファンド×証券会社）は上書き更新。
+    csv_text = "テスト全世界株式ファンド,200000,21000\n"
+    r = _import(client, csv_text, has_header="false",
+                fund_name_col="1", units_col="2", base_price_col="3",
+                base_date_col="", acquisition_amount_col="",
+                monthly_distribution_col="")
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 1
+    assert r.json()["header_skipped"] is False
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert len(items) == 1
+    assert items[0]["units"] == 200000
+    assert items[0]["evaluation_amount_yen"] == 420000
+    # 対応付けの無い項目（取得額・分配金）は既存値を保つ
+    assert items[0]["acquisition_amount_yen"] == 200000
+    assert items[0]["monthly_distribution_yen"] == 1000
+
+
+def test_csv_import_new_row_missing_required_columns_fails(client, db):
+    _seed_brokers(db)
+    csv_text = "ファンド名\n新規ファンド\n"
+    r = _import(client, csv_text, units_col="", base_price_col="",
+                base_date_col="", acquisition_amount_col="",
+                monthly_distribution_col="")
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 0
+    assert r.json()["failed"] == 1
+
+
+def test_page_and_server_side_sort(client, db):
+    _seed_brokers(db)
+    _create(client)
+    _create(client, fund_name="テスト債券ファンド", units=10000,
+            base_price_yen=10000, acquisition_amount_yen=12000,
+            monthly_distribution_yen=500)
+    # 別画面・別メニューは作らず、保有銘柄一覧に2つの表を置く
+    assert client.get("/investment-trusts").status_code == 404
+    r = client.get("/")
+    assert r.status_code == 200, r.text
+    html = r.text
+    assert 'href="/investment-trusts"' not in html
+    for text in ("株式", "投資信託", "保有株 評価額合計",
+                 "投資信託 評価額合計", "損益合計",
+                 "分配金1年分期待値", "投資信託の追加",
+                 "投資信託のインポート", "ファンド", "証券会社",
+                 "保有口数", "基準価額", "基準日", "評価額",
+                 "取得額", "損益", "分配金",
+                 "テスト全世界株式ファンド", "テスト債券ファンド"):
+        assert text in html, text
+    assert 'class="sortable' in html
+    assert "data-sort=" in html
+    # サーバ側ソート：評価額の降順で大きい方が先に来る
+    r = client.get("/investment-trusts/rows",
+                   params={"sort": "evaluation_amount_yen", "dir": "desc"})
+    assert r.status_code == 200, r.text
+    assert r.text.index("テスト全世界株式ファンド") < r.text.index(
+        "テスト債券ファンド")
+    r = client.get("/investment-trusts/rows",
+                   params={"sort": "evaluation_amount_yen", "dir": "asc"})
+    assert r.text.index("テスト債券ファンド") < r.text.index(
+        "テスト全世界株式ファンド")
+
+
+def test_assets_import_includes_investment_trusts(client, db):
+    _seed_brokers(db)
+    _create(client)  # 評価額 246912
+    r = client.post("/api/v1/asset-items/import-stock-value")
+    assert r.status_code == 200, r.text
+    view = r.json()
+    investing = next(c for c in view["categories"]
+                     if c["key"] == "investing")
+    trust = next(i for i in investing["items"]
+                 if i["kind"] == "investment_trust")
+    assert trust["amount_yen"] == 246912
+    assert trust["imported_at"] is not None
+    assert view["investment_trust_value_diff_yen"] == 0
+    # 手で金額を直すと取り込み時点が消え、差額が出る
+    r = client.put(f"/api/v1/asset-items/{trust['id']}", json={
+        "name": trust["name"], "amount_yen": 240000,
+        "monthly_contribution_yen": None})
+    assert r.status_code == 200, r.text
+    assert r.json()["item"]["imported_at"] is None
+    assert r.json()["investment_trust_value_diff_yen"] == 6912
+
+
+def test_broker_rename_propagates(client, db):
+    _seed_brokers(db)
+    _create(client)
+    r = client.put(f"/api/v1/brokers/{BROKER}",
+                   json={"name": "改名テスト証券"})
+    assert r.status_code == 200, r.text
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert items[0]["broker"] == "改名テスト証券"
+
+
+def test_update_not_found_and_duplicate(client, db):
+    _seed_brokers(db)
+    item = _create(client)
+    _create(client, fund_name="テスト債券ファンド")
+    r = client.put("/api/v1/investment-trusts/999999", json=_payload(
+        fund_name="存在しないファンド"))
+    assert r.status_code == 404, r.text
+    r = client.put(f"/api/v1/investment-trusts/{item['id']}",
+                   json=_payload(fund_name="テスト債券ファンド"))
+    assert r.status_code == 409, r.text
+
+
+def test_csv_import_format_errors(client, db):
+    _seed_brokers(db)
+    # ヘッダに無い列名はファイル全体のエラー
+    r = _import(client, "ファンド名\n新規ファンド\n",
+                units_col="無い列")
+    assert r.status_code == 422, r.text
+    # ファンド名の列指定が空
+    r = _import(client, "ファンド名\n新規ファンド\n", fund_name_col="")
+    assert r.status_code == 422, r.text
+    # 証券会社未指定
+    r = _import(client, "ファンド名\n新規ファンド\n", broker="")
+    assert r.status_code == 422, r.text
+    # 読み取れないエンコーディング
+    r = client.post(
+        "/api/v1/investment-trusts/import",
+        data={"broker": BROKER, "fund_name_col": "1"},
+        files={"file": ("x.csv", io.BytesIO(b"\xff\xfe\x00\x01"),
+                        "text/csv")})
+    assert r.status_code == 422, r.text
+
+
+def test_csv_import_row_value_errors(client, db):
+    _seed_brokers(db)
+    csv_text = (
+        "ファンド名,保有口数,基準価額,基準日,取得額,分配金\n"
+        "負のファンド,-1,10000,2026-12-20,10000,0\n"
+        "日付が壊れたファンド,10000,10000,2026-13-40,10000,0\n"
+        + "あ" * 201 + ",10000,10000,2026-12-20,10000,0\n"
+        "小数基準価額ファンド,10000,10000.5,2026-12-20,9000,0\n"
+    )
+    r = _import(client, csv_text)
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 1
+    assert r.json()["failed"] == 3
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert items[0]["base_price_yen"] == 10000.5
+    assert items[0]["evaluation_amount_yen"] == 10001
+
+
+def test_assets_import_recreates_missing_trust_item(client, db):
+    _seed_brokers(db)
+    _create(client)
+    client.get("/api/v1/asset-items")  # 初期項目を用意する
+    db.execute("DELETE FROM asset_items"
+               " WHERE kind = 'investment_trust'")
+    db.commit()
+    # 項目が無い間は差額を表示しない
+    view = client.get("/api/v1/asset-items").json()
+    assert view["investment_trust_value_diff_yen"] is None
+    r = client.post("/api/v1/asset-items/import-stock-value")
+    assert r.status_code == 200, r.text
+    investing = next(c for c in r.json()["categories"]
+                     if c["key"] == "investing")
+    names = [i["name"] for i in investing["items"]]
+    assert names[:2] == ["株", "投資信託"]
+    trust = investing["items"][1]
+    assert trust["amount_yen"] == 246912
+    # 取り込み先のため削除できない
+    r = client.delete(f"/api/v1/asset-items/{trust['id']}")
+    assert r.status_code == 409, r.text
+    assert "取り込み先" in r.json()["detail"]

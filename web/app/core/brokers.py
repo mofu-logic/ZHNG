@@ -12,11 +12,13 @@ import を作らない）。関数は接続済みの conn を受け取り、
 # ------------------------------------------------------------- brokers
 # The brokers master (Issue #135a): names are the primary key, and the
 # same name string is carried on holdings / buy_lots / sales /
-# holding_events rows, so a rename must propagate to all four tables
+# holding_events / investment_trusts rows, so a rename must
+# propagate to all five tables
 # in the caller's transaction.
 
 BROKER_REFERENCE_TABLES = (
     "holdings", "buy_lots", "sales", "holding_events",
+    "investment_trusts",
 )
 
 BROKER_REFERENCE_LABELS = {
@@ -24,6 +26,7 @@ BROKER_REFERENCE_LABELS = {
     "buy_lots": "買い履歴",
     "sales": "売り履歴",
     "holding_events": "保有イベント",
+    "investment_trusts": "投資信託",
 }
 
 
