@@ -180,3 +180,20 @@ def test_screen_spec_describes_help_scope():
     ])
     assert re.search(
         r"(更新操作が無い|更新ボタンは無い|更新は実行できない)", text), text
+
+
+def test_help_batch_time_follows_nightly_constant(client, db, monkeypatch):
+    """ヘルプの開始時刻は唯一の正 NIGHTLY_BATCH_START_TIME を引く。
+
+    定数を差し替えたときにヘルプ文言も追随することで、テンプレート
+    リテラルとの二重の出所になっていないことを固定する（PR #648
+    レビュー要対応）。描画文言自体は現行どおり「毎日01:00」。
+    """
+    from app.routes.pages import data as data_page_module
+
+    monkeypatch.setattr(
+        data_page_module, "NIGHTLY_BATCH_START_TIME", "02:34",
+        raising=False)
+    tip, _soup = _help_tip(client, db)
+    assert "毎日02:34（JST固定）" in tip, tip
+    assert "毎日01:00" not in tip, tip

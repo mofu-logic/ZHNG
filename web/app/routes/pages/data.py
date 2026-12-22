@@ -12,6 +12,7 @@ from fastapi.responses import HTMLResponse
 from app.config import JST
 from app.core.data_results import data_result_groups
 from app.db import db
+from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.templating import templates
 
 router = APIRouter()
@@ -23,5 +24,7 @@ def data_page(request: Request):
     with db() as conn:
         groups = data_result_groups(conn, now)
     return templates.TemplateResponse(
-        request, "data.html", dict(groups=groups),
+        request, "data.html",
+        dict(groups=groups,
+             nightly_batch_start_time=NIGHTLY_BATCH_START_TIME),
     )
