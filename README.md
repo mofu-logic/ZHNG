@@ -119,7 +119,7 @@ cp .env.example .env
 docker compose build
 
 # 3. 受け取り・出力フォルダを作る（初回のみ）
-mkdir -p quotation-inbox debug-traces
+mkdir -p quotation-inbox debug-traces cache
 
 # 4. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
 docker compose up -d --wait db

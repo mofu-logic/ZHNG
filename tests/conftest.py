@@ -411,6 +411,16 @@ async def _fake_resolve_stock_info(code, *, allow_no_price=False):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_jgb_yield_cache(monkeypatch, tmp_path):
+    """国債利回りのファイル保存キャッシュ（Issue #638）をテストごとに
+    隔離する。既定パス（/srv/cache 配下）がテスト実行環境で書ける
+    場合に、テスト間で値が漏れて実ネットワーク境界の差し替えを
+    素通りしないようにする。"""
+    monkeypatch.setenv(
+        "JGB_YIELD_CACHE_PATH", str(tmp_path / "jgb-10y-yield.json"))
+
+
+@pytest.fixture(autouse=True)
 def _fake_stock_resolve(monkeypatch):
     monkeypatch.setattr(
         stock_resolve, "resolve_stock_info", _fake_resolve_stock_info)

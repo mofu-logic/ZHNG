@@ -23,6 +23,9 @@ debug-traces/
 # 株式相場表PDFの受け取りフォルダ（Issue #502）
 quotation-inbox/
 
+# 国債金利情報のファイル保存キャッシュ（Issue #638）
+cache/
+
 # test / coverage artifacts
 .coverage
 htmlcov/

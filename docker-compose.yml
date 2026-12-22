@@ -41,6 +41,10 @@ services:
       # 転送し、web が監視して取り込む。処理後は processed/・
       # failed/ へ移る。
       - ./quotation-inbox:/srv/quotation-inbox
+      # 国債金利情報のファイル保存キャッシュ（Issue #638）。次の
+      # 営業日9時30分まで保持し、再起動・コンテナ再作成をまたいで
+      # 残すためホスト側フォルダをマウントする。
+      - ./cache:/srv/cache
     depends_on:
       db:
         condition: service_healthy
