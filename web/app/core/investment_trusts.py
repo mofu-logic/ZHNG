@@ -31,11 +31,11 @@ _FIELD_LABELS = {
     "distribution_course": "分配金の取扱い",
     "units": "保有口数",
     "base_price_yen": "基準価額",
-    "base_date": "基準日",
+    "base_date": "データ更新日",
     "avg_acquisition_amount_yen": "平均取得額",
     "monthly_distribution_yen": "分配金",
 }
-# 新規行で必須の項目（分配金は無ければ0、基準日は取り込み日、
+# 新規行で必須の項目（分配金は無ければ0、データ更新日は取り込み日、
 # 口座区分は無ければ特定）。平均取得額はCSVの平均取得単価を
 # 直接入れる（Issue #653 補足2）。
 _REQUIRED_NEW = ("units", "base_price_yen",
@@ -223,7 +223,7 @@ def _parse_date(cell):
             return datetime.strptime(text, fmt).date()
         except ValueError:
             continue
-    raise ImportRowError("基準日が日付として解釈できません"
+    raise ImportRowError("データ更新日が日付として解釈できません"
                          "（YYYY-MM-DD形式で指定してください）")
 
 
@@ -273,8 +273,8 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
     対応付けの無い項目は既存行では既存値を保ち、新規行では
     保有口数・基準価額・平均取得額（CSVの平均取得単価を直接
     入れる）が無いと失敗行になる。口座区分が無い・空の行は
-    特定とする。基準日が
-    無い場合は取り込み日を基準日とする（いつ入れたデータか
+    特定とする。データ更新日が
+    無い場合は取り込み日をデータ更新日とする（いつ入れたデータか
     分かるようにするため）。失敗行は理由とともに返し、他の行は
     取り込む（保有インポートと同じ作法）。
     """
@@ -336,7 +336,7 @@ def _apply_import_row(conn, values, broker, today):
                             "avg_acquisition_amount_yen",
                             "monthly_distribution_yen")}
     if "base_price_yen" in values and "base_date" not in values:
-        # 基準価額だけ更新したら基準日も取り込み日に寄せる。
+        # 基準価額だけ更新したらデータ更新日も取り込み日に寄せる。
         merged["base_date"] = today
     conn.execute(
         "UPDATE investment_trusts SET units = %s,"

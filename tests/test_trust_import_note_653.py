@@ -24,6 +24,11 @@
   ×証券会社×口座区分でも取扱いが違えば別レコードにする。
   表にも列を出し、CSVの「分配金の取扱い」列と個別入力の
   両方に対応する。既存行は「受取」として移行する。
+
+補足5（ろじさん指摘）:
+- 表の「基準日」は「データ更新日」に改名し、操作列の直前
+  （表の最後）に置く。個別入力・CSV取り込みの項目名も
+  「データ更新日」に統一する（内部名 base_date は不変）。
 """
 
 import re
@@ -374,3 +379,22 @@ def test_migration_adds_distribution_course(scratch_db):
         ("既存ファンド", BROKER, "特定", "再投資", 10000, 20000,
          "2026-12-20", 16200, 0))
     conn.commit()
+
+
+# --------------------------------------- データ更新日（補足5）
+
+def test_trust_table_data_updated_date_column_last(client, db):
+    _seed_broker(db)
+    page = client.get("/").text
+    table = re.search(
+        r"id=\"investment-trusts\".*?</thead>", page, re.S)
+    assert table, "投資信託の表が見つからない"
+    headers = re.findall(r"<th[^>]*>([^<]*)</th>", table.group(0))
+    assert headers == [
+        "ファンド", "証券会社", "口座区分", "分配金の取扱い",
+        "保有口数", "基準価額", "評価額", "平均取得額", "損益",
+        "分配金", "データ更新日", ""]  # 最後は操作列
+    assert ">基準日<" not in page
+    # 個別入力・CSV取り込みの項目名も統一する
+    assert "データ更新日 <input" in page
+    assert "データ更新日の列" in page

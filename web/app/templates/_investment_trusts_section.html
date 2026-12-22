@@ -16,11 +16,11 @@
       <th class="sortable" data-type="str" data-sort="distribution_course">分配金の取扱い</th>
       <th class="sortable num" data-type="num" data-sort="units">保有口数</th>
       <th class="sortable num" data-type="num" data-sort="base_price_yen">基準価額</th>
-      <th class="sortable" data-type="str" data-sort="base_date">基準日</th>
       <th class="sortable num" data-type="num" data-sort="evaluation_amount_yen">評価額</th>
       <th class="sortable num" data-type="num" data-sort="avg_acquisition_amount_yen">平均取得額</th>
       <th class="sortable num" data-type="num" data-sort="profit_yen">損益</th>
       <th class="sortable num" data-type="num" data-sort="monthly_distribution_yen">分配金</th>
+      <th class="sortable" data-type="str" data-sort="base_date">データ更新日</th>
       <th></th>
     </tr>
   </thead>
@@ -55,7 +55,7 @@
     </label>
     <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
     <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
-    <label>基準日 <input type="date" name="base_date" required></label>
+    <label>データ更新日 <input type="date" name="base_date" required></label>
     <label>平均取得額（1万口あたり、円） <input type="number" name="avg_acquisition_amount_yen" min="0" step="any" required></label>
     <label>分配金（毎月、円） <input type="number" name="monthly_distribution_yen" min="0" step="1" value="0" required></label>
   </form>
@@ -76,7 +76,7 @@
     <label>分配金の取扱いの列 <input type="text" name="distribution_course_col" placeholder="例：分配金の取扱い"></label>
     <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
-    <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
+    <label>データ更新日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
     <label>平均取得額の列 <input type="text" name="avg_acquisition_amount_col" placeholder="例：平均取得単価"></label>
     <label>分配金の列 <input type="text" name="monthly_distribution_col" placeholder="例：分配金"></label>
     <label>証券会社
