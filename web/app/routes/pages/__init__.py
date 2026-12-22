@@ -16,8 +16,8 @@ benefit_memos／settings／candidates）。複数画面・画面外から使う
 集約したもので、main.py／routes/holdings.py が使う
 _prev_trading_date は common から再公開する（従来の
 app.routes.pages 経由の import を保つため）。
-データ更新画面（data.py）は取得ロックと fetch_all の注入が
-要るため、この集約には含めず main.py が組み立てる（#441）。
+データ更新画面（data.py）も #640 で手動取得の入口を廃止し、
+注入が不要になったためこの集約に含める。
 """
 from fastapi import APIRouter
 
@@ -28,6 +28,7 @@ from app.routes.pages import (
     candidates,
     component_catalog,
     dashboard,
+    data,
     expenses,
     logs,
     orders,
@@ -55,5 +56,6 @@ for _mod in (
     expenses,
     stock_detail,
     component_catalog,
+    data,
 ):
     router.include_router(_mod.router)

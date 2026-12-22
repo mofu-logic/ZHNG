@@ -118,8 +118,8 @@ def install_request_logging(app, tracer):
     @app.middleware("http")
     async def request_logging(request: Request, call_next):
         path = request.url.path
-        if path in ("/healthz", "/api/fetch-status"):
-            # Health checks and the data page's polling would flood the log.
+        if path == "/healthz":
+            # Health checks would flood the log.
             return await call_next(request)
         start = time.perf_counter()
         with tracer.start_as_current_span(f"{request.method} {path}"):

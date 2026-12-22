@@ -219,22 +219,6 @@ def test_dashboard_priceless_holding_is_unfetched(client, db):
     assert "現在値：未取得" in page
 
 
-def test_data_page_lists_registered_only_with_priceless_row(client, db):
-    seed_settings(db)
-    _seed_priced_holding(db)
-    # 未登録銘柄のスナップショットは一覧に出さない。
-    _seed_snapshot(db, "6666", "2026-12-18", 700, prev_close=690)
-    # 登録銘柄で現在値が無いものは行を出し、現在値・取得日時は ―。
-    _seed_stock(db, "7777", name="価格なし銘柄")
-    _seed_snapshot(db, "7777", "2026-12-18", None, prev_close=300)
-    db.commit()
-    page = client.get("/data").text
-    assert "9999" in page and "1,100" in page
-    assert "2026/12/17 15:30" in page
-    assert "6666" not in page
-    assert "7777" in page
-
-
 def test_summary_priceless_count_uses_snapshot_close(client, db):
     seed_settings(db)
     _seed_priced_holding(db)

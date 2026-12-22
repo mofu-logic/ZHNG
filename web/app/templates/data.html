@@ -3,136 +3,30 @@
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  {{ help_tip("配当予想・銘柄名・市場・業種のJ-Quants反映は、夜間バッチで毎日 " ~ nightly_batch_start_time ~ " JST に自動実行されます。株価は株式相場表の取り込みが正です。
-1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
+  {{ help_tip("銘柄名はEDINETの最新提出者名、配当予想はJ-Quants（無料枠は12週間遅延）、PBRなどの指標はEDINETの財務系列から計算しています。株価は各取引所の相場表の取り込みが正です。", tip_right=true) }}
 </div>
-<div class="note" id="run-status">
-  {% if fetching %}取得を実行中です…{% endif %}
-</div>
-<form method="post" action="/fetch" class="fetch-form">
-  <button type="submit" id="fetch-btn" {% if fetching %}disabled{% endif %}>J-Quantsの配当予想と銘柄情報を今すぐ更新</button>
-</form>
 
-<h2>取得履歴（直近3回）</h2>
+<h2>データ取得結果</h2>
 <div class="section-body">
 <div class="tblwrap">
 <table>
-  <thead><tr><th>開始</th><th>終了</th><th>進捗</th><th>結果</th><th>種別</th></tr></thead>
+  <thead><tr><th>項目</th><th>状態</th><th>最新データ</th><th>最終成功</th><th>件数・内容</th><th>次回予定</th></tr></thead>
   <tbody>
-  {% for r in runs %}
-    <tr>
-      <td class="nowrap">{{ r.started_at.strftime('%Y/%m/%d %H:%M') if r.started_at else '' }}</td>
-      <td class="nowrap">{{ r.finished_at.strftime('%Y/%m/%d %H:%M') if r.finished_at else '実行中' }}</td>
-      <td class="nowrap">{% if r.total_count %}{{ r.done_count or 0 }}／{{ r.total_count }} 件 完了{% else %}―{% endif %}</td>
-      <td class="nowrap">{{ r.result }}</td>
-      <td class="nowrap">{{ r.kind }}</td>
+  {% for group, rows in groups %}
+    <tr><th colspan="6">{{ group }}</th></tr>
+    {% for r in rows %}
+    <tr{% if r.failed %} class="neg"{% endif %}>
+      <td class="nowrap">{{ r.label }}</td>
+      <td class="nowrap">{{ r.status }}</td>
+      <td class="nowrap">{{ r.latest }}</td>
+      <td class="nowrap">{{ r.last_success }}</td>
+      <td class="nowrap">{{ r.content }}</td>
+      <td class="nowrap">{{ r.next_plan }}</td>
     </tr>
+    {% endfor %}
   {% endfor %}
   </tbody>
 </table>
 </div>
-{% if not runs %}<div class="note" id="runs-empty-note">取得履歴はまだありません。</div>{% endif %}
 </div>
-
-<h2>日次データ（直近3回）</h2>
-<div class="section-body">
-<div class="note">取得したデータを日毎に別テーブルへ保存しています（終値・前日終値・始高安・出来高・1株配当（会社予想）・配当利回り・PER）。1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。</div>
-<div class="tblwrap daily-tblwrap">
-<table>
-  <thead><tr><th>日付</th><th class="num">銘柄数</th></tr></thead>
-  <tbody>
-  {% for d in daily %}
-    <tr><td class="date">{{ d.snap_date }}</td><td class="num">{{ d.codes }}</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
-{% if not daily %}<div class="note" id="daily-empty-note">日次データはまだありません。</div>{% endif %}
-</div>
-
-<h2>最新の取得値</h2>
-<div class="section-body">
-<div class="tblwrap">
-<table id="latest-prices" data-sort-mode="server">
-  <thead><tr><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable num" data-type="num" data-sort="price">現在値</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable" data-type="str" data-sort="captured_at">取得日時</th></tr></thead>
-  <tbody id="latest-prices-tbody">
-{% include "data_rows.html" %}
-  </tbody>
-</table>
-</div>
-{% if not prices %}<div class="note" id="latest-empty-note">最新の取得値はまだありません。</div>{% endif %}
-</div>
-
-<script>
-  const statusEl = document.getElementById('run-status');
-  const btn = document.getElementById('fetch-btn');
-  async function poll() {
-    try {
-      const r = await fetch('/api/fetch-status');
-      const s = await r.json();
-      if (s.running) {
-        statusEl.textContent = '取得を実行中です： ' + s.done + '／' + s.total + ' 件 完了';
-        btn.disabled = true;
-        setTimeout(poll, 10000);
-      } else if (statusEl.textContent.includes('実行中')) {
-        location.reload();
-      }
-    } catch (e) { setTimeout(poll, 15000); }
-  }
-  {% if fetching %}poll();{% endif %}
-
-  // Server-side sorting (Issue #295): clicking a sortable header
-  // fetches only the re-ordered rows from /data/rows and replaces
-  // the tbody contents (no page reload). Header clicks, the clear
-  // button and the saved-sort restore are wired by the shared
-  // script in base.html; it only records the state and notifies
-  // this page through these events.
-  const latestTable = document.getElementById('latest-prices');
-  const latestTbody = document.getElementById('latest-prices-tbody');
-  const latestHeaders = Array.from(
-    latestTable.querySelectorAll('thead th'));
-  let latestSort = null;
-  function latestStripe() {
-    Array.from(latestTbody.querySelectorAll('tr')).forEach((r, i) => {
-      r.classList.toggle('alt', i % 2 === 1);
-    });
-  }
-  let latestSeq = 0;
-  let latestAbort = null;
-  async function refreshLatestRows() {
-    const seq = ++latestSeq;
-    if (latestAbort) latestAbort.abort();
-    const params = new URLSearchParams();
-    if (latestSort) {
-      params.set('sort', latestSort.key);
-      params.set('dir', latestSort.dir);
-    }
-    const controller = new AbortController();
-    latestAbort = controller;
-    let html;
-    try {
-      const r = await fetch('/data/rows?' + params.toString(),
-        { signal: controller.signal });
-      html = await r.text();
-    } catch (e) {
-      if (seq !== latestSeq || e.name === 'AbortError') return;
-      throw e;
-    }
-    if (seq !== latestSeq) return;
-    latestTbody.innerHTML = html;
-    latestStripe();
-  }
-  function onLatestServerSort(e) {
-    const th = latestHeaders[e.detail.idx];
-    if (!th || !th.dataset.sort) return;
-    latestSort = {key: th.dataset.sort, dir: e.detail.dir};
-    refreshLatestRows();
-  }
-  latestTable.addEventListener('server-sort-change', onLatestServerSort);
-  latestTable.addEventListener('server-sort-clear', () => {
-    latestSort = null;
-    refreshLatestRows();
-  });
-  latestTable.addEventListener('server-sort-restore', onLatestServerSort);
-</script>
 {% endblock %}

@@ -6,7 +6,8 @@
 - 見た目は .note に統一する。
 
 対象:
-1. データ更新の表(取得履歴・日次データ・最新の取得値)に .note の空状態を足す
+1. データ更新の表（#640 以降はデータ取得結果の表1つ。記録が無い
+   項目は「記録なし」と出す）
 2. 保有株一覧に絞り込み結果0件の注記を出す(マスタの既存実装に合わせる)
 3. 購入候補の空状態の文言を目録の言い回しに揃える
 4. 株式イベントの空状態で注記が2つ並ぶのを1つにする
@@ -38,46 +39,11 @@ def _has_note_with(body, text):
 # ---------------------------------------------------------------- 1. データ更新
 
 def test_data_page_empty_states(client, db):
+    # #640: 記録が無い項目は正常と出さず「記録なし」と出す。
     seed_settings(db)
     page = client.get("/data").text
-
-    runs = _section(page, "取得履歴", "日次データ")
-    assert _has_note_with(runs, "取得履歴はまだありません。"), (
-        "取得履歴が0件のとき .note の空状態"
-        "「取得履歴はまだありません。」がありません"
-    )
-
-    daily = _section(page, "日次データ", "最新の取得値")
-    assert _has_note_with(daily, "日次データはまだありません。"), (
-        "日次データが0件のとき .note の空状態"
-        "「日次データはまだありません。」がありません"
-    )
-
-    prices = _section(page, "最新の取得値")
-    assert _has_note_with(prices, "最新の取得値はまだありません。"), (
-        "最新の取得値が0件のとき .note の空状態"
-        "「最新の取得値はまだありません。」がありません"
-    )
-
-
-def test_data_page_no_empty_state_when_data_present(client, db):
-    # データがある表には空状態の注記を出さない。
-    seed_settings(db)
-    seed_stock_holding(db)  # スナップショットに最新の取得値ができる
-    db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
-        " VALUES ('9999', '2026-11-25', 1000)"
-    )
-    db.execute(
-        "INSERT INTO fetch_runs(started_at, finished_at, total_count,"
-        " done_count, ok_count, ng_count, note)"
-        " VALUES (now(), now(), 1, 1, 1, 0, 'batch')"
-    )
-    db.commit()
-    page = client.get("/data").text
-    assert "取得履歴はまだありません。" not in page
-    assert "日次データはまだありません。" not in page
-    assert "最新の取得値はまだありません。" not in page
+    assert "データ取得結果" in page
+    assert "記録なし" in page
 
 
 # ------------------------------------------------- 2. 保有株一覧の絞り込み0件

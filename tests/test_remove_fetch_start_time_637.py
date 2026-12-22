@@ -5,9 +5,9 @@
   バッチは01:00 JST固定にする。
 - 設定APIの入出力に fetch_start_time は含めない。保存行は
   マイグレーションで削除する。
-- 保有株一覧・データ更新画面の注記は固定時刻01:00を表示し、
-  スケジューラと同じ定数を引く（古い保存行が残っていても
-  表示・実行時刻は変わらない）。
+- 保有株一覧の注記とデータ更新画面の次回予定（#640）は固定
+  時刻01:00を表示し、スケジューラと同じ定数を引く（古い保存行が
+  残っていても表示・実行時刻は変わらない）。
 - スケジューラは設定をDBから読み直さない。
 """
 import asyncio
@@ -87,11 +87,9 @@ def test_dashboard_shows_fixed_batch_time(client, db):
 def test_data_page_shows_fixed_batch_time(client, db):
     _seed_stale_start_time(db)
     page = client.get("/data").text
-    assert (
-        "配当予想・銘柄名・市場・業種のJ-Quants反映は、"
-        "夜間バッチで毎日 01:00 JST に自動実行されます。"
-    ) in page
-    assert "毎日 02:30 JST" not in page
+    # #640の新画面では次回予定「毎日01:00」で固定時刻を示す
+    assert "毎日01:00" in page
+    assert "02:30" not in page
 
 
 # --- スケジューラは01:00固定で、設定を読み直さない ------------------

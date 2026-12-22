@@ -1,7 +1,7 @@
-"""夜間バッチと手動取得のパイプライン（取得本体と入口、#502）。
+"""夜間バッチのパイプライン（取得本体と入口、#502）。
 
-実行内容は J-Quants蓄積分（銘柄名・市場・業種・配当予想）の
-本体DBへの反映（jquants_apply.py）だけである。株価は株式
+実行内容は蓄積分（配当予想・市場・業種など。銘柄名はEDINET
+最新提出者名）の本体DBへの反映（jquants_apply.py）だけである。株価は株式
 相場表取り込みが正で、このパイプラインでは終値を保存しない
 ため、市場が開いている時間帯でも開始できる。
 
@@ -11,9 +11,8 @@
 - スケジューラ: fetch_scheduler.py
 - 取引日判定・祝日カレンダー: trading_calendar.py（#199）
 
-db() と取得ロックは呼び出し側から注入する。手動取得 (/fetch) と
-夜間バッチ (scheduler) が同じロックを共有するためで、ロックの
-実体は main.py が持つ (_fetch_lock)。
+db() と取得ロックは呼び出し側から注入する。ロックの実体は
+main.py が持つ (_fetch_lock)。
 """
 
 import logging
@@ -52,8 +51,7 @@ def _analysis_db_factory():
 
 
 async def fetch_all(note="manual", *, db=_default_db, lock):
-    """J-Quants反映を1回実行する。lock は必須:
-    手動取得と夜間バッチが同じロックを共有するため、呼び出し側
+    """蓄積データの反映を1回実行する。lock は必須で、呼び出し側
     (main.py の _fetch_lock) を渡すこと。"""
     if lock.locked():
         return

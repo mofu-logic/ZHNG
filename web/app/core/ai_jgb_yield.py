@@ -163,6 +163,15 @@ def _read_cache():
     return result, fetched_at
 
 
+def read_cached_jgb_10y_yield():
+    """保存済みキャッシュを (結果dict, 取得日時) で返す。
+
+    無い・壊れている場合は None。取得には行かない（表示側が
+    最終成功として参照するための読み口。Issue #640）。
+    """
+    return _read_cache()
+
+
 def _write_cache(result, fetched_at):
     """キャッシュを書く。失敗しても相談を失敗にしない（記録だけ）。"""
     path = _cache_path()

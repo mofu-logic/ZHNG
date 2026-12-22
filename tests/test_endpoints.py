@@ -501,49 +501,14 @@ def _insert_run(db, **kw):
     db.commit()
 
 
-def test_data_page_run_results(client, db):
-    _insert_run(db, finished_at=None)  # running -> result "―"
-    _insert_run(db, ok_count=None)  # finished without counts -> 中断
-    _insert_run(db, ok_count=63, ng_count=0)  # success
+def test_data_page_shows_apply_result(client, db):
+    # #640: データ取得結果の表に蓄積データの反映の成否が出る。
+    _insert_run(db, ok_count=63, ng_count=0)
     r = client.get("/data")
     assert r.status_code == 200
-    assert "成功 63件 ／ 失敗 0件" in r.text
-    assert "中断" in r.text
-    assert "自動取得" in r.text
-
-
-def test_data_page_date_cells_use_nowrap_class(client, db):
-    db.execute(
-        "INSERT INTO stocks(code, name, market)"
-        " VALUES ('9999', 'テスト銘柄', '東証')"
-    )
-    db.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
-        " VALUES ('9999', '2026-11-25', 1000)"
-    )
-    db.commit()
-    page = client.get("/data").text
-    # The snapshot date and the latest-price timestamp carry the .date
-    # (white-space: nowrap) class so they never wrap onto two lines.
-    # The price timestamp is the snap_date at 15:30 JST (#441).
-    assert '<td class="date">2026-11-25</td>' in page
-    assert '<td class="date">2026/11/25 15:30</td>' in page
-
-
-def test_fetch_status_api(client, db):
-    _insert_run(db, ok_count=63, ng_count=0)
-    r = client.get("/api/fetch-status")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["total"] == 63
-    assert body["done"] == 63
-    assert body["ok"] == 63
-    assert body["finished"] is True
-
-
-def test_fetch_status_no_runs(client, db):
-    r = client.get("/api/fetch-status")
-    assert r.json() == {"running": False}
+    assert "データ取得結果" in r.text
+    assert "蓄積データの反映" in r.text
+    assert "成功63件" in r.text
 
 
 def test_summary_single_snapshot_fallbacks(client, db):
