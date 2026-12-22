@@ -245,7 +245,7 @@ def test_sweep_emits_warning_log_with_closed_count(
     _insert(db, "running", code="2222")
     _insert(db, "succeeded", answer="既存の回答", elapsed=1.5)
     # stock-app ロガーは propagate=False のため caplog へ届ける
-    # （test_fetch_start_time の前例）。
+    # （既存テストの前例）。
     monkeypatch.setattr(main.logger, "propagate", True)
     with caplog.at_level(logging.WARNING):
         _run_startup()

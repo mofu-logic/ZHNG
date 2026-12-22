@@ -4,15 +4,18 @@ fetch_service.py から切り出した（Issue #441）。fetch_all と
 現在時刻は呼び出し側（fetch_service の薄い包み）が渡す。
 テストが fetch_service.fetch_all / fetch_service.datetime を
 差し替える接点を従来どおり効かせるためで、実体はここに置く。
+
+開始時刻は01:00 JST固定（Issue #637）。設定では変更できない。
+表示側（保有株一覧・データ更新画面の注記）もこの定数を引く。
 """
 import asyncio
 import logging
 from datetime import timedelta
 
-from app.fetch_state import _set_retry_scheduled
-from app.settings import app_config
-
 logger = logging.getLogger("stock-app")
+
+# 夜間バッチの開始時刻（JST）。実行と表示の両方が引く唯一の正。
+NIGHTLY_BATCH_START_TIME = "01:00"
 
 
 def next_run_at(now, start_time):
@@ -26,23 +29,20 @@ def next_run_at(now, start_time):
 
 
 async def scheduler(*, db, lock, fetch_all, now_fn):
-    """設定された開始時刻 (fetch_start_time、デフォルト01:00 JST) に
+    """毎日01:00 JST（NIGHTLY_BATCH_START_TIME）に
     fetch_all("batch") を実行する。lock は必須 (fetch_all の docstring
-    を参照)。待機中は最大60秒ごとに設定を読み直して次回を再計算する
-    ので、開始時刻の変更は再起動なしで反映される。設定時刻を過ぎた
-    時刻への変更では即時実行せず、次回発生時刻に実行する。
+    を参照)。待機中は最大60秒ごとに次回を再計算するので、時計の
+    ずれやサスペンドからの復帰でも開始時刻を取りこぼさない。
     fetch_all("batch") が例外で落ちた場合は30分後に1回だけ
     fetch_all("batch-retry") で再試行する。再試行予定時刻も通常の
-    次回開始時刻と並ぶ「次の予定」として同じループで扱い、待機中の
-    60秒ごとの設定読み直しは止めない。再試行が例外で落ちても
-    それ以上は再試行せず、例外はログに残す。"""
+    次回開始時刻と並ぶ「次の予定」として同じループで扱う。
+    再試行が例外で落ちてもそれ以上は再試行せず、例外はログに残す。
+    db は fetch_all へ渡すためだけに受け取る（設定は読まない）。"""
     retry_at = None
     while True:
         try:
-            with db() as conn:
-                start_time = app_config(conn)["fetch_start_time"]
             now = now_fn()
-            target = next_run_at(now, start_time)
+            target = next_run_at(now, NIGHTLY_BATCH_START_TIME)
             is_retry = retry_at is not None and retry_at <= target
             if is_retry:
                 target = retry_at
@@ -60,18 +60,16 @@ async def scheduler(*, db, lock, fetch_all, now_fn):
             )
             if is_retry:
                 retry_at = None
-                _set_retry_scheduled(None)
             try:
                 await fetch_all(note, db=db, lock=lock)
             except Exception:
                 logger.exception(failure_message)
                 if not is_retry:
                     retry_at = now_fn() + timedelta(minutes=30)
-                    _set_retry_scheduled(retry_at)
         except Exception:
-            # 設定の読み直しは最大60秒ごとに行うため、一時的なDB障害で
-            # 例外がループを抜けるとスケジューラが恒常停止してしまう。
-            # 記録してバックオフを挟み、次の反復で回復を待つ。
+            # 一時的な障害で例外がループを抜けるとスケジューラが
+            # 恒常停止してしまう。記録してバックオフを挟み、次の
+            # 反復で回復を待つ。
             logger.exception(
                 "scheduler iteration failed; retrying in 60 seconds"
             )

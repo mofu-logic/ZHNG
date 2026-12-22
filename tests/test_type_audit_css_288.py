@@ -13,8 +13,7 @@
    ルールと、浮き要素であるトースト（控えめな影を認める
    決定に変更）にだけ残る。
 3. 共通入力欄のセレクタに input[type="time"] を含める。
-   設定画面の開始時刻欄（settings.html の
-   <input type="time" name="fetch_start_time">）が、text／
+   時刻入力欄（現行画面には無いが、型として）が、text／
    number／date と同じ入力欄の型（14px・padding・枠線・
    角丸 var(--radius-sm)）に乗るようにする。
 
@@ -131,7 +130,7 @@ def test_common_input_rule_includes_time_input():
     parts = [part.strip() for part in sel.split(",")]
     assert "input[type=time]" in parts, (
         "共通入力欄のセレクタに input[type=time] が含まれていません。"
-        "設定画面の開始時刻欄が入力欄の型に乗りません "
+        "時刻入力欄が入力欄の型に乗りません "
         f"(selector: {sel!r})"
     )
 
@@ -144,9 +143,7 @@ def test_common_input_rule_keeps_existing_types():
         assert existing in parts, (
             f"共通入力欄のセレクタから {existing} が外れています"
         )
-    # The settings page really does render a time input that
-    # this shared rule is meant to cover.
+    # 設定画面の開始時刻欄は #637 で廃止されたため、time 入力欄が
+    # 残っていないことも確認する（CSS の型自体は残す）。
     settings = SETTINGS_TEMPLATE.read_text(encoding="utf-8")
-    assert 'type="time"' in settings and "fetch_start_time" in settings, (
-        "settings.html に開始時刻の time 入力欄がありません"
-    )
+    assert 'type="time"' not in settings

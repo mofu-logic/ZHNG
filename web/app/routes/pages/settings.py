@@ -2,7 +2,6 @@
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app import fetch_service
 from app.db import db
 from app.core.ai_settings import (
     DEFAULT_MAX_TOOL_ROUNDS,
@@ -53,7 +52,6 @@ def settings_page(request: Request, tab: str | None = None):
                 "SELECT * FROM ai_request_templates ORDER BY id"
             ).fetchall()
         ]
-        view["fetch_in_progress"] = fetch_service.fetch_in_progress()
         # top_k 入力欄の上限表示は検証と同じ定数を引く（固定文言に
         # しない）。
         view["top_k_max"] = TOP_K_MAX

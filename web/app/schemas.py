@@ -27,9 +27,7 @@ from app.config import (
 )
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
-    DEFAULT_FETCH_START_TIME,
     DEFAULT_LOG_RETENTION_DAYS,
-    FETCH_START_TIME_PATTERN,
     MAX_BENEFIT_DEADLINE_ALERT_DAYS,
     MAX_LOG_RETENTION_DAYS,
 )
@@ -289,9 +287,6 @@ class SettingsIn(BaseModel):
     otel_enabled: bool = False
     otel_endpoint: str | None = None
     swagger_enabled: bool = False
-    fetch_start_time: str = Field(
-        default=DEFAULT_FETCH_START_TIME, pattern=FETCH_START_TIME_PATTERN
-    )
     benefit_deadline_alert_days: int = Field(
         default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0,
         le=MAX_BENEFIT_DEADLINE_ALERT_DAYS
@@ -358,7 +353,6 @@ class SettingsOut(BaseModel):
     otel_enabled: bool
     otel_endpoint: str
     swagger_enabled: bool
-    fetch_start_time: str
     benefit_deadline_alert_days: int
 
 

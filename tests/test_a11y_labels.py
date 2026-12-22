@@ -4,9 +4,9 @@ SonarQube の Web:InputWithoutLabelCheck 等の指摘への是正を固定する
 テスト。期待する振る舞い（仕様）:
 
 1. 設定画面（/settings）の全ての入力コントロール（KPI 6項目・
-   夜間バッチ開始時刻・優待期限アラート日数（一般タブ）・動作ログ
+   優待期限アラート日数（一般タブ）・動作ログ
    保存期間・OTel スイッチ・OTel エンドポイント・Swagger スイッチ
-   （システムタブ、#567）の12件）に、
+   （システムタブ、#567）の11件）に、
    プログラムから辿れるラベルが付いていること。
 2. 銘柄詳細画面（/stocks/{code}）の対象入力（判断の判断メモ、
    判断の希望購入価格とメモ、保有状態の訂正の表の
@@ -134,7 +134,6 @@ SETTINGS_FIELDS = [
     "target_yield_buy_pct",        # KPI: 平均取得利回り
     "target_yield_now_pct",        # KPI: 平均配当利回り
     "target_yield_portfolio_pct",  # KPI: 配当利回り
-    "fetch_start_time",            # 夜間バッチの開始時刻
     "benefit_deadline_alert_days",  # 優待期限アラート日数
     "log_retention_days",          # 動作ログの保存期間
     "otel_enabled",                # OTel スイッチ

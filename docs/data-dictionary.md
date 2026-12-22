@@ -624,7 +624,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 
 保存の正は `web/app/settings.py`。行が無いキーは既定値
 で読む。数値キーは文字列化した数値、真偽キーは
-`'true'` / `'false'`、時刻キーは `HH:MM` 文字列。
+`'true'` / `'false'`。
 
 | キー | 型 | 既定 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -640,13 +640,14 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
-| `fetch_start_time` | 文字列 `HH:MM` | `01:00` | 夜間バッチ開始時刻（JST）。形式不正は既定に戻す |
 
 導出値で保存しないもの：月あたり所得（税引き後）の
 目標は `年間配当目標 ×（1 − 税率）÷ 12`（四捨五入）を
 表示時に再計算する。保存行は持たない（旧キー
-`target_monthly_income` と `confirm_dialogs_enabled`
-は廃止済みで、マイグレーションで削除される）。
+`target_monthly_income`・`confirm_dialogs_enabled`・
+`fetch_start_time`（夜間バッチ開始時刻、01:00 JST固定化に
+伴い廃止、Issue #637）は廃止済みで、マイグレーションで
+削除される）。
 
 ## 解析用DB（stock_analysis）
 

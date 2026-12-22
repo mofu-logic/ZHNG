@@ -167,7 +167,7 @@ def test_settings_headings_promoted_and_inline_margin_removed():
     assert "<h3" not in text, "settings.html に h3 が残っています"
     assert 'style="margin-top:22px"' not in text
     # 「操作」節は項目3で削除されるため、残る節はすべて h2。
-    for section in ("KPI", "データ取得", "優待", "ログ",
+    for section in ("KPI", "優待", "ログ",
                     "OpenTelemetry連携", "開発者向け", "証券会社"):
         assert re.search(r"<h2[^>]*>\s*" + re.escape(section) + r"\s*</h2>",
                          text), f"節「{section}」が h2 になっていません"

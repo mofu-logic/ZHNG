@@ -2,9 +2,8 @@
 
 routes/master.py から切り出した（Issue #441）。
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
-from app import fetch_service
 from app.db import db
 from app.observability import configure_otlp, emit_event
 from app.schemas import SettingsIn, SettingsOut
@@ -28,22 +27,6 @@ def api_settings_get():
 @router.put("/api/v1/settings", response_model=SettingsOut, tags=["settings"])
 def api_settings_update(payload: SettingsIn):
     with db() as conn:
-        # While a fetch is in progress (running, or waiting for a
-        # scheduled retry), the start time must not move (Issue #236).
-        # The settings form always sends every field, so only a value
-        # that differs from the stored one is a change; reject the
-        # whole update then, and let same-value saves through.
-        if (
-            fetch_service.fetch_in_progress()
-            and payload.fetch_start_time
-            != settings_full_view(conn)["fetch_start_time"]
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "データ取得中のため開始時刻を変更できませんでした"
-                ),
-            )
         before = settings_log_values(conn)
         values = update_settings(conn, **payload.model_dump())
         # A shorter retention applies immediately, not at next startup.

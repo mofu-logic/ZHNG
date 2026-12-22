@@ -5,7 +5,7 @@
 - 設定画面のタブは「一般」「AI」「システム」の順。システムタブの
   URLパラメータは ?tab=system。タブは既存部品（.tabs/.tab の
   リンク、選択中は active）を使う。
-- 一般タブに残る節：KPI / データ取得 / 優待。システムタブへ移る
+- 一般タブに残る節：KPI / 優待（データ取得節は #637 で廃止）。システムタブへ移る
   節：ログ / OpenTelemetry連携 / 開発者向け。AIタブの節は不変。
   証券会社は移行対象に挙がっていないため、一般タブに残る
   （設定項目自体は変えない）。
@@ -44,7 +44,7 @@ import pytest
 
 from conftest import seed_settings
 
-GENERAL_SECTIONS = ["KPI", "データ取得", "優待", "証券会社"]
+GENERAL_SECTIONS = ["KPI", "優待", "証券会社"]
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
 SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
 
@@ -55,7 +55,6 @@ GENERAL_FIELDS = [
     "target_yield_buy_pct",
     "target_yield_now_pct",
     "target_yield_portfolio_pct",
-    "fetch_start_time",
     "benefit_deadline_alert_days",
 ]
 SYSTEM_FIELDS = [
@@ -168,7 +167,7 @@ def _get(client, db, path):
 
 def _assert_general_tab(page):
     assert _headings(page) == GENERAL_SECTIONS, (
-        "一般タブではKPI／データ取得／優待／証券会社だけが"
+        "一般タブではKPI／優待／証券会社だけが"
         "見出しとして並ぶこと（ログ／OpenTelemetry連携／"
         "開発者向けはシステムタブへ移すこと）"
         f"（期待: {GENERAL_SECTIONS!r}、実際: {_headings(page)!r}）"
