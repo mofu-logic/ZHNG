@@ -23,6 +23,9 @@ TEST_DB_URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get(
 os.environ["DATABASE_URL"] = TEST_DB_URL
 # 株式相場表の監視ループは実ネットワークへ出るためテストでは止める
 os.environ["QUOTATION_WATCHER_DISABLED"] = "1"
+# 夜間バッチのスケジューラも止める（01:00固定で、テスト実行が
+# その時刻に重なると実取得へ出るため。Issue #637）
+os.environ["SCHEDULER_DISABLED"] = "1"
 
 # The imports below intentionally come after the sys.path and
 # DATABASE_URL setup above: app reads DATABASE_URL at import time,

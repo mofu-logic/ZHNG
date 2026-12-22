@@ -6,7 +6,6 @@
 ため、市場が開いている時間帯でも開始できる。
 
 関心事ごとの実体は分割先モジュールに置く（Issue #441）。
-- 実行状態: fetch_state.py
 - 価格の妥当性チェック: fetch_guard.py
 - 保存・対象選定・run の記録: fetch_store.py
 - スケジューラ: fetch_scheduler.py
@@ -28,11 +27,6 @@ from app.fetch_guard import (
 )
 from app.fetch_scheduler import next_run_at as next_run_at
 from app.fetch_scheduler import scheduler as _scheduler_impl
-from app.fetch_state import (
-    _set_fetch_running,
-    _set_retry_scheduled as _set_retry_scheduled,
-    fetch_in_progress as fetch_in_progress,
-)
 from app.fetch_store import (
     _finish_run as _finish_run,
     _load_fetch_targets,
@@ -45,8 +39,8 @@ from app.observability import emit_event
 from app.trading_calendar import _refresh_holidays_if_needed
 
 __all__ = [
-    "_price_plausibility_rejection", "_set_retry_scheduled", "fetch_all",
-    "fetch_in_progress", "next_run_at", "save_resolved_snapshot", "scheduler",
+    "_price_plausibility_rejection", "fetch_all",
+    "next_run_at", "save_resolved_snapshot", "scheduler",
 ]
 
 logger = logging.getLogger("stock-app")
@@ -64,44 +58,40 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
     if lock.locked():
         return
     async with lock:
-        _set_fetch_running(True)
+        now = datetime.now(JST)
+        if note == "batch":
+            await _refresh_holidays_if_needed(db, now)
+        with db() as conn:
+            targets = _load_fetch_targets(conn)
+            run_id = _start_fetch_run(conn, note, len(targets))
+        emit_event("fetch.started", run_id=run_id, kind=note,
+                   total=len(targets))
+        ok = ng = 0
+        first_error = None
         try:
-            now = datetime.now(JST)
-            if note == "batch":
-                await _refresh_holidays_if_needed(db, now)
-            with db() as conn:
-                targets = _load_fetch_targets(conn)
-                run_id = _start_fetch_run(conn, note, len(targets))
-            emit_event("fetch.started", run_id=run_id, kind=note,
-                       total=len(targets))
-            ok = ng = 0
-            first_error = None
             try:
-                try:
-                    with analysis_db_conn(
-                            _analysis_db_factory()) as analysis_conn, \
-                            db() as conn:
-                        result = apply_jquants_updates(
-                            conn, analysis_conn, run_id=run_id,
-                            progress=lambda code: _record_fetch_progress(
-                                db, run_id, code))
-                    ok = result["ok"]
-                    ng = result["ng"]
-                    first_error = result["first_error"]
-                except Exception as e:
-                    # 解析用DBが使えない場合は全件失敗として記録する。
-                    logger.exception("J-Quants apply failed (run %s)",
-                                     run_id)
-                    ng = len(targets)
-                    first_error = f"{type(e).__name__}: {e}"[:120]
-                    for target in targets:
-                        _record_fetch_progress(db, run_id, target["code"])
-            finally:
-                await _finish_run(run_id, ok, ng, first_error, db=db)
-            emit_event("fetch.finished", run_id=run_id, kind=note,
-                       ok=ok, ng=ng)
+                with analysis_db_conn(
+                        _analysis_db_factory()) as analysis_conn, \
+                        db() as conn:
+                    result = apply_jquants_updates(
+                        conn, analysis_conn, run_id=run_id,
+                        progress=lambda code: _record_fetch_progress(
+                            db, run_id, code))
+                ok = result["ok"]
+                ng = result["ng"]
+                first_error = result["first_error"]
+            except Exception as e:
+                # 解析用DBが使えない場合は全件失敗として記録する。
+                logger.exception("J-Quants apply failed (run %s)",
+                                 run_id)
+                ng = len(targets)
+                first_error = f"{type(e).__name__}: {e}"[:120]
+                for target in targets:
+                    _record_fetch_progress(db, run_id, target["code"])
         finally:
-            _set_fetch_running(False)
+            await _finish_run(run_id, ok, ng, first_error, db=db)
+        emit_event("fetch.finished", run_id=run_id, kind=note,
+                   ok=ok, ng=ng)
 
 
 async def scheduler(*, db=_default_db, lock):

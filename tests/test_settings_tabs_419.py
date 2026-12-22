@@ -7,7 +7,7 @@
   DESIGN.md 目録の既存タブ（pill形、選択中は navy 背景に白文字、
   .tabs/.tab クラス）を使い、注文と株式イベント画面の既存パターンに
   揃える。タブはリンクで、?tab=general / ?tab=ai / ?tab=system を指す。
-- 一般タブの節：KPI / データ取得 / 優待 / 証券会社
+- 一般タブの節：KPI / 優待 / 証券会社（データ取得節は #637 で廃止）
 - AIタブの節：AIモデル接続 / AIスキル / 要望テンプレート
 - システムタブの節：ログ / OpenTelemetry連携 / 開発者向け
 - タブ状態はURLクエリに持つ（?tab=ai / ?tab=general /
@@ -36,7 +36,6 @@ from conftest import seed_settings, seed_stock_holding
 
 GENERAL_SECTIONS = [
     "KPI",
-    "データ取得",
     "優待",
     "証券会社",
 ]

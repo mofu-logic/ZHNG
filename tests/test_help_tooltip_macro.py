@@ -265,9 +265,9 @@ def test_multiline_tip_text_preserved_in_data_template():
     text = _template("data.html")
     for line in DATA_TIP_LINES:
         assert line in text, f"data.html から文言が欠けています: {line}"
-    assert "fetch_start_time" in text, (
-        "data.html の data-tip 内の取得開始時刻の差し込み"
-        "（fetch_start_time）が失われています"
+    assert "nightly_batch_start_time" in text, (
+        "data.html の data-tip 内の夜間バッチ開始時刻の差し込み"
+        "（nightly_batch_start_time、固定時刻の定数）が失われています"
     )
 
 

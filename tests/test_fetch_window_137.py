@@ -31,7 +31,7 @@ Behavioural specification, written before the implementation:
 Time is frozen by replacing the ``datetime`` class of the two modules
 that own the existing entry points (app.fetch_service for fetch_all,
 app.main for the candidate API), the same pattern as
-tests/test_fetch_start_time.py. The holiday CSV is served (or failed)
+tests/test_remove_fetch_start_time_637.py. The holiday CSV is served (or failed)
 by the fake httpx client, like the Yahoo pages in test_fetch.py.
 
 NOTE on ordering: the holiday-failure test must run before any test

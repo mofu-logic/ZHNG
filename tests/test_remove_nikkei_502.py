@@ -341,11 +341,12 @@ def test_data_page_button_and_description_are_jquants_only(client, db):
 
 
 def test_settings_description_is_jquants_only(client, db):
+    # 「データ取得」節は #637 で廃止され、設定画面に J-Quants反映の
+    # 説明文は無い。日経平均の文言が残っていないことだけ確認する。
     seed_settings(db)
     r = client.get("/settings")
     assert r.status_code == 200
     assert "日経平均" not in r.text
-    assert "J-Quants反映" in r.text
 
 
 # --- 6. マイグレーション 0026 -------------------------------------------

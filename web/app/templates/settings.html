@@ -7,7 +7,7 @@
   <a class="tab{% if settings_tab == 'system' %} active{% endif %}" href="/settings?tab=system">システム</a>
 </div>
 {% if settings_tab == 'general' %}
-<div class="note">KPI・データ取得・優待の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
+<div class="note">KPI・優待の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
 <form id="settings-form" style="max-width:640px">
   <h2>KPI</h2>
@@ -40,22 +40,6 @@
       </tr>
     </tbody>
   </table>
-  </div>
-
-  <h2>データ取得</h2>
-  <div class="section-body">
-  <table>
-    <tbody>
-      <tr>
-        <td><label for="settings-fetch_start_time">夜間バッチの開始時刻</label></td>
-        <td><input type="time" id="settings-fetch_start_time" name="fetch_start_time" value="{{ fetch_start_time }}" style="width:140px"{% if fetch_in_progress %} disabled{% endif %}></td>
-      </tr>
-    </tbody>
-  </table>
-  <div class="note">配当予想・銘柄情報のJ-Quants反映の夜間バッチを開始する時刻（JST）です。変更は再起動なしで反映されます。</div>
-  {% if fetch_in_progress %}
-  <div class="note">データ取得中のため、開始時刻は変更できません。取得が終わってから変更してください。</div>
-  {% endif %}
   </div>
 
   <h2>優待</h2>
@@ -517,7 +501,7 @@
 <script>
   // Saving goes through the JSON API (/api/v1), same as external
   // clients. There is no bulk save button: each item is saved on its
-  // own change (text/number/time on blur, switches as toggled).
+  // own change (text/number on blur, switches as toggled).
   const settingsForm = document.getElementById('settings-form');
   const settingsError = document.getElementById('settings-save-error');
   // The settings form is split across the general / system tabs
@@ -536,7 +520,6 @@
     'otel_enabled': otel_enabled,
     'otel_endpoint': otel_endpoint if otel_endpoint else none,
     'swagger_enabled': swagger_enabled,
-    'fetch_start_time': fetch_start_time,
     'benefit_deadline_alert_days': benefit_deadline_alert_days,
   }|tojson }};
   const FIELD_LABELS = {
@@ -545,7 +528,6 @@
     target_yield_buy_pct: '目標：平均取得利回り',
     target_yield_now_pct: '目標：平均配当利回り',
     target_yield_portfolio_pct: '目標：配当利回り',
-    fetch_start_time: '夜間バッチの開始時刻',
     benefit_deadline_alert_days: '優待期限アラート日数',
     log_retention_days: '動作ログの保存期間',
     otel_endpoint: 'エンドポイント（URL）',
@@ -595,9 +577,6 @@
     if (el.type === 'number' && Number.isNaN(Number(el.value))) {
       return label + 'は数値で入力してください。';
     }
-    if (el.type === 'time' && !/^\d{2}:\d{2}$/.test(el.value)) {
-      return label + 'を時刻で入力してください。';
-    }
     return null;
   }
 
@@ -613,8 +592,6 @@
       el ? Number(el.value) : currentSettings[name];
     const bool = (el, name) =>
       el ? el.checked : currentSettings[name];
-    const text = (el, name) =>
-      el ? el.value : currentSettings[name];
     const otelEndpoint =
       settingsForm.querySelector('[name="otel_endpoint"]');
     return {
@@ -629,7 +606,6 @@
         ? strOrNull(otelEndpoint.value)
         : currentSettings.otel_endpoint,
       swagger_enabled: bool(settingsForm.querySelector('[name="swagger_enabled"]'), 'swagger_enabled'),
-      fetch_start_time: text(settingsForm.querySelector('[name="fetch_start_time"]'), 'fetch_start_time'),
       benefit_deadline_alert_days: num(settingsForm.querySelector('[name="benefit_deadline_alert_days"]'), 'benefit_deadline_alert_days'),
     };
   }

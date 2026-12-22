@@ -13,8 +13,7 @@ out-of-range values are rejected with 422 and nothing is stored.
   target above 100 is unusual but accepted.
 
 The remaining SettingsIn fields already carry their own validation
-(log_retention_days 1..3650, benefit_deadline_alert_days 0..3650,
-fetch_start_time pattern) and are covered by their own test files;
+(log_retention_days 1..3650, benefit_deadline_alert_days 0..3650) and are covered by their own test files;
 the boolean / endpoint fields have no range to check.
 """
 import pytest

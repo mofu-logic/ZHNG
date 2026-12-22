@@ -99,7 +99,7 @@
     <tr>
       <td class="code">{{ code_link(item.code) }}</td>
       <td><a href="/stocks/{{ item.code }}"><span class="name">{{ item.name }}</span></a></td>
-      <td>{% if item.impact == '高' %}<span class="tag attention">高</span>{% else %}<span class="tag">{{ item.impact }}</span>{% endif %}</td>
+      <td>{% set impact_class = {'高': 'impact-high', '中': 'impact-medium', '低': 'impact-low'}.get(item.impact, '') %}<span class="tag{% if impact_class %} {{ impact_class }}{% endif %}">{{ item.impact }}</span></td>
       <td>{{ item.summary }}</td>
       <td>{{ item.content or '―' }}</td>
       <td>{% if item.pdf_url %}<a href="{{ item.pdf_url }}" target="_blank" rel="noopener noreferrer">PDFを開く</a>{% else %}―{% endif %}</td>

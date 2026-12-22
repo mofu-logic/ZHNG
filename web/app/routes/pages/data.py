@@ -13,7 +13,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from app.core.dividend_forecast import dividend_join_sql
 from app.core.yield_change import dividend_yield_sql
 from app.db import db
-from app.settings import app_config
+from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.templating import templates
 
 
@@ -34,7 +34,6 @@ def make_router(*, get_fetch_lock, get_fetch_all):
                 GROUP BY snap_date ORDER BY snap_date DESC LIMIT 3
                 """
             ).fetchall()
-            fetch_start_time = app_config(conn)["fetch_start_time"]
         runs_out = []
         for r in runs:
             d = dict(r)
@@ -52,7 +51,8 @@ def make_router(*, get_fetch_lock, get_fetch_all):
             "data.html",
             dict(
                 runs=runs_out, prices=prices, daily=daily,
-                fetching=get_fetch_lock().locked(), fetch_start_time=fetch_start_time,
+                fetching=get_fetch_lock().locked(),
+                nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
             ),
         )
 
