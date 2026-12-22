@@ -12,6 +12,12 @@
   CSV取り込み・個別入力のどちらでも受け付け、株側も同じ
   許可リスト（ACCOUNT_TYPES）で統一する。既存の「NISA」は
   従来の保有のために残す。
+
+補足2（ろじさん指摘）:
+- 投資信託の「取得額」列は「平均取得額」（1万口あたり）に
+  変える。CSVの平均取得単価を直接入れる。損益は評価額
+  −（保有口数×平均取得額÷10,000）。既存データは
+  migrationで平均取得額へ変換する（保有口数0は0）。
 """
 
 import re
@@ -81,7 +87,7 @@ def _trust_payload(**overrides):
         "units": 123456,
         "base_price_yen": 20000,
         "base_date": "2026-12-20",
-        "acquisition_amount_yen": 200000,
+        "avg_acquisition_amount_yen": 16200,
         "monthly_distribution_yen": 1000,
     }
     payload.update(overrides)
@@ -110,10 +116,10 @@ def test_trust_create_accepts_nisa_frames_as_separate_rows(client, db):
 def test_trust_csv_import_accepts_nisa_frames(client, db):
     _seed_broker(db)
     text = (
-        "ファンド名,口座区分,保有数,基準価額,日付,取得額\n"
-        "成長ファンド,NISA 成長枠,10000,20000,2026/12/20,200000\n"
-        "つみたてファンド,NISA つみたて枠,10000,20000,2026/12/20,200000\n"
-        "特定ファンド,特定,10000,20000,2026/12/20,200000\n")
+        "ファンド名,口座区分,保有数,基準価額,日付,平均取得額\n"
+        "成長ファンド,NISA 成長枠,10000,20000,2026/12/20,16200\n"
+        "つみたてファンド,NISA つみたて枠,10000,20000,2026/12/20,16200\n"
+        "特定ファンド,特定,10000,20000,2026/12/20,16200\n")
     r = client.post(
         "/api/v1/investment-trusts/import",
         data={
@@ -122,7 +128,7 @@ def test_trust_csv_import_accepts_nisa_frames(client, db):
             "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
             "base_date_col": "日付",
-            "acquisition_amount_col": "取得額",
+            "avg_acquisition_amount_col": "平均取得額",
         },
         files={"file": ("trusts.csv", text.encode("utf-8"),
                         "text/csv")})
@@ -170,3 +176,89 @@ def test_account_options_include_nisa_frames(client, db):
     # 株側の絞り込みも同じ並び
     assert "NISA 成長枠" in page
     assert "NISA つみたて枠" in page
+
+
+# --------------------------------------- 平均取得額（補足2）
+
+def _avg_payload(**overrides):
+    payload = _trust_payload()
+    payload.update(overrides)
+    return payload
+
+
+def test_trust_profit_uses_avg_acquisition_amount(client, db):
+    _seed_broker(db)
+    r = client.post("/api/v1/investment-trusts", json=_avg_payload())
+    assert r.status_code == 201, r.text
+    item = r.json()
+    assert item["avg_acquisition_amount_yen"] == 16200
+    assert "acquisition_amount_yen" not in item
+    # 評価額 123456*20000/10000=246912
+    # 損益 = 246912 - round(123456*16200/10000=199998.72) = 46913
+    assert item["evaluation_amount_yen"] == 246912
+    assert item["profit_yen"] == 46913
+
+
+def test_trust_csv_import_takes_avg_price_directly(client, db):
+    _seed_broker(db)
+    text = (
+        "銘柄名,口座区分,保有数,基準価額,日付,平均取得単価\n"
+        "成長ファンド,NISA 成長枠,123456,20000,2026/12/20,16200\n")
+    r = client.post(
+        "/api/v1/investment-trusts/import",
+        data={
+            "broker": BROKER, "has_header": "true",
+            "fund_name_col": "銘柄名",
+            "account_type_col": "口座区分",
+            "units_col": "保有数", "base_price_col": "基準価額",
+            "base_date_col": "日付",
+            "avg_acquisition_amount_col": "平均取得単価",
+        },
+        files={"file": ("trusts.csv", text.encode("utf-8"),
+                        "text/csv")})
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 1, r.json()
+    item = client.get("/api/v1/investment-trusts").json()["items"][0]
+    assert item["avg_acquisition_amount_yen"] == 16200
+    assert item["profit_yen"] == 46913
+
+
+def test_trust_table_column_is_avg_acquisition_amount(client, db):
+    _seed_broker(db)
+    page = client.get("/").text
+    assert "data-sort=\"avg_acquisition_amount_yen\"" in page
+    assert ">平均取得額</th>" in page
+    assert "平均取得額（1万口あたり、円）" in page
+    assert "平均取得額の列" in page
+
+
+def test_migration_converts_acquisition_to_avg(scratch_db):
+    from conftest import run_alembic, scratch_db_url
+
+    conn = scratch_db
+    url = scratch_db_url(conn.info.dbname)
+    run_alembic(url, "upgrade", "0045_nisa_account_frames")
+    conn.execute(
+        "INSERT INTO investment_trusts(fund_name, broker,"
+        " account_type, units, base_price_yen, base_date,"
+        " acquisition_amount_yen, monthly_distribution_yen)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s),"
+        " (%s, %s, %s, %s, %s, %s, %s, %s)",
+        ("変換ファンド", BROKER, "特定", 123456, 20000,
+         "2026-12-20", 200000, 1000,
+         "口数ゼロファンド", BROKER, "特定", 0, 20000,
+         "2026-12-20", 5000, 0))
+    conn.commit()
+    run_alembic(url, "upgrade", "head")
+    cols = {r[0] for r in conn.execute(
+        "SELECT column_name FROM information_schema.columns"
+        " WHERE table_name = %s", ("investment_trusts",)).fetchall()}
+    assert "avg_acquisition_amount_yen" in cols
+    assert "acquisition_amount_yen" not in cols
+    rows = {r[0]: float(r[1]) for r in conn.execute(
+        "SELECT fund_name, avg_acquisition_amount_yen"
+        " FROM investment_trusts").fetchall()}
+    # 平均取得額 = 取得額 * 10000 / 保有口数
+    assert abs(rows["変換ファンド"]
+               - 200000 * 10000 / 123456) < 0.01
+    assert rows["口数ゼロファンド"] == 0

@@ -684,14 +684,15 @@ class InvestmentTrustIn(BaseModel):
     units: int = Field(ge=0)
     base_price_yen: float = Field(ge=0)
     base_date: date
-    acquisition_amount_yen: int = Field(ge=0)
+    avg_acquisition_amount_yen: float = Field(ge=0)
     monthly_distribution_yen: int = Field(default=0, ge=0)
 
-    @field_validator("base_price_yen")
+    @field_validator("base_price_yen",
+                     "avg_acquisition_amount_yen")
     @classmethod
-    def _base_price_finite(cls, v):
+    def _price_finite(cls, v):
         if v != v or v in (float("inf"), float("-inf")):
-            raise ValueError("基準価額が数値として解釈できません")
+            raise ValueError("金額が数値として解釈できません")
         return v
 
 
@@ -704,7 +705,7 @@ class InvestmentTrustOut(BaseModel):
     base_price_yen: float
     base_date: date
     evaluation_amount_yen: int
-    acquisition_amount_yen: int
+    avg_acquisition_amount_yen: float
     profit_yen: int
     monthly_distribution_yen: int
 
