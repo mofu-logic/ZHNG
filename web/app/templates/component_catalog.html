@@ -18,6 +18,9 @@
     <span class="tag" style="background:var(--color-positive); color:var(--color-surface)">positive</span>
     <span class="tag" style="background:var(--color-negative); color:var(--color-surface)">negative</span>
     <span class="tag" style="background:var(--color-attention)">attention</span>
+    <span class="tag" style="background:var(--color-impact-high-bg)">impact-high-bg</span>
+    <span class="tag" style="background:var(--color-impact-medium-bg)">impact-medium-bg</span>
+    <span class="tag" style="background:var(--color-impact-low-bg)">impact-low-bg</span>
     <span class="tag" style="background:var(--color-ink-sub); color:var(--color-surface)">ink-sub</span>
     <span class="tag" style="background:var(--color-ink-faint); color:var(--color-surface)">ink-faint</span>
     <span class="tag" style="background:var(--color-bg)">bg</span>
@@ -195,8 +198,8 @@
 
 <h2>タグ</h2>
 <div class="section-body">
-  {{ spec("状態などの短いラベルを示す", "通常=.tag／注意喚起=.tag.attention（attention 色の文字・枠と太字）") }}
-  <p><span class="tag">通常のタグ</span> <span class="tag attention">到達</span></p>
+  {{ spec("状態などの短いラベルを示す", "通常=.tag／注意喚起=.tag.attention（attention 色の文字・枠と太字）／インパクト=.tag.impact-high（赤系）・.impact-medium（黄系）・.impact-low（青系）") }}
+  <p><span class="tag">通常のタグ</span> <span class="tag attention">到達</span> <span class="tag impact-high">高</span> <span class="tag impact-medium">中</span> <span class="tag impact-low">低</span></p>
 </div>
 
 <h2>タブ</h2>
