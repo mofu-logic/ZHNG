@@ -279,6 +279,8 @@ def test_no_page_template_keeps_its_own_toolbar():
     # orders.html: same static form for the count display at the
     # left end of the toolbar row (tests/test_toolbar_count_
     # placement.py pins each count id in this form).
+    # _investment_trusts_section.html: same static form for the
+    # investment-trust table on the dashboard (Issue #90).
     for p in sorted(TEMPLATES_DIR.glob("*.html")):
         if p.name in (
             "base.html",
@@ -287,6 +289,7 @@ def test_no_page_template_keeps_its_own_toolbar():
             "master.html",
             "benefit_memos.html",
             "orders.html",
+            "_investment_trusts_section.html",
         ):
             continue
         src = p.read_text(encoding="utf-8")

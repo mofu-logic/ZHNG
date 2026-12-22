@@ -81,6 +81,7 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
 TABLES = [
     "quotation_master",
     "quotation_imports",
+    "investment_trusts",
     "asset_items",
     "expense_items",
     "app_logs",

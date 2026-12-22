@@ -553,8 +553,29 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 | `name` | text | NN | 項目名（編集可能） |
 | `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／年）で、小計・合計に含めない |
 | `monthly_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／月）。年金資産の項目（公的年金を除く。追加した任意項目を含む）だけが持つ |
-| `imported_at` | timestamptz | | 株へ保有評価額を取り込んだ時点。金額を手で直すと消える |
+| `imported_at` | timestamptz | | 株・投資信託へ評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
+
+### investment_trusts（投資信託）
+
+非上場の一般投資信託の保有をファンド×証券会社×口座区分ごとに1行で
+持つ（ADR 035）。基準価額は自動取得せず手入力・CSV取り込みで
+更新し、基準日とあわせて保持する。評価額（口数×基準価額
+÷10,000、四捨五入）と損益（評価額−取得額）は表示時に計算し、
+列には持たない。分配金は毎月分配される額で、1年分期待値は
+合計×12で出す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 投資信託ID |
+| `fund_name` | text | NN、UNIQUE（broker・account_typeと組） | ファンド名 |
+| `broker` | text | NN | 証券会社名（brokersマスタの名前。改名時に追随） |
+| `account_type` | text | NN | 口座区分（`特定`／`NISA`／`普通`。許可値はアプリ側の ACCOUNT_TYPES が正） |
+| `units` | bigint | NN、CHECK >= 0 | 保有口数 |
+| `base_price_yen` | numeric | NN、CHECK >= 0 | 基準価額（1万口あたり、円） |
+| `base_date` | date | NN | 基準日（基準価額の時点） |
+| `acquisition_amount_yen` | bigint | NN、CHECK >= 0 | 取得額（円） |
+| `monthly_distribution_yen` | bigint | NN、既定 0、CHECK >= 0 | 分配金（毎月、円） |
 
 ### expense_items（費用項目）
 

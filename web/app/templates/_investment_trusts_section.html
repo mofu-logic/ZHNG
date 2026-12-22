@@ -1,0 +1,282 @@
+<h2>投資信託</h2>
+<div class="note">非上場の一般投資信託です。基準価額は自動取得せず、手入力かCSV取り込みで更新します。基準価額は1万口あたりの金額、分配金は毎月分配される額です。</div>
+<div style="margin: 6px 0 10px">
+  <button type="button" id="trust-add-open">投資信託の追加</button>
+  <button type="button" id="trust-import-open">投資信託のインポート</button>
+</div>
+
+<div class="tbltoolbar"><span class="fcount" id="trust-count">データ数：{{ trust_rows|length }}件</span></div>
+<div class="tblwrap">
+<table id="investment-trusts" data-column-toggle>
+  <thead>
+    <tr>
+      <th class="sortable" data-type="str" data-sort="fund_name" data-column-fixed>ファンド</th>
+      <th class="sortable" data-type="str" data-sort="broker">証券会社</th>
+      <th class="sortable" data-type="str" data-sort="account_type">口座区分</th>
+      <th class="sortable num" data-type="num" data-sort="units">保有口数</th>
+      <th class="sortable num" data-type="num" data-sort="base_price_yen">基準価額</th>
+      <th class="sortable" data-type="str" data-sort="base_date">基準日</th>
+      <th class="sortable num" data-type="num" data-sort="evaluation_amount_yen">評価額</th>
+      <th class="sortable num" data-type="num" data-sort="acquisition_amount_yen">取得額</th>
+      <th class="sortable num" data-type="num" data-sort="profit_yen">損益</th>
+      <th class="sortable num" data-type="num" data-sort="monthly_distribution_yen">分配金</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody id="investment-trusts-tbody">
+{% include "investment_trusts_rows.html" %}
+  </tbody>
+</table>
+</div>
+{% if not trust_rows %}<div class="note" style="margin-top:10px">投資信託はまだありません。「投資信託の追加」か「投資信託のインポート」で登録してください。</div>{% endif %}
+
+<dialog class="dlg" id="trust-edit-dialog" aria-labelledby="trust-edit-title" closedby="any">
+  <div class="dlg-title" id="trust-edit-title">投資信託の追加</div>
+  <form class="addform" id="trust-edit-form" style="display:grid; gap:10px">
+    <label>ファンド名 <input type="text" name="fund_name" maxlength="200" required></label>
+    <label>証券会社
+      <select name="broker" required>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if not brokers %}
+    <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
+    {% endif %}
+    <label>口座
+      <select name="account_type">
+        {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
+    <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
+    <label>基準日 <input type="date" name="base_date" required></label>
+    <label>取得額（円） <input type="number" name="acquisition_amount_yen" min="0" step="1" required></label>
+    <label>分配金（毎月、円） <input type="number" name="monthly_distribution_yen" min="0" step="1" value="0" required></label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="trust-edit-cancel">キャンセル</button>
+    <button type="button" id="trust-edit-save"{% if not brokers %} disabled{% endif %}>追加する</button>
+  </div>
+</dialog>
+
+<dialog class="dlg" id="trust-import-dialog" aria-labelledby="trust-import-title" closedby="any">
+  <div class="dlg-title" id="trust-import-title">投資信託のインポート</div>
+  <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
+    <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
+    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「ファンド名」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。同じファンドが同じ証券会社・口座に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。新規のファンドには保有口数・基準価額と、取得額（平均取得単価からの算出でも可）の列が必要です。基準日の列を指定しない場合は取り込み日を基準日とします。マネックスのCSV（Shift_JIS）なら、ファンド名の列に「銘柄名」、保有口数の列に「保有数」、基準日の列に「日付」、平均取得単価の列に「平均取得単価」を指定できます。分配金はCSVに無いため、列を指定しなければ既存の値を保ち（新規は0円）、あとから編集で訂正してください。</div>
+    <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
+    <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
+    <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
+    <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
+    <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
+    <label>取得額の列 <input type="text" name="acquisition_amount_col" placeholder="例：取得額"></label>
+    <label>平均取得単価の列 <input type="text" name="avg_price_col" placeholder="例：平均取得単価"></label>
+    <label>分配金の列 <input type="text" name="monthly_distribution_col" placeholder="例：分配金"></label>
+    <label>証券会社
+      <select name="broker" required>
+        {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% if not brokers %}
+    <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
+    {% endif %}
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="trust-import-cancel">キャンセル</button>
+    <button type="button" id="trust-import-run"{% if not brokers %} disabled{% endif %}>インポート</button>
+  </div>
+</dialog>
+
+<script>
+  const TRUSTS = {{ editor|tojson }};
+
+  // Server-side sorting (ADR-008): clicking a sortable header
+  // fetches only the re-ordered rows from /investment-trusts/rows
+  // and replaces the tbody contents; the count follows the rows.
+  // Sort state saving / clear / restore is the shared base script.
+  const trustTable = document.getElementById('investment-trusts');
+  const trustTbody = document.getElementById('investment-trusts-tbody');
+  const trustCount = document.getElementById('trust-count');
+  const trustHeaders = Array.from(trustTable.querySelectorAll('thead th'));
+  let trustSort = null;
+  let trustRefreshSeq = 0;
+  let trustRefreshAbort = null;
+  async function refreshTrustRows() {
+    const seq = ++trustRefreshSeq;
+    if (trustRefreshAbort) trustRefreshAbort.abort();
+    const params = new URLSearchParams();
+    if (trustSort) {
+      params.set('sort', trustSort.key);
+      params.set('dir', trustSort.dir);
+    }
+    const controller = new AbortController();
+    trustRefreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch('/investment-trusts/rows?' + params.toString(),
+        { signal: controller.signal });
+      html = await r.text();
+    } catch (e) {
+      if (seq !== trustRefreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== trustRefreshSeq) return;
+    trustTbody.innerHTML = html;
+    trustCount.textContent =
+      'データ数：' + trustTbody.querySelectorAll('tr').length + '件';
+    Array.from(trustTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  trustTable.addEventListener('server-sort-change', (e) => {
+    const th = trustHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    trustSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshTrustRows();
+  });
+  trustTable.addEventListener('server-sort-clear', () => {
+    trustSort = null;
+    refreshTrustRows();
+  });
+  trustTable.addEventListener('server-sort-restore', (e) => {
+    const th = trustHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    trustSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshTrustRows();
+  });
+
+  // Add / edit share one form dialog; saving goes through the API.
+  const editDialog = document.getElementById('trust-edit-dialog');
+  const editForm = document.getElementById('trust-edit-form');
+  const editTitle = document.getElementById('trust-edit-title');
+  const editSaveBtn = document.getElementById('trust-edit-save');
+  let editingId = null;
+  function openTrustEditor(item) {
+    editingId = item ? item.id : null;
+    editTitle.textContent = item ? '投資信託の編集' : '投資信託の追加';
+    editSaveBtn.textContent = item ? '保存する' : '追加する';
+    const values = item || {
+      fund_name: '', account_type: '特定', units: '',
+      base_price_yen: '',
+      base_date: new Date().toLocaleDateString('sv-SE'),
+      acquisition_amount_yen: '', monthly_distribution_yen: 0,
+    };
+    for (const name of ['fund_name', 'units', 'base_price_yen',
+                        'base_date', 'acquisition_amount_yen',
+                        'monthly_distribution_yen']) {
+      editForm.elements[name].value = values[name];
+    }
+    if (item) editForm.elements.broker.value = item.broker;
+    editForm.elements.account_type.value = values.account_type;
+    openFormDialog(editDialog);
+  }
+  document.getElementById('trust-add-open').addEventListener(
+    'click', () => openTrustEditor(null));
+  document.getElementById('trust-edit-cancel').addEventListener(
+    'click', () => closeFormDialog(editDialog));
+  editSaveBtn.addEventListener('click', async () => {
+    if (!editForm.reportValidity()) return;
+    await withBusy(editSaveBtn, async () => {
+      const payload = {
+        fund_name: editForm.elements.fund_name.value.trim(),
+        broker: editForm.elements.broker.value,
+        account_type: editForm.elements.account_type.value,
+        units: Number(editForm.elements.units.value),
+        base_price_yen: Number(editForm.elements.base_price_yen.value),
+        base_date: editForm.elements.base_date.value,
+        acquisition_amount_yen: Number(
+          editForm.elements.acquisition_amount_yen.value),
+        monthly_distribution_yen: Number(
+          editForm.elements.monthly_distribution_yen.value),
+      };
+      const url = editingId
+        ? '/api/v1/investment-trusts/' + editingId
+        : '/api/v1/investment-trusts';
+      await apiJson(editingId ? 'PUT' : 'POST', url, payload,
+                    editingId ? '保存できませんでした'
+                              : '追加できませんでした');
+      location.reload();
+    });
+  });
+
+  document.addEventListener('click', async (e) => {
+    const editBtn = e.target.closest('[data-edit-trust]');
+    if (editBtn) {
+      const item = TRUSTS.find(
+        t => t.id === Number(editBtn.dataset.editTrust));
+      if (item) openTrustEditor(item);
+      return;
+    }
+    const delBtn = e.target.closest('[data-delete-trust]');
+    if (!delBtn) return;
+    const name = delBtn.dataset.deleteName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '投資信託を削除しますか？',
+        message: name + ' を削除します。',
+        okText: '削除する', cancelText: 'キャンセル', danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/investment-trusts/' + delBtn.dataset.deleteTrust,
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(d, r.status,
+                                       '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: name + ' を削除しました。',
+    });
+    if (done) location.reload();
+  });
+
+  const importDialog = document.getElementById('trust-import-dialog');
+  const importForm = document.getElementById('trust-import-form');
+  document.getElementById('trust-import-open').addEventListener(
+    'click', () => openFormDialog(importDialog));
+  document.getElementById('trust-import-cancel').addEventListener(
+    'click', () => closeFormDialog(importDialog));
+  const importRunBtn = document.getElementById('trust-import-run');
+  importRunBtn.addEventListener('click', async () => {
+    await withBusy(importRunBtn, async () => {
+      const fd = new FormData(importForm);
+      ['account_type_col', 'units_col', 'base_price_col',
+       'base_date_col', 'acquisition_amount_col', 'avg_price_col',
+       'monthly_distribution_col'
+      ].forEach(name => {
+        if (!(fd.get(name) || '').trim()) fd.delete(name);
+      });
+      const r = await fetch('/api/v1/investment-trusts/import',
+                            {method: 'POST', body: fd});
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        await showDialog({
+          title: 'インポートできませんでした',
+          message: apiFailureMessage(d, r.status,
+                                     'エラーが発生しました'),
+        });
+        return;
+      }
+      const s = await r.json().catch(() => ({}));
+      let message = '取り込み ' + (s.imported ?? 0) +
+        ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
+      if (s.header_skipped) {
+        message += '\n先頭行をヘッダ行として読み飛ばしました';
+      }
+      if (s.failures && s.failures.length) {
+        message += '\n' + s.failures.map(
+          f => f.row + '行目：' + f.reason).join('\n');
+      }
+      closeFormDialog(importDialog);
+      await showDialog({title: 'インポート結果', message});
+      location.reload();
+    });
+  });
+</script>

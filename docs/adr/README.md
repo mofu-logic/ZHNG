@@ -47,3 +47,4 @@
 | 032 | [PBR・自己資本比率・時価総額・ROEはEDINET財務系列から一般的な定義で計算する](032-edinet-indicators.md) | Accepted | 2026-12-21 |  |
 | 033 | [銘柄名はEDINET最新提出者名を正とし、引けない銘柄だけJ-Quants等で補う](033-edinet-stock-name.md) | Accepted | 2026-12-22 | Decision 項 1 の対象書類種別の範囲は ADR 034 で置き換え（部分） |
 | 034 | [EDINET提出者名の対象書類種別を発行者本人の提出19種別へ広げる](034-edinet-issuer-doc-types.md) | Accepted | 2026-12-22 |  |
+| 035 | [投資信託は自動取得せず手入力とCSV取り込みで管理する](035-investment-trusts-manual.md) | Accepted | 2026-12-22 |  |

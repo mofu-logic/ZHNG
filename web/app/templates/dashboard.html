@@ -6,8 +6,11 @@
 
 <div class="kpis">
   <div class="kpi"><div class="k">保有株 評価額合計{{ help_tip("保有している全銘柄について「現在値 × 保有株数」を合計した、今の時価での評価額です。") }}</div><div class="v">¥{{ kpi.total_value|yen }}</div><div class="t">{{ kpi.count }}銘柄</div></div>
+  <div class="kpi"><div class="k">投資信託 評価額合計{{ help_tip("投資信託の表の評価額（保有口数 × 基準価額（1万口あたり）÷ 10,000）の合計です。基準価額は手入力かCSV取り込みで更新します。") }}</div><div class="v">¥{{ kpi.trust_total_value|yen }}</div><div class="t">{{ kpi.trust_count }}ファンド</div></div>
+  <div class="kpi"><div class="k">損益合計{{ help_tip("保有株の損益（現在値が取得できている銘柄）と投資信託の損益（評価額 − 取得額）の合計です。") }}</div><div class="v">¥{{ kpi.total_pnl|signed }}</div><div class="t">保有株＋投資信託</div></div>
   <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
+  <div class="kpi"><div class="k">分配金1年分期待値{{ help_tip("投資信託の表の分配金（毎月分配される額）の合計 × 12 です。分配金の増減は見込んでいません。") }}</div><div class="v">¥{{ kpi.trust_annual_distribution|yen }}</div><div class="t">毎月分配の合計 × 12</div></div>
   <div class="kpi"><div class="k">月あたり所得（税引き後）{{ help_tip("年間配当予想（税引き前）から税金を引いて、12か月で割った金額です。計算：年間配当予想 ×（1 − 税率）÷ 12。税率は設定タブで変更できます。") }}</div><div class="v">¥{{ kpi.monthly|yen }}</div><div class="t">目標 ¥{{ kpi.target_monthly|yen }}</div></div>
   <div class="kpi"><div class="k">平均配当利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均したものです。保有額の大きい・小さいは考慮しません。今買うとした場合の利回りの目安です。") }}</div><div class="v">{{ kpi.avg_y_now|pct }}</div><div class="t">目標 {{ kpi.target_y_now|pct }} ／ 「1株配当 ÷ 現在値」の平均</div></div>
   <div class="kpi"><div class="k">平均取得利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。") }}</div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
@@ -16,6 +19,7 @@
 {% if kpi.avg_y_now_excluded %}<div class="note">現在値または配当予想がないため、平均配当利回りに含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
 {% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価または配当予想がないため、平均取得利回りに含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
 
+<h2>株式</h2>
 <div style="margin: 6px 0 10px">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
@@ -90,6 +94,8 @@
 
 {% if not items %}<div class="note" style="margin-top:10px">保有銘柄はまだありません。</div>{% endif %}
 <div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有銘柄はありません。</div>
+
+{% include "_investment_trusts_section.html" %}
 
 <dialog class="dlg" id="holding-add-dialog" aria-labelledby="holding-add-title" closedby="any">
   <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>

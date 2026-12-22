@@ -626,6 +626,7 @@ class AssetViewOut(BaseModel):
     categories: list[AssetCategoryOut]
     total_yen: int
     stock_value_diff_yen: int | None
+    investment_trust_value_diff_yen: int | None
 
 
 class AssetMutationOut(AssetViewOut):
@@ -670,3 +671,58 @@ class ExpenseViewOut(BaseModel):
 
 class ExpenseMutationOut(ExpenseViewOut):
     item: ExpenseItemOut
+
+
+class InvestmentTrustIn(BaseModel):
+    fund_name: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200)]
+    broker: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=100)]
+    account_type: str = Field(
+        default="特定",
+        pattern="^(" + "|".join(ACCOUNT_TYPES) + ")$")
+    units: int = Field(ge=0)
+    base_price_yen: float = Field(ge=0)
+    base_date: date
+    acquisition_amount_yen: int = Field(ge=0)
+    monthly_distribution_yen: int = Field(default=0, ge=0)
+
+    @field_validator("base_price_yen")
+    @classmethod
+    def _base_price_finite(cls, v):
+        if v != v or v in (float("inf"), float("-inf")):
+            raise ValueError("基準価額が数値として解釈できません")
+        return v
+
+
+class InvestmentTrustOut(BaseModel):
+    id: int
+    fund_name: str
+    broker: str
+    account_type: str
+    units: int
+    base_price_yen: float
+    base_date: date
+    evaluation_amount_yen: int
+    acquisition_amount_yen: int
+    profit_yen: int
+    monthly_distribution_yen: int
+
+
+class InvestmentTrustListOut(BaseModel):
+    items: list[InvestmentTrustOut]
+    evaluation_total_yen: int
+    profit_total_yen: int
+    annual_distribution_yen: int
+
+
+class InvestmentTrustImportFailureOut(BaseModel):
+    row: int
+    reason: str
+
+
+class InvestmentTrustImportOut(BaseModel):
+    imported: int
+    failed: int
+    failures: list[InvestmentTrustImportFailureOut]
+    header_skipped: bool
