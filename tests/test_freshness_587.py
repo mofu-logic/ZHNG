@@ -11,13 +11,14 @@
   寄せる。既存マスタ（quotation_master、市場ごと）より古い日付の
   取り込みでは反映しない。未登録銘柄は stocks に作らない。
   銘柄名は相場表の略称で上書きしない。
-- 夜間反映（jquants_apply.apply_jquants_updates）で、J-Quants
-  マスタに無い登録銘柄の名前を EDINET 最新提出者名で更新する。
-  出所は解析用DB edinet_documents の発行者本人の提出
-  （stock_resolve の既存規則と同じ書類種別・法人格「株式会社」
-  除去・最新提出）。EDINETで引けない場合は既存の名前を変えない。
-  J-Quantsマスタにある銘柄は従来どおりマスタの名前が正で、
-  EDINETで上書きしない。
+- 夜間反映（jquants_apply.apply_jquants_updates）で、登録銘柄の
+  名前を EDINET 最新提出者名で更新する（当初は J-Quants
+  マスタに無い銘柄だけだったが、Issue #631 で全銘柄へ広げ、
+  EDINET を名前の正とした）。出所は解析用DB edinet_documents
+  の発行者本人の提出（stock_resolve の既存規則と同じ書類
+  種別・法人格「株式会社」除去・最新提出）。EDINETで引けない
+  場合は、J-Quantsマスタにある銘柄はマスタの名前で補い、
+  マスタにも無い銘柄は既存の名前を変えない。
 - 相場表由来の業種の正式名化（INDUSTRY_ALIASES）は取り込み時
   反映・夜間反映・新規登録の解決で揃える。quotation_master に
   別名表記（情報・通信等）が入っていても、夜間反映が正式名化
@@ -366,9 +367,10 @@ def test_apply_keeps_name_when_edinet_table_missing(db, analysis_db):
         "(株)アメイズ", "福証（本則）", "サービス業")
 
 
-def test_apply_jquants_master_name_wins_over_edinet(db, analysis_db):
-    # J-Quantsマスタにある銘柄はマスタの名前が正で、EDINETの
-    # より新しい提出者名でも上書きしない
+def test_apply_edinet_name_wins_over_jquants_master(db, analysis_db):
+    # Issue #631 で反転: J-Quantsマスタにある銘柄でも、名前は
+    # EDINETのより新しい提出者名を正とする（市場・業種は
+    # 従来どおりマスタから反映する）
     _seed_stock(db, "1234", "旧名称", "名証", "小売業")
     _seed_jquants_master(
         analysis_db, [("1234", "正式名称", "プライム", "化学")])
@@ -377,7 +379,7 @@ def test_apply_jquants_master_name_wins_over_edinet(db, analysis_db):
     result = _apply(db, analysis_db)
     assert result["ng"] == 0
     assert tuple(_stock(db, "1234").values()) == (
-        "正式名称", "東証（プライム）", "化学")
+        "別名称", "東証（プライム）", "化学")
 
 
 # ------------------------------------ 相場表由来業種の正式名化の一致

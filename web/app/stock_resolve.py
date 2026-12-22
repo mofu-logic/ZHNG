@@ -1,15 +1,18 @@
 """銘柄コードの解決（銘柄名・市場・業種・価格・配当予想、#502）。
 
-銘柄名・市場・業種の優先順位は既存stocks → J-Quants銘柄マスタ
-（解析用DBに蓄積済み、東証上場銘柄のみ、無料枠は12週間遅延）→
-相場表由来マスタ（quotation_master、東証＞名証＞福証＞札証）で、
-項目ごとに空でない上位の値を正とし、空の項目だけ下位で埋める。
-相場表由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み
-時反映・夜間反映と揃える）。
-銘柄名が相場表由来になる場合は、EDINET書類蓄積の発行者本人の
-提出（有価証券報告書・四半期／半期報告書・臨時報告書とその訂正）
-の提出者名から法人格「株式会社」を除いた正式名に寄せ、引けない
-場合は相場表の略称を使う。価格は current_prices（終値のある直近行の
+銘柄名の正はEDINET書類蓄積の発行者本人の提出（有価証券
+報告書・四半期／半期報告書・臨時報告書とその訂正）の最新の
+提出者名から法人格「株式会社」を除いた正式名とし
+（Issue #631）、EDINETで引けない銘柄だけ既存stocks →
+J-Quants銘柄マスタ（解析用DBに蓄積済み、東証上場銘柄のみ、
+無料枠は12週間遅延）→ 相場表由来マスタ（quotation_master、
+東証＞名証＞福証＞札証）の略称の順で名前を補う。既存名は
+EDINETで引けない場合にJ-Quantsマスタ名で置き換えない。
+市場・業種の優先順位は既存stocks → J-Quants銘柄マスタ →
+相場表由来マスタで、項目ごとに空でない上位の値を正とし、
+空の項目だけ下位で埋める。相場表由来の業種は
+INDUSTRY_ALIASES で正式名へ寄せる（取り込み時反映・
+夜間反映と揃える）。価格は current_prices（終値のある直近行の
 終値、Issue #581）、配当予想はJ-Quants財務サマリーの最新予想
 から引く（引けない銘柄は配当キーを入れず空欄で登録できる）。
 PBR・自己資本比率・時価総額・ROEはEDINET財務系列の直近年度と
@@ -229,8 +232,11 @@ def _forecast_fields(analysis_conn, code, price):
 async def resolve_stock_info(code, *, allow_no_price=False):
     """銘柄コードを解決して (market, name, price, fields) を返す。
 
-    銘柄名・市場・業種は既存stocks → J-Quants銘柄マスタ →
-    相場表由来マスタの優先順位で項目ごとに決める。どこにも無い
+    銘柄名はEDINET最新提出者名を正とし、引けない場合だけ
+    既存stocks → J-Quants銘柄マスタ → 相場表由来マスタの
+    略称で補う。市場・業種は既存stocks → J-Quants銘柄
+    マスタ → 相場表由来マスタの優先順位で項目ごとに決める。
+    どこにも無い
     コードと、価格が必須なのに相場表の終値が無い場合は理由と
     対処付き RuntimeError（登録入口は502、プレビュー／名前解決は
     404の detail にこの理由を出す）。
@@ -244,15 +250,19 @@ async def resolve_stock_info(code, *, allow_no_price=False):
             latest_quotation_date = _latest_quotation_date(main_conn)
             snap = _latest_snapshot(main_conn, code)
             price = _current_price(main_conn, code)
-        name = _first(
-            _clean(existing["name"]) if existing else None,
-            _clean(master["name"]) if master else None)
-        if name is None and quotation is not None:
-            # 相場表由来の名前だけEDINET正式名へ寄せる（既存・
-            # J-Quantsの名前は置き換えない）。
+        # 名前はEDINET正式名を正とする（#631）。EDINETにだけ
+        # あって既存・J-Quants・相場表のどこにも無いコードは
+        # 従来どおり見つからない扱いとする（市場が引けない
+        # ため。解決可否は仕様で決めていない）。
+        name = None
+        if existing is not None or master is not None \
+                or quotation is not None:
             name = _first(
                 edinet_formal_name(analysis_conn, code),
-                _clean(quotation["short_name"]))
+                _clean(existing["name"]) if existing else None,
+                _clean(master["name"]) if master else None,
+                _clean(quotation["short_name"])
+                if quotation is not None else None)
         if name is None:
             raise _not_found_error(code, latest_quotation_date)
         market = _first(

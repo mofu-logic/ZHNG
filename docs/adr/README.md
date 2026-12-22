@@ -33,11 +33,11 @@
 | 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |  |
 | 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |  |
 | 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 | 取得元の整理は ADR 021・023 で決定（PER を除く）。夜間バッチ廃止時期は ADR 021・023 で実質解消 |
-| 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 1 の保存先の一部は ADR 029、項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
+| 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 1 の保存先の一部は ADR 029、項 2 の銘柄名の正は ADR 033、項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
 | 022 | [PBR・自己資本比率・時価総額・ROEはJ-Quants財務サマリーから反映する](022-jquants-indicators.md) | Superseded | 2026-12-18 | ADR 032 により置き換え。AI相談文脈との定義統一は ADR 031 で決定 |
 | 023 | [日経平均の表示・取得を削除し、開始拒否を廃止する](023-remove-nikkei.md) | Accepted | 2026-12-18 |  |
-| 024 | [相場表由来マスタを保持し、J-Quantsに無い銘柄の市場・業種を埋める](024-quotation-master.md) | Accepted | 2026-12-18 | 新規登録解決への利用は ADR 025 で決定。Decision 項 2 の一部は取り込み時反映の現行仕様で置き換え（部分）。既存銘柄名の正式名化は夜間反映の現行仕様で解消（いずれも ARCHITECTURE.md・docs/data-sources.md） |
-| 025 | [新規登録の銘柄コード解決は既存・J-Quants・相場表由来の優先順位とし、正式名はEDINET提出者名で寄せる](025-stock-resolve.md) | Accepted | 2026-12-18 | Decision 項 2 の一部は夜間反映での EDINET 名前更新の現行仕様で置き換え（部分）。既存銘柄名の正式名化は同仕様で解消（ARCHITECTURE.md・docs/data-sources.md） |
+| 024 | [相場表由来マスタを保持し、J-Quantsに無い銘柄の市場・業種を埋める](024-quotation-master.md) | Accepted | 2026-12-18 | 新規登録解決への利用は ADR 025 で決定。Decision 項 2 の一部は取り込み時反映の現行仕様で置き換え（部分）。既存銘柄名の正式名化は ADR 033 で決定 |
+| 025 | [新規登録の銘柄コード解決は既存・J-Quants・相場表由来の優先順位とし、正式名はEDINET提出者名で寄せる](025-stock-resolve.md) | Accepted | 2026-12-18 | Decision 項 1 の銘柄名の優先順位と項 2 は ADR 033 で置き換え（部分）。既存銘柄名の正式名化も ADR 033 で決定 |
 | 026 | [J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする](026-jquants-daily-bars.md) | Accepted | 2026-12-19 |  |
 | 027 | [イメージは dev／prod の2ターゲットとし、prod から実行に不要な道具を除く](027-dev-prod-images.md) | Accepted | 2026-12-20 |  |
 | 028 | [現在値の正を日次スナップショットの直近の終値に一本化する](028-current-price-from-snapshots.md) | Accepted | 2026-12-20 |  |
@@ -45,3 +45,4 @@
 | 030 | [方針は銘柄に対して1つとし、正を stock_judgments.policy に一元化する](030-policy-per-stock.md) | Accepted | 2026-12-20 |  |
 | 031 | [AI相談文脈のPBR・自己資本比率・時価総額・ROEは日次スナップショット保存値を使う](031-ai-context-saved-indicators.md) | Accepted | 2026-12-20 | Decision 項 1 の出典・遅延部分は ADR 032 で置き換え（部分） |
 | 032 | [PBR・自己資本比率・時価総額・ROEはEDINET財務系列から一般的な定義で計算する](032-edinet-indicators.md) | Accepted | 2026-12-21 |  |
+| 033 | [銘柄名はEDINET最新提出者名を正とし、引けない銘柄だけJ-Quants等で補う](033-edinet-stock-name.md) | Accepted | 2026-12-22 |  |

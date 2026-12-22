@@ -15,6 +15,8 @@ date: "2026-12-18"
 >   ADR 023
 > - Decision 項 5（PBR 等は更新しない）：ADR 022
 > - Decision 項 1 の一部（配当予想の保存先）：ADR 029
+> - Decision 項 2 の一部（銘柄名の正）：ADR 033
+>   （市場・業種の正は維持）
 
 ## Context
 
