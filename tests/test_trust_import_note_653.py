@@ -29,6 +29,11 @@
 - 表の「基準日」は「データ更新日」に改名し、操作列の直前
   （表の最後）に置く。個別入力・CSV取り込みの項目名も
   「データ更新日」に統一する（内部名 base_date は不変）。
+
+補足6（ろじさん指摘）:
+- 投資信託の損益とカードの損益合計に、株の損益と同じ
+  pos / neg クラス（DESIGN.md の positive / negative
+  トークン）で文字色を付ける。
 """
 
 import re
@@ -398,3 +403,23 @@ def test_trust_table_data_updated_date_column_last(client, db):
     # 個別入力・CSV取り込みの項目名も統一する
     assert "データ更新日 <input" in page
     assert "データ更新日の列" in page
+
+
+# --------------------------------------- 損益の色付け（補足6）
+
+def test_trust_profit_and_kpi_are_colored(client, db):
+    _seed_broker(db)
+    # 含み益のファンドと含み損のファンド
+    r = client.post("/api/v1/investment-trusts", json=_avg_payload())
+    assert r.status_code == 201, r.text
+    r = client.post(
+        "/api/v1/investment-trusts",
+        json=_avg_payload(fund_name="含み損ファンド",
+                          avg_acquisition_amount_yen=30000))
+    assert r.status_code == 201, r.text
+    page = client.get("/").text
+    # 株の損益と同じ pos / neg クラスで色付けする
+    assert "class=\"num pos\">+46,913</td>" in page
+    assert "class=\"num neg\">-" in page
+    # カードの損益合計にも同じ色付けをする
+    assert re.search(r"損益合計.*?class=\"v (pos|neg)\"", page, re.S)
