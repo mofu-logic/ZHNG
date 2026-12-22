@@ -909,5 +909,5 @@ payload は持たず、調整後終値は保存せず調整前終値×調整係�
 | `id` | integer | PK | 行ID（単一行） |
 | `latest_fetched_date` | date | | 取得済みの最新の日付（差分の起点） |
 | `backfill_next_date` | date | | 初回埋めで次に取る日付（新しい日から遡る） |
-| `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前） |
+| `backfill_from_date` | date | | 初回埋めの最古日（開始時点の境界の2年前。取得可能範囲が進んで範囲外になった分は現在の境界の2年前へ切り上げる） |
 | `updated_at` | timestamptz | | 最終更新日時 |
