@@ -335,7 +335,7 @@ def test_account_type_column_and_uniqueness(client, db):
     r = client.post("/api/v1/investment-trusts",
                     json=_payload(account_type="NISA"))
     assert r.status_code == 409, r.text
-    # 口座区分は既存の値（特定／NISA／普通）だけ
+    # 口座区分は許可リストの値だけ（#653でNISA枠を追加）
     r = client.post("/api/v1/investment-trusts",
                     json=_payload(fund_name="別ファンド",
                                   account_type="一般"))

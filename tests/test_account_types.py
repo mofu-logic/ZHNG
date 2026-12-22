@@ -2,8 +2,9 @@
 
 Domain rules under test (owner decisions, 2026-11-28):
 
-- The only valid account types are 「特定」「NISA」「普通」
-  (allowlist). 「新NISA」 is deliberately not included yet, and
+- The only valid account types are 「特定」「NISA」
+  「NISA 成長枠」「NISA つみたて枠」「普通」 (allowlist,
+  Issue #653). 「新NISA」 is not included, and
   free-form values such as 「一般」 are rejected everywhere an
   account type is accepted.
 - POST /api/v1/holdings accepts 「普通」. The same code can be
@@ -18,8 +19,8 @@ Domain rules under test (owner decisions, 2026-11-28):
   account type as the problem) and the other rows still import.
   (A blank account cell defaulting to 「特定」 is already pinned
   by test_holdings_import.py and is not repeated here.)
-- The dashboard's holding-add form offers exactly the three
-  account types as its options.
+- The dashboard's holding-add form offers exactly the
+  allowlist account types as its options.
 - Database constraints, as applied by the schema:
   holdings.account_type and holding_events.account_type reject
   both NULL and values outside the allowlist on a direct INSERT;
@@ -328,7 +329,7 @@ def test_import_outside_allowlist_row_fails_others_still_import(client, db):
 # ------------------------------------------------------- dashboard form
 
 
-def test_dashboard_add_form_account_options_are_exactly_the_three(client, db):
+def test_dashboard_add_form_account_options_are_the_allowlist(client, db):
     _seed_holding(db, account_type="特定")
     page = client.get("/").text
     m = re.search(
@@ -336,7 +337,8 @@ def test_dashboard_add_form_account_options_are_exactly_the_three(client, db):
     )
     assert m is not None
     values = re.findall(r'<option value="([^"]*)"', m.group(1))
-    assert values == ["特定", "NISA", "普通"]
+    assert values == ["特定", "NISA", "NISA 成長枠",
+                      "NISA つみたて枠", "普通"]
 
 
 # ------------------------------------------------------- DB constraints
