@@ -27,9 +27,9 @@
 6. 取得失敗時は、理由と「不足として明示し、推測で補わない」旨を
    含む文字列をモデルへ返す（相談自体は失敗にしない。既存ツールの
    流儀どおり ``execute_tool`` は例外を投げず文字列で返す）。
-7. キャッシュはしない。呼び出しごとに当月分CSVを取得する
-   （当月分は約1KBで、最新性を優先する。同一相談内の重複呼び出し
-   でも再取得する）。
+7. キャッシュは Issue #638 でファイル保存キャッシュに変更した
+   （次の営業日9時30分まで保持）。詳細は
+   tests/test_ai_jgb_yield_cache_638.py が固定する。
 8. 最終フェーズ（往復上限到達後）には提供しない。最終フェーズの
    ツールは従来どおり calculate のみ。
 9. ログは既存ツール実行ログの型に合わせ、イベント
@@ -593,11 +593,12 @@ def test_execute_tool_does_not_follow_redirect_to_other_host(jgb_env):
     _assert_failure_log(jgb_env.events, 12)
 
 
-def test_execute_tool_does_not_cache_between_calls(jgb_env):
-    # キャッシュなし: 同一相談内でも呼び出しごとに取得し直す。
+def test_execute_tool_caches_between_calls(jgb_env):
+    # ファイル保存キャッシュ（Issue #638）: 期限内の2回目は
+    # 取得に行かず、ファイルの値を返す。
     _require_jgb_module()
     first = ai_tools.execute_tool(TOOL_NAME, {}, consultation_id=13)
     second = ai_tools.execute_tool(TOOL_NAME, {}, consultation_id=13)
     assert "2.681" in first and "2.681" in second
-    assert jgb_env.http.requested_urls == [CURRENT_URL, CURRENT_URL]
+    assert jgb_env.http.requested_urls == [CURRENT_URL]
     assert len(_jgb_events(jgb_env.events)) == 2

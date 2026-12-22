@@ -99,7 +99,7 @@ ensurepip を除く。差分は道具の有無だけである。
   直下に作る。
 
   ```sh
-  mkdir -p quotation-inbox debug-traces
+  mkdir -p quotation-inbox debug-traces cache
   ```
 
 - 解析用DBを作成してから起動する。解析用DBのスキーマは
