@@ -17,6 +17,8 @@ from datetime import datetime, time, timedelta
 
 from app.analysis_db import analysis_db_conn
 from app.config import JST
+from app.core.ai_jgb_yield import read_cached_jgb_10y_yield
+from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.jquants_fins import DELAY_DAYS
 from app.quotations.parse_common import MARKETS
 from app.trading_calendar import _is_trading_day, _load_holidays
@@ -27,7 +29,7 @@ logger = logging.getLogger("stock-app")
 # 01:00前は前日分までが最新のため、遅れ1日は通常の状態になる。
 _STALE_LAG_DAYS = 2
 
-_DAILY_NEXT = "毎日01:00"
+_DAILY_NEXT = f"毎日{NIGHTLY_BATCH_START_TIME}"
 
 # 鮮度判定の猶予。予定時刻を過ぎても実行中の可能性がある間は
 # 失敗にしない。反映は開始時刻から6時間（バッチの実行と例外時の
@@ -232,9 +234,10 @@ def _analysis_rows_or_unavailable(today):
         }
 
 
-def _scheduled_start(now, fetch_start_time):
-    """直近の開始予定時刻（設定時刻の直近の発生）を返す。"""
-    hour, minute = (int(part) for part in fetch_start_time.split(":"))
+def _scheduled_start(now):
+    """直近の開始予定時刻（01:00 JST固定の直近の発生）を返す。"""
+    hour, minute = (
+        int(part) for part in NIGHTLY_BATCH_START_TIME.split(":"))
     scheduled = datetime.combine(
         now.date(), time(hour, minute), tzinfo=JST)
     if scheduled > now:
@@ -242,10 +245,10 @@ def _scheduled_start(now, fetch_start_time):
     return scheduled
 
 
-def _apply_row(conn, fetch_start_time, now):
+def _apply_row(conn, now):
     """蓄積データの反映（夜間バッチ）の行。"""
     label = "蓄積データの反映"
-    next_plan = f"毎日{fetch_start_time}"
+    next_plan = _DAILY_NEXT
     latest = conn.execute(
         "SELECT coalesce(ok_count, 0) AS ok_count, ng_count, finished_at" " FROM fetch_runs"
         " WHERE note LIKE 'batch%' AND finished_at IS NOT NULL"
@@ -268,7 +271,7 @@ def _apply_row(conn, fetch_start_time, now):
             f"・失敗{latest['ng_count']:,}件（未反映）",
             next_plan, failed=True,
         )
-    scheduled = _scheduled_start(now, fetch_start_time)
+    scheduled = _scheduled_start(now)
     if (latest["finished_at"] < scheduled
             and now > scheduled + _APPLY_GRACE):
         return _row(
@@ -410,15 +413,29 @@ def _quotation_rows(conn, now):
 
 
 def _jgb_row():
-    """国債金利情報は蓄積記録が無く、AI相談時に都度取得するだけ
-    なので、記録なしとして出す（正常とは出さない）。"""
+    """国債金利情報は #638 のファイル保存キャッシュを参照する。
+
+    キャッシュがあれば基準日・取得日時・10年利回りを正常表示し、
+    無ければ記録なしとして出す（正常とは出さない）。表示のために
+    取得には行かない。
+    """
+    label = "国債金利情報"
+    next_plan = "次の営業日9:30頃"
+    cached = read_cached_jgb_10y_yield()
+    if cached is None:
+        return _row(
+            label, "記録なし", "―", "―",
+            "キャッシュなし（AI相談時に取得して保存）", next_plan,
+        )
+    result, fetched_at = cached
     return _row(
-        "国債金利情報", "記録なし", "―", "―",
-        "蓄積記録なし（AI相談時に都度取得）", "都度取得",
+        label, "正常", _fmt(result["reference_date"]),
+        _fmt(fetched_at),
+        f"10年利回り {result['yield_percent']:.3f}%", next_plan,
     )
 
 
-def data_result_groups(conn, fetch_start_time, now):
+def data_result_groups(conn, now):
     """区分ごとの行一覧を返す。conn は本体DB接続、now は現在時刻
     （JST。鮮度判定に使う）。"""
     today = now.date()
@@ -428,7 +445,7 @@ def data_result_groups(conn, fetch_start_time, now):
         analysis["jquants_fins"],
         analysis["jquants_master"],
         analysis["jquants_bars"],
-        _apply_row(conn, fetch_start_time, now),
+        _apply_row(conn, now),
         _jgb_row(),
         _holiday_row(conn, today),
     ]

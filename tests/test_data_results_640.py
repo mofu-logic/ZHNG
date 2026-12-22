@@ -28,9 +28,11 @@
   （as_of_date / fetched_at）。失敗記録は無い。
 - 蓄積データの反映: 本体DB fetch_runs（note が batch で始まる
   夜間バッチ。ok_count / ng_count / finished_at）。
-  次回予定は設定 fetch_start_time に連動する。
-- 国債金利情報: 蓄積記録が無い（AI相談時に財務省CSVを都度取得
-  するだけ）。記録が無いのに正常・成功と出さないこと。
+  次回予定と鮮度判定は01:00 JST固定（#637）に合わせる。
+- 国債金利情報: #638のファイル保存キャッシュがあれば基準日・
+  取得日時・10年利回りを正常表示し、次回予定は次の営業日
+  9:30頃とする。キャッシュが無い・壊れている場合は記録なしとし、
+  正常・成功と出さないこと。
 - 祝日カレンダー: 本体DB trading_holidays と
   trading_calendar_state（last_success_date / refresh_failed）。
   更新は年次（最終成功から365日で再取得）。
@@ -54,6 +56,8 @@ Red の確認（想定）: 現行 /data は取得履歴・日次データ・
 各テストは表・行・文言の不在で失敗する想定。
 セットアップ由来のエラーでは失敗しないこと。
 """
+import json
+import os
 import re
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -442,12 +446,8 @@ def test_daily_items_success(client, db, analysis):
     _seed_jquants_fins(analysis, boundary, _at(today, 1, 10), rows=2)
     _seed_jquants_master(analysis, boundary, _at(today, 1, 10), rows=4)
     _seed_daily_bars(analysis, boundary, _at(today, 1, 10), rows=5)
-    # 設定02:30の回として終わった成功（鮮度判定でも正常になる時刻）
-    _seed_fetch_run(db, _at(today, 2, 35), ok=7, ng=0)
-    # 反映の次回予定は設定 fetch_start_time に連動する（固定文言にしない）
-    db.execute(
-        "INSERT INTO settings(key, value) VALUES ('fetch_start_time', '02:30')")
-    db.commit()
+    # 01:00固定の回として終わった成功（鮮度判定でも正常になる時刻）
+    _seed_fetch_run(db, _at(today, 1, 5), ok=7, ng=0)
     holiday = today + timedelta(days=30)
     _seed_holidays(db, today, False,
                    [(holiday, "テスト祝日"),
@@ -490,12 +490,13 @@ def test_daily_items_success(client, db, analysis):
     _assert_normal(applied, "蓄積データの反映")
     _assert_date_in(applied["最終成功"], today, "蓄積データの反映の最終成功")
     _assert_count_in(applied["件数・内容"], 7, "蓄積データの反映の件数・内容")
-    assert "02:30" in applied["次回予定"], (
-        f"反映の次回予定が設定 fetch_start_time に連動していません: {applied}")
+    assert "01:00" in applied["次回予定"], (
+        f"反映の次回予定が01:00固定になっていません: {applied}")
 
-    # 国債金利情報は蓄積記録が無い。取得できない状況で正常と出さない
+    # 国債金利情報はキャッシュが無ければ記録なしで、正常と出さない
     jgb = _item_cells(soup, "国債金利情報")
     _assert_not_normal(jgb, "国債金利情報")
+    assert "記録なし" in jgb["状態"], f"国債金利情報が記録なしではありません: {jgb}"
 
     holidays = _item_cells(soup, "祝日カレンダー")
     _assert_normal(holidays, "祝日カレンダー")
@@ -698,8 +699,11 @@ def test_screen_spec_follows_new_screen():
     for group in GROUPS:
         assert group in text, f"画面仕様に区分「{group}」がありません"
     for old in ("取得履歴（直近3回）", "日次データ（直近3回）",
-                "最新の取得値", "今すぐ更新"):
+                "最新の取得値", "今すぐ更新", "設定の開始時刻"):
         assert old not in text, f"画面仕様に旧表示「{old}」が残っています"
+    assert "01:00" in text, "画面仕様に01:00固定が書かれていません"
+    assert "次の営業日9:30頃" in text, (
+        "画面仕様に国債金利情報の次回予定が書かれていません")
 
 
 # ------------------------------------------------------------ 7. 鮮度判定
@@ -780,3 +784,53 @@ def test_screen_spec_describes_freshness():
         encoding="utf-8")
     for word in ("鮮度", "猶予", "前取引日分", "365日"):
         assert word in text, f"画面仕様に鮮度判定の「{word}」がありません"
+
+
+# ------------------------------------------------------------ 8. 国債キャッシュ
+# #638のファイル保存キャッシュ（JGB_YIELD_CACHE_PATH）を参照する。
+# conftest がテストごとに隔離したパスへ実形式のJSONを置く。
+
+def _write_jgb_cache(reference_date, fetched_at, yield_percent=2.681):
+    path = os.environ["JGB_YIELD_CACHE_PATH"]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({
+            "reference_date": reference_date.isoformat(),
+            "yield_percent": yield_percent,
+            "source_url": "https://www.mof.go.jp/jgbs/reference/"
+                          "interest_rate/jgbcm.csv",
+            "fallback": False,
+            "fetched_at": fetched_at.isoformat(),
+        }, f)
+
+
+def test_jgb_cache_shown_as_normal(client, db, analysis):
+    """キャッシュがあれば基準日・取得日時・10年利回りを正常表示し、
+    次回予定は次の営業日9:30頃になる。"""
+    today = _today()
+    reference = today - timedelta(days=1)
+    fetched = _at(today, 9, 35)
+    _write_jgb_cache(reference, fetched)
+
+    soup, _ = _soup(client)
+    jgb = _item_cells(soup, "国債金利情報")
+    _assert_normal(jgb, "国債金利情報")
+    _assert_date_in(jgb["最新データ"], reference, "国債金利情報の最新データ")
+    _assert_date_in(jgb["最終成功"], today, "国債金利情報の最終成功")
+    assert "09:35" in jgb["最終成功"] or "9:35" in jgb["最終成功"], jgb
+    assert "2.681" in jgb["件数・内容"], jgb
+    assert "10年" in jgb["件数・内容"], jgb
+    assert "%" in jgb["件数・内容"], jgb
+    assert "次の営業日" in jgb["次回予定"], jgb
+    assert "9:30" in jgb["次回予定"], jgb
+
+
+def test_jgb_broken_cache_is_no_record(client, db, analysis):
+    """壊れたキャッシュは無いものとして記録なしにし、正常と出さない。"""
+    path = os.environ["JGB_YIELD_CACHE_PATH"]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("not json")
+
+    soup, _ = _soup(client)
+    jgb = _item_cells(soup, "国債金利情報")
+    _assert_not_normal(jgb, "国債金利情報")
+    assert "記録なし" in jgb["状態"], jgb

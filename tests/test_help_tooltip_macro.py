@@ -264,7 +264,7 @@ def test_multiline_tip_text_preserved_in_data_template():
     text = _template("data.html")
     for line in DATA_TIP_LINES:
         assert line in text, f"data.html から文言が欠けています: {line}"
-    # #640: 開始時刻は表の次回予定（設定連動）で出すため、
+    # #640: 開始時刻は表の次回予定（毎日01:00）で出すため、
     # ヘルプ文言への差し込みは無い。
 
 
