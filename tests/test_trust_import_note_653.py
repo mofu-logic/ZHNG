@@ -34,6 +34,13 @@
 - 投資信託の損益とカードの損益合計に、株の損益と同じ
   pos / neg クラス（DESIGN.md の positive / negative
   トークン）で文字色を付ける。
+
+レビュー要対応（PR #654）:
+- DESIGN.md 第12節「用語」の投資信託の定義を「データ更新日」に
+  改め、「平均取得額（1万口あたり）」「分配金の取扱い
+  （受取／再投資）」も定義する。
+- インポート説明文の上書き条件に分配金の取扱いを含め、取扱いが
+  違えば別レコードになることが分かる文言にする。
 """
 
 import re
@@ -423,3 +430,28 @@ def test_trust_profit_and_kpi_are_colored(client, db):
     assert "class=\"num neg\">-" in page
     # カードの損益合計にも同じ色付けをする
     assert re.search(r"損益合計.*?class=\"v (pos|neg)\"", page, re.S)
+
+
+# --------------------------------------- レビュー要対応（PR #654）
+
+def test_import_note_explains_distribution_course_is_part_of_key():
+    note = _import_note()
+    # 上書きの条件はキー（証券会社・口座・分配金の取扱い）と揃える
+    assert "同じ証券会社・口座・分配金の取扱いで既にある場合は" \
+        "上書き更新" in note
+    # 取扱い違いは上書きでなく別レコードになる
+    assert "取扱いが違えば別レコードとして登録" in note
+
+
+def test_design_terms_follow_trust_terms():
+    design = (REPO_ROOT / "DESIGN.md").read_text(encoding="utf-8")
+    bullet = re.search(
+        r"- 「投資信託」は.*?(?=\n- 「)", design, re.S)
+    assert bullet, "DESIGN.md に投資信託の用語定義が見つからない"
+    terms = bullet.group(0)
+    # 画面の改名に追随し、旧称「基準日」は定義に残さない
+    assert "「基準日」" not in terms
+    assert "「データ更新日」" in terms
+    # 新用語も定義する
+    assert "「平均取得額（1万口あたり）」" in terms
+    assert "「分配金の取扱い（受取／再投資）」" in terms

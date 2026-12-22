@@ -70,7 +70,7 @@
   <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
-    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンドが同じ証券会社・口座に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。</div>
+    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンドが同じ証券会社・口座・分配金の取扱いで既にある場合は上書き更新し、取扱いが違えば別レコードとして登録します。列を指定しなかった項目は既存の値を保ちます。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
     <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
     <label>分配金の取扱いの列 <input type="text" name="distribution_course_col" placeholder="例：分配金の取扱い"></label>
