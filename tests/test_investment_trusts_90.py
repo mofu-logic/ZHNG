@@ -205,7 +205,7 @@ def test_page_and_server_side_sort(client, db):
                  "分配金1年分期待値", "投資信託の追加",
                  "投資信託のインポート", "ファンド", "証券会社",
                  "保有口数", "基準価額", "基準日", "評価額",
-                 "平均取得額", "損益", "分配金",
+                 "平均取得額", "損益", "分配金", "分配金の取扱い",
                  "テスト全世界株式ファンド", "テスト債券ファンド"):
         assert text in html, text
     assert 'class="sortable' in html
@@ -368,6 +368,7 @@ def test_monex_shift_jis_csv(client, db):
             "fund_name_col": "銘柄名", "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
             "base_date_col": "日付", "avg_acquisition_amount_col": "平均取得単価",
+            "distribution_course_col": "分配金の取扱い",
         },
         files={"file": ("monex.csv", io.BytesIO(csv_bytes),
                         "text/csv")})
@@ -382,11 +383,13 @@ def test_monex_shift_jis_csv(client, db):
     assert fund["base_date"] == "2026-12-20"
     # 平均取得単価を平均取得額として直接入れる
     assert fund["avg_acquisition_amount_yen"] == 16200
+    assert fund["distribution_course"] == "再投資"
     # 分配金はCSVに無いため新規行は0
     assert fund["monthly_distribution_yen"] == 0
     # 口座区分が空の行は特定
     assert items["テスト債券ファンド"]["account_type"] == "特定"
     assert items["テスト債券ファンド"]["avg_acquisition_amount_yen"] == 12000
+    assert items["テスト債券ファンド"]["distribution_course"] == "受取"
 
 
 def test_csv_invalid_account_type_fails_row(client, db):

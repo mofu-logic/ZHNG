@@ -4,7 +4,7 @@ import math
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.config import ACCOUNT_TYPES
+from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES
 from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
@@ -258,6 +258,7 @@ def dashboard(request: Request):
                      for item in trust_view["items"]],
              nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
              account_types=ACCOUNT_TYPES,
+             distribution_courses=DISTRIBUTION_COURSES,
              ),
     )
 

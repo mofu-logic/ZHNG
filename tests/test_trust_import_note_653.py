@@ -18,6 +18,12 @@
   変える。CSVの平均取得単価を直接入れる。損益は評価額
   −（保有口数×平均取得額÷10,000）。既存データは
   migrationで平均取得額へ変換する（保有口数0は0）。
+
+補足3（ろじさん指摘）:
+- 分配金の取扱い（受取／再投資）をキーに含め、同じファンド
+  ×証券会社×口座区分でも取扱いが違えば別レコードにする。
+  表にも列を出し、CSVの「分配金の取扱い」列と個別入力の
+  両方に対応する。既存行は「受取」として移行する。
 """
 
 import re
@@ -262,3 +268,109 @@ def test_migration_converts_acquisition_to_avg(scratch_db):
     assert abs(rows["変換ファンド"]
                - 200000 * 10000 / 123456) < 0.01
     assert rows["口数ゼロファンド"] == 0
+
+
+# --------------------------------- 分配金の取扱い（補足3）
+
+def test_trust_distribution_course_is_part_of_key(client, db):
+    _seed_broker(db)
+    for course in ("受取", "再投資"):
+        r = client.post(
+            "/api/v1/investment-trusts",
+            json=_avg_payload(distribution_course=course))
+        assert r.status_code == 201, r.text
+        assert r.json()["distribution_course"] == course
+    # 同じ取扱いでは重複として弾く
+    r = client.post(
+        "/api/v1/investment-trusts",
+        json=_avg_payload(distribution_course="受取"))
+    assert r.status_code == 409, r.text
+    # 省略時は受取
+    r = client.post(
+        "/api/v1/investment-trusts",
+        json=_avg_payload(fund_name="省略ファンド"))
+    assert r.status_code == 201, r.text
+    assert r.json()["distribution_course"] == "受取"
+    # 許可リスト外は422
+    r = client.post(
+        "/api/v1/investment-trusts",
+        json=_avg_payload(fund_name="不正ファンド",
+                          distribution_course="現金"))
+    assert r.status_code == 422, r.text
+
+
+def test_trust_csv_import_distribution_course(client, db):
+    _seed_broker(db)
+    text = (
+        "銘柄名,口座区分,分配金の取扱い,保有数,基準価額,日付,"
+        "平均取得単価\n"
+        "同じファンド,NISA 成長枠,再投資,10000,20000,2026/12/20,16200\n"
+        "同じファンド,NISA 成長枠,受取,20000,20000,2026/12/20,16200\n")
+    r = client.post(
+        "/api/v1/investment-trusts/import",
+        data={
+            "broker": BROKER, "has_header": "true",
+            "fund_name_col": "銘柄名",
+            "account_type_col": "口座区分",
+            "distribution_course_col": "分配金の取扱い",
+            "units_col": "保有数", "base_price_col": "基準価額",
+            "base_date_col": "日付",
+            "avg_acquisition_amount_col": "平均取得単価",
+        },
+        files={"file": ("trusts.csv", text.encode("utf-8"),
+                        "text/csv")})
+    assert r.status_code == 200, r.text
+    assert r.json()["imported"] == 2, r.json()
+    assert r.json()["failed"] == 0, r.json()
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert {i["distribution_course"]: i["units"]
+            for i in items} == {"再投資": 10000, "受取": 20000}
+
+
+def test_trust_table_and_forms_show_distribution_course(client, db):
+    _seed_broker(db)
+    page = client.get("/").text
+    assert "data-sort=\"distribution_course\"" in page
+    assert ">分配金の取扱い</th>" in page
+    assert "分配金の取扱いの列" in page
+    dialog = re.search(
+        r"id=\"trust-edit-dialog\".*?</dialog>", page, re.S)
+    assert dialog
+    select = re.search(
+        r"<select name=\"distribution_course\">(.*?)</select>",
+        dialog.group(0), re.S)
+    assert select, "分配金の取扱いの選択肢が見つからない"
+    values = re.findall(r"<option value=\"([^\"]*)\"", select.group(1))
+    assert values == ["受取", "再投資"]
+
+
+def test_migration_adds_distribution_course(scratch_db):
+    from conftest import run_alembic, scratch_db_url
+
+    conn = scratch_db
+    url = scratch_db_url(conn.info.dbname)
+    run_alembic(url, "upgrade", "0046_trust_avg_acquisition")
+    conn.execute(
+        "INSERT INTO investment_trusts(fund_name, broker,"
+        " account_type, units, base_price_yen, base_date,"
+        " avg_acquisition_amount_yen, monthly_distribution_yen)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        ("既存ファンド", BROKER, "特定", 10000, 20000,
+         "2026-12-20", 16200, 0))
+    conn.commit()
+    run_alembic(url, "upgrade", "head")
+    row = conn.execute(
+        "SELECT distribution_course FROM investment_trusts"
+    ).fetchone()
+    # 既存行は受取として移行する
+    assert row[0] == "受取"
+    # 同じキーでも取扱いが違えば別行で持てる
+    conn.execute(
+        "INSERT INTO investment_trusts(fund_name, broker,"
+        " account_type, distribution_course, units,"
+        " base_price_yen, base_date, avg_acquisition_amount_yen,"
+        " monthly_distribution_yen)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        ("既存ファンド", BROKER, "特定", "再投資", 10000, 20000,
+         "2026-12-20", 16200, 0))
+    conn.commit()

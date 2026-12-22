@@ -24,6 +24,7 @@ from app.config import (
     BENEFIT_APPLICATION_STATUSES,
     BENEFIT_STATUSES,
     BENEFIT_TYPES,
+    DISTRIBUTION_COURSES,
 )
 from app.settings import (
     DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS,
@@ -681,6 +682,9 @@ class InvestmentTrustIn(BaseModel):
     account_type: str = Field(
         default="特定",
         pattern="^(" + "|".join(ACCOUNT_TYPES) + ")$")
+    distribution_course: str = Field(
+        default="受取",
+        pattern="^(" + "|".join(DISTRIBUTION_COURSES) + ")$")
     units: int = Field(ge=0)
     base_price_yen: float = Field(ge=0)
     base_date: date
@@ -701,6 +705,7 @@ class InvestmentTrustOut(BaseModel):
     fund_name: str
     broker: str
     account_type: str
+    distribution_course: str
     units: int
     base_price_yen: float
     base_date: date

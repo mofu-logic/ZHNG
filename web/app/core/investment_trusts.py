@@ -10,7 +10,7 @@
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from app.config import ACCOUNT_TYPES, JST
+from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES, JST
 from app.core.import_parsing import (
     ImportFormatError,
     ImportRowError,
@@ -20,13 +20,15 @@ from app.core.import_parsing import (
 
 # CSVで対応付けできる項目（フォームの並び順）。
 IMPORT_FIELDS = (
-    "fund_name", "account_type", "units", "base_price_yen",
+    "fund_name", "account_type", "distribution_course",
+    "units", "base_price_yen",
     "base_date", "avg_acquisition_amount_yen",
     "monthly_distribution_yen",
 )
 _FIELD_LABELS = {
     "fund_name": "ファンド名",
     "account_type": "口座区分",
+    "distribution_course": "分配金の取扱い",
     "units": "保有口数",
     "base_price_yen": "基準価額",
     "base_date": "基準日",
@@ -43,6 +45,7 @@ _SORT_SQL = {
     "fund_name": "fund_name",
     "broker": "broker",
     "account_type": "account_type",
+    "distribution_course": "distribution_course",
     "units": "units",
     "base_price_yen": "base_price_yen",
     "base_date": "base_date",
@@ -79,6 +82,7 @@ def _out(row):
         "fund_name": row["fund_name"],
         "broker": row["broker"],
         "account_type": row["account_type"],
+        "distribution_course": row["distribution_course"],
         "units": row["units"],
         "base_price_yen": (int(base_price)
                            if base_price == int(base_price)
@@ -123,31 +127,37 @@ def investment_trusts_value_yen(conn):
 
 
 def _check_duplicate(conn, fund_name, broker, account_type,
-                     exclude_id=None):
+                     distribution_course, exclude_id=None):
     row = conn.execute(
         "SELECT id FROM investment_trusts"
-        " WHERE fund_name = %s AND broker = %s AND account_type = %s",
-        (fund_name, broker, account_type),
+        " WHERE fund_name = %s AND broker = %s"
+        " AND account_type = %s AND distribution_course = %s",
+        (fund_name, broker, account_type, distribution_course),
     ).fetchone()
     if row is not None and row["id"] != exclude_id:
         raise InvestmentTrustDuplicateError(
-            "同じファンドが同じ証券会社・口座区分に既に登録されて"
-            "います。既存の行を編集してください")
+            "同じファンドが同じ証券会社・口座区分・分配金の"
+            "取扱いに既に登録されています。既存の行を編集して"
+            "ください")
 
 
 def create_investment_trust(conn, *, fund_name, broker,
-                            account_type, units,
+                            account_type, distribution_course,
+                            units,
                             base_price_yen, base_date,
                             avg_acquisition_amount_yen,
                             monthly_distribution_yen):
-    _check_duplicate(conn, fund_name, broker, account_type)
+    _check_duplicate(conn, fund_name, broker, account_type,
+                     distribution_course)
     row = conn.execute(
         "INSERT INTO investment_trusts(fund_name, broker,"
-        " account_type, units,"
+        " account_type, distribution_course, units,"
         " base_price_yen, base_date, avg_acquisition_amount_yen,"
         " monthly_distribution_yen)"
-        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
-        (fund_name, broker, account_type, units, base_price_yen,
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " RETURNING *",
+        (fund_name, broker, account_type, distribution_course,
+         units, base_price_yen,
          base_date,
          avg_acquisition_amount_yen, monthly_distribution_yen),
     ).fetchone()
@@ -156,20 +166,22 @@ def create_investment_trust(conn, *, fund_name, broker,
 
 
 def update_investment_trust(conn, item_id, *, fund_name, broker,
-                            account_type, units,
+                            account_type, distribution_course,
+                            units,
                             base_price_yen, base_date,
                             avg_acquisition_amount_yen,
                             monthly_distribution_yen):
     _check_duplicate(conn, fund_name, broker, account_type,
-                     exclude_id=item_id)
+                     distribution_course, exclude_id=item_id)
     row = conn.execute(
         "UPDATE investment_trusts SET fund_name = %s, broker = %s,"
-        " account_type = %s, units = %s, base_price_yen = %s,"
+        " account_type = %s, distribution_course = %s,"
+        " units = %s, base_price_yen = %s,"
         " base_date = %s, avg_acquisition_amount_yen = %s,"
         " monthly_distribution_yen = %s"
         " WHERE id = %s RETURNING *",
-        (fund_name, broker, account_type, units, base_price_yen,
-         base_date,
+        (fund_name, broker, account_type, distribution_course,
+         units, base_price_yen, base_date,
          avg_acquisition_amount_yen, monthly_distribution_yen, item_id),
     ).fetchone()
     if row is None:
@@ -229,7 +241,13 @@ def _parse_import_row(cells):
         raise ImportRowError(
             "口座が不正です（"
             + "・".join(ACCOUNT_TYPES) + "のいずれか）")
-    values = {"fund_name": fund_name, "account_type": account}
+    course = (cells.get("distribution_course") or "").strip() or "受取"
+    if course not in DISTRIBUTION_COURSES:
+        raise ImportRowError(
+            "分配金の取扱いが不正です（"
+            + "・".join(DISTRIBUTION_COURSES) + "のいずれか）")
+    values = {"fund_name": fund_name, "account_type": account,
+              "distribution_course": course}
     for field in ("units", "monthly_distribution_yen"):
         if field in cells:
             values[field] = _parse_number(
@@ -287,8 +305,10 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
 def _apply_import_row(conn, values, broker, today):
     existing = conn.execute(
         "SELECT * FROM investment_trusts"
-        " WHERE fund_name = %s AND broker = %s AND account_type = %s",
-        (values["fund_name"], broker, values["account_type"]),
+        " WHERE fund_name = %s AND broker = %s"
+        " AND account_type = %s AND distribution_course = %s",
+        (values["fund_name"], broker, values["account_type"],
+         values["distribution_course"]),
     ).fetchone()
     if existing is None:
         missing = [f for f in _REQUIRED_NEW if f not in values]
@@ -299,12 +319,13 @@ def _apply_import_row(conn, values, broker, today):
                 + "の対応付けが必要です")
         conn.execute(
             "INSERT INTO investment_trusts(fund_name, broker,"
-            " account_type, units,"
+            " account_type, distribution_course, units,"
             " base_price_yen, base_date, avg_acquisition_amount_yen,"
             " monthly_distribution_yen)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (values["fund_name"], broker, values["account_type"],
-             values["units"], values["base_price_yen"],
+             values["distribution_course"], values["units"],
+             values["base_price_yen"],
              values.get("base_date", today),
              values["avg_acquisition_amount_yen"],
              values.get("monthly_distribution_yen", 0)),

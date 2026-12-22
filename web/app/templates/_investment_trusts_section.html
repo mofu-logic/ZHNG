@@ -13,6 +13,7 @@
       <th class="sortable" data-type="str" data-sort="fund_name" data-column-fixed>ファンド</th>
       <th class="sortable" data-type="str" data-sort="broker">証券会社</th>
       <th class="sortable" data-type="str" data-sort="account_type">口座区分</th>
+      <th class="sortable" data-type="str" data-sort="distribution_course">分配金の取扱い</th>
       <th class="sortable num" data-type="num" data-sort="units">保有口数</th>
       <th class="sortable num" data-type="num" data-sort="base_price_yen">基準価額</th>
       <th class="sortable" data-type="str" data-sort="base_date">基準日</th>
@@ -47,6 +48,11 @@
         {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
       </select>
     </label>
+    <label>分配金の取扱い
+      <select name="distribution_course">
+        {% for c in distribution_courses %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
+      </select>
+    </label>
     <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
     <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
     <label>基準日 <input type="date" name="base_date" required></label>
@@ -67,6 +73,7 @@
     <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンドが同じ証券会社・口座に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
     <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
+    <label>分配金の取扱いの列 <input type="text" name="distribution_course_col" placeholder="例：分配金の取扱い"></label>
     <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
     <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
@@ -156,7 +163,8 @@
     editTitle.textContent = item ? '投資信託の編集' : '投資信託の追加';
     editSaveBtn.textContent = item ? '保存する' : '追加する';
     const values = item || {
-      fund_name: '', account_type: '特定', units: '',
+      fund_name: '', account_type: '特定',
+      distribution_course: '受取', units: '',
       base_price_yen: '',
       base_date: new Date().toLocaleDateString('sv-SE'),
       avg_acquisition_amount_yen: '', monthly_distribution_yen: 0,
@@ -168,6 +176,8 @@
     }
     if (item) editForm.elements.broker.value = item.broker;
     editForm.elements.account_type.value = values.account_type;
+    editForm.elements.distribution_course.value =
+      values.distribution_course;
     openFormDialog(editDialog);
   }
   document.getElementById('trust-add-open').addEventListener(
@@ -181,6 +191,8 @@
         fund_name: editForm.elements.fund_name.value.trim(),
         broker: editForm.elements.broker.value,
         account_type: editForm.elements.account_type.value,
+        distribution_course:
+          editForm.elements.distribution_course.value,
         units: Number(editForm.elements.units.value),
         base_price_yen: Number(editForm.elements.base_price_yen.value),
         base_date: editForm.elements.base_date.value,
@@ -246,7 +258,7 @@
   importRunBtn.addEventListener('click', async () => {
     await withBusy(importRunBtn, async () => {
       const fd = new FormData(importForm);
-      ['account_type_col', 'units_col', 'base_price_col',
+      ['account_type_col', 'distribution_course_col', 'units_col', 'base_price_col',
        'base_date_col', 'avg_acquisition_amount_col',
        'monthly_distribution_col'
       ].forEach(name => {
