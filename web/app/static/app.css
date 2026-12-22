@@ -23,6 +23,9 @@
     --color-negative: #c62f3b;
     --color-danger: #c62f3b;
     --color-attention: #d99a2b;
+    --color-impact-high-bg: #fbe9eb;
+    --color-impact-medium-bg: #fdf0d3;
+    --color-impact-low-bg: #e3ecf7;
     --color-overlay: rgba(20, 28, 45, 0.45);
     --color-hover-on-dark: rgba(255,255,255,.14);
     --radius-sm: 6px;
@@ -117,6 +120,9 @@
   tbody tr:has(.muted-gray), tbody tr.muted-gray { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 1px 7px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: var(--color-ink-sub); background: var(--color-surface-hover); }
   .tag.attention { color: var(--color-attention); border-color: var(--color-attention); font-weight: 700; }
+  .tag.impact-high { color: var(--color-danger); border-color: var(--color-danger); background: var(--color-impact-high-bg); font-weight: 700; }
+  .tag.impact-medium { color: var(--color-ink); border-color: var(--color-attention); background: var(--color-impact-medium-bg); font-weight: 700; }
+  .tag.impact-low { color: var(--color-navy-mid); border-color: var(--color-navy-mid); background: var(--color-impact-low-bg); font-weight: 700; }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
   .tab { font-size: 14.5px; padding: 6px 16px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }

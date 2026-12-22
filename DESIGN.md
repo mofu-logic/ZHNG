@@ -1,6 +1,6 @@
 ---
 version: 0.1
-updated: 2026-12-21
+updated: 2026-12-22
 colors:
   ink: "#1c2330"
   ink-sub: "#5b6575"
@@ -20,6 +20,9 @@ colors:
   negative: "#c62f3b"
   danger: "#c62f3b"
   attention: "#d99a2b"
+  impact-high-bg: "#fbe9eb"
+  impact-medium-bg: "#fdf0d3"
+  impact-low-bg: "#e3ecf7"
   overlay: "rgba(20, 28, 45, 0.45)"
   hover-on-dark: "rgba(255, 255, 255, .14)"
 typography:
@@ -106,10 +109,15 @@ motion:
 | negative | #c62f3b | マイナス表示、エラー文字 |
 | danger | #c62f3b | 削除などの危険操作ボタン |
 | attention | #d99a2b | 注意喚起の強調（利用者の行動の判断に直結する値に限る） |
+| impact-high-bg | #fbe9eb | インパクト高のタグ背景（文字・枠は danger） |
+| impact-medium-bg | #fdf0d3 | インパクト中のタグ背景（文字は ink、枠は attention） |
+| impact-low-bg | #e3ecf7 | インパクト低のタグ背景（文字・枠は navy-mid） |
 | overlay | rgba(20,28,45,.45) | ダイアログの背面 |
 | hover-on-dark | rgba(255,255,255,.14) | 濃色面（ヘッダ）の要素のホバー |
 
 色の役割は「紺＝構造と操作、緑／赤＝数値の符号だけ」に限定する。
+例外はインパクトのタグ（高＝赤系・中＝黄系・低＝青系、部品目録「タグ」参照）で、
+発表の強さの段階表示に限る。
 注意喚起の強調は attention（amber）を、期限までの残り日数のような、
 利用者の行動の判断に直結する値に限って使う。
 状態を色だけで伝えない（符号は＋／−の表記と併用する）。
@@ -310,8 +318,13 @@ motion:
 - **タグ**：pill 形、surface-hover 背景、border-input の枠、13px。
   状態を示すタグはすべてこの形とする。
   注意喚起のバリエーション（.tag.attention）: attention 色の
-  文字・枠と太字で, 「到達」のような状態タグに使う。赤は数値の
-  符号専用で, タグの強調には使わない。
+  文字・枠と太字で, 「到達」のような状態タグに使う。
+  インパクトのバリエーション（.tag.impact-high／.impact-medium／
+  .impact-low）: 発表の強さ（高／中／低）の段階表示に使う。高は
+  赤系（impact-high-bg 背景、danger の文字・枠）、中は黄系
+  （impact-medium-bg 背景、ink の文字、attention の枠）、低は
+  青系（impact-low-bg 背景、navy-mid の文字・枠）で、いずれも
+  太字。文字（高／中／低）を併記し、色だけで伝えない。
 - **タブ**：pill 形の並び。選択中は navy 背景に白文字。
 - **ダイアログ**：ネイティブの dialog 要素を showModal() で開き、背面
   （::backdrop）の上に白面・角丸 14px・影。タイトル 17px 太字、
