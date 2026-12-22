@@ -55,9 +55,8 @@ ADR 021 の Decision 3（マスタに無い既存銘柄は現行値を残す）�
   （→ ADR 025 で決定）
 - 既存の「(株)」付き銘柄名を正式名へ寄せるかどうか。
   新規登録の解決と合わせて判断する。
-  （→ 夜間反映で J-Quants 銘柄マスタに無い登録済み銘柄の
-  名前を EDINET 提出者名で更新する現行仕様で解消。
-  ARCHITECTURE.md・docs/data-sources.md）
+  （→ ADR 033 で決定。夜間反映で登録済み全銘柄の名前を
+  EDINET 提出者名で更新する）
 
 ## Consequences
 

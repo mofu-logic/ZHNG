@@ -3,12 +3,15 @@
 夜間バッチ／手動取得（fetch_service.fetch_all）から呼ばれ、
 解析用DBの銘柄マスタと財務サマリー最新予想を本体DBへ反映する。
 
-- 銘柄名・市場・業種: 登録済み全銘柄のうちマスタにあるものは
-  マスタで更新する。マスタに無い銘柄（東証以外・上場直後など）は
-  相場表由来マスタ（quotation_master）で市場・業種を埋め、名前は
-  EDINET蓄積の発行者本人の最新提出の提出者名（法人格除去、
-  stock_resolve.edinet_formal_name）で更新する（Issue #587）。
-  EDINETで引けない場合は既存の名前を変えない。市場間の優先は
+- 銘柄名・市場・業種: 名前の正はEDINET蓄積の発行者本人の
+  最新提出の提出者名（法人格除去、
+  stock_resolve.edinet_formal_name、Issue #631）で、登録済み
+  全銘柄を対象に更新する。EDINETで引けない銘柄だけ、
+  J-Quantsマスタにあるものはマスタの名前で補い、マスタにも
+  無いものは既存の名前を変えない。市場・業種は、マスタに
+  あるものはマスタで更新し、マスタに無い銘柄（東証以外・
+  上場直後など）は相場表由来マスタ（quotation_master）で
+  埋める。市場間の優先は
   東証＞名証＞福証＞札証で、銘柄名は略称で上書きしない。相場表
   由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時
   反映・新規登録の解決と揃え、別名表記へ戻さない）。業種が
@@ -95,8 +98,8 @@ def _apply_master(main_conn, analysis_conn, master_by_code):
             if quotation is not None:
                 _apply_quotation_master(main_conn, stock, quotation)
                 changed = True
-            # マスタに無い銘柄の名前はEDINET正式名で鮮度を上げる
-            # （#587）。引けない場合は既存の名前を変えない
+            # 名前はEDINET正式名を正とする（#631）。マスタにも
+            # 無い銘柄は引けない場合に既存の名前を変えない
             name = edinet_formal_name(analysis_conn, stock["code"])
             if name is not None:
                 main_conn.execute(
@@ -109,11 +112,14 @@ def _apply_master(main_conn, analysis_conn, master_by_code):
         industry = industry_label(master)
         if industry == "その他" and stock["industry"]:
             industry = stock["industry"]
+        # 名前はEDINET正式名を正とし、引けない銘柄だけ
+        # 12週間遅延のマスタ名で補う（#631）
+        name = edinet_formal_name(analysis_conn, stock["code"]) \
+            or master["name"]
         main_conn.execute(
             "UPDATE stocks SET name = %s, market = %s,"
             " industry = COALESCE(%s, industry) WHERE code = %s",
-            (master["name"], market_label(master), industry,
-             stock["code"]))
+            (name, market_label(master), industry, stock["code"]))
         updated += 1
     return updated
 
