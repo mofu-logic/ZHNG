@@ -2,18 +2,12 @@
 {% from "_macros.html" import code_link, running_status %}
 {% block content %}
 <h1 class="visually-hidden">サマリー</h1>
-<h2>バッチ取得結果</h2>
-<div class="section-body">
-{% if batch %}
-<div style="font-size:16px">{{ batch.done }}/{{ batch.total }}銘柄、取得完了（{{ batch.started.strftime('%H:%M') }}〜{{ batch.finished.strftime('%H:%M') }}、約{{ batch.minutes }}分）{% if batch.ng %} ／ 失敗 {{ batch.ng }}件{% endif %}</div>
-{% else %}
-<div class="note">完了したバッチはまだありません。</div>
-{% endif %}
-<div><a href="/data">データ更新画面を開く</a></div>
 {% if holiday_failed %}
-<div class="note">祝日の取得に失敗しました。取引日の判定は保持済みのデータ（無い場合は土日）で続けています。</div>
+<div class="attention">祝日の取得に失敗しました。取引日の判定は保持済みのデータ（無い場合は土日）で続けています。</div>
 {% endif %}
-</div>
+{% if batch_ng %}
+<div class="attention">夜間バッチで失敗が{{ batch_ng }}件ありました。<a href="/data">データ更新画面を開く</a></div>
+{% endif %}
 
 <h2>株式相場表の取り込み</h2>
 <div class="section-body">

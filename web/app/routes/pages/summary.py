@@ -205,24 +205,17 @@ def _mover_counts(movers):
     )
 
 
-def _batch_summary(run):
-    batch = None
-    if run:
-        mins = None
-        if run["started_at"] and run["finished_at"]:
-            mins = round(
-                (run["finished_at"] - run["started_at"]).total_seconds() / 60
-            )
-        batch = dict(
-            total=run["total_count"] or 0,
-            done=run["done_count"] or 0,
-            ok=run["ok_count"] or 0,
-            ng=run["ng_count"] or 0,
-            started=run["started_at"],
-            finished=run["finished_at"],
-            minutes=mins,
-        )
-    return batch
+def _batch_failure_count(run):
+    """冒頭の注意文に出す夜間バッチの失敗件数（Issue #635）。
+
+    直近の完了済み実行が夜間バッチ（note が batch で始まる）で
+    失敗があるときだけ件数を返し、それ以外（成功・未実行・
+    手動取得）は 0 を返して注意文を出さない。配当予想の変化が
+    使う直近実行の参照（_latest_fetch_run）は従来どおり残す。
+    """
+    if run and (run["note"] or "").startswith("batch"):
+        return run["ng_count"] or 0
+    return 0
 
 
 @router.get("/summary", response_class=HTMLResponse)
@@ -243,12 +236,12 @@ def summary(request: Request):
     industry_chart = _industry_chart(industry_rows)
     counts = _mover_counts(movers)
     holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
-    batch = _batch_summary(run)
+    batch_ng = _batch_failure_count(run)
     return templates.TemplateResponse(
         request,
         "summary.html",
         dict(
-            batch=batch,
+            batch_ng=batch_ng,
             changes=changes,
             movers=movers[:10],
             counts=counts,

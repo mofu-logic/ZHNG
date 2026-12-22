@@ -122,7 +122,8 @@ def _hidden_h1(template_name, title):
 def test_summary_has_hidden_h1():
     _hidden_h1("summary.html", "サマリー")
     # 節の h2 は現状維持（既存の節見出しが h2 のまま並ぶ）。
-    assert "<h2>バッチ取得結果</h2>" in _tpl("summary.html")
+    # 「バッチ取得結果」節は #635 で削除済み。
+    assert "<h2>バッチ取得結果</h2>" not in _tpl("summary.html")
     assert "<h2>値動きの大きかった銘柄 Top10</h2>" in _tpl("summary.html")
 
 

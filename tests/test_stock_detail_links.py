@@ -8,8 +8,9 @@
   の飛び先を銘柄詳細画面へ切り替える。
 - docs/screens/holdings.md: 行の入口は「履歴」ボタンではなく、
   銘柄詳細画面を別タブで開く導線にする。
-- docs/screens/summary.md「内部リンク」: バッチ取得結果→データ更新、
-  到達した購入候補→購入候補、優待期限アラート→優待メモは従来どおり。
+- docs/screens/summary.md「内部リンク」: 到達した購入候補→購入候補、
+  優待期限アラート→優待メモは従来どおり。「バッチ取得結果」節は
+  #635 で削除され、通常時はデータ更新へのリンクも出ない。
 
 対象の振る舞い:
 1. 保有銘柄一覧の各行では、銘柄名が /stocks/{銘柄コード} を
@@ -48,7 +49,6 @@ CANDIDATE_NAME = "候補銘柄"
 COUNTS_HEADING = "銘柄の騰落数"
 MOVERS_HEADING = "値動きの大きかった銘柄 Top10"
 CHANGES_HEADING = "配当予想の変化"
-BATCH_HEADING = "バッチ取得結果"
 CANDIDATES_HEADING = "希望購入価格に到達した購入候補"
 DEADLINE_HEADING = "優待期限アラート"
 OLD_DESTINATION = "/orders-and-stock-events"
@@ -271,11 +271,12 @@ def test_summary_changes_name_links_to_stock_detail(client, db):
     assert OLD_DESTINATION not in hrefs
 
 
-def test_summary_batch_section_still_links_to_data(client, db):
-    # 従来どおり: バッチ取得結果 → データ更新。
+def test_summary_no_batch_section_or_data_link_when_normal(client, db):
+    # #635: 通常時は「バッチ取得結果」節もデータ更新へのリンクも無い。
     _seed_summary_scenario(db, client)
-    section = _section(client.get("/summary").text, BATCH_HEADING)
-    assert ("/data", "データ更新画面を開く") in _section_links(section)
+    page = client.get("/summary").text
+    assert "バッチ取得結果" not in page
+    assert ("/data", "データ更新画面を開く") not in _section_links(page)
 
 
 def test_summary_candidate_name_still_links_to_candidates(client, db):
