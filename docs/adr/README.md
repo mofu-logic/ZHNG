@@ -45,4 +45,5 @@
 | 030 | [方針は銘柄に対して1つとし、正を stock_judgments.policy に一元化する](030-policy-per-stock.md) | Accepted | 2026-12-20 |  |
 | 031 | [AI相談文脈のPBR・自己資本比率・時価総額・ROEは日次スナップショット保存値を使う](031-ai-context-saved-indicators.md) | Accepted | 2026-12-20 | Decision 項 1 の出典・遅延部分は ADR 032 で置き換え（部分） |
 | 032 | [PBR・自己資本比率・時価総額・ROEはEDINET財務系列から一般的な定義で計算する](032-edinet-indicators.md) | Accepted | 2026-12-21 |  |
-| 033 | [銘柄名はEDINET最新提出者名を正とし、引けない銘柄だけJ-Quants等で補う](033-edinet-stock-name.md) | Accepted | 2026-12-22 |  |
+| 033 | [銘柄名はEDINET最新提出者名を正とし、引けない銘柄だけJ-Quants等で補う](033-edinet-stock-name.md) | Accepted | 2026-12-22 | Decision 項 1 の対象書類種別の範囲は ADR 034 で置き換え（部分） |
+| 034 | [EDINET提出者名の対象書類種別を発行者本人の提出19種別へ広げる](034-edinet-issuer-doc-types.md) | Accepted | 2026-12-22 |  |

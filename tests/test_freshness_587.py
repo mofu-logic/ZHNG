@@ -312,8 +312,9 @@ def test_apply_edinet_name_strips_suffix_and_works_without_quotation(
 
 
 def test_apply_edinet_all_issuer_doc_types(db, analysis_db):
-    # 発行者本人の提出とみなす書類種別は stock_resolve の既存規則
-    # （120/130/140/150/160/170/180/190）と揃える
+    # 既存の対象種別（120/130/140/150/160/170/180/190）が
+    # 引き続き発行者本人の提出として扱われること。#633 で
+    # 加えた11種別は test_edinet_doctypes_633.py で固定する
     doc_types = ("120", "130", "140", "150",
                  "160", "170", "180", "190")
     codes = [f"100{i}" for i in range(len(doc_types))]
