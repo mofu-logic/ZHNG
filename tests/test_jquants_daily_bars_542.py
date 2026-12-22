@@ -403,6 +403,70 @@ def test_backfill_stops_at_two_years_ago(jq_db, jq_env):
     assert jq_env.http.requests == []
 
 
+# ------------------------------------------------- 取得範囲のスライド（#645）
+
+def test_backfill_all_out_of_window_completes_without_fetching(
+        jq_db, jq_env):
+    # 開始時は範囲内だった残りが、回している間に取得範囲外へ出た場合。
+    # today=2026-12-22 の境界は2026-09-29、最古日は2024-09-29。
+    # 残り2024-09-26・27は範囲外で、要求するとHTTP 400になる。
+    _seed_progress(jq_db, date(2026, 9, 29), date(2024, 9, 27))
+    jq_env.http.responses["2024-09-27"] = _FakeResponse(status_code=400)
+    jq_env.http.responses["2024-09-26"] = _FakeResponse(status_code=400)
+    summary = _sync(jq_env, today=date(2026, 12, 22))
+    assert summary["status"] == "ok"
+    assert summary["fetched_days"] == 0
+    assert summary["backfill_remaining_days"] == 0
+    # 範囲外の日付は要求しない（400の再試行を繰り返さない）
+    assert jq_env.http.requests == []
+    progress = _progress(jq_db)
+    # 最古日は現在の取得可能範囲へ切り上げて保存され、完了扱いになる
+    assert progress["backfill_from_date"] == date(2024, 9, 29)
+    assert progress["backfill_next_date"] == date(2024, 9, 27)
+    assert progress["latest_fetched_date"] == date(2026, 9, 29)
+    # 切り捨ては無言で起きず、切り上げ前後の最古日をログに残す
+    clamped = [e for e in jq_env.events
+               if e["event"] == "jquants_daily_bars.backfill_clamped"]
+    assert len(clamped) == 1
+    assert clamped[0]["severity"] == "WARNING"
+    assert clamped[0]["attributes"] == {
+        "previous_backfill_from_date": "2024-09-26",
+        "backfill_from_date": "2024-09-29",
+        "backfill_next_date": "2024-09-27"}
+    # 翌日は通常の差分取得（新しい境界日の1日分）へ移行する
+    summary = _sync(jq_env, today=date(2026, 12, 23))
+    assert summary["status"] == "ok"
+    assert jq_env.http.requested_dates() == ["2026-09-30"]
+    assert summary["backfill_remaining_days"] == 0
+
+
+def test_backfill_partially_out_of_window_fetches_in_window_only(
+        jq_db, jq_env):
+    # 残りの一部だけが範囲外になった場合は、範囲内の残りを取得する。
+    # 現在の最古日ちょうど（2024-09-29）は取得対象に含める。
+    _seed_progress(jq_db, date(2026, 9, 29), date(2024, 10, 1))
+    summary = _sync(jq_env, today=date(2026, 12, 22), max_days=10)
+    assert summary["status"] == "ok"
+    assert jq_env.http.requested_dates() == [
+        "2024-10-01", "2024-09-30", "2024-09-29"]
+    assert summary["backfill_remaining_days"] == 0
+    progress = _progress(jq_db)
+    assert progress["backfill_from_date"] == date(2024, 9, 29)
+    assert progress["backfill_next_date"] == date(2024, 9, 28)
+
+
+def test_completed_backfill_progress_is_not_rewritten(jq_db, jq_env):
+    # 初回埋め完了済みの進捗は、範囲が進んでも書き換えない
+    _seed_progress(jq_db, date(2026, 9, 29), date(2024, 9, 25))
+    summary = _sync(jq_env, today=date(2026, 12, 22))
+    assert summary["status"] == "ok"
+    assert summary["backfill_remaining_days"] == 0
+    assert jq_env.http.requests == []
+    progress = _progress(jq_db)
+    assert progress["backfill_from_date"] == BACKFILL_FROM
+    assert progress["backfill_next_date"] == date(2024, 9, 25)
+
+
 def test_boundary_and_backfill_from_on_leap_day(jq_db, jq_env):
     # 境界が2月29日なら初回埋めの最古日は2年前の2月28日
     summary = _sync(jq_env, today=date(2028, 5, 23), max_days=1)

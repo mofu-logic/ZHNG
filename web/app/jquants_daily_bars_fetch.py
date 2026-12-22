@@ -14,7 +14,9 @@ analysis-indexが共有レートリミッタを渡し、全リクエストがそ
 進捗は解析用DBの jquants_daily_bars_progress（単一行）に保存する。
 - latest_fetched_date: 取得済みの最新の日付（差分の起点）
 - backfill_next_date: 初回埋めで次に取る日付（新しい日から遡る）
-- backfill_from_date: 初回埋めの最古日（開始時点の境界の2年前）
+- backfill_from_date: 初回埋めの最古日（開始時点の境界の2年前。
+  取得可能範囲が進んで範囲外になった分は、現在の境界の2年前へ
+  切り上げる。#645）
 """
 import asyncio
 import os
@@ -161,6 +163,32 @@ def _remaining(backfill_next, backfill_from_date):
     return (backfill_next - backfill_from_date).days + 1
 
 
+def _clamp_oldest_to_window(conn, latest, backfill_next, oldest,
+                            boundary):
+    """未完了の初回埋めの最古日を取得可能範囲へ切り上げて保存する。
+
+    無料枠の取得可能範囲（過去2年・12週間遅延）は日々進むため、
+    開始時は範囲内だった最古日が、初回埋めの途中で範囲外になる
+    ことがある。範囲外の日付を要求するとHTTP 400で失敗し続ける
+    ため、最古日を現在の取得可能範囲の最古日（境界の2年前）へ
+    切り上げる。残りが全て範囲外なら残り0となり、初回埋め完了
+    として差分取得へ移行する（#645）。完了済みの進捗は書き換え
+    ない。
+    """
+    window_oldest = backfill_from(boundary)
+    if backfill_next is None or backfill_next < oldest \
+            or oldest >= window_oldest:
+        return oldest
+    _write_progress(conn, latest, backfill_next, window_oldest)
+    conn.commit()
+    emit_event("jquants_daily_bars.backfill_clamped",
+               severity="WARNING",
+               previous_backfill_from_date=oldest.isoformat(),
+               backfill_from_date=window_oldest.isoformat(),
+               backfill_next_date=backfill_next.isoformat())
+    return window_oldest
+
+
 async def _sync_locked(conn, key, today, interval_seconds, sleep_fn,
                        max_days, rate_limiter):
     boundary = available_to(today)
@@ -173,6 +201,8 @@ async def _sync_locked(conn, key, today, interval_seconds, sleep_fn,
         latest = progress["latest_fetched_date"]
         backfill_next = progress["backfill_next_date"]
         oldest = progress["backfill_from_date"]
+    oldest = _clamp_oldest_to_window(
+        conn, latest, backfill_next, oldest, boundary)
     emit_event("jquants_daily_bars.started",
                available_to=boundary.isoformat(),
                backfill_remaining_days=_remaining(backfill_next, oldest))
