@@ -1,7 +1,7 @@
 """Issue #295 是正: サマリー画面（/summary）の節構成・内部リンクのテスト。
 
 仕様の正は docs/screens/summary.md と是正仕様（2026-12-07）:
-1. 節の並び順は バッチ取得結果／株式相場表の取り込み／銘柄の騰落数／
+1. 節の並び順は 株式相場表の取り込み／銘柄の騰落数／
    値動きの大きかった銘柄 Top10／配当予想の変化／
    希望購入価格に到達した購入候補／優待期限アラート／
    保有銘柄の業種別比率 とする。
@@ -30,7 +30,6 @@ from app.config import JST
 from conftest import seed_settings, seed_stock_holding
 
 EXPECTED_ORDER = [
-    "バッチ取得結果",
     "株式相場表の取り込み",
     "銘柄の騰落数",
     "値動きの大きかった銘柄 Top10",
@@ -205,10 +204,75 @@ def test_summary_no_empty_note_when_deadline_alert(client, db):
 
 # ------------------------------------------------------------ 内部リンク
 
-def test_summary_batch_section_links_to_data(client, db):
+# ------------------------------------------------------------ 冒頭の注意文（#635）
+
+def test_summary_no_batch_section_or_warning_when_normal(client, db):
+    # 夜間バッチ成功・祝日取得成功の通常時は、「バッチ取得結果」節も
+    # 冒頭の注意文も出ない（#635）。
     _seed_full_scenario(db, client)
-    section = _section(client.get("/summary").text, "バッチ取得結果")
-    assert ("/data", "データ更新画面を開く") in _links(section)
+    page = client.get("/summary").text
+    assert "バッチ取得結果" not in _h2_titles(page)
+    assert "夜間バッチで失敗" not in page
+    assert "祝日の取得に失敗" not in page
+    assert "データ更新画面を開く" not in page
+
+
+def test_summary_no_warning_when_no_batch_yet(client, db):
+    # 完了したバッチが無い場合も通常時として何も出さない（#635）。
+    seed_settings(db)
+    seed_stock_holding(db)
+    page = client.get("/summary").text
+    assert "バッチ取得結果" not in _h2_titles(page)
+    assert "完了したバッチ" not in page
+    assert "夜間バッチで失敗" not in page
+
+
+def test_summary_batch_failure_warning_at_top(client, db):
+    # 直近の完了済み夜間バッチに失敗があるときだけ、冒頭（最初の節の
+    # 前）に失敗件数とデータ更新画面へのリンクを1行で出す（#635）。
+    _seed_full_scenario(db, client)
+    db.execute(
+        "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
+        " note, total_count, done_count) VALUES (now(), now(), 1, 3,"
+        " 'batch / RuntimeError: boom', 4, 4)"
+    )
+    db.commit()
+    page = client.get("/summary").text
+    assert "バッチ取得結果" not in _h2_titles(page)
+    assert page.index("夜間バッチで失敗が3件ありました") < page.index(
+        "<h2>株式相場表の取り込み</h2>")
+    assert ("/data", "データ更新画面を開く") in _links(page)
+
+
+def test_summary_manual_failure_is_not_batch_warning(client, db):
+    # 手動取得の失敗は夜間バッチ失敗ではないため注意文を出さない。
+    seed_settings(db)
+    seed_stock_holding(db)
+    db.execute(
+        "INSERT INTO fetch_runs(started_at, finished_at, ok_count, ng_count,"
+        " note, total_count, done_count) VALUES (now(), now(), 0, 2,"
+        " 'manual / RuntimeError: boom', 2, 2)"
+    )
+    db.commit()
+    page = client.get("/summary").text
+    assert "夜間バッチで失敗" not in page
+
+
+def test_summary_holiday_failure_warning_at_top(client, db):
+    # 祝日の取得に失敗しているときは、冒頭に現行文言の注意文を出す。
+    seed_settings(db)
+    seed_stock_holding(db)
+    db.execute(
+        "INSERT INTO trading_calendar_state(id, refresh_failed)"
+        " VALUES (1, TRUE)"
+    )
+    db.commit()
+    page = client.get("/summary").text
+    warning = (
+        "祝日の取得に失敗しました。取引日の判定は保持済みのデータ"
+        "（無い場合は土日）で続けています。"
+    )
+    assert page.index(warning) < page.index("<h2>株式相場表の取り込み</h2>")
 
 
 def test_summary_counts_section_has_no_orders_link(client, db):
