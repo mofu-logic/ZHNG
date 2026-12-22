@@ -15,8 +15,9 @@
   東証＞名証＞福証＞札証で、銘柄名は略称で上書きしない。相場表
   由来の業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時
   反映・新規登録の解決と揃え、別名表記へ戻さない）。業種が
-  無いカテゴリでは既存の業種を消さない。業種が「その他」の銘柄は
-  既存の業種（REIT等）を残す。
+  無いカテゴリでは既存の業種を消さない。J-Quantsの業種「その他」
+  は空扱いとし、相場表由来の業種（REIT・ETF等）があればそれを
+  優先し、無ければ既存の業種を残す（ADR 036）。
 - 配当予想: 日次スナップショットだけに反映する（表示元は
   最新開示の配当予想の入口に一元化し、マスタへは二重保存
   しない、Issue #577）。対象は登録銘柄全体（stocks）。
@@ -65,18 +66,29 @@ def _quotation_master_by_code(main_conn):
     return best
 
 
-def _apply_quotation_master(main_conn, stock, quotation):
-    """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。
+def _quotation_industry(quotation):
+    """相場表由来の業種を正式名へ寄せて返す。無ければ None。
 
     業種は INDUSTRY_ALIASES で正式名へ寄せる（取り込み時反映と
     揃える）。業種の前後空白は除去し、空文字・空白のみの業種は
-    業種が無いものとして既存の業種を消さない。
+    業種が無いものとして扱う。
     """
-    market = quotation_market_label(
-        quotation["market"], quotation["segment"])
+    if quotation is None:
+        return None
     industry = (quotation["industry"] or "").strip() or None
     if industry is not None:
         industry = INDUSTRY_ALIASES.get(industry, industry)
+    return industry
+
+
+def _apply_quotation_master(main_conn, stock, quotation):
+    """J-Quantsマスタに無い銘柄の市場・業種を相場表由来で埋める。
+
+    業種が無いカテゴリでは既存の業種を消さない。
+    """
+    market = quotation_market_label(
+        quotation["market"], quotation["segment"])
+    industry = _quotation_industry(quotation)
     main_conn.execute(
         "UPDATE stocks SET market = %s,"
         " industry = COALESCE(%s, industry)"
@@ -110,8 +122,18 @@ def _apply_master(main_conn, analysis_conn, master_by_code):
                 updated += 1
             continue
         industry = industry_label(master)
-        if industry == "その他" and stock["industry"]:
-            industry = stock["industry"]
+        if industry == "その他":
+            # 「その他」は空扱い。相場表由来の業種（ETF等）を優先し、
+            # 無ければ既存業種（REIT等）を残す。既存も空欄・「その他」
+            # なら業種は変えない（ADR 036）
+            quotation_industry = _quotation_industry(
+                quotation_by_code.get(stock["code"]))
+            if quotation_industry is not None:
+                industry = quotation_industry
+            elif stock["industry"] and stock["industry"] != "その他":
+                industry = stock["industry"]
+            else:
+                industry = None
         # 名前はEDINET正式名を正とし、引けない銘柄だけ
         # 12週間遅延のマスタ名で補う（#631）
         name = edinet_formal_name(analysis_conn, stock["code"]) \

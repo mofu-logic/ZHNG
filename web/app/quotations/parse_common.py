@@ -25,13 +25,14 @@ INDUSTRIES = (
     "卸売業", "小売業", "銀行業", "証券、商品先物取引業", "保険業",
     "その他金融業", "不動産業", "サービス業",
 )
-# 業種を持たないカテゴリ。REIT系だけ業種を「REIT」とする
+# 東証33業種を持たないカテゴリ。REIT系は業種「REIT」、ETF系は
+# 業種「ETF」とし（ADR 036）、残りは業種なしとする
 _REIT_CATEGORIES = {"内国投資証券", "外国投資証券", "不動産投資信託"}
-_FUND_CATEGORIES = {
-    "内国投資信託受益証券", "外国投資信託受益証券", "出資証券",
-    "新投資口予約権証券", "新株予約権証券", "株価指数連動型投資信託",
-    "証券投資信託受益証券",
+_ETF_CATEGORIES = {
+    "内国投資信託受益証券", "外国投資信託受益証券",
+    "株価指数連動型投資信託", "証券投資信託受益証券",
 }
+_FUND_CATEGORIES = {"出資証券", "新投資口予約権証券", "新株予約権証券"}
 
 _DATE_RE = re.compile(r"(\d{4})年(\d{1,2})月(\d{1,2})日")
 _NUMBER_RE = re.compile(r"^[+-]?[\d,]+(?:\.\d+)?$")
@@ -120,8 +121,15 @@ class _HeadingState:
                 self.segment = self.industry = None
 
     def meta(self, name):
-        if self.base in _REIT_CATEGORIES:
+        if self.special:
+            # 監理・整理・特別注意の小節では、直前のカテゴリ由来の
+            # 業種（REIT・ETF等）を引き継がない。業種見出しが
+            # あればその業種、無ければ業種なしとする
+            industry = self.industry
+        elif self.base in _REIT_CATEGORIES:
             industry = "REIT"
+        elif self.base in _ETF_CATEGORIES:
+            industry = "ETF"
         elif self.base in _FUND_CATEGORIES:
             industry = None
         else:

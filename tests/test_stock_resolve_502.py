@@ -69,7 +69,7 @@ short_name, snap_date) が本体DBに保持され、登録済み銘柄への
   （相場表由来の「REIT」等）で埋め、無ければ空欄にする
   （レビュー往復1回目、ADR 025 Decision 3に合わせた）。
   相場表由来でもカテゴリで除外せず揃える。業種は保持値どおり
-  REITのみ「REIT」、ETF・出資証券・名証監理等は空欄、区分が
+  REITは「REIT」、ETF系は「ETF」（#651）、出資証券・名証監理等は空欄、区分が
   無ければ市場名のみで登録可）。
 - 価格が必須（allow_no_price=False）で終値が無い場合は従来
   どおり理由付き RuntimeError。allow_no_price=True では
@@ -383,9 +383,9 @@ def test_resolve_without_edinet_table_falls_back_to_short(db, monkeypatch):
 # ------------------------------------------------------------ カテゴリ
 
 @pytest.mark.parametrize("row,expected_market,expected_industry", [
-    # ETF: 区分・業種なし。市場名のみ、業種は空欄で登録可
-    (("1306", "東証", None, "内国投資信託受益証券", None,
-      "ＮＦＴＯＰＩＸ"), "東証", None),
+    # ETF: 区分なし・業種「ETF」（#651）。市場名のみで登録可
+    (("1306", "東証", None, "内国投資信託受益証券", "ETF",
+      "ＮＦＴＯＰＩＸ"), "東証", "ETF"),
     # REIT: 業種は既存慣習の「REIT」
     (("8951", "東証", None, "内国投資証券", "REIT",
       "テストＲＥＩＴ"), "東証", "REIT"),

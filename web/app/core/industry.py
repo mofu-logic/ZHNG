@@ -7,6 +7,7 @@ conn を受け取り、呼び出し側がコミットする。
 import colorsys
 
 from app.config import (
+    ETF_INDUSTRY,
     INDUSTRY_ALIASES,
     INDUSTRY_PALETTE,
     REIT_INDUSTRY,
@@ -129,27 +130,26 @@ def industry_colors(industries):
     """Fixed colors for industry names, parallel to the input.
 
     The color is decided by the industry's position in the canonical
-    order -- the TSE 33 in official order, then 「REIT」 in its fixed
-    slot, then any other values outside the list sorted by name, and
-    「未分類」 last -- cycling the DESIGN.md palette by position.
-    Positions do not depend on which industries are held, so an
-    industry keeps its color no matter how the portfolio changes.
+    order -- the TSE 33 in official order, then 「REIT」 and 「ETF」
+    in their fixed slots, then any other values outside the list
+    sorted by name, and 「未分類」 last -- cycling the DESIGN.md
+    palette by position. Positions do not depend on which industries
+    are held, so an industry keeps its color no matter how the
+    portfolio changes.
     """
+    fixed = TSE_INDUSTRIES + (REIT_INDUSTRY, ETF_INDUSTRY)
     unlisted = sorted(
         name
         for name in set(industries)
-        if name not in TSE_INDUSTRIES
-        and name not in (REIT_INDUSTRY, UNCLASSIFIED_INDUSTRY)
+        if name not in fixed and name != UNCLASSIFIED_INDUSTRY
     )
 
     def position(name):
-        if name in TSE_INDUSTRIES:
-            return TSE_INDUSTRIES.index(name)
-        if name == REIT_INDUSTRY:
-            return len(TSE_INDUSTRIES)
+        if name in fixed:
+            return fixed.index(name)
         if name == UNCLASSIFIED_INDUSTRY:
-            return len(TSE_INDUSTRIES) + 1 + len(unlisted)
-        return len(TSE_INDUSTRIES) + 1 + unlisted.index(name)
+            return len(fixed) + len(unlisted)
+        return len(fixed) + unlisted.index(name)
 
     return [
         INDUSTRY_PALETTE[position(name) % len(INDUSTRY_PALETTE)]

@@ -165,6 +165,7 @@ from app import services
 
 UNCLASSIFIED = "未分類"
 REIT = "REIT"
+ETF = "ETF"
 SECTION_HEADING = "業種別比率"
 
 # DESIGN.md section 7: the 10 categorical colors for industry shares.
@@ -193,10 +194,13 @@ def _expected_color(industry, unlisted=()):
         position = TSE_INDUSTRIES.index(industry)
     elif industry == REIT:
         position = base
+    elif industry == ETF:
+        # Issue #651: ETFはREITの直後の固定枠（位置34）
+        position = base + 1
     elif industry == UNCLASSIFIED:
-        position = base + 1 + len(unlisted)
+        position = base + 2 + len(unlisted)
     else:
-        position = base + 1 + sorted(unlisted).index(industry)
+        position = base + 2 + sorted(unlisted).index(industry)
     return PALETTE[position % len(PALETTE)]
 
 

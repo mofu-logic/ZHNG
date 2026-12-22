@@ -13,7 +13,7 @@
   アンビシャス／PRO 等、区分なしは None）、category は
   内国株式／外国株式／単独上場／重複上場／投資証券等のカテゴリ
   （名証の通常株式は None）、industry は33業種正式名
-  （REIT のみ "REIT"、業種なしは None）。
+  （REIT は "REIT"、ETF系4種類は "ETF"、他は業種なし None。#651）。
 - 本体DBに quotation_master(code, market, segment, category,
   industry, short_name, snap_date) を持ち、主キーは
   (code, market)。マイグレーションで作る。市場ごとの最新
@@ -302,13 +302,13 @@ def test_parse_tse_headings_names_and_categories():
     assert by["6789"].industry == "銀行業"
     assert "特別注意" in by["6789"].category
     # ETF・REIT・出資証券等はカテゴリと略称を保持し、業種は
-    # REITのみ「REIT」、他は空欄（None）。区分も無い
+    # REITが「REIT」、ETF系が「ETF」（#651）、他は空欄（None）。区分も無い
     assert _meta(by["1306"]) == (
-        "ＮＦＴＯＰＩＸ", None, "内国投資信託受益証券", None)
+        "ＮＦＴＯＰＩＸ", None, "内国投資信託受益証券", "ETF")
     assert _meta(by["8951"]) == (
         "テストＲＥＩＴ", None, "内国投資証券", "REIT")
     assert _meta(by["7890"]) == (
-        "外国投信", None, "外国投資信託受益証券", None)
+        "外国投信", None, "外国投資信託受益証券", "ETF")
     assert _meta(by["8901"]) == (
         "外国ＲＥＩＴ", None, "外国投資証券", "REIT")
     assert _meta(by["9012"]) == ("出資テスト", None, "出資証券", None)
@@ -357,7 +357,7 @@ def test_parse_fse_headings_spaced_and_prefixes():
     assert by["5678"].industry == "小売業"
     assert "整理" in by["5678"].category
     assert _meta(by["1357"]) == (
-        "指数投信", None, "株価指数連動型投資信託", None)
+        "指数投信", None, "株価指数連動型投資信託", "ETF")
     assert _meta(by["8951"]) == (
         "福証ＲＥＩＴ", None, "不動産投資信託", "REIT")
 
@@ -373,7 +373,7 @@ def test_parse_sse_headings_and_known_stock():
     assert _meta(by["2222"]) == ("札証プロ", "PRO", "単独上場", "サービス業")
     assert _meta(by["3333"]) == ("重複テスト", "本則", "重複上場", "化学")
     assert _meta(by["4444"]) == (
-        "札証投信", None, "株価指数連動型投資信託", None)
+        "札証投信", None, "株価指数連動型投資信託", "ETF")
 
 
 def test_parse_nagoya_left_column_then_right_column_per_page():
@@ -390,9 +390,9 @@ def test_parse_nagoya_left_column_then_right_column_per_page():
     assert _meta(by["5555"]) == ("左サービス", "ネクスト", None, "サービス業")
     # 右列上方の行は左列を読み終えた状態（ネクスト・サービス業）
     assert _meta(by["6666"]) == ("右サービス", "ネクスト", None, "サービス業")
-    # 証券投資信託受益証券は区分・業種なし。売買単位記号と●を除く
+    # 証券投資信託受益証券は区分なし・業種「ETF」（#651）。売買単位記号と●を除く
     assert _meta(by["1553"]) == (
-        "ＭＸＳ東海", None, "証券投資信託受益証券", None)
+        "ＭＸＳ東海", None, "証券投資信託受益証券", "ETF")
     assert by["1553"].volume == 250
     # 監理銘柄の節は区分・業種見出しが無く、拾えないまま保持する
     assert by["7630"].short_name == "壱番屋"
@@ -476,7 +476,7 @@ def test_parse_fse_umbrella_heading_with_ordinary_trading():
         _fse_row("1357", "指数投信"),
     ])
     _, rows = qparse.parse_quotations("福証", text)
-    assert _meta(rows[0]) == ("指数投信", None, "株価指数連動型投資信託", None)
+    assert _meta(rows[0]) == ("指数投信", None, "株価指数連動型投資信託", "ETF")
 
 
 def test_jquants_industry_label_normalizes_securities_sector():
@@ -573,7 +573,7 @@ def test_quotation_master_table_exists_and_stores_import(db):
     assert rows["8228"] == (
         "8228", "名証", "メイン", None, "卸売業", "マルイチ産商", SNAP)
     assert rows["1553"][2:] == (
-        None, "証券投資信託受益証券", None, "ＭＸＳ東海", SNAP)
+        None, "証券投資信託受益証券", "ETF", "ＭＸＳ東海", SNAP)
     assert rows["7630"][2] is None and rows["7630"][4] is None
 
 
@@ -746,7 +746,7 @@ def test_apply_category_without_segment_or_industry(db):
     _clean_master(db)
     _seed_stock(db, "8951", "テスト投資法人", "東証")
     _seed_stock(db, "1306", "指数投信銘柄", "東証", "化学")
-    _seed_stock(db, "9012", "出資銘柄", "東証")
+    _seed_stock(db, "9012", "出資銘柄", "東証", "化学")
     _seed_stock(db, "7630", "(株)壱番屋", "名証", "小売業")
     _seed_stock(db, "2345", "東証プロ銘柄", "東証")
     _seed_stock(db, "2222", "札証プロ銘柄", "札証")
@@ -758,11 +758,12 @@ def test_apply_category_without_segment_or_industry(db):
     # 区分なしカテゴリは市場名のみ。REITの業種は「REIT」
     assert tuple(_stock(db, "8951").values()) == (
         "テスト投資法人", "東証", "REIT")
-    # 業種が無いカテゴリでは既存業種を消さない
+    # ETF系カテゴリは業種「ETF」へ寄せる（#651）
     assert tuple(_stock(db, "1306").values()) == (
-        "指数投信銘柄", "東証", "化学")
+        "指数投信銘柄", "東証", "ETF")
+    # 業種が無いカテゴリでは既存業種を消さない
     assert tuple(_stock(db, "9012").values()) == (
-        "出資銘柄", "東証", None)
+        "出資銘柄", "東証", "化学")
     # 名証監理銘柄は区分・業種が拾えないので市場名のみ・業種は保持
     assert tuple(_stock(db, "7630").values()) == (
         "(株)壱番屋", "名証", "小売業")
