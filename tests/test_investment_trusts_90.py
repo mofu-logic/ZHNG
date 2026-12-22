@@ -395,4 +395,4 @@ def test_csv_invalid_account_type_fails_row(client, db):
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 0
     assert r.json()["failed"] == 1
-    assert "口座区分" in r.json()["failures"][0]["reason"]
+    assert "口座が不正です" in r.json()["failures"][0]["reason"]

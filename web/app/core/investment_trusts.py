@@ -220,7 +220,7 @@ def _parse_import_row(cells):
         # セルの値は理由に含めない（列の対応付け違いで金額等が
         # 混ざりうるため。保有インポートと同じ作法）。
         raise ImportRowError(
-            "口座区分が不正です（"
+            "口座が不正です（"
             + "・".join(ACCOUNT_TYPES) + "のいずれか）")
     values = {"fund_name": fund_name, "account_type": account}
     for field in ("units", "acquisition_amount_yen",

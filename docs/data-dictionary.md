@@ -570,7 +570,7 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 | `id` | serial | PK | 投資信託ID |
 | `fund_name` | text | NN、UNIQUE（broker・account_typeと組） | ファンド名 |
 | `broker` | text | NN | 証券会社名（brokersマスタの名前。改名時に追随） |
-| `account_type` | text | NN、既定 `特定`、CHECK | 口座区分（`特定`／`NISA`／`普通`） |
+| `account_type` | text | NN | 口座区分（`特定`／`NISA`／`普通`。許可値はアプリ側の ACCOUNT_TYPES が正） |
 | `units` | bigint | NN、CHECK >= 0 | 保有口数 |
 | `base_price_yen` | numeric | NN、CHECK >= 0 | 基準価額（1万口あたり、円） |
 | `base_date` | date | NN | 基準日（基準価額の時点） |

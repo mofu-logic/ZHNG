@@ -42,7 +42,7 @@
     {% if not brokers %}
     <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
     {% endif %}
-    <label>口座区分
+    <label>口座
       <select name="account_type">
         {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
       </select>
@@ -64,9 +64,9 @@
   <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
-    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「ファンド名」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。同じファンドが同じ証券会社・口座区分に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。新規のファンドには保有口数・基準価額と、取得額（平均取得単価からの算出でも可）の列が必要です。基準日の列を指定しない場合は取り込み日を基準日とします。マネックスのCSV（Shift_JIS）なら、ファンド名の列に「銘柄名」、保有口数の列に「保有数」、基準日の列に「日付」、平均取得単価の列に「平均取得単価」を指定できます。分配金はCSVに無いため、列を指定しなければ既存の値を保ち（新規は0円）、あとから編集で訂正してください。</div>
+    <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「ファンド名」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。同じファンドが同じ証券会社・口座に既にある場合は上書き更新し、列を指定しなかった項目は既存の値を保ちます。新規のファンドには保有口数・基準価額と、取得額（平均取得単価からの算出でも可）の列が必要です。基準日の列を指定しない場合は取り込み日を基準日とします。マネックスのCSV（Shift_JIS）なら、ファンド名の列に「銘柄名」、保有口数の列に「保有数」、基準日の列に「日付」、平均取得単価の列に「平均取得単価」を指定できます。分配金はCSVに無いため、列を指定しなければ既存の値を保ち（新規は0円）、あとから編集で訂正してください。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
-    <label>口座区分の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
+    <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
     <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
     <label>基準日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>

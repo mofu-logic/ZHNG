@@ -59,7 +59,12 @@ def test_history_dialog_labels_say_kouza(client, db):
 def test_dashboard_labels_say_kouza(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
-    assert "口座区分" not in page
+    # 投資信託の表の列見出しだけは「口座区分」（Issue #90 の決定）。
+    # CSVのプレースホルダはマネックスCSVの見出し名「口座区分」を
+    # 例示する。それ以外の画面文言は「口座」で統一する。
+    assert page.count("口座区分") == 2
+    assert 'data-sort="account_type">口座区分</th>' in page
+    assert 'placeholder="例：口座区分"' in page
     # The holding-add dialog labels the account select 口座.
     assert re.search(r"<label>口座\s*<select name=\"account_type\"", page)
     # The import dialog asks for the 口座 column.
