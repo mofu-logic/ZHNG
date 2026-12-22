@@ -13,7 +13,7 @@ from app.timezones import JST  # noqa: F401  (既存の import 経路を保つ)
 
 __all__ = [
     "ACCOUNT_TYPES", "BENEFIT_APPLICATION_STATUSES", "BENEFIT_STATUSES",
-    "BENEFIT_TYPES", "DATABASE_URL", "HTTP_USER_AGENT",
+    "BENEFIT_TYPES", "DATABASE_URL", "ETF_INDUSTRY", "HTTP_USER_AGENT",
     "INDUSTRY_ALIASES", "INDUSTRY_PALETTE", "JST", "REIT_INDUSTRY",
     "TRADE_STATUSES", "TSE_INDUSTRIES", "UNCLASSIFIED_INDUSTRY",
 ]
@@ -67,6 +67,11 @@ TSE_INDUSTRIES = (
 # REIT（投資法人）は東証の業種分類を持たないため、アプリ独自の
 # 分類名として扱う。正規リストの直後（位置33）に固定枠を持つ。
 REIT_INDUSTRY = "REIT"
+
+# ETF（投資信託受益証券等）も東証の業種分類を持たないため、
+# REIT と同じくアプリ独自の分類名として扱う（ADR 035）。
+# 正規リストと REIT の直後（位置34）に固定枠を持つ。
+ETF_INDUSTRY = "ETF"
 
 # 業種が未取得の銘柄をまとめる分類名。正規リストの最後に置く。
 UNCLASSIFIED_INDUSTRY = "未分類"

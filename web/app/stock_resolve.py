@@ -70,9 +70,9 @@ def _industry(value):
     """業種として使える値だけ返す。
 
     J-Quantsの業種「その他」（REIT・ETF等の区分）は業種の値では
-    ないため空扱いとし、下位（相場表由来の「REIT」等）で埋める。
-    既存stocksに「その他」が残っている場合も同じ（ADR 025
-    Decision 3: 業種はREITのみ「REIT」、他は空欄）。
+    ないため空扱いとし、下位（相場表由来の「REIT」「ETF」等）で
+    埋める。既存stocksに「その他」が残っている場合も同じ
+    （ADR 036: REITは「REIT」、ETF系は「ETF」、他は空欄）。
     """
     value = _clean(value)
     return None if value == "その他" else value

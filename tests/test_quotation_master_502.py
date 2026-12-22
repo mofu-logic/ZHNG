@@ -746,7 +746,7 @@ def test_apply_category_without_segment_or_industry(db):
     _clean_master(db)
     _seed_stock(db, "8951", "テスト投資法人", "東証")
     _seed_stock(db, "1306", "指数投信銘柄", "東証", "化学")
-    _seed_stock(db, "9012", "出資銘柄", "東証")
+    _seed_stock(db, "9012", "出資銘柄", "東証", "化学")
     _seed_stock(db, "7630", "(株)壱番屋", "名証", "小売業")
     _seed_stock(db, "2345", "東証プロ銘柄", "東証")
     _seed_stock(db, "2222", "札証プロ銘柄", "札証")
@@ -758,11 +758,12 @@ def test_apply_category_without_segment_or_industry(db):
     # 区分なしカテゴリは市場名のみ。REITの業種は「REIT」
     assert tuple(_stock(db, "8951").values()) == (
         "テスト投資法人", "東証", "REIT")
-    # 業種が無いカテゴリでは既存業種を消さない
+    # ETF系カテゴリは業種「ETF」へ寄せる（#651）
     assert tuple(_stock(db, "1306").values()) == (
-        "指数投信銘柄", "東証", "化学")
+        "指数投信銘柄", "東証", "ETF")
+    # 業種が無いカテゴリでは既存業種を消さない
     assert tuple(_stock(db, "9012").values()) == (
-        "出資銘柄", "東証", None)
+        "出資銘柄", "東証", "化学")
     # 名証監理銘柄は区分・業種が拾えないので市場名のみ・業種は保持
     assert tuple(_stock(db, "7630").values()) == (
         "(株)壱番屋", "名証", "小売業")
