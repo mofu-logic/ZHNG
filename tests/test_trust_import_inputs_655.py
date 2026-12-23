@@ -122,7 +122,7 @@ def test_import_dialog_has_no_removed_column_inputs(client, db):
                  "monthly_distribution_col", "base_date_col"):
         assert f'name="{name}"' not in body, name
     # 残る列対応付けは従来どおり
-    for label in ("ファンド名の列", "口座の列", "保有口数の列",
+    for label in ("ファンド名の列", "口座区分の列", "保有口数の列",
                   "基準価額の列", "平均取得額の列"):
         assert label in body, label
 

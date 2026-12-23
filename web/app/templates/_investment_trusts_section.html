@@ -43,12 +43,10 @@
     {% if not brokers %}
     <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
     {% endif %}
-    <label>口座
-      <select name="account_type">
-        <option value=""></option>
-        {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
-      </select>
-    </label>
+    <label>口座区分 <input type="text" name="account_type" maxlength="100" list="trust-account-type-candidates"></label>
+    <datalist id="trust-account-type-candidates">
+      {% for a in account_types %}<option value="{{ a }}"></option>{% endfor %}
+    </datalist>
     <label>分配金の取扱い
       <select name="distribution_course">
         <option value=""></option>
@@ -71,9 +69,9 @@
   <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
-    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンド・証券会社・口座の既存行を上書き更新し、分配金の取扱い・分配金は変えません。列を指定しなかった項目は既存の値を保ちます。</div>
+    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンド・証券会社・口座区分の既存行を上書き更新し、分配金の取扱い・分配金は変えません。列を指定しなかった項目は既存の値を保ちます。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
-    <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
+    <label>口座区分の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
     <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
     <label>平均取得額の列 <input type="text" name="avg_acquisition_amount_col" placeholder="例：平均取得単価"></label>
