@@ -29,6 +29,9 @@
 （GET /api/v1/dividend-benefits/{code}）の可否、追加フォーム・
 POST の細部（仕様に明記が無いため）。
 """
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import httpx
 from conftest import run_alembic, scratch_db_url
 from test_fetch import make_fake_client
@@ -365,7 +368,10 @@ def test_migration_keeps_created_on_empty_without_master_row(scratch_db):
 
 
 def test_created_on_stays_empty_until_benefit_becomes_ari(client, db):
-    today = db.execute("SELECT CURRENT_DATE AS today").fetchone()["today"]
+    # アプリ側の接続はJSTで created_on にJST日付が入るため、
+    # テスト側（UTC接続の CURRENT_DATE だとJST 0〜9時に前日になる）
+    # でもJST日付で比べる。
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
     # 既存の「なし」行: 登録日は空のままで、「あり」化した日が入る。
     _seed_benefit(db, "1001", "なし")
     assert _benefit_row(db, "1001")["created_on"] is None

@@ -80,7 +80,7 @@
 <div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
 <div style="margin:8px 0">
   <label>使用するAI
-    <select id="ir-check-connection" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
+    <select id="ir-check-connection" style="max-width:min(420px, 100%)" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
       {% if not ir_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
       {% for c in ir_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
     </select>
