@@ -559,29 +559,32 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 
 ### investment_trusts（投資信託）
 
-非上場の一般投資信託の保有をファンド×証券会社×口座区分×
-分配金の取扱いごとに1行で
-持つ（ADR 036）。基準価額は自動取得せず手入力・CSV取り込みで
-更新する。データ更新日は投入日を自動設定し、入力項目は無い
-（Issue #655）。CSV取り込みでは分配金の取扱い・分配金を
-上書きしない。評価額（口数×基準価額
+非上場の一般投資信託の保有を持つ（ADR 036）。口座区分・
+分配金の取扱い・分配金は未設定（NULL）を許し、投入時に
+初期値で埋めない（Issue #657）。一意キーはファンド×証券会社×
+口座区分×分配金の取扱いで、NULL同士は重複とみなさないため
+未設定の行は複数並べられる。基準価額は自動取得せず手入力・
+CSV取り込みで更新する。データ更新日は投入日を自動設定し、
+入力項目は無い（Issue #655）。CSV取り込みでは分配金の
+取扱い・分配金を上書きせず、口座区分が許可リストに一致しない
+場合は未設定で取り込む。評価額（口数×基準価額
 ÷10,000、四捨五入）と損益（評価額−口数×平均取得額÷10,000）
 は表示時に計算し、
 列には持たない。分配金は毎月分配される額で、1年分期待値は
-合計×12で出す。
+空を0として合計×12で出す。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 投資信託ID |
 | `fund_name` | text | NN、UNIQUE（broker・account_type・distribution_courseと組） | ファンド名 |
 | `broker` | text | NN | 証券会社名（brokersマスタの名前。改名時に追随） |
-| `account_type` | text | NN、CHECK（許可リスト） | 口座区分（許可値はアプリ側の ACCOUNT_TYPES が正） |
-| `distribution_course` | text | NN、CHECK（許可リスト）、既定 受取 | 分配金の取扱い（受取／再投資。許可値はアプリ側の DISTRIBUTION_COURSES が正） |
+| `account_type` | text | CHECK（許可リスト、NULL可） | 口座区分（許可値はアプリ側の ACCOUNT_TYPES が正。NULLは未設定） |
+| `distribution_course` | text | CHECK（許可リスト、NULL可） | 分配金の取扱い（受取／再投資。許可値はアプリ側の DISTRIBUTION_COURSES が正。NULLは未設定） |
 | `units` | bigint | NN、CHECK >= 0 | 保有口数 |
 | `base_price_yen` | numeric | NN、CHECK >= 0 | 基準価額（1万口あたり、円） |
 | `base_date` | date | NN | データ更新日（投入日を自動設定。表示名は「データ更新日」） |
 | `avg_acquisition_amount_yen` | numeric | NN、CHECK >= 0 | 平均取得額（1万口あたり、円。CSVの平均取得単価を直接入れる） |
-| `monthly_distribution_yen` | bigint | NN、既定 0、CHECK >= 0 | 分配金（毎月、円） |
+| `monthly_distribution_yen` | bigint | CHECK >= 0（NULL可） | 分配金（毎月、円。NULLは未設定） |
 
 ### expense_items（費用項目）
 

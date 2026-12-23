@@ -332,8 +332,14 @@ def test_import_outside_allowlist_row_fails_others_still_import(client, db):
 def test_dashboard_add_form_account_options_are_the_allowlist(client, db):
     _seed_holding(db, account_type="特定")
     page = client.get("/").text
+    # 投資信託の追加ダイアログ（口座区分に空を含む。#657）ではなく、
+    # 保有株の追加ダイアログの選択肢を見る
+    dialog = re.search(
+        r'id="holding-add-dialog".*?</dialog>', page, re.S)
+    assert dialog is not None
     m = re.search(
-        r'<select name="account_type">(.*?)</select>', page, re.S
+        r'<select name="account_type">(.*?)</select>',
+        dialog.group(0), re.S
     )
     assert m is not None
     values = re.findall(r'<option value="([^"]*)"', m.group(1))
