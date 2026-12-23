@@ -48,6 +48,15 @@ CSVの列対応付けから分配金の取扱い・分配金・データ更新�
 分配金は上書きしない。データ更新日は入力せず投入日を自動設定
 する（表の表示列は残る）。詳細は
 tests/test_trust_import_inputs_655.py が正。
+
+Issue #657 で分配金の取扱い・分配金は初期値（受取・0円）で
+埋めず空（null）で登録するよう変わった。省略時は空、CSVの
+同じキー行は空のまま複数行、選択肢の先頭は空。詳細は
+tests/test_trust_empty_distribution_657.py が正。
+
+Issue #657 補足で口座区分も、CSVで固定の許可リストに一致
+しなければ失敗行にせず未設定（null）で取り込み、列が無い・
+空の場合も未設定、選択肢の先頭は空になった。
 """
 
 import re
@@ -200,7 +209,8 @@ def test_account_options_include_nisa_frames(client, db):
         dialog.group(0), re.S)
     assert select, "口座の選択肢が見つからない"
     values = re.findall(r"<option value=\"([^\"]*)\"", select.group(1))
-    assert values == list(ACCOUNT_TYPES_653)
+    # 先頭は空（#657補足。未設定のまま編集できる）
+    assert values == [""] + list(ACCOUNT_TYPES_653)
     # 株側の絞り込みも同じ並び
     assert "NISA 成長枠" in page
     assert "NISA つみたて枠" in page
@@ -298,20 +308,23 @@ def test_trust_distribution_course_is_part_of_key(client, db):
     for course in ("受取", "再投資"):
         r = client.post(
             "/api/v1/investment-trusts",
-            json=_avg_payload(distribution_course=course))
+            json=_avg_payload(account_type="特定",
+                              distribution_course=course))
         assert r.status_code == 201, r.text
         assert r.json()["distribution_course"] == course
-    # 同じ取扱いでは重複として弾く
+    # 同じ口座区分・取扱いでは重複として弾く
+    # （口座区分未設定なら弾かない。#657）
     r = client.post(
         "/api/v1/investment-trusts",
-        json=_avg_payload(distribution_course="受取"))
+        json=_avg_payload(account_type="特定",
+                          distribution_course="受取"))
     assert r.status_code == 409, r.text
-    # 省略時は受取
+    # 省略時は空（#657。初期値で埋めない）
     r = client.post(
         "/api/v1/investment-trusts",
         json=_avg_payload(fund_name="省略ファンド"))
     assert r.status_code == 201, r.text
-    assert r.json()["distribution_course"] == "受取"
+    assert r.json()["distribution_course"] is None
     # 許可リスト外は422
     r = client.post(
         "/api/v1/investment-trusts",
@@ -320,11 +333,11 @@ def test_trust_distribution_course_is_part_of_key(client, db):
     assert r.status_code == 422, r.text
 
 
-def test_trust_csv_import_same_key_rows_get_unused_courses(
-        client, db):
-    # #655: 取扱いの列は取り込まない。同じファンド×証券会社×
-    # 口座区分の行が2つあれば、1行目を受取、2行目を再投資と
-    # して別レコードに登録する（CSV内の取扱い列は読まない）。
+def test_trust_csv_import_same_key_rows_stay_empty(client, db):
+    # #655・#657: 取扱いの列は取り込まない。同じファンド×
+    # 証券会社×口座区分の行が2つあれば、空のまま複数行として
+    # 登録する（CSV内の取扱い列は読まず、受取／再投資も
+    # 割り当てない）。
     _seed_broker(db)
     text = (
         "銘柄名,口座区分,分配金の取扱い,保有数,基準価額,"
@@ -346,9 +359,9 @@ def test_trust_csv_import_same_key_rows_get_unused_courses(
     assert r.json()["imported"] == 2, r.json()
     assert r.json()["failed"] == 0, r.json()
     items = client.get("/api/v1/investment-trusts").json()["items"]
-    assert {i["distribution_course"]: i["units"]
-            for i in items} == {"受取": 10000, "再投資": 20000}
-    assert all(i["monthly_distribution_yen"] == 0 for i in items)
+    assert {i["units"] for i in items} == {10000, 20000}
+    assert all(i["distribution_course"] is None for i in items)
+    assert all(i["monthly_distribution_yen"] is None for i in items)
 
 
 def test_trust_table_and_forms_show_distribution_course(client, db):
@@ -366,7 +379,8 @@ def test_trust_table_and_forms_show_distribution_course(client, db):
         dialog.group(0), re.S)
     assert select, "分配金の取扱いの選択肢が見つからない"
     values = re.findall(r"<option value=\"([^\"]*)\"", select.group(1))
-    assert values == ["受取", "再投資"]
+    # 先頭は空（初期表示は空。#657）
+    assert values == ["", "受取", "再投資"]
 
 
 def test_migration_adds_distribution_course(scratch_db):

@@ -7,9 +7,7 @@
   突き合わせはファンド名×証券会社×口座区分（取扱いは使わない）。
 - 同じキー行がCSV内に複数ある場合、1回の取り込みで同じ既存行を
   二重更新せず、未更新の既存行へ順に対応付ける。対応する既存行が
-  無ければ新規登録し、取扱いの初期値は未使用の値（受取→再投資）、
-  分配金は0円。受取・再投資の両方が既存で3行目が来たら、
-  失敗行として理由を返す。
+  無ければ新規登録する。
 - データ更新日は入力項目を外し、投入日（当日、JST）を自動設定
   する。表の表示列は残す。個別入力・編集でも入力項目は無く、
   保存時に当日を設定する。
@@ -17,6 +15,13 @@
 
 個別入力・編集の分配金の取扱い・分配金は従来どおり入力できる
 （外すのはCSVの列対応付けとデータ更新日の入力だけ）。
+
+Issue #657 で新規登録の初期値が変わった: 分配金の取扱い・
+分配金は初期値（受取・0円）で埋めず空（null）で登録し、
+同じキー行は空のまま複数行として登録・対応付けできる。
+受取・再投資の両方が既存でも、対応する既存行が無い行は
+空の新規行として登録する（失敗行にしない）。詳細は
+tests/test_trust_empty_distribution_657.py が正。
 """
 
 import io
@@ -193,14 +198,15 @@ def test_update_ignores_supplied_base_date(client, db, monkeypatch):
     assert r.json()["base_date"] == today
 
 
-# ------------------------------------------------- CSV新規登録の初期値
+# ------------------------------------------------- CSV新規登録は空
 
-def test_import_new_row_defaults_course_distribution_and_date(
+def test_import_new_row_empty_course_distribution_and_date(
         client, db, monkeypatch):
     _seed_broker(db)
     today = freeze_investment_trust_time(monkeypatch)
     # CSV内に取扱い・分配金・日付の列があっても対応付けは無いので
-    # 読まない。新規行は受取・分配金0円・データ更新日は当日。
+    # 読まない。新規行は取扱い・分配金とも空（#657）、
+    # データ更新日は当日。
     csv_text = (
         "ファンド名,口座区分,分配金の取扱い,保有口数,基準価額,"
         "日付,平均取得額,分配金\n"
@@ -210,8 +216,8 @@ def test_import_new_row_defaults_course_distribution_and_date(
     assert r.json()["imported"] == 1, r.json()
     assert r.json()["failed"] == 0, r.json()
     item = _items(client)[0]
-    assert item["distribution_course"] == "受取"
-    assert item["monthly_distribution_yen"] == 0
+    assert item["distribution_course"] is None
+    assert item["monthly_distribution_yen"] is None
     assert item["base_date"] == today
 
 
@@ -232,8 +238,8 @@ def test_import_ignores_removed_mapping_parameters(
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 1, r.json()
     item = _items(client)[0]
-    assert item["distribution_course"] == "受取"
-    assert item["monthly_distribution_yen"] == 0
+    assert item["distribution_course"] is None
+    assert item["monthly_distribution_yen"] is None
     assert item["base_date"] == today
 
 
@@ -285,7 +291,7 @@ def test_import_matches_by_account_type(client, db, monkeypatch):
     freeze_investment_trust_time(monkeypatch)
     _create(client, account_type="特定",
             monthly_distribution_yen=777)
-    # 口座区分が違えば別のキー。新規行として受取・0円で登録する
+    # 口座区分が違えば別のキー。新規行として空で登録する（#657）
     r = _import(client, _csv(_row(20000, account_type="NISA")))
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 1, r.json()
@@ -293,8 +299,8 @@ def test_import_matches_by_account_type(client, db, monkeypatch):
     assert items["特定"]["units"] == 10000
     assert items["特定"]["monthly_distribution_yen"] == 777
     assert items["NISA"]["units"] == 20000
-    assert items["NISA"]["distribution_course"] == "受取"
-    assert items["NISA"]["monthly_distribution_yen"] == 0
+    assert items["NISA"]["distribution_course"] is None
+    assert items["NISA"]["monthly_distribution_yen"] is None
 
 
 # ------------------------------------- 同じキー行が複数ある場合の対応付け
@@ -324,14 +330,14 @@ def test_import_two_rows_update_both_existing_courses_in_order(
     assert items["再投資"]["base_date"] == today
 
 
-def test_import_second_row_creates_unused_course_after_receive(
+def test_import_second_row_creates_empty_row_after_receive(
         client, db, monkeypatch):
     _seed_broker(db)
     today = freeze_investment_trust_time(monkeypatch)
     _create(client, distribution_course="受取",
             monthly_distribution_yen=100)
     # 1行目は既存の受取を更新、2行目は対応する既存行が無いので
-    # 未使用の再投資・分配金0円で新規登録する
+    # 空のまま新規登録する（#657。再投資を割り当てない）
     r = _import(client, _csv(_row(10000), _row(20000)))
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 2, r.json()
@@ -339,18 +345,18 @@ def test_import_second_row_creates_unused_course_after_receive(
     items = _by_course(client)
     assert items["受取"]["units"] == 10000
     assert items["受取"]["monthly_distribution_yen"] == 100
-    assert items["再投資"]["units"] == 20000
-    assert items["再投資"]["monthly_distribution_yen"] == 0
-    assert items["再投資"]["base_date"] == today
+    assert items[None]["units"] == 20000
+    assert items[None]["monthly_distribution_yen"] is None
+    assert items[None]["base_date"] == today
 
 
-def test_import_second_row_creates_unused_course_after_reinvest(
+def test_import_second_row_creates_empty_row_after_reinvest(
         client, db, monkeypatch):
     _seed_broker(db)
     freeze_investment_trust_time(monkeypatch)
     _create(client, distribution_course="再投資",
             monthly_distribution_yen=200)
-    # 1行目は既存の再投資を更新、2行目は未使用の受取で新規登録
+    # 1行目は既存の再投資を更新、2行目は空のまま新規登録する
     r = _import(client, _csv(_row(10000), _row(20000)))
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 2, r.json()
@@ -358,30 +364,29 @@ def test_import_second_row_creates_unused_course_after_reinvest(
     items = _by_course(client)
     assert items["再投資"]["units"] == 10000
     assert items["再投資"]["monthly_distribution_yen"] == 200
-    assert items["受取"]["units"] == 20000
-    assert items["受取"]["monthly_distribution_yen"] == 0
+    assert items[None]["units"] == 20000
+    assert items[None]["monthly_distribution_yen"] is None
 
 
-def test_import_two_rows_without_existing_create_both_courses(
+def test_import_two_rows_without_existing_create_empty_rows(
         client, db, monkeypatch):
     _seed_broker(db)
     today = freeze_investment_trust_time(monkeypatch)
-    # 既存が無ければ1行目を受取、2行目を再投資として新規登録する
-    # （1行目で作った行を2行目で上書きしない）
+    # 既存が無ければ両行とも空のまま複数行として新規登録する
+    # （#657。1行目で作った行を2行目で上書きしない）
     r = _import(client, _csv(_row(10000), _row(20000)))
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 2, r.json()
     assert r.json()["failed"] == 0, r.json()
-    items = _by_course(client)
-    assert items["受取"]["units"] == 10000
-    assert items["受取"]["monthly_distribution_yen"] == 0
-    assert items["受取"]["base_date"] == today
-    assert items["再投資"]["units"] == 20000
-    assert items["再投資"]["monthly_distribution_yen"] == 0
-    assert items["再投資"]["base_date"] == today
+    items = _items(client)
+    assert len(items) == 2
+    assert {i["units"] for i in items} == {10000, 20000}
+    assert all(i["distribution_course"] is None for i in items)
+    assert all(i["monthly_distribution_yen"] is None for i in items)
+    assert all(i["base_date"] == today for i in items)
 
 
-def test_import_third_row_fails_when_both_courses_exist(
+def test_import_third_row_creates_empty_when_both_courses_exist(
         client, db, monkeypatch):
     _seed_broker(db)
     freeze_investment_trust_time(monkeypatch)
@@ -389,36 +394,38 @@ def test_import_third_row_fails_when_both_courses_exist(
             monthly_distribution_yen=100)
     _create(client, distribution_course="再投資",
             monthly_distribution_yen=200)
-    # 受取・再投資とも既存で3行目は対応付け先が無いため失敗行
+    # 受取・再投資とも既存でも、3行目は空の新規行として
+    # 登録する（#657。未設定は重複として弾かない）
     r = _import(client, _csv(_row(10000), _row(20000), _row(30000)))
     assert r.status_code == 200, r.text
     result = r.json()
-    assert result["imported"] == 2, result
-    assert result["failed"] == 1, result
-    assert result["failures"][0]["row"] == 4
-    assert "分配金の取扱い" in result["failures"][0]["reason"]
+    assert result["imported"] == 3, result
+    assert result["failed"] == 0, result
     items = _by_course(client)
     assert items["受取"]["units"] == 10000
     assert items["再投資"]["units"] == 20000
     assert items["受取"]["monthly_distribution_yen"] == 100
     assert items["再投資"]["monthly_distribution_yen"] == 200
+    assert items[None]["units"] == 30000
+    assert items[None]["monthly_distribution_yen"] is None
 
 
-def test_import_third_row_fails_without_existing(
+def test_import_third_row_creates_third_empty_row(
         client, db, monkeypatch):
     _seed_broker(db)
     freeze_investment_trust_time(monkeypatch)
-    # 新規登録で受取・再投資がそろった後の3行目も失敗行になる
+    # 既存が無くても3行とも空のまま複数行として登録できる
+    # （#657。未設定同士を重複として弾かない）
     r = _import(client, _csv(_row(10000), _row(20000), _row(30000)))
     assert r.status_code == 200, r.text
     result = r.json()
-    assert result["imported"] == 2, result
-    assert result["failed"] == 1, result
-    assert result["failures"][0]["row"] == 4
-    assert "分配金の取扱い" in result["failures"][0]["reason"]
-    items = _by_course(client)
-    assert items["受取"]["units"] == 10000
-    assert items["再投資"]["units"] == 20000
+    assert result["imported"] == 3, result
+    assert result["failed"] == 0, result
+    items = _items(client)
+    assert len(items) == 3
+    assert {i["units"] for i in items} == {10000, 20000, 30000}
+    assert all(i["distribution_course"] is None for i in items)
+    assert all(i["monthly_distribution_yen"] is None for i in items)
 
 
 def test_import_failed_row_does_not_consume_existing_row(

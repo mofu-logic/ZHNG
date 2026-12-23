@@ -18,6 +18,9 @@
 - Issue #655 でCSVの列対応付けから分配金の取扱い・分配金・
   データ更新日を外し、データ更新日は投入日を自動設定する。
   詳細は tests/test_trust_import_inputs_655.py が正。
+- Issue #657 で分配金の取扱い・分配金は初期値（受取・0円）で
+  埋めず空（null）で登録する。詳細は
+  tests/test_trust_empty_distribution_657.py が正。
 """
 
 import io
@@ -100,8 +103,12 @@ def test_update_and_delete(client, db, monkeypatch):
 
 def test_duplicate_fund_and_broker_rejected(client, db):
     _seed_brokers(db)
-    _create(client)
-    r = client.post("/api/v1/investment-trusts", json=_payload())
+    # 口座区分・取扱いの両方が設定されている場合のみ同じ
+    # 組み合わせの重複を弾く（#657。口座区分未設定は弾かない）
+    _create(client, account_type="特定", distribution_course="受取")
+    r = client.post("/api/v1/investment-trusts",
+                    json=_payload(account_type="特定",
+                                  distribution_course="受取"))
     assert r.status_code == 409, r.text
     # 同じファンドでも証券会社が違えば登録できる
     _create(client, broker=BROKER2)
@@ -158,9 +165,11 @@ def test_csv_import_by_header_with_failures(client, db, monkeypatch):
     items = client.get("/api/v1/investment-trusts").json()["items"]
     assert len(items) == 1
     assert items[0]["units"] == 123456
-    # データ更新日はCSVではなく投入日（#655）、分配金は0円
+    # データ更新日はCSVではなく投入日（#655）。分配金の取扱い・
+    # 分配金は初期値で埋めず空（#657）
     assert items[0]["base_date"] == today
-    assert items[0]["monthly_distribution_yen"] == 0
+    assert items[0]["distribution_course"] is None
+    assert items[0]["monthly_distribution_yen"] is None
 
 
 def test_csv_import_by_column_number_updates_existing(
@@ -270,13 +279,18 @@ def test_broker_rename_propagates(client, db):
 
 def test_update_not_found_and_duplicate(client, db):
     _seed_brokers(db)
-    item = _create(client)
-    _create(client, fund_name="テスト債券ファンド")
+    item = _create(client, account_type="特定",
+                   distribution_course="受取")
+    _create(client, fund_name="テスト債券ファンド",
+            account_type="特定", distribution_course="受取")
     r = client.put("/api/v1/investment-trusts/999999", json=_payload(
         fund_name="存在しないファンド"))
     assert r.status_code == 404, r.text
+    # 同じ口座区分・取扱いへの変更で重複する場合は弾く（#657）
     r = client.put(f"/api/v1/investment-trusts/{item['id']}",
-                   json=_payload(fund_name="テスト債券ファンド"))
+                   json=_payload(fund_name="テスト債券ファンド",
+                                 account_type="特定",
+                                 distribution_course="受取"))
     assert r.status_code == 409, r.text
 
 
@@ -345,21 +359,24 @@ def test_assets_import_recreates_missing_trust_item(client, db):
 
 def test_account_type_column_and_uniqueness(client, db):
     _seed_brokers(db)
-    item = _create(client, account_type="NISA")
+    item = _create(client, account_type="NISA",
+                   distribution_course="受取")
     assert item["account_type"] == "NISA"
     # 同じファンド×証券会社でも口座区分が違えば別行で持てる
-    _create(client, account_type="特定")
+    _create(client, account_type="特定", distribution_course="受取")
+    # 同じ口座区分・同じ取扱いは重複として弾く（#657）
     r = client.post("/api/v1/investment-trusts",
-                    json=_payload(account_type="NISA"))
+                    json=_payload(account_type="NISA",
+                                  distribution_course="受取"))
     assert r.status_code == 409, r.text
     # 口座区分は許可リストの値だけ（#653でNISA枠を追加）
     r = client.post("/api/v1/investment-trusts",
                     json=_payload(fund_name="別ファンド",
                                   account_type="一般"))
     assert r.status_code == 422, r.text
-    # 省略時は特定
+    # 省略時は空（#657補足。初期値で埋めない）
     item = _create(client, fund_name="省略ファンド")
-    assert item["account_type"] == "特定"
+    assert item["account_type"] is None
     html = client.get("/").text
     assert "口座区分" in html
     assert 'data-sort="account_type"' in html
@@ -398,22 +415,26 @@ def test_monex_shift_jis_csv(client, db, monkeypatch):
     assert fund["base_date"] == today
     # 平均取得単価を平均取得額として直接入れる
     assert fund["avg_acquisition_amount_yen"] == 16200
-    # 分配金の取扱いの列は取り込まないため新規行は受取（#655）
-    assert fund["distribution_course"] == "受取"
-    # 分配金の列も取り込まないため新規行は0円
-    assert fund["monthly_distribution_yen"] == 0
-    # 口座区分が空の行は特定
-    assert items["テスト債券ファンド"]["account_type"] == "特定"
+    # 分配金の取扱いの列は取り込まず、新規行は空（#655・#657）
+    assert fund["distribution_course"] is None
+    # 分配金の列も取り込まないため新規行は空
+    assert fund["monthly_distribution_yen"] is None
+    # 口座区分が空の行は未設定（#657補足）
+    assert items["テスト債券ファンド"]["account_type"] is None
     assert items["テスト債券ファンド"]["avg_acquisition_amount_yen"] == 12000
-    assert items["テスト債券ファンド"]["distribution_course"] == "受取"
+    assert items["テスト債券ファンド"]["distribution_course"] is None
+    assert items["テスト債券ファンド"]["monthly_distribution_yen"] is None
 
 
-def test_csv_invalid_account_type_fails_row(client, db):
+def test_csv_unknown_account_type_imports_as_unset(client, db):
+    # #657補足: 固定の許可リストに一致しない口座区分は
+    # 失敗行にせず、未設定（null）で取り込む
     _seed_brokers(db)
     csv_text = ("ファンド名,口座区分,保有口数,基準価額,平均取得額\n"
                 "テストファンド,一般,10000,10000,10000\n")
     r = _import(client, csv_text, account_type_col="口座区分")
     assert r.status_code == 200, r.text
-    assert r.json()["imported"] == 0
-    assert r.json()["failed"] == 1
-    assert "口座が不正です" in r.json()["failures"][0]["reason"]
+    assert r.json()["imported"] == 1, r.json()
+    assert r.json()["failed"] == 0, r.json()
+    items = client.get("/api/v1/investment-trusts").json()["items"]
+    assert items[0]["account_type"] is None

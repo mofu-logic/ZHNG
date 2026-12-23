@@ -45,18 +45,20 @@
     {% endif %}
     <label>口座
       <select name="account_type">
+        <option value=""></option>
         {% for a in account_types %}<option value="{{ a }}">{{ a }}</option>{% endfor %}
       </select>
     </label>
     <label>分配金の取扱い
       <select name="distribution_course">
+        <option value=""></option>
         {% for c in distribution_courses %}<option value="{{ c }}">{{ c }}</option>{% endfor %}
       </select>
     </label>
     <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
     <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
     <label>平均取得額（1万口あたり、円） <input type="number" name="avg_acquisition_amount_yen" min="0" step="any" required></label>
-    <label>分配金（毎月、円） <input type="number" name="monthly_distribution_yen" min="0" step="1" value="0" required></label>
+    <label>分配金（毎月、円） <input type="number" name="monthly_distribution_yen" min="0" step="1"></label>
   </form>
   <div class="dlg-btns">
     <button type="button" class="dlg-cancel" id="trust-edit-cancel">キャンセル</button>
@@ -159,20 +161,20 @@
     editTitle.textContent = item ? '投資信託の編集' : '投資信託の追加';
     editSaveBtn.textContent = item ? '保存する' : '追加する';
     const values = item || {
-      fund_name: '', account_type: '特定',
-      distribution_course: '受取', units: '',
+      fund_name: '', account_type: '',
+      distribution_course: '', units: '',
       base_price_yen: '',
-      avg_acquisition_amount_yen: '', monthly_distribution_yen: 0,
+      avg_acquisition_amount_yen: '', monthly_distribution_yen: '',
     };
     for (const name of ['fund_name', 'units', 'base_price_yen',
                         'avg_acquisition_amount_yen',
                         'monthly_distribution_yen']) {
-      editForm.elements[name].value = values[name];
+      editForm.elements[name].value = values[name] ?? '';
     }
     if (item) editForm.elements.broker.value = item.broker;
-    editForm.elements.account_type.value = values.account_type;
+    editForm.elements.account_type.value = values.account_type ?? '';
     editForm.elements.distribution_course.value =
-      values.distribution_course;
+      values.distribution_course ?? '';
     openFormDialog(editDialog);
   }
   document.getElementById('trust-add-open').addEventListener(
@@ -185,14 +187,14 @@
       const payload = {
         fund_name: editForm.elements.fund_name.value.trim(),
         broker: editForm.elements.broker.value,
-        account_type: editForm.elements.account_type.value,
-        distribution_course:
-          editForm.elements.distribution_course.value,
+        account_type: strOrNull(editForm.elements.account_type.value),
+        distribution_course: strOrNull(
+          editForm.elements.distribution_course.value),
         units: Number(editForm.elements.units.value),
         base_price_yen: Number(editForm.elements.base_price_yen.value),
         avg_acquisition_amount_yen: Number(
           editForm.elements.avg_acquisition_amount_yen.value),
-        monthly_distribution_yen: Number(
+        monthly_distribution_yen: intOrNull(
           editForm.elements.monthly_distribution_yen.value),
       };
       const url = editingId

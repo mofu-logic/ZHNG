@@ -5,9 +5,12 @@
 （ADR 035）。評価額＝保有口数×基準価額（1万口あたり）÷10,000
 （円未満は四捨五入）、損益＝評価額−（保有口数×平均取得額
 （1万口あたり）÷10,000、四捨五入）。表の分配金は毎月
-分配される額で、カードの分配金1年分期待値はその合計×12。
+分配される額で、カードの分配金1年分期待値はその合計×12
+（空は0として扱う）。
 データ更新日は入力せず、投入日（保存した日、JST）を自動設定する。
 CSV取り込みでは分配金の取扱い・分配金を上書きしない（Issue #655）。
+口座区分・分配金の取扱い・分配金は未設定（NULL）を許し、投入時に
+初期値で埋めない（Issue #657）。
 """
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -34,8 +37,8 @@ _FIELD_LABELS = {
     "base_price_yen": "基準価額",
     "avg_acquisition_amount_yen": "平均取得額",
 }
-# 新規行で必須の項目（口座区分は無ければ特定、分配金の取扱いは
-# 未使用の値、分配金は0円、データ更新日は投入日）。平均取得額は
+# 新規行で必須の項目（口座区分・分配金の取扱い・分配金は空で
+# 登録し、データ更新日は投入日）。平均取得額は
 # CSVの平均取得単価を直接入れる（Issue #653 補足2）。
 _REQUIRED_NEW = ("units", "base_price_yen",
                  "avg_acquisition_amount_yen")
@@ -116,7 +119,7 @@ def list_investment_trusts(conn, sort_key=None, sort_dir=None):
             i["evaluation_amount_yen"] for i in items),
         "profit_total_yen": sum(i["profit_yen"] for i in items),
         "annual_distribution_yen": sum(
-            i["monthly_distribution_yen"] for i in items) * 12,
+            i["monthly_distribution_yen"] or 0 for i in items) * 12,
     }
 
 
@@ -127,6 +130,11 @@ def investment_trusts_value_yen(conn):
 
 def _check_duplicate(conn, fund_name, broker, account_type,
                      distribution_course, exclude_id=None):
+    # 口座区分・分配金の取扱いのどちらかが未設定なら、未設定同士・
+    # 設定済みとの並存を許す。両方設定済みの同じ組み合わせだけ
+    # 重複として弾く（Issue #657）。
+    if account_type is None or distribution_course is None:
+        return
     row = conn.execute(
         "SELECT id FROM investment_trusts"
         " WHERE fund_name = %s AND broker = %s"
@@ -227,13 +235,12 @@ def _parse_import_row(cells):
         raise ImportRowError("ファンド名が空です")
     if len(fund_name) > 200:
         raise ImportRowError("ファンド名が長すぎます（200文字まで）")
-    account = (cells.get("account_type") or "").strip() or "特定"
+    account = (cells.get("account_type") or "").strip()
     if account not in ACCOUNT_TYPES:
-        # セルの値は理由に含めない（列の対応付け違いで金額等が
-        # 混ざりうるため。保有インポートと同じ作法）。
-        raise ImportRowError(
-            "口座が不正です（"
-            + "・".join(ACCOUNT_TYPES) + "のいずれか）")
+        # 固定の許可リストに一致しない表記（証券会社固有表記）・
+        # 空・列が無い場合は、失敗行にせず未設定で取り込む
+        # （Issue #657補足）。初期値では埋めない。
+        account = None
     values = {"fund_name": fund_name, "account_type": account}
     if "units" in cells:
         values["units"] = _parse_number(
@@ -257,12 +264,13 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
     分配金の取扱い・分配金はCSVで上書きしない。同じキー行が
     複数ある場合は、1回の取り込みで同じ既存行を二重更新せず、
     未更新の既存行へ順に対応付ける。対応する既存行が無ければ
-    未使用の分配金の取扱い（受取→再投資）・分配金0円で新規
-    登録し、両方の取扱いがそろった後の行は失敗行になる。
+    分配金の取扱い・分配金を空のまま新規登録する（受取・再投資
+    がそろった後の行も空の新規行になる。Issue #657）。
     対応付けの無い項目は既存行では既存値を保ち、新規行では
     保有口数・基準価額・平均取得額（CSVの平均取得単価を直接
-    入れる）が無いと失敗行になる。口座区分が無い・空の行は
-    特定とする。データ更新日は投入日を自動設定する。失敗行は
+    入れる）が無いと失敗行になる。口座区分が許可リストに
+    一致しない・無い・空の行は未設定として取り込む。
+    データ更新日は投入日を自動設定する。失敗行は
     理由とともに返し、他の行は取り込む（保有インポートと
     同じ作法）。失敗した行は既存行を消費しない。
     """
@@ -295,16 +303,20 @@ def _apply_import_row(conn, values, broker, today, used_ids):
     rows = conn.execute(
         "SELECT * FROM investment_trusts"
         " WHERE fund_name = %s AND broker = %s"
-        " AND account_type = %s",
+        " AND account_type IS NOT DISTINCT FROM %s",
         (values["fund_name"], broker, values["account_type"]),
     ).fetchall()
-    # 未更新の既存行へ、分配金の取扱いの順（受取→再投資）で
-    # 対応付ける。新規登録した行も used_ids に入るため、同じ
-    # 取り込みの中で二重更新しない。
+    # 未更新の既存行へ、分配金の取扱いの順（受取→再投資→
+    # 未設定）で対応付ける。新規登録した行も used_ids に入る
+    # ため、同じ取り込みの中で二重更新しない。
+    def course_rank(row):
+        course = row["distribution_course"]
+        if course in DISTRIBUTION_COURSES:
+            return DISTRIBUTION_COURSES.index(course)
+        return len(DISTRIBUTION_COURSES)
     unused = sorted(
         (r for r in rows if r["id"] not in used_ids),
-        key=lambda r: DISTRIBUTION_COURSES.index(
-            r["distribution_course"]))
+        key=lambda r: (course_rank(r), r["id"]))
     if unused:
         existing = unused[0]
         merged = {field: values.get(field, existing[field])
@@ -320,15 +332,6 @@ def _apply_import_row(conn, values, broker, today, used_ids):
         )
         used_ids.add(existing["id"])
         return
-    used_courses = {r["distribution_course"] for r in rows}
-    free_courses = [c for c in DISTRIBUTION_COURSES
-                    if c not in used_courses]
-    if not free_courses:
-        raise ImportRowError(
-            "同じファンド・証券会社・口座区分で分配金の取扱い"
-            "（受取・再投資）の両方が既にあるため、この行に"
-            "対応付ける行がありません。既存の行を編集して"
-            "ください")
     missing = [f for f in _REQUIRED_NEW if f not in values]
     if missing:
         raise ImportRowError(
@@ -343,8 +346,8 @@ def _apply_import_row(conn, values, broker, today, used_ids):
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
         " RETURNING id",
         (values["fund_name"], broker, values["account_type"],
-         free_courses[0], values["units"],
+         None, values["units"],
          values["base_price_yen"], today,
-         values["avg_acquisition_amount_yen"], 0),
+         values["avg_acquisition_amount_yen"], None),
     ).fetchone()
     used_ids.add(row["id"])

@@ -679,18 +679,20 @@ class InvestmentTrustIn(BaseModel):
         strip_whitespace=True, min_length=1, max_length=200)]
     broker: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=100)]
-    account_type: str = Field(
-        default="特定",
+    # 口座区分・分配金の取扱い・分配金は未設定（null）を許し、
+    # 省略時も初期値で埋めず空とする（Issue #657）。
+    account_type: str | None = Field(
+        default=None,
         pattern="^(" + "|".join(ACCOUNT_TYPES) + ")$")
-    distribution_course: str = Field(
-        default="受取",
+    distribution_course: str | None = Field(
+        default=None,
         pattern="^(" + "|".join(DISTRIBUTION_COURSES) + ")$")
     units: int = Field(ge=0)
     base_price_yen: float = Field(ge=0)
     # データ更新日は入力項目に無い。投入日を自動設定する（#655）。
     # 旧クライアントが base_date を送っても無視する。
     avg_acquisition_amount_yen: float = Field(ge=0)
-    monthly_distribution_yen: int = Field(default=0, ge=0)
+    monthly_distribution_yen: int | None = Field(default=None, ge=0)
 
     @field_validator("base_price_yen",
                      "avg_acquisition_amount_yen")
@@ -705,15 +707,15 @@ class InvestmentTrustOut(BaseModel):
     id: int
     fund_name: str
     broker: str
-    account_type: str
-    distribution_course: str
+    account_type: str | None
+    distribution_course: str | None
     units: int
     base_price_yen: float
     base_date: date
     evaluation_amount_yen: int
     avg_acquisition_amount_yen: float
     profit_yen: int
-    monthly_distribution_yen: int
+    monthly_distribution_yen: int | None
 
 
 class InvestmentTrustListOut(BaseModel):
