@@ -6,6 +6,8 @@
 （円未満は四捨五入）、損益＝評価額−（保有口数×平均取得額
 （1万口あたり）÷10,000、四捨五入）。表の分配金は毎月
 分配される額で、カードの分配金1年分期待値はその合計×12。
+データ更新日は入力せず、投入日（保存した日、JST）を自動設定する。
+CSV取り込みでは分配金の取扱い・分配金を上書きしない（Issue #655）。
 """
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -18,26 +20,23 @@ from app.core.import_parsing import (
     resolve_import_rows,
 )
 
-# CSVで対応付けできる項目（フォームの並び順）。
+# CSVで対応付けできる項目（フォームの並び順）。分配金の取扱い・
+# 分配金・データ更新日は対応付けから外す（Issue #655）。
 IMPORT_FIELDS = (
-    "fund_name", "account_type", "distribution_course",
+    "fund_name", "account_type",
     "units", "base_price_yen",
-    "base_date", "avg_acquisition_amount_yen",
-    "monthly_distribution_yen",
+    "avg_acquisition_amount_yen",
 )
 _FIELD_LABELS = {
     "fund_name": "ファンド名",
     "account_type": "口座区分",
-    "distribution_course": "分配金の取扱い",
     "units": "保有口数",
     "base_price_yen": "基準価額",
-    "base_date": "データ更新日",
     "avg_acquisition_amount_yen": "平均取得額",
-    "monthly_distribution_yen": "分配金",
 }
-# 新規行で必須の項目（分配金は無ければ0、データ更新日は取り込み日、
-# 口座区分は無ければ特定）。平均取得額はCSVの平均取得単価を
-# 直接入れる（Issue #653 補足2）。
+# 新規行で必須の項目（口座区分は無ければ特定、分配金の取扱いは
+# 未使用の値、分配金は0円、データ更新日は投入日）。平均取得額は
+# CSVの平均取得単価を直接入れる（Issue #653 補足2）。
 _REQUIRED_NEW = ("units", "base_price_yen",
                  "avg_acquisition_amount_yen")
 
@@ -141,10 +140,15 @@ def _check_duplicate(conn, fund_name, broker, account_type,
             "ください")
 
 
+def _today():
+    """投入日（当日、JST）。データ更新日はこれを自動設定する。"""
+    return datetime.now(JST).date()
+
+
 def create_investment_trust(conn, *, fund_name, broker,
                             account_type, distribution_course,
                             units,
-                            base_price_yen, base_date,
+                            base_price_yen,
                             avg_acquisition_amount_yen,
                             monthly_distribution_yen):
     _check_duplicate(conn, fund_name, broker, account_type,
@@ -158,7 +162,7 @@ def create_investment_trust(conn, *, fund_name, broker,
         " RETURNING *",
         (fund_name, broker, account_type, distribution_course,
          units, base_price_yen,
-         base_date,
+         _today(),
          avg_acquisition_amount_yen, monthly_distribution_yen),
     ).fetchone()
     conn.commit()
@@ -168,7 +172,7 @@ def create_investment_trust(conn, *, fund_name, broker,
 def update_investment_trust(conn, item_id, *, fund_name, broker,
                             account_type, distribution_course,
                             units,
-                            base_price_yen, base_date,
+                            base_price_yen,
                             avg_acquisition_amount_yen,
                             monthly_distribution_yen):
     _check_duplicate(conn, fund_name, broker, account_type,
@@ -181,7 +185,7 @@ def update_investment_trust(conn, item_id, *, fund_name, broker,
         " monthly_distribution_yen = %s"
         " WHERE id = %s RETURNING *",
         (fund_name, broker, account_type, distribution_course,
-         units, base_price_yen, base_date,
+         units, base_price_yen, _today(),
          avg_acquisition_amount_yen, monthly_distribution_yen, item_id),
     ).fetchone()
     if row is None:
@@ -216,17 +220,6 @@ def _parse_number(cell, label, *, integer):
     return number
 
 
-def _parse_date(cell):
-    text = (cell or "").strip()
-    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
-        try:
-            return datetime.strptime(text, fmt).date()
-        except ValueError:
-            continue
-    raise ImportRowError("データ更新日が日付として解釈できません"
-                         "（YYYY-MM-DD形式で指定してください）")
-
-
 def _parse_import_row(cells):
     """CSV1行を型付きの値にする。理由文にCSVの実データは含めない。"""
     fund_name = (cells.get("fund_name") or "").strip()
@@ -241,17 +234,10 @@ def _parse_import_row(cells):
         raise ImportRowError(
             "口座が不正です（"
             + "・".join(ACCOUNT_TYPES) + "のいずれか）")
-    course = (cells.get("distribution_course") or "").strip() or "受取"
-    if course not in DISTRIBUTION_COURSES:
-        raise ImportRowError(
-            "分配金の取扱いが不正です（"
-            + "・".join(DISTRIBUTION_COURSES) + "のいずれか）")
-    values = {"fund_name": fund_name, "account_type": account,
-              "distribution_course": course}
-    for field in ("units", "monthly_distribution_yen"):
-        if field in cells:
-            values[field] = _parse_number(
-                cells[field], _FIELD_LABELS[field], integer=True)
+    values = {"fund_name": fund_name, "account_type": account}
+    if "units" in cells:
+        values["units"] = _parse_number(
+            cells["units"], _FIELD_LABELS["units"], integer=True)
     if "base_price_yen" in cells:
         values["base_price_yen"] = _parse_number(
             cells["base_price_yen"], _FIELD_LABELS["base_price_yen"],
@@ -261,22 +247,24 @@ def _parse_import_row(cells):
             cells["avg_acquisition_amount_yen"],
             _FIELD_LABELS["avg_acquisition_amount_yen"],
             integer=False)
-    if "base_date" in cells and (cells["base_date"] or "").strip():
-        values["base_date"] = _parse_date(cells["base_date"])
     return values
 
 
 def import_investment_trusts_csv(conn, raw, mapping, broker,
                                  has_header=None, today=None):
-    """CSVを取り込む。同じファンド×証券会社は上書き更新する。
+    """CSVを取り込む。突き合わせはファンド名×証券会社×口座区分。
 
+    分配金の取扱い・分配金はCSVで上書きしない。同じキー行が
+    複数ある場合は、1回の取り込みで同じ既存行を二重更新せず、
+    未更新の既存行へ順に対応付ける。対応する既存行が無ければ
+    未使用の分配金の取扱い（受取→再投資）・分配金0円で新規
+    登録し、両方の取扱いがそろった後の行は失敗行になる。
     対応付けの無い項目は既存行では既存値を保ち、新規行では
     保有口数・基準価額・平均取得額（CSVの平均取得単価を直接
     入れる）が無いと失敗行になる。口座区分が無い・空の行は
-    特定とする。データ更新日が
-    無い場合は取り込み日をデータ更新日とする（いつ入れたデータか
-    分かるようにするため）。失敗行は理由とともに返し、他の行は
-    取り込む（保有インポートと同じ作法）。
+    特定とする。データ更新日は投入日を自動設定する。失敗行は
+    理由とともに返し、他の行は取り込む（保有インポートと
+    同じ作法）。失敗した行は既存行を消費しない。
     """
     text = decode_import_text(raw)
     if text is None or "\x00" in text:
@@ -284,13 +272,14 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
             "ファイルを UTF-8 / Shift_JIS として読み取れませんでした")
     rows, header_skipped = resolve_import_rows(
         text, mapping, has_header=has_header)
-    today = today or datetime.now(JST).date()
+    today = today or _today()
     imported = 0
     failures = []
+    used_ids = set()
     for number, cells in rows:
         try:
             values = _parse_import_row(cells)
-            _apply_import_row(conn, values, broker, today)
+            _apply_import_row(conn, values, broker, today, used_ids)
         except ImportRowError as e:
             conn.rollback()
             failures.append({"row": number, "reason": str(e)})
@@ -302,48 +291,60 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
             "failures": failures, "header_skipped": header_skipped}
 
 
-def _apply_import_row(conn, values, broker, today):
-    existing = conn.execute(
+def _apply_import_row(conn, values, broker, today, used_ids):
+    rows = conn.execute(
         "SELECT * FROM investment_trusts"
         " WHERE fund_name = %s AND broker = %s"
-        " AND account_type = %s AND distribution_course = %s",
-        (values["fund_name"], broker, values["account_type"],
-         values["distribution_course"]),
-    ).fetchone()
-    if existing is None:
-        missing = [f for f in _REQUIRED_NEW if f not in values]
-        if missing:
-            raise ImportRowError(
-                "新規のファンドには"
-                + "・".join(_FIELD_LABELS[f] for f in missing)
-                + "の対応付けが必要です")
+        " AND account_type = %s",
+        (values["fund_name"], broker, values["account_type"]),
+    ).fetchall()
+    # 未更新の既存行へ、分配金の取扱いの順（受取→再投資）で
+    # 対応付ける。新規登録した行も used_ids に入るため、同じ
+    # 取り込みの中で二重更新しない。
+    unused = sorted(
+        (r for r in rows if r["id"] not in used_ids),
+        key=lambda r: DISTRIBUTION_COURSES.index(
+            r["distribution_course"]))
+    if unused:
+        existing = unused[0]
+        merged = {field: values.get(field, existing[field])
+                  for field in ("units", "base_price_yen",
+                                "avg_acquisition_amount_yen")}
         conn.execute(
-            "INSERT INTO investment_trusts(fund_name, broker,"
-            " account_type, distribution_course, units,"
-            " base_price_yen, base_date, avg_acquisition_amount_yen,"
-            " monthly_distribution_yen)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-            (values["fund_name"], broker, values["account_type"],
-             values["distribution_course"], values["units"],
-             values["base_price_yen"],
-             values.get("base_date", today),
-             values["avg_acquisition_amount_yen"],
-             values.get("monthly_distribution_yen", 0)),
+            "UPDATE investment_trusts SET units = %s,"
+            " base_price_yen = %s, base_date = %s,"
+            " avg_acquisition_amount_yen = %s"
+            " WHERE id = %s",
+            (merged["units"], merged["base_price_yen"], today,
+             merged["avg_acquisition_amount_yen"], existing["id"]),
         )
+        used_ids.add(existing["id"])
         return
-    merged = {field: values.get(field, existing[field])
-              for field in ("units", "base_price_yen", "base_date",
-                            "avg_acquisition_amount_yen",
-                            "monthly_distribution_yen")}
-    if "base_price_yen" in values and "base_date" not in values:
-        # 基準価額だけ更新したらデータ更新日も取り込み日に寄せる。
-        merged["base_date"] = today
-    conn.execute(
-        "UPDATE investment_trusts SET units = %s,"
-        " base_price_yen = %s, base_date = %s,"
-        " avg_acquisition_amount_yen = %s, monthly_distribution_yen = %s"
-        " WHERE id = %s",
-        (merged["units"], merged["base_price_yen"],
-         merged["base_date"], merged["avg_acquisition_amount_yen"],
-         merged["monthly_distribution_yen"], existing["id"]),
-    )
+    used_courses = {r["distribution_course"] for r in rows}
+    free_courses = [c for c in DISTRIBUTION_COURSES
+                    if c not in used_courses]
+    if not free_courses:
+        raise ImportRowError(
+            "同じファンド・証券会社・口座区分で分配金の取扱い"
+            "（受取・再投資）の両方が既にあるため、この行に"
+            "対応付ける行がありません。既存の行を編集して"
+            "ください")
+    missing = [f for f in _REQUIRED_NEW if f not in values]
+    if missing:
+        raise ImportRowError(
+            "新規のファンドには"
+            + "・".join(_FIELD_LABELS[f] for f in missing)
+            + "の対応付けが必要です")
+    row = conn.execute(
+        "INSERT INTO investment_trusts(fund_name, broker,"
+        " account_type, distribution_course, units,"
+        " base_price_yen, base_date, avg_acquisition_amount_yen,"
+        " monthly_distribution_yen)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " RETURNING id",
+        (values["fund_name"], broker, values["account_type"],
+         free_courses[0], values["units"],
+         values["base_price_yen"], today,
+         values["avg_acquisition_amount_yen"], 0),
+    ).fetchone()
+    used_ids.add(row["id"])

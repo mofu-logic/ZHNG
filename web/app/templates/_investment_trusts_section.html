@@ -55,7 +55,6 @@
     </label>
     <label>保有口数 <input type="number" name="units" min="0" step="1" required></label>
     <label>基準価額（1万口あたり、円） <input type="number" name="base_price_yen" min="0" step="any" required></label>
-    <label>データ更新日 <input type="date" name="base_date" required></label>
     <label>平均取得額（1万口あたり、円） <input type="number" name="avg_acquisition_amount_yen" min="0" step="any" required></label>
     <label>分配金（毎月、円） <input type="number" name="monthly_distribution_yen" min="0" step="1" value="0" required></label>
   </form>
@@ -70,15 +69,12 @@
   <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
-    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンドが同じ証券会社・口座・分配金の取扱いで既にある場合は上書き更新し、取扱いが違えば別レコードとして登録します。列を指定しなかった項目は既存の値を保ちます。</div>
+    <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンド・証券会社・口座の既存行を上書き更新し、分配金の取扱い・分配金は変えません。列を指定しなかった項目は既存の値を保ちます。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
     <label>口座の列 <input type="text" name="account_type_col" placeholder="例：口座区分"></label>
-    <label>分配金の取扱いの列 <input type="text" name="distribution_course_col" placeholder="例：分配金の取扱い"></label>
     <label>保有口数の列 <input type="text" name="units_col" placeholder="例：保有数"></label>
     <label>基準価額の列 <input type="text" name="base_price_col" placeholder="例：基準価額"></label>
-    <label>データ更新日の列 <input type="text" name="base_date_col" placeholder="例：日付"></label>
     <label>平均取得額の列 <input type="text" name="avg_acquisition_amount_col" placeholder="例：平均取得単価"></label>
-    <label>分配金の列 <input type="text" name="monthly_distribution_col" placeholder="例：分配金"></label>
     <label>証券会社
       <select name="broker" required>
         {% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}
@@ -166,11 +162,10 @@
       fund_name: '', account_type: '特定',
       distribution_course: '受取', units: '',
       base_price_yen: '',
-      base_date: new Date().toLocaleDateString('sv-SE'),
       avg_acquisition_amount_yen: '', monthly_distribution_yen: 0,
     };
     for (const name of ['fund_name', 'units', 'base_price_yen',
-                        'base_date', 'avg_acquisition_amount_yen',
+                        'avg_acquisition_amount_yen',
                         'monthly_distribution_yen']) {
       editForm.elements[name].value = values[name];
     }
@@ -195,7 +190,6 @@
           editForm.elements.distribution_course.value,
         units: Number(editForm.elements.units.value),
         base_price_yen: Number(editForm.elements.base_price_yen.value),
-        base_date: editForm.elements.base_date.value,
         avg_acquisition_amount_yen: Number(
           editForm.elements.avg_acquisition_amount_yen.value),
         monthly_distribution_yen: Number(
@@ -258,9 +252,8 @@
   importRunBtn.addEventListener('click', async () => {
     await withBusy(importRunBtn, async () => {
       const fd = new FormData(importForm);
-      ['account_type_col', 'distribution_course_col', 'units_col', 'base_price_col',
-       'base_date_col', 'avg_acquisition_amount_col',
-       'monthly_distribution_col'
+      ['account_type_col', 'units_col', 'base_price_col',
+       'avg_acquisition_amount_col'
       ].forEach(name => {
         if (!(fd.get(name) || '').trim()) fd.delete(name);
       });

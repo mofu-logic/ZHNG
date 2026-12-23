@@ -687,7 +687,8 @@ class InvestmentTrustIn(BaseModel):
         pattern="^(" + "|".join(DISTRIBUTION_COURSES) + ")$")
     units: int = Field(ge=0)
     base_price_yen: float = Field(ge=0)
-    base_date: date
+    # データ更新日は入力項目に無い。投入日を自動設定する（#655）。
+    # 旧クライアントが base_date を送っても無視する。
     avg_acquisition_amount_yen: float = Field(ge=0)
     monthly_distribution_yen: int = Field(default=0, ge=0)
 
