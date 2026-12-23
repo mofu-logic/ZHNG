@@ -19,17 +19,14 @@
   消さない）。
 
 補足仕様（ろじさん指摘）:
-- 口座区分の「NISA 成長枠」「NISA つみたて枠」は証券会社固有
-  表記なので、固定値以外を弾く形にしない。投資信託CSV
-  インポートで口座区分が固定の許可リストに一致すればその値を
-  入れ、一致しなければ失敗行にせず未設定（空、内部NULL、
-  APIではnull）で取り込む。口座区分の列が無い・空の場合も
-  初期値（特定等）で埋めず未設定とする。
-- 表では空表示、後から編集で選択でき、編集で他の項目だけ
-  直しても未設定が勝手に固定値へ変わらないよう選択肢に空を
-  含める。
+- 口座区分の列が無い・空の場合も初期値（特定等）で埋めず
+  未設定とする。表では空表示、後から編集で入力でき、編集で
+  他の項目だけ直しても未設定が勝手に固定値へ変わらない。
 - 同じファンド・証券会社で口座区分未設定の複数行も重複として
   弾かず登録・対応付けできる。既存データは自動で空に戻さない。
+- 固定の許可リストに一致しない表記の扱いは Issue #659 で
+  「未設定で取り込む」から「証券会社の記載のまま保持する」へ
+  変わった。詳細は tests/test_trust_account_raw_659.py が正。
 """
 
 import io
@@ -173,12 +170,11 @@ def test_invalid_course_and_negative_distribution_still_rejected(
         client, db):
     _seed_broker(db)
     # 空を許しても、許可リスト外・負の分配金は従来どおり弾く
+    # 口座区分は証券会社の記載のまま受け付けるため、ここでは
+    # 弾く対象にしない（#659）
     for overrides in ({"distribution_course": "現金"},
                       {"distribution_course": "受取",
-                       "monthly_distribution_yen": -1},
-                      # 手入力の口座区分は固定の許可リストか
-                      # 空だけ（CSVの未知表記とは扱いが違う）
-                      {"account_type": "一般"}):
+                       "monthly_distribution_yen": -1}):
         r = client.post("/api/v1/investment-trusts",
                         json=_payload(**overrides))
         assert r.status_code == 422, (overrides, r.text)
@@ -311,15 +307,15 @@ def test_add_form_initially_empty_and_empty_sends_null(client, db):
     assert monthly, "分配金の入力欄が見つからない"
     assert 'value="0"' not in monthly.group(0)
     assert "required" not in monthly.group(0)
-    # 口座区分の選択肢にも空を含め、初期表示は空（補足仕様。
-    # 編集で他の項目だけ直しても未設定が固定値へ変わらない）
-    account_select = re.search(
-        r'<select name="account_type">(.*?)</select>', body, re.S)
-    assert account_select, "口座区分の選択肢が見つからない"
-    account_values = re.findall(
-        r'<option value="([^"]*)"', account_select.group(1))
-    assert account_values == [
-        "", "特定", "NISA", "NISA 成長枠", "NISA つみたて枠", "普通"]
+    # 口座区分は選択式ではなく文字列入力で、初期表示は空
+    # （#659。追加だけ選択式のままにしない。編集で他の項目
+    # だけ直しても未設定が固定値へ変わらない）
+    assert '<select name="account_type">' not in body
+    account_field = re.search(
+        r'<input[^>]*name="account_type"[^>]*>', body)
+    assert account_field, "口座区分の入力欄が見つからない"
+    assert "required" not in account_field.group(0)
+    assert not re.search(r'value="[^"]+"', account_field.group(0))
     # 追加時の初期値に受取・0円を埋めない
     assert "distribution_course: '受取'" not in page
     assert "monthly_distribution_yen: 0" not in page
@@ -403,9 +399,8 @@ def test_edit_account_type_set_clear_and_preserve_unset(client, db):
 def test_import_account_type_known_unknown_empty_and_absent(
         client, db):
     _seed_broker(db)
-    # 固定の許可リストに一致すればその値を入れる。一致しない
-    # 証券会社固有表記は失敗行にせず未設定で取り込む。空の
-    # セルも初期値で埋めず未設定にする。
+    # 口座区分は証券会社の記載のまま入れる（#659）。空の
+    # セルは初期値で埋めず未設定にする。
     r = _import(client, _csv(
         _row(10000, account_type="NISA 成長枠", fund="一致ファンド"),
         _row(10000, account_type="成長投資枠", fund="未知ファンド"),
@@ -420,10 +415,11 @@ def test_import_account_type_known_unknown_empty_and_absent(
     for i in items:
         by_fund.setdefault(i["fund_name"], []).append(i)
     assert by_fund["一致ファンド"][0]["account_type"] == "NISA 成長枠"
-    # 同じファンド・証券会社で口座区分未設定の複数行になる
+    # 未知表記もそのまま保持し、表記が違えば別の行になる
     unknown = by_fund["未知ファンド"]
     assert len(unknown) == 2
-    assert all(i["account_type"] is None for i in unknown)
+    assert {i["account_type"] for i in unknown} == {
+        "成長投資枠", "一般口座"}
     assert {i["units"] for i in unknown} == {10000, 20000}
     assert by_fund["空セルファンド"][0]["account_type"] is None
     # 口座区分の列が無い（対応付けが無い）場合も未設定
@@ -439,10 +435,10 @@ def test_import_account_type_known_unknown_empty_and_absent(
     assert item["account_type"] is None
 
 
-def test_reimport_matches_multiple_unset_account_rows(client, db):
+def test_reimport_raw_account_rows_do_not_match_unset(client, db):
     _seed_broker(db)
-    # 口座区分未設定の既存行が複数あっても、未知表記のCSV
-    # 複数行をそれぞれに対応付けできる
+    # 突き合わせは口座区分の文字列そのもの（#659）。未知表記の
+    # CSV行は口座区分未設定の既存行に対応付けず、新規行になる
     first = _create(client, account_type=None, units=10000,
                     distribution_course="受取",
                     monthly_distribution_yen=100)
@@ -457,16 +453,15 @@ def test_reimport_matches_multiple_unset_account_rows(client, db):
     assert r.json()["imported"] == 2, r.json()
     assert r.json()["failed"] == 0, r.json()
     items = {i["id"]: i for i in _items(client)}
-    assert len(items) == 2
-    # 口座区分は未設定のまま、取扱い・分配金も上書きしない
+    assert len(items) == 4
+    # 未設定の既存行は上書きされない
     assert items[first["id"]]["account_type"] is None
-    assert items[first["id"]]["distribution_course"] == "受取"
-    assert items[first["id"]]["monthly_distribution_yen"] == 100
+    assert items[first["id"]]["units"] == 10000
     assert items[second["id"]]["account_type"] is None
-    assert items[second["id"]]["distribution_course"] == "再投資"
-    assert items[second["id"]]["monthly_distribution_yen"] == 200
-    assert {i["units"] for i in items.values()} == {30000, 40000}
-
+    assert items[second["id"]]["units"] == 20000
+    raw = {i["account_type"]: i["units"] for i in items.values()
+           if i["account_type"] is not None}
+    assert raw == {"成長投資枠": 30000, "つみたて投資枠": 40000}
 
 # ------------------------------------------------------------ CSV
 

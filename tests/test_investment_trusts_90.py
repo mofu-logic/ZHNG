@@ -369,11 +369,11 @@ def test_account_type_column_and_uniqueness(client, db):
                     json=_payload(account_type="NISA",
                                   distribution_course="受取"))
     assert r.status_code == 409, r.text
-    # 口座区分は許可リストの値だけ（#653でNISA枠を追加）
-    r = client.post("/api/v1/investment-trusts",
-                    json=_payload(fund_name="別ファンド",
-                                  account_type="一般"))
-    assert r.status_code == 422, r.text
+    # 口座区分は証券会社の記載のまま保持する（#659。
+    # 許可リスト外の表記も弾かず・未設定に寄せない）
+    item = _create(client, fund_name="別ファンド",
+                   account_type="一般口座")
+    assert item["account_type"] == "一般口座"
     # 省略時は空（#657補足。初期値で埋めない）
     item = _create(client, fund_name="省略ファンド")
     assert item["account_type"] is None
@@ -426,15 +426,16 @@ def test_monex_shift_jis_csv(client, db, monkeypatch):
     assert items["テスト債券ファンド"]["monthly_distribution_yen"] is None
 
 
-def test_csv_unknown_account_type_imports_as_unset(client, db):
-    # #657補足: 固定の許可リストに一致しない口座区分は
-    # 失敗行にせず、未設定（null）で取り込む
+def test_csv_unknown_account_type_imports_as_raw(client, db):
+    # #659: 固定の許可リストに一致しない口座区分も、失敗行に
+    # せず未設定にも寄せず、CSVの文字列のまま取り込む
+    # （#657補足の「未設定で取り込む」は置き換わった）
     _seed_brokers(db)
     csv_text = ("ファンド名,口座区分,保有口数,基準価額,平均取得額\n"
-                "テストファンド,一般,10000,10000,10000\n")
+                "テストファンド,一般口座,10000,10000,10000\n")
     r = _import(client, csv_text, account_type_col="口座区分")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 1, r.json()
     assert r.json()["failed"] == 0, r.json()
     items = client.get("/api/v1/investment-trusts").json()["items"]
-    assert items[0]["account_type"] is None
+    assert items[0]["account_type"] == "一般口座"

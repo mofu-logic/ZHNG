@@ -681,9 +681,10 @@ class InvestmentTrustIn(BaseModel):
         strip_whitespace=True, min_length=1, max_length=100)]
     # 口座区分・分配金の取扱い・分配金は未設定（null）を許し、
     # 省略時も初期値で埋めず空とする（Issue #657）。
-    account_type: str | None = Field(
-        default=None,
-        pattern="^(" + "|".join(ACCOUNT_TYPES) + ")$")
+    # 投資信託の口座区分は証券会社の記載そのままの文字列で
+    # 保持し、株式側の許可リスト（ACCOUNT_TYPES）では弾かない
+    # （Issue #659）。検証は下の _trust_account_type が担う。
+    account_type: str | None = None
     distribution_course: str | None = Field(
         default=None,
         pattern="^(" + "|".join(DISTRIBUTION_COURSES) + ")$")
@@ -693,6 +694,23 @@ class InvestmentTrustIn(BaseModel):
     # 旧クライアントが base_date を送っても無視する。
     avg_acquisition_amount_yen: float = Field(ge=0)
     monthly_distribution_yen: int | None = Field(default=None, ge=0)
+
+    @field_validator("account_type")
+    @classmethod
+    def _trust_account_type(cls, v):
+        # 正規化は前後の空白（全角空白含む）の除去だけとし、
+        # 全角／半角・内部空白の違いは別表記として保持する。
+        # 空（null・空文字・空白だけ）は未設定。最大100字は
+        # 空白除去後の長さで見る（Issue #659）。
+        if v is None:
+            return None
+        v = v.strip()
+        if not v:
+            return None
+        if len(v) > 100:
+            raise ValueError(
+                "口座区分は100文字以内で入力してください")
+        return v
 
     @field_validator("base_price_yen",
                      "avg_acquisition_amount_yen")

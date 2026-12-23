@@ -11,11 +11,15 @@
 CSV取り込みでは分配金の取扱い・分配金を上書きしない（Issue #655）。
 口座区分・分配金の取扱い・分配金は未設定（NULL）を許し、投入時に
 初期値で埋めない（Issue #657）。
+口座区分は証券会社の記載そのままの文字列で保持する（最大100字、
+正規化は前後の空白除去のみ。Issue #659）。株式側の許可リスト
+（ACCOUNT_TYPES）では弾かず、未設定にも寄せない。CSVの
+再インポートの突き合わせもその文字列で行う。
 """
 from datetime import datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
-from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES, JST
+from app.config import DISTRIBUTION_COURSES, JST
 from app.core.import_parsing import (
     ImportFormatError,
     ImportRowError,
@@ -235,12 +239,15 @@ def _parse_import_row(cells):
         raise ImportRowError("ファンド名が空です")
     if len(fund_name) > 200:
         raise ImportRowError("ファンド名が長すぎます（200文字まで）")
+    # 口座区分はCSVの文字列をそのまま入れる（Issue #659）。
+    # 正規化は前後の空白（全角空白含む）の除去だけで、全角／
+    # 半角・内部空白の違いは別表記として扱う。空・列が無い
+    # 場合は未設定で取り込み、初期値では埋めない。最大100字
+    # （空白除去後）を超える行は失敗行にする。
     account = (cells.get("account_type") or "").strip()
-    if account not in ACCOUNT_TYPES:
-        # 固定の許可リストに一致しない表記（証券会社固有表記）・
-        # 空・列が無い場合は、失敗行にせず未設定で取り込む
-        # （Issue #657補足）。初期値では埋めない。
-        account = None
+    if len(account) > 100:
+        raise ImportRowError("口座区分が長すぎます（100文字まで）")
+    account = account or None
     values = {"fund_name": fund_name, "account_type": account}
     if "units" in cells:
         values["units"] = _parse_number(
@@ -268,8 +275,9 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
     がそろった後の行も空の新規行になる。Issue #657）。
     対応付けの無い項目は既存行では既存値を保ち、新規行では
     保有口数・基準価額・平均取得額（CSVの平均取得単価を直接
-    入れる）が無いと失敗行になる。口座区分が許可リストに
-    一致しない・無い・空の行は未設定として取り込む。
+    入れる）が無いと失敗行になる。口座区分はCSVの文字列を
+    そのまま入れ、突き合わせもその文字列で行う（無い・空の
+    行は未設定、100字を超える行は失敗行。Issue #659）。
     データ更新日は投入日を自動設定する。失敗行は
     理由とともに返し、他の行は取り込む（保有インポートと
     同じ作法）。失敗した行は既存行を消費しない。

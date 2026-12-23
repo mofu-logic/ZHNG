@@ -54,9 +54,12 @@ Issue #657 で分配金の取扱い・分配金は初期値（受取・0円）�
 同じキー行は空のまま複数行、選択肢の先頭は空。詳細は
 tests/test_trust_empty_distribution_657.py が正。
 
-Issue #657 補足で口座区分も、CSVで固定の許可リストに一致
-しなければ失敗行にせず未設定（null）で取り込み、列が無い・
-空の場合も未設定、選択肢の先頭は空になった。
+Issue #657 補足で口座区分も、列が無い・空の場合は未設定に
+なった。固定の許可リストに一致しない表記は Issue #659 で
+「未設定で取り込む」から「証券会社の記載のまま保持する」へ
+変わり、投資信託の追加・編集も選択式ではなく文字列入力に
+なった。詳細は tests/test_trust_account_raw_659.py が正。
+株側の口座区分は従来どおり許可リスト（ACCOUNT_TYPES）。
 """
 
 import re
@@ -200,18 +203,26 @@ def test_stock_holding_accepts_nisa_frames(client, db):
 def test_account_options_include_nisa_frames(client, db):
     _seed_broker(db)
     page = client.get("/").text
-    # 投資信託の追加ダイアログの口座選択肢
+    # 投資信託の追加ダイアログは口座区分を選択式にせず、
+    # 証券会社の記載を文字列で入力する（#659。初期表示は空）
     dialog = re.search(
         r"id=\"trust-edit-dialog\".*?</dialog>", page, re.S)
     assert dialog, "投資信託の追加ダイアログが見つからない"
-    select = re.search(
-        r"<select name=\"account_type\">(.*?)</select>",
-        dialog.group(0), re.S)
-    assert select, "口座の選択肢が見つからない"
-    values = re.findall(r"<option value=\"([^\"]*)\"", select.group(1))
-    # 先頭は空（#657補足。未設定のまま編集できる）
-    assert values == [""] + list(ACCOUNT_TYPES_653)
-    # 株側の絞り込みも同じ並び
+    assert '<select name="account_type">' not in dialog.group(0)
+    field = re.search(
+        r'<input[^>]*name="account_type"[^>]*>', dialog.group(0))
+    assert field, "口座区分の入力欄が見つからない"
+    assert not re.search(r'value="[^"]+"', field.group(0))
+    # ラベルは「口座区分」、既知の値は datalist で候補提示
+    # （詳細は test_trust_account_raw_659.py が正）
+    assert re.search(r"<label>口座区分\s*<input", dialog.group(0))
+    assert 'maxlength="100"' in field.group(0)
+    datalist = re.search(r"<datalist[^>]*>(.*?)</datalist>",
+                         dialog.group(0), re.S)
+    assert datalist, "候補提示の datalist が見つからない"
+    assert re.findall(r'<option value="([^"]*)"',
+                      datalist.group(1)) == list(ACCOUNT_TYPES_653)
+    # 株側の絞り込み・選択肢は従来どおり許可リストの並び
     assert "NISA 成長枠" in page
     assert "NISA つみたて枠" in page
 
