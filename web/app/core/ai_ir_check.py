@@ -95,6 +95,17 @@ NO_CONNECTION_MESSAGE = (
     "保有株のニュースを取得できませんでした。設定画面でモデル接続の"
     "「Webの情報を参照する」を有効にしてから、もう一度実行してください。"
 )
+SELECTED_CONNECTION_DELETED_MESSAGE = (
+    "保有株のニュースを取得できませんでした。選択したAI（モデル接続）"
+    "が削除されているため使用できません。別のAIを選び直してから、"
+    "もう一度実行してください。"
+)
+SELECTED_CONNECTION_DISABLED_MESSAGE = (
+    "保有株のニュースを取得できませんでした。選択したAI（モデル接続）"
+    "の「Webの情報を参照する」が有効でないため使用できません。"
+    "別のAIを選び直すか、設定画面で有効にしてから、"
+    "もう一度実行してください。"
+)
 ALREADY_RUNNING_MESSAGE = (
     "保有株のニュースの取得を実行中です。終わってからもう一度実行してください。"
 )
@@ -266,8 +277,34 @@ def _owned_stocks(conn):
     ).fetchall()
 
 
-def start_ir_check(conn, now=None):
-    """実行レコードを作って返す。開始できなければ IrCheckError。"""
+def ir_check_connection_options(conn):
+    """AI選択リストボックスの選択肢を表示用 dict の一覧で返す。
+
+    登録済み接続をすべて登録順（id順）に並べ、初期選択（現行の
+    自動選択と同じ「Webの情報を参照する」が有効な接続の先頭）に
+    selected を付ける（Issue #663）。選択はその実行だけに使い、
+    ここでは何も保存しない。
+    """
+    rows = conn.execute(
+        "SELECT id, name, model, tools_enabled FROM ai_connections"
+        " ORDER BY id"
+    ).fetchall()
+    selected_id = next(
+        (row["id"] for row in rows if row["tools_enabled"]), None)
+    return [
+        {**dict(row), "selected": row["id"] == selected_id}
+        for row in rows
+    ]
+
+
+def start_ir_check(conn, now=None, connection_id=None):
+    """実行レコードを作って返す。開始できなければ IrCheckError。
+
+    connection_id 省略時は現行の自動選択（tools_enabled=true の
+    先頭、id順）。指定時はその接続だけを使い、表示後に削除／
+    tools無効化されていたら別のAIへ切り替えず開始時エラーにする
+    （Issue #663）。
+    """
     # 同時開始の競合を防ぐ（確認と挿入を同じトランザクションで直列化）
     conn.execute(
         "SELECT pg_advisory_xact_lock(hashtext('ai_ir_check_start'))")
@@ -277,12 +314,22 @@ def start_ir_check(conn, now=None):
     ).fetchone()
     if running is not None:
         raise IrCheckError(ALREADY_RUNNING_MESSAGE)
-    connection = conn.execute(
-        "SELECT * FROM ai_connections WHERE tools_enabled"
-        " ORDER BY id LIMIT 1"
-    ).fetchone()
-    if connection is None:
-        raise IrCheckError(NO_CONNECTION_MESSAGE)
+    if connection_id is None:
+        connection = conn.execute(
+            "SELECT * FROM ai_connections WHERE tools_enabled"
+            " ORDER BY id LIMIT 1"
+        ).fetchone()
+        if connection is None:
+            raise IrCheckError(NO_CONNECTION_MESSAGE)
+    else:
+        connection = conn.execute(
+            "SELECT * FROM ai_connections WHERE id = %s",
+            (connection_id,),
+        ).fetchone()
+        if connection is None:
+            raise IrCheckError(SELECTED_CONNECTION_DELETED_MESSAGE)
+        if not connection["tools_enabled"]:
+            raise IrCheckError(SELECTED_CONNECTION_DISABLED_MESSAGE)
     row = conn.execute(
         "INSERT INTO ai_ir_check_runs(status, connection_id,"
         " connection_name, model, started_at)"

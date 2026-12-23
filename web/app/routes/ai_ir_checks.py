@@ -1,11 +1,14 @@
-"""保有株のニュースのルート（/api/v1/ir-checks、Issue #359）。
+"""保有株のニュースのルート（/api/v1/ir-checks、Issue #359・#663）。
 
 開始は実行レコードを作って即座に返し、実行は BackgroundTasks で
 非同期に行う（AI相談・株価取得と同じ仕組み）。進捗と結果は
 latest で引く。開始できない理由は detail でそのまま返す
 （納得できて対処が分かる文言は core 側が持つ）。
+使用するAIは connection_id でその実行だけ指定でき、省略時は
+現行の自動選択になる（ボディなしの従来の呼び方も受ける）。
 """
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from pydantic import BaseModel
 
 from app.core.ai_ir_check import (
     IrCheckError,
@@ -16,6 +19,10 @@ from app.core.ai_ir_check import (
 from app.db import db
 
 router = APIRouter()
+
+
+class IrCheckIn(BaseModel):
+    connection_id: int | None = None
 
 
 def _run_out(latest):
@@ -42,10 +49,14 @@ def _run_out(latest):
 
 
 @router.post("/api/v1/ir-checks", status_code=201, tags=["ir-checks"])
-def api_ir_checks_create(background: BackgroundTasks):
+def api_ir_checks_create(
+        background: BackgroundTasks, payload: IrCheckIn | None = None):
     with db() as conn:
         try:
-            run = start_ir_check(conn)
+            run = start_ir_check(
+                conn,
+                connection_id=payload.connection_id if payload else None,
+            )
         except IrCheckError as e:
             raise HTTPException(status_code=409, detail=str(e))
     background.add_task(run_ir_check, run["id"])

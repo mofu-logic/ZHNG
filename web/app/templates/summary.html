@@ -79,6 +79,12 @@
 <div class="section-body">
 <div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
 <div style="margin:8px 0">
+  <label>使用するAI
+    <select id="ir-check-connection" style="max-width:min(420px, 100%)" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
+      {% if not ir_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
+      {% for c in ir_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
+    </select>
+  </label>
   <button type="button" id="ir-check-btn" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>保有株のニュースを取得する</button>
   <span id="ir-check-status">
   {% if ir_check and ir_check.status == 'running' %}
@@ -182,6 +188,7 @@
 </div>
 <script>
   const irBtn = document.getElementById('ir-check-btn');
+  const irConnection = document.getElementById('ir-check-connection');
   const irStatus = document.getElementById('ir-check-status');
   const irError = document.getElementById('ir-check-error');
   async function pollIrCheck() {
@@ -201,19 +208,26 @@
   }
   irBtn.addEventListener('click', async function () {
     irBtn.disabled = true;
+    irConnection.disabled = true;
     irError.textContent = '';
     try {
-      const r = await fetch('/api/v1/ir-checks', {method: 'POST'});
+      const r = await fetch('/api/v1/ir-checks', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({connection_id: irConnection.value ? Number(irConnection.value) : null})
+      });
       if (!r.ok) {
         const body = await r.json().catch(function () { return {}; });
         irError.textContent = body.detail || '保有株のニュースを取得できませんでした。時間をおいてもう一度実行してください。';
         irBtn.disabled = false;
+        irConnection.disabled = false;
         return;
       }
       location.reload();
     } catch (e) {
       irError.textContent = '保有株のニュースを取得できませんでした。接続を確認して、もう一度実行してください。';
       irBtn.disabled = false;
+      irConnection.disabled = false;
     }
   });
   {% if ir_check and ir_check.status == 'running' %}pollIrCheck();{% endif %}

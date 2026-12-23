@@ -5,7 +5,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app import trading_calendar
-from app.core.ai_ir_check import latest_ir_check
+from app.core.ai_ir_check import (
+    ir_check_connection_options,
+    latest_ir_check,
+)
 from app.core.yield_change import dividend_yield_pct, price_change
 from app.db import db
 from app.formatting import fnum
@@ -232,6 +235,7 @@ def summary(request: Request):
         industry_rows = industry_breakdown(conn)
         priceless_count = _priceless_count(conn)
         ir_check = latest_ir_check(conn)
+        ir_connections = ir_check_connection_options(conn)
         quotation_imports = quotation_store.latest_imports(conn)
     industry_chart = _industry_chart(industry_rows)
     counts = _mover_counts(movers)
@@ -251,6 +255,7 @@ def summary(request: Request):
             deadline_alerts=deadline_alerts,
             holiday_failed=holiday_failed,
             ir_check=ir_check,
+            ir_connections=ir_connections,
             quotation_imports=quotation_imports,
         ),
     )
