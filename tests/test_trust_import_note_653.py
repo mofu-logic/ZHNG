@@ -41,6 +41,13 @@
   （受取／再投資）」も定義する。
 - インポート説明文の上書き条件に分配金の取扱いを含め、取扱いが
   違えば別レコードになることが分かる文言にする。
+
+Issue #655（2026-12-23）で補足3・補足5の一部が変わった:
+CSVの列対応付けから分配金の取扱い・分配金・データ更新日を外し、
+突き合わせはファンド名×証券会社×口座区分、既存行の取扱い・
+分配金は上書きしない。データ更新日は入力せず投入日を自動設定
+する（表の表示列は残る）。詳細は
+tests/test_trust_import_inputs_655.py が正。
 """
 
 import re
@@ -109,7 +116,6 @@ def _trust_payload(**overrides):
         "broker": BROKER,
         "units": 123456,
         "base_price_yen": 20000,
-        "base_date": "2026-12-20",
         "avg_acquisition_amount_yen": 16200,
         "monthly_distribution_yen": 1000,
     }
@@ -139,10 +145,10 @@ def test_trust_create_accepts_nisa_frames_as_separate_rows(client, db):
 def test_trust_csv_import_accepts_nisa_frames(client, db):
     _seed_broker(db)
     text = (
-        "ファンド名,口座区分,保有数,基準価額,日付,平均取得額\n"
-        "成長ファンド,NISA 成長枠,10000,20000,2026/12/20,16200\n"
-        "つみたてファンド,NISA つみたて枠,10000,20000,2026/12/20,16200\n"
-        "特定ファンド,特定,10000,20000,2026/12/20,16200\n")
+        "ファンド名,口座区分,保有数,基準価額,平均取得額\n"
+        "成長ファンド,NISA 成長枠,10000,20000,16200\n"
+        "つみたてファンド,NISA つみたて枠,10000,20000,16200\n"
+        "特定ファンド,特定,10000,20000,16200\n")
     r = client.post(
         "/api/v1/investment-trusts/import",
         data={
@@ -150,7 +156,6 @@ def test_trust_csv_import_accepts_nisa_frames(client, db):
             "fund_name_col": "ファンド名",
             "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
-            "base_date_col": "日付",
             "avg_acquisition_amount_col": "平均取得額",
         },
         files={"file": ("trusts.csv", text.encode("utf-8"),
@@ -225,8 +230,8 @@ def test_trust_profit_uses_avg_acquisition_amount(client, db):
 def test_trust_csv_import_takes_avg_price_directly(client, db):
     _seed_broker(db)
     text = (
-        "銘柄名,口座区分,保有数,基準価額,日付,平均取得単価\n"
-        "成長ファンド,NISA 成長枠,123456,20000,2026/12/20,16200\n")
+        "銘柄名,口座区分,保有数,基準価額,平均取得単価\n"
+        "成長ファンド,NISA 成長枠,123456,20000,16200\n")
     r = client.post(
         "/api/v1/investment-trusts/import",
         data={
@@ -234,7 +239,6 @@ def test_trust_csv_import_takes_avg_price_directly(client, db):
             "fund_name_col": "銘柄名",
             "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
-            "base_date_col": "日付",
             "avg_acquisition_amount_col": "平均取得単価",
         },
         files={"file": ("trusts.csv", text.encode("utf-8"),
@@ -316,22 +320,24 @@ def test_trust_distribution_course_is_part_of_key(client, db):
     assert r.status_code == 422, r.text
 
 
-def test_trust_csv_import_distribution_course(client, db):
+def test_trust_csv_import_same_key_rows_get_unused_courses(
+        client, db):
+    # #655: 取扱いの列は取り込まない。同じファンド×証券会社×
+    # 口座区分の行が2つあれば、1行目を受取、2行目を再投資と
+    # して別レコードに登録する（CSV内の取扱い列は読まない）。
     _seed_broker(db)
     text = (
-        "銘柄名,口座区分,分配金の取扱い,保有数,基準価額,日付,"
+        "銘柄名,口座区分,分配金の取扱い,保有数,基準価額,"
         "平均取得単価\n"
-        "同じファンド,NISA 成長枠,再投資,10000,20000,2026/12/20,16200\n"
-        "同じファンド,NISA 成長枠,受取,20000,20000,2026/12/20,16200\n")
+        "同じファンド,NISA 成長枠,再投資,10000,20000,16200\n"
+        "同じファンド,NISA 成長枠,受取,20000,20000,16200\n")
     r = client.post(
         "/api/v1/investment-trusts/import",
         data={
             "broker": BROKER, "has_header": "true",
             "fund_name_col": "銘柄名",
             "account_type_col": "口座区分",
-            "distribution_course_col": "分配金の取扱い",
             "units_col": "保有数", "base_price_col": "基準価額",
-            "base_date_col": "日付",
             "avg_acquisition_amount_col": "平均取得単価",
         },
         files={"file": ("trusts.csv", text.encode("utf-8"),
@@ -341,7 +347,8 @@ def test_trust_csv_import_distribution_course(client, db):
     assert r.json()["failed"] == 0, r.json()
     items = client.get("/api/v1/investment-trusts").json()["items"]
     assert {i["distribution_course"]: i["units"]
-            for i in items} == {"再投資": 10000, "受取": 20000}
+            for i in items} == {"受取": 10000, "再投資": 20000}
+    assert all(i["monthly_distribution_yen"] == 0 for i in items)
 
 
 def test_trust_table_and_forms_show_distribution_course(client, db):
@@ -349,7 +356,8 @@ def test_trust_table_and_forms_show_distribution_course(client, db):
     page = client.get("/").text
     assert "data-sort=\"distribution_course\"" in page
     assert ">分配金の取扱い</th>" in page
-    assert "分配金の取扱いの列" in page
+    # CSVの列対応付けからは外す（#655）。表と個別入力には残る
+    assert "分配金の取扱いの列" not in page
     dialog = re.search(
         r"id=\"trust-edit-dialog\".*?</dialog>", page, re.S)
     assert dialog
@@ -407,9 +415,11 @@ def test_trust_table_data_updated_date_column_last(client, db):
         "保有口数", "基準価額", "評価額", "平均取得額", "損益",
         "分配金", "データ更新日", ""]  # 最後は操作列
     assert ">基準日<" not in page
-    # 個別入力・CSV取り込みの項目名も統一する
-    assert "データ更新日 <input" in page
-    assert "データ更新日の列" in page
+    # 表の表示列は残るが、個別入力・CSV取り込みの入力項目は
+    # 外す（#655。投入日を自動設定する）
+    assert "データ更新日 <input" not in page
+    assert "データ更新日の列" not in page
+    assert "分配金の列" not in page
 
 
 # --------------------------------------- 損益の色付け（補足6）
@@ -434,13 +444,16 @@ def test_trust_profit_and_kpi_are_colored(client, db):
 
 # --------------------------------------- レビュー要対応（PR #654）
 
-def test_import_note_explains_distribution_course_is_part_of_key():
+def test_import_note_explains_matching_without_distribution_course():
     note = _import_note()
-    # 上書きの条件はキー（証券会社・口座・分配金の取扱い）と揃える
-    assert "同じ証券会社・口座・分配金の取扱いで既にある場合は" \
-        "上書き更新" in note
-    # 取扱い違いは上書きでなく別レコードになる
-    assert "取扱いが違えば別レコードとして登録" in note
+    # #655: 突き合わせはファンド×証券会社×口座で、取扱いは
+    # 使わない。既存行の取扱い・分配金は上書きしないことが
+    # 分かる文言にする
+    assert "同じ証券会社・口座・分配金の取扱い" not in note
+    assert "取扱いが違えば別レコード" not in note
+    assert "分配金の取扱い" in note
+    assert "分配金" in note
+    assert "保ち" in note or "変えません" in note
 
 
 def test_design_terms_follow_trust_terms():
