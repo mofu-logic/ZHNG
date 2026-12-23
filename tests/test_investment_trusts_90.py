@@ -15,9 +15,14 @@
 - 資産画面の「保有評価額から取り込む」で投資信託の評価額合計も
   資産項目「投資信託」へ取り込む（時点記録・差額表示つき）。
 - 表のソートは他画面と統一（サーバ側ソート・行フラグメント）。
+- Issue #655 でCSVの列対応付けから分配金の取扱い・分配金・
+  データ更新日を外し、データ更新日は投入日を自動設定する。
+  詳細は tests/test_trust_import_inputs_655.py が正。
 """
 
 import io
+
+from conftest import freeze_investment_trust_time
 
 BROKER = "テスト証券"
 BROKER2 = "サンプル証券"
@@ -35,7 +40,6 @@ def _payload(**overrides):
         "broker": BROKER,
         "units": 123456,
         "base_price_yen": 20000,
-        "base_date": "2026-12-20",
         "avg_acquisition_amount_yen": 16200,
         "monthly_distribution_yen": 1000,
     }
@@ -77,15 +81,16 @@ def test_evaluation_rounds_to_yen(client, db):
     assert item["evaluation_amount_yen"] == 2
 
 
-def test_update_and_delete(client, db):
+def test_update_and_delete(client, db, monkeypatch):
     _seed_brokers(db)
+    today = freeze_investment_trust_time(monkeypatch)
     item = _create(client)
     r = client.put(f"/api/v1/investment-trusts/{item['id']}",
-                   json=_payload(units=200000, base_price_yen=21000,
-                                 base_date="2026-12-21"))
+                   json=_payload(units=200000, base_price_yen=21000))
     assert r.status_code == 200, r.text
     assert r.json()["evaluation_amount_yen"] == 420000
-    assert r.json()["base_date"] == "2026-12-21"
+    # データ更新日の入力は無く、保存時に当日が入る（#655）
+    assert r.json()["base_date"] == today
     r = client.delete(f"/api/v1/investment-trusts/{item['id']}")
     assert r.status_code == 204, r.text
     assert client.get("/api/v1/investment-trusts").json()["items"] == []
@@ -124,9 +129,7 @@ def _import(client, csv_text, **form):
         "fund_name_col": "ファンド名",
         "units_col": "保有口数",
         "base_price_col": "基準価額",
-        "base_date_col": "データ更新日",
         "avg_acquisition_amount_col": "平均取得額",
-        "monthly_distribution_col": "分配金",
     }
     data.update(form)
     return client.post(
@@ -135,13 +138,14 @@ def _import(client, csv_text, **form):
                         "text/csv")})
 
 
-def test_csv_import_by_header_with_failures(client, db):
+def test_csv_import_by_header_with_failures(client, db, monkeypatch):
     _seed_brokers(db)
+    today = freeze_investment_trust_time(monkeypatch)
     csv_text = (
-        "ファンド名,保有口数,基準価額,データ更新日,平均取得額,分配金\n"
-        "テスト全世界株式ファンド,\"123,456\",20000,2026/12/20,16200,1000\n"
-        ",10000,10000,2026-12-20,10000,0\n"
-        "壊れたファンド,abc,10000,2026-12-20,10000,0\n"
+        "ファンド名,保有口数,基準価額,平均取得額\n"
+        "テスト全世界株式ファンド,\"123,456\",20000,16200\n"
+        ",10000,10000,10000\n"
+        "壊れたファンド,abc,10000,10000\n"
     )
     r = _import(client, csv_text)
     assert r.status_code == 200, r.text
@@ -154,18 +158,26 @@ def test_csv_import_by_header_with_failures(client, db):
     items = client.get("/api/v1/investment-trusts").json()["items"]
     assert len(items) == 1
     assert items[0]["units"] == 123456
-    assert items[0]["base_date"] == "2026-12-20"
+    # データ更新日はCSVではなく投入日（#655）、分配金は0円
+    assert items[0]["base_date"] == today
+    assert items[0]["monthly_distribution_yen"] == 0
 
 
-def test_csv_import_by_column_number_updates_existing(client, db):
+def test_csv_import_by_column_number_updates_existing(
+        client, db, monkeypatch):
     _seed_brokers(db)
-    _create(client)
-    # ヘッダなし・列番号指定。既存（ファンド×証券会社）は上書き更新。
+    today = freeze_investment_trust_time(monkeypatch)
+    item = _create(client)
+    db.execute(
+        "UPDATE investment_trusts SET base_date = %s WHERE id = %s",
+        ("2020-01-01", item["id"]))
+    db.commit()
+    # ヘッダなし・列番号指定。既存（ファンド×証券会社×口座区分）は
+    # 上書き更新する。
     csv_text = "テスト全世界株式ファンド,200000,21000\n"
     r = _import(client, csv_text, has_header="false",
                 fund_name_col="1", units_col="2", base_price_col="3",
-                base_date_col="", avg_acquisition_amount_col="",
-                monthly_distribution_col="")
+                avg_acquisition_amount_col="")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 1
     assert r.json()["header_skipped"] is False
@@ -173,17 +185,18 @@ def test_csv_import_by_column_number_updates_existing(client, db):
     assert len(items) == 1
     assert items[0]["units"] == 200000
     assert items[0]["evaluation_amount_yen"] == 420000
-    # 対応付けの無い項目（平均取得額・分配金）は既存値を保つ
+    # 対応付けの無い平均取得額と、CSVで上書きしない分配金は
+    # 既存値を保つ。データ更新日は投入日になる（#655）
     assert items[0]["avg_acquisition_amount_yen"] == 16200
     assert items[0]["monthly_distribution_yen"] == 1000
+    assert items[0]["base_date"] == today
 
 
 def test_csv_import_new_row_missing_required_columns_fails(client, db):
     _seed_brokers(db)
     csv_text = "ファンド名\n新規ファンド\n"
     r = _import(client, csv_text, units_col="", base_price_col="",
-                base_date_col="", avg_acquisition_amount_col="",
-                monthly_distribution_col="")
+                avg_acquisition_amount_col="")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 0
     assert r.json()["failed"] == 1
@@ -291,11 +304,11 @@ def test_csv_import_format_errors(client, db):
 def test_csv_import_row_value_errors(client, db):
     _seed_brokers(db)
     csv_text = (
-        "ファンド名,保有口数,基準価額,データ更新日,平均取得額,分配金\n"
-        "負のファンド,-1,10000,2026-12-20,10000,0\n"
-        "日付が壊れたファンド,10000,10000,2026-13-40,10000,0\n"
-        + "あ" * 201 + ",10000,10000,2026-12-20,10000,0\n"
-        "小数基準価額ファンド,10000,10000.5,2026-12-20,9000,0\n"
+        "ファンド名,保有口数,基準価額,平均取得額\n"
+        "負のファンド,-1,10000,10000\n"
+        "平均取得額が壊れたファンド,10000,10000,abc\n"
+        + "あ" * 201 + ",10000,10000,10000\n"
+        "小数基準価額ファンド,10000,10000.5,9000\n"
     )
     r = _import(client, csv_text)
     assert r.status_code == 200, r.text
@@ -352,8 +365,9 @@ def test_account_type_column_and_uniqueness(client, db):
     assert 'data-sort="account_type"' in html
 
 
-def test_monex_shift_jis_csv(client, db):
+def test_monex_shift_jis_csv(client, db, monkeypatch):
     _seed_brokers(db)
+    today = freeze_investment_trust_time(monkeypatch)
     header = ("日付,時間,銘柄名,口座区分,預り区分,基準価額,"
               "分配金の取扱い,保有数,うちマル優,発注数,移動数,"
               "平均取得単価,概算評価額,概算評価損益")
@@ -368,8 +382,7 @@ def test_monex_shift_jis_csv(client, db):
             "broker": BROKER, "has_header": "true",
             "fund_name_col": "銘柄名", "account_type_col": "口座区分",
             "units_col": "保有数", "base_price_col": "基準価額",
-            "base_date_col": "日付", "avg_acquisition_amount_col": "平均取得単価",
-            "distribution_course_col": "分配金の取扱い",
+            "avg_acquisition_amount_col": "平均取得単価",
         },
         files={"file": ("monex.csv", io.BytesIO(csv_bytes),
                         "text/csv")})
@@ -381,11 +394,13 @@ def test_monex_shift_jis_csv(client, db):
     fund = items["テスト全世界株式ファンド"]
     assert fund["account_type"] == "NISA"
     assert fund["units"] == 123456
-    assert fund["base_date"] == "2026-12-20"
+    # 日付列は取り込まず、データ更新日は投入日（#655）
+    assert fund["base_date"] == today
     # 平均取得単価を平均取得額として直接入れる
     assert fund["avg_acquisition_amount_yen"] == 16200
-    assert fund["distribution_course"] == "再投資"
-    # 分配金はCSVに無いため新規行は0
+    # 分配金の取扱いの列は取り込まないため新規行は受取（#655）
+    assert fund["distribution_course"] == "受取"
+    # 分配金の列も取り込まないため新規行は0円
     assert fund["monthly_distribution_yen"] == 0
     # 口座区分が空の行は特定
     assert items["テスト債券ファンド"]["account_type"] == "特定"
@@ -397,8 +412,7 @@ def test_csv_invalid_account_type_fails_row(client, db):
     _seed_brokers(db)
     csv_text = ("ファンド名,口座区分,保有口数,基準価額,平均取得額\n"
                 "テストファンド,一般,10000,10000,10000\n")
-    r = _import(client, csv_text, account_type_col="口座区分",
-                base_date_col="", monthly_distribution_col="")
+    r = _import(client, csv_text, account_type_col="口座区分")
     assert r.status_code == 200, r.text
     assert r.json()["imported"] == 0
     assert r.json()["failed"] == 1

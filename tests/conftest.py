@@ -8,6 +8,7 @@ Local run (against the dev stack on ubuntu):
     TEST_DATABASE_URL=postgresql://stock:***@localhost:5432/stock_test \
     PYTHONPATH=web pytest tests --cov=app --cov-report=term-missing
 """
+import importlib
 import os
 import subprocess
 import sys
@@ -77,6 +78,51 @@ def freeze_fetch_time(monkeypatch, moment=FROZEN_FETCH_TIME):
 
     monkeypatch.setattr(fetch_service, "datetime", FrozenDateTime)
     monkeypatch.setattr(holdings_routes, "datetime", FrozenDateTime)
+
+
+# 投資信託のデータ更新日は投入日（当日）を自動設定する（#655）。
+# JST の日付と UTC の日付がずれる 00:30 JST に固定し、JST の
+# 今日が入ることを検証できるようにする。
+FROZEN_TRUST_TIME = datetime(2026, 12, 23, 0, 30, tzinfo=JST)
+
+
+def freeze_investment_trust_time(monkeypatch,
+                                 moment=FROZEN_TRUST_TIME):
+    """Pin the clocks on the investment-trust paths to ``moment``.
+
+    実装がどのモジュールで今日を決めるか（core / routes /
+    schemas）に依らないよう、経路上のモジュール群の
+    datetime / date をまとめて差し替える。固定した日付の
+    ISO 文字列を返す。
+    """
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return moment.replace(tzinfo=None)
+            return moment.astimezone(tz)
+
+        @classmethod
+        def today(cls):
+            return moment.replace(tzinfo=None)
+
+    class FrozenDate(date):
+        @classmethod
+        def today(cls):
+            return moment.date()
+
+    for name in ("app.core.investment_trusts",
+                 "app.routes.investment_trusts",
+                 "app.schemas",
+                 "app.config"):
+        module = importlib.import_module(name)
+        monkeypatch.setattr(module, "datetime", FrozenDateTime,
+                            raising=False)
+        monkeypatch.setattr(module, "date", FrozenDate,
+                            raising=False)
+    return moment.date().isoformat()
+
 
 TABLES = [
     "quotation_master",
