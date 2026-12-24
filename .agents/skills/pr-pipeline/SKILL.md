@@ -146,6 +146,14 @@ PR の説明は `.github/pull_request_template.md`、Issue 本文は
   テストで再現し、そのテストを回帰の防止として残す。
 - 実時刻・実ネットワークに依存するテストを書かない。時刻に
   触れるテストは共通ヘルパー（freeze_fetch_time 等）で固定する。
+- 新しい画面や主要操作を足すときは、同じ PR で操作スモーク
+  テスト（`tests_e2e/` に、ブラウザで実際に操作して完了まで
+  通るテスト。表示のみの画面では表示の完了まで）を追加する。
+  API や HTML の存在確認だけでは足りない（画面の保存処理の
+  JavaScript 例外のように、配線はあるが動かない問題を捉え
+  られないため。発端：PR #668）。E2E の実行は節目のイベント
+  実行（`.agents/skills/run-e2e-tests/SKILL.md`）だが、それは
+  テスト追加を後回しにする理由にはならない。
 - すべてのテスト実行を、テスト結果ファイルに記録する（置き場所と
   書式は「記録ファイルの置き場所と書式」）。
 - テスト結果ファイルの最新の全件記録のコミットハッシュが現在の先端と
@@ -222,6 +230,7 @@ PR の説明は `.github/pull_request_template.md`、Issue 本文は
 | コミット作者はろじさんのアドレス（`mofu-logic@users.noreply.github.com`、スカッシュマージ後の main は `77184497+mofu-logic@users.noreply.github.com`）とし、他アカウントの Co-authored-by を入れないこと | CI `commit-author`（`tools/check_commit_authors.py`、`.github/workflows/ci.yml`）。例外：Dependabot の PR はジョブをスキップし、作者が正確に `49699333+dependabot[bot]@users.noreply.github.com` のコミット（スカッシュマージ後の main コミット）は Co-authored-by ごと検査対象から外す |
 | ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 5件（`tests`／`python-check`／`docker-build`／`gitleaks`／`commit-author`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
 | 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
+| 新しい画面・主要操作には、同じ PR で操作スモークテスト（ブラウザで実際に操作して完了まで通るもの）を追加すること | レビュー（人）（`review-checklist` の観点（テスト）「操作スモークテスト」） |
 | ルール文書（`DESIGN.md`、`AGENTS.md`、`.agents/skills` 配下など）の編集はルール変更が目的の Issue の場合だけとし、ルールの変更が目的でない PR にルール変更を含めないこと | レビュー（人）（`review-checklist` の観点（一般）「ルール変更の混入」） |
 | 画面は部品見本・既存画面の実物を参照して作り、部品見本に無い部品・形は勝手に作らず仕様を決める側に差し戻すこと | レビュー（人）（`review-checklist` の観点（設計）「部品・操作パターンの照合」） |
 | DBカラムの棚卸しを行うこと | レビュー（人）（リリース・デプロイ前の区切り等で実施） |
