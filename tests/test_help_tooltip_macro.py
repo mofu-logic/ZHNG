@@ -10,6 +10,8 @@
   tip-right バリアントはマクロの引数で扱う。
 - 描画結果（HTML・クラス・属性・表示）と文言（data-tip の中身）は
   現行と同一に保つ。複数行の data-tip（data.html／orders.html）も含む。
+  #707 で共有 popover への aria-describedby が付いた（表示の移行は
+  test_help_tooltip_popover_707.py が固定する）。
 
 マクロ名は既存マクロ（code_link／memo_tip／benefit_cell）の流儀で
 _macros.html 内から「.help の span を描くマクロ」として特定する
@@ -86,7 +88,10 @@ BENEFIT_MEMOS_TIP = (
     "表示されるのは、優待の状態が「あり」または「廃止」で、"
     "現在保有している銘柄だけです。"
 )
-CATALOG_TIP = "これはツールチップの見本です。説明文は data-tip に入れます。"
+CATALOG_TIP = (
+    "これはツールチップの見本です。説明文は data-tip に入れ、"
+    "共有の popover で表示します。"
+)
 ORDERS_TIP = (
     "分割・併合：株式の分割や併合があったとき\n"
     "移管：別の証券会社や口座へ、取得単価を引き継いで移すとき\n"
@@ -209,7 +214,8 @@ def test_help_macro_renders_normal_span_exactly():
     tip = "通常のツールチップ文言です。"
     out = _render_help(tip)
     assert out == (
-        f'<span class="help" tabindex="0" data-tip="{tip}">?</span>'
+        f'<span class="help" tabindex="0" data-tip="{tip}" '
+        f'aria-describedby="tooltip-popover">?</span>'
     ), out
 
 
@@ -218,14 +224,15 @@ def test_help_macro_renders_tip_right_span_exactly():
     out = _render_help(tip, tip_right=True)
     assert out == (
         f'<span class="help tip-right" tabindex="0" '
-        f'data-tip="{tip}">?</span>'
+        f'data-tip="{tip}" aria-describedby="tooltip-popover">?</span>'
     ), out
 
 
 def test_help_macro_renders_multiline_tip_verbatim():
     out = _render_help(ORDERS_TIP)
     assert out == (
-        f'<span class="help" tabindex="0" data-tip="{ORDERS_TIP}">?</span>'
+        f'<span class="help" tabindex="0" data-tip="{ORDERS_TIP}" '
+        f'aria-describedby="tooltip-popover">?</span>'
     ), out
 
 

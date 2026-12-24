@@ -73,10 +73,16 @@
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
-  .help { position: relative; margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
-  .help::after { content: attr(data-tip); position: absolute; right: 0; top: calc(100% + 8px); width: 270px; white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: 0 4px 16px rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity var(--motion-fast); z-index: 30; }
-  .help.tip-right::after { right: auto; left: 0; }
-  .help:hover::after, .help:focus::after { opacity: 1; }
+  .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
+  /* Shared help-tooltip bubble (#707): one popover element in
+     base.html, positioned by the shared script under the hovered /
+     focused .help icon. display:none is the default so browsers
+     without the Popover API never show it as an empty box (they
+     fall back to the title attribute instead); the margin / border
+     / inset resets cancel the popover UA styles. */
+  #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
+  #tooltip-popover:popover-open { display: block; opacity: 1; }
+  @starting-style { #tooltip-popover:popover-open { opacity: 0; } }
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
   .kpi .t { font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; }
   .tblwrap { overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
