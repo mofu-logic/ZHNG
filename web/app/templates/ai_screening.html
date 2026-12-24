@@ -65,20 +65,34 @@
       {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
     </select>
   </label>
-  <label>現在値 下限<input type="number" id="sf-price-min" step="any" style="width:80px"></label>
-  <label>現在値 上限<input type="number" id="sf-price-max" step="any" style="width:80px"></label>
-  <label>配当利回り 下限（%）<input type="number" id="sf-yield-min" step="any" style="width:80px"></label>
-  <label>配当利回り 上限（%）<input type="number" id="sf-yield-max" step="any" style="width:80px"></label>
-  <label>優待込み利回り 下限（%）<input type="number" id="sf-benefit-yield-min" step="any" style="width:80px"></label>
-  <label>優待込み利回り 上限（%）<input type="number" id="sf-benefit-yield-max" step="any" style="width:80px"></label>
-  <label>PER 下限<input type="number" id="sf-per-min" step="any" style="width:80px"></label>
-  <label>PER 上限<input type="number" id="sf-per-max" step="any" style="width:80px"></label>
-  <label>PBR 下限<input type="number" id="sf-pbr-min" step="any" style="width:80px"></label>
-  <label>PBR 上限<input type="number" id="sf-pbr-max" step="any" style="width:80px"></label>
-  <label>自己資本比率 下限（%）<input type="number" id="sf-equity-min" step="any" style="width:80px"></label>
-  <label>自己資本比率 上限（%）<input type="number" id="sf-equity-max" step="any" style="width:80px"></label>
-  <label>時価総額 下限（百万円）<input type="number" id="sf-market-cap-min" step="any" style="width:80px"></label>
-  <label>時価総額 上限（百万円）<input type="number" id="sf-market-cap-max" step="any" style="width:80px"></label>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>現在値</span><label>上限：<input type="number" id="sf-price-max" step="any" aria-label="現在値上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-price-min" step="any" aria-label="現在値下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="sf-yield-max" step="any" aria-label="配当利回り（%）上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-yield-min" step="any" aria-label="配当利回り（%）下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="sf-benefit-yield-max" step="any" aria-label="優待込み利回り（%）上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-benefit-yield-min" step="any" aria-label="優待込み利回り（%）下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>PER</span><label>上限：<input type="number" id="sf-per-max" step="any" aria-label="PER上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-per-min" step="any" aria-label="PER下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="sf-pbr-max" step="any" aria-label="PBR上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-pbr-min" step="any" aria-label="PBR下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="sf-equity-max" step="any" aria-label="自己資本比率（%）上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-equity-min" step="any" aria-label="自己資本比率（%）下限"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>時価総額（百万円）</span><label>上限：<input type="number" id="sf-market-cap-max" step="any" aria-label="時価総額（百万円）上限"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-market-cap-min" step="any" aria-label="時価総額（百万円）下限"></label></div>
+  </div>
   <label>優待
     <select id="sf-benefit">
       <option value="">すべて</option>
