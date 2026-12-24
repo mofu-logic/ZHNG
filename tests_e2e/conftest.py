@@ -44,7 +44,7 @@ TABLES = [
     "fetch_runs",
     "sales",
     "buy_lots",
-    "dividend_benefits",
+    "ai_screening_request_templates",
     "holdings",
     "holding_events",
     "stocks",
@@ -262,17 +262,11 @@ def _seed(conn):
         "  '約定済', 'NISA', DATE '2026-03-08', DATE '2026-03-10', 50)"
     )
     conn.execute(
-        "INSERT INTO daily_snapshots(code, snap_date, close_price)"
-        " VALUES"
-        " ('1111', '2026-01-05', 1000),"
-        " ('2222', '2026-01-05', 1600),"
-        " ('3333', '2026-01-05', 2100)"
-    )
-    conn.execute(
-        "INSERT INTO dividend_benefits(code, dividend_forecast,"
-        " dividend_auto) VALUES"
-        " ('1111', 40, 40),"
-        " ('2222', 30, 30)"
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " dividend_forecast) VALUES"
+        " ('1111', '2026-01-05', 1000, 40),"
+        " ('2222', '2026-01-05', 1600, 30),"
+        " ('3333', '2026-01-05', 2100, NULL)"
     )
     conn.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value) VALUES"
