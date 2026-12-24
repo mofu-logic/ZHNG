@@ -19,14 +19,15 @@ one alignment rule.
   "switch-cell" (the confirm row included; no row is special).
 - app.css aligns the switch through that cell: the .switch-cell
   rule right-aligns the cell's content and sets a single
-  padding-right of 16px, so every switch's right edge sits
-  exactly 16px in from the right edge of its row, regardless of
+  padding-right of 14px, so every switch's right edge sits
+  exactly 14px in from the right edge of its row, regardless of
   the label length or of other rows in the same table.
 
 The inset was originally the reference row's measured current
 position (53px). The Issue #95 component-catalogue decisions
-(2026-11-29) changed the shared inset to 16px, so all three
-rows now sit 16px in from the right edge of their row. These
+(2026-11-29) changed the shared inset to 16px; Issue #724
+moved it down to the spacing scale at 14px, so all three
+rows now sit 14px in from the right edge of their row. These
 tests pin the mechanism (shared hook + one rule + the defined
 inset), not rendered pixels.
 
@@ -110,9 +111,9 @@ def test_switch_cell_rule_right_aligns_with_reference_inset(rules):
     # geometry: its right edge is measured from the row's right
     # edge, not from the end of the label.
     assert "text-align: right" in body
-    # One shared inset: 16px from the right edge, as decided in
-    # the Issue #95 component-catalogue review (was 53px).
-    assert re.search(r"padding-right\s*:\s*16px", body), body
+    # One shared inset: 14px from the right edge (Issue #95
+    # review set 16px; Issue #724 aligned it to the scale).
+    assert re.search(r"padding-right\s*:\s*14px", body), body
 
 
 # --------------------------------------------------- reference row unchanged
