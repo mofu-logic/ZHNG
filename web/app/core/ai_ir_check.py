@@ -17,6 +17,13 @@
 - 結果は ai_ir_check_runs / ai_ir_check_items に保存し、サマリー
   再表示で前回結果と実行日時が見える。特筆なしの銘柄は保存しない
   （表示対象外のため）。失敗した銘柄は error 付きで保存する。
+- 公式IR一覧URLは銘柄ごとに ai_ir_list_urls へ保持する（Issue
+  #665）。次回からは保存済みURLをプログラム側で先に取得して成否を
+  判定し、成功したらモデルへ先に渡す。一時障害の1回目は探し直さず
+  その回の失敗として記録し、2回連続（404／410はその場）で探し直す。
+  置き換えは新しいURLを取得確認できた時点だけ行い、古いURLは
+  それまで消さない。保存済みURLの取得成功時にモデルが別URLを
+  返しても無視する（リダイレクト成功時も保存URLは変えない）。
 
 回答本文・APIキーはログに出さない。
 """
@@ -61,14 +68,18 @@ STAGE1_INSTRUCTION = """あなたは企業の公式IR発表を確認する係で
 
 - 公式IRの一覧ページで、対象期間（今日と前日）の発表を確認する
 - 一覧の最新項目の日付が対象期間より前なら、それは対象外として
-  「特筆なし」とだけ書く。古い発表を拾わない
+  「特筆なし」とし、確認した一覧URLも書く。古い発表を拾わない
 - 一覧確認までで止める。発表の本文・開示PDFは開かない。
   数値は書かない
 - PDFの直接リンクを探すための検索はしない（リンク取得は
   プログラム側で行う）。一覧ページの取得結果にリンク一覧が
   付いている場合は、そこから開示PDFへの直接リンクを選んでよい
-- 発表が無ければ、1行目に「特筆なし」とだけ書いて終わる。
+- 発表が無ければ、「特筆なし」と一覧URLの2行だけ書いて終わる。
   背景・不足情報・暫定判断は書かない
+
+特筆なし
+一覧URL：確認した公式IR一覧ページのURL
+
 - 発表がある場合は次の4行だけ書く。インパクトは見出しから判断する
 
 インパクト：高/中/低
@@ -115,6 +126,15 @@ class IrCheckError(Exception):
     """開始できない理由（利用者向け文言をそのまま持つ）。"""
 
 
+_LIST_URL_RE = re.compile(r"一覧URL[:：]\s*(https?://[^\s)）]+)")
+
+
+def _extract_list_url(answer):
+    """回答から一覧URLを取り出す。特筆なしのときも拾う（#665）。"""
+    match = _LIST_URL_RE.search(answer or "")
+    return match.group(1) if match else None
+
+
 def parse_stage1(answer):
     """1段目の回答を解釈する。特筆なしは None、解釈不能は ValueError。
 
@@ -129,14 +149,13 @@ def parse_stage1(answer):
         raise ValueError(
             "モデル回答からインパクトを読み取れませんでした")
     summary_match = re.search(r"サマリ[:：]\s*(.+)", text)
-    list_match = re.search(r"一覧URL[:：]\s*(https?://[^\s)）]+)", text)
     pdf_match = re.search(
         r"PDF[:：]\s*(https?://[^\s)）\]]+\.pdf[^\s)）\]]*)",
         text, re.IGNORECASE)
     return {
         "impact": impact_match.group(1),
         "summary": summary_match.group(1).strip() if summary_match else "",
-        "list_url": list_match.group(1) if list_match else None,
+        "list_url": _extract_list_url(text),
         "pdf_url": pdf_match.group(1) if pdf_match else None,
     }
 
@@ -152,7 +171,7 @@ def extract_pdf_links(text):
     return links
 
 
-def _stage1_messages(code, name, today):
+def _stage1_messages(code, name, today, saved_url=None):
     yesterday = today - timedelta(days=1)
     context = (
         f"銘柄名: {name}\n"
@@ -161,6 +180,11 @@ def _stage1_messages(code, name, today):
         f"対象期間: 直近1日（{yesterday.isoformat()}〜"
         f"{today.isoformat()}、今日と前日）\n"
     )
+    if saved_url:
+        context += (
+            f"保存済みの公式IR一覧URL: {saved_url}\n"
+            "まず保存済みのこの一覧ページを確認してください。\n"
+        )
     return [
         {"role": "system", "content": STAGE1_INSTRUCTION},
         {"role": "user", "content": context + (
@@ -241,11 +265,42 @@ def _stage2_content(connection, pdf_url, fetch_text, post_chat_fn):
         return "数値未確認（開示PDFの内容を生成できませんでした）"
 
 
+def _item_from_parsed(connection, parsed, fetch_text, post_chat_fn,
+                      list_text=None, list_fetch_failed=False):
+    """発表ありの解釈結果から表示対象 item を作る。
+
+    list_text はプログラム側で取得済みの一覧ページ本文。渡された
+    場合はPDFリンクをそこから拾い、一覧を再取得しない。
+    list_fetch_failed は一覧URLの取得確認に失敗した印で、その場合も
+    一覧の再取得はしない（PDF直接リンクがあればそちらを使う）。
+    """
+    item = {
+        "impact": parsed["impact"],
+        "summary": parsed["summary"],
+        "content": None,
+        "pdf_url": parsed["pdf_url"],
+    }
+    if parsed["impact"] in ("高", "中"):
+        if not item["pdf_url"]:
+            if list_text is not None:
+                links = extract_pdf_links(list_text)
+                item["pdf_url"] = links[0] if links else None
+            elif list_fetch_failed:
+                item["pdf_url"] = None
+            else:
+                item["pdf_url"] = _find_pdf_url(parsed, fetch_text)
+        item["content"] = _stage2_content(
+            connection, item["pdf_url"], fetch_text, post_chat_fn)
+    return item
+
+
 def check_one_stock(connection, code, name, today, *, run_stage1=None,
                     fetch_text=None, post_chat=None):
     """1銘柄を確認し、表示対象なら item dict、特筆なしなら None。
 
-    1段目の失敗は例外として呼び出し側へ返す（銘柄単位で記録する）。
+    一覧URLの保持（#665）は含まない素の確認。保持込みの経路は
+    _check_one_with_saved_url。1段目の失敗は例外として呼び出し側へ
+    返す（銘柄単位で記録する）。
     """
     run_stage1 = run_stage1 or _run_stage1
     fetch_text = fetch_text or web_fetch
@@ -255,17 +310,120 @@ def check_one_stock(connection, code, name, today, *, run_stage1=None,
     parsed = parse_stage1(answer)
     if parsed is None:
         return None
-    item = {
-        "impact": parsed["impact"],
-        "summary": parsed["summary"],
-        "content": None,
-        "pdf_url": parsed["pdf_url"],
-    }
-    if parsed["impact"] in ("高", "中"):
-        item["pdf_url"] = _find_pdf_url(parsed, fetch_text)
-        item["content"] = _stage2_content(
-            connection, item["pdf_url"], fetch_text, post_chat_fn)
-    return item
+    return _item_from_parsed(connection, parsed, fetch_text, post_chat_fn)
+
+
+def _load_saved_list_url(code):
+    with db() as conn:
+        return conn.execute(
+            "SELECT * FROM ai_ir_list_urls WHERE code = %s", (code,)
+        ).fetchone()
+
+
+def _record_saved_list_url_success(code):
+    with db() as conn:
+        conn.execute(
+            "UPDATE ai_ir_list_urls SET consecutive_failures = 0,"
+            " last_success_at = %s WHERE code = %s",
+            (datetime.now(timezone.utc), code))
+        conn.commit()
+
+
+def _record_saved_list_url_failure(code, failures):
+    with db() as conn:
+        conn.execute(
+            "UPDATE ai_ir_list_urls SET consecutive_failures = %s"
+            " WHERE code = %s",
+            (failures, code))
+        conn.commit()
+
+
+def _save_list_url(code, list_url):
+    """取得確認できた一覧URLを保存／置き換える（#665）。"""
+    now = datetime.now(timezone.utc)
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO ai_ir_list_urls(code, list_url, found_at,"
+            " last_success_at, consecutive_failures)"
+            " VALUES (%s, %s, %s, %s, 0)"
+            " ON CONFLICT (code) DO UPDATE SET"
+            " list_url = EXCLUDED.list_url,"
+            " found_at = EXCLUDED.found_at,"
+            " last_success_at = EXCLUDED.last_success_at,"
+            " consecutive_failures = 0",
+            (code, list_url, now, now))
+        conn.commit()
+
+
+def _is_missing_page_error(error):
+    """404／410（ページが無いと分かる失敗）かどうか。"""
+    match = re.search(r"HTTP (\d{3})", str(error))
+    return match is not None and match.group(1) in ("404", "410")
+
+
+def _search_list_url_and_check(connection, code, name, today):
+    """一覧URLを探して確認する（初回と探し直しの共通経路、#665）。
+
+    見つかったURLはプログラム側で取得確認できたものだけ保存／
+    置き換える。確認できなくてもその回の判定結果は残し、古いURLが
+    あればそのまま残す。
+    """
+    answer = _run_stage1(connection, _stage1_messages(code, name, today))
+    parsed = parse_stage1(answer)
+    list_url = _extract_list_url(answer)
+    list_text = None
+    list_fetch_failed = False
+    if list_url:
+        try:
+            list_text = web_fetch(list_url)
+        except Exception:
+            list_fetch_failed = True
+            logger.warning(
+                "見つかった公式IR一覧URLを取得確認できませんでした",
+                exc_info=True)
+        else:
+            _save_list_url(code, list_url)
+    if parsed is None:
+        return None
+    return _item_from_parsed(
+        connection, parsed, web_fetch, _post_chat,
+        list_text=list_text, list_fetch_failed=list_fetch_failed)
+
+
+def _check_one_with_saved_url(connection, code, name, today):
+    """一覧URLの保持込みで1銘柄を確認する（#665）。
+
+    保存済みURLがあればプログラム側で先に取得して成否を判定する。
+    成功したら連続失敗回数を戻して最終取得日時を更新し、保存済み
+    URLをモデルへ先に渡す（モデルが別URLを返しても無視する）。
+    一時障害の1回目は探し直さずその回の失敗として例外を返す。
+    2回連続、または404／410のときはその場で探し直す。
+    """
+    saved = _load_saved_list_url(code)
+    if saved is None:
+        return _search_list_url_and_check(connection, code, name, today)
+    try:
+        list_text = web_fetch(saved["list_url"])
+    except Exception as e:
+        failures = (saved["consecutive_failures"] or 0) + 1
+        _record_saved_list_url_failure(code, failures)
+        if _is_missing_page_error(e) or failures >= 2:
+            return _search_list_url_and_check(
+                connection, code, name, today)
+        reason = strip_control_chars(str(e)) or e.__class__.__name__
+        raise RuntimeError(
+            "保存済みの公式IR一覧URLを取得できませんでした"
+            f"（{reason}）。一時的な障害の可能性があるため探し直さず、"
+            "次回実行時に再試行します。") from e
+    _record_saved_list_url_success(code)
+    answer = _run_stage1(
+        connection,
+        _stage1_messages(code, name, today, saved_url=saved["list_url"]))
+    parsed = parse_stage1(answer)
+    if parsed is None:
+        return None
+    return _item_from_parsed(
+        connection, parsed, web_fetch, _post_chat, list_text=list_text)
 
 
 def _owned_stocks(conn):
@@ -375,7 +533,7 @@ def run_ir_check(run_id, today=None, check_one=None):
     1銘柄の失敗で全体を止めない。全銘柄が失敗したときだけ実行全体を
     失敗とし、対処が分かる文言を残す（モデル停止時の表示）。
     """
-    check_one = check_one or check_one_stock
+    check_one = check_one or _check_one_with_saved_url
     today = today or datetime.now(JST).date()
     try:
         with db() as conn:
