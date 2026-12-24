@@ -539,6 +539,22 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `error` | text | | この銘柄の失敗理由 |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
+### ai_ir_list_urls（公式IR一覧URLの保持）
+
+保有株のニュース（Issue #665）で、銘柄ごとに確認できた公式IR
+一覧URLを1行保持する。次回からは保存済みURLを先に取得して成否を
+判定し、一時障害が2回続いたとき（404／410はその場）だけ探し直し、
+取得確認できた新しいURLで置き換える。保有しなくなった銘柄の行も
+消さない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `list_url` | text | NN | 公式IR一覧URL |
+| `found_at` | timestamptz | | そのURLを見つけて取得確認できた日時 |
+| `last_success_at` | timestamptz | | 最後にそのURLを取得できた日時 |
+| `consecutive_failures` | integer | NN、既定 0 | 保存済みURLの連続取得失敗回数（成功で0に戻る） |
+
 ### asset_items（資産項目）
 
 現在の資産を属性ごとに持つ（Issue #117、ADR 018）。資産は

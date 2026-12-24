@@ -136,6 +136,7 @@ TABLES = [
     "ai_consultations",
     "ai_ir_check_items",
     "ai_ir_check_runs",
+    "ai_ir_list_urls",
     "ai_tool_results",
     "ai_request_templates",
     "benefits",
