@@ -62,9 +62,9 @@ spacing:
   scale: [2px, 6px, 8px, 10px, 12px, 14px, 20px]
   page-x: 14px
   page-top: 12px
-  page-bottom: 32px
+  page-bottom: 20px
   card: "10px 14px"
-  cell: "7px 6px"
+  cell: "6px 6px"
   header-height: 50px
   sidebar-width: 216px
   sidebar-collapsed-width: 58px
@@ -331,8 +331,8 @@ motion:
   | --- | --- |
   | ページの主アクション | navy 背景・白文字。font-size table、padding 6px 14px、角丸 `rounded.md` |
   | ページの副アクション | 白背景・navy 文字・border-input の枠。font-size table、padding 6px 14px、角丸 `rounded.md` |
-  | 表の行内（通常） | 小サイズ・白背景・ink 文字・border-input の枠。font-size small、padding 3px 9px、角丸 `rounded.sm` |
-  | 表の行内（危険：削除・取消） | 小サイズ・白背景・赤文字（danger）・border-input の枠。font-size small、padding 3px 9px、角丸 `rounded.sm` |
+  | 表の行内（通常） | 小サイズ・白背景・ink 文字・border-input の枠。font-size small、padding 2px 8px、角丸 `rounded.sm` |
+  | 表の行内（危険：削除・取消） | 小サイズ・白背景・赤文字（danger）・border-input の枠。font-size small、padding 2px 8px、角丸 `rounded.sm` |
   | ダイアログの確定 | 主要と同じ（危険時は danger 背景）。font-size table、padding 6px 14px、角丸 `rounded.md` |
   | ダイアログの取消 | 副ボタンと同じ。font-size table、padding 6px 14px、角丸 `rounded.md` |
   同じ目的のアクションに複数の手段がある場合は、手段ごとに
@@ -363,7 +363,7 @@ motion:
   オンは navy で、ノブが右へスライドする。切り替えはトランジション
   （--motion-fast）で動かす。name／checked の契約は変えない。
   配置は値セル（.switch-cell）で右寄せし、スイッチの右端を
-  行の右端から16pxの位置にそろえる。
+  行の右端から14pxの位置にそろえる。
 - **チェックボックス**：ダイアログ内の選択肢（複数選択など）用。
   共通CSS（`input[type="checkbox"]:not(.switch)`）で装飾し、画面側に
   クラス追加は不要。border-input の枠＋白面で、チェック時は navy 塗りに
@@ -480,7 +480,7 @@ motion:
   示す必要がない画面。見出しなしの画面は画面名の h1 を視覚的に
   隠して置く（見た目は変えない）。形式の割り当ては画面仕様に置く。
 - **節のインデント**：節の中身のインデントは `.section-body`
-  （padding-left 16px）で付ける。インライン指定はしない。
+  （padding-left 14px）で付ける。インライン指定はしない。
 - **空状態**：データが無いときの表示。置き場所は対象の部品の直下とし、
   表については表の下に置く。見た目は `.note` に統一する。文言は
   「〜はまだありません。」「〜がありません。」の言い回しにそろえる。

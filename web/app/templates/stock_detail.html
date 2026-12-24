@@ -71,18 +71,18 @@
     <tr><th style="width:160px">方針</th><td>
       <div style="display:flex; align-items:center; gap:20px">
         {% for part in policy_parts %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
         {% endfor %}
       </div>
     </td></tr>
     <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea id="judgment-note" name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
-    <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
+    <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
     <tr><th>判断日</th><td class="date" id="judgment-on">{{ judgment.judgment_on if judgment and judgment.judgment_on else '―' }}</td></tr>
     {% if candidate %}
     <tr><th>優先度</th><td>
       <div style="display:flex; align-items:center; gap:20px">
         {% for p in ['', 'A', 'B', 'C'] %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="radio" name="c_priority" value="{{ p }}" {% if (candidate.priority or '') == p %}checked{% endif %}> {{ p or '未設定' }}</label>
+        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="c_priority" value="{{ p }}" {% if (candidate.priority or '') == p %}checked{% endif %}> {{ p or '未設定' }}</label>
         {% endfor %}
       </div>
     </td></tr>
@@ -110,7 +110,7 @@
     {% set benefit_status = facts.benefit_status or '未設定' %}
     {% set benefit_status_options = ['あり', '廃止'] if benefit_status in ('あり', '廃止') else ['未設定', 'なし', 'あり'] %}
     <tr><th><label for="benefit-status">優待の状態</label></th><td><select id="benefit-status" name="benefit_status">{% for s in benefit_status_options %}<option value="{{ s }}" {% if s == benefit_status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></td></tr>
-    <tr><th>権利確定月</th><td><div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px 8px; max-width:480px">{% for m in range(1, 13) %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
+    <tr><th>権利確定月</th><td><div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px 8px; max-width:480px">{% for m in range(1, 13) %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
     <tr><th><label for="benefit-official-url">公式URL</label></th><td><input type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" style="width:100%" placeholder="https://…"></td></tr>
     <tr><th><label for="benefit-desc">優待の内容</label></th><td><input type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}" style="width:100%"></td></tr>
     <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ (facts.benefit_value|int if facts.benefit_value == facts.benefit_value|int else facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
