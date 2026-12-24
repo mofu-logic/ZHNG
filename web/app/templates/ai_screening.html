@@ -1,0 +1,576 @@
+{% extends "base.html" %}
+{% from "_macros.html" import help_tip %}
+{% block content %}
+<div class="pagehead">
+  <h1>AI相談</h1>
+  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。結果は保存されません（履歴に残りません）。点数の尺度は要望で指定できます。", tip_right=true) }}
+</div>
+
+<h2>AIスクリーニング</h2>
+<div class="section-body">
+{% if not connections %}
+<div class="note">モデル接続が未登録です。AIスクリーニングを使うには、<a href="/settings?tab=ai">設定画面</a>でAIモデル接続を登録してください。</div>
+{% endif %}
+<form id="screening-form" style="display:grid; gap:10px; max-width:640px">
+  <label>要望テンプレート
+    <select id="screening-template">
+      <option value="">選択してください</option>
+      {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>使用するAI
+    <select id="screening-connection">
+      {% if not connections %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
+      {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
+    </select>
+  </label>
+  <label>要望
+    <textarea id="screening-request" rows="5" style="width:100%" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
+    <span class="hint">要望が評価の観点になります。点数の尺度も要望で指定できます（指定が無ければAIが決め、理由に明記します）</span>
+  </label>
+  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+    <button type="button" class="subbtn" id="screening-template-save">要望テンプレートを保存する</button>
+    <button type="button" id="screening-run"{% if not connections or not rows or running_run %} disabled{% endif %}>表示中の銘柄で実行する</button>
+    <button type="button" class="subbtn" id="screening-stop"{% if not running_run %} style="display:none"{% endif %}>停止する</button>
+    <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
+    <span id="screening-progress">{% if running_run %}{{ running_run.done_count }}／{{ running_run.total_count }}銘柄 完了{% endif %}</span>
+  </div>
+  <div class="save-error" id="screening-error" style="display:none"></div>
+</form>
+</div>
+
+<div class="tbltoolbar" style="margin-top:16px"><span class="fcount" id="screening-count">データ数：{{ rows|length }}件</span></div>
+<div class="tblwrap">
+<table id="ai-screening-table" data-sort-mode="server" data-column-toggle>
+  <thead>
+    <tr>
+      <th class="sortable" data-type="str" data-sort="category">区分</th>
+      <th class="sortable" data-type="str" data-sort="code" data-column-fixed>銘柄コード</th>
+      <th class="sortable" data-type="str" data-sort="name" data-column-fixed>銘柄名</th>
+      <th class="sortable" data-type="str" data-sort="policy">方針</th>
+      <th class="sortable" data-type="str" data-sort="industry">業種</th>
+      <th class="sortable num" data-type="num" data-sort="price">現在値</th>
+      <th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th>
+      <th class="sortable num" data-type="num" data-sort="benefit_yield">優待込み利回り</th>
+      <th class="sortable num" data-type="num" data-sort="per">PER</th>
+      <th class="sortable num" data-type="num" data-sort="pbr">PBR</th>
+      <th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th>
+      <th class="sortable num" data-type="num" data-sort="market_cap">時価総額（百万円）</th>
+      <th class="sortable" data-type="str" data-sort="benefit">優待</th>
+      <th class="sortable" data-type="str" data-sort="record_month">権利確定月</th>
+      <th class="sortable num" data-type="num" data-sort="score">点数</th>
+      <th class="sortable" data-type="str" data-sort="reason">理由</th>
+    </tr>
+    <tr class="table-filter-row">
+      <td>
+        <label class="visually-hidden" for="sf-category">区分</label>
+        <select id="sf-category">
+          <option value="">すべて</option>
+          <option value="held">保有のみ</option>
+          <option value="candidate">候補のみ</option>
+          <option value="both">両方</option>
+        </select>
+      </td>
+      <td></td>
+      <td></td>
+      <td>
+        <div class="filter-policy">
+          <div>
+            <label><input type="radio" name="sf-policy-match" value="any" checked> いずれか</label>
+            <label><input type="radio" name="sf-policy-match" value="all"> すべて</label>
+          </div>
+          <div id="sf-policy-checks" style="display:flex; align-items:center; gap:12px"></div>
+        </div>
+      </td>
+      <td>
+        <label class="visually-hidden" for="sf-industry">業種</label>
+        <select id="sf-industry">
+          <option value="">すべて</option>
+          {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+      </td>
+      {% for key, label in [("price", "現在値"), ("yield", "配当利回り（%）"), ("benefit-yield", "優待込み利回り（%）"), ("per", "PER"), ("pbr", "PBR"), ("equity", "自己資本比率（%）"), ("market-cap", "時価総額（百万円）")] %}
+      <td>
+        <div class="filter-pair">
+          <label>下限<input type="number" id="sf-{{ key }}-min" step="any" aria-label="{{ label }} 下限"></label>
+          <label>上限<input type="number" id="sf-{{ key }}-max" step="any" aria-label="{{ label }} 上限"></label>
+        </div>
+      </td>
+      {% endfor %}
+      <td>
+        <label class="visually-hidden" for="sf-benefit">優待</label>
+        <select id="sf-benefit">
+          <option value="">すべて</option>
+          <option>あり</option><option>なし</option>
+          <option>未設定</option><option>廃止</option>
+        </select>
+      </td>
+      <td>
+        <label class="visually-hidden" for="sf-record-month">権利確定月</label>
+        <select id="sf-record-month">
+          <option value="">すべて</option>
+          {% for m in range(1, 13) %}<option value="{{ m }}">{{ m }}月</option>{% endfor %}
+        </select>
+      </td>
+      <td></td>
+      <td><button type="button" class="subbtn" id="sf-clear">フィルタをクリア</button></td>
+    </tr>
+  </thead>
+  <tbody id="ai-screening-tbody">
+{% include "ai_screening_rows.html" %}
+  </tbody>
+</table>
+</div>
+{% if not rows %}<div class="note" style="margin-top:10px">保有銘柄も購入候補もまだありません。</div>{% endif %}
+<div class="note" id="sf-empty" style="margin-top:10px; display:none">選択した条件に合う銘柄はありません。</div>
+
+<script>
+  // Server-side filtering and sorting (ADR-008): changing a filter
+  // or clicking a sortable header fetches only the matching rows
+  // from /ai-screening/rows and replaces the tbody contents.
+  // The filter controls live inside the table (the filter row
+  // under the header row), so they survive the row replacement.
+  const screeningTable = document.getElementById('ai-screening-table');
+  const screeningTbody = document.getElementById('ai-screening-tbody');
+  const screeningCount = document.getElementById('screening-count');
+  const targetCount = document.getElementById('screening-target-count');
+  const screeningHeaders = Array.from(
+    screeningTable.querySelectorAll('thead th'));
+  const TOTAL_ROWS = {{ rows|length }};
+  const NUMERIC_FILTERS = [
+    ['price', 'sf-price'], ['yield', 'sf-yield'],
+    ['benefit_yield', 'sf-benefit-yield'], ['per', 'sf-per'],
+    ['pbr', 'sf-pbr'], ['equity', 'sf-equity'],
+    ['market_cap', 'sf-market-cap'],
+  ];
+  let policyChecks = [];
+  let screeningSort = null;
+  let currentRunId = null;
+  let lastRun = null;
+  let running = false;
+  let stopRequested = false;
+  let pollTimer = null;
+  // 実行中の実行（再読み込み・別タブからの再接続用）。完了した
+  // 実行は渡されない（結果は保存しない）。
+  const INITIAL_RUN = {{ running_run|tojson }};
+
+  const runBtn = document.getElementById('screening-run');
+  const stopBtn = document.getElementById('screening-stop');
+  const progressEl = document.getElementById('screening-progress');
+  const connectionSelect = document.getElementById('screening-connection');
+  const requestArea = document.getElementById('screening-request');
+  const templateSelect = document.getElementById('screening-template');
+
+  function screeningStripe() {
+    Array.from(screeningTbody.querySelectorAll('tr')).forEach((r, i) => {
+      r.classList.toggle('alt', i % 2 === 1);
+    });
+  }
+  function displayedCodes() {
+    return Array.from(screeningTbody.querySelectorAll('tr[data-code]'))
+      .map(r => r.dataset.code);
+  }
+  function updateRunButton() {
+    runBtn.disabled = running || !connectionSelect.value
+      || displayedCodes().length === 0;
+  }
+  function filterParams() {
+    const params = new URLSearchParams();
+    const category = document.getElementById('sf-category').value;
+    if (category) params.set('category', category);
+    policyChecks.filter(c => c.checked)
+      .forEach(c => params.append('policy', c.value));
+    const match = document.querySelector(
+      'input[name="sf-policy-match"]:checked');
+    params.set('policy_match', match ? match.value : 'any');
+    const industry = document.getElementById('sf-industry').value;
+    if (industry) params.set('industry', industry);
+    const benefit = document.getElementById('sf-benefit').value;
+    if (benefit) params.set('benefit_status', benefit);
+    const month = document.getElementById('sf-record-month').value;
+    if (month) params.set('record_month', month);
+    NUMERIC_FILTERS.forEach(([key, prefix]) => {
+      const min = document.getElementById(prefix + '-min').value.trim();
+      if (min !== '') params.set(key + '_min', min);
+      const max = document.getElementById(prefix + '-max').value.trim();
+      if (max !== '') params.set(key + '_max', max);
+    });
+    if (screeningSort) {
+      params.set('sort', screeningSort.key);
+      params.set('dir', screeningSort.dir);
+    }
+    if (currentRunId) params.set('run_id', currentRunId);
+    return params;
+  }
+  let refreshSeq = 0;
+  let refreshAbort = null;
+  async function refreshScreeningRows() {
+    const seq = ++refreshSeq;
+    if (refreshAbort) refreshAbort.abort();
+    const controller = new AbortController();
+    refreshAbort = controller;
+    let html;
+    try {
+      const r = await fetch(
+        '/ai-screening/rows?' + filterParams().toString(),
+        {signal: controller.signal});
+      html = await r.text();
+    } catch (e) {
+      if (seq !== refreshSeq || e.name === 'AbortError') return;
+      throw e;
+    }
+    if (seq !== refreshSeq) return;
+    screeningTbody.innerHTML = html;
+    const count = displayedCodes().length;
+    screeningCount.textContent = 'データ数：' + count + '件';
+    targetCount.textContent = '対象銘柄：' + count + '件';
+    document.getElementById('sf-empty').style.display =
+      (TOTAL_ROWS && count === 0) ? '' : 'none';
+    screeningStripe();
+    if (lastRun) applyRun(lastRun);
+    updateRunButton();
+  }
+  ['sf-category', 'sf-industry', 'sf-benefit', 'sf-record-month']
+    .forEach(id => document.getElementById(id)
+      .addEventListener('change', refreshScreeningRows));
+  NUMERIC_FILTERS.forEach(([_key, prefix]) => {
+    ['-min', '-max'].forEach(suffix => document
+      .getElementById(prefix + suffix)
+      .addEventListener('input', refreshScreeningRows));
+  });
+  document.querySelectorAll('input[name="sf-policy-match"]')
+    .forEach(el => el.addEventListener('change', refreshScreeningRows));
+  document.getElementById('sf-policy-checks')
+    .addEventListener('change', refreshScreeningRows);
+  document.getElementById('sf-clear').addEventListener('click', () => {
+    document.getElementById('sf-category').value = '';
+    document.getElementById('sf-industry').value = '';
+    document.getElementById('sf-benefit').value = '';
+    document.getElementById('sf-record-month').value = '';
+    policyChecks.forEach(c => { c.checked = false; });
+    const anyMatch = document.querySelector(
+      'input[name="sf-policy-match"][value="any"]');
+    if (anyMatch) anyMatch.checked = true;
+    NUMERIC_FILTERS.forEach(([_key, prefix]) => {
+      document.getElementById(prefix + '-min').value = '';
+      document.getElementById(prefix + '-max').value = '';
+    });
+    refreshScreeningRows();
+  });
+  screeningTable.addEventListener('server-sort-change', (e) => {
+    const th = screeningHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    screeningSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshScreeningRows();
+  });
+  screeningTable.addEventListener('server-sort-clear', () => {
+    screeningSort = null;
+    refreshScreeningRows();
+  });
+  screeningTable.addEventListener('server-sort-restore', (e) => {
+    const th = screeningHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    screeningSort = {key: th.dataset.sort, dir: e.detail.dir};
+    refreshScreeningRows();
+  });
+
+  // Selecting a request template fills the request area with its
+  // body (the templates are screening-only, not shared with the
+  // per-stock consultation).
+  templateSelect.addEventListener('change', () => {
+    const option = templateSelect.selectedOptions[0];
+    if (option && option.value) {
+      requestArea.value = option.dataset.body || '';
+    }
+  });
+
+  function askTemplateName(defaultName) {
+    return new Promise(resolve => {
+      const dlg = document.createElement('dialog');
+      dlg.className = 'dlg';
+      dlg.setAttribute('aria-labelledby', 'screening-template-title');
+      const t = document.createElement('div');
+      t.className = 'dlg-title';
+      t.id = 'screening-template-title';
+      t.textContent = '要望テンプレートを保存する';
+      const form = document.createElement('div');
+      form.className = 'addform';
+      form.style.display = 'grid';
+      form.style.gap = '10px';
+      const label = document.createElement('label');
+      label.textContent = '名前';
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = defaultName || '';
+      input.autofocus = true;
+      label.appendChild(input);
+      form.appendChild(label);
+      const btns = document.createElement('div');
+      btns.className = 'dlg-btns';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'dlg-cancel';
+      cancel.textContent = 'キャンセル';
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = '保存する';
+      const close = (val) => { closeFormDialog(dlg); resolve(val); };
+      dlg._formDialogCancel = () => close(null);
+      cancel.addEventListener('click', () => close(null));
+      save.addEventListener('click', () => close(input.value.trim()));
+      btns.append(cancel, save);
+      dlg.append(t, form, btns);
+      document.body.appendChild(dlg);
+      openFormDialog(dlg);
+    });
+  }
+
+  document.getElementById('screening-template-save')
+    .addEventListener('click', async (e) => {
+      const body = requestArea.value.trim();
+      if (!body) {
+        await showDialog({
+          title: '要望テンプレートを保存できませんでした',
+          message: '要望を入力してから保存してください。',
+        });
+        return;
+      }
+      const selected = templateSelect.selectedOptions[0];
+      const name = await askTemplateName(
+        selected && selected.value ? selected.textContent : '');
+      if (!name) return;
+      await withBusy(e.currentTarget, async () => {
+        const existing = Array.from(templateSelect.options)
+          .find(o => o.value && o.textContent === name);
+        const url = existing
+          ? '/api/v1/ai-screening-request-templates/' + existing.value
+          : '/api/v1/ai-screening-request-templates';
+        const r = await fetch(url, {
+          method: existing ? 'PUT' : 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name, body}),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          await showDialog({
+            title: '要望テンプレートを保存できませんでした',
+            message: apiFailureMessage(
+              d, r.status, 'エラーが発生しました'),
+          });
+          return;
+        }
+        if (existing) {
+          existing.dataset.body = d.body;
+          templateSelect.value = existing.value;
+        } else {
+          const option = document.createElement('option');
+          option.value = d.id;
+          option.textContent = d.name;
+          option.dataset.body = d.body;
+          templateSelect.appendChild(option);
+          templateSelect.value = String(d.id);
+        }
+        showToast('要望テンプレートを保存しました');
+      });
+    });
+
+  // Run: evaluate the displayed stocks from the top, in order.
+  // The running stock shows the running status (spinner + label +
+  // elapsed clock) in its reason cell, like the per-stock
+  // consultation. Completed scores and reasons stay in the table.
+  function formatScore(score) {
+    if (score === null || score === undefined) return '';
+    return String(Math.round(score * 100) / 100);
+  }
+  function setReasonCell(cell, item) {
+    cell.textContent = '';
+    if (item.status === 'running') {
+      const wrap = document.createElement('span');
+      wrap.className = 'running-status';
+      const spinner = document.createElement('span');
+      spinner.className = 'spinner';
+      spinner.setAttribute('aria-hidden', 'true');
+      const clock = document.createElement('span');
+      clock.className = 'elapsed-clock';
+      if (item.started_epoch_ms) {
+        clock.dataset.elapsedStart = item.started_epoch_ms;
+      }
+      clock.textContent = '経過 0:00';
+      wrap.append(spinner, document.createTextNode('回答作成中 '), clock);
+      cell.appendChild(wrap);
+      return;
+    }
+    const reason = item.reason || '';
+    if (reason.length > 20) {
+      const span = document.createElement('span');
+      span.className = 'memo-tip';
+      span.dataset.tip = reason;
+      span.textContent = reason.slice(0, 20) + '…';
+      cell.appendChild(span);
+    } else {
+      cell.textContent = reason;
+    }
+  }
+  function applyRun(run) {
+    lastRun = run;
+    run.items.forEach(item => {
+      const row = screeningTbody.querySelector(
+        'tr[data-code="' + item.code + '"]');
+      if (!row) return;
+      row.querySelector('[data-score]').textContent =
+        formatScore(item.score);
+      setReasonCell(row.querySelector('[data-reason]'), item);
+    });
+    let text = run.done_count + '／' + run.total_count + '銘柄 完了';
+    if (run.status === 'succeeded') text += '（完了しました）';
+    if (run.status === 'cancelled') text += '（停止しました）';
+    if (run.status === 'failed') text += '（失敗しました）';
+    if (run.error) text += ' ' + run.error;
+    progressEl.textContent = text;
+  }
+  function finishRunUi() {
+    running = false;
+    stopRequested = false;
+    stopBtn.style.display = 'none';
+    stopBtn.disabled = false;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    updateRunButton();
+  }
+  async function pollRun() {
+    if (!currentRunId) return;
+    let run;
+    try {
+      const r = await fetch(
+        '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId));
+      if (r.status === 404) {
+        // 結果は保存しないため、サーバ再起動などで実行が
+        // 消えたら追跡を止める（表の点数・理由はそのまま残る）。
+        finishRunUi();
+        progressEl.textContent =
+          '実行の状態を取得できませんでした（結果は保存されません）';
+        return;
+      }
+      if (!r.ok) throw new Error('poll ' + r.status);
+      run = await r.json();
+    } catch (e) {
+      pollTimer = setTimeout(pollRun, 2000);
+      return;
+    }
+    applyRun(run);
+    if (run.status === 'running') {
+      pollTimer = setTimeout(pollRun, 2000);
+    } else {
+      finishRunUi();
+    }
+  }
+  runBtn.addEventListener('click', async () => {
+    if (running) return;
+    const codes = displayedCodes();
+    const request = requestArea.value.trim();
+    if (!request) {
+      await showDialog({
+        title: 'AIスクリーニングを実行できませんでした',
+        message: '要望を入力してください。要望が評価の観点になります。',
+      });
+      return;
+    }
+    // 押した直後に無効化して二重押しを防ぐ（withBusy の型）。
+    // 通信失敗・開始失敗では理由を表示し、ボタンは戻る。
+    await withBusy(runBtn, async () => {
+      let r;
+      try {
+        r = await fetch('/api/v1/ai-screening-runs', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            codes,
+            connection_id: Number(connectionSelect.value),
+            request,
+          }),
+        });
+      } catch (e) {
+        await showDialog({
+          title: 'AIスクリーニングを実行できませんでした',
+          message: '接続を確認して、もう一度実行してください。',
+        });
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        await showDialog({
+          title: 'AIスクリーニングを実行できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
+        return;
+      }
+      currentRunId = d.id;
+      running = true;
+      stopRequested = false;
+      stopBtn.style.display = '';
+      stopBtn.disabled = false;
+      screeningTbody.querySelectorAll('[data-score]')
+        .forEach(cell => { cell.textContent = ''; });
+      screeningTbody.querySelectorAll('[data-reason]')
+        .forEach(cell => { cell.textContent = ''; });
+      applyRun(d);
+      pollTimer = setTimeout(pollRun, 500);
+    });
+    // withBusy がボタンを戻すため、実行中なら無効のままにする
+    updateRunButton();
+  });
+  stopBtn.addEventListener('click', async () => {
+    if (!currentRunId || stopRequested) return;
+    // 押した直後に無効化して二重押しを防ぐ（withBusy の型）。
+    // 通信失敗・停止失敗では理由を表示し、ボタンは戻る。
+    await withBusy(stopBtn, async () => {
+      let r;
+      try {
+        r = await fetch(
+          '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId)
+            + '/cancel',
+          {method: 'POST'});
+      } catch (e) {
+        await showDialog({
+          title: 'AIスクリーニングを停止できませんでした',
+          message: '接続を確認して、もう一度停止してください。',
+        });
+        return;
+      }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        await showDialog({
+          title: 'AIスクリーニングを停止できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
+        return;
+      }
+      stopRequested = true;
+      // Polling continues until the run reports its final state;
+      // completed scores and reasons stay in the table.
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(pollRun, 500);
+    });
+    // withBusy がボタンを戻すため、停止要求済みなら無効のままにする
+    if (stopRequested) stopBtn.disabled = true;
+  });
+
+  // buildPolicyChecks is defined in base.html's trailing script,
+  // which runs after this content-block script (#120).
+  document.addEventListener('DOMContentLoaded', () => {
+    policyChecks = buildPolicyChecks(
+      '', document.getElementById('sf-policy-checks'));
+    screeningStripe();
+    if (INITIAL_RUN) {
+      // 実行中に再読み込み・別タブで開いた場合の再接続:
+      // 進捗確認（ポーリング）と停止を再開する。
+      currentRunId = INITIAL_RUN.id;
+      running = true;
+      stopBtn.style.display = '';
+      stopBtn.disabled = false;
+      applyRun(INITIAL_RUN);
+      pollTimer = setTimeout(pollRun, 500);
+    }
+    updateRunButton();
+  });
+</script>
+{% endblock %}

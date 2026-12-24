@@ -42,6 +42,7 @@ from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
 from app.routes.ai_ir_checks import router as _ai_ir_router
+from app.routes.ai_screening import router as _ai_screening_router
 from app.routes.system import (
     install_request_logging,
     install_validation_error_handler,
@@ -161,6 +162,7 @@ app.include_router(_ai_router)
 app.include_router(_ai_tpl_router)
 app.include_router(_ai_consult_router)
 app.include_router(_ai_ir_router)
+app.include_router(_ai_screening_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
 app.include_router(_expenses_router)

@@ -56,6 +56,7 @@
 | 配当・優待マスタ | `/master` | [master.md](docs/screens/master.md) |
 | 優待メモ | `/benefit-memos` | [benefit-memos.md](docs/screens/benefit-memos.md) |
 | 購入候補 | `/candidates` | [candidates.md](docs/screens/candidates.md) |
+| AI相談 | `/ai-screening` | [ai-screening.md](docs/screens/ai-screening.md) |
 | 資産 | `/assets` | [assets.md](docs/screens/assets.md) |
 | 費用 | `/expenses` | [expenses.md](docs/screens/expenses.md) |
 | 設定 | `/settings` | [settings.md](docs/screens/settings.md) |
