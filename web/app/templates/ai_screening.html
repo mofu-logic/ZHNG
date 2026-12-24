@@ -288,7 +288,7 @@
     const th = screeningHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     screeningSort = {key: th.dataset.sort, dir: e.detail.dir};
-    // Cookie 由来なら初期描画に反映済み（#721）。取り直すのは
+    // Cookie 由来なら初期描画で並び済み（#721）。取り直すのは
     // 旧 localStorage からの移行初回だけ。
     if (!e.detail.initial) refreshScreeningRows();
   });

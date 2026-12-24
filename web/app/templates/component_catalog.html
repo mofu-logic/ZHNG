@@ -573,7 +573,7 @@
     const th = catalogHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
-    // Cookie 由来なら初期描画に反映済み（#721）。
+    // Cookie 由来なら初期描画で並び済み（#721）。
     if (!e.detail.initial) refreshCatalogRows();
   });
 </script>
