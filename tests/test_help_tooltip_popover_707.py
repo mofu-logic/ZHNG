@@ -97,7 +97,7 @@ def test_popover_style_matches_current_look():
         "line-height: 1.6",
         "padding: 10px 12px",
         "border-radius: var(--radius-md)",
-        "box-shadow: 0 4px 16px rgba(0,0,0,.25)",
+        "box-shadow: var(--shadow-tooltip)",
         "pointer-events: none",
         # 未対応ブラウザで空の箱として見えないよう既定は非表示。
         "display: none",

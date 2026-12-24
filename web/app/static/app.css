@@ -1,7 +1,7 @@
 /* Shared stylesheet for all pages (DESIGN.md section 9).
-   Design tokens are defined once in :root below and the rules
-   reference them, so DESIGN.md stays the single source of truth
-   for colours, radii and motion values. */
+   Token values are canonical in the DESIGN.md front matter; this
+   file is the implementation that follows it. Tokens are defined
+   once in :root below and the rules reference them. */
   * { box-sizing: border-box; }
   body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; color: var(--color-ink); background: var(--color-bg); font-size: 16px; }
   :root {
@@ -28,13 +28,22 @@
     --color-impact-low-bg: #e3ecf7;
     --color-overlay: rgba(20, 28, 45, 0.45);
     --color-hover-on-dark: rgba(255,255,255,.14);
+    --color-toast-bg: #595959;
+    --color-toast-border: #4d4d4d;
     --radius-sm: 6px;
     --radius-md: 8px;
     --radius-lg: 10px;
     --radius-dialog: 14px;
     --radius-pill: 999px;
+    --radius-circle: 50%;
     --motion-fast: 0.15s;
     --motion-sidebar: 0.18s ease;
+    --motion-spinner: 0.8s;
+    --motion-dialog-rise: 6px;
+    --motion-page: 0.3s;
+    --shadow-dialog: 0 12px 40px rgba(0,0,0,.3);
+    --shadow-tooltip: 0 4px 16px rgba(0,0,0,.25);
+    --shadow-toast: 0 4px 16px rgba(20,28,45,0.24);
     --header-h: 50px;
   }
   header { background: var(--color-navy); color: var(--color-surface); padding: 8px 14px; display: flex; gap: 12px; align-items: center; height: var(--header-h); position: sticky; top: 0; z-index: 50; }
@@ -73,14 +82,14 @@
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 16px; }
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
-  .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
+  .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: var(--radius-circle); border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
   /* Shared help-tooltip bubble (#707): one popover element in
      base.html, positioned by the shared script under the hovered /
      focused .help icon. display:none is the default so browsers
      without the Popover API never show it as an empty box (they
      fall back to the title attribute instead); the margin / border
      / inset resets cancel the popover UA styles. */
-  #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: 0 4px 16px rgba(0,0,0,.25); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
+  #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
   #tooltip-popover:popover-open { display: block; opacity: 1; }
   @starting-style { #tooltip-popover:popover-open { opacity: 0; } }
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
@@ -138,10 +147,10 @@
   .delbtn, .cancelbtn { font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
   .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 3px 9px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .running-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .spinner { width: 14px; height: 14px; flex: none; border-radius: 50%; border: 2px solid var(--color-border-input); border-top-color: var(--color-navy-mid); animation: spinner-rotate 0.8s linear infinite; }
+  .spinner { width: 14px; height: 14px; flex: none; border-radius: var(--radius-circle); border: 2px solid var(--color-border-input); border-top-color: var(--color-navy-mid); animation: spinner-rotate var(--motion-spinner) linear infinite; }
   @keyframes spinner-rotate { to { transform: rotate(360deg); } }
   .elapsed-clock { font-size: 13px; color: var(--color-ink-sub); font-variant-numeric: tabular-nums; }
-  .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: 0 12px 40px rgba(0,0,0,.3); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(6px) scale(.98); transition: transform var(--motion-fast); display: flex; flex-direction: column; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
+  .dlg { background: var(--color-surface); border-radius: var(--radius-dialog); box-shadow: var(--shadow-dialog); max-width: 420px; width: calc(100% - 40px); padding: 20px 22px; transform: translateY(var(--motion-dialog-rise)) scale(.98); transition: transform var(--motion-fast); display: flex; flex-direction: column; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
   /* Native <dialog> form of the same type: the box is .dlg as
      before, the backdrop takes the old overlay colour, and the
      entry motion (fade + 6px rise) is kept with @starting-style.
@@ -153,7 +162,7 @@
   dialog.dlg::backdrop { background: var(--color-overlay); opacity: 0; transition: opacity var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
   dialog.dlg[open]::backdrop { opacity: 1; }
   @starting-style {
-    dialog.dlg[open] { opacity: 0; transform: translateY(6px) scale(.98); }
+    dialog.dlg[open] { opacity: 0; transform: translateY(var(--motion-dialog-rise)) scale(.98); }
     dialog.dlg[open]::backdrop { opacity: 0; }
   }
   .dlg-title { font-size: 17px; font-weight: 700; color: var(--color-navy); margin-bottom: 8px; flex: none; }
@@ -174,11 +183,11 @@
   .collapsible > summary { cursor: pointer; font-size: 14.5px; font-weight: 700; color: var(--color-navy); }
   .collapsible-body { display: grid; gap: 10px; margin-top: 10px; }
   .memo-tip { border-bottom: 1px dotted var(--color-ink-faint); cursor: help; }
-  .memo-tip-box { position: fixed; width: 300px; white-space: pre-wrap; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: 0 4px 16px rgba(0,0,0,.25); z-index: 200; pointer-events: none; text-align: left; }
+  .memo-tip-box { position: fixed; width: 300px; white-space: pre-wrap; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); z-index: 200; pointer-events: none; text-align: left; }
   .preview-name { font-weight: 700; color: var(--color-navy); }
   .preview-err { color: var(--color-negative); }
   .switch { --switch-w: 44px; --switch-h: 24px; --switch-knob: 18px; --switch-pad: 3px; appearance: none; -webkit-appearance: none; width: var(--switch-w); height: var(--switch-h); margin: 0; border: none; border-radius: var(--radius-pill); background: var(--color-border-input); position: relative; display: inline-block; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast); }
-  .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: var(--color-surface); transition: transform var(--motion-fast); }
+  .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-circle); background: var(--color-surface); transition: transform var(--motion-fast); }
   .switch:checked { background: var(--color-navy); }
   .switch:checked::after { transform: translateX(calc(var(--switch-w) - var(--switch-knob) - 2 * var(--switch-pad))); }
   .switch:focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
@@ -188,11 +197,24 @@
   input[type="checkbox"]:not(.switch):checked::after { content: ""; width: 5px; height: 10px; border: solid var(--color-surface); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
   input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
   .toast-stack { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 300; pointer-events: none; }
-  .toast { background: #595959; color: #ffffff; border: 1px solid #4d4d4d; box-shadow: 0 4px 16px rgba(20,28,45,0.24); border-radius: var(--radius-md); font-size: 14.5px; padding: 10px 16px; opacity: 1; transition: opacity var(--motion-fast); pointer-events: none; }
+  .toast { background: var(--color-toast-bg); color: var(--color-surface); border: 1px solid var(--color-toast-border); box-shadow: var(--shadow-toast); border-radius: var(--radius-md); font-size: 14.5px; padding: 10px 16px; opacity: 1; transition: opacity var(--motion-fast); pointer-events: none; }
 
 /* AI answer math (KaTeX, #391): wide display formulas scroll
    horizontally instead of breaking the layout. */
 .ai-answer .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+/* 画面切り替え（DESIGN.md 第8節）: cross-document の
+   View Transitions で、0.3秒程度のクロスフェードにする。
+   動かすのは不透明度のみ。prefers-reduced-motion の利用者には
+   有効にしないため no-preference の内側にだけ置く。対応して
+   いないブラウザでは従来どおり即時切り替えになる。 */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--motion-page);
+  }
+}
 
 /* prefers-reduced-motion: 空間的な動き（サイドバー幅・ダイアログの
    変形・スイッチのつまみ移動）は止める。色・不透明度の遷移は
