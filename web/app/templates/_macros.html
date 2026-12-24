@@ -20,6 +20,8 @@
    value so the clock does not flash before the first tick. #}
 {% macro running_status(label, started_epoch_ms, elapsed_text) %}<span class="running-status"><span class="spinner" aria-hidden="true"></span>{{ label }} <span class="elapsed-clock"{% if started_epoch_ms %} data-elapsed-start="{{ started_epoch_ms }}"{% endif %}>経過 {{ elapsed_text }}</span></span>{% endmacro %}
 
-{# Help tooltip ("?"): the tip text goes in data-tip; pass
-   tip_right=true for the right-aligned variant (.tip-right). #}
-{% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}">?</span>{% endmacro %}
+{# Help tooltip ("?"): the tip text goes in data-tip and is shown
+   by the shared popover in base.html (#tooltip-popover, #707);
+   pass tip_right=true for the variant whose bubble aligns to the
+   icon's left edge (.tip-right) instead of its right edge. #}
+{% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}" aria-describedby="tooltip-popover">?</span>{% endmacro %}

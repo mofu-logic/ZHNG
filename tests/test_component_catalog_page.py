@@ -257,10 +257,16 @@ def test_catalog_inputs_switch_checkbox_and_policy(client):
 
 def test_catalog_tooltip_note_and_empty_state_samples(client):
     page = _page(client)
-    # ツールチップ: 「？」アイコン（.help）に data-tip。
+    # ツールチップ: 「？」アイコン（.help）に data-tip、表示は
+    # 共有 popover（#707）。見本の説明文も実物に追随している。
     assert re.search(
-        r'<span class="help"[^>]*data-tip="[^"]+"', page
+        r'<span class="help"[^>]*data-tip="[^"]+"[^>]*'
+        r'aria-describedby="tooltip-popover"', page
     ), "ツールチップ（.help＋data-tip）の見本がありません"
+    assert 'id="tooltip-popover" popover="manual"' in page
+    assert "共有の popover 要素" in page, (
+        "ツールチップ節の説明が popover 移行後の実物に合っていません"
+    )
     # 注記: .note。
     assert 'class="note"' in page
     # 空状態の見本: .note で「〜ありません。」の言い回し。

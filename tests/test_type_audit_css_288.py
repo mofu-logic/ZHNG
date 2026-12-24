@@ -34,8 +34,10 @@ CSS = APP_CSS.read_text(encoding="utf-8")
 
 
 def _rules():
+    # CSS コメントはセレクタではないので除いてから読む。
+    css = re.sub(r"/\*.*?\*/", "", CSS, flags=re.S)
     pairs = []
-    for selector, body in re.findall(r"([^{}]+)\{([^}]*)\}", CSS):
+    for selector, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
         sel = " ".join(selector.split()).replace('"', "")
         pairs.append((sel, body))
     return pairs
@@ -109,7 +111,8 @@ def test_switch_knob_has_no_box_shadow():
 
 
 def test_box_shadow_only_on_dialog_and_tooltips():
-    allowed = {".dlg", ".memo-tip-box", ".help::after", ".toast"}
+    # 「？」ツールチップは #707 で共有 popover へ移行した。
+    allowed = {".dlg", ".memo-tip-box", "#tooltip-popover", ".toast"}
     offenders = [
         sel
         for sel, body in _rules()
@@ -117,7 +120,7 @@ def test_box_shadow_only_on_dialog_and_tooltips():
     ]
     assert offenders == [], (
         "box-shadow はダイアログ（.dlg）とツールチップ"
-        "（.memo-tip-box／.help::after）とトースト（.toast）"
+        "（.memo-tip-box／#tooltip-popover）とトースト（.toast）"
         "だけに付けられます。"
         f"対象外のルール: {offenders}"
     )

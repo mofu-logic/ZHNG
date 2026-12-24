@@ -43,6 +43,7 @@
 {% block content %}{% endblock %}
 </main>
 </div>
+<div id="tooltip-popover" popover="manual" role="tooltip"></div>
 <script>
   // Sidebar: hamburger toggles icon+label / icon-only (persisted),
   // and the current page is highlighted.
@@ -430,6 +431,111 @@
     }
   });
   window.addEventListener('scroll', hideTip, true);
+
+  // Help tooltip ("?"): one shared popover element
+  // (#tooltip-popover, popover="manual") shows the data-tip text of
+  // the hovered / focused .help span, under the icon (right edges
+  // aligned, left edges for .tip-right), flipping above the icon
+  // when it would overflow the bottom of the screen. The wiring is
+  // delegated to the document: spans replaced by partial updates
+  // keep working without re-wiring. Esc dismisses the bubble until
+  // the pointer / focus leaves the icon. Browsers without the
+  // Popover API fall back to the title attribute so the
+  // explanation is not lost (the shared element stays hidden via
+  // CSS there).
+  const helpPopover = document.getElementById('tooltip-popover');
+  const helpPopoverSupported = !!helpPopover &&
+    typeof helpPopover.showPopover === 'function';
+  let helpHover = null;
+  let helpFocus = null;
+  let helpShownFor = null;
+  let helpDismissedFor = null;
+  function positionHelpPopover(el) {
+    const r = el.getBoundingClientRect();
+    let left = el.classList.contains('tip-right')
+      ? r.left : r.right - helpPopover.offsetWidth;
+    left = Math.max(8, Math.min(left,
+      window.innerWidth - helpPopover.offsetWidth - 8));
+    let top = r.bottom + 8;
+    if (top + helpPopover.offsetHeight > window.innerHeight - 8) {
+      top = Math.max(8, r.top - helpPopover.offsetHeight - 8);
+    }
+    helpPopover.style.left = left + 'px';
+    helpPopover.style.top = top + 'px';
+  }
+  function refreshHelpPopover() {
+    const el = helpFocus || helpHover;
+    if (!el || el === helpDismissedFor) {
+      if (helpShownFor) {
+        helpPopover.hidePopover();
+        helpPopover.textContent = '';
+        helpShownFor = null;
+      }
+      return;
+    }
+    if (el !== helpShownFor) {
+      helpPopover.textContent = el.dataset.tip || '';
+      if (!helpShownFor) helpPopover.showPopover();
+      helpShownFor = el;
+    }
+    positionHelpPopover(el);
+  }
+  function helpTarget(e) {
+    return e.target instanceof Element
+      ? e.target.closest('.help') : null;
+  }
+  function clearHelpDismissal(el) {
+    if (helpDismissedFor === el && helpHover !== el &&
+        helpFocus !== el) {
+      helpDismissedFor = null;
+    }
+  }
+  if (helpPopoverSupported) {
+    document.addEventListener('mouseover', (e) => {
+      const el = helpTarget(e);
+      if (el !== helpHover) { helpHover = el; refreshHelpPopover(); }
+    });
+    document.addEventListener('mouseout', (e) => {
+      const el = helpTarget(e);
+      if (el && el === helpHover &&
+          !(e.relatedTarget instanceof Element &&
+            el.contains(e.relatedTarget))) {
+        helpHover = null;
+        clearHelpDismissal(el);
+        refreshHelpPopover();
+      }
+    });
+    document.addEventListener('focusin', (e) => {
+      const el = helpTarget(e);
+      if (el) { helpFocus = el; refreshHelpPopover(); }
+    });
+    document.addEventListener('focusout', (e) => {
+      const el = helpTarget(e);
+      if (el && el === helpFocus) {
+        helpFocus = null;
+        clearHelpDismissal(el);
+        refreshHelpPopover();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && helpShownFor) {
+        helpDismissedFor = helpShownFor;
+        refreshHelpPopover();
+      }
+    });
+    const repositionHelp = () => {
+      if (helpShownFor) positionHelpPopover(helpShownFor);
+    };
+    window.addEventListener('scroll', repositionHelp, true);
+    window.addEventListener('resize', repositionHelp);
+  } else {
+    const setHelpTitle = (e) => {
+      const el = helpTarget(e);
+      if (el && !el.title) el.title = el.dataset.tip || '';
+    };
+    document.addEventListener('mouseover', setHelpTitle);
+    document.addEventListener('focusin', setHelpTitle);
+  }
 
   // Labeled checkbox (control left, text right; DESIGN.md
   // チェックボックス): generation lives only here so editors do not
