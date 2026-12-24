@@ -288,7 +288,7 @@
 
 <h2>ツールチップ</h2>
 <div class="section-body">
-  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストは memo_tip マクロと表内用ツールチップで全文を出す（表の節のメモ列）", "help_tip マクロの data-tip に説明文。共有の popover 要素（#tooltip-popover、吹き出し270px幅）で表示し、Popover API 未対応時は title 属性に落とす（表内用は300px幅）") }}
+  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストもホバー／フォーカスで全文を出す（表の節のメモ列）", "help_tip／memo_tip マクロの data-tip に全文。共有の popover 要素（#tooltip-popover）で表示し、吹き出しは「？」用270px幅・表内用300px幅。Popover API 未対応時は title 属性に落とす") }}
   <p>ツールチップの見本 {{ help_tip("これはツールチップの見本です。説明文は data-tip に入れ、共有の popover で表示します。") }}</p>
 </div>
 

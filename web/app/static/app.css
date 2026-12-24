@@ -83,13 +83,16 @@
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
   .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: var(--radius-circle); border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
-  /* Shared help-tooltip bubble (#707): one popover element in
+  /* Shared tooltip bubble (#707, #708): one popover element in
      base.html, positioned by the shared script under the hovered /
-     focused .help icon. display:none is the default so browsers
-     without the Popover API never show it as an empty box (they
-     fall back to the title attribute instead); the margin / border
-     / inset resets cancel the popover UA styles. */
+     focused trigger (.help icon, or .memo-tip truncated text with
+     the .tip-memo variant below). display:none is the default so
+     browsers without the Popover API never show it as an empty box
+     (they fall back to the title attribute instead); the margin /
+     border / inset resets cancel the popover UA styles. */
   #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
+  /* Table variant: 300px wide, pre-wrap. */
+  #tooltip-popover.tip-memo { width: 300px; white-space: pre-wrap; }
   #tooltip-popover:popover-open { display: block; opacity: 1; }
   @starting-style { #tooltip-popover:popover-open { opacity: 0; } }
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
@@ -183,7 +186,6 @@
   .collapsible > summary { cursor: pointer; font-size: 14.5px; font-weight: 700; color: var(--color-navy); }
   .collapsible-body { display: grid; gap: 10px; margin-top: 10px; }
   .memo-tip { border-bottom: 1px dotted var(--color-ink-faint); cursor: help; }
-  .memo-tip-box { position: fixed; width: 300px; white-space: pre-wrap; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); z-index: 200; pointer-events: none; text-align: left; }
   .preview-name { font-weight: 700; color: var(--color-navy); }
   .preview-err { color: var(--color-negative); }
   .switch { --switch-w: 44px; --switch-h: 24px; --switch-knob: 18px; --switch-pad: 3px; appearance: none; -webkit-appearance: none; width: var(--switch-w); height: var(--switch-h); margin: 0; border: none; border-radius: var(--radius-pill); background: var(--color-border-input); position: relative; display: inline-block; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast); }

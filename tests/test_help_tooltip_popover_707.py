@@ -12,7 +12,8 @@
   説明文を失わない。未対応時に共有 popover 要素が空の箱として
   見えない（既定で非表示）。
 - help_tip は aria-describedby で共有 popover を指す。
-- 表内の memo_tip は #708 の範囲で、今回は触らない。
+- 表内の memo_tip は #708 で同じ共有 popover へ移行した
+  （そちらの仕様は test_memo_tip_popover_708.py が正）。
 
 実ブラウザでの開閉は tests_e2e/test_help_tooltip_popover_707.py で
 固定し、ここでは描画結果と配線（静的な形）を固定する。
@@ -36,10 +37,10 @@ def _css():
 
 
 def _help_script():
-    """base.html の共有スクリプトから「？」ツールチップ部を切り出す。"""
+    """base.html の共有スクリプトからツールチップ部を切り出す。"""
     base = _base()
-    start = base.find("Help tooltip")
-    assert start != -1, "base.html に「？」ツールチップの配線がありません"
+    start = base.find("Tooltips:")
+    assert start != -1, "base.html にツールチップの配線がありません"
     # 次の関心事（ラベル付きチェックボックス）の手前まで。
     end = base.find("Labeled checkbox", start)
     assert end != -1
@@ -138,10 +139,3 @@ def test_fallback_to_title_when_popover_unsupported():
     assert re.search(r"\.title\s*=", script), (
         "未対応時に title 属性へ落とす処理がありません"
     )
-
-
-def test_memo_tip_wiring_untouched():
-    # 表内 memo_tip（#708 の範囲）は現行の手作り div のまま残す。
-    base = _base()
-    assert "memo-tip-box" in base
-    assert ".memo-tip-box" in _css()
