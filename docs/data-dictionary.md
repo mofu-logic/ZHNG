@@ -452,6 +452,18 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `name` | text | NN | テンプレート名 |
 | `body` | text | NN | 要望本文 |
 
+### ai_screening_request_templates（AIスクリーニング要望テンプレート）
+
+AIスクリーニング（Issue #667）専用の要望の雛形。個別銘柄の
+AI相談の要望テンプレート（ai_request_templates）とは共有しない。
+スクリーニングの実行結果は保存しないため、実行のテーブルは無い。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | テンプレートID |
+| `name` | text | NN | テンプレート名 |
+| `body` | text | NN | 要望本文 |
+
 ### ai_consultations（AI相談）
 
 相談1実行のレコード。スキル本文・文脈・生成設定は

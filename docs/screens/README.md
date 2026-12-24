@@ -42,6 +42,7 @@
 | 配当・優待マスタ | /master | [master.md](master.md) |
 | 優待メモ | /benefit-memos | [benefit-memos.md](benefit-memos.md) |
 | 購入候補 | /candidates | [candidates.md](candidates.md) |
+| AI相談 | /ai-screening | [ai-screening.md](ai-screening.md) |
 | 資産 | /assets | [assets.md](assets.md) |
 | 費用 | /expenses | [expenses.md](expenses.md) |
 | 設定 | /settings | [settings.md](settings.md) |

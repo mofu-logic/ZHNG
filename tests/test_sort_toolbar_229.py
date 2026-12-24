@@ -290,6 +290,8 @@ def test_no_page_template_keeps_its_own_toolbar():
             "benefit_memos.html",
             "orders.html",
             "_investment_trusts_section.html",
+            # ai_screening.html: 同じ静的形式（件数は左端、#667）
+            "ai_screening.html",
         ):
             continue
         src = p.read_text(encoding="utf-8")
