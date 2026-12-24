@@ -111,8 +111,9 @@ def test_switch_knob_has_no_box_shadow():
 
 
 def test_box_shadow_only_on_dialog_and_tooltips():
-    # 「？」ツールチップは #707 で共有 popover へ移行した。
-    allowed = {".dlg", ".memo-tip-box", "#tooltip-popover", ".toast"}
+    # ツールチップは #707（「？」）と #708（表内）で共有 popover へ
+    # 移行した。
+    allowed = {".dlg", "#tooltip-popover", ".toast"}
     offenders = [
         sel
         for sel, body in _rules()
@@ -120,7 +121,7 @@ def test_box_shadow_only_on_dialog_and_tooltips():
     ]
     assert offenders == [], (
         "box-shadow はダイアログ（.dlg）とツールチップ"
-        "（.memo-tip-box／#tooltip-popover）とトースト（.toast）"
+        "（#tooltip-popover）とトースト（.toast）"
         "だけに付けられます。"
         f"対象外のルール: {offenders}"
     )
