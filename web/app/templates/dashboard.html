@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip %}
+{% from "_macros.html" import code_link, help_tip, policy_checks %}
 {% block content %}
 <h1 class="visually-hidden">保有銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
@@ -34,7 +34,7 @@
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
+      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
     </div>
   </div>
   <label>口座
@@ -261,13 +261,14 @@
     const th = holdingsHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     currentSort = {key: th.dataset.sort, dir: e.detail.dir};
-    sortRestored = true;
+    // Cookie 由来なら初期描画に反映済み（#721）。取り直すのは
+    // 旧 localStorage からの移行初回だけ。
+    if (!e.detail.initial) sortRestored = true;
   });
-  // buildPolicyChecks is defined in base.html's trailing script,
-  // which runs after this content-block script, so it must not be
-  // called at top level here (#120). Defer to DOMContentLoaded.
+  // 方針チェックボックスはサーバ描画済み（#721：表示後の差し込み
+  // によるレイアウトシフトを無くす）。ここでは要素を集めるだけ。
   document.addEventListener('DOMContentLoaded', () => {
-    policyChecks = buildPolicyChecks('', fpc);
+    policyChecks = Array.from(fpc.querySelectorAll('input'));
     if (sortRestored) refreshRows(); else stripe();
   });
 </script>

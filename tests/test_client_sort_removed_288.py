@@ -142,11 +142,13 @@ def test_server_sort_events_are_still_dispatched_from_base():
 def test_saved_sort_state_still_round_trips_through_the_key_helper():
     src = _base_source()
     assert "function sortStorageKey(" in src
-    # Saved on a header click, read back when the wiring runs,
-    # dropped by the clear button -- all through the per-table key.
-    assert "localStorage.setItem(sortStorageKey(table)" in src
+    # #721: saved to the per-table cookie on a header click, read
+    # back when the wiring runs, dropped by the clear button. The
+    # legacy localStorage state is only read for migration.
+    assert "writeSortCookie(table, th.dataset.sort, dir)" in src
+    assert "readSortCookie(table)" in src
+    assert "clearSavedSort(table)" in src
     assert "localStorage.getItem(sortStorageKey(table)" in src
-    assert "localStorage.removeItem(sortStorageKey(table)" in src
 
 
 def test_header_direction_markers_are_still_managed_in_base():

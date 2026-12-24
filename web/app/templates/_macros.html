@@ -25,3 +25,11 @@
    pass tip_right=true for the variant whose bubble aligns to the
    icon's left edge (.tip-right) instead of its right edge. #}
 {% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}" aria-describedby="tooltip-popover">?</span>{% endmacro %}
+
+{# Policy filter checkboxes, server-rendered (#721): the filter rows
+   of the dashboard / AI-screening pages used to build these after
+   display, shifting everything below. Markup matches
+   buildLabeledCheckbox in base.html (label left-to-right with the
+   checkbox first); the page script only collects the inputs.
+   Order is POLICY_PARTS in base.html. #}
+{% macro policy_checks() %}{% for part in ['値上がり', '配当', '優待'] %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:5px"><input type="checkbox" value="{{ part }}">{{ part }}</label>{% endfor %}{% endmacro %}

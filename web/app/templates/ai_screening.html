@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import help_tip %}
+{% from "_macros.html" import help_tip, policy_checks %}
 {% block content %}
 <div class="pagehead">
   <h1>AIスクリーニング</h1>
@@ -56,7 +56,7 @@
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
+      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
     </div>
   </div>
   <label>業種
@@ -288,7 +288,9 @@
     const th = screeningHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     screeningSort = {key: th.dataset.sort, dir: e.detail.dir};
-    refreshScreeningRows();
+    // Cookie 由来なら初期描画に反映済み（#721）。取り直すのは
+    // 旧 localStorage からの移行初回だけ。
+    if (!e.detail.initial) refreshScreeningRows();
   });
 
   // Selecting a request template fills the request area with its
@@ -577,11 +579,12 @@
     if (stopRequested) stopBtn.disabled = true;
   });
 
-  // buildPolicyChecks is defined in base.html's trailing script,
-  // which runs after this content-block script (#120).
+  // 方針チェックボックスはサーバ描画済み（#721：表示後の差し込み
+  // によるレイアウトシフトを無くす）。ここでは要素を集めるだけ。
   document.addEventListener('DOMContentLoaded', () => {
-    policyChecks = buildPolicyChecks(
-      '', document.getElementById('sf-policy-checks'));
+    policyChecks = Array.from(
+      document.getElementById('sf-policy-checks')
+        .querySelectorAll('input'));
     screeningStripe();
     if (INITIAL_RUN) {
       // 実行中に再読み込み・別タブで開いた場合の再接続:

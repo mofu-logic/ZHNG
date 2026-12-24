@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import JST
 from app.db import db
+from app.routes.pages.common import saved_sort
 from app.routes.serializers import _benefit_memo_out
 from app.services import (
     BENEFIT_MEMO_FIELDS,
@@ -42,7 +43,8 @@ def _load_rows(conn, sort_key=None, sort_dir=None, waiting=False,
 def benefit_memos_page(request: Request):
     with db() as conn:
         alert_days = app_config(conn)["benefit_deadline_alert_days"]
-        rows = _load_rows(conn, alert_days=alert_days)
+        rows = _load_rows(conn, *saved_sort(request, "benefit-memos"),
+                          alert_days=alert_days)
         deadline_alerts = benefit_deadline_alerts(conn, alert_days)
     editor = {
         r["code"]: {field: r[field] for field in BENEFIT_MEMO_FIELDS}

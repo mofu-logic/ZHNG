@@ -7,6 +7,7 @@ CSS・base.html の共通スクリプトで描画して確認する画面。実�
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
+from app.routes.pages.common import saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -47,7 +48,8 @@ def _sample_rows(q="", sort_key="", sort_dir=""):
 
 @router.get("/component-catalog", response_class=HTMLResponse)
 def component_catalog_page(request: Request):
-    rows = _sample_rows()
+    sort_key, sort_dir = saved_sort(request, "catalog-table")
+    rows = _sample_rows("", sort_key or "", sort_dir or "")
     return templates.TemplateResponse(
         request, "component_catalog.html", dict(rows=rows),
     )

@@ -15,6 +15,7 @@ from app.formatting import (
     fmt_price,
     fmt_signed,
 )
+from app.routes.pages.common import saved_sort
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
 from app.templating import templates
@@ -72,7 +73,7 @@ def _filtered_rows(qp):
 @router.get("/candidates", response_class=HTMLResponse)
 def candidates_page(request: Request):
     with db() as conn:
-        rows = _load_rows(conn)
+        rows = _load_rows(conn, *saved_sort(request, "candidates"))
     editor = {
         r["code"]: dict(policy=r["policy"], memo=r["memo"],
                         target_price=r["target_price"],

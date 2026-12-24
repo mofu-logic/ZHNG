@@ -20,6 +20,7 @@ from app.core.yield_change import (
 from app.db import db
 from app.formatting import fnum
 from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
+from app.routes.pages.common import saved_sort
 from app.settings import DEFAULT_TAX_RATE, get_settings, settings_view
 from app.templating import templates
 
@@ -210,11 +211,13 @@ def _load_items(conn, filters, sort_key, sort_dir):
 def dashboard(request: Request):
     with db() as conn:
         st = get_settings(conn)
-        items, price_at = _load_items(conn, {}, None, None)
+        items, price_at = _load_items(
+            conn, {}, *saved_sort(request, "holdings"))
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
-        trust_view = list_investment_trusts(conn)
+        trust_view = list_investment_trusts(
+            conn, *saved_sort(request, "investment-trusts"))
 
     n = len(items)
     total_value = sum(i["value"] for i in items if i["value"] is not None)
