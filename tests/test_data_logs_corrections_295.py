@@ -224,7 +224,8 @@ def test_logs_detail_uses_memo_tip_with_truncation(client, db):
         assert r.status_code == 200
         row = _row_html(r.text, "e295.legacy_warn_event")
         m = re.search(
-            r'<span class="memo-tip" data-tip="([^"]*)">([^<]*)</span>', row)
+            r'<span class="memo-tip" tabindex="0" data-tip="([^"]*)" '
+            r'aria-describedby="tooltip-popover">([^<]*)</span>', row)
         assert m, f"{url}: 詳細が memo-tip の span で出ていません: {row}"
         # data-tip に全文、表示は先頭20字＋「…」。
         assert m.group(1) == _LONG_ATTRS_TEXT, m.group(1)

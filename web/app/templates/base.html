@@ -390,151 +390,121 @@
     }
   }
 
-  // Hover tooltip for truncated texts (.memo-tip). Rendered as a
-  // fixed-position box on <body>: an in-table tooltip would overflow
-  // the scrollable table wrapper and give it a vertical scrollbar.
-  // The wiring is delegated to the document: tables whose rows are
-  // replaced by partial updates (server-side filter / sort) keep
-  // working without re-wiring each new span.
-  let tipBox = null;
-  let tipTarget = null;
-  function hideTip() {
-    if (tipBox) { tipBox.remove(); tipBox = null; }
-    tipTarget = null;
-  }
-  function showTip(el) {
-    hideTip();
-    tipTarget = el;
-    tipBox = document.createElement('div');
-    tipBox.className = 'memo-tip-box';
-    tipBox.textContent = el.dataset.tip || '';
-    document.body.appendChild(tipBox);
-    const r = el.getBoundingClientRect();
-    let top = r.bottom + 6;
-    if (top + tipBox.offsetHeight > window.innerHeight - 8) {
-      top = Math.max(8, r.top - tipBox.offsetHeight - 6);
-    }
-    let left = r.left;
-    if (left + tipBox.offsetWidth > window.innerWidth - 8) {
-      left = window.innerWidth - tipBox.offsetWidth - 8;
-    }
-    tipBox.style.top = top + 'px';
-    tipBox.style.left = left + 'px';
-  }
-  document.addEventListener('mouseover', (e) => {
-    const el = e.target instanceof Element
-      ? e.target.closest('.memo-tip') : null;
-    if (el) {
-      if (el !== tipTarget) showTip(el);
-    } else {
-      hideTip();
-    }
-  });
-  window.addEventListener('scroll', hideTip, true);
-
-  // Help tooltip ("?"): one shared popover element
-  // (#tooltip-popover, popover="manual") shows the data-tip text of
-  // the hovered / focused .help span, under the icon (right edges
-  // aligned, left edges for .tip-right), flipping above the icon
-  // when it would overflow the bottom of the screen. The wiring is
-  // delegated to the document: spans replaced by partial updates
+  // Tooltips: the "?" help icons (.help) and truncated table texts
+  // (.memo-tip) share one popover element (#tooltip-popover,
+  // popover="manual") showing the data-tip text of the hovered /
+  // focused trigger in the top layer, so the bubble never overflows
+  // a scrollable table wrapper. Help bubbles are 270px wide and
+  // align to the icon's right edge (left edge for .tip-right);
+  // memo bubbles are 300px wide (.tip-memo class) and align to the
+  // text's left edge. Both sit under the trigger (8px / 6px gap),
+  // clamped to the screen edges and flipped above when they would
+  // overflow the bottom. The wiring is delegated to the document:
+  // triggers replaced by partial updates or created dynamically
   // keep working without re-wiring. Esc dismisses the bubble until
-  // the pointer / focus leaves the icon. Browsers without the
-  // Popover API fall back to the title attribute so the
-  // explanation is not lost (the shared element stays hidden via
-  // CSS there).
-  const helpPopover = document.getElementById('tooltip-popover');
-  const helpPopoverSupported = !!helpPopover &&
-    typeof helpPopover.showPopover === 'function';
-  let helpHover = null;
-  let helpFocus = null;
-  let helpShownFor = null;
-  let helpDismissedFor = null;
-  function positionHelpPopover(el) {
-    const r = el.getBoundingClientRect();
-    let left = el.classList.contains('tip-right')
-      ? r.left : r.right - helpPopover.offsetWidth;
-    left = Math.max(8, Math.min(left,
-      window.innerWidth - helpPopover.offsetWidth - 8));
-    let top = r.bottom + 8;
-    if (top + helpPopover.offsetHeight > window.innerHeight - 8) {
-      top = Math.max(8, r.top - helpPopover.offsetHeight - 8);
-    }
-    helpPopover.style.left = left + 'px';
-    helpPopover.style.top = top + 'px';
+  // the pointer / focus leaves the trigger. Browsers without the
+  // Popover API fall back to the title attribute so the full text
+  // is not lost (the shared element stays hidden via CSS there).
+  const tooltipPopover = document.getElementById('tooltip-popover');
+  const tooltipPopoverSupported = !!tooltipPopover &&
+    typeof tooltipPopover.showPopover === 'function';
+  let tooltipHover = null;
+  let tooltipFocus = null;
+  let tooltipShownFor = null;
+  let tooltipDismissedFor = null;
+  function isMemoTip(el) {
+    return el.classList.contains('memo-tip');
   }
-  function refreshHelpPopover() {
-    const el = helpFocus || helpHover;
-    if (!el || el === helpDismissedFor) {
-      if (helpShownFor) {
-        helpPopover.hidePopover();
-        helpPopover.textContent = '';
-        helpShownFor = null;
+  function positionTooltipPopover(el) {
+    const r = el.getBoundingClientRect();
+    const gap = isMemoTip(el) ? 6 : 8;
+    let left = isMemoTip(el) || el.classList.contains('tip-right')
+      ? r.left : r.right - tooltipPopover.offsetWidth;
+    left = Math.max(8, Math.min(left,
+      window.innerWidth - tooltipPopover.offsetWidth - 8));
+    let top = r.bottom + gap;
+    if (top + tooltipPopover.offsetHeight > window.innerHeight - 8) {
+      top = Math.max(8, r.top - tooltipPopover.offsetHeight - gap);
+    }
+    tooltipPopover.style.left = left + 'px';
+    tooltipPopover.style.top = top + 'px';
+  }
+  function refreshTooltipPopover() {
+    const el = tooltipFocus || tooltipHover;
+    if (!el || el === tooltipDismissedFor) {
+      if (tooltipShownFor) {
+        tooltipPopover.hidePopover();
+        tooltipPopover.textContent = '';
+        tooltipShownFor = null;
       }
       return;
     }
-    if (el !== helpShownFor) {
-      helpPopover.textContent = el.dataset.tip || '';
-      if (!helpShownFor) helpPopover.showPopover();
-      helpShownFor = el;
+    if (el !== tooltipShownFor) {
+      tooltipPopover.textContent = el.dataset.tip || '';
+      tooltipPopover.classList.toggle('tip-memo', isMemoTip(el));
+      if (!tooltipShownFor) tooltipPopover.showPopover();
+      tooltipShownFor = el;
     }
-    positionHelpPopover(el);
+    positionTooltipPopover(el);
   }
-  function helpTarget(e) {
+  function tooltipTarget(e) {
     return e.target instanceof Element
-      ? e.target.closest('.help') : null;
+      ? e.target.closest('.help, .memo-tip') : null;
   }
-  function clearHelpDismissal(el) {
-    if (helpDismissedFor === el && helpHover !== el &&
-        helpFocus !== el) {
-      helpDismissedFor = null;
+  function clearTooltipDismissal(el) {
+    if (tooltipDismissedFor === el && tooltipHover !== el &&
+        tooltipFocus !== el) {
+      tooltipDismissedFor = null;
     }
   }
-  if (helpPopoverSupported) {
+  if (tooltipPopoverSupported) {
     document.addEventListener('mouseover', (e) => {
-      const el = helpTarget(e);
-      if (el !== helpHover) { helpHover = el; refreshHelpPopover(); }
+      const el = tooltipTarget(e);
+      if (el !== tooltipHover) {
+        tooltipHover = el;
+        refreshTooltipPopover();
+      }
     });
     document.addEventListener('mouseout', (e) => {
-      const el = helpTarget(e);
-      if (el && el === helpHover &&
+      const el = tooltipTarget(e);
+      if (el && el === tooltipHover &&
           !(e.relatedTarget instanceof Element &&
             el.contains(e.relatedTarget))) {
-        helpHover = null;
-        clearHelpDismissal(el);
-        refreshHelpPopover();
+        tooltipHover = null;
+        clearTooltipDismissal(el);
+        refreshTooltipPopover();
       }
     });
     document.addEventListener('focusin', (e) => {
-      const el = helpTarget(e);
-      if (el) { helpFocus = el; refreshHelpPopover(); }
+      const el = tooltipTarget(e);
+      if (el) { tooltipFocus = el; refreshTooltipPopover(); }
     });
     document.addEventListener('focusout', (e) => {
-      const el = helpTarget(e);
-      if (el && el === helpFocus) {
-        helpFocus = null;
-        clearHelpDismissal(el);
-        refreshHelpPopover();
+      const el = tooltipTarget(e);
+      if (el && el === tooltipFocus) {
+        tooltipFocus = null;
+        clearTooltipDismissal(el);
+        refreshTooltipPopover();
       }
     });
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && helpShownFor) {
-        helpDismissedFor = helpShownFor;
-        refreshHelpPopover();
+      if (e.key === 'Escape' && tooltipShownFor) {
+        tooltipDismissedFor = tooltipShownFor;
+        refreshTooltipPopover();
       }
     });
-    const repositionHelp = () => {
-      if (helpShownFor) positionHelpPopover(helpShownFor);
+    const repositionTooltip = () => {
+      if (tooltipShownFor) positionTooltipPopover(tooltipShownFor);
     };
-    window.addEventListener('scroll', repositionHelp, true);
-    window.addEventListener('resize', repositionHelp);
+    window.addEventListener('scroll', repositionTooltip, true);
+    window.addEventListener('resize', repositionTooltip);
   } else {
-    const setHelpTitle = (e) => {
-      const el = helpTarget(e);
+    const setTooltipTitle = (e) => {
+      const el = tooltipTarget(e);
       if (el && !el.title) el.title = el.dataset.tip || '';
     };
-    document.addEventListener('mouseover', setHelpTitle);
-    document.addEventListener('focusin', setHelpTitle);
+    document.addEventListener('mouseover', setTooltipTitle);
+    document.addEventListener('focusin', setTooltipTitle);
   }
 
   // Labeled checkbox (control left, text right; DESIGN.md

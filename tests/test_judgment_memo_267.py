@@ -92,7 +92,7 @@ def test_tooltip_wiring_is_delegated_for_replaced_rows():
         "ツールチップが document への委譲になっていません"
         "（部分更新後の行で全文ポップアップが出ません）"
     )
-    assert "closest('.memo-tip')" in base, (
+    assert "closest('.help, .memo-tip')" in base, (
         "委譲先で .memo-tip を引く形になっていません"
     )
     assert "querySelectorAll('.memo-tip').forEach" not in base, (

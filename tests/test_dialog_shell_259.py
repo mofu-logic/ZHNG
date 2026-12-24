@@ -91,7 +91,7 @@ def _shell_region():
         "base.html の共通スクリプトに openFormDialog がありません"
         "(フォーム用ダイアログの殻が集約されていません)"
     )
-    end = base.find("// Hover tooltip", start)
+    end = base.find("// Tooltips:", start)
     assert end != -1, "base.html の共通スクリプトの区切りが読めません"
     return base[start:end]
 

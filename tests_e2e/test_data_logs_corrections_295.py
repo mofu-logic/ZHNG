@@ -6,7 +6,7 @@
    見出しクリックで実際に行が並び替わること（昇順→降順）。
 2. /logs に ID 列が見えること、ERROR と WARNING の文字色が異なる
    系統（赤／amber）であること、詳細にホバーすると全文の
-   ツールチップ（.memo-tip-box）が出ること。
+   ツールチップ（共有 popover #tooltip-popover）が出ること。
 
 シードは tests_e2e/conftest.py の最小シード（1111 テスト電気・
 2222 サンプル食品・3333 モデル銀行。現在値 1000／1600／2100）に、
@@ -134,6 +134,6 @@ def test_logs_detail_hover_shows_full_text(page, app_server, db_url):
     tip = row.locator(".memo-tip")
     expect(tip).to_have_count(1)
     tip.hover()
-    box = page.locator(".memo-tip-box")
+    box = page.locator("#tooltip-popover")
     expect(box).to_be_visible()
     expect(box).to_contain_text(LONG_DETAIL)
