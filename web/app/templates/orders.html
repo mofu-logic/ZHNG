@@ -387,7 +387,9 @@
       const th = headers[e.detail.idx];
       if (!th || !th.dataset.sort) return;
       sort = {key: th.dataset.sort, dir: e.detail.dir};
-      refresh();
+      // Cookie 由来なら初期描画で並び済み（#721）。取り直すのは
+      // 旧 localStorage からの移行初回だけ。
+      if (!e.detail.initial) refresh();
     });
     // 約定状態フィルタの変更でも同じ経路で再取得する
     // （tbody差し替え・件数更新、ソート条件は保持）。

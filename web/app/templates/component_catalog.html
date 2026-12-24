@@ -77,7 +77,7 @@
 <h2>表の仕様（クラス）</h2>
 <div class="section-body">
   {{ spec("表とその付属物は共通の仕様（クラス）として定義し、表まわりの仕様の正はこの項とする。絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える", "件数表示=「データ数：〇〇件」（.fcount、ツールバー行の左端）／ソート=クエリ sort・dir、列は data-sort のキー／絞り込みは「フィルタ」の節の検索欄（クエリ q）と連動") }}
-  <div><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
+  <div class="tbltoolbar"><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
   <div class="tblwrap">
   <table id="catalog-table" data-sort-mode="server">
     <thead><tr>
@@ -94,6 +94,7 @@
   </table>
   </div>
   <p class="note">カラム表示切り替え（カラム表示の切り替え）の見本はこの項の内側に置きます：有効化した表だけに付け、操作ボタンはツールバー行の右端に置きます。銘柄を識別する列は固定で隠せません。状態は保存しません。</p>
+  <div class="tbltoolbar"></div>
   <div class="tblwrap">
   <table id="catalog-column-toggle-table" data-column-toggle>
     <thead><tr>
@@ -568,6 +569,12 @@
     catalogSort = null;
     refreshCatalogRows();
   });
-  catalogTable.addEventListener('server-sort-restore', onCatalogServerSort);
+  catalogTable.addEventListener('server-sort-restore', (e) => {
+    const th = catalogHeaders[e.detail.idx];
+    if (!th || !th.dataset.sort) return;
+    catalogSort = {key: th.dataset.sort, dir: e.detail.dir};
+    // Cookie 由来なら初期描画で並び済み（#721）。
+    if (!e.detail.initial) refreshCatalogRows();
+  });
 </script>
 {% endblock %}

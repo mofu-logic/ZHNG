@@ -576,9 +576,43 @@
   // toggles the direction on the next click, and this shared script
   // only keeps the saved state and the header indicator, and lets
   // the page re-fetch its rows. The chosen sort is saved per table
-  // in localStorage, restored when the wiring runs, and can be
-  // cleared (the page then returns to the server-rendered order).
+  // in a cookie (sort_<table id>=<sort key>:<asc|desc>) so the
+  // server renders the initial page already in that order (#721:
+  // no row replacement after display). Restoring therefore only
+  // marks the header and notifies the page with initial=true, and
+  // the page must not re-fetch. The legacy localStorage state
+  // (sort:<table id> as {idx, dir}) is migrated to the cookie on
+  // first display; that one time the rows are not sorted yet, so
+  // the restore carries initial=false and the page re-fetches once.
+  function sortCookieName(table) { return 'sort_' + table.id; }
   function sortStorageKey(table) { return 'sort:' + table.id; }
+
+  function readSortCookie(table) {
+    const prefix = sortCookieName(table) + '=';
+    for (const part of document.cookie.split(';')) {
+      const pair = part.trim();
+      if (!pair.startsWith(prefix)) continue;
+      const value = pair.slice(prefix.length);
+      const sep = value.lastIndexOf(':');
+      if (sep <= 0) return null;
+      const key = value.slice(0, sep);
+      const dir = value.slice(sep + 1);
+      if (dir !== 'asc' && dir !== 'desc') return null;
+      return {key: key, dir: dir};
+    }
+    return null;
+  }
+
+  function writeSortCookie(table, key, dir) {
+    document.cookie = sortCookieName(table) + '=' + key + ':' + dir
+      + '; path=/; max-age=31536000; SameSite=Lax';
+  }
+
+  function clearSavedSort(table) {
+    document.cookie = sortCookieName(table)
+      + '=; path=/; max-age=0; SameSite=Lax';
+    try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
+  }
 
   function markSortHeader(table, idx, dir) {
     const headers = table.querySelectorAll('th');
@@ -609,9 +643,7 @@
       // server; this shared script only keeps the saved state and
       // the header indicator, and lets the page re-fetch its rows.
       markSortHeader(table, idx, dir);
-      try {
-        localStorage.setItem(sortStorageKey(table), JSON.stringify({idx: idx, dir: dir}));
-      } catch (e) {}
+      if (th.dataset.sort) writeSortCookie(table, th.dataset.sort, dir);
       table.dispatchEvent(new CustomEvent('server-sort-change',
         {detail: {idx: idx, dir: dir}}));
     });
@@ -628,7 +660,7 @@
   // page replaces the rows (filter / sort partial updates).
   const COLUMN_TOGGLE_ATTR = 'data-column-toggle';
   const COLUMN_FIXED_ATTR = 'data-column-fixed';
-  function setupColumnToggle(table, toolbar) {
+  function setupColumnToggle(table, toolbar, before) {
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (!headers.length) return;
     const hidden = new Set();
@@ -683,8 +715,8 @@
     toggleBtn.addEventListener('click', () => {
       panel.style.display = panel.style.display === 'none' ? '' : 'none';
     });
-    toolbar.appendChild(toggleBtn);
-    toolbar.appendChild(panel);
+    toolbar.insertBefore(toggleBtn, before);
+    toolbar.insertBefore(panel, before);
     const tbody = table.querySelector('tbody');
     if (tbody) {
       new MutationObserver(() => applyColumnVisibility())
@@ -707,48 +739,67 @@
     clearBtn.className = 'subbtn';
     clearBtn.textContent = 'ソートをクリア';
     clearBtn.addEventListener('click', () => {
-      try { localStorage.removeItem(sortStorageKey(table)); } catch (e) {}
+      clearSavedSort(table);
       clearSortHeaders(table);
       table.dispatchEvent(new CustomEvent('server-sort-clear'));
     });
     const anchor = table.closest('.tblwrap') || table;
-    const toolbar = document.createElement('div');
-    toolbar.className = 'tbltoolbar';
     const prev = anchor.previousElementSibling;
-    const fcount = prev ? prev.querySelector('.fcount') : null;
-    // A template toolbar holds the count (.fcount) first and may
-    // hold the page's own operations after it (e.g. the CSV export
-    // on /candidates). Adopt every child of such a toolbar: the
-    // count as the left-hand element, the shared operations next,
-    // and the page's own operations last, at the right end.
-    const inToolbar = prev && prev.classList.contains('tbltoolbar');
-    const pageOps = inToolbar && fcount
-      ? [...prev.children].filter(el => el !== fcount) : [];
-    const adoptable = fcount && (inToolbar
-      || (prev.children.length === 1
-        && prev.textContent.trim() === fcount.textContent.trim()));
-    if (adoptable) {
-      toolbar.appendChild(fcount);
+    // Reuse the server-rendered toolbar row when there is one
+    // (#721): moving the count into a fresh row, or inserting a
+    // new row, shifts everything below it after display. The
+    // shared buttons go after the count (.fcount) and before the
+    // page's own operations, which stay at the right end.
+    let toolbar;
+    let before = null;
+    if (prev && prev.classList.contains('tbltoolbar')) {
+      toolbar = prev;
+      const fcount = prev.querySelector('.fcount');
+      before = fcount ? fcount.nextElementSibling : prev.firstChild;
+    } else {
+      toolbar = document.createElement('div');
+      toolbar.className = 'tbltoolbar';
+      const fcount = prev ? prev.querySelector('.fcount') : null;
+      const adoptable = fcount && prev.children.length === 1
+        && prev.textContent.trim() === fcount.textContent.trim();
+      if (adoptable) {
+        toolbar.appendChild(fcount);
+        prev.remove();
+      }
+      anchor.parentNode.insertBefore(toolbar, anchor);
     }
-    if (sortable) toolbar.appendChild(clearBtn);
-    if (columnToggle) setupColumnToggle(table, toolbar);
-    pageOps.forEach(el => toolbar.appendChild(el));
-    if (adoptable && !prev.children.length
-        && !prev.textContent.trim()) {
-      prev.remove();
+    if (sortable) toolbar.insertBefore(clearBtn, before);
+    if (columnToggle) setupColumnToggle(table, toolbar, before);
+    // Restore the saved sort: mark the header and notify the
+    // page. With a cookie the server already rendered the rows
+    // in that order (initial=true, no re-fetch). A legacy
+    // localStorage state is migrated to the cookie here; the
+    // rows on screen are not sorted yet, so initial=false and
+    // the page re-fetches this one time.
+    const headers = Array.from(table.querySelectorAll('th'));
+    const restore = (idx, dir, initial) => {
+      markSortHeader(table, idx, dir);
+      table.dispatchEvent(new CustomEvent('server-sort-restore',
+        {detail: {idx: idx, dir: dir, initial: initial}}));
+    };
+    const saved = readSortCookie(table);
+    if (saved) {
+      const idx = headers.findIndex(
+        th => th.classList.contains('sortable')
+          && th.dataset.sort === saved.key);
+      if (idx >= 0) restore(idx, saved.dir, true);
+      return;
     }
-    anchor.parentNode.insertBefore(toolbar, anchor);
     try {
-      const saved = localStorage.getItem(sortStorageKey(table));
-      if (saved) {
-        const state = JSON.parse(saved);
-        const th = table.querySelectorAll('th')[state.idx];
-        if (th && th.classList.contains('sortable')
-            && (state.dir === 'asc' || state.dir === 'desc')) {
-          markSortHeader(table, state.idx, state.dir);
-          table.dispatchEvent(new CustomEvent('server-sort-restore',
-            {detail: {idx: state.idx, dir: state.dir}}));
-        }
+      const legacy = localStorage.getItem(sortStorageKey(table));
+      if (!legacy) return;
+      const state = JSON.parse(legacy);
+      const th = headers[state.idx];
+      if (th && th.classList.contains('sortable') && th.dataset.sort
+          && (state.dir === 'asc' || state.dir === 'desc')) {
+        writeSortCookie(table, th.dataset.sort, state.dir);
+        localStorage.removeItem(sortStorageKey(table));
+        restore(state.idx, state.dir, false);
       }
     } catch (e) {}
   });

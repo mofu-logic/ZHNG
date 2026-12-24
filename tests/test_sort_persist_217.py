@@ -127,31 +127,28 @@ def test_sort_state_is_saved_and_read_back_on_every_sortable_page(
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        # Clicking a header saves the chosen column and direction
-        # under this table's own key, serialised as JSON.
-        assert "localStorage.setItem(sortStorageKey(table)" in page, path
-        assert _near(
-            page, "localStorage.setItem(sortStorageKey(table)", "JSON.stringify"
-        ), path
-        # When the wiring runs (page load, hence also after the
-        # reload that follows an edit / add / delete) the saved
-        # state is read back for this table and parsed.
+        # #721: clicking a header saves the chosen sort key and
+        # direction in this table's own cookie, so the server
+        # renders the next page already in that order.
+        assert "writeSortCookie(table, th.dataset.sort, dir)" in page, path
+        assert "function sortCookieName(table)" in page, path
+        # When the wiring runs the cookie is read back; the legacy
+        # localStorage state is migrated to the cookie once.
+        assert "readSortCookie(table)" in page, path
         assert "localStorage.getItem(sortStorageKey(table)" in page, path
-        assert _near(
-            page, "localStorage.getItem(sortStorageKey(table)", "JSON.parse"
-        ), path
 
 
 def test_saved_sort_is_restored_via_the_server_event(client, db):
-    # Updated for #288 PR-3: the client-side reordering routine is
-    # gone; the restore-on-load path marks the saved header and
-    # dispatches server-sort-restore so the page re-fetches its
-    # rows from the server in the saved order.
+    # Updated for #721: with a cookie the server already rendered
+    # the rows in the saved order, so restore only marks the
+    # header and notifies the page with initial=true (no re-fetch).
+    # Only the legacy localStorage migration carries initial=false.
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
         assert "new CustomEvent('server-sort-restore'" in page, path
-        assert "markSortHeader(table, state.idx, state.dir)" in page, path
+        assert "initial: initial" in page, path
+        assert "restore(idx, saved.dir, true)" in page, path
 
 
 def test_sort_persistence_arrives_from_the_shared_base(client, db):
@@ -161,7 +158,7 @@ def test_sort_persistence_arrives_from_the_shared_base(client, db):
     seed_settings(db)
     page = client.get(PLAIN_PAGE).text
     assert "function sortStorageKey(" in page
-    assert "localStorage.getItem(sortStorageKey(table)" in page
+    assert "readSortCookie(table)" in page
     assert "ソートをクリア" in page
 
 
@@ -175,19 +172,19 @@ def test_clear_button_is_built_by_the_shared_script(client, db):
         # table at runtime instead of spelling it out per table).
         assert page.count("ソートをクリア") == 1, path
         assert _near(page, "ソートをクリア", "createElement('button')"), path
-        # Clearing goes through the same per-table key helper, so
-        # it can only ever delete this table's own saved state.
-        assert "localStorage.removeItem(sortStorageKey(table)" in page, path
+        # Clearing drops this table's own cookie (and any legacy
+        # localStorage state) through the shared helper.
+        assert "clearSavedSort(table)" in page, path
 
 
 def test_clear_drops_the_saved_state_and_notifies_the_server(client, db):
-    # Updated for #288 PR-3: clearing no longer puts captured rows
-    # back on the client; it drops the saved state and dispatches
-    # server-sort-clear so the page returns to the default order.
+    # Clearing drops the saved state (cookie + legacy
+    # localStorage) and dispatches server-sort-clear so the page
+    # returns to the default order.
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        assert "localStorage.removeItem(sortStorageKey(table)" in page, path
+        assert "clearSavedSort(table)" in page, path
         assert "new CustomEvent('server-sort-clear')" in page, path
         assert "initialRows" not in page, path
 

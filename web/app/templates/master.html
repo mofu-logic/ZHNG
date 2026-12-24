@@ -114,7 +114,9 @@
     const th = masterHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;
     currentSort = {key: th.dataset.sort, dir: e.detail.dir};
-    refreshRows();
+    // Cookie 由来なら初期描画で並び済み（#721）。取り直すのは
+    // 旧 localStorage からの移行初回だけ。
+    if (!e.detail.initial) refreshRows();
   });
 
   // Updates go through the JSON API (/api/v1), same as external clients.

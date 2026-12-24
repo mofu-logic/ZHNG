@@ -9,6 +9,7 @@ from app.core.dividend_forecast import (
 from app.core.yield_change import benefit_yield, dividend_yield
 from app.db import db
 from app.formatting import fnum
+from app.routes.pages.common import saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -119,7 +120,7 @@ def _editor(rows):
 @router.get("/master", response_class=HTMLResponse)
 def master(request: Request):
     with db() as conn:
-        rows = _load_rows(conn, {}, None, None)
+        rows = _load_rows(conn, {}, *saved_sort(request, "master"))
     return templates.TemplateResponse(
         request, "master.html",
         dict(rows=rows, editor=_editor(rows)),
