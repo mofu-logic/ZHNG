@@ -344,6 +344,10 @@
 
   document.getElementById('screening-template-save')
     .addEventListener('click', async (e) => {
+      // Capture the button before any await: e.currentTarget is
+      // reset to null once the click dispatch finishes, so reading
+      // it after the name dialog would hand withBusy a null (#702).
+      const saveBtn = e.currentTarget;
       const body = requestArea.value.trim();
       if (!body) {
         await showDialog({
@@ -356,7 +360,7 @@
       const name = await askTemplateName(
         selected && selected.value ? selected.textContent : '');
       if (!name) return;
-      await withBusy(e.currentTarget, async () => {
+      await withBusy(saveBtn, async () => {
         const existing = Array.from(templateSelect.options)
           .find(o => o.value && o.textContent === name);
         const url = existing
