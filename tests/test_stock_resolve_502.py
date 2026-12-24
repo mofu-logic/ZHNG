@@ -830,6 +830,11 @@ def test_candidate_help_and_readme_describe_resolution():
     # 東証のみと読める旧記述を残さず、相場表由来の解決に触れる
     assert "東証上場銘柄" not in help_text
     assert "相場表" in help_text
+    # 取得元と解決順序の正は docs/data-sources.md。README は
+    # そこへのポインタだけを持つ（#693）。
     readme = (root / "README.md").read_text(encoding="utf-8")
-    assert "相場表由来" in readme
-    assert "EDINET" in readme and "提出者" in readme
+    assert "docs/data-sources.md" in readme
+    sources = (root / "docs" / "data-sources.md").read_text(
+        encoding="utf-8")
+    assert "相場表由来" in sources
+    assert "EDINET" in sources and "提出者" in sources

@@ -529,15 +529,19 @@ def test_filter_unclassified_industry_and_sort_reason(
 def test_readme_screen_list_has_ai_screening():
     from pathlib import Path
 
-    readme = (
-        Path(__file__).resolve().parent.parent / "README.md"
-    ).read_text(encoding="utf-8")
-    row = "| AIスクリーニング | `/ai-screening` |" \
-        " [ai-screening.md](docs/screens/ai-screening.md) |"
-    assert row in readme
+    root = Path(__file__).resolve().parent.parent
+    # 画面一覧の正は docs/screens/README.md。README はそこへの
+    # ポインタだけを持つ（#693）。
+    readme = (root / "README.md").read_text(encoding="utf-8")
+    assert "docs/screens/README.md" in readme
+    screens = (root / "docs" / "screens" / "README.md").read_text(
+        encoding="utf-8")
+    row = "| AIスクリーニング | /ai-screening |" \
+        " [ai-screening.md](ai-screening.md) |"
+    assert row in screens
     # 購入候補と資産の間（メニューと同じ並び）
-    assert (readme.index("| 購入候補 |") < readme.index(row)
-            < readme.index("| 資産 |"))
+    assert (screens.index("| 購入候補 |") < screens.index(row)
+            < screens.index("| 資産 |"))
 
 
 def test_page_reconnects_to_running_run(client, db):
