@@ -121,26 +121,11 @@
 
 <h2>フィルタ</h2>
 <div class="section-body">
-  {{ spec("絞り込みはサーバ側で行い、条件変更でその場で結果が差し替わるよう部分更新で描画する。件数表示はフィルタ行には置かない", "対象の表は「表の仕様（クラス）」の節の表／検索欄の変更（change）で /component-catalog/rows を取得して差し替える") }}
+  {{ spec("絞り込みはサーバ側で行い、条件変更でその場で結果が差し替わるよう部分更新で描画する。件数表示はフィルタには置かない", "対象の表は「表の仕様（クラス）」の節の表／検索欄の変更（change）で /component-catalog/rows を取得して差し替える") }}
   <form class="filters" id="catalog-filter-form">
     <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
   </form>
-  <p class="note">表の一部として表の中（見出し行の下のフィルタ行）に置く形もあります。列に対応する位置に項目を置き、数値フィルタは下限／上限の対を縦に並べます。</p>
-  <div class="tblwrap">
-  <table>
-    <thead>
-      <tr><th>区分</th><th class="num">配当利回り</th><th>理由</th></tr>
-      <tr class="table-filter-row">
-        <td><label class="visually-hidden" for="catalog-filter-category">区分</label><select id="catalog-filter-category"><option value="">すべて</option><option>保有のみ</option><option>候補のみ</option><option>両方</option></select></td>
-        <td><div class="filter-pair"><label>下限<input type="number" step="any" aria-label="配当利回り（%） 下限"></label><label>上限<input type="number" step="any" aria-label="配当利回り（%） 上限"></label></div></td>
-        <td><button type="button" class="subbtn">フィルタをクリア</button></td>
-      </tr>
-    </thead>
-    <tbody>
-      <tr><td>保有のみ</td><td class="num">4.00%</td><td>見本の理由です</td></tr>
-    </tbody>
-  </table>
-  </div>
+  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの下限／上限はそれぞれ1項目として並べ、「フィルタをクリア」はフィルタの並びの最後に置きます。</p>
 </div>
 
 <h2>ボタン</h2>

@@ -39,7 +39,63 @@
 </form>
 </div>
 
-<div class="tbltoolbar" style="margin-top:16px"><span class="fcount" id="screening-count">データ数：{{ rows|length }}件</span></div>
+<div class="filters" style="margin-top:16px">
+  <label>区分
+    <select id="sf-category">
+      <option value="">すべて</option>
+      <option value="held">保有のみ</option>
+      <option value="candidate">候補のみ</option>
+      <option value="both">両方</option>
+    </select>
+  </label>
+  <div class="filter-item">
+    <div class="filter-row">
+      <span class="filter-row-label">選び方</span>
+      <label><input type="radio" name="sf-policy-match" value="any" checked> いずれか</label>
+      <label><input type="radio" name="sf-policy-match" value="all"> すべて</label>
+    </div>
+    <div class="filter-row">
+      <span class="filter-row-label">方針</span>
+      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
+    </div>
+  </div>
+  <label>業種
+    <select id="sf-industry">
+      <option value="">すべて</option>
+      {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>現在値 下限<input type="number" id="sf-price-min" step="any" style="width:80px"></label>
+  <label>現在値 上限<input type="number" id="sf-price-max" step="any" style="width:80px"></label>
+  <label>配当利回り 下限（%）<input type="number" id="sf-yield-min" step="any" style="width:80px"></label>
+  <label>配当利回り 上限（%）<input type="number" id="sf-yield-max" step="any" style="width:80px"></label>
+  <label>優待込み利回り 下限（%）<input type="number" id="sf-benefit-yield-min" step="any" style="width:80px"></label>
+  <label>優待込み利回り 上限（%）<input type="number" id="sf-benefit-yield-max" step="any" style="width:80px"></label>
+  <label>PER 下限<input type="number" id="sf-per-min" step="any" style="width:80px"></label>
+  <label>PER 上限<input type="number" id="sf-per-max" step="any" style="width:80px"></label>
+  <label>PBR 下限<input type="number" id="sf-pbr-min" step="any" style="width:80px"></label>
+  <label>PBR 上限<input type="number" id="sf-pbr-max" step="any" style="width:80px"></label>
+  <label>自己資本比率 下限（%）<input type="number" id="sf-equity-min" step="any" style="width:80px"></label>
+  <label>自己資本比率 上限（%）<input type="number" id="sf-equity-max" step="any" style="width:80px"></label>
+  <label>時価総額 下限（百万円）<input type="number" id="sf-market-cap-min" step="any" style="width:80px"></label>
+  <label>時価総額 上限（百万円）<input type="number" id="sf-market-cap-max" step="any" style="width:80px"></label>
+  <label>優待
+    <select id="sf-benefit">
+      <option value="">すべて</option>
+      <option>あり</option><option>なし</option>
+      <option>未設定</option><option>廃止</option>
+    </select>
+  </label>
+  <label>権利確定月
+    <select id="sf-record-month">
+      <option value="">すべて</option>
+      {% for m in range(1, 13) %}<option value="{{ m }}">{{ m }}月</option>{% endfor %}
+    </select>
+  </label>
+  <button type="button" id="sf-clear">フィルタをクリア</button>
+</div>
+
+<div class="tbltoolbar"><span class="fcount" id="screening-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap">
 <table id="ai-screening-table" data-sort-mode="server" data-column-toggle>
   <thead>
@@ -61,60 +117,6 @@
       <th class="sortable num" data-type="num" data-sort="score">点数</th>
       <th class="sortable" data-type="str" data-sort="reason">理由</th>
     </tr>
-    <tr class="table-filter-row">
-      <td>
-        <label class="visually-hidden" for="sf-category">区分</label>
-        <select id="sf-category">
-          <option value="">すべて</option>
-          <option value="held">保有のみ</option>
-          <option value="candidate">候補のみ</option>
-          <option value="both">両方</option>
-        </select>
-      </td>
-      <td></td>
-      <td></td>
-      <td>
-        <div class="filter-policy">
-          <div>
-            <label><input type="radio" name="sf-policy-match" value="any" checked> いずれか</label>
-            <label><input type="radio" name="sf-policy-match" value="all"> すべて</label>
-          </div>
-          <div id="sf-policy-checks" style="display:flex; align-items:center; gap:12px"></div>
-        </div>
-      </td>
-      <td>
-        <label class="visually-hidden" for="sf-industry">業種</label>
-        <select id="sf-industry">
-          <option value="">すべて</option>
-          {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-        </select>
-      </td>
-      {% for key, label in [("price", "現在値"), ("yield", "配当利回り（%）"), ("benefit-yield", "優待込み利回り（%）"), ("per", "PER"), ("pbr", "PBR"), ("equity", "自己資本比率（%）"), ("market-cap", "時価総額（百万円）")] %}
-      <td>
-        <div class="filter-pair">
-          <label>下限<input type="number" id="sf-{{ key }}-min" step="any" aria-label="{{ label }} 下限"></label>
-          <label>上限<input type="number" id="sf-{{ key }}-max" step="any" aria-label="{{ label }} 上限"></label>
-        </div>
-      </td>
-      {% endfor %}
-      <td>
-        <label class="visually-hidden" for="sf-benefit">優待</label>
-        <select id="sf-benefit">
-          <option value="">すべて</option>
-          <option>あり</option><option>なし</option>
-          <option>未設定</option><option>廃止</option>
-        </select>
-      </td>
-      <td>
-        <label class="visually-hidden" for="sf-record-month">権利確定月</label>
-        <select id="sf-record-month">
-          <option value="">すべて</option>
-          {% for m in range(1, 13) %}<option value="{{ m }}">{{ m }}月</option>{% endfor %}
-        </select>
-      </td>
-      <td></td>
-      <td><button type="button" class="subbtn" id="sf-clear">フィルタをクリア</button></td>
-    </tr>
   </thead>
   <tbody id="ai-screening-tbody">
 {% include "ai_screening_rows.html" %}
@@ -128,8 +130,9 @@
   // Server-side filtering and sorting (ADR-008): changing a filter
   // or clicking a sortable header fetches only the matching rows
   // from /ai-screening/rows and replaces the tbody contents.
-  // The filter controls live inside the table (the filter row
-  // under the header row), so they survive the row replacement.
+  // The filter controls live outside the table (the chip row
+  // above the toolbar, like the holdings and candidates pages),
+  // so they survive the row replacement.
   const screeningTable = document.getElementById('ai-screening-table');
   const screeningTbody = document.getElementById('ai-screening-tbody');
   const screeningCount = document.getElementById('screening-count');
