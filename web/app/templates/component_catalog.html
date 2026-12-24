@@ -124,8 +124,12 @@
   {{ spec("絞り込みはサーバ側で行い、条件変更でその場で結果が差し替わるよう部分更新で描画する。件数表示はフィルタには置かない", "対象の表は「表の仕様（クラス）」の節の表／検索欄の変更（change）で /component-catalog/rows を取得して差し替える") }}
   <form class="filters" id="catalog-filter-form">
     <label>検索 <input type="text" id="catalog-q" placeholder="銘柄名・コード"></label>
+    <div class="filter-item filter-range">
+      <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" step="any"></label></div>
+      <div class="filter-row filter-row-end"><label>下限：<input type="number" step="any"></label></div>
+    </div>
   </form>
-  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの下限／上限はそれぞれ1項目として並べ、「フィルタをクリア」はフィルタの並びの最後に置きます。</p>
+  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。「フィルタをクリア」はフィルタの並びの最後に置きます。</p>
 </div>
 
 <h2>ボタン</h2>
