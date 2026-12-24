@@ -242,16 +242,16 @@
     if (done) location.reload();
   });
 
-  const importDialog = document.getElementById('trust-import-dialog');
-  const importForm = document.getElementById('trust-import-form');
+  const trustImportDialog = document.getElementById('trust-import-dialog');
+  const trustImportForm = document.getElementById('trust-import-form');
   document.getElementById('trust-import-open').addEventListener(
-    'click', () => openFormDialog(importDialog));
+    'click', () => openFormDialog(trustImportDialog));
   document.getElementById('trust-import-cancel').addEventListener(
-    'click', () => closeFormDialog(importDialog));
-  const importRunBtn = document.getElementById('trust-import-run');
-  importRunBtn.addEventListener('click', async () => {
-    await withBusy(importRunBtn, async () => {
-      const fd = new FormData(importForm);
+    'click', () => closeFormDialog(trustImportDialog));
+  const trustImportRunBtn = document.getElementById('trust-import-run');
+  trustImportRunBtn.addEventListener('click', async () => {
+    await withBusy(trustImportRunBtn, async () => {
+      const fd = new FormData(trustImportForm);
       ['account_type_col', 'units_col', 'base_price_col',
        'avg_acquisition_amount_col'
       ].forEach(name => {
@@ -278,7 +278,7 @@
         message += '\n' + s.failures.map(
           f => f.row + '行目：' + f.reason).join('\n');
       }
-      closeFormDialog(importDialog);
+      closeFormDialog(trustImportDialog);
       await showDialog({title: 'インポート結果', message});
       location.reload();
     });

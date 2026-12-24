@@ -158,14 +158,14 @@ def _holding_add():
     return _region(
         _read("dashboard.html"),
         "getElementById('holding-add-save')",
-        "const importDialog",
+        "const holdingImportDialog",
     )
 
 
 def _holding_import():
     return _region(
         _read("dashboard.html"),
-        "importRunBtn.addEventListener",
+        "holdingImportRunBtn.addEventListener",
         "</script>",
     )
 

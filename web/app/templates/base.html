@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}株式ポートフォリオ{% endblock %}</title>
+<style>
+  /* 画面切り替えの opt-in（#721）: 外部CSS（app.css）の到着が
+     最初の描画に間に合わないと Chrome が遷移を中止するため、
+     宣言だけを head にインラインで置く。遷移の長さは
+     app.css の ::view-transition-old/new(root) が持つ。 */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+</style>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
