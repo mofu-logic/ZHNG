@@ -69,7 +69,7 @@ def test_css_dialog_backdrop_and_entry_animation():
     dlg_rule = re.search(r"\.dlg \{([^}]*)\}", css).group(1)
     assert "max-width: 420px" in dlg_rule
     assert "border-radius: var(--radius-dialog)" in dlg_rule
-    assert "padding: 20px 22px" in dlg_rule
+    assert "padding: 20px 20px" in dlg_rule
 
 
 def test_css_reduced_motion_keeps_opacity_transition():

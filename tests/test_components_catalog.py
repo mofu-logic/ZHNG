@@ -10,10 +10,11 @@ Owner decisions recorded 2026-11-29, implemented after these tests:
   the benefit-deadline alerts (the remaining-days cell on /summary
   and /benefit-memos) use it.
 - h3 gets a rule in app.css at 18px, the same size as h2.
-- Section bodies stop using inline padding-left:16px; a dedicated
-  class carries the 16px indent. The class name is the
+- Section bodies stop using inline padding-left; a dedicated
+  class carries the indent (16px originally; Issue #724 moved
+  it down to the spacing scale at 14px). The class name is the
   implementer's choice: these tests pin only that some class with
-  padding-left:16px exists in app.css and is used on the summary
+  padding-left:14px exists in app.css and is used on the summary
   page, and that no template keeps an inline padding-left.
 - Empty states wear .note, including the in-table empty row of
   the logs page. The holdings / history / master pages gain an
@@ -28,7 +29,7 @@ Owner decisions recorded 2026-11-29, implemented after these tests:
 - app.css defines a base rule for plain text links (a).
 - button.sub takes the border-input token for its border.
 - The settings switch inset (.switch-cell padding-right) becomes
-  16px (was 53px). NOTE for the implementation side: the existing
+  16px (was 53px; Issue #724 later moved it to 14px). NOTE for the implementation side: the existing
   tests/test_switch_alignment.py expectation (53px) and
   tests_e2e/test_rendering.py EXPECTED_SWITCH_INSET_PX (= 53)
   pin the old value and must be updated together with this change.
@@ -226,11 +227,11 @@ def test_indent_class_exists_and_is_used_on_summary(rules):
     indent_classes = set()
     for sel, body in rules:
         decls = _declarations(body)
-        if decls.get("padding-left") == "16px":
+        if decls.get("padding-left") == "14px":
             indent_classes.update(re.findall(r"\.([a-zA-Z][\w-]*)", sel))
     assert indent_classes, (
         "app.css must define a class carrying the section indent "
-        "(padding-left: 16px)"
+        "(padding-left: 14px)"
     )
     used = _class_tokens(_template("summary.html"))
     assert indent_classes & used, (
@@ -406,7 +407,7 @@ def test_button_subbtn_border_uses_border_input(rules):
 # ------------------------------------------------------------- switch inset
 
 
-def test_switch_cell_padding_right_is_16px(rules):
+def test_switch_cell_padding_right_is_14px(rules):
     body = _rule(rules, ".switch-cell", "td.switch-cell")
     decls = _declarations(body)
-    assert decls.get("padding-right") == "16px", decls
+    assert decls.get("padding-right") == "14px", decls

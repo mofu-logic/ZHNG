@@ -7,7 +7,7 @@
 
 from helpers import single_line_info
 
-EXPECTED_SWITCH_INSET_PX = 16
+EXPECTED_SWITCH_INSET_PX = 14
 TOLERANCE_PX = 1
 
 

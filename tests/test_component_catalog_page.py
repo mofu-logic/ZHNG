@@ -846,7 +846,7 @@ def test_catalog_filter_enter_does_not_reload_page(client):
 # - タイポグラフィはインラインの font-size 直書きではなく実物の
 #   部品・クラスで描く（#295 決定36）。
 # - スイッチの見本は表の行の形で置き、配置（.switch-cell で
-#   右寄せ・右端16px）まで再現する（#295 決定37）。
+#   右寄せ・右端14px）まで再現する（#295 決定37）。
 # - カラム表示切り替えの見本表は「表の仕様（クラス）」の節の中に
 #   置く（独立節にしない）。
 # - 銘柄コードの入力の見本は、実 API を叩かず見本専用の固定データ
@@ -931,7 +931,7 @@ def test_catalog_typography_section_avoids_inline_font_size(client):
 
 def test_catalog_switch_sample_is_table_row_with_switch_cell(client):
     # #295 決定37: スイッチの見本は表の行の形で置き、配置
-    # （.switch-cell で右寄せ・右端16px）まで再現する。現行は
+    # （.switch-cell で右寄せ・右端14px）まで再現する。現行は
     # フォームのラベル内に span.switch-cell で置く形のため失敗する。
     page = _page(client)
     section = _section_by_heading(page, "スイッチ")
