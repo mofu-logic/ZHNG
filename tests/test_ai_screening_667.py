@@ -6,7 +6,8 @@
   画面は AIスクリーニング節 → 銘柄の表の順。
 - 母集団は保有銘柄と購入候補の和集合（銘柄ごとに1行）。
   区分は保有のみ／候補のみ／両方。
-- 表の列順・フィルタ（表の中）・ツールバー行・列の表示は
+- 表の列順・フィルタ（表の外、ツールバー行の上のチップ形）・
+  ツールバー行・列の表示は
   Issue の仕様どおり。絞り込み・並べ替えはサーバ側
   （/ai-screening/rows の行フラグメント）。
 - 要望テンプレートはスクリーニング専用テーブルに保存し、
@@ -146,11 +147,14 @@ def test_page_menu_section_and_table(client, db):
     assert "data-column-toggle" in table
     assert table.count("data-column-fixed") == 2
     assert 'data-sort-mode="server"' in table
-    # フィルタは表の中（見出し行の下のフィルタ行）
-    assert 'class="table-filter-row"' in table
-    assert "フィルタをクリア" in table
+    # フィルタは表の外（ツールバー行の上のチップ形。Issue #669）
+    assert "table-filter-row" not in html
+    assert "フィルタをクリア" not in table
+    filters = html[html.index('class="filters"'):
+                   html.index('class="tbltoolbar"')]
+    assert "フィルタをクリア" in filters
     for label in ("区分", "方針", "業種", "優待", "権利確定月"):
-        assert label in table
+        assert label in filters
     # 銘柄コード・銘柄名のフィルタは付けない
     assert 'id="sf-code"' not in html
     assert 'id="sf-name"' not in html
