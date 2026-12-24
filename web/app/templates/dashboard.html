@@ -360,18 +360,18 @@
     }, 400);
   });
 
-  const importDialog = document.getElementById('holding-import-dialog');
-  const importForm = document.getElementById('holding-import-form');
-  const openImport = () => { openFormDialog(importDialog); };
-  const closeImport = () => { closeFormDialog(importDialog); };
+  const holdingImportDialog = document.getElementById('holding-import-dialog');
+  const holdingImportForm = document.getElementById('holding-import-form');
+  const openImport = () => { openFormDialog(holdingImportDialog); };
+  const closeImport = () => { closeFormDialog(holdingImportDialog); };
   document.getElementById('holding-import-open').addEventListener('click', openImport);
   document.getElementById('holding-import-cancel').addEventListener('click', closeImport);
-  const importRunBtn = document.getElementById('holding-import-run');
-  importRunBtn.addEventListener('click', async () => {
+  const holdingImportRunBtn = document.getElementById('holding-import-run');
+  holdingImportRunBtn.addEventListener('click', async () => {
     // withBusy disables the button while the import runs: a
     // second submit would place the same rows twice.
-    await withBusy(importRunBtn, async () => {
-      const fd = new FormData(importForm);
+    await withBusy(holdingImportRunBtn, async () => {
+      const fd = new FormData(holdingImportForm);
       // Empty mapping inputs are left out entirely: an unmapped item
       // is different from one mapped to an empty name.
       ['account_type_col', 'avg_price_col', 'shares_col'].forEach(name => {

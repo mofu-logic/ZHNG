@@ -444,7 +444,8 @@ def test_memo_tip_truncates_long_memo_with_full_text_in_tip(client):
     # 本体と行フラグメントのどちらに出てもよい。
     combined = _page(client) + _rows(client)
     m = re.search(
-        r'<span class="memo-tip" data-tip="([^"]+)">([^<]+)</span>',
+        r'<span class="memo-tip" tabindex="0" data-tip="([^"]+)" '
+        r'aria-describedby="tooltip-popover">([^<]+)</span>',
         combined,
     )
     assert m, "memo_tip の描画（.memo-tip＋data-tip）がありません"

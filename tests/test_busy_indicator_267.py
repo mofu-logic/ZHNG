@@ -158,14 +158,14 @@ def _holding_add_region(text):
     return _region(
         text,
         "getElementById('holding-add-save')",
-        "const importDialog",
+        "const holdingImportDialog",
     )
 
 
 def _import_region(text):
     return _region(
         text,
-        "importRunBtn.addEventListener('click'",
+        "holdingImportRunBtn.addEventListener('click'",
         "</script>",
     )
 
@@ -380,11 +380,11 @@ def test_rendered_page_includes_with_busy(client, db):
 
 def test_import_uses_with_busy_on_button():
     region = _import_region(_template("dashboard.html"))
-    assert "withBusy(importRunBtn" in region, (
+    assert "withBusy(holdingImportRunBtn" in region, (
         "インポート（dashboard.html）のハンドラが "
-        "withBusy(importRunBtn, ...) の形になっていません"
+        "withBusy(holdingImportRunBtn, ...) の形になっていません"
     )
-    assert "importRunBtn.disabled = true" not in region, (
+    assert "holdingImportRunBtn.disabled = true" not in region, (
         "インポートに手動の無効化が残っています"
         "（withBusy への置き換えが済んでいません）"
     )

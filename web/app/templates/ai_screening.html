@@ -425,7 +425,9 @@
     if (reason.length > 20) {
       const span = document.createElement('span');
       span.className = 'memo-tip';
+      span.tabIndex = 0;
       span.dataset.tip = reason;
+      span.setAttribute('aria-describedby', 'tooltip-popover');
       span.textContent = reason.slice(0, 20) + '…';
       cell.appendChild(span);
     } else {
