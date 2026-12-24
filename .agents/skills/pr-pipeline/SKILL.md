@@ -229,11 +229,10 @@ PR の説明は `.github/pull_request_template.md`、Issue 本文は
 | 秘密情報をコミットしないこと | CI `gitleaks`（`.github/workflows/ci.yml`） |
 | コミット作者はろじさんのアドレス（`mofu-logic@users.noreply.github.com`、スカッシュマージ後の main は `77184497+mofu-logic@users.noreply.github.com`）とし、他アカウントの Co-authored-by を入れないこと | CI `commit-author`（`tools/check_commit_authors.py`、`.github/workflows/ci.yml`）。例外：Dependabot の PR はジョブをスキップし、作者が正確に `49699333+dependabot[bot]@users.noreply.github.com` のコミット（スカッシュマージ後の main コミット）は Co-authored-by ごと検査対象から外す |
 | ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 5件（`tests`／`python-check`／`docker-build`／`gitleaks`／`commit-author`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
-| 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
+| 設定値の連動、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
 | 新しい画面・主要操作には、同じ PR で操作スモークテスト（ブラウザで実際に操作して完了まで通るもの）を追加すること | レビュー（人）（`review-checklist` の観点（テスト）「操作スモークテスト」） |
 | ルール文書（`DESIGN.md`、`AGENTS.md`、`.agents/skills` 配下など）の編集はルール変更が目的の Issue の場合だけとし、ルールの変更が目的でない PR にルール変更を含めないこと | レビュー（人）（`review-checklist` の観点（一般）「ルール変更の混入」） |
-| 画面は部品見本・既存画面の実物を参照して作り、部品見本に無い部品・形は勝手に作らず仕様を決める側に差し戻すこと | レビュー（人）（`review-checklist` の観点（設計）「部品・操作パターンの照合」） |
-| 画面・CSS・JS・テンプレート・グラフが DESIGN.md（トークン値・余白の段・色・文字の段階等の数値仕様を含む）に従うこと | レビュー（人）（`review-checklist` の観点（設計）「DESIGN.md準拠の照合」）。フロントマターと実装の値の一致は照合テスト（`tests/test_design_tokens_704.py`）で固定 |
+| 画面・CSS・JS・テンプレート・グラフが DESIGN.md（トークン値・余白の段・色・文字の段階等の数値仕様、部品目録の型と配置、用語を含む）に従い、部品見本に無い部品・形は勝手に作らず仕様を決める側に差し戻すこと | レビュー（人）（`review-checklist` の観点（設計）「DESIGN.md準拠の照合」）。フロントマターと実装の値の一致は照合テスト（`tests/test_design_tokens_704.py`）で固定 |
 | DBカラムの棚卸しを行うこと | レビュー（人）（リリース・デプロイ前の区切り等で実施） |
 | ルール点検（重複・古さ・定型化）を含む正典文書の棚卸しを行うこと | レビュー（人）（棚卸し系の区切りで実施。観点は `review-checklist` の「正典文書の棚卸し」） |
 
