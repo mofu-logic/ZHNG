@@ -215,7 +215,7 @@ def test_stock_detail_ai_setup_guide_links_to_ai_tab(client, db):
     seed_stock_holding(db)
     response = client.get("/stocks/9999")
     assert response.status_code == 200, response.status_code
-    # サイドメニューにも「AI相談」があるため、節の見出しから取る（#667）
+    # 節の見出しから取る（サイドメニューは「AIスクリーニング」、#677）
     section = response.text[response.text.index("<h2>AI相談</h2>"):]
     assert section.count('href="/settings?tab=ai"') == 2, (
         "未登録案内2件（モデル接続・スキル）のリンクが "
