@@ -80,6 +80,7 @@ motion:
   sidebar: 0.18s ease
   spinner: 0.8s
   dialog-rise: 6px
+  page-transition: 0.3s
 ---
 
 # DESIGN.md
@@ -512,8 +513,9 @@ motion:
   `motion.fast`、サイドバーの開閉は `motion.sidebar`。
 - ダイアログは「背面フェード＋本体が `motion.dialog-rise` 上がって
   等倍に戻る」で出す。
-- 画面遷移の View Transitions など新しい動きは、入れる前にこのファイルへ
-  1行の仕様を足してから実装する（提案）。
+- 画面切り替えは View Transitions で行い、`motion.page-transition`
+  程度で終わる。その他の新しい動きは、入れる前にこのファイルへ1行の
+  仕様を足してから実装する。
 - `prefers-reduced-motion` の利用者には空間的な動き（サイドバー幅・
   ダイアログの変形・スイッチのつまみ移動・実行中表示のスピナーの
   回転）を止める。色・不透明度の遷移は「動き」ではないため止めない。
