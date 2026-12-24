@@ -409,9 +409,12 @@ def test_settings_inline_colour_uses_token():
 
 
 def test_design_token_table_has_hover_on_dark():
+    # トークン名と用途は第2節、値の正はフロントマター colors（#695）。
     section2 = DESIGN.split("## 2. カラー", 1)[1].split("\n## ", 1)[0]
     assert "hover-on-dark" in section2
-    assert "rgba(255,255,255,.14)" in section2 or "rgba(255, 255, 255, .14)" in section2
+    frontmatter = DESIGN.split("---", 2)[1]
+    assert "hover-on-dark" in frontmatter
+    assert "rgba(255, 255, 255, .14)" in frontmatter
 
 
 # ============================================================ 5. 余白の段外値
