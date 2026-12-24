@@ -14,13 +14,14 @@ TEMPLATES = REPO_ROOT / "web" / "app" / "templates"
 
 FILTER_IDS = [
     "sf-category", "sf-policy-checks", "sf-industry",
-    "sf-price-min", "sf-price-max",
-    "sf-yield-min", "sf-yield-max",
-    "sf-benefit-yield-min", "sf-benefit-yield-max",
-    "sf-per-min", "sf-per-max",
-    "sf-pbr-min", "sf-pbr-max",
-    "sf-equity-min", "sf-equity-max",
-    "sf-market-cap-min", "sf-market-cap-max",
+    # 数値フィルタは上限・下限1枠（#680）で、1行目が上限・2行目が下限
+    "sf-price-max", "sf-price-min",
+    "sf-yield-max", "sf-yield-min",
+    "sf-benefit-yield-max", "sf-benefit-yield-min",
+    "sf-per-max", "sf-per-min",
+    "sf-pbr-max", "sf-pbr-min",
+    "sf-equity-max", "sf-equity-min",
+    "sf-market-cap-max", "sf-market-cap-min",
     "sf-benefit", "sf-record-month", "sf-clear",
 ]
 
@@ -65,7 +66,9 @@ def test_policy_filter_is_composite_chip_like_dashboard():
     html = _read(TEMPLATES / "ai_screening.html")
     segment = _filters_segment(html)
     assert 'class="filter-item"' in segment
-    assert segment.count('class="filter-row"') == 2
+    # 方針の2行＋数値フィルタ7項目の1行目（#680。2行目は
+    # filter-row-end 付きで数えない）
+    assert segment.count('class="filter-row"') == 9
     assert '<span class="filter-row-label">選び方</span>' in segment
     assert '<span class="filter-row-label">方針</span>' in segment
     assert 'name="sf-policy-match" value="any" checked' in segment
@@ -73,16 +76,15 @@ def test_policy_filter_is_composite_chip_like_dashboard():
 
 
 def test_numeric_filters_are_labelled_min_max_chips():
+    # 数値フィルタは上限・下限1枠（#680。構成の詳細は
+    # tests/test_ai_screening_filter_range_680.py が固定する）
     html = _read(TEMPLATES / "ai_screening.html")
     segment = _filters_segment(html)
     for label in (
             "区分", "業種", "優待", "権利確定月",
-            "現在値 下限", "現在値 上限",
-            "配当利回り 下限（%）", "配当利回り 上限（%）",
-            "優待込み利回り 下限（%）", "優待込み利回り 上限（%）",
-            "PER 下限", "PER 上限", "PBR 下限", "PBR 上限",
-            "自己資本比率 下限（%）", "自己資本比率 上限（%）",
-            "時価総額 下限（百万円）", "時価総額 上限（百万円）"):
+            "現在値", "配当利回り（%）", "優待込み利回り（%）",
+            "PER", "PBR", "自己資本比率（%）", "時価総額（百万円）",
+            "上限：", "下限："):
         assert label in segment, label
 
 
