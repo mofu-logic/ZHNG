@@ -6,7 +6,7 @@ description: GitHub リポジトリの初期設定リスト（一般、Pull Requ
 # GitHub リポジトリの初期設定と定期確認
 
 新規リポジトリの初期設定リスト。基準値は ZHNG の現行設定
-（2026-11-27 実測）。新規作成時はこのリストどおりに設定し、
+（2026-12-24 実測）。新規作成時はこのリストどおりに設定し、
 既存リポジトリでは定期確認（ドリフトチェック）に使う。
 
 ## 基準値
@@ -35,9 +35,9 @@ description: GitHub リポジトリの初期設定リスト（一般、Pull Requ
   - `pull_request`：PR を必須にする。許可するマージ方法は
     スカッシュのみ、必要承認数は 0、Code Owner レビューは不要
   - `required_status_checks`：CI の主要ジョブを必須にする
-    （ZHNG では tests／python-check／docker-build／gitleaks の
-    4つ）。**チェック名は各リポジトリの CI ジョブ名に
-    置き換えること**。最新化の必須化（strict）はオフ
+    （ZHNG では tests／python-check／docker-build／gitleaks／
+    commit-author の5つ）。**チェック名は各リポジトリの CI
+    ジョブ名に置き換えること**。最新化の必須化（strict）はオン
 - クラシックなブランチ保護は使わない。タグ保護も設定しない
 
 ### Security
@@ -63,8 +63,8 @@ description: GitHub リポジトリの初期設定リスト（一般、Pull Requ
 
 - `.github/dependabot.yml` で、使うエコシステムを週次
   （weekly）の更新に設定する
-- ZHNG の実例：pip（`/web`）、docker（`/web`）、
-  docker-compose（`/`）
+- ZHNG の実例：pip（`/web`、`/pdf-converter`）、
+  docker（`/web`、`/pdf-converter`）、docker-compose（`/`）
 
 ## 新規リポジトリへの適用手順
 
