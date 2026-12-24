@@ -205,11 +205,13 @@
 
 /* 画面切り替え（DESIGN.md 第8節）: cross-document の
    View Transitions で、0.3秒程度のクロスフェードにする。
-   動かすのは不透明度のみ。prefers-reduced-motion の利用者には
-   有効にしないため no-preference の内側にだけ置く。対応して
-   いないブラウザでは従来どおり即時切り替えになる。 */
+   動かすのは不透明度のみ。opt-in 宣言は base.html の head に
+   インラインで置く（#721：外部CSSの到着遅れで遷移が中止
+   されるため）。ここでは遷移の長さだけを持ち、
+   prefers-reduced-motion の利用者には有効にしないため
+   no-preference の内側にだけ置く。対応していないブラウザでは
+   従来どおり即時切り替えになる。 */
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation-duration: var(--motion-page);
