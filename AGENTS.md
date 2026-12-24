@@ -158,6 +158,5 @@ API と画面のルートは `web/app/routes/`、入出力モデルは
 
 ## レビュー観点
 
-- レビューを行うときは `.agents/skills/review-checklist/SKILL.md` を読むこと
-  （すべての PR 向けの観点（一般）と、画面・CSS・JS に触れる PR 向けの
-  観点（モダンWeb）の2部構成）。
+- レビューを行うときは `.agents/skills/review-checklist/SKILL.md` の
+  該当部だけを読むこと（棚卸し系は区切りのときだけ）。
