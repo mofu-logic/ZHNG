@@ -9,10 +9,14 @@ description: Dependabot の PR（pip と Docker）を1件ずつ、デプロイ�
 
 1. **1件ずつマージする**：リスクの低いものから（pip のパッチ／
    マイナー更新）、大きいバージョン跨ぎは後、DB イメージは最後。
-2. マージのたびに、デプロイ先ホストで pull して再ビルド
-   （`docker compose up -d --build web`）し、次へ進む前に確認する：
-   `/healthz` が `{"ok": true}` を返し、`/`、`/summary`、`/history`、
-   `/master`、`/settings`、`/data` がすべて 200 を返すこと。
+2. マージのたびに、デプロイ先ホストで pull して、更新対象の
+   サービスを再ビルドする（`web` の更新は
+   `docker compose up -d --build web`、`pdf-converter` の更新は
+   `docker compose up -d --build pdf-converter`、
+   docker-compose の更新は影響するサービス）。次へ進む前に
+   確認する：`/healthz` が `{"ok": true}` を返し、`/`、
+   `/summary`、`/orders-and-stock-events`、`/master`、
+   `/settings`、`/data` がすべて 200 を返すこと。
 3. 兄弟 PR が `requirements.txt` の隣接行を触って競合した場合は、
    PR ブランチに `main` をマージし、両方の更新が残る形に解消して
    push する。GitHub の mergeable 判定は push から数秒遅れる
