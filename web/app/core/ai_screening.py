@@ -111,6 +111,7 @@ def _public_run(run):
             1 for item in run["items"]
             if item["status"] in ("succeeded", "failed")),
         "current_code": run["current_code"],
+        "error": run["error"],
         "started_epoch_ms": run["started_epoch_ms"],
         "items": [dict(item) for item in run["items"]],
     }
@@ -132,6 +133,7 @@ def start_run(codes, connection_id, request):
             "connection_id": connection_id,
             "request": request,
             "current_code": None,
+            "error": None,
             "started_epoch_ms": _now_ms(),
             "cancel_event": threading.Event(),
             "items": [
@@ -152,6 +154,19 @@ def get_run(run_id):
     with _LOCK:
         run = _RUNS.get(run_id)
         return _public_run(run) if run is not None else None
+
+
+def running_run():
+    """実行中の実行の公開形を返す。無ければ None。
+
+    画面の再読み込み・別タブからの再接続用。結果を保存しない
+    仕様と矛盾しないよう、完了した実行は返さない。
+    """
+    with _LOCK:
+        for run in _RUNS.values():
+            if run["status"] == "running":
+                return _public_run(run)
+    return None
 
 
 def cancel_run(run_id):
@@ -237,12 +252,31 @@ def execute_run(run_id, evaluate=None):
 
     evaluate は差し替え境界（テスト用）で、(code, is_cancelled)
     を受け取り (点数, 理由) を返す。1銘柄の失敗では全体を
-    止めず、理由欄に失敗理由を残して次へ進む。
+    止めず、理由欄に失敗理由を残して次へ進む。実行開始時の
+    DB取得など全体の失敗では、実行を失敗として確定させる
+    （running のまま固着させない。保有株のニュース
+    ai_ir_check.run_ir_check と同じ形）。
     """
     with _LOCK:
         run = _RUNS.get(run_id)
     if run is None:
         return
+    try:
+        _execute_run(run, evaluate)
+    except Exception as e:
+        reason = strip_control_chars(str(e)) or e.__class__.__name__
+        logger.exception(
+            "AIスクリーニングの実行に失敗しました run_id=%s", run_id)
+        _finish_run(run, "failed", (
+            f"AIスクリーニングを実行できませんでした（{reason}）。"
+            "接続を確認して、もう一度実行してください。"))
+        emit_event(
+            "ai_screening.failed", severity="ERROR",
+            run_id=run_id, reason=reason)
+
+
+def _execute_run(run, evaluate):
+    run_id = run["id"]
     is_cancelled = run["cancel_event"].is_set
     if evaluate is None:
         with db() as conn:
@@ -251,11 +285,9 @@ def execute_run(run_id, evaluate=None):
                 (run["connection_id"],),
             ).fetchone()
         if connection is None:
-            _finish_run(run, "failed")
-            emit_event(
-                "ai_screening.failed", severity="ERROR",
-                run_id=run_id, reason="モデル接続が削除されています")
-            return
+            raise RuntimeError(
+                "モデル接続が削除されています。設定画面でモデル接続を"
+                "確認してから、もう一度実行してください。")
 
         def evaluate(code, cancelled):
             return _evaluate_stock(
@@ -300,7 +332,8 @@ def execute_run(run_id, evaluate=None):
         total_count=len(run["items"]))
 
 
-def _finish_run(run, status):
+def _finish_run(run, status, error=None):
     with _LOCK:
         run["status"] = status
         run["current_code"] = None
+        run["error"] = error

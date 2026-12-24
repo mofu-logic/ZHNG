@@ -12,7 +12,7 @@ import math
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.core.ai_screening import get_run
+from app.core.ai_screening import get_run, running_run
 from app.core.ai_screening_table import (
     RESULT_SORT_KEYS,
     apply_run_results,
@@ -83,8 +83,12 @@ def _load_rows(conn, qp):
 
 @router.get("/ai-screening", response_class=HTMLResponse)
 def ai_screening_page(request: Request):
+    # 実行中の実行があれば再接続できるよう画面へ渡す
+    # （再読み込み・別タブでも進捗確認と停止ができる）。
+    # 完了した実行は渡さない（結果は保存しない）。
+    current = running_run()
     with db() as conn:
-        rows = list_screening_rows(conn)
+        rows = apply_run_results(list_screening_rows(conn), current)
         industries = screening_industries(conn)
         screening_templates = conn.execute(
             "SELECT * FROM ai_screening_request_templates ORDER BY id"
@@ -96,7 +100,7 @@ def ai_screening_page(request: Request):
         request, "ai_screening.html",
         dict(rows=rows, industries=industries,
              screening_templates=screening_templates,
-             connections=connections),
+             connections=connections, running_run=current),
     )
 
 

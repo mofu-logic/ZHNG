@@ -30,10 +30,10 @@
   </label>
   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
     <button type="button" class="subbtn" id="screening-template-save">要望テンプレートを保存する</button>
-    <button type="button" id="screening-run"{% if not connections or not rows %} disabled{% endif %}>表示中の銘柄で実行する</button>
-    <button type="button" class="subbtn" id="screening-stop" style="display:none">停止する</button>
+    <button type="button" id="screening-run"{% if not connections or not rows or running_run %} disabled{% endif %}>表示中の銘柄で実行する</button>
+    <button type="button" class="subbtn" id="screening-stop"{% if not running_run %} style="display:none"{% endif %}>停止する</button>
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
-    <span id="screening-progress"></span>
+    <span id="screening-progress">{% if running_run %}{{ running_run.done_count }}／{{ running_run.total_count }}銘柄 完了{% endif %}</span>
   </div>
   <div class="save-error" id="screening-error" style="display:none"></div>
 </form>
@@ -148,7 +148,11 @@
   let currentRunId = null;
   let lastRun = null;
   let running = false;
+  let stopRequested = false;
   let pollTimer = null;
+  // 実行中の実行（再読み込み・別タブからの再接続用）。完了した
+  // 実行は渡されない（結果は保存しない）。
+  const INITIAL_RUN = {{ running_run|tojson }};
 
   const runBtn = document.getElementById('screening-run');
   const stopBtn = document.getElementById('screening-stop');
@@ -421,10 +425,12 @@
     if (run.status === 'succeeded') text += '（完了しました）';
     if (run.status === 'cancelled') text += '（停止しました）';
     if (run.status === 'failed') text += '（失敗しました）';
+    if (run.error) text += ' ' + run.error;
     progressEl.textContent = text;
   }
   function finishRunUi() {
     running = false;
+    stopRequested = false;
     stopBtn.style.display = 'none';
     stopBtn.disabled = false;
     if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
@@ -458,6 +464,7 @@
     }
   }
   runBtn.addEventListener('click', async () => {
+    if (running) return;
     const codes = displayedCodes();
     const request = requestArea.value.trim();
     if (!request) {
@@ -467,46 +474,84 @@
       });
       return;
     }
-    const r = await fetch('/api/v1/ai-screening-runs', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({
-        codes,
-        connection_id: Number(connectionSelect.value),
-        request,
-      }),
+    // 押した直後に無効化して二重押しを防ぐ（withBusy の型）。
+    // 通信失敗・開始失敗では理由を表示し、ボタンは戻る。
+    await withBusy(runBtn, async () => {
+      let r;
+      try {
+        r = await fetch('/api/v1/ai-screening-runs', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            codes,
+            connection_id: Number(connectionSelect.value),
+            request,
+          }),
+        });
+      } catch (e) {
+        await showDialog({
+          title: 'AIスクリーニングを実行できませんでした',
+          message: '接続を確認して、もう一度実行してください。',
+        });
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        await showDialog({
+          title: 'AIスクリーニングを実行できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
+        return;
+      }
+      currentRunId = d.id;
+      running = true;
+      stopRequested = false;
+      stopBtn.style.display = '';
+      stopBtn.disabled = false;
+      screeningTbody.querySelectorAll('[data-score]')
+        .forEach(cell => { cell.textContent = ''; });
+      screeningTbody.querySelectorAll('[data-reason]')
+        .forEach(cell => { cell.textContent = ''; });
+      applyRun(d);
+      pollTimer = setTimeout(pollRun, 500);
     });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      await showDialog({
-        title: 'AIスクリーニングを実行できませんでした',
-        message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
-      });
-      return;
-    }
-    currentRunId = d.id;
-    running = true;
-    runBtn.disabled = true;
-    stopBtn.style.display = '';
-    stopBtn.disabled = false;
-    screeningTbody.querySelectorAll('[data-score]')
-      .forEach(cell => { cell.textContent = ''; });
-    screeningTbody.querySelectorAll('[data-reason]')
-      .forEach(cell => { cell.textContent = ''; });
-    applyRun(d);
-    pollTimer = setTimeout(pollRun, 500);
+    // withBusy がボタンを戻すため、実行中なら無効のままにする
+    updateRunButton();
   });
   stopBtn.addEventListener('click', async () => {
-    if (!currentRunId) return;
-    stopBtn.disabled = true;
-    await fetch(
-      '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId)
-        + '/cancel',
-      {method: 'POST'});
-    // Polling continues until the run reports its final state;
-    // completed scores and reasons stay in the table.
-    if (pollTimer) clearTimeout(pollTimer);
-    pollTimer = setTimeout(pollRun, 500);
+    if (!currentRunId || stopRequested) return;
+    // 押した直後に無効化して二重押しを防ぐ（withBusy の型）。
+    // 通信失敗・停止失敗では理由を表示し、ボタンは戻る。
+    await withBusy(stopBtn, async () => {
+      let r;
+      try {
+        r = await fetch(
+          '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId)
+            + '/cancel',
+          {method: 'POST'});
+      } catch (e) {
+        await showDialog({
+          title: 'AIスクリーニングを停止できませんでした',
+          message: '接続を確認して、もう一度停止してください。',
+        });
+        return;
+      }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        await showDialog({
+          title: 'AIスクリーニングを停止できませんでした',
+          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+        });
+        return;
+      }
+      stopRequested = true;
+      // Polling continues until the run reports its final state;
+      // completed scores and reasons stay in the table.
+      if (pollTimer) clearTimeout(pollTimer);
+      pollTimer = setTimeout(pollRun, 500);
+    });
+    // withBusy がボタンを戻すため、停止要求済みなら無効のままにする
+    if (stopRequested) stopBtn.disabled = true;
   });
 
   // buildPolicyChecks is defined in base.html's trailing script,
@@ -515,6 +560,16 @@
     policyChecks = buildPolicyChecks(
       '', document.getElementById('sf-policy-checks'));
     screeningStripe();
+    if (INITIAL_RUN) {
+      // 実行中に再読み込み・別タブで開いた場合の再接続:
+      // 進捗確認（ポーリング）と停止を再開する。
+      currentRunId = INITIAL_RUN.id;
+      running = true;
+      stopBtn.style.display = '';
+      stopBtn.disabled = false;
+      applyRun(INITIAL_RUN);
+      pollTimer = setTimeout(pollRun, 500);
+    }
     updateRunButton();
   });
 </script>

@@ -512,3 +512,91 @@ def test_filter_unclassified_industry_and_sort_reason(
     codes = _rows(client, run_id=run_id, sort="reason", dir="asc")
     assert codes[:2] == ["1111", "2222"]
     assert codes[2:] == ["3333", "4444"]
+
+
+# ------------------------------------------- レビュー要対応（PR #668）
+
+def test_readme_screen_list_has_ai_screening():
+    from pathlib import Path
+
+    readme = (
+        Path(__file__).resolve().parent.parent / "README.md"
+    ).read_text(encoding="utf-8")
+    row = "| AI相談 | `/ai-screening` |" \
+        " [ai-screening.md](docs/screens/ai-screening.md) |"
+    assert row in readme
+    # 購入候補と資産の間（メニューと同じ並び）
+    assert (readme.index("| 購入候補 |") < readme.index(row)
+            < readme.index("| 資産 |"))
+
+
+def test_page_reconnects_to_running_run(client, db):
+    """実行中の再読み込み・別タブでも進捗確認と停止ができる。
+
+    結果を保存しない仕様と矛盾しないよう、再接続するのは
+    実行中の実行だけで、完了した実行の結果は画面に出さない。
+    """
+    from app.core import ai_screening
+
+    _seed(db)
+    connection_id = _seed_connection(db)
+    run = ai_screening.start_run(
+        ["1111", "2222"], connection_id, "評価してください")
+    html = client.get(PAGE).text
+    # 実行中の実行が画面に渡り、ポーリング再開と停止ができる
+    assert run["id"] in html
+    assert "pollRun" in html
+    # 停止ボタンが見え、実行ボタンは無効（サーバ描画の初期状態）
+    assert "id=\"screening-stop\" style=\"display:none\"" not in html
+    run_btn = re.search(
+        r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
+    assert "disabled" in run_btn
+    # 進捗が初期表示される
+    assert "0／2銘柄 完了" in html
+    # 完了後は再接続しない（結果は保存されず、画面にも出ない）
+    ai_screening.execute_run(
+        run["id"],
+        evaluate=lambda code, is_cancelled: (70.0, "完了後の理由"))
+    html = client.get(PAGE).text
+    assert run["id"] not in html
+    assert "完了後の理由" not in html
+
+
+def test_execute_run_start_failure_finishes_failed(db, monkeypatch):
+    """実行開始時のDB取得で例外が出ても running のまま固着しない。"""
+    from app.core import ai_screening
+
+    _seed(db)
+    connection_id = _seed_connection(db)
+    run = ai_screening.start_run(
+        ["1111"], connection_id, "評価してください")
+
+    def broken_db():
+        raise RuntimeError("DBに接続できませんでした")
+
+    monkeypatch.setattr(ai_screening, "db", broken_db)
+    ai_screening.execute_run(run["id"])
+    finished = ai_screening.get_run(run["id"])
+    assert finished["status"] == "failed"
+    assert "DBに接続できませんでした" in (finished["error"] or "")
+    # 固着していないので次の実行を開始できる
+    monkeypatch.undo()
+    next_run = ai_screening.start_run(
+        ["1111"], connection_id, "評価してください")
+    assert next_run["status"] == "running"
+
+
+def test_run_and_stop_buttons_guard_double_press_and_failure(
+        client, db):
+    """実行・停止は押した直後に無効化し、通信失敗時は理由を
+    表示してボタンが戻る（保有株のニュース・withBusy の型）。"""
+    _seed(db)
+    _seed_connection(db)
+    html = client.get(PAGE).text
+    # 実行・停止とも withBusy で包む（押した直後に無効化され、
+    # 失敗時も finally で戻る）
+    assert "withBusy(runBtn" in html
+    assert "withBusy(stopBtn" in html
+    # 通信失敗（fetch の例外）でも理由を表示する
+    assert "接続を確認して、もう一度実行してください" in html
+    assert "接続を確認して、もう一度停止してください" in html
