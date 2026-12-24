@@ -136,6 +136,20 @@ def test_typography_steps_match_app_css():
     assert FM["typography"]["font-family"] in CSS
 
 
+def test_line_height_token_matches_dialog_body():
+    # Issue #718: the line height is 1.6. The dialog body used to
+    # carry its own 1.65 in both the DESIGN.md body and app.css,
+    # which no token check covered.
+    assert FM["typography"]["line-height"] == "1.6"
+    m = re.search(r"\.dlg-msg\s*\{([^}]*)\}", CSS)
+    assert m, "app.css must define .dlg-msg"
+    lh = re.search(r"line-height:\s*([0-9.]+)", m.group(1))
+    assert lh and lh.group(1) == FM["typography"]["line-height"]
+    body = DESIGN.split("\n---\n", 1)[1]
+    assert "1.65" not in body
+    assert "1.65" not in CSS
+
+
 def test_chart_palette_matches_config():
     assert tuple(FM["chart-palette"]) == INDUSTRY_PALETTE
 

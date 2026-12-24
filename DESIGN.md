@@ -392,7 +392,7 @@ motion:
 - **タブ**：pill 形の並び。選択中は navy 背景に白文字。
 - **ダイアログ**：ネイティブの dialog 要素を showModal() で開き、背面
   （::backdrop）の上に白面・角丸 `rounded.dialog`・影 `shadows.dialog`。
-  タイトル dialog-title 太字、本文 table／行間 1.65。ボタンは右寄せ（取消＝副ボタン、確定＝主要、
+  タイトル dialog-title 太字、本文 table／行間 `typography.line-height`。ボタンは右寄せ（取消＝副ボタン、確定＝主要、
   危険時は danger）。Esc と背面クリックで閉じる（取消扱い）。
   開いた直後のフォーカス先は autofocus で明示する（入力系は先頭の
   入力欄、選択・確認系はキャンセル）。明示しないとスクロール領域や
