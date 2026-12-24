@@ -118,13 +118,16 @@ def test_dashboard_has_no_policy_select():
 
 
 def test_dashboard_uses_shared_build_policy_checks():
+    # #721: the filter checkboxes are server-rendered (the shared
+    # policy_checks macro) so inserting them after display does
+    # not shift the page; the script only collects the inputs.
     src = _src()
-    assert "buildPolicyChecks(" in src, (
-        "dashboard.html must build the policy filter checkboxes "
-        "with the shared buildPolicyChecks from base.html"
+    assert "{{ policy_checks() }}" in src, (
+        "dashboard.html must render the policy filter checkboxes "
+        "with the shared policy_checks macro"
     )
     assert "f-policy-checks" in src, (
-        "the checkboxes must be built into the container with "
+        "the checkboxes live in the container with "
         "id=\"f-policy-checks\""
     )
 
@@ -144,48 +147,20 @@ def test_dashboard_does_not_duplicate_policy_parts():
 
 
 def test_dashboard_does_not_call_build_policy_checks_at_top_level():
-    # #120 regression: base.html's shared script runs after the
-    # content block, so a top-level call here raises
-    # "buildPolicyChecks is not defined" and kills the script.
-    depths = []
-    for script in _scripts(_src()):
-        depth = 0
-        i = 0
-        needle = "buildPolicyChecks("
-        while i < len(script):
-            if script.startswith(needle, i):
-                depths.append(depth)
-                i += len(needle)
-                continue
-            ch = script[i]
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth -= 1
-            i += 1
-    assert depths, "dashboard.html must call buildPolicyChecks"
-    assert all(d >= 1 for d in depths), (
-        "buildPolicyChecks must not be called at top level of a "
-        f"dashboard.html script (depths={depths}); defer it "
-        "inside a DOMContentLoaded handler"
-    )
+    # #721: the filter checkboxes are server-rendered, so the
+    # dashboard script must not build them in JS at all (the #120
+    # top-level call hazard is gone with the call itself).
+    assert "buildPolicyChecks(" not in _src()
 
 
 def test_build_policy_checks_call_is_deferred_to_domcontentloaded():
-    for script in _scripts(_src()):
-        if "buildPolicyChecks(" not in script:
-            continue
-        assert "DOMContentLoaded" in script, (
-            "the script that builds the policy filter checkboxes "
-            "must defer the call to a DOMContentLoaded handler: "
-            "base.html defines buildPolicyChecks only in its "
-            "trailing script, after the content block"
-        )
-        assert script.index("DOMContentLoaded") < script.index(
-            "buildPolicyChecks("
-        )
-        return
-    raise AssertionError("no dashboard script calls buildPolicyChecks")
+    # #721: server-rendered; the script collects the inputs inside
+    # the DOMContentLoaded handler instead.
+    src = _src()
+    assert "buildPolicyChecks(" not in src
+    assert "fpc.querySelectorAll('input')" in src
+    assert src.index("DOMContentLoaded") < src.index(
+        "fpc.querySelectorAll('input')")
 
 
 # ------------------------------------------------------- filter logic

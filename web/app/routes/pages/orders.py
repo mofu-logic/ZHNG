@@ -6,6 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES, JST, TRADE_STATUSES
 from app.db import db
+from app.routes.pages.common import saved_sort
 from app.services import (
     correction_dialog_defaults,
     derive_trade_status,
@@ -247,8 +248,8 @@ def _sort_stock_events(rows, sort_key, sort_dir):
 @router.get("/orders-and-stock-events", response_class=HTMLResponse)
 def orders(request: Request):
     with db() as conn:
-        buys = _load_buys(conn)
-        sales = _load_sales(conn)
+        buys = _load_buys(conn, *saved_sort(request, "buys"))
+        sales = _load_sales(conn, *saved_sort(request, "sales"))
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY name"
         ).fetchall()
@@ -267,7 +268,9 @@ def orders(request: Request):
                 " WHERE COALESCE(policy, '') <> ''"
             ).fetchall()
         }
-        stock_events = list_stock_events(conn)
+        stock_events = _sort_stock_events(
+            list_stock_events(conn),
+            *saved_sort(request, "stock-events"))
     return templates.TemplateResponse(
         request, "orders.html",
         dict(buys=buys, sales=sales, account_types=ACCOUNT_TYPES,

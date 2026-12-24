@@ -22,6 +22,7 @@ from app.core.ai_screening_table import (
     sort_by_result,
 )
 from app.db import db
+from app.routes.pages.common import saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -88,8 +89,15 @@ def ai_screening_page(request: Request):
     # （再読み込み・別タブでも進捗確認と停止ができる）。
     # 完了した実行は渡さない（結果は保存しない）。
     current = running_run()
+    sort_key, sort_dir = saved_sort(request, "ai-screening-table")
     with db() as conn:
-        rows = apply_run_results(list_screening_rows(conn), current)
+        rows = list_screening_rows(
+            conn, None,
+            None if sort_key in RESULT_SORT_KEYS else sort_key,
+            sort_dir)
+        rows = apply_run_results(rows, current)
+        if sort_key in RESULT_SORT_KEYS:
+            rows = sort_by_result(rows, sort_key, sort_dir)
         industries = screening_industries(conn)
         screening_templates = conn.execute(
             "SELECT * FROM ai_screening_request_templates ORDER BY id"

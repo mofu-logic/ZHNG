@@ -289,19 +289,17 @@ def test_catalog_progress_sample_shows_count(client):
 
 def test_catalog_table_toolbar_count_at_left(client):
     page = _page(client)
-    # 実画面（dashboard.html 等）と同じ構造で確認する:
-    # .fcount は単独の div に入り、その div が表の .tblwrap の
-    # 直前に置かれる。.tbltoolbar 自体はテンプレートに書かず、
-    # base.html の共通スクリプトが生成して .fcount を左端に
-    # 取り込む（tests/test_sort_toolbar_229.py のピンと同趣旨で、
-    # サーバ描画 HTML のテンプレート由来部分に .tbltoolbar は無い）。
+    # 実画面（dashboard.html 等）と同じ構造で確認する（#721）:
+    # .fcount はサーバ描画の .tbltoolbar 行の左端に入り、その行が
+    # 表の .tblwrap の直前に置かれる。共通スクリプトはその行を
+    # 再利用してボタンを足すだけなので、表示後にずれない。
     m = re.search(
-        r'<div><span class="fcount"[^>]*>データ数：(\d+)件</span></div>\s*'
+        r'<div class="tbltoolbar"><span class="fcount"[^>]*>データ数：(\d+)件</span></div>\s*'
         r'<div class="tblwrap">',
         page,
     )
     assert m, (
-        ".fcount（データ数：〇〇件）が単独の div で表の .tblwrap の "
+        ".fcount（データ数：〇〇件）が .tbltoolbar 行で表の .tblwrap の "
         "直前にありません"
     )
     # 件数は初期描画の見本データの行数と一致する。

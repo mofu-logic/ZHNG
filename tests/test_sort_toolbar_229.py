@@ -193,7 +193,9 @@ def test_clear_button_lives_inside_the_toolbar(client, db):
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        assert "toolbar.appendChild(clearBtn)" in page, path
+        # #721: inserted into the (reused) toolbar row, after
+        # the count and before the page's own operations.
+        assert "toolbar.insertBefore(clearBtn, before)" in page, path
         # Spacing belongs to the toolbar CSS, not to an inline
         # margin on the button (the pre-#229 wiring set one).
         assert "clearBtn.style.margin" not in page, path
@@ -208,13 +210,16 @@ def test_toolbar_adopts_the_preceding_fcount_as_its_left_element(
     # wrapper and adopts a .fcount pill found inside it.
     assert "anchor.previousElementSibling" in page
     assert _near(
-        page, "anchor.previousElementSibling", "querySelector('.fcount')"
+        page, "anchor.previousElementSibling", "querySelector('.fcount')",
+        window=600,
     )
-    assert "toolbar.appendChild(fcount)" in page
-    # Left before right: the pill is appended before the button.
-    assert page.index("toolbar.appendChild(fcount)") < page.index(
-        "toolbar.appendChild(clearBtn)"
-    )
+    # #721: the server-rendered toolbar row is reused as-is (the
+    # count stays at its left end; moving it into a fresh row
+    # shifted the table after display). The clear button goes in
+    # after the count.
+    assert "prev.classList.contains('tbltoolbar')" in page
+    assert "toolbar = prev" in page
+    assert "toolbar.insertBefore(clearBtn, before)" in page
 
 
 # ---------------------------------------------------------- toolbar CSS
@@ -263,7 +268,7 @@ def test_clear_button_keeps_its_217_contract(client, db):
     page = client.get("/candidates").text
     assert page.count("ソートをクリア") == 1
     assert "clearBtn.className = 'subbtn'" in page
-    assert "localStorage.removeItem(sortStorageKey(table)" in page
+    assert "clearSavedSort(table)" in page
 
 
 def test_no_page_template_keeps_its_own_toolbar():
@@ -292,6 +297,10 @@ def test_no_page_template_keeps_its_own_toolbar():
             "_investment_trusts_section.html",
             # ai_screening.html: 同じ静的形式（件数は左端、#667）
             "ai_screening.html",
+            # component_catalog.html: 部品見本の表も同じ静的形式
+            # （件数は左端、列表示の見本は空のツールバー行を先に
+            # 置いて表示後のずれを無くす、#721）
+            "component_catalog.html",
         ):
             continue
         src = p.read_text(encoding="utf-8")
