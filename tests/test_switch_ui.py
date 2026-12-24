@@ -139,7 +139,8 @@ def test_switch_knob_rule(rules):
     assert "content" in body
     # Round knob.
     assert "border-radius" in body
-    assert "50%" in body or "var(--radius-pill)" in body
+    assert ("50%" in body or "var(--radius-pill)" in body
+            or "var(--radius-circle)" in body)
     # The knob slides: its transition targets the transform.
     assert "transition" in body and "transform" in body
     assert "var(--motion-fast)" in body

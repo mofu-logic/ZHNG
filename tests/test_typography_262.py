@@ -19,7 +19,8 @@ These tests pin that app.css and the templates use no font-size or
 font-weight outside the scale, that the known off-scale spots are
 aligned (.side-item 15px -> 14.5px, .kpi .t 13.5px -> 13px, the
 12.5px spots -> 13px, .name weight 600 -> 700), and that DESIGN.md
-section 3 records the type.
+the front matter holds the values and section 3 records
+the roles (Issue #704).
 """
 import re
 from pathlib import Path
@@ -55,15 +56,23 @@ def _decls(selector):
 
 
 def test_design_section_defines_all_steps():
-    section = DESIGN.split("## 3. タイポグラフィ", 1)[1].split("\n## ", 1)[0]
+    # Token values are canonical in the front matter (Issue #704);
+    # section 3 ties each token to its role and carries no sizes.
+    front_matter = DESIGN.split("\n---\n", 1)[0]
     for size in sorted(SCALE):
-        assert size in section, f"DESIGN.md section 3 must define {size}"
+        assert size in front_matter, (
+            f"DESIGN.md front matter must define {size}")
+    assert '"Hiragino Sans", "Noto Sans JP", system-ui, sans-serif' \
+        in front_matter
+    section = DESIGN.split("## 3. タイポグラフィ", 1)[1].split("\n## ", 1)[0]
+    for token in ("kpi-value", "kpi-label", "heading", "dialog-title",
+                  "base", "table", "note", "small",
+                  "weight-normal", "weight-emphasis"):
+        assert token in section, f"section 3 must tie {token} to a role"
     for meaning in ("KPI", "見出し", "ダイアログ", "件数", "本文", "表",
                     "ボタン", "タブ", "入力", "注記", "ラベル", "補助"):
-        assert meaning in section, f"section 3 must tie a size to {meaning}"
-    assert "400" in section and "700" in section
+        assert meaning in section, f"section 3 must tie a token to {meaning}"
     assert "新しい部品" in section and "段階から選ぶ" in section
-    assert '"Hiragino Sans", "Noto Sans JP", system-ui, sans-serif' in section
 
 
 def test_design_has_no_off_scale_sizes():
