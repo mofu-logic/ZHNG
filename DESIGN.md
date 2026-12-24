@@ -80,7 +80,7 @@ motion:
   sidebar: 0.18s ease
   spinner: 0.8s
   dialog-rise: 6px
-  page-transition: 0.3s
+  page: 0.3s
 ---
 
 # DESIGN.md
@@ -513,7 +513,7 @@ motion:
   `motion.fast`、サイドバーの開閉は `motion.sidebar`。
 - ダイアログは「背面フェード＋本体が `motion.dialog-rise` 上がって
   等倍に戻る」で出す。
-- 画面切り替えは View Transitions で行い、`motion.page-transition`
+- 画面切り替えは View Transitions で行い、`motion.page`
   程度で終わる。その他の新しい動きは、入れる前にこのファイルへ1行の
   仕様を足してから実装する。
 - `prefers-reduced-motion` の利用者には空間的な動き（サイドバー幅・
@@ -531,8 +531,11 @@ motion:
 - 共通 CSS は静的ファイル（app.css）に置き、全画面で同じ
   1ファイルを読み込む。
 - ダイアログはネイティブの dialog 要素へ移行済み（#441）。ツール
-  チップは手作り div で運用中だが、Popover API へ寄せる方針（提案）。
+  チップは手作り div で運用中だが、Popover API へ移行する（採用決定）。
   移行は部品単位で、見た目の仕様はこのファイルのまま変えない。
+  キーボード開閉（フォーカスで表示、Esc で閉じる）を保つ。
+  Popover API 未対応のブラウザ（Chrome・Edge 114 未満、Firefox 125 未満、
+  Safari 17 未満）では title 属性表示へ落とし、説明文を失わない。
 - CSS フレームワーク、CSS ビルド工程（Sass 等）、アイコンフォントは導入しない。
   アイコンは現行どおりインライン SVG（線画、stroke 1.8〜2）で統一する。
 

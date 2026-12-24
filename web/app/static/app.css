@@ -40,7 +40,7 @@
     --motion-sidebar: 0.18s ease;
     --motion-spinner: 0.8s;
     --motion-dialog-rise: 6px;
-    --motion-page-transition: 0.3s;
+    --motion-page: 0.3s;
     --shadow-dialog: 0 12px 40px rgba(0,0,0,.3);
     --shadow-tooltip: 0 4px 16px rgba(0,0,0,.25);
     --shadow-toast: 0 4px 16px rgba(20,28,45,0.24);
@@ -196,6 +196,19 @@
 /* AI answer math (KaTeX, #391): wide display formulas scroll
    horizontally instead of breaking the layout. */
 .ai-answer .katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.2em 0; }
+
+/* 画面切り替え（DESIGN.md 第8節）: cross-document の
+   View Transitions で、0.3秒程度のクロスフェードにする。
+   動かすのは不透明度のみ。prefers-reduced-motion の利用者には
+   有効にしないため no-preference の内側にだけ置く。対応して
+   いないブラウザでは従来どおり即時切り替えになる。 */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: var(--motion-page);
+  }
+}
 
 /* prefers-reduced-motion: 空間的な動き（サイドバー幅・ダイアログの
    変形・スイッチのつまみ移動）は止める。色・不透明度の遷移は
