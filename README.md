@@ -21,49 +21,17 @@
   含まれていませんし、コミットもしないでください。初期データも
   含まれないため、セットアップ直後は保有データは空の状態から
   始まります。
-- 株価（終値・四本値・出来高）は各取引所の株式相場表（日報PDF）
-  から取り込みます。東証分は人がダウンロードしたPDFをPC側
-  スクリプト（`tools/windows/Watch-StockQuotations.ps1`）が
-  転送し、名証・福証・札証分は1日1回取得します。配当予想・
-  市場・業種の取得元は
-  J-Quants（無料枠は12週間遅延）から蓄積し、銘柄名はEDINET蓄積の
-  発行者提出の最新の提出者名（法人格除去）を正として、引けない
-  銘柄だけJ-Quants銘柄マスタや相場表由来マスタで補います。
-  PBR・自己資本比率・時価総額・ROEはEDINET財務系列の直近年度と最新終値から
-  一般的な定義で計算します。J-Quantsに無い銘柄の
-  市場・業種は相場表由来マスタで埋め、夜間バッチ
-  （毎日01:00 JST固定）で反映します。データと取得元の一覧は
-  [docs/data-sources.md](docs/data-sources.md) にあります。新規登録時の
-  市場・業種の銘柄コード解決は登録済み銘柄・J-Quants銘柄マスタ・
-  相場表由来マスタの優先順位で、銘柄名はEDINET提出者名を
-  正とします（名証・福証・札証
-  のみの銘柄や上場直後の銘柄も登録できます）。手順は
-  [運用手順書](docs/runbook.md)「株式相場表の取り込み」を
-  参照してください。
+- 株価は各取引所の株式相場表（日報PDF）から取り込みます
+  （東証分は人が手動でダウンロードします）。データごとの
+  取得元・遅延・規約上の注意の一覧は
+  [docs/data-sources.md](docs/data-sources.md) が正で、取り込みの
+  手順は[運用手順書](docs/runbook.md)「株式相場表の取り込み」に
+  あります。
 
 ## 画面一覧
 
-画面ごとの目的・表示項目・決定の正は
-[画面仕様（docs/screens/）](docs/screens/README.md) です。
-ここでは一覧とリンクだけを示します。
-
-| 画面 | パス | 画面仕様 |
-| --- | --- | --- |
-| サマリー | `/summary` | [summary.md](docs/screens/summary.md) |
-| 保有銘柄一覧 | `/` | [holdings.md](docs/screens/holdings.md) |
-| 銘柄詳細 | `/stocks/{銘柄コード}` | [stock-detail.md](docs/screens/stock-detail.md) |
-| 注文と株式イベント | `/orders-and-stock-events` | [transactions.md](docs/screens/transactions.md) |
-| 配当・優待マスタ | `/master` | [master.md](docs/screens/master.md) |
-| 優待メモ | `/benefit-memos` | [benefit-memos.md](docs/screens/benefit-memos.md) |
-| 購入候補 | `/candidates` | [candidates.md](docs/screens/candidates.md) |
-| AIスクリーニング | `/ai-screening` | [ai-screening.md](docs/screens/ai-screening.md) |
-| 資産 | `/assets` | [assets.md](docs/screens/assets.md) |
-| 費用 | `/expenses` | [expenses.md](docs/screens/expenses.md) |
-| 設定 | `/settings` | [settings.md](docs/screens/settings.md) |
-| データ更新 | `/data` | [data-update.md](docs/screens/data-update.md) |
-| ログ | `/logs` | [logs.md](docs/screens/logs.md) |
-| AI相談ページ | `/consultations/{相談ID}` | [ai-consultation.md](docs/screens/ai-consultation.md) |
-| 部品見本 | `/component-catalog` | [component-catalog.md](docs/screens/component-catalog.md) |
+画面の一覧（画面名・パス）と、画面ごとの目的・表示項目・決定の
+正は[画面仕様（docs/screens/）](docs/screens/README.md)です。
 
 ## 構成
 
@@ -148,20 +116,6 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 手順と合っているか見直します（観点は
 `.agents/skills/review-checklist/SKILL.md`）。
 
-## 開発と運用の入口
-
-- 作業の指針（人間・AI 共通）：[AGENTS.md](AGENTS.md)
-- 変更の進め方：小さな PR 単位で進めます。手順は
-  [.agents/skills/pr-pipeline/SKILL.md](.agents/skills/pr-pipeline/SKILL.md)、
-  レビュー観点は
-  [.agents/skills/review-checklist/SKILL.md](.agents/skills/review-checklist/SKILL.md)、
-  テスト実行は
-  [.agents/skills/run-tests/SKILL.md](.agents/skills/run-tests/SKILL.md)
-  が正典です。CI は分岐カバレッジ 95% 未満を失敗とします。
-- デプロイ・マイグレーション・夜間バッチ・バックアップと復旧・
-  障害時の確認：[運用手順書（docs/runbook.md）](docs/runbook.md)
-- Web API の仕様の正は、起動中のアプリの `/openapi.json` です。
-
 ## ドキュメントへの案内
 
 同じ事実を複数箇所に書かない方針です。知りたいことに応じて、
@@ -178,3 +132,4 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | データと取得元（遅延・手動取得・規約上の注意） | [docs/data-sources.md](docs/data-sources.md) |
 | スキーマそのもの | `web/migrations/`（Alembic） |
 | 作業の指針と手順（PR・レビュー・テスト） | [AGENTS.md](AGENTS.md) と `.agents/skills/` |
+| Web API の仕様 | 起動中のアプリの `/openapi.json` |
