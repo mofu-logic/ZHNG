@@ -40,7 +40,9 @@ def _no_preference_block(css):
 
 def test_design_spec_line_exists():
     design = DESIGN_MD.read_text(encoding="utf-8")
-    assert "画面切り替えは View Transitions で行い、0.3秒程度で終わる" in design
+    # 値の正はフロントマター motion.page（#704）。本文はトークン参照。
+    assert "画面切り替えは View Transitions で行い" in design
+    assert "motion.page" in design
 
 
 def test_motion_page_token_is_0_3s():

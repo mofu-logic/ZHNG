@@ -57,7 +57,8 @@ BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 BENEFIT_TYPES = ("自動送付型", "申込型")
 BENEFIT_APPLICATION_STATUSES = ("未申込", "配達待ち", "到着済")
 
-# 業種別比率グラフのカテゴリ色10色（DESIGN.md 第7節のパレット）。
+# 業種別比率グラフのカテゴリ色10色。値と並びの正は DESIGN.md
+# フロントマターの chart-palette で、ここはその実装として追随する。
 # 画面側はこの順に割り当て、グラフ側で独自の色を持たない。
 INDUSTRY_PALETTE = (
     "#20304d", "#38557f", "#4a7fb5", "#7ba7cc", "#2e8b8b",

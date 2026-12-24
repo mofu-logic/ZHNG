@@ -153,25 +153,26 @@ def test_css_toast_fades_out_and_does_not_block():
 
 
 def test_css_toast_uses_new_colors():
+    # Values are canonical in the DESIGN.md front matter (toast-bg /
+    # surface, Issue #704); the rule references the tokens and the
+    # token test pins the values.
     block = _toast_css_block()
-    assert re.search(r"background(?:-color)?\s*:\s*#595959\b", block, re.I), (
-        ".toast の背景が #595959 ではありません"
+    assert "background: var(--color-toast-bg)" in block, (
+        ".toast の背景が toast-bg トークンではありません"
     )
-    assert re.search(r"(?<!-)color\s*:\s*#ffffff\b", block, re.I), (
-        ".toast の文字色が #ffffff ではありません"
+    assert "color: var(--color-surface)" in block, (
+        ".toast の文字色が surface トークンではありません"
     )
 
 
 def test_css_toast_has_new_border_and_shadow():
     block = _toast_css_block()
-    assert re.search(
-        r"border\s*:\s*1px\s+solid\s+#4d4d4d\b", block, re.I
-    ), ".toast の枠線が 1px solid #4d4d4d ではありません"
-    normalized = re.sub(r"\s+", " ", block)
-    normalized = normalized.replace("rgba(20, 28, 45, 0.24)", "rgba(20,28,45,0.24)")
-    assert "box-shadow" in normalized and re.search(
-        r"box-shadow\s*:\s*0 4px 16px rgba\(20,28,45,0\.24\)", normalized
-    ), ".toast の影が 0 4px 16px rgba(20,28,45,0.24) ではありません"
+    assert "border: 1px solid var(--color-toast-border)" in block, (
+        ".toast の枠線が 1px solid toast-border トークンではありません"
+    )
+    assert "box-shadow: var(--shadow-toast)" in block, (
+        ".toast の影が shadows.toast トークンではありません"
+    )
 
 
 def test_show_toast_starts_fade_after_about_one_second():
