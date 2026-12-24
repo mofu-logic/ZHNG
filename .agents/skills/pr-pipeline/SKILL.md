@@ -191,7 +191,7 @@ description: このリポジトリの変更を小さな PR で進める手順。
 | web イメージがビルドできること | CI `docker-build`（`.github/workflows/ci.yml`） |
 | 秘密情報をコミットしないこと | CI `gitleaks`（`.github/workflows/ci.yml`） |
 | コミット作者はろじさんのアドレス（`mofu-logic@users.noreply.github.com`、スカッシュマージ後の main は `77184497+mofu-logic@users.noreply.github.com`）とし、他アカウントの Co-authored-by を入れないこと | CI `commit-author`（`tools/check_commit_authors.py`、`.github/workflows/ci.yml`）。例外：Dependabot の PR はジョブをスキップし、作者が正確に `49699333+dependabot[bot]@users.noreply.github.com` のコミット（スカッシュマージ後の main コミット）は Co-authored-by ごと検査対象から外す |
-| ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 4件（`tests`／`python-check`／`docker-build`／`gitleaks`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
+| ブランチを削除しないこと、force push しないこと、マージはスカッシュのみとすること、上記の CI 5件（`tests`／`python-check`／`docker-build`／`gitleaks`／`commit-author`）を必須とすること | GitHub ルールセット `ZHNG-Rules` |
 | 設定値の連動、文言の照合（DESIGN.md 第12節「用語」）、入力検証の同時実装、デッドコードを生じさせないこと、ADR の照合 | レビュー（人）（`review-checklist` の観点（一般／設計／実装）） |
 | ルール文書（`DESIGN.md`、`AGENTS.md`、`.agents/skills` 配下など）の編集はルール変更が目的の Issue の場合だけとし、ルールの変更が目的でない PR にルール変更を含めないこと | レビュー（人）（`review-checklist` の観点（一般）「ルール変更の混入」） |
 | 画面は部品見本・既存画面の実物を参照して作り、部品見本に無い部品・形は勝手に作らず仕様を決める側に差し戻すこと | レビュー（人）（`review-checklist` の観点（設計）「部品・操作パターンの照合」） |
