@@ -1,8 +1,11 @@
-"""Issue #667: AI相談メニュー（AIスクリーニング画面）。
+"""Issue #667: AIスクリーニング画面（メニュー名は Issue #677 で
+「AI相談」から「AIスクリーニング」に改名）。
 
 仕様の正典は Issue #667。固定する振る舞い:
 
-- サイドメニューは購入候補の次に「AI相談」（/ai-screening）。
+- サイドメニューは購入候補の次に「AIスクリーニング」
+  （/ai-screening、Issue #677 で改名）。ページ見出し（h1）も
+  「AIスクリーニング」で、個別銘柄のAI相談と混同しない。
   画面は AIスクリーニング節 → 銘柄の表の順。
 - 母集団は保有銘柄と購入候補の和集合（銘柄ごとに1行）。
   区分は保有のみ／候補のみ／両方。
@@ -119,7 +122,10 @@ def test_page_menu_section_and_table(client, db):
             < html.index('href="/ai-screening"')
             < html.index("side-divider")
             < html.index('href="/assets"'))
-    assert ">AI相談<" in html
+    assert 'title="AIスクリーニング"' in html
+    assert '<span class="side-label">AIスクリーニング</span>' in html
+    assert "<h1>AIスクリーニング</h1>" in html
+    assert ">AI相談<" not in html
     # AIスクリーニング節が表より前
     assert html.index("AIスクリーニング") < html.index(
         'id="ai-screening-table"')
@@ -526,7 +532,7 @@ def test_readme_screen_list_has_ai_screening():
     readme = (
         Path(__file__).resolve().parent.parent / "README.md"
     ).read_text(encoding="utf-8")
-    row = "| AI相談 | `/ai-screening` |" \
+    row = "| AIスクリーニング | `/ai-screening` |" \
         " [ai-screening.md](docs/screens/ai-screening.md) |"
     assert row in readme
     # 購入候補と資産の間（メニューと同じ並び）
