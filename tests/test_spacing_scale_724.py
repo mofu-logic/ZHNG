@@ -94,5 +94,8 @@ def test_catalog_and_screen_spec_follow():
     assert "左余白 14px" in catalog
     screen = (REPO_ROOT / "docs" / "screens"
               / "component-catalog.md").read_text(encoding="utf-8")
-    assert "右端14px" in screen
+    # The screen spec does not restate the DESIGN.md value; it
+    # references the component catalog entry instead (Issue #726).
+    assert "部品目録の「スイッチ」に合わせて" in screen
+    assert "右端14px" not in screen
     assert "右端16px" not in screen
