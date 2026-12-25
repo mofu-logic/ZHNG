@@ -37,7 +37,7 @@ def settings_page(request: Request, tab: str | None = None):
         view["ai_connections"] = [
             connection_out(r)
             for r in conn.execute(
-                "SELECT * FROM ai_connections ORDER BY id"
+                "SELECT * FROM ai_connections ORDER BY sort_order, id"
             ).fetchall()
         ]
         view["ai_skills"] = [

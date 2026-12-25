@@ -111,7 +111,7 @@
 {% else %}
 <h2>AIモデル接続</h2>
 <div class="section-body">
-<div class="note">AI相談で使うモデル接続です。接続ごとにAPIキーを持ちます。キーは「設定済み」とだけ表示され、読み出すことはできません。</div>
+<div class="note">AI相談で使うモデル接続です。接続ごとにAPIキーを持ちます。キーは「設定済み」とだけ表示され、読み出すことはできません。↑↓で並び替えると、AIを選ぶ画面の選択肢の順と初期選択にも反映されます。</div>
 <div><button type="button" id="ai-conn-add">モデル接続の追加</button></div>
 <div class="tblwrap">
 <table id="ai-connections">
@@ -120,7 +120,7 @@
   {% for c in ai_connections %}
     <tr>
       <td>{{ c.name }}</td><td>{{ c.endpoint }}</td><td>{% if c.api_key_set %}設定済み（••••）{% else %}なし（キー不要）{% endif %}</td><td>{{ c.model }}</td><td>{{ c.timeout_seconds }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}" data-ai-conn-temperature="{{ c.temperature if c.temperature is not none else '' }}" data-ai-conn-top-p="{{ c.top_p if c.top_p is not none else '' }}" data-ai-conn-top-k="{{ c.top_k if c.top_k is not none else '' }}" data-ai-conn-repeat-penalty="{{ c.repeat_penalty if c.repeat_penalty is not none else '' }}" data-ai-conn-max-tool-rounds="{{ c.max_tool_rounds if c.max_tool_rounds is not none else '' }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button></td>
+      <td class="nowrap ai-conn-actions"><button type="button" class="rowbtn" data-ai-conn-edit="{{ c.id }}" data-ai-conn-name="{{ c.name }}" data-ai-conn-endpoint="{{ c.endpoint }}" data-ai-conn-timeout="{{ c.timeout_seconds }}" data-ai-conn-tools="{{ "true" if c.tools_enabled else "false" }}" data-ai-conn-temperature="{{ c.temperature if c.temperature is not none else '' }}" data-ai-conn-top-p="{{ c.top_p if c.top_p is not none else '' }}" data-ai-conn-top-k="{{ c.top_k if c.top_k is not none else '' }}" data-ai-conn-repeat-penalty="{{ c.repeat_penalty if c.repeat_penalty is not none else '' }}" data-ai-conn-max-tool-rounds="{{ c.max_tool_rounds if c.max_tool_rounds is not none else '' }}">編集</button> <button type="button" class="delbtn" data-ai-conn-del="{{ c.id }}" data-ai-conn-name="{{ c.name }}">削除</button> <button type="button" class="rowbtn" data-move-ai-conn="{{ c.id }}" data-move-direction="up" aria-label="{{ c.name }}を上へ"{% if loop.first %} disabled{% endif %}>↑</button> <button type="button" class="rowbtn" data-move-ai-conn="{{ c.id }}" data-move-direction="down" aria-label="{{ c.name }}を下へ"{% if loop.last %} disabled{% endif %}>↓</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -433,6 +433,61 @@
         if (done) location.reload();
       });
     });
+    document.querySelectorAll('[data-move-ai-conn]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var id = b.dataset.moveAiConn;
+        var direction = b.dataset.moveDirection;
+        await withBusy(b, async function () {
+          var r;
+          try {
+            r = await fetch('/api/v1/ai-connections/' + id + '/move', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({direction: direction}),
+            });
+          } catch (e) {
+            await showDialog({
+              title: '並び替えできませんでした',
+              message: '通信状態を確認して、もう一度お試しください。',
+            });
+            return;
+          }
+          if (r.ok) {
+            sessionStorage.setItem(
+              'ai-conn-move-focus', JSON.stringify({id: id, direction: direction}));
+            location.reload();
+            return;
+          }
+          var d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: '並び替えできませんでした',
+            message: (typeof d.detail === 'string' && d.detail)
+              || ('エラーが発生しました（' + r.status + '）'),
+          });
+        });
+      });
+    });
+    // 並び替え後の再表示でも、フォーカスを移動した行のボタンに残す。
+    // 端に来て押せなくなったら反対向きのボタンへ移す（証券会社と同じ形）。
+    (function restoreAiConnMoveFocus() {
+      var saved = sessionStorage.getItem('ai-conn-move-focus');
+      if (!saved) return;
+      sessionStorage.removeItem('ai-conn-move-focus');
+      var target = null;
+      try { target = JSON.parse(saved); } catch (e) { return; }
+      var buttons = document.querySelectorAll('[data-move-ai-conn]');
+      var find = function (direction) {
+        return Array.from(buttons).find(function (btn) {
+          return btn.dataset.moveAiConn === target.id
+            && btn.dataset.moveDirection === direction;
+        });
+      };
+      var btn = find(target.direction);
+      if (!btn) return;
+      (btn.disabled
+        ? find(target.direction === 'up' ? 'down' : 'up')
+        : btn).focus();
+    })();
     document.querySelectorAll('[data-ai-req-del]').forEach(function (b) {
       b.addEventListener('click', async function () {
         var done = await runDeleteFlow({

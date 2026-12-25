@@ -65,6 +65,10 @@ class ModelsIn(BaseModel):
     connection_id: int | None = None
 
 
+class ConnectionMoveIn(BaseModel):
+    direction: str = Field(pattern=r"^(up|down)$")
+
+
 class SkillIn(BaseModel):
     markdown: str | None = None
 
@@ -121,7 +125,7 @@ def _validate_skill_markdown(markdown):
 def api_ai_connections_list():
     with db() as conn:
         rows = conn.execute(
-            "SELECT * FROM ai_connections ORDER BY id"
+            "SELECT * FROM ai_connections ORDER BY sort_order, id"
         ).fetchall()
     return [connection_out(r) for r in rows]
 
@@ -232,8 +236,10 @@ def api_ai_connections_create(payload: ConnectionIn):
             "INSERT INTO ai_connections"
             "(name, endpoint, api_key, model, timeout_seconds,"
             " tools_enabled, temperature, top_p, top_k,"
-            " repeat_penalty, max_tool_rounds)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " repeat_penalty, max_tool_rounds, sort_order)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,"
+            " (SELECT COALESCE(max(sort_order), -1) + 1"
+            "  FROM ai_connections))"
             " RETURNING *",
             (payload.name.strip(), payload.endpoint.strip(),
              payload.api_key or None, payload.model.strip(),
@@ -302,6 +308,52 @@ def api_ai_connections_update(conn_id: int, payload: ConnectionIn):
         max_tool_rounds_after=row.get("max_tool_rounds"),
     )
     return connection_out(row)
+
+
+def _move_connection(conn, conn_id, direction):
+    """隣の接続と入れ替えて連番へ詰め直す（証券会社の move と同じ形）。
+
+    接続が無ければ False。端を越える移動は無操作。削除で空いた
+    番号や同値が溜まらないよう全行を 0 から採番し直す。
+    """
+    ids = [
+        r["id"] for r in conn.execute(
+            "SELECT id FROM ai_connections ORDER BY sort_order, id"
+        ).fetchall()
+    ]
+    if conn_id not in ids:
+        return False
+    i = ids.index(conn_id)
+    j = i - 1 if direction == "up" else i + 1
+    if 0 <= j < len(ids):
+        ids[i], ids[j] = ids[j], ids[i]
+    for order, cid in enumerate(ids):
+        conn.execute(
+            "UPDATE ai_connections SET sort_order = %s WHERE id = %s",
+            (order, cid),
+        )
+    return True
+
+
+@router.post(
+    "/api/v1/ai-connections/{conn_id}/move", tags=["ai-connections"],
+)
+def api_ai_connections_move(conn_id: int, payload: ConnectionMoveIn):
+    with db() as conn:
+        if not _move_connection(conn, conn_id, payload.direction):
+            raise HTTPException(
+                status_code=404,
+                detail="モデル接続が登録されていません",
+            )
+        conn.commit()
+        rows = conn.execute(
+            "SELECT * FROM ai_connections ORDER BY sort_order, id"
+        ).fetchall()
+    emit_event(
+        "ai_connection.moved",
+        connection_id=conn_id, direction=payload.direction,
+    )
+    return [connection_out(r) for r in rows]
 
 
 @router.delete(

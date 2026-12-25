@@ -85,7 +85,8 @@ def load_ai_section(conn, code):
     """銘柄詳細画面のAI相談の節に渡すデータ。"""
     connections = [
         dict(r) for r in conn.execute(
-            "SELECT id, name, model FROM ai_connections ORDER BY id"
+            "SELECT id, name, model FROM ai_connections"
+            " ORDER BY sort_order, id"
         ).fetchall()
     ]
     skills = []
