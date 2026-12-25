@@ -8,7 +8,10 @@
 import time
 
 MAX_SEARCH_RESULTS = 8
-SEARCH_RETRY_DELAY_SECONDS = 1
+# 再試行待ちは5秒（Issue #734）。検索回数が増えた頃からタイムアウトが
+# 集中する形が見られ、持続的な検索量で検索先が遅くなる／制限がかかる
+# 形に近いため、1秒では間隔を空ける効果が小さい。
+SEARCH_RETRY_DELAY_SECONDS = 5
 SEARCH_MAX_ATTEMPTS = 2
 
 
