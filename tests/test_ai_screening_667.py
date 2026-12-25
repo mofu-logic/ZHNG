@@ -8,7 +8,8 @@
   「AIスクリーニング」で、個別銘柄のAI相談と混同しない。
   画面は AIスクリーニング節 → 銘柄の表の順。
 - 母集団は保有銘柄と購入候補の和集合（銘柄ごとに1行）。
-  区分は保有のみ／候補のみ／両方。
+  区分は保有銘柄／購入候補／両方（Issue #767 で「保有のみ／
+  候補のみ」から改名。メニューと単語を合わせる）。
 - 表の列順・フィルタ（表の外、ツールバー行の上のチップ形）・
   ツールバー行・列の表示は
   Issue の仕様どおり。絞り込み・並べ替えはサーバ側
@@ -161,6 +162,12 @@ def test_page_menu_section_and_table(client, db):
     assert "フィルタをクリア" in filters
     for label in ("区分", "方針", "業種", "優待", "権利確定月"):
         assert label in filters
+    # 区分フィルタの選択肢はメニューと単語を合わせる（Issue #767）
+    assert ">保有銘柄</option>" in filters
+    assert ">購入候補</option>" in filters
+    assert ">両方</option>" in filters
+    assert "保有のみ" not in html
+    assert "候補のみ" not in html
     # 銘柄コード・銘柄名のフィルタは付けない
     assert 'id="sf-code"' not in html
     assert 'id="sf-name"' not in html
@@ -179,9 +186,11 @@ def test_rows_population_category_and_values(client, db):
     _seed(db)
     r = client.get(ROWS)
     assert _codes(r.text) == ["1111", "2222", "3333", "4444"]
-    assert "保有のみ" in r.text
-    assert "候補のみ" in r.text
-    assert "両方" in r.text
+    assert '<td class="nowrap">保有銘柄</td>' in r.text
+    assert '<td class="nowrap">購入候補</td>' in r.text
+    assert '<td class="nowrap">両方</td>' in r.text
+    assert "保有のみ" not in r.text
+    assert "候補のみ" not in r.text
     # 銘柄コードは外部リンク、銘柄名は銘柄詳細
     assert 'href="https://finance.yahoo.co.jp/quote/1111"' in r.text
     assert 'href="/stocks/1111"' in r.text
