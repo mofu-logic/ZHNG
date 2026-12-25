@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <h1>AIスクリーニング</h1>
-  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。結果は保存されません（履歴に残りません）。点数の尺度は要望で指定できます。", tip_right=true) }}
+  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。結果は保存されません（履歴に残りません）。点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
 </div>
 
 <h2>AIスクリーニング</h2>
@@ -11,12 +11,15 @@
 {% if not connections %}
 <div class="note">モデル接続が未登録です。AIスクリーニングを使うには、<a href="/settings?tab=ai">設定画面</a>でAIモデル接続を登録してください。</div>
 {% endif %}
-<form id="screening-form" style="display:grid; gap:10px; max-width:640px">
-  <label>要望テンプレート
-    <select id="screening-template">
-      <option value="">選択してください</option>
-      {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
-    </select>
+<form id="screening-form" style="display:grid; gap:10px">
+  <label>テンプレート
+    <span style="display:flex; align-items:center; gap:8px">
+      <select id="screening-template">
+        <option value="">選択してください</option>
+        {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
+      </select>
+      <button type="button" class="delbtn" id="screening-template-delete" aria-label="選択中のテンプレートを削除する" disabled>削除</button>
+    </span>
   </label>
   <label>使用するAI
     <select id="screening-connection">
@@ -24,12 +27,11 @@
       {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
-  <label>要望
+  <label><span style="display:inline-flex; align-items:center; gap:6px">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。点数の尺度（例：100点満点）もここで指定できます。指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
     <textarea id="screening-request" rows="5" style="width:100%" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
-    <span class="hint">要望が評価の観点になります。点数の尺度も要望で指定できます（指定が無ければAIが決め、理由に明記します）</span>
   </label>
   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
-    <button type="button" class="subbtn" id="screening-template-save">要望テンプレートを保存する</button>
+    <button type="button" class="subbtn" id="screening-template-save">テンプレートを保存する</button>
     <button type="button" id="screening-run"{% if not connections or not rows or running_run %} disabled{% endif %}>表示中の銘柄で実行する</button>
     <button type="button" class="subbtn" id="screening-stop"{% if not running_run %} style="display:none"{% endif %}>停止する</button>
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
@@ -177,6 +179,8 @@
   const connectionSelect = document.getElementById('screening-connection');
   const requestArea = document.getElementById('screening-request');
   const templateSelect = document.getElementById('screening-template');
+  const templateDeleteBtn =
+    document.getElementById('screening-template-delete');
 
   function screeningStripe() {
     Array.from(screeningTbody.querySelectorAll('tr')).forEach((r, i) => {
@@ -296,11 +300,62 @@
   // Selecting a request template fills the request area with its
   // body (the templates are screening-only, not shared with the
   // per-stock consultation).
+  function updateTemplateDeleteButton() {
+    // 選択中のみ有効。未選択時は隠さず無効化する。実行中も
+    // 削除できる（実行は送信済みの内容で進むため影響しない）。
+    templateDeleteBtn.disabled = !templateSelect.value;
+  }
   templateSelect.addEventListener('change', () => {
     const option = templateSelect.selectedOptions[0];
     if (option && option.value) {
       requestArea.value = option.dataset.body || '';
     }
+    updateTemplateDeleteButton();
+  });
+
+  // 削除：確認ダイアログ→実行→結果ダイアログの共通フロー。
+  // 削除できたらリストへすぐ反映し、選択は「選択してください」に
+  // 戻す。スクリーニング内容欄の入力は残す（誤って消しても
+  // そのまま名前を付けて保存し直せる）。
+  templateDeleteBtn.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const option = templateSelect.selectedOptions[0];
+    if (!option || !option.value) return;
+    const id = option.value;
+    const name = option.textContent;
+    await withBusy(btn, () => runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: 'テンプレートを削除しますか？',
+        message: '「' + name + '」を削除します。'
+          + '削除したテンプレートは元に戻せません。',
+        okText: '削除する',
+        cancelText: 'キャンセル',
+        danger: true,
+      }),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/ai-screening-request-templates/'
+            + encodeURIComponent(id),
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'テンプレートを削除できませんでした',
+            message: apiFailureMessage(
+              d, r.status, 'エラーが発生しました'),
+          });
+          return false;
+        }
+        option.remove();
+        templateSelect.value = '';
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: '「' + name + '」を削除しました。',
+    }));
+    // withBusy がボタンを戻すため、選択状態に合わせて無効化し直す
+    updateTemplateDeleteButton();
   });
 
   function askTemplateName(defaultName) {
@@ -311,7 +366,7 @@
       const t = document.createElement('div');
       t.className = 'dlg-title';
       t.id = 'screening-template-title';
-      t.textContent = '要望テンプレートを保存する';
+      t.textContent = 'テンプレートを保存する';
       const form = document.createElement('div');
       form.className = 'addform';
       form.style.display = 'grid';
@@ -353,8 +408,8 @@
       const body = requestArea.value.trim();
       if (!body) {
         await showDialog({
-          title: '要望テンプレートを保存できませんでした',
-          message: '要望を入力してから保存してください。',
+          title: 'テンプレートを保存できませんでした',
+          message: 'スクリーニング内容を入力してから保存してください。',
         });
         return;
       }
@@ -376,7 +431,7 @@
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           await showDialog({
-            title: '要望テンプレートを保存できませんでした',
+            title: 'テンプレートを保存できませんでした',
             message: apiFailureMessage(
               d, r.status, 'エラーが発生しました'),
           });
@@ -393,7 +448,8 @@
           templateSelect.appendChild(option);
           templateSelect.value = String(d.id);
         }
-        showToast('要望テンプレートを保存しました');
+        updateTemplateDeleteButton();
+        showToast('テンプレートを保存しました');
       });
     });
 
@@ -495,7 +551,7 @@
     if (!request) {
       await showDialog({
         title: 'AIスクリーニングを実行できませんでした',
-        message: '要望を入力してください。要望が評価の観点になります。',
+        message: 'スクリーニング内容を入力してください。スクリーニング内容が評価の観点になります。',
       });
       return;
     }

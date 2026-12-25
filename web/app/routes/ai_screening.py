@@ -54,7 +54,7 @@ def _require_template_row(conn, template_id):
     if row is None:
         raise HTTPException(
             status_code=404,
-            detail="要望テンプレートが見つかりませんでした")
+            detail="テンプレートが見つかりませんでした")
     return row
 
 
@@ -164,8 +164,8 @@ def api_screening_runs_create(
     if not payload.request or not payload.request.strip():
         raise HTTPException(
             status_code=422,
-            detail="要望を入力してください。要望が評価の観点に"
-                   "なります")
+            detail="スクリーニング内容を入力してください。"
+                   "スクリーニング内容が評価の観点になります。")
     with db() as conn:
         codes = _validated_codes(conn, payload)
         connection = conn.execute(
