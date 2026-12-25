@@ -8,8 +8,9 @@ web の `web_fetch` が静的抽出で短い結果しか得られなかった
 - 内部API: `GET /healthz`、`POST /render`（JSON
   `{"url": ..., "user_agent": ...}` →
   `{"text": ..., "title": ..., "links": [{"text": ..., "url": ...}]}`）。
-  User-Agent の正は web 側の `web/app/tuning.toml`
-  （`[page_renderer] user_agent`）で、リクエストで受け取り
+  User-Agent の正は web 側のチューニング設定（実効値は
+  `tuning.local.toml`、既定値の雛形は `web/app/tuning.toml` の
+  `[page_renderer] user_agent`）で、リクエストで受け取り
   ブラウザコンテキストに設定する。欠落・不正な値はエラーにし、
   ブラウザ既定値では動かさない（Issue #748）
 - `links` は描画後のページ内アンカー一覧（Issue #359）。

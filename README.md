@@ -85,20 +85,25 @@ flowchart LR
 #     解析データの取得だけがスキップされる）
 cp .env.example .env
 
-# 2. イメージをビルドする
+# 2. 内部チューニング設定のローカル実効値を既定値の雛形から作る
+#    （初回のみ。tuning.local.toml は gitignore 対象で、ローカルで
+#     だけ変えた値を保持する。無いと起動前にエラーで止まる）
+cp -n web/app/tuning.toml tuning.local.toml
+
+# 3. イメージをビルドする
 docker compose build
 
-# 3. 受け取り・出力フォルダを作る（初回のみ）
+# 4. 受け取り・出力フォルダを作る（初回のみ）
 mkdir -p quotation-inbox debug-traces cache
 
-# 4. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
+# 5. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
 docker compose up -d --wait db
 docker compose exec db createdb -U stock stock_analysis
 
-# 5. マイグレーションを適用する（起動時には自動適用されない）
+# 6. マイグレーションを適用する（起動時には自動適用されない）
 docker compose run --rm web alembic upgrade head
 
-# 6. 全サービスを起動する
+# 7. 全サービスを起動する
 docker compose up -d
 ```
 
