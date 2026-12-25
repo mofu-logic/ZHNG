@@ -26,6 +26,11 @@ quotation-inbox/
 # 国債金利情報のファイル保存キャッシュ（Issue #638）
 cache/
 
+# 内部チューニング設定のローカル実効値（Issue #762）。
+# 既定値の雛形は web/app/tuning.toml で、ローカルでだけ
+# 変えた値を誤ってコミットしないため除外する。
+/tuning.local.toml
+
 # test / coverage artifacts
 .coverage
 htmlcov/

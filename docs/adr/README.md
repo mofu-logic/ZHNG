@@ -49,5 +49,6 @@
 | 034 | [EDINET提出者名の対象書類種別を発行者本人の提出19種別へ広げる](034-edinet-issuer-doc-types.md) | Accepted | 2026-12-22 |  |
 | 035 | [投資信託は自動取得せず手入力とCSV取り込みで管理する](035-investment-trusts-manual.md) | Accepted | 2026-12-22 |  |
 | 036 | [ETF系カテゴリの業種を「ETF」とし、業種別グラフに固定枠を持たせる](036-etf-industry.md) | Accepted | 2026-12-22 | ADR 024・025 の Decision 項 3 の業種部分を置き換え（部分） |
-| 037 | [内部チューニング値は設定ファイルに一元化し、設定画面には出さない](037-internal-tuning-config.md) | Accepted | 2026-12-25 | Decision 項 3 の描画取得 User-Agent 部分は ADR 038 で置き換え（部分） |
+| 037 | [内部チューニング値は設定ファイルに一元化し、設定画面には出さない](037-internal-tuning-config.md) | Accepted | 2026-12-25 | Decision 項 3 の描画取得 User-Agent 部分は ADR 038、Decision 項 1・2 の実効値の置き場と反映方法は ADR 039 で置き換え（部分） |
 | 038 | [取得のUser-Agentはチューニング設定に置き、描画取得へも効かせる](038-user-agent-tuning.md) | Accepted | 2026-12-25 |  |
+| 039 | [内部チューニング設定の実効値はローカルファイルをマウントして保持する](039-tuning-local-mount.md) | Accepted | 2026-12-25 | ADR 037 の Decision 項 1・2 の実効値の置き場と反映方法を置き換え（部分） |
