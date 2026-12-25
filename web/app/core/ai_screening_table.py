@@ -9,9 +9,9 @@ current_indicators（項目ごとに値のある直近行）から引く。
 計算し、優待込みの前提株数は保有合計株数（無ければ100株）。
 
 絞り込み・並べ替えはサーバ側（DB）で行う（ADR-008）。
-点数・理由は実行結果（メモリ上、core.ai_screening）から
-後から重ねるため、ここでは空で返す。点数・理由の並べ替えだけは
-実行結果がDBに無いためサーバプロセス内で行う。
+点数・理由は直近の実行結果（core.ai_screening、直近1回だけ
+保存）から後から重ねるため、ここでは空で返す。点数・理由の
+並べ替えは重ねた結果をサーバプロセス内で並べ替える。
 """
 
 from app.core.current_indicators import indicators_join_sql
@@ -97,7 +97,7 @@ _SORT_SQL = {
         " unnest(ben.benefit_record_months) AS m), 0)"),
 }
 
-# 実行結果（点数・理由）で並べ替える列。DBには無いため
+# 実行結果（点数・理由）で並べ替える列。重ねた結果を
 # サーバプロセス内で並べ替える。
 RESULT_SORT_KEYS = ("score", "reason")
 

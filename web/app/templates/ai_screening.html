@@ -3,7 +3,7 @@
 {% block content %}
 <div class="pagehead">
   <h1>AIスクリーニング</h1>
-  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。結果は保存されません（履歴に残りません）。点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
+  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。点数と理由は直近の1回だけ保存され、次回実行で置き換わります。点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
 </div>
 
 <div class="section-body">
@@ -31,10 +31,10 @@
   </label>
   <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
     <button type="button" class="subbtn" id="screening-template-save">テンプレートを保存する</button>
-    <button type="button" id="screening-run"{% if not connections or not rows or running_run %} disabled{% endif %}>表示中の銘柄で実行する</button>
-    <button type="button" class="subbtn" id="screening-stop"{% if not running_run %} style="display:none"{% endif %}>停止する</button>
+    <button type="button" id="screening-run"{% if not connections or not rows or (latest_run and latest_run.status == 'running') %} disabled{% endif %}>表示中の銘柄で実行する</button>
+    <button type="button" class="subbtn" id="screening-stop"{% if not latest_run or latest_run.status != 'running' %} style="display:none"{% endif %}>停止する</button>
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
-    <span id="screening-progress">{% if running_run %}{{ running_run.done_count }}／{{ running_run.total_count }}銘柄 完了{% endif %}</span>
+    <span id="screening-progress">{% if latest_run %}{{ latest_run.done_count }}／{{ latest_run.total_count }}銘柄 完了{% if latest_run.status == 'succeeded' %}（完了しました）{% elif latest_run.status == 'cancelled' %}（停止しました）{% elif latest_run.status == 'failed' %}（失敗しました）{% endif %}{% if latest_run.error %} {{ latest_run.error }}{% endif %}{% endif %}</span>
   </div>
   <div class="save-error" id="screening-error" style="display:none"></div>
 </form>
@@ -168,9 +168,9 @@
   let running = false;
   let stopRequested = false;
   let pollTimer = null;
-  // 実行中の実行（再読み込み・別タブからの再接続用）。完了した
-  // 実行は渡されない（結果は保存しない）。
-  const INITIAL_RUN = {{ running_run|tojson }};
+  // 直近の1回（Issue #769）。実行中なら再読み込み・別タブからの
+  // 再接続用で、完了後は保存済み結果の復元用。
+  const INITIAL_RUN = {{ latest_run|tojson }};
 
   const runBtn = document.getElementById('screening-run');
   const stopBtn = document.getElementById('screening-stop');
@@ -541,11 +541,12 @@
       const r = await fetch(
         '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId));
       if (r.status === 404) {
-        // 結果は保存しないため、サーバ再起動などで実行が
-        // 消えたら追跡を止める（表の点数・理由はそのまま残る）。
+        // 別の実行に置き換わったなどで実行が見つからなければ
+        // 追跡を止める（表の点数・理由はそのまま残り、再読み込み
+        // すると保存済みの直近1回が表示される）。
         finishRunUi();
         progressEl.textContent =
-          '実行の状態を取得できませんでした（結果は保存されません）';
+          '実行の状態を取得できませんでした';
         return;
       }
       if (!r.ok) throw new Error('poll ' + r.status);
@@ -660,14 +661,17 @@
         .querySelectorAll('input'));
     screeningStripe();
     if (INITIAL_RUN) {
-      // 実行中に再読み込み・別タブで開いた場合の再接続:
-      // 進捗確認（ポーリング）と停止を再開する。
-      currentRunId = INITIAL_RUN.id;
-      running = true;
-      stopBtn.style.display = '';
-      stopBtn.disabled = false;
+      // 直近の1回を表と進捗へ反映する。実行中なら再読み込み・
+      // 別タブからの再接続として進捗確認（ポーリング）と停止を
+      // 再開し、完了後は保存済み結果の表示だけにする。
       applyRun(INITIAL_RUN);
-      pollTimer = setTimeout(pollRun, 500);
+      if (INITIAL_RUN.status === 'running') {
+        currentRunId = INITIAL_RUN.id;
+        running = true;
+        stopBtn.style.display = '';
+        stopBtn.disabled = false;
+        pollTimer = setTimeout(pollRun, 500);
+      }
     }
     updateRunButton();
   });

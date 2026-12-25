@@ -35,6 +35,7 @@ TEST_DB_NAME = "stock_test_e2e"
 
 
 TABLES = [
+    "ai_connections",
     "app_logs",
     "benefits",
     "stock_judgments",
@@ -44,6 +45,8 @@ TABLES = [
     "fetch_runs",
     "sales",
     "buy_lots",
+    "ai_screening_latest_items",
+    "ai_screening_latest_run",
     "ai_screening_request_templates",
     "holdings",
     "holding_events",

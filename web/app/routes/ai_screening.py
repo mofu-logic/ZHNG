@@ -4,8 +4,9 @@
   （個別銘柄の要望テンプレートとは共有しない専用の保存物）
 - 実行: /api/v1/ai-screening-runs
   開始は実行を登録して即座に返し、評価は BackgroundTasks で
-  表示中の並びの上から順に行う。結果は保存せず、メモリ上の
-  実行から引く（core.ai_screening）。
+  表示中の並びの上から順に行う。点数と理由は直近の1回だけ
+  保存し（Issue #769）、取得はメモリ上の実行、無ければ保存済み
+  の直近1回から引く（core.ai_screening）。
 要望本文・理由本文はログに含めない。
 """
 from fastapi import APIRouter, BackgroundTasks, HTTPException
