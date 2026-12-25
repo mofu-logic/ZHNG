@@ -557,7 +557,10 @@ AI相談の要望テンプレート（ai_request_templates）とは共有しな�
 一覧URLを1行保持する。次回からは保存済みURLを先に取得して成否を
 判定し、一時障害が2回続いたとき（404／410はその場）だけ探し直し、
 取得確認できた新しいURLで置き換える。保有しなくなった銘柄の行も
-消さない。
+消さない。静的取得が403で描画取得で読めたURLは
+`fetch_via_renderer` を立て、次回以降は最初から描画取得を使う
+（Issue #739）。URLが置き換わったら新しいURLで成功したルートを
+記録し直す。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -566,6 +569,7 @@ AI相談の要望テンプレート（ai_request_templates）とは共有しな�
 | `found_at` | timestamptz | | そのURLを見つけて取得確認できた日時 |
 | `last_success_at` | timestamptz | | 最後にそのURLを取得できた日時 |
 | `consecutive_failures` | integer | NN、既定 0 | 保存済みURLの連続取得失敗回数（成功で0に戻る） |
+| `fetch_via_renderer` | boolean | NN、既定 false | 静的取得が403で描画取得で読めた印。真なら次回から最初から描画取得を使う |
 
 ### asset_items（資産項目）
 

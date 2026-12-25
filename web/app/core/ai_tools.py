@@ -87,7 +87,7 @@ __all__ = [
     "MAX_SEARCH_RESULTS", "REDIRECT_STATUSES", "SEARCH_MAX_ATTEMPTS",
     "SEARCH_RETRY_DELAY_SECONDS", "TOOL_DEFINITIONS", "TOOL_TIMEOUT_SECONDS",
     "execute_tool", "getaddrinfo", "time", "trafilatura", "web_fetch",
-    "web_search",
+    "web_fetch_with_fetch_route", "web_search",
 ]
 
 getaddrinfo = socket.getaddrinfo
@@ -198,9 +198,14 @@ class _FetchResult(tuple):
     # __slots__ は付けない。tuple のサブクラスに非空の
     # __slots__ を付けると Python 3.15 未満（CI の Python）で
     # クラス定義自体が TypeError になるため。
-    def __new__(cls, text, title, conversion_route):
+    def __new__(cls, text, title, conversion_route,
+                fetch_route="auto"):
         self = super().__new__(cls, (text, title))
         self.conversion_route = conversion_route
+        # 次回このURLを取るルート。"renderer" は静的取得が403で
+        # 描画取得で読めた場合（最初から描画取得を使う印）で、
+        # それ以外は "auto"（静的取得から試す）。Issue #739。
+        self.fetch_route = fetch_route
         return self
 
 
@@ -244,8 +249,30 @@ def _convert_pdf_or_fallback(content, html, url):
     return _trafilatura_result(html, url, ROUTE_PDF_FALLBACK)
 
 
-def _fetch_text_and_title(url):
+def _rendered_result(url, fetch_route, static=None):
+    """描画取得サイドカーで取得し、リンク一覧を付記して返す。
+
+    static（静的抽出結果）が渡され、描画結果がそれより長くない
+    場合は static を保持する（短い静的抽出のフォールバック用）。
+    """
+    text, title, links = _render_page_via_sidecar(url)
+    if static is not None and len(text) <= len(static[0]):
+        return static
+    # リンク一覧は本文末尾へ付記する（Issue #359）。保存上限で
+    # 付記が切り落とされないよう、全体を上限以内に収める。
+    merged = _merge_text_and_links(text, links, MAX_FETCH_CHARS)
+    return _FetchResult(
+        merged, title or (static[1] if static else ""),
+        ROUTE_RENDERED, fetch_route=fetch_route)
+
+
+def _fetch_text_and_title(url, prefer_rendered=False):
     current = _validate_public_url(url)
+    if prefer_rendered:
+        # 403で描画取得が要ると分かっているURL（Issue #739）。
+        # 静的取得を試さず最初から描画取得し、失敗（ブラウザでも
+        # 403等）はそのまま失敗として返す。
+        return _rendered_result(current, "renderer")
     response = None
     for _ in range(MAX_REDIRECTS + 1):
         with httpx.Client(timeout=TOOL_TIMEOUT_SECONDS,
@@ -263,6 +290,20 @@ def _fetch_text_and_title(url):
         raise RuntimeError("取得できませんでした: リダイレクトが多すぎます")
     if response is None:
         raise RuntimeError("取得できませんでした")
+    if response.status_code == 403 and _renderer_enabled():
+        # 静的取得だけ拒否されるサイト向けに、403のときだけ
+        # 描画取得を試す（Issue #739）。404／429など他のHTTP
+        # エラーでは試さない。ブラウザでも失敗したら元の403と
+        # して失敗する（エラーページを成功扱いしない）。
+        try:
+            return _rendered_result(current, "renderer")
+        except Exception as e:
+            emit_event("ai_tool.web_fetch.render_failed",
+                       severity="WARNING", success=False,
+                       reason=f"{e.__class__.__name__}: {e}",
+                       conversion_route=ROUTE_RENDERED)
+            raise RuntimeError(
+                "取得できませんでした: HTTP 403") from e
     if response.status_code >= 400:
         raise RuntimeError(f"取得できませんでした: HTTP {response.status_code}")
     if response.status_code in REDIRECT_STATUSES:
@@ -295,7 +336,9 @@ def _extract_or_render(html, url):
             return static
         return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
     try:
-        text, title, links = _render_page_via_sidecar(url)
+        # 短い静的抽出のフォールバックでは次回ルートは "auto" の
+        # まま（フラグは403の場合だけ。Issue #739）。
+        return _rendered_result(url, "auto", static=static)
     except Exception as e:
         emit_event("ai_tool.web_fetch.render_failed",
                    severity="WARNING", success=False,
@@ -304,13 +347,6 @@ def _extract_or_render(html, url):
         if static is not None:
             return static
         return _trafilatura_result(html, url, ROUTE_TRAFILATURA)
-    if static is not None and len(text) <= len(static[0]):
-        return static
-    # リンク一覧は本文末尾へ付記する（Issue #359）。保存上限で
-    # 付記が切り落とされないよう、全体を上限以内に収める。
-    merged = _merge_text_and_links(text, links, MAX_FETCH_CHARS)
-    return _FetchResult(merged, title or (static[1] if static else ""),
-                        ROUTE_RENDERED)
 
 
 def _truncate_fetch_text(text):
@@ -323,6 +359,20 @@ def _truncate_fetch_text(text):
 def web_fetch(url):
     text, _title = _fetch_text_and_title(url)
     return _truncate_fetch_text(text)
+
+
+def web_fetch_with_fetch_route(url, prefer_rendered=False):
+    """web_fetch し、(本文, 次回ルート) を返す（Issue #739）。
+
+    次回ルートは "renderer"（静的取得が403で描画取得で読めた、
+    または最初から描画取得で読めた）か "auto"（それ以外）。
+    公式IR一覧URLの保持が、次回から描画取得を使うかどうかを
+    記録するために使う。
+    """
+    fetched = _fetch_text_and_title(
+        url, prefer_rendered=prefer_rendered)
+    return (_truncate_fetch_text(fetched[0]),
+            getattr(fetched, "fetch_route", "auto"))
 
 
 def _web_fetch_with_route(url, extra_attrs):

@@ -189,9 +189,18 @@ def render_page_via_sidecar(url):
                       trust_env=False) as client:
         response = client.post(f"{base_url}/render", json={"url": str(url)})
     if response.status_code != 200:
+        # 対象ページ自体のHTTPエラー（403等）はサイドカーが
+        # error にステータスを入れて返すので、理由に含める
+        # （Issue #739）。
+        detail = ""
+        try:
+            detail = str(response.json().get("error") or "")
+        except Exception:
+            detail = ""
         raise RuntimeError(
             "描画取得サイドカーがエラーを返しました: "
-            f"HTTP {response.status_code}")
+            f"HTTP {response.status_code}"
+            + (f"（{detail}）" if detail else ""))
     payload = response.json()
     text = payload.get("text") or ""
     if not text.strip():

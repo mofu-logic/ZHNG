@@ -24,6 +24,9 @@
   置き換えは新しいURLを取得確認できた時点だけ行い、古いURLは
   それまで消さない。保存済みURLの取得成功時にモデルが別URLを
   返しても無視する（リダイレクト成功時も保存URLは変えない）。
+  静的取得が403で描画取得で読めたURLは fetch_via_renderer を
+  立てて保存し、次回以降は最初から描画取得を使う（Issue #739）。
+  URLが置き換わったら新しいURLで成功したルートを記録し直す。
 
 回答本文・APIキーはログに出さない。
 """
@@ -42,7 +45,8 @@ from app.core.ai_tool_definitions import (
     CALCULATE_TOOL_DEFINITIONS,
     TOOL_DEFINITIONS,
 )
-from app.core.ai_tools import execute_tool, web_fetch
+from app.core.ai_tools import (
+    execute_tool, web_fetch, web_fetch_with_fetch_route)
 from app.db import db
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
@@ -320,12 +324,13 @@ def _load_saved_list_url(code):
         ).fetchone()
 
 
-def _record_saved_list_url_success(code):
+def _record_saved_list_url_success(code, fetch_via_renderer):
     with db() as conn:
         conn.execute(
             "UPDATE ai_ir_list_urls SET consecutive_failures = 0,"
-            " last_success_at = %s WHERE code = %s",
-            (datetime.now(timezone.utc), code))
+            " last_success_at = %s, fetch_via_renderer = %s"
+            " WHERE code = %s",
+            (datetime.now(timezone.utc), fetch_via_renderer, code))
         conn.commit()
 
 
@@ -338,20 +343,26 @@ def _record_saved_list_url_failure(code, failures):
         conn.commit()
 
 
-def _save_list_url(code, list_url):
-    """取得確認できた一覧URLを保存／置き換える（#665）。"""
+def _save_list_url(code, list_url, fetch_via_renderer):
+    """取得確認できた一覧URLを保存／置き換える（#665、#739）。
+
+    fetch_via_renderer はそのURLで成功したルートの記録で、
+    置き換え時は新しいURLのルートで上書きする。
+    """
     now = datetime.now(timezone.utc)
     with db() as conn:
         conn.execute(
             "INSERT INTO ai_ir_list_urls(code, list_url, found_at,"
-            " last_success_at, consecutive_failures)"
-            " VALUES (%s, %s, %s, %s, 0)"
+            " last_success_at, consecutive_failures,"
+            " fetch_via_renderer)"
+            " VALUES (%s, %s, %s, %s, 0, %s)"
             " ON CONFLICT (code) DO UPDATE SET"
             " list_url = EXCLUDED.list_url,"
             " found_at = EXCLUDED.found_at,"
             " last_success_at = EXCLUDED.last_success_at,"
-            " consecutive_failures = 0",
-            (code, list_url, now, now))
+            " consecutive_failures = 0,"
+            " fetch_via_renderer = EXCLUDED.fetch_via_renderer",
+            (code, list_url, now, now, fetch_via_renderer))
         conn.commit()
 
 
@@ -375,14 +386,16 @@ def _search_list_url_and_check(connection, code, name, today):
     list_fetch_failed = False
     if list_url:
         try:
-            list_text = web_fetch(list_url)
+            list_text, fetch_route = web_fetch_with_fetch_route(
+                list_url)
         except Exception:
             list_fetch_failed = True
             logger.warning(
                 "見つかった公式IR一覧URLを取得確認できませんでした",
                 exc_info=True)
         else:
-            _save_list_url(code, list_url)
+            _save_list_url(
+                code, list_url, fetch_route == "renderer")
     if parsed is None:
         return None
     return _item_from_parsed(
@@ -403,7 +416,10 @@ def _check_one_with_saved_url(connection, code, name, today):
     if saved is None:
         return _search_list_url_and_check(connection, code, name, today)
     try:
-        list_text = web_fetch(saved["list_url"])
+        # フラグが立っていたら最初から描画取得を使う（#739）。
+        list_text, fetch_route = web_fetch_with_fetch_route(
+            saved["list_url"],
+            prefer_rendered=bool(saved["fetch_via_renderer"]))
     except Exception as e:
         failures = (saved["consecutive_failures"] or 0) + 1
         _record_saved_list_url_failure(code, failures)
@@ -415,7 +431,7 @@ def _check_one_with_saved_url(connection, code, name, today):
             "保存済みの公式IR一覧URLを取得できませんでした"
             f"（{reason}）。一時的な障害の可能性があるため探し直さず、"
             "次回実行時に再試行します。") from e
-    _record_saved_list_url_success(code)
+    _record_saved_list_url_success(code, fetch_route == "renderer")
     answer = _run_stage1(
         connection,
         _stage1_messages(code, name, today, saved_url=saved["list_url"]))

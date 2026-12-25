@@ -74,6 +74,14 @@ _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 _render_lock = threading.Lock()
 
 
+class RenderHttpError(RuntimeError):
+    """対象ページが HTTP エラーを返した（エラーページは成功にしない）。"""
+
+    def __init__(self, status):
+        super().__init__(f"HTTP {status}")
+        self.status = status
+
+
 def _is_blocked_domain(host):
     normalized = host.lower().translate(
         _IDNA_LABEL_SEPARATORS).rstrip(".")
@@ -250,8 +258,13 @@ def _render_locked(url, sync_playwright):
             context.route("**/*", _route_handler)
             context.route_web_socket("**/*", lambda ws: ws.close())
             page = context.new_page()
-            page.goto(url, wait_until="domcontentloaded",
-                      timeout=NAVIGATION_TIMEOUT_MS)
+            response = page.goto(url, wait_until="domcontentloaded",
+                                 timeout=NAVIGATION_TIMEOUT_MS)
+            # メインナビゲーションのHTTPエラー（403等）は、本文が
+            # 取れても成功にしない（Issue #739）。サブリソースの
+            # エラーは対象にしない。
+            if response is not None and response.status >= 400:
+                raise RenderHttpError(response.status)
             try:
                 page.wait_for_load_state(
                     "networkidle", timeout=SETTLE_TIMEOUT_MS)
@@ -314,6 +327,12 @@ class Handler(BaseHTTPRequestHandler):
             text, title, links = render(url)
         except ValueError as e:
             self._send_json(403, {"error": str(e)})
+            return
+        except RenderHttpError as e:
+            # 対象ページのHTTPステータスを呼び出し側へ伝える
+            # （403なら403として失敗理由に残すため）。
+            self._send_json(502, {"error": f"HTTP {e.status}",
+                                  "status": e.status})
             return
         except RuntimeError as e:
             if str(e) == "busy":
