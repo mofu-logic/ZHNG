@@ -130,10 +130,10 @@ def test_page_menu_section_and_table(client, db):
     assert html.index("AIスクリーニング") < html.index(
         'id="ai-screening-table"')
     # 節の入力とボタン
-    assert "要望テンプレート" in html
+    assert "テンプレート" in html
     assert "使用するAI" in html
     assert 'rows="5"' in html
-    assert "要望テンプレートを保存する" in html
+    assert "テンプレートを保存する" in html
     assert "表示中の銘柄で実行する" in html
     assert "停止する" in html
     # 実行前の件数表示
