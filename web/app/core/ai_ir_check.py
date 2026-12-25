@@ -612,6 +612,37 @@ def run_ir_check(run_id, today=None, check_one=None):
             run_id=run_id, reason=reason)
 
 
+def _jst_text(value):
+    if value is None:
+        return ""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(JST).strftime("%Y/%m/%d %H:%M")
+
+
+def _previous_finished_run(conn):
+    """前回完了した実行（終了済みの直近）を表示用 dict で返す。
+
+    「前回の実行」は今回実行中の開始時刻ではなく、前回完了した
+    実行の完了時刻（finished_at）と銘柄数を指す（Issue #737）。
+    終了済みが無ければ None。
+    """
+    row = conn.execute(
+        "SELECT finished_at, done_count, total_count"
+        " FROM ai_ir_check_runs"
+        " WHERE status <> %s AND finished_at IS NOT NULL"
+        " ORDER BY id DESC LIMIT 1",
+        ("running",),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "finished_at_text": _jst_text(row["finished_at"]),
+        "done_count": row["done_count"] or 0,
+        "total_count": row["total_count"] or 0,
+    }
+
+
 def latest_ir_check(conn, now=None):
     """直近の実行と結果を表示用 dict で返す。未実行なら None。"""
     run = conn.execute(
@@ -635,9 +666,8 @@ def latest_ir_check(conn, now=None):
         "model": run["model"],
         "total_count": run["total_count"] or 0,
         "done_count": run["done_count"] or 0,
-        "started_at_text": (
-            started.astimezone(JST).strftime("%Y/%m/%d %H:%M")
-            if started else ""),
+        "started_at_text": _jst_text(started),
+        "previous": _previous_finished_run(conn),
         "started_epoch_ms": (
             int(started.timestamp() * 1000) if started else None),
         "elapsed_clock_text": format_elapsed_clock(

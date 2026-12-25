@@ -95,7 +95,7 @@
 </div>
 <div class="note" id="ir-check-error">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
 {% if ir_check %}
-<div class="note">前回の実行：{{ ir_check.started_at_text }}（{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄）</div>
+{% if ir_check.previous %}<div class="note">前回の実行：{{ ir_check.previous.finished_at_text }}（{{ ir_check.previous.done_count }}／{{ ir_check.previous.total_count }}銘柄）</div>{% endif %}
 {% if ir_check["items"] %}
 <div class="tblwrap" style="margin-top:8px">
 <table>
