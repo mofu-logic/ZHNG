@@ -59,9 +59,9 @@ def broker_reference_summary(counts):
 
 
 def list_brokers(conn):
-    """All registered brokers in name order, with reference counts."""
+    """All registered brokers in display order, with reference counts."""
     rows = conn.execute(
-        "SELECT name FROM brokers ORDER BY name"
+        "SELECT name FROM brokers ORDER BY sort_order, name"
     ).fetchall()
     brokers = []
     for r in rows:
@@ -86,7 +86,38 @@ def broker_exists(conn, name):
 
 
 def create_broker(conn, name):
-    conn.execute("INSERT INTO brokers(name) VALUES (%s)", (name,))
+    """Register a broker at the end of the display order."""
+    conn.execute(
+        "INSERT INTO brokers(name, sort_order) VALUES (%s,"
+        " (SELECT COALESCE(max(sort_order), -1) + 1 FROM brokers))",
+        (name,),
+    )
+
+
+def move_broker(conn, name, direction):
+    """Swap a broker with its neighbour in the display order.
+
+    Returns False when the broker is not registered. Moving past
+    either end is a no-op. All rows are renumbered from 0 so gaps
+    left by deletions (or duplicate values) do not accumulate.
+    """
+    names = [
+        r["name"] for r in conn.execute(
+            "SELECT name FROM brokers ORDER BY sort_order, name"
+        ).fetchall()
+    ]
+    if name not in names:
+        return False
+    i = names.index(name)
+    j = i - 1 if direction == "up" else i + 1
+    if 0 <= j < len(names):
+        names[i], names[j] = names[j], names[i]
+    for order, broker_name in enumerate(names):
+        conn.execute(
+            "UPDATE brokers SET sort_order = %s WHERE name = %s",
+            (order, broker_name),
+        )
+    return True
 
 
 def rename_broker(conn, old_name, new_name):

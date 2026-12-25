@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.db import db
 from app.observability import emit_event
-from app.schemas import BrokerIn, BrokerOut
+from app.schemas import BrokerIn, BrokerMoveIn, BrokerOut
 from app.services import (
     broker_exists,
     broker_reference_counts,
@@ -14,6 +14,7 @@ from app.services import (
     create_broker,
     delete_broker,
     list_brokers,
+    move_broker,
     rename_broker,
 )
 
@@ -76,6 +77,20 @@ def api_brokers_rename(name: str, payload: BrokerIn):
         counts = broker_reference_counts(conn, new_name)
     emit_event("broker.renamed", name=name, new_name=new_name)
     return _broker_out(new_name, counts)
+
+
+@router.post(
+    "/api/v1/brokers/{name}/move",
+    response_model=list[BrokerOut], tags=["brokers"],
+)
+def api_brokers_move(name: str, payload: BrokerMoveIn):
+    with db() as conn:
+        if not move_broker(conn, name, payload.direction):
+            _raise_broker_not_found()
+        conn.commit()
+        rows = list_brokers(conn)
+    emit_event("broker.moved", name=name, direction=payload.direction)
+    return [_broker_out(r["name"], r["references"]) for r in rows]
 
 
 @router.delete("/api/v1/brokers/{name}", status_code=204, tags=["brokers"])

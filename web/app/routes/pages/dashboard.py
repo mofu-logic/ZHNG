@@ -214,7 +214,7 @@ def dashboard(request: Request):
         items, price_at = _load_items(
             conn, {}, *saved_sort(request, "holdings"))
         brokers = conn.execute(
-            "SELECT name FROM brokers ORDER BY name"
+            "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
         trust_view = list_investment_trusts(
             conn, *saved_sort(request, "investment-trusts"))

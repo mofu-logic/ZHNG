@@ -586,6 +586,10 @@ class BrokerIn(BaseModel):
                                              min_length=1, max_length=100)]
 
 
+class BrokerMoveIn(BaseModel):
+    direction: str = Field(pattern=r"^(up|down)$")
+
+
 class BrokerOut(BaseModel):
     name: str
     holdings: int

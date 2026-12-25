@@ -251,7 +251,7 @@ def orders(request: Request):
         buys = _load_buys(conn, *saved_sort(request, "buys"))
         sales = _load_sales(conn, *saved_sort(request, "sales"))
         brokers = conn.execute(
-            "SELECT name FROM brokers ORDER BY name"
+            "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
         benefit_statuses = {
             r["code"]: r["benefit_status"]
