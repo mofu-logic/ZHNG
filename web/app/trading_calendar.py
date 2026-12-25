@@ -17,6 +17,7 @@ import httpx
 from app.db import db as _default_db
 from app.observability import emit_event
 from app.config import HTTP_USER_AGENT
+from app.tuning import TUNING
 
 logger = logging.getLogger("stock-app")
 
@@ -86,7 +87,8 @@ async def _refresh_holidays_if_needed(db, now):
     rows = None
     try:
         async with httpx.AsyncClient(
-            headers={"User-Agent": HTTP_USER_AGENT}, timeout=25
+            headers={"User-Agent": HTTP_USER_AGENT},
+            timeout=TUNING.trading_calendar.timeout_seconds
         ) as client:
             r = await client.get(HOLIDAY_CSV_URL)
             if r.status_code != 200:

@@ -39,6 +39,7 @@ from app.jquants_fins import (
 )
 from app.observability import emit_event
 from app.timezones import JST
+from app.tuning import TUNING
 
 # 初期構築・差分の排他に使うアドバイザリロックのキー。
 ADVISORY_LOCK_KEY = 487001
@@ -47,9 +48,10 @@ ADVISORY_LOCK_KEY = 487001
 DEFAULT_MAX_DAYS = 120
 # 常駐ループの待ち時間。初回埋めの途中は短く、失敗時は長く空け、
 # 完了後は翌01:00 JST（EDINET日次差分と同じ時刻）に差分を取る。
-BACKFILL_POLL_SECONDS = 10
-FAILURE_RETRY_SECONDS = 1800
-SKIPPED_RETRY_SECONDS = 3600
+# 値は tuning.toml が正（Issue #740）。
+BACKFILL_POLL_SECONDS = TUNING.jquants.backfill_poll_seconds
+FAILURE_RETRY_SECONDS = TUNING.jquants.failure_retry_seconds
+SKIPPED_RETRY_SECONDS = TUNING.jquants.skipped_retry_seconds
 
 
 class _FetchFailure(Exception):
@@ -186,7 +188,8 @@ async def _sync_locked(conn, key, today, interval_seconds, sleep_fn,
         stored_rows += len(rows)
 
     try:
-        async with httpx.AsyncClient(timeout=25) as client:
+        async with httpx.AsyncClient(
+                timeout=TUNING.jquants.summary_timeout_seconds) as client:
             # 差分: 前回取得日を含めて境界まで（再取得は冪等）。
             # 初回は境界の日を先に取り、最新予想を使えるようにする。
             # 境界まで取得済みなら差分はない（境界の開示は12週間

@@ -35,6 +35,7 @@ from app.jquants_daily_bars import (
     store_daily_bars_rows)
 from app.observability import emit_event
 from app.timezones import JST
+from app.tuning import TUNING
 
 # 初期構築・差分の排他に使うアドバイザリロックのキー
 # （財務サマリー487001・銘柄マスタ502001とは別）。
@@ -45,9 +46,10 @@ ADVISORY_LOCK_KEY = 542001
 DEFAULT_MAX_DAYS = 60
 # 常駐ループの待ち時間。初回埋めの途中は短く、失敗時は長く空け、
 # 完了後は翌01:00 JSTに差分（境界日の1日分）を取る。
-BACKFILL_POLL_SECONDS = 10
-FAILURE_RETRY_SECONDS = 1800
-SKIPPED_RETRY_SECONDS = 3600
+# 値は tuning.toml が正（Issue #740）。
+BACKFILL_POLL_SECONDS = TUNING.jquants.backfill_poll_seconds
+FAILURE_RETRY_SECONDS = TUNING.jquants.failure_retry_seconds
+SKIPPED_RETRY_SECONDS = TUNING.jquants.skipped_retry_seconds
 
 
 class _FetchFailure(Exception):
@@ -230,7 +232,8 @@ async def _sync_locked(conn, key, today, interval_seconds, sleep_fn,
         stored_rows += len(rows)
 
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        async with httpx.AsyncClient(
+                timeout=TUNING.jquants.daily_bars_timeout_seconds) as client:
             # 差分: 取得済みの最新日の翌日から境界まで。初回は
             # 境界の日を先に取り、最新分を使えるようにする。
             # 境界まで取得済みなら差分はない（境界の日は12週間

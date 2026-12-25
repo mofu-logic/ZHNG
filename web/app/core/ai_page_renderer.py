@@ -35,10 +35,12 @@ from urllib.parse import urlparse
 import httpx
 
 from app.core.ai_web_fetch_blocklist import validate_fetch_not_blocked
+from app.tuning import TUNING
 from app.text_sanitize import strip_control_chars
 
-# 描画は静的取得（30秒）より長くかかりうるため別に上限を持つ。
-RENDERER_TIMEOUT_SECONDS = 45
+# 描画は静的取得より長くかかりうるため別に上限を持つ。
+# 値は tuning.toml が正（Issue #740）。
+RENDERER_TIMEOUT_SECONDS = TUNING.page_renderer.timeout_seconds
 # 静的抽出がこの字数未満なら描画取得を試す。動的表示のIR一覧は
 # ナビゲーション等の数百字しか取れない実測（Issue #491）に基づく。
 RENDER_THRESHOLD_CHARS = 1000

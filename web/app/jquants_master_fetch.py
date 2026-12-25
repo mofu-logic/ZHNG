@@ -23,10 +23,12 @@ from app.jquants_master import (
     parse_master_payload, store_master_rows)
 from app.observability import emit_event
 from app.timezones import JST
+from app.tuning import TUNING
 
 ADVISORY_LOCK_KEY = 502001
-FAILURE_RETRY_SECONDS = 1800
-SKIPPED_RETRY_SECONDS = 3600
+# 値は tuning.toml が正（Issue #740）。
+FAILURE_RETRY_SECONDS = TUNING.jquants.failure_retry_seconds
+SKIPPED_RETRY_SECONDS = TUNING.jquants.skipped_retry_seconds
 
 
 def _summary(status, stored_rows=0, as_of_date=None, reason=None):
@@ -106,7 +108,8 @@ async def sync_jquants_master(*, db=None, api_key=None, today=None,
             return _skipped(
                 "別の銘柄マスタ取得が実行中のためスキップしました")
         try:
-            async with httpx.AsyncClient(timeout=60) as client:
+            async with httpx.AsyncClient(
+                    timeout=TUNING.jquants.master_timeout_seconds) as client:
                 rows = await _fetch_master(client, key, rate_limiter)
             store_master_rows(conn, rows)
             conn.commit()

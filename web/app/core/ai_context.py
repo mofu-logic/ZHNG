@@ -22,6 +22,7 @@ from app.core.ai_jquants_forecast import fetch_latest_forecast
 from app.formatting import fnum, fmt_price
 from app.observability import emit_event
 from app.timezones import JST
+from app.tuning import TUNING
 
 
 # ---------------------------------------------------------------- 文脈
@@ -394,7 +395,7 @@ def _safe_section(label, source, code, build):
 
 def _indicator_section(edinet_result, indicator_inputs,
                        jquants_result=None, jquants_error=None,
-                       timeout_seconds=10.0):
+                       timeout_seconds=TUNING.ai_context.fetch_timeout_seconds):
     """構造化データと入力から計算済み指標の節を作る。
 
     EDINETが取れなくても、現在値と配当だけで作れる指標は計算し、
@@ -421,7 +422,7 @@ def _indicator_section(edinet_result, indicator_inputs,
 
 def append_context_values(context, code, *, jgb_fetcher=None,
                           edinet_fetcher=None, jquants_fetcher=None,
-                          timeout_seconds=10.0,
+                          timeout_seconds=TUNING.ai_context.fetch_timeout_seconds,
                           indicator_inputs=None):
     """文脈の後ろへ国債利回り・EDINET財務系列・業績予想・
     計算済み指標を足す。"""

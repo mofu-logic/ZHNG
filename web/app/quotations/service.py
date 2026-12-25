@@ -4,7 +4,8 @@
 （volume マウント）で監視して取り込む。名証・福証・札証は日報PDFを
 クロールするが、取得は1日1回程度に留める: 取引日の朝9時以降に
 前取引日分を各市場1回だけ試行し、失敗した日付の再試行は次の取引日
-以降に1日1回、最大3回までとする。土日祝日には自動取得しない
+以降に1日1回、設定した最大試行回数（tuning.toml の
+quotations.max_crawl_attempts）までとする。土日祝日には自動取得しない
 （Issue #610）。
 
 テキスト化は pdftotext -layout（poppler-utils）で行う。MarkItDown
@@ -30,16 +31,18 @@ from app.quotations import parse as qparse
 from app.quotations import store as qstore
 from app.trading_calendar import _is_trading_day, _load_holidays
 from app.config import HTTP_USER_AGENT
+from app.tuning import TUNING
 
 logger = logging.getLogger("stock-app")
 
 CRAWL_MARKETS = ("名証", "福証", "札証")
 CRAWL_START = time(9, 0)
-MAX_CRAWL_ATTEMPTS = 3
+# 値は tuning.toml が正（Issue #740）。
+MAX_CRAWL_ATTEMPTS = TUNING.quotations.max_crawl_attempts
 # 再試行候補として見る暦日数。前取引日を終点とする窓で、
 # 休場が長くても前取引日分と直近の再試行待ちが窓から外れない
 CRAWL_CANDIDATE_WINDOW_DAYS = 14
-CONVERT_TIMEOUT_SECONDS = 120
+CONVERT_TIMEOUT_SECONDS = TUNING.quotations.convert_timeout_seconds
 INBOX_ENV = "QUOTATION_INBOX_DIR"
 DEFAULT_INBOX = "/srv/quotation-inbox"
 _TSE_FILE_RE = re.compile(r"^stq_(\d{4})(\d{2})(\d{2})\.pdf$")
@@ -79,7 +82,9 @@ def quotation_url(market, snap_date):
 
 def _fetch_pdf(url):
     with httpx.Client(
-        headers={"User-Agent": HTTP_USER_AGENT}, timeout=60, follow_redirects=True
+        headers={"User-Agent": HTTP_USER_AGENT},
+        timeout=TUNING.quotations.crawl_timeout_seconds,
+        follow_redirects=True
     ) as client:
         response = client.get(url)
     if response.status_code != 200:

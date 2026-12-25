@@ -7,12 +7,12 @@
 """
 import time
 
-MAX_SEARCH_RESULTS = 8
-# 再試行待ちは5秒（Issue #734）。検索回数が増えた頃からタイムアウトが
-# 集中する形が見られ、持続的な検索量で検索先が遅くなる／制限がかかる
-# 形に近いため、1秒では間隔を空ける効果が小さい。
-SEARCH_RETRY_DELAY_SECONDS = 5
-SEARCH_MAX_ATTEMPTS = 2
+from app.tuning import TUNING
+
+# 値は tuning.toml が正（Issue #740）。ここは従来の名前を保つ写し。
+MAX_SEARCH_RESULTS = TUNING.web_search.max_results
+SEARCH_RETRY_DELAY_SECONDS = TUNING.web_search.retry_delay_seconds
+SEARCH_MAX_ATTEMPTS = TUNING.web_search.max_attempts
 
 
 def _format_search_results(results, *, max_results):
