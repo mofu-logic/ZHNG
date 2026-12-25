@@ -44,67 +44,67 @@
   <label>区分
     <select id="sf-category">
       <option value="">すべて</option>
-      <option value="held">保有のみ</option>
-      <option value="candidate">候補のみ</option>
-      <option value="both">両方</option>
+      <option value="held"{% if filter_state.category == 'held' %} selected{% endif %}>保有のみ</option>
+      <option value="candidate"{% if filter_state.category == 'candidate' %} selected{% endif %}>候補のみ</option>
+      <option value="both"{% if filter_state.category == 'both' %} selected{% endif %}>両方</option>
     </select>
   </label>
   <div class="filter-item">
     <div class="filter-row">
       <span class="filter-row-label">選び方</span>
-      <label><input type="radio" name="sf-policy-match" value="any" checked> いずれか</label>
-      <label><input type="radio" name="sf-policy-match" value="all"> すべて</label>
+      <label><input type="radio" name="sf-policy-match" value="any"{% if filter_state.policy_match != 'all' %} checked{% endif %}> いずれか</label>
+      <label><input type="radio" name="sf-policy-match" value="all"{% if filter_state.policy_match == 'all' %} checked{% endif %}> すべて</label>
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
+      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>業種
     <select id="sf-industry">
       <option value="">すべて</option>
-      {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      {% for value, label in industries %}<option value="{{ value }}"{% if value == filter_state.industry %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>現在値</span><label>上限：<input type="number" id="sf-price-max" step="any" aria-label="現在値上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-price-min" step="any" aria-label="現在値下限"></label></div>
+    <div class="filter-row"><span>現在値</span><label>上限：<input type="number" id="sf-price-max" step="any" aria-label="現在値上限" value="{{ filter_state.price_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-price-min" step="any" aria-label="現在値下限" value="{{ filter_state.price_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="sf-yield-max" step="any" aria-label="配当利回り（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-yield-min" step="any" aria-label="配当利回り（%）下限"></label></div>
+    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="sf-yield-max" step="any" aria-label="配当利回り（%）上限" value="{{ filter_state.yield_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-yield-min" step="any" aria-label="配当利回り（%）下限" value="{{ filter_state.yield_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="sf-benefit-yield-max" step="any" aria-label="優待込み利回り（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-benefit-yield-min" step="any" aria-label="優待込み利回り（%）下限"></label></div>
+    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="sf-benefit-yield-max" step="any" aria-label="優待込み利回り（%）上限" value="{{ filter_state.benefit_yield_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-benefit-yield-min" step="any" aria-label="優待込み利回り（%）下限" value="{{ filter_state.benefit_yield_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>PER</span><label>上限：<input type="number" id="sf-per-max" step="any" aria-label="PER上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-per-min" step="any" aria-label="PER下限"></label></div>
+    <div class="filter-row"><span>PER</span><label>上限：<input type="number" id="sf-per-max" step="any" aria-label="PER上限" value="{{ filter_state.per_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-per-min" step="any" aria-label="PER下限" value="{{ filter_state.per_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="sf-pbr-max" step="any" aria-label="PBR上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-pbr-min" step="any" aria-label="PBR下限"></label></div>
+    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="sf-pbr-max" step="any" aria-label="PBR上限" value="{{ filter_state.pbr_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-pbr-min" step="any" aria-label="PBR下限" value="{{ filter_state.pbr_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="sf-equity-max" step="any" aria-label="自己資本比率（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-equity-min" step="any" aria-label="自己資本比率（%）下限"></label></div>
+    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="sf-equity-max" step="any" aria-label="自己資本比率（%）上限" value="{{ filter_state.equity_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-equity-min" step="any" aria-label="自己資本比率（%）下限" value="{{ filter_state.equity_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>時価総額（百万円）</span><label>上限：<input type="number" id="sf-market-cap-max" step="any" aria-label="時価総額（百万円）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-market-cap-min" step="any" aria-label="時価総額（百万円）下限"></label></div>
+    <div class="filter-row"><span>時価総額（百万円）</span><label>上限：<input type="number" id="sf-market-cap-max" step="any" aria-label="時価総額（百万円）上限" value="{{ filter_state.market_cap_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-market-cap-min" step="any" aria-label="時価総額（百万円）下限" value="{{ filter_state.market_cap_min }}"></label></div>
   </div>
   <label>優待
     <select id="sf-benefit">
       <option value="">すべて</option>
-      <option>あり</option><option>なし</option>
-      <option>未設定</option><option>廃止</option>
+      <option{% if filter_state.benefit_status == 'あり' %} selected{% endif %}>あり</option><option{% if filter_state.benefit_status == 'なし' %} selected{% endif %}>なし</option>
+      <option{% if filter_state.benefit_status == '未設定' %} selected{% endif %}>未設定</option><option{% if filter_state.benefit_status == '廃止' %} selected{% endif %}>廃止</option>
     </select>
   </label>
   <label>権利確定月
     <select id="sf-record-month">
       <option value="">すべて</option>
-      {% for m in range(1, 13) %}<option value="{{ m }}">{{ m }}月</option>{% endfor %}
+      {% for m in range(1, 13) %}<option value="{{ m }}"{% if filter_state.record_month == m|string %} selected{% endif %}>{{ m }}月</option>{% endfor %}
     </select>
   </label>
   <button type="button" id="sf-clear">フィルタをクリア</button>
@@ -154,7 +154,7 @@
   const targetCount = document.getElementById('screening-target-count');
   const screeningHeaders = Array.from(
     screeningTable.querySelectorAll('thead th'));
-  const TOTAL_ROWS = {{ rows|length }};
+  const TOTAL_ROWS = {{ total_rows }};
   const NUMERIC_FILTERS = [
     ['price', 'sf-price'], ['yield', 'sf-yield'],
     ['benefit_yield', 'sf-benefit-yield'], ['per', 'sf-per'],
@@ -229,10 +229,12 @@
     if (refreshAbort) refreshAbort.abort();
     const controller = new AbortController();
     refreshAbort = controller;
+    const params = filterParams();
+    saveFilterCookie('ai-screening-table', params);
     let html;
     try {
       const r = await fetch(
-        '/ai-screening/rows?' + filterParams().toString(),
+        '/ai-screening/rows?' + params.toString(),
         {signal: controller.signal});
       html = await r.text();
     } catch (e) {

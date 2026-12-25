@@ -15,7 +15,7 @@ from app.formatting import (
     fmt_price,
     fmt_signed,
 )
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
 from app.templating import templates
@@ -45,17 +45,30 @@ def _load_rows(conn, sort_key=None, sort_dir=None, filters=None):
             for r in list_candidate_rows(conn, sort_key, sort_dir, filters)]
 
 
+# 保存対象のフィルタキー（#760。「フィルタをクリア」がある画面）。
+_FILTER_KEYS = ("reached", "benefit", "policy", "priority",
+                "yield_min", "yield_max", "per_min", "per_max",
+                "pbr_min", "pbr_max", "equity_min", "equity_max")
+_POLICY_VALUES = ("配当", "値上がり", "優待", "配当・優待",
+                  "値上がり・配当", "値上がり・優待",
+                  "値上がり・配当・優待")
+_PRIORITY_VALUES = ("A", "B", "C")
+
+
 def _filters_from_query(qp):
     """クエリのフィルタ条件を list_candidate_rows 用の dict にする。
 
     数値として解釈できない指標の値は条件なしとして扱う
     （保有銘柄一覧の _float_or_none と同じ流儀）。
     """
+    # 選択肢に無い保存値は条件なしへ落とす（#760）。
     filters = dict(
         reached=qp.get("reached") in ("1", "true"),
         benefit=qp.get("benefit") in ("1", "true"),
-        policy=qp.get("policy") or None,
-        priority=qp.get("priority") or None,
+        policy=(qp.get("policy")
+                if qp.get("policy") in _POLICY_VALUES else None),
+        priority=(qp.get("priority")
+                  if qp.get("priority") in _PRIORITY_VALUES else None),
     )
     for key in ("yield", "per", "pbr", "equity"):
         filters[f"{key}_min"] = _float_or_none(qp.get(f"{key}_min"))
@@ -72,17 +85,26 @@ def _filtered_rows(qp):
 
 @router.get("/candidates", response_class=HTMLResponse)
 def candidates_page(request: Request):
+    qp = initial_filter(request, "candidates", _FILTER_KEYS)
+    filters = _filters_from_query(qp)
+    active = any(v is not None and v is not False
+                 for v in filters.values())
     with db() as conn:
-        rows = _load_rows(conn, *saved_sort(request, "candidates"))
+        # 編集ダイアログの初期値は全候補分が要る（クリア後に
+        # 現れる行も編集できるよう、editor は絞り込み前から作る）。
+        all_rows = _load_rows(conn, *saved_sort(request, "candidates"))
+        rows = (_load_rows(conn, *saved_sort(request, "candidates"),
+                           filters) if active else all_rows)
     editor = {
         r["code"]: dict(policy=r["policy"], memo=r["memo"],
                         target_price=r["target_price"],
                         priority=r["priority"])
-        for r in rows
+        for r in all_rows
     }
     return templates.TemplateResponse(
         request, "candidates.html",
-        dict(rows=rows, editor=editor),
+        dict(rows=rows, editor=editor,
+             filter_state=filter_state(qp, _FILTER_KEYS)),
     )
 
 

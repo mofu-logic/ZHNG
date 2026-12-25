@@ -25,36 +25,36 @@
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
 </div>
 <div class="filters">
-  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード"></label>
+  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード" value="{{ filter_state.q }}"></label>
   <div class="filter-item">
     <div class="filter-row">
       <span class="filter-row-label">選び方</span>
-      <label><input type="radio" name="f-policy-match" value="any" checked> いずれか</label>
-      <label><input type="radio" name="f-policy-match" value="all"> すべて</label>
+      <label><input type="radio" name="f-policy-match" value="any"{% if filter_state.policy_match != 'all' %} checked{% endif %}> いずれか</label>
+      <label><input type="radio" name="f-policy-match" value="all"{% if filter_state.policy_match == 'all' %} checked{% endif %}> すべて</label>
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
+      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>口座
-    <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
+    <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option{% if a == filter_state.account %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
   </label>
   <label>証券会社
-    <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}</select>
+    <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}"{% if b.name == filter_state.broker %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>
   </label>
-  <label><input type="checkbox" id="f-funding"> 売却候補のみ</label>
+  <label><input type="checkbox" id="f-funding"{% if filter_state.funding %} checked{% endif %}> 売却候補のみ</label>
   <label>損益
-    <select id="f-pnl"><option value="">すべて</option><option value="pos">含み益</option><option value="neg">含み損</option></select>
+    <select id="f-pnl"><option value="">すべて</option><option value="pos"{% if filter_state.pnl == 'pos' %} selected{% endif %}>含み益</option><option value="neg"{% if filter_state.pnl == 'neg' %} selected{% endif %}>含み損</option></select>
   </label>
   <label>利回り
-    <select id="f-yield-type"><option value="ynow">配当利回り</option><option value="ybuy">取得利回り</option><option value="ybnow">優待込み利回り</option></select>
+    <select id="f-yield-type"><option value="ynow"{% if filter_state.yield_type in ('', 'ynow') %} selected{% endif %}>配当利回り</option><option value="ybuy"{% if filter_state.yield_type == 'ybuy' %} selected{% endif %}>取得利回り</option><option value="ybnow"{% if filter_state.yield_type == 'ybnow' %} selected{% endif %}>優待込み利回り</option></select>
   </label>
   <label>下限（%）
-    <input type="number" id="f-yield" step="0.1" min="0" style="width:80px" placeholder="例：4">
+    <input type="number" id="f-yield" step="0.1" min="0" style="width:80px" placeholder="例：4" value="{{ filter_state.yield_min }}">
   </label>
   <label>上限（%）
-    <input type="number" id="f-yield-max" step="0.1" min="0" style="width:80px" placeholder="例：2">
+    <input type="number" id="f-yield-max" step="0.1" min="0" style="width:80px" placeholder="例：2" value="{{ filter_state.yield_max }}">
   </label>
   <button type="button" id="f-clear">フィルタをクリア</button>
 </div>
@@ -162,7 +162,7 @@
   // reload); the count follows the number of returned rows.
   const holdingsTable = document.getElementById('holdings');
   const tbody = document.getElementById('holdings-tbody');
-  const TOTAL_HOLDINGS = {{ items|length }};
+  const TOTAL_HOLDINGS = {{ total_holdings }};
   const holdingsHeaders = Array.from(
     holdingsTable.querySelectorAll('thead th'));
   function stripe() {
@@ -208,6 +208,7 @@
       params.set('sort', currentSort.key);
       params.set('dir', currentSort.dir);
     }
+    saveFilterCookie('holdings', params);
     const controller = new AbortController();
     refreshAbort = controller;
     let html;

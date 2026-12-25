@@ -612,6 +612,31 @@
       + '; path=/; max-age=31536000; SameSite=Lax';
   }
 
+  // Saved filter (#760): only screens with a clear button save
+  // their filter inputs, per table, in a cookie
+  // (filter_<table id>=encodeURIComponent(query string)) so the
+  // server renders the initial page already filtered, like the
+  // saved sort. Sort/run parameters and default values are not
+  // saved; when nothing is left the cookie is deleted, which is
+  // also how the clear button erases the saved state.
+  function saveFilterCookie(tableId, params) {
+    const saved = new URLSearchParams();
+    params.forEach((value, key) => {
+      if (key === 'sort' || key === 'dir' || key === 'run_id') return;
+      if (key === 'policy_match' && value === 'any') return;
+      if (key === 'yield_type' && value === 'ynow') return;
+      saved.append(key, value);
+    });
+    const name = 'filter_' + tableId;
+    if (![...saved.keys()].length) {
+      document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
+      return;
+    }
+    document.cookie = name + '='
+      + encodeURIComponent(saved.toString())
+      + '; path=/; max-age=31536000; SameSite=Lax';
+  }
+
   function clearSavedSort(table) {
     document.cookie = sortCookieName(table)
       + '=; path=/; max-age=0; SameSite=Lax';

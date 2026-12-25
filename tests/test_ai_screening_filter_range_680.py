@@ -55,15 +55,16 @@ def test_numeric_filters_are_two_row_range_chips():
         first, second = chip.split('class="filter-row filter-row-end"')
         # 1行目: 項目名（単位）と上限の数値入力（部品見本の実物どおり）
         assert f"<span>{label}</span>" in first, label
+        # value は保存フィルタの復元（#760）
         assert (
             f'<label>上限：<input type="number" id="{prefix}-max" '
-            f'step="any" aria-label="{label}上限"></label>'
+            f'step="any" aria-label="{label}上限" value="'
         ) in first, label
         # 2行目: 右寄せ行に下限の数値入力だけ（項目名を繰り返さない。
         # aria-label の項目名はアクセシブルな名前なので除いて見る）
         assert (
             f'<label>下限：<input type="number" id="{prefix}-min" '
-            f'step="any" aria-label="{label}下限"></label>'
+            f'step="any" aria-label="{label}下限" value="'
         ) in second, label
         visible_second = re.sub(r'aria-label="[^"]*"', "", second)
         assert label not in visible_second, label

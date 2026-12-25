@@ -37,4 +37,4 @@
    buildLabeledCheckbox in base.html (label left-to-right with the
    checkbox first); the page script only collects the inputs.
    Order is POLICY_PARTS in base.html. #}
-{% macro policy_checks() %}{% for part in ['値上がり', '配当', '優待'] %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" value="{{ part }}">{{ part }}</label>{% endfor %}{% endmacro %}
+{% macro policy_checks(selected=()) %}{% for part in ['値上がり', '配当', '優待'] %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" value="{{ part }}"{% if part in selected %} checked{% endif %}>{{ part }}</label>{% endfor %}{% endmacro %}

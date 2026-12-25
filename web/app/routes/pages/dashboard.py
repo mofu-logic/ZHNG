@@ -20,7 +20,7 @@ from app.core.yield_change import (
 from app.db import db
 from app.formatting import fnum
 from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.settings import DEFAULT_TAX_RATE, get_settings, settings_view
 from app.templating import templates
 
@@ -207,28 +207,79 @@ def _load_items(conn, filters, sort_key, sort_dir):
     return _build_items(rows)
 
 
+# 保存対象のフィルタキー（#760。「フィルタをクリア」がある画面）。
+_FILTER_KEYS = ("q", "policy", "policy_match", "account", "broker",
+                "funding", "pnl", "yield_type", "yield_min",
+                "yield_max")
+_POLICY_PARTS = ("値上がり", "配当", "優待")
+
+
+def _filters_from_query(qp, broker_names=None):
+    """クエリ／保存済みフィルタを _filter_sql 用の dict にする。
+
+    選択肢に無い値（消えた証券会社名など）は条件なしへ落とし、
+    保存値が古くても画面が壊れないようにする。
+    """
+    account = qp.get("account") or ""
+    broker = qp.get("broker") or ""
+    if broker_names is not None and broker not in broker_names:
+        broker = ""
+    return dict(
+        q=qp.get("q") or "",
+        policy=[v for v in qp.getlist("policy")
+                if v in _POLICY_PARTS],
+        policy_match=("all" if qp.get("policy_match") == "all"
+                      else "any"),
+        account=account if account in ACCOUNT_TYPES else "",
+        broker=broker,
+        funding="only" if qp.get("funding") == "only" else "",
+        pnl=qp.get("pnl") if qp.get("pnl") in ("pos", "neg") else "",
+        yield_type=(qp.get("yield_type")
+                    if qp.get("yield_type") in _YIELD_SQL else "ynow"),
+        yield_min=qp.get("yield_min") or "",
+        yield_max=qp.get("yield_max") or "",
+    )
+
+
+def _filter_active(filters):
+    return any(filters[k] for k in
+               ("q", "policy", "account", "broker", "funding", "pnl",
+                "yield_min", "yield_max"))
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
+    qp = initial_filter(request, "holdings", _FILTER_KEYS)
     with db() as conn:
         st = get_settings(conn)
-        items, price_at = _load_items(
-            conn, {}, *saved_sort(request, "holdings"))
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
+        filters = _filters_from_query(
+            qp, broker_names={b["name"] for b in brokers})
+        # KPI は全保有が対象で、保存フィルタの影響を受けない。
+        all_items, price_at = _load_items(
+            conn, {}, *saved_sort(request, "holdings"))
+        if _filter_active(filters):
+            items, _ = _load_items(
+                conn, filters, *saved_sort(request, "holdings"))
+        else:
+            items = all_items
         trust_view = list_investment_trusts(
             conn, *saved_sort(request, "investment-trusts"))
 
-    n = len(items)
-    total_value = sum(i["value"] for i in items if i["value"] is not None)
-    total_div = sum(i["div_amt"] for i in items)
+    n = len(all_items)
+    total_value = sum(i["value"] for i in all_items
+                      if i["value"] is not None)
+    total_div = sum(i["div_amt"] for i in all_items)
     tax = st.get("tax_rate", DEFAULT_TAX_RATE)
     monthly = total_div * (1 - tax) / 12
     avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
-        i["y_buy"] for i in items)
+        i["y_buy"] for i in all_items)
     avg_y_now, avg_y_now_excluded = _average_and_excluded(
-        i["y_now"] for i in items)
-    stock_pnl = sum(i["pnl"] for i in items if i["pnl"] is not None)
+        i["y_now"] for i in all_items)
+    stock_pnl = sum(i["pnl"] for i in all_items
+                    if i["pnl"] is not None)
     kpi = dict(
         count=n,
         total_value=total_value,
@@ -254,7 +305,9 @@ def dashboard(request: Request):
     return templates.TemplateResponse(
         request,
         "dashboard.html",
-        dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
+        dict(items=items, total_holdings=len(all_items),
+             filter_state=filter_state(qp, _FILTER_KEYS),
+             kpi=kpi, price_at=price_at, accounts=accounts,
              brokers=brokers, trust_rows=trust_view["items"],
              editor=[{**item,
                       "base_date": item["base_date"].isoformat()}
@@ -274,18 +327,7 @@ def holdings_rows(request: Request):
     HTML だけを返す。条件の意味は従来のクライアント側フィルタと同じ。
     """
     qp = request.query_params
-    filters = dict(
-        q=qp.get("q") or "",
-        policy=[v for k, v in qp.multi_items() if k == "policy"],
-        policy_match=qp.get("policy_match") or "any",
-        account=qp.get("account") or "",
-        broker=qp.get("broker") or "",
-        funding=qp.get("funding") or "",
-        pnl=qp.get("pnl") or "",
-        yield_type=qp.get("yield_type") or "ynow",
-        yield_min=qp.get("yield_min") or "",
-        yield_max=qp.get("yield_max") or "",
-    )
+    filters = _filters_from_query(qp)
     with db() as conn:
         items, _price_at = _load_items(
             conn, filters, qp.get("sort") or "", qp.get("dir") or "")

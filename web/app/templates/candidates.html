@@ -12,26 +12,26 @@
   <span id="candidate-preview" style="margin-left:10px"></span>
 </form>
 <div class="filters" style="margin-top:12px">
-  <label><input type="checkbox" id="cf-reached"> 到達のみ</label>
-  <label><input type="checkbox" id="cf-benefit"> 優待ありのみ</label>
+  <label><input type="checkbox" id="cf-reached"{% if filter_state.reached %} checked{% endif %}> 到達のみ</label>
+  <label><input type="checkbox" id="cf-benefit"{% if filter_state.benefit %} checked{% endif %}> 優待ありのみ</label>
   <label>方針
     <select id="cf-policy">
-      <option value="">すべて</option><option>配当</option><option>値上がり</option><option>優待</option><option>配当・優待</option><option>値上がり・配当</option><option>値上がり・優待</option><option>値上がり・配当・優待</option>
+      <option value="">すべて</option><option{% if filter_state.policy == '配当' %} selected{% endif %}>配当</option><option{% if filter_state.policy == '値上がり' %} selected{% endif %}>値上がり</option><option{% if filter_state.policy == '優待' %} selected{% endif %}>優待</option><option{% if filter_state.policy == '配当・優待' %} selected{% endif %}>配当・優待</option><option{% if filter_state.policy == '値上がり・配当' %} selected{% endif %}>値上がり・配当</option><option{% if filter_state.policy == '値上がり・優待' %} selected{% endif %}>値上がり・優待</option><option{% if filter_state.policy == '値上がり・配当・優待' %} selected{% endif %}>値上がり・配当・優待</option>
     </select>
   </label>
   <label>優先度
     <select id="cf-priority">
-      <option value="">すべて</option><option>A</option><option>B</option><option>C</option>
+      <option value="">すべて</option><option{% if filter_state.priority == 'A' %} selected{% endif %}>A</option><option{% if filter_state.priority == 'B' %} selected{% endif %}>B</option><option{% if filter_state.priority == 'C' %} selected{% endif %}>C</option>
     </select>
   </label>
-  <label>配当利回り 下限（%）<input type="number" id="cf-yield-min" step="any" style="width:80px"></label>
-  <label>配当利回り 上限（%）<input type="number" id="cf-yield-max" step="any" style="width:80px"></label>
-  <label>PER（会社予想） 下限<input type="number" id="cf-per-min" step="any" style="width:80px"></label>
-  <label>PER（会社予想） 上限<input type="number" id="cf-per-max" step="any" style="width:80px"></label>
-  <label>PBR 下限<input type="number" id="cf-pbr-min" step="any" style="width:80px"></label>
-  <label>PBR 上限<input type="number" id="cf-pbr-max" step="any" style="width:80px"></label>
-  <label>自己資本比率 下限（%）<input type="number" id="cf-equity-min" step="any" style="width:80px"></label>
-  <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px"></label>
+  <label>配当利回り 下限（%）<input type="number" id="cf-yield-min" step="any" style="width:80px" value="{{ filter_state.yield_min }}"></label>
+  <label>配当利回り 上限（%）<input type="number" id="cf-yield-max" step="any" style="width:80px" value="{{ filter_state.yield_max }}"></label>
+  <label>PER（会社予想） 下限<input type="number" id="cf-per-min" step="any" style="width:80px" value="{{ filter_state.per_min }}"></label>
+  <label>PER（会社予想） 上限<input type="number" id="cf-per-max" step="any" style="width:80px" value="{{ filter_state.per_max }}"></label>
+  <label>PBR 下限<input type="number" id="cf-pbr-min" step="any" style="width:80px" value="{{ filter_state.pbr_min }}"></label>
+  <label>PBR 上限<input type="number" id="cf-pbr-max" step="any" style="width:80px" value="{{ filter_state.pbr_max }}"></label>
+  <label>自己資本比率 下限（%）<input type="number" id="cf-equity-min" step="any" style="width:80px" value="{{ filter_state.equity_min }}"></label>
+  <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px" value="{{ filter_state.equity_max }}"></label>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" class="subbtn" id="cand-export">CSVエクスポート</button></div>
@@ -103,6 +103,7 @@
     const seq = ++candRefreshSeq;
     if (candRefreshAbort) candRefreshAbort.abort();
     const params = candFilterParams();
+    saveFilterCookie('candidates', params);
     const controller = new AbortController();
     candRefreshAbort = controller;
     let html;

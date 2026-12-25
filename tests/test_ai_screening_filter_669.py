@@ -71,7 +71,11 @@ def test_policy_filter_is_composite_chip_like_dashboard():
     assert segment.count('class="filter-row"') == 9
     assert '<span class="filter-row-label">選び方</span>' in segment
     assert '<span class="filter-row-label">方針</span>' in segment
-    assert 'name="sf-policy-match" value="any" checked' in segment
+    # 既定は「いずれか」。保存フィルタ復元（#760）で条件付きに
+    # なったため、checked の条件式ごと固定する。
+    assert ('name="sf-policy-match" value="any"'
+            "{% if filter_state.policy_match != 'all' %} checked"
+            "{% endif %}") in segment
     assert 'name="sf-policy-match" value="all"' in segment
 
 
