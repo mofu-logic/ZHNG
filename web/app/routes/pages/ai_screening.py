@@ -103,7 +103,8 @@ def ai_screening_page(request: Request):
             "SELECT * FROM ai_screening_request_templates ORDER BY id"
         ).fetchall()
         connections = conn.execute(
-            "SELECT id, name, model FROM ai_connections ORDER BY id"
+            "SELECT id, name, model FROM ai_connections"
+            " ORDER BY sort_order, id"
         ).fetchall()
     return templates.TemplateResponse(
         request, "ai_screening.html",

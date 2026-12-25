@@ -431,6 +431,7 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `top_k` | integer | | 生成パラメータ |
 | `repeat_penalty` | double precision | | 生成パラメータ |
 | `max_tool_rounds` | integer | | ツール往復上限。NULL＝既定上限 |
+| `sort_order` | integer | NN、既定0 | 表示順。設定画面の↑↓で変更し、AIを選ぶ画面の選択肢の順と初期選択にも使う。新規追加は末尾 |
 
 ### ai_skills（AIスキル）
 

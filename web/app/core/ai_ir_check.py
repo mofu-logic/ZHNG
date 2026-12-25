@@ -454,14 +454,14 @@ def _owned_stocks(conn):
 def ir_check_connection_options(conn):
     """AI選択リストボックスの選択肢を表示用 dict の一覧で返す。
 
-    登録済み接続をすべて登録順（id順）に並べ、初期選択（現行の
+    登録済み接続をすべて設定画面の並び順に並べ、初期選択（現行の
     自動選択と同じ「Webの情報を参照する」が有効な接続の先頭）に
     selected を付ける（Issue #663）。選択はその実行だけに使い、
     ここでは何も保存しない。
     """
     rows = conn.execute(
         "SELECT id, name, model, tools_enabled FROM ai_connections"
-        " ORDER BY id"
+        " ORDER BY sort_order, id"
     ).fetchall()
     selected_id = next(
         (row["id"] for row in rows if row["tools_enabled"]), None)
@@ -475,7 +475,7 @@ def start_ir_check(conn, now=None, connection_id=None):
     """実行レコードを作って返す。開始できなければ IrCheckError。
 
     connection_id 省略時は現行の自動選択（tools_enabled=true の
-    先頭、id順）。指定時はその接続だけを使い、表示後に削除／
+    先頭、設定画面の並び順）。指定時はその接続だけを使い、表示後に削除／
     tools無効化されていたら別のAIへ切り替えず開始時エラーにする
     （Issue #663）。
     """
@@ -491,7 +491,7 @@ def start_ir_check(conn, now=None, connection_id=None):
     if connection_id is None:
         connection = conn.execute(
             "SELECT * FROM ai_connections WHERE tools_enabled"
-            " ORDER BY id LIMIT 1"
+            " ORDER BY sort_order, id LIMIT 1"
         ).fetchone()
         if connection is None:
             raise IrCheckError(NO_CONNECTION_MESSAGE)
