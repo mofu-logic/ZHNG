@@ -10,6 +10,9 @@
 web と analysis-index は同じイメージのため、両サービスで同じ
 ファイルを共有する。page-renderer／pdf-converter は別イメージで、
 その内部値は対象外（web 側から呼ぶ際のタイムアウトは対象）。
+例外は描画取得の User-Agent で、静的取得と合わせて効かせる
+ためここに置き、web 側がリクエストでサイドカーへ渡す
+（Issue #748）。
 """
 
 import tomllib
@@ -19,8 +22,9 @@ from pathlib import Path
 TUNING_PATH = Path(__file__).with_name("tuning.toml")
 
 # キーの型。"seconds" は正の数、"delay_seconds" は0以上の数、
-# "count" は1以上の整数。ここに無いセクション・キーは未知として
-# 弾く（誤記で値が効かないまま動くのを防ぐ）。
+# "count" は1以上の整数、"user_agent" は User-Agent 文字列。
+# ここに無いセクション・キーは未知として弾く（誤記で値が
+# 効かないまま動くのを防ぐ）。
 _SPEC = {
     "web_search": {
         "timeout_seconds": "seconds",
@@ -28,8 +32,10 @@ _SPEC = {
         "retry_delay_seconds": "delay_seconds",
         "max_results": "count",
     },
-    "web_fetch": {"timeout_seconds": "seconds"},
-    "page_renderer": {"timeout_seconds": "seconds"},
+    "web_fetch": {"timeout_seconds": "seconds",
+                  "user_agent": "user_agent"},
+    "page_renderer": {"timeout_seconds": "seconds",
+                      "user_agent": "user_agent"},
     "pdf_converter": {"timeout_seconds": "seconds"},
     "jgb_yield": {"timeout_seconds": "seconds"},
     "ai_context": {"fetch_timeout_seconds": "seconds"},
@@ -91,8 +97,29 @@ class Tuning:
     analysis_index: _Section
 
 
+# User-Agent の上限。描画取得サイドカーへのリクエスト本文の
+# 上限（page-renderer/server.py）にも収まる範囲とする。
+MAX_USER_AGENT_CHARS = 1024
+
+
+def _validate_user_agent(where, value):
+    # 空・前後空白・制御文字（ヘッダ改行の混入）・非ASCIIは、
+    # 取得先へそのまま送れない値として起動時に止める。
+    if (not isinstance(value, str) or not value
+            or value != value.strip()
+            or len(value) > MAX_USER_AGENT_CHARS
+            or any(not 0x20 <= ord(ch) <= 0x7E for ch in value)):
+        raise ValueError(
+            f"{where} は空でない印字可能ASCII文字列"
+            f"（{MAX_USER_AGENT_CHARS}字以内）でなければ"
+            f"なりません: {value!r}")
+    return value
+
+
 def _validate_value(path, section, key, kind, value):
     where = f"{path} の [{section}] {key}"
+    if kind == "user_agent":
+        return _validate_user_agent(where, value)
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{where} は数値でなければなりません: {value!r}")
     if kind == "count":

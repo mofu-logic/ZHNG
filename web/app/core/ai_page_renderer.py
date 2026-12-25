@@ -41,6 +41,9 @@ from app.text_sanitize import strip_control_chars
 # 描画は静的取得より長くかかりうるため別に上限を持つ。
 # 値は tuning.toml が正（Issue #740）。
 RENDERER_TIMEOUT_SECONDS = TUNING.page_renderer.timeout_seconds
+# 描画取得の User-Agent。値は tuning.toml が正で、リクエストで
+# サイドカーへ渡す（Issue #748。サイドカー側に写しを持たない）。
+RENDERER_USER_AGENT = TUNING.page_renderer.user_agent
 # 静的抽出がこの字数未満なら描画取得を試す。動的表示のIR一覧は
 # ナビゲーション等の数百字しか取れない実測（Issue #491）に基づく。
 RENDER_THRESHOLD_CHARS = 1000
@@ -189,7 +192,9 @@ def render_page_via_sidecar(url):
     # （ai_pdf_sidecar と同じ理由）。
     with httpx.Client(timeout=RENDERER_TIMEOUT_SECONDS,
                       trust_env=False) as client:
-        response = client.post(f"{base_url}/render", json={"url": str(url)})
+        response = client.post(
+            f"{base_url}/render",
+            json={"url": str(url), "user_agent": RENDERER_USER_AGENT})
     if response.status_code != 200:
         # 対象ページ自体のHTTPエラー（403等）はサイドカーが
         # error にステータスを入れて返すので、理由に含める

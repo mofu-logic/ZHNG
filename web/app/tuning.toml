@@ -14,6 +14,10 @@
 #
 # 読み込みは起動時に1回だけ。欠落・未知キー・不正値は起動時に
 # エラーで止める（app/tuning.py）。
+#
+# 別イメージの page-renderer／pdf-converter の内部値は対象外だが、
+# 描画取得の User-Agent は静的取得と合わせて効かせる必要がある
+# ため例外とし、web 側がリクエストで渡す（Issue #748）。
 
 # AI相談 web_search。タイムアウトは検索専用値（web_fetch と分ける）。
 # 成功した検索が5秒台以下と32〜34秒に二極化していた実測から、
@@ -26,13 +30,20 @@ max_attempts = 2
 retry_delay_seconds = 5
 max_results = 8
 
-# AI相談 web_fetch の取得タイムアウト。
+# AI相談 web_fetch の取得タイムアウトと User-Agent。
+# User-Agent は現行値をそのまま移したもの（Issue #748）。
+# 描画取得側と現行値が違うため経路ごとに持ち、変えるときは
+# 両経路を確認すること。
 [web_fetch]
 timeout_seconds = 30
+user_agent = "stock-app-ai-tool/1.0"
 
-# 描画取得サイドカー呼び出し（描画は静的取得より長くかかりうる）。
+# 描画取得サイドカー呼び出し（描画は静的取得より長くかかりうる）と
+# 描画取得の User-Agent。現行のヘッドレスブラウザの値をそのまま
+# 移したもの（Issue #748）。web 側がリクエストでサイドカーへ渡す。
 [page_renderer]
 timeout_seconds = 45
+user_agent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/161.0.8219.4 Safari/537.36"
 
 # PDF変換サイドカー呼び出し（変換は取得より長くかかりうる）。
 [pdf_converter]

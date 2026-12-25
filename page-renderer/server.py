@@ -10,9 +10,12 @@ IR一覧など、静的HTMLの抽出では本文が取れないページ向け�
 
 内部API:
 - ``GET /healthz``: 生存確認。
-- ``POST /render``: JSON ``{"url": ...}`` を受け取り、
-  ``{"text": ..., "title": ..., "links": [{"text": ..., "url": ...}]}``
-  を返す。
+- ``POST /render``: JSON ``{"url": ..., "user_agent": ...}`` を
+  受け取り、``{"text": ..., "title": ..., "links":
+  [{"text": ..., "url": ...}]}`` を返す。User-Agent の正は
+  web 側の tuning.toml で、ここには写しを持たない
+  （Issue #748）。欠落・不正な値は黙ってブラウザ既定値で
+  動かさずエラーにする。
 
 安全対策: ブラウザが出す全リクエスト（リダイレクト・サブ
 リソース含む）を route インターセプトで検証し、規約禁止
@@ -54,6 +57,8 @@ MAX_LINK_URL_CHARS = 1024
 # ページ側から受け取る生リンクの上限（巨大なDOMで応答を
 # 膨らませないための資源上限。正規化後の上限は MAX_LINKS）。
 MAX_RAW_LINKS = 500
+# User-Agent の上限。web 側の検証（app/tuning.py）と同じ値。
+MAX_USER_AGENT_CHARS = 1024
 
 # 規約で自動取得を禁止するドメイン（サブドメイン含む）。
 # 正典は web/app/core/ai_web_fetch_blocklist.py。サイドカーは
@@ -230,7 +235,15 @@ def _collect_links(page):
     return normalize_links(raw, base_url=getattr(page, "url", "") or "")
 
 
-def render(url):
+def valid_user_agent(value):
+    """User-Agent として受け付けてよい値か（web 側の検証と同条件）。"""
+    return (isinstance(value, str) and bool(value)
+            and value == value.strip()
+            and len(value) <= MAX_USER_AGENT_CHARS
+            and all(0x20 <= ord(ch) <= 0x7E for ch in value))
+
+
+def render(url, user_agent):
     """描画後の (本文, タイトル, リンク一覧) を返す。失敗時は例外。"""
     if not url_allowed(url):
         raise ValueError("取得が拒否されました: 許可されていない宛先です")
@@ -239,12 +252,12 @@ def render(url):
     if not _render_lock.acquire(blocking=False):
         raise RuntimeError("busy")
     try:
-        return _render_locked(url, sync_playwright)
+        return _render_locked(url, sync_playwright, user_agent)
     finally:
         _render_lock.release()
 
 
-def _render_locked(url, sync_playwright):
+def _render_locked(url, sync_playwright, user_agent):
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             args=["--no-sandbox", "--disable-dev-shm-usage",
@@ -254,7 +267,8 @@ def _render_locked(url, sync_playwright):
             # 検証を効かせる。Service Worker・ダウンロード・
             # WebSocket は遮断する。
             context = browser.new_context(
-                service_workers="block", accept_downloads=False)
+                service_workers="block", accept_downloads=False,
+                user_agent=user_agent)
             context.route("**/*", _route_handler)
             context.route_web_socket("**/*", lambda ws: ws.close())
             page = context.new_page()
@@ -320,11 +334,14 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("invalid payload")
             url = str(payload.get("url") or "")
+            user_agent = payload.get("user_agent")
+            if not valid_user_agent(user_agent):
+                raise ValueError("invalid user_agent")
         except (ValueError, TypeError):
             self._send_json(400, {"error": "invalid request"})
             return
         try:
-            text, title, links = render(url)
+            text, title, links = render(url, user_agent)
         except ValueError as e:
             self._send_json(403, {"error": str(e)})
             return

@@ -87,7 +87,7 @@ __all__ = [
     "CALCULATE_TOOL_DEFINITIONS", "MAX_FETCH_CHARS", "MAX_REDIRECTS",
     "MAX_SEARCH_RESULTS", "REDIRECT_STATUSES", "SEARCH_MAX_ATTEMPTS",
     "SEARCH_RETRY_DELAY_SECONDS", "SEARCH_TIMEOUT_SECONDS",
-    "FETCH_TIMEOUT_SECONDS", "TOOL_DEFINITIONS",
+    "FETCH_TIMEOUT_SECONDS", "FETCH_USER_AGENT", "TOOL_DEFINITIONS",
     "execute_tool", "getaddrinfo", "time", "trafilatura", "web_fetch",
     "web_fetch_with_fetch_route", "web_search",
 ]
@@ -98,6 +98,8 @@ getaddrinfo = socket.getaddrinfo
 # tuning.toml が正で、検索は15秒・取得は30秒。
 SEARCH_TIMEOUT_SECONDS = TUNING.web_search.timeout_seconds
 FETCH_TIMEOUT_SECONDS = TUNING.web_fetch.timeout_seconds
+# 静的取得の User-Agent。値は tuning.toml が正（Issue #748）。
+FETCH_USER_AGENT = TUNING.web_fetch.user_agent
 MAX_FETCH_CHARS = 20000
 MAX_REDIRECTS = 5
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
@@ -283,7 +285,7 @@ def _fetch_text_and_title(url, prefer_rendered=False):
         with httpx.Client(timeout=FETCH_TIMEOUT_SECONDS,
                           follow_redirects=False) as client:
             response = client.get(
-                current, headers={"User-Agent": "stock-app-ai-tool/1.0"})
+                current, headers={"User-Agent": FETCH_USER_AGENT})
         if response.status_code in REDIRECT_STATUSES:
             location = response.headers.get("Location") or response.headers.get("location")
             if not location:

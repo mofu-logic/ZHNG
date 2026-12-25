@@ -422,13 +422,15 @@ def test_renderer_http_error_page_is_not_success(status):
     server = _load_server()
     with pytest.raises(RuntimeError, match=f"HTTP {status}"):
         server._render_locked(
-            "https://example.test/ir", _fake_playwright(status))
+            "https://example.test/ir", _fake_playwright(status),
+            "test-user-agent/1.0")
 
 
 def test_renderer_http_success_page_returns_text():
     server = _load_server()
     text, title, links = server._render_locked(
-        "https://example.test/ir", _fake_playwright(200))
+        "https://example.test/ir", _fake_playwright(200),
+        "test-user-agent/1.0")
     assert text == "IR一覧の本文"
     assert title == "IR"
     assert links == []
