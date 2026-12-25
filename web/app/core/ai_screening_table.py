@@ -1,7 +1,7 @@
 """AIスクリーニング画面の表のデータ取得（Issue #667）。
 
 母集団は保有銘柄（holdings）と購入候補（candidates）の和集合で、
-銘柄ごとに1行とする。区分は保有のみ／候補のみ／両方。
+銘柄ごとに1行とする。区分は保有銘柄／購入候補／両方。
 現在値は current_prices（終値が無ければ最新スナップショットの
 前日終値、購入候補画面と同じ代替）、配当・指標は読み口
 current_indicators（項目ごとに値のある直近行）から引く。
@@ -35,7 +35,7 @@ _BENEFIT_YIELD_SQL = (
 
 _CATEGORY_SQL = (
     "(CASE WHEN u.held AND u.candidate THEN '両方'"
-    " WHEN u.held THEN '保有のみ' ELSE '候補のみ' END)"
+    " WHEN u.held THEN '保有銘柄' ELSE '購入候補' END)"
 )
 
 _UNIVERSE_SQL = """

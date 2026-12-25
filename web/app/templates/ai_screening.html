@@ -44,8 +44,8 @@
   <label>区分
     <select id="sf-category">
       <option value="">すべて</option>
-      <option value="held"{% if filter_state.category == 'held' %} selected{% endif %}>保有のみ</option>
-      <option value="candidate"{% if filter_state.category == 'candidate' %} selected{% endif %}>候補のみ</option>
+      <option value="held"{% if filter_state.category == 'held' %} selected{% endif %}>保有銘柄</option>
+      <option value="candidate"{% if filter_state.category == 'candidate' %} selected{% endif %}>購入候補</option>
       <option value="both"{% if filter_state.category == 'both' %} selected{% endif %}>両方</option>
     </select>
   </label>

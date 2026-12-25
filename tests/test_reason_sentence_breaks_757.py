@@ -83,7 +83,7 @@ def test_break_sentences_none_and_idempotent():
 
 def _render_rows(reason):
     row = {
-        "code": "0000", "name": "見本", "category": "保有のみ",
+        "code": "0000", "name": "見本", "category": "保有銘柄",
         "policy": None, "industry": None, "close_price": None,
         "dividend_yield": None, "benefit_yield": None, "per": None,
         "pbr": None, "equity_ratio": None, "market_cap_m": None,
