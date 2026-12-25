@@ -22,6 +22,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.edinet_financial_csv import extract_main_csv, parse_financial_csv
+from app.tuning import TUNING
 from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
 from app.edinet_financial_periods import (
     _build_annual_periods,
@@ -115,7 +116,8 @@ async def _process_claimed_jobs(conn, key, interval_seconds, sleep_fn,
                                 httpx_module, emit_event):
     processed = succeeded = failed = 0
     state = {"fetched": 0}
-    async with httpx_module.AsyncClient(timeout=60) as client:
+    async with httpx_module.AsyncClient(
+            timeout=TUNING.edinet_financial_jobs.timeout_seconds) as client:
         while True:
             job = _claim_job(conn, emit_event)
             if job is None:

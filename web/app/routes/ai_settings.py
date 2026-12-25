@@ -22,6 +22,7 @@ from app.core.ai_settings import (
 )
 from app.db import db
 from app.observability import emit_event
+from app.tuning import TUNING
 
 router = APIRouter()
 
@@ -188,7 +189,8 @@ def api_ai_connections_models(payload: ModelsIn):
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
     try:
-        with httpx.Client(timeout=10.0) as client:
+        with httpx.Client(
+                timeout=TUNING.ai_connection.model_list_timeout_seconds) as client:
             response = client.get(url, headers=headers)
     except httpx.HTTPError as e:
         reason = f"接続できませんでした: {e.__class__.__name__}"

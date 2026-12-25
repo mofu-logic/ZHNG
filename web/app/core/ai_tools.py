@@ -81,18 +81,23 @@ from app.core.ai_web_search import (
 )
 from app.observability import emit_event
 from app.text_sanitize import strip_control_chars
+from app.tuning import TUNING
 
 __all__ = [
     "CALCULATE_TOOL_DEFINITIONS", "MAX_FETCH_CHARS", "MAX_REDIRECTS",
     "MAX_SEARCH_RESULTS", "REDIRECT_STATUSES", "SEARCH_MAX_ATTEMPTS",
-    "SEARCH_RETRY_DELAY_SECONDS", "TOOL_DEFINITIONS", "TOOL_TIMEOUT_SECONDS",
+    "SEARCH_RETRY_DELAY_SECONDS", "SEARCH_TIMEOUT_SECONDS",
+    "FETCH_TIMEOUT_SECONDS", "TOOL_DEFINITIONS",
     "execute_tool", "getaddrinfo", "time", "trafilatura", "web_fetch",
     "web_search",
 ]
 
 getaddrinfo = socket.getaddrinfo
 
-TOOL_TIMEOUT_SECONDS = 30
+# 検索と取得でタイムアウトを分ける（Issue #740）。値は
+# tuning.toml が正で、検索は15秒・取得は30秒。
+SEARCH_TIMEOUT_SECONDS = TUNING.web_search.timeout_seconds
+FETCH_TIMEOUT_SECONDS = TUNING.web_fetch.timeout_seconds
 MAX_FETCH_CHARS = 20000
 MAX_REDIRECTS = 5
 REDIRECT_STATUSES = (301, 302, 303, 307, 308)
@@ -112,7 +117,7 @@ def _format_search_results(results):
 def _web_search_impl(query, attempts=None):
     return _web_search_impl_impl(
         query, attempts, ddgs_cls=DDGS,
-        timeout_seconds=TOOL_TIMEOUT_SECONDS,
+        timeout_seconds=SEARCH_TIMEOUT_SECONDS,
         max_results=MAX_SEARCH_RESULTS,
         max_attempts=SEARCH_MAX_ATTEMPTS,
         retry_delay_seconds=SEARCH_RETRY_DELAY_SECONDS)
@@ -248,7 +253,7 @@ def _fetch_text_and_title(url):
     current = _validate_public_url(url)
     response = None
     for _ in range(MAX_REDIRECTS + 1):
-        with httpx.Client(timeout=TOOL_TIMEOUT_SECONDS,
+        with httpx.Client(timeout=FETCH_TIMEOUT_SECONDS,
                           follow_redirects=False) as client:
             response = client.get(
                 current, headers={"User-Agent": "stock-app-ai-tool/1.0"})

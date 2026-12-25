@@ -16,10 +16,13 @@ from urllib.parse import urlparse
 
 import httpx
 
+from app.tuning import TUNING
+
 DEFAULT_CONVERTER_URL = "http://pdf-converter:8000"
-# 変換は取得（30秒）より長くかかりうるため、別に上限を持つ。
-# 相談全体のタイムアウト（接続ごとに設定、既定600秒）の内側である。
-CONVERTER_TIMEOUT_SECONDS = 60
+# 変換は取得より長くかかりうるため、別に上限を持つ。
+# 相談全体のタイムアウト（接続ごとに設定）の内側である。
+# 値は tuning.toml が正（Issue #740）。
+CONVERTER_TIMEOUT_SECONDS = TUNING.pdf_converter.timeout_seconds
 
 # ログ属性 conversion_route の値。変換経路の判別に使う。
 ROUTE_PDF_SIDECAR = "pdf_sidecar"
