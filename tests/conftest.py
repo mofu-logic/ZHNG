@@ -139,6 +139,8 @@ TABLES = [
     "ai_ir_list_urls",
     "ai_tool_results",
     "ai_request_templates",
+    "ai_screening_latest_items",
+    "ai_screening_latest_run",
     "ai_screening_request_templates",
     "benefits",
     "stock_judgments",

@@ -458,13 +458,43 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 
 AIスクリーニング（Issue #667）専用の要望の雛形。個別銘柄の
 AI相談の要望テンプレート（ai_request_templates）とは共有しない。
-スクリーニングの実行結果は保存しないため、実行のテーブルは無い。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | テンプレートID |
 | `name` | text | NN | テンプレート名 |
 | `body` | text | NN | 要望本文 |
+
+### ai_screening_latest_run（AIスクリーニング直近実行）
+
+AIスクリーニングの点数と理由は直近の1回だけ保存する
+（Issue #769）。実行はこの単一行（id=1固定）で持ち、次回実行の
+開始時に前回分を置き換えるため履歴は蓄積しない。サーバ再起動で
+実行中のまま残った行は次回起動時に失敗として確定する。要望本文・
+使用した接続は保存しない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK、CHECK (id = 1) | 単一行の固定ID |
+| `run_id` | text | NN | 実行ID（APIの実行識別子） |
+| `status` | text | NN | 状態（`running`／`succeeded`／`failed`／`cancelled`） |
+| `error` | text | | 実行全体の失敗理由 |
+| `started_epoch_ms` | bigint | NN | 開始時刻（epochミリ秒。APIの公開形と同値） |
+
+### ai_screening_latest_items（AIスクリーニング直近結果）
+
+直近1回の銘柄ごとの点数と理由。銘柄コードで1行ずつ持ち、
+銘柄ごとの完了のたびに更新する。銘柄コードに外部キーは付けない
+（保有銘柄・購入候補から消えた銘柄の結果も次回実行まで残し、
+戻れば表示に戻る）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `position` | integer | NN、UNIQUE | 実行順（表示中の並び） |
+| `status` | text | NN | 状態（`pending`／`succeeded`／`failed`／`cancelled`） |
+| `score` | double precision | | 点数（読み取れない・失敗時は空） |
+| `reason` | text | | 理由（失敗時は失敗理由） |
 
 ### ai_consultations（AI相談）
 
