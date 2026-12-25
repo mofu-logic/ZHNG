@@ -70,9 +70,10 @@ def test_memo_tip_is_focusable_and_points_to_shared_popover(client, db):
 
 def test_ai_screening_dynamic_memo_tip_same_shape():
     # 動的生成（理由セル）もマクロと同じ形: tabindex と
-    # aria-describedby を付け、全文は data-tip に入れる。
+    # aria-describedby を付け、全文は data-tip に入れる。理由は
+    # 重いテキストなので600px用のクラスも付く（#754）。
     src = (TEMPLATES / "ai_screening.html").read_text(encoding="utf-8")
-    assert "span.className = 'memo-tip'" in src
+    assert "span.className = 'memo-tip memo-tip-wide'" in src
     assert "span.tabIndex = 0" in src, (
         "動的生成の .memo-tip がフォーカス可能になっていません"
     )

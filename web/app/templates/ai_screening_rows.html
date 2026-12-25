@@ -16,6 +16,6 @@
       <td>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="nowrap">{% if r.benefit_record_months %}{{ r.benefit_record_months|map('string')|join('月・') }}月{% else %}―{% endif %}</td>
       <td class="num" data-score>{{ r.score|price if r.score is not none else '' }}</td>
-      <td data-reason>{{ memo_tip(r.reason) }}</td>
+      <td data-reason>{{ memo_tip(r.reason, wide=true) }}</td>
     </tr>
   {% endfor %}

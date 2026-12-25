@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip, running_status %}
+{% from "_macros.html" import code_link, help_tip, memo_tip, running_status %}
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
@@ -289,8 +289,9 @@
 
 <h2>ツールチップ</h2>
 <div class="section-body">
-  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストもホバー／フォーカスで全文を出す（表の節のメモ列）", "help_tip／memo_tip マクロの data-tip に全文。共有の popover 要素（#tooltip-popover）で表示し、吹き出しは「？」用270px幅・表内用300px幅。Popover API 未対応時は title 属性に落とす") }}
+  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストもホバー／フォーカスで全文を出す（表の節のメモ列）", "help_tip／memo_tip マクロの data-tip に全文。共有の popover 要素（#tooltip-popover）で表示し、吹き出しは「？」用270px幅・表内用は軽量なメモ300px幅／理由のような重いテキスト600px幅（memo_tip の wide 指定）。Popover API 未対応時は title 属性に落とす") }}
   <p>ツールチップの見本 {{ help_tip("これはツールチップの見本です。説明文は data-tip に入れ、共有の popover で表示します。") }}</p>
+  <p>重いテキスト用の見本（600px幅）：{{ memo_tip("これは理由のような簡単な分析を含む重いテキストの見本です。吹き出しは600px幅で表示され、軽量なメモの300px幅とは使い分けます。", wide=true) }}</p>
 </div>
 
 <h2>追加フォーム</h2>

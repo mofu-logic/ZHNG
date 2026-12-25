@@ -486,7 +486,7 @@
     const reason = item.reason || '';
     if (reason.length > 20) {
       const span = document.createElement('span');
-      span.className = 'memo-tip';
+      span.className = 'memo-tip memo-tip-wide';
       span.tabIndex = 0;
       span.dataset.tip = reason;
       span.setAttribute('aria-describedby', 'tooltip-popover');
