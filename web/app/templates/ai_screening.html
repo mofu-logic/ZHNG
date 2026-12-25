@@ -456,6 +456,17 @@
   // The running stock shows the running status (spinner + label +
   // elapsed clock) in its reason cell, like the per-stock
   // consultation. Completed scores and reasons stay in the table.
+  // 理由ポップアップだけ句点「。」ごとに改行する（#757、B案）。
+  // サーバ描画側（app.formatting.break_sentences）と同じ規則:
+  // 閉じ括弧・引用符の後ろで改行し、助詞で文が続く場合と
+  // 既存の改行・末尾の句点では増やさない。
+  function breakSentences(text) {
+    return text.replace(
+      /(。+[」』）)】〕〉》\]｝}”’"']*)([ \t　]*)(\r?\n|$|[とはがをにでもやの、])?/g,
+      (m, end, spaces, keep, offset, whole) =>
+        (keep !== undefined || offset + m.length === whole.length)
+          ? m : end + '\n');
+  }
   function formatScore(score) {
     if (score === null || score === undefined) return '';
     return String(Math.round(score * 100) / 100);
@@ -488,7 +499,7 @@
       const span = document.createElement('span');
       span.className = 'memo-tip memo-tip-wide';
       span.tabIndex = 0;
-      span.dataset.tip = reason;
+      span.dataset.tip = breakSentences(reason);
       span.setAttribute('aria-describedby', 'tooltip-popover');
       span.textContent = reason.slice(0, 20) + '…';
       cell.appendChild(span);

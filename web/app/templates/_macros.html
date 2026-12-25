@@ -5,10 +5,13 @@
    focusable .memo-tip span whose data-tip holds the full text
    (shown by the shared popover in base.html, #708). The bubble is
    300px wide for a light memo; pass wide=true for heavy text
-   (e.g. a reason with a short analysis) to make it 600px (#754). #}
+   (e.g. a reason with a short analysis) to make it 600px (#754).
+   Pass the sentence_breaks flag only for the AI-screening reason to
+   break the popup text at each 。 (#757); the cell text and the
+   light memos stay unchanged. #}
 {% macro code_link(code) %}{% if code %}<a href="https://finance.yahoo.co.jp/quote/{{ code }}" target="_blank" rel="noopener noreferrer">{{ code }}</a>{% endif %}{% endmacro %}
 
-{% macro memo_tip(text, wide=false) %}{% if text %}{% if text|length > 20 %}<span class="memo-tip{% if wide %} memo-tip-wide{% endif %}" tabindex="0" data-tip="{{ text }}" aria-describedby="tooltip-popover">{{ text[:20] }}…</span>{% else %}{{ text }}{% endif %}{% endif %}{% endmacro %}
+{% macro memo_tip(text, wide=false, sentence_breaks=false) %}{% if text %}{% if text|length > 20 %}<span class="memo-tip{% if wide %} memo-tip-wide{% endif %}" tabindex="0" data-tip="{{ text|sentence_breaks if sentence_breaks else text }}" aria-describedby="tooltip-popover">{{ text[:20] }}…</span>{% else %}{{ text }}{% endif %}{% endif %}{% endmacro %}
 
 {# Benefit status cell: 「廃止」 is grayed with a tag, anything else
    renders as-is (「未設定」 when unset). Shared by the master,

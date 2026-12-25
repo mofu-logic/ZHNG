@@ -23,6 +23,7 @@ from app.formatting import (
     fmt_pct_signed,
     fmt_price,
     fmt_yen,
+    break_sentences,
     round_half_up,
 )
 from app.settings import settings_view
@@ -154,3 +155,12 @@ def test_settings_view_monthly_target_monotonic_in_total(totals, tax_bp):
         {"target_dividend_total": hi, "tax_rate": tax}
     )["target_monthly_income"]
     assert m_lo <= m_hi
+
+
+# --- break_sentences (#757) ------------------------------------------
+
+@given(text=st.text(alphabet="あいうえお。、「」『』（）とのは \n", max_size=60))
+def test_break_sentences_is_idempotent(text):
+    # 再実行しても改行が増えない（既存の改行を二重にしない）。
+    once = break_sentences(text)
+    assert break_sentences(once) == once

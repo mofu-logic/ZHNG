@@ -80,7 +80,7 @@ def test_ai_screening_dynamic_memo_tip_same_shape():
     assert "span.setAttribute('aria-describedby', 'tooltip-popover')" in src, (
         "動的生成の .memo-tip が共有 popover を指していません"
     )
-    assert "span.dataset.tip = reason" in src
+    assert "span.dataset.tip = breakSentences(reason)" in src
 
 
 # ------------------------------------------------------- 見た目（CSS）
