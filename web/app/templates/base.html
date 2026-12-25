@@ -405,8 +405,10 @@
   // focused trigger in the top layer, so the bubble never overflows
   // a scrollable table wrapper. Help bubbles are 270px wide and
   // align to the icon's right edge (left edge for .tip-right);
-  // memo bubbles are 300px wide (.tip-memo class) and align to the
-  // text's left edge. Both sit under the trigger (8px / 6px gap),
+  // memo bubbles align to the text's left edge and are 300px wide
+  // (.tip-memo class), or 600px for heavy text (.memo-tip-wide
+  // triggers get .tip-memo-wide, e.g. a screening reason). Both
+  // sit under the trigger (8px / 6px gap),
   // clamped to the screen edges and flipped above when they would
   // overflow the bottom. The wiring is delegated to the document:
   // triggers replaced by partial updates or created dynamically
@@ -451,6 +453,8 @@
     if (el !== tooltipShownFor) {
       tooltipPopover.textContent = el.dataset.tip || '';
       tooltipPopover.classList.toggle('tip-memo', isMemoTip(el));
+      tooltipPopover.classList.toggle('tip-memo-wide',
+        el.classList.contains('memo-tip-wide'));
       if (!tooltipShownFor) tooltipPopover.showPopover();
       tooltipShownFor = el;
     }
