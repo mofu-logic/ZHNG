@@ -40,8 +40,12 @@ def test_render_posts_url_to_env_endpoint(monkeypatch):
     assert title == "IRニュース"
     assert links == []
     assert "描画後の本文" in text
-    assert calls[-1] == ("http://renderer.test:9000/render",
-                         {"url": "https://example.test/ir"})
+    # User-Agent は tuning.toml の [page_renderer] user_agent が
+    # 正で、リクエストで渡す（Issue #748）。
+    from app.tuning import TUNING
+    assert calls[-1] == ("http://renderer.test:9000/render", {
+        "url": "https://example.test/ir",
+        "user_agent": TUNING.page_renderer.user_agent})
     assert calls[0][1]["trust_env"] is False
 
 
