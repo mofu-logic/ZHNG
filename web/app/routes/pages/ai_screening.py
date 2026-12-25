@@ -22,7 +22,7 @@ from app.core.ai_screening_table import (
     sort_by_result,
 )
 from app.db import db
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -49,17 +49,33 @@ def _int_or_none(value):
     return number if 1 <= number <= 12 else None
 
 
+# 保存対象のフィルタキー（#760。「フィルタをクリア」がある画面）。
+_FILTER_KEYS = ("category", "policy", "policy_match", "industry",
+                "benefit_status", "record_month") + tuple(
+    f"{key}_{mm}" for key in _NUMERIC_FILTER_KEYS
+    for mm in ("min", "max"))
+_CATEGORY_VALUES = ("held", "candidate", "both")
+_BENEFIT_VALUES = ("あり", "なし", "未設定", "廃止")
+_POLICY_PARTS = ("値上がり", "配当", "優待")
+
+
 def _filters_from_query(qp):
     """クエリのフィルタ条件を list_screening_rows 用の dict にする。
 
     数値として解釈できない値は条件なしとして扱う（他画面と同じ）。
     """
+    # 選択肢に無い保存値は条件なしへ落とす（#760）。
     filters = dict(
-        category=qp.get("category") or None,
-        policy=[v for k, v in qp.multi_items() if k == "policy"],
-        policy_match=qp.get("policy_match") or "any",
+        category=(qp.get("category")
+                  if qp.get("category") in _CATEGORY_VALUES else None),
+        policy=[v for v in qp.getlist("policy")
+                if v in _POLICY_PARTS],
+        policy_match=("all" if qp.get("policy_match") == "all"
+                      else "any"),
         industry=qp.get("industry") or None,
-        benefit_status=qp.get("benefit_status") or None,
+        benefit_status=(qp.get("benefit_status")
+                        if qp.get("benefit_status")
+                        in _BENEFIT_VALUES else None),
         record_month=_int_or_none(qp.get("record_month")),
     )
     for key in _NUMERIC_FILTER_KEYS:
@@ -90,15 +106,24 @@ def ai_screening_page(request: Request):
     # 完了した実行は渡さない（結果は保存しない）。
     current = running_run()
     sort_key, sort_dir = saved_sort(request, "ai-screening-table")
+    qp = initial_filter(request, "ai-screening-table", _FILTER_KEYS)
+    filters = _filters_from_query(qp)
     with db() as conn:
+        industries = screening_industries(conn)
+        # 消えた業種の保存値は条件なしへ落とす（#760）。
+        if filters["industry"] not in {v for v, _ in industries}:
+            filters["industry"] = None
+        active = any(v not in (None, [], "any")
+                     for v in filters.values())
         rows = list_screening_rows(
-            conn, None,
+            conn, filters if active else None,
             None if sort_key in RESULT_SORT_KEYS else sort_key,
             sort_dir)
+        total_rows = (len(list_screening_rows(conn, None, None, None))
+                      if active else len(rows))
         rows = apply_run_results(rows, current)
         if sort_key in RESULT_SORT_KEYS:
             rows = sort_by_result(rows, sort_key, sort_dir)
-        industries = screening_industries(conn)
         screening_templates = conn.execute(
             "SELECT * FROM ai_screening_request_templates ORDER BY id"
         ).fetchall()
@@ -107,7 +132,9 @@ def ai_screening_page(request: Request):
         ).fetchall()
     return templates.TemplateResponse(
         request, "ai_screening.html",
-        dict(rows=rows, industries=industries,
+        dict(rows=rows, total_rows=total_rows,
+             filter_state=filter_state(qp, _FILTER_KEYS),
+             industries=industries,
              screening_templates=screening_templates,
              connections=connections, running_run=current),
     )
