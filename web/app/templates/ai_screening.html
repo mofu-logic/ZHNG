@@ -474,7 +474,12 @@
       if (item.started_epoch_ms) {
         clock.dataset.elapsedStart = item.started_epoch_ms;
       }
-      clock.textContent = '経過 0:00';
+      // ポーリングのたびにセルを作り直すため、初期表示も開始時刻
+      // からの実経過にする（0:00で描くと次の1秒tickまで戻って
+      // 見える。Issue #750）。
+      clock.textContent = '経過 ' + (item.started_epoch_ms
+        ? formatElapsedClock((Date.now() - item.started_epoch_ms) / 1000)
+        : '0:00');
       wrap.append(spinner, document.createTextNode('回答作成中 '), clock);
       cell.appendChild(wrap);
       return;
