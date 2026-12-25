@@ -28,7 +28,7 @@ def _read(name):
 
 def test_reason_cell_server_rendering_is_wide():
     src = _read("ai_screening_rows.html")
-    assert "memo_tip(r.reason, wide=true)" in src, (
+    assert "memo_tip(r.reason, wide=true, sentence_breaks=true)" in src, (
         "理由セル（サーバ描画）が600px用の形になっていません"
     )
 
@@ -42,7 +42,7 @@ def test_reason_cell_dynamic_update_is_wide():
 
 def test_memo_tip_default_stays_light_and_wide_is_opt_in():
     src = _read("_macros.html")
-    assert "macro memo_tip(text, wide=false)" in src
+    assert "macro memo_tip(text, wide=false, sentence_breaks=false)" in src
     assert "memo-tip{% if wide %} memo-tip-wide{% endif %}" in src, (
         "wide 指定時だけ広い形になるマクロになっていません"
     )
