@@ -122,7 +122,8 @@ def test_dashboard_uses_shared_build_policy_checks():
     # policy_checks macro) so inserting them after display does
     # not shift the page; the script only collects the inputs.
     src = _src()
-    assert "{{ policy_checks() }}" in src, (
+    # #760: 保存フィルタの復元で選択済み方針を渡す形になった
+    assert "{{ policy_checks(filter_state.policy) }}" in src, (
         "dashboard.html must render the policy filter checkboxes "
         "with the shared policy_checks macro"
     )
