@@ -480,13 +480,7 @@
       <td class="num">{{ b.references.buy_lots }}</td>
       <td class="num">{{ b.references.sales }}</td>
       <td class="num">{{ b.references.holding_events }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-rename-broker="{{ b.name }}">名称変更</button>
-      {% if b.reference_total > 0 %}
-        <span class="note">使用中のため削除できません（{{ b.usage_text }}）</span>
-      {% else %}
-        <button type="button" class="delbtn" data-del-broker="{{ b.name }}">削除</button>
-      {% endif %}
-      </td>
+      <td class="nowrap broker-actions">{% if b.reference_total > 0 %}<span class="note broker-usage">{{ b.usage_text }}</span>{% endif %}<button type="button" class="rowbtn" data-rename-broker="{{ b.name }}">名称変更</button> <button type="button" class="delbtn" data-del-broker="{{ b.name }}"{% if b.reference_total > 0 %} disabled{% endif %}>削除</button> <button type="button" class="rowbtn" data-move-broker="{{ b.name }}" data-move-direction="up" aria-label="{{ b.name }}を上へ"{% if loop.first %} disabled{% endif %}>↑</button> <button type="button" class="rowbtn" data-move-broker="{{ b.name }}" data-move-direction="down" aria-label="{{ b.name }}を下へ"{% if loop.last %} disabled{% endif %}>↓</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -835,6 +829,47 @@
       });
     });
   });
+
+  document.querySelectorAll('[data-move-broker]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.moveBroker;
+      const direction = btn.dataset.moveDirection;
+      await withBusy(btn, async () => {
+        const r = await fetch(
+          '/api/v1/brokers/' + encodeURIComponent(name) + '/move', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({direction}),
+          });
+        if (r.ok) {
+          sessionStorage.setItem(
+            'broker-move-focus', JSON.stringify({name, direction}));
+          location.reload();
+          return;
+        }
+        await showBrokerError(r, '並び替えできませんでした');
+      });
+    });
+  });
+
+  // 並び替え後の再表示でも、フォーカスを移動した行のボタンに残す。
+  // 端に来て押せなくなったら反対向きのボタンへ移す。
+  (function restoreBrokerMoveFocus() {
+    const saved = sessionStorage.getItem('broker-move-focus');
+    if (!saved) return;
+    sessionStorage.removeItem('broker-move-focus');
+    let target = null;
+    try { target = JSON.parse(saved); } catch (e) { return; }
+    const buttons = document.querySelectorAll('[data-move-broker]');
+    const find = (direction) => Array.from(buttons).find(
+      b => b.dataset.moveBroker === target.name
+        && b.dataset.moveDirection === direction);
+    const btn = find(target.direction);
+    if (!btn) return;
+    (btn.disabled
+      ? find(target.direction === 'up' ? 'down' : 'up')
+      : btn).focus();
+  })();
 
   document.querySelectorAll('[data-del-broker]').forEach(btn => {
     btn.addEventListener('click', async () => {

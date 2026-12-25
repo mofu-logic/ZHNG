@@ -77,6 +77,8 @@
   #broker-form { margin-top: 12px; }
   .brokers-tblwrap { margin-top: 10px; }
   .brokers-empty-note { margin-top: 10px; }
+  .broker-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .broker-usage { margin-right: auto; padding-right: 14px; font-size: 13px; }
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
