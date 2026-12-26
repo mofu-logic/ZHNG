@@ -1,8 +1,9 @@
 """設定まわりのサービス層。
 
 数値設定（KPI）とアプリ設定（ログ保持期間・OTel・Swagger・
-優待期限アラート日数）の読み書き。月あたり所得の目標は
-保存せず、表示時に settings_view で再計算する（再計算が正）。
+優待期限アラート日数）の読み書き。配当額の目標は年間配当予想
+（税引き前）だけを保存し、税引き後・月あたりは表示時に
+settings_view で換算する（換算が正、Issue #780）。
 
 formatting.py（round_half_up）と config.py にのみ依存する
 （循環 import を作らない）。
@@ -37,10 +38,15 @@ def settings_view(st):
     derived monthly target)."""
     total = st.get("target_dividend_total", 0)
     tax = st.get("tax_rate", DEFAULT_TAX_RATE)
+    after_tax = round_half_up(total * (1 - tax))
+    monthly = round_half_up(after_tax / 12)
     return dict(
         tax_rate_pct=(tax * 100),
         target_dividend_total=total,
-        target_monthly_income=round_half_up(total * (1 - tax) / 12),
+        target_dividend_after_tax=after_tax,
+        target_monthly_dividend=monthly,
+        # 旧名。月あたり配当（税引き後）と同じ値で、互換のため残す。
+        target_monthly_income=monthly,
         target_yield_buy_pct=(st.get("target_yield_buy", 0) * 100),
         target_yield_now_pct=(st.get("target_yield_now", 0) * 100),
         target_yield_portfolio_pct=(st.get("target_yield_portfolio", 0.04) * 100),
@@ -55,9 +61,11 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
                     swagger_enabled=False,
                     benefit_deadline_alert_days=(
                         DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)):
-    # Monthly after-tax income target is derived, not entered directly:
-    # annual dividend target x (1 - tax rate) / 12. It is not stored;
-    # display paths recalculate it via settings_view (Issue #88).
+    # The dividend target is stored only as the annual before-tax
+    # amount; after-tax and monthly are conversions of the same
+    # target, recalculated by settings_view (Issue #88, #780).
+    # The settings page converts an after-tax / monthly entry back
+    # to the before-tax amount before saving.
     values = {
         "tax_rate": tax_rate_pct / 100,
         "target_dividend_total": target_dividend_total,

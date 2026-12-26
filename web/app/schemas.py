@@ -294,6 +294,21 @@ class SettingsIn(BaseModel):
     )
 
 
+class KpiCardIn(BaseModel):
+    id: str
+    visible: bool
+
+
+class KpiCardsIn(BaseModel):
+    columns: int = Field(ge=1, le=5)
+    cards: list[KpiCardIn]
+
+
+class KpiCardsOut(BaseModel):
+    columns: int
+    cards: list[KpiCardIn]
+
+
 class BuyOut(BaseModel):
     id: int
     code: str | None
@@ -346,6 +361,8 @@ class BenefitOut(BaseModel):
 class SettingsOut(BaseModel):
     tax_rate_pct: float
     target_dividend_total: float
+    target_dividend_after_tax: int
+    target_monthly_dividend: int
     target_monthly_income: int
     target_yield_buy_pct: float
     target_yield_now_pct: float

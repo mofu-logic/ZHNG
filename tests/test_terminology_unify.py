@@ -122,8 +122,8 @@ def test_dashboard_yield_headers_unified(client, db):
 def test_settings_dividend_target_label(client, db):
     seed_settings(db)
     page = client.get("/settings").text
-    assert "目標：年間配当予想（円）" in page
-    assert "年間配当予想 ×（1 − 税率）÷ 12 で自動算出" in page
+    assert "目標：年間配当予想（税引き前）（円）" in page
+    assert "目標：月あたり配当（税引き後）（円）" in page
     assert "年間配当合計" not in page
 
 

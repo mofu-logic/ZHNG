@@ -52,7 +52,7 @@ def _kpi_value(body, label):
 
 
 def _kpi_section(body):
-    start = body.find('<div class="kpis">')
+    start = body.find('<div class="kpis')
     assert start != -1
     end = body.find('<div class="filters">', start)
     assert end != -1

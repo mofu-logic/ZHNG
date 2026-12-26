@@ -106,7 +106,7 @@ def test_dashboard_kpi_uses_latest_dividend(client, db):
     assert _kpi_value(body, "年間配当予想（税引き前）") == "¥5,000"
     assert _kpi_value(body, "平均配当利回り") == "5.00%"
     assert _kpi_value(body, "平均取得利回り") == "6.25%"
-    assert _kpi_value(body, ">配当利回り") == "5.00%"
+    assert _kpi_value(body, "保有株 配当利回り") == "5.00%"
 
 
 def test_dashboard_yield_filter_uses_latest_dividend(client, db):

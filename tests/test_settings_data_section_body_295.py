@@ -32,6 +32,7 @@ TEMPLATES = REPO_ROOT / "web" / "app" / "templates"
 
 SETTINGS_SECTIONS = [
     "KPI",
+    "KPIカード",
     "優待",
     "ログ",
     "OpenTelemetry連携",
@@ -45,7 +46,7 @@ SETTINGS_SECTIONS = [
 # タブ分割（#419、#567）後の各タブの節。
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
 SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
-GENERAL_SECTIONS = ["KPI", "優待", "証券会社"]
+GENERAL_SECTIONS = ["KPI", "KPIカード", "優待", "証券会社"]
 
 DATA_SECTIONS = [
     "データ取得結果",
@@ -127,7 +128,8 @@ def test_settings_kpi_section_body_contains_table_and_inputs(client, db):
     body = _section_body(client.get("/settings").text, "KPI")
     assert body.find("table") is not None, "KPI 節の表が .section-body の外にあります"
     for name in ("tax_rate_pct", "target_dividend_total",
-                 "target_monthly_income", "target_yield_buy_pct",
+                 "target_dividend_after_tax",
+                 "target_monthly_dividend", "target_yield_buy_pct",
                  "target_yield_now_pct", "target_yield_portfolio_pct"):
         assert name in _input_names(body), (
             f"KPI 節の入力欄 {name} が .section-body の中にありません")
@@ -253,7 +255,7 @@ def test_settings_page_still_shows_seeded_values(client, db):
     seed_settings(db)
     r = client.get("/settings")
     assert r.status_code == 200
-    assert "79685" in r.text  # シード値から算出した月あたり所得の目標
+    assert "79685" in r.text  # シード値から算出した月あたり配当の目標
     soup = _soup(r.text)
     tax = soup.find("input", attrs={"name": "tax_rate_pct"})
     assert tax is not None

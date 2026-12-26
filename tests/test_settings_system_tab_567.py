@@ -44,14 +44,15 @@ import pytest
 
 from conftest import seed_settings
 
-GENERAL_SECTIONS = ["KPI", "優待", "証券会社"]
+GENERAL_SECTIONS = ["KPI", "KPIカード", "優待", "証券会社"]
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
 SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
 
 GENERAL_FIELDS = [
     "tax_rate_pct",
     "target_dividend_total",
-    "target_monthly_income",
+    "target_dividend_after_tax",
+    "target_monthly_dividend",
     "target_yield_buy_pct",
     "target_yield_now_pct",
     "target_yield_portfolio_pct",

@@ -72,7 +72,7 @@ def test_dashboard_initial_render_uses_saved_filter(client, db):
     # 入力欄にも復元され、KPI は絞り込みの影響を受けない
     assert 'id="f-q" placeholder="銘柄名・銘柄コード" value="2222"' in page \
         or 'value="2222"' in page.split('id="f-q"')[1][:120]
-    assert "2銘柄" in page
+    assert "保有 2件" in page
     assert "データ数：1件" in page
 
 
