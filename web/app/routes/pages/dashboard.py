@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES
+from app.core.current_prices import prices_join_sql
 from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
@@ -94,7 +95,7 @@ _SELECT_SQL = f"""
     JOIN stocks s ON s.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
-    LEFT JOIN current_prices l ON l.code = h.code
+""" + prices_join_sql("h.code", "l") + """
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
                FROM holdings GROUP BY code) tot ON tot.code = h.code
 """ + dividend_join_sql("h.code")
