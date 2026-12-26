@@ -1,15 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import running_status %}
+{% from "_macros.html" import code_link, running_status %}
 {% block title %}AI相談（{{ consultation.stock_name }}）{% endblock %}
 {% block content %}
 {% if consultation.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
 <link rel="stylesheet" href="/static/katex/katex.min.css">
-<h1>AI相談：{{ consultation.stock_name }} <span class="code">{{ consultation.code }}</span></h1>
+<h1>AI相談：{{ consultation.stock_name }} <span class="code">{{ code_link(consultation.code) }}</span></h1>
 <div class="section-body">
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">銘柄</th><td>{{ consultation.stock_name }}（{{ consultation.code }}）</td></tr>
+    <tr><th style="width:160px">銘柄</th><td>{{ consultation.stock_name }}（{{ code_link(consultation.code) }}）</td></tr>
     <tr><th>日時</th><td class="date">{{ consultation.created_at_text }}</td></tr>
     <tr><th>状態</th><td>{% if consultation.status == 'running' %}{{ running_status(consultation.status_label, consultation.started_epoch_ms, consultation.elapsed_clock_text) }} <button type="button" class="cancelbtn" id="consultation-stop">停止する</button>{% else %}{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}{% endif %}</td></tr>
     <tr><th>スキル</th><td>{{ consultation.skill_name }}</td></tr>

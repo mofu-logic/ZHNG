@@ -118,7 +118,7 @@
 <div class="note">保有株のニュースはありませんでした。</div>
 {% endif %}
 {% if ir_check.failures %}
-<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ f.code }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
+<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ code_link(f.code) }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
 {% endif %}
 {% else %}
 <div class="note">保有株のニュースの取得はまだ実行されていません。</div>
