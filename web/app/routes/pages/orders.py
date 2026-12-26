@@ -247,9 +247,22 @@ def _sort_stock_events(rows, sort_key, sort_dir):
 
 @router.get("/orders-and-stock-events", response_class=HTMLResponse)
 def orders(request: Request):
+    # 更新操作後の再読み込みで引き継ぐ約定状態フィルタ
+    # （Issue #773）。保存はせず、クエリで明示された場合だけ
+    # 初期描画に反映する。不正な値は絞り込みなし（行
+    # フラグメントの status と同じ扱い）。
+    qp = request.query_params
+    buys_status = qp.get("buys_status") or ""
+    if buys_status not in TRADE_STATUSES:
+        buys_status = ""
+    sales_status = qp.get("sales_status") or ""
+    if sales_status not in TRADE_STATUSES:
+        sales_status = ""
     with db() as conn:
-        buys = _load_buys(conn, *saved_sort(request, "buys"))
-        sales = _load_sales(conn, *saved_sort(request, "sales"))
+        buys = _load_buys(conn, *saved_sort(request, "buys"),
+                          buys_status)
+        sales = _load_sales(conn, *saved_sort(request, "sales"),
+                            sales_status)
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
@@ -278,6 +291,8 @@ def orders(request: Request):
              brokers=brokers, stock_events=stock_events,
              benefit_statuses=benefit_statuses,
              stock_policies=stock_policies,
+             buys_status_filter=buys_status,
+             sales_status_filter=sales_status,
              today=datetime.now(JST).date(),
              ),
     )
