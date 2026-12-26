@@ -4,7 +4,7 @@
       <td class="date">{{ b.order_start_date or '―' }}</td>
       <td class="date">{{ b.executed_date or '―' }}</td>
       <td class="code">{{ code_link(b.code) }}</td>
-      <td><span class="name">{{ b.name or '' }}</span></td>
+      <td><a href="/stocks/{{ b.code }}" target="_blank" rel="noopener"><span class="name">{{ b.name or '' }}</span></a></td>
       <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
       <td>{{ b.account_type or '' }}</td>
       <td>{{ b.broker or '' }}</td>
