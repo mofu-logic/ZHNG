@@ -144,6 +144,7 @@ EXPECTED_CATALOG_H2 = [
     "ツールバー行",
     "フィルタ",
     "ボタン",
+    "行の並び替え操作（↑／↓）",
     "入力欄",
     "メモ入力欄",
     "スイッチ",
@@ -157,6 +158,7 @@ EXPECTED_CATALOG_H2 = [
     "結果表示",
     "トースト",
     "処理中表示",
+    "実行中表示",
     "フォーム用ダイアログ",
     "折りたたみ",
     "ツールチップ",
@@ -183,7 +185,7 @@ def _catalog_section(page, heading):
 
 
 def test_catalog_all_section_headings_visible(page, app_server):
-    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋34件）。"""
+    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋37件）。"""
     page.goto(app_server + "/component-catalog")
     headings = page.locator("main h2")
     expect(headings).to_have_count(len(EXPECTED_CATALOG_H2))
