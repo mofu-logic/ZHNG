@@ -95,7 +95,7 @@ _SELECT_SQL = f"""
     JOIN stocks s ON s.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
-""" + prices_join_sql("h.code", "l") + f"""
+""" + prices_join_sql("h.code", "l") + """
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
                FROM holdings GROUP BY code) tot ON tot.code = h.code
 """ + dividend_join_sql("h.code")
