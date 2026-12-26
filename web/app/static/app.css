@@ -82,6 +82,18 @@
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
+  /* 保有銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
+     既定3項目・最大5項目）で基準幅を決める。設定値は最大として
+     効き、狭い画面では最小幅180px（DESIGN.md
+     spacing.kpi-columns-min-width）を下回らないよう折り返す。
+     資産・費用画面の合計カードは対象外で従来のまま。 */
+  .kpis-configured .kpi { flex: 1 1 calc((100% - (var(--kpi-columns, 3) - 1) * 10px) / var(--kpi-columns, 3)); min-width: 180px; }
+  .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+  .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
+  td.kpi-card-display { width: 1%; padding-right: 0; }
+  td.kpi-card-move { width: 1%; padding-left: 6px; white-space: nowrap; }
+  td.kpi-card-move .rowbtn + .rowbtn { margin-left: 6px; }
+  tr.kpi-card-off td { color: var(--color-ink-sub); }
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
   .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: var(--radius-circle); border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }

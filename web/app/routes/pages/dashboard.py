@@ -22,18 +22,12 @@ from app.db import db
 from app.formatting import fnum
 from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.routes.pages.common import filter_state, initial_filter, saved_sort
-from app.settings import DEFAULT_TAX_RATE, get_settings, settings_view
+from app.core.kpi_cards import build_cards, load_config
+from app.settings import get_settings
 from app.templating import templates
 
 router = APIRouter()
 
-
-def _average_and_excluded(values):
-    """None（計算できない値）を除いた平均と、除外件数を返す。"""
-    values = list(values)
-    vals = [v for v in values if v is not None]
-    avg = sum(vals) / len(vals) if vals else None
-    return avg, len(values) - len(vals)
 
 
 # 方針は銘柄に対して1つで、正は stock_judgments.policy
@@ -200,7 +194,9 @@ def _build_items(rows):
     return items, price_at
 
 
-def _load_items(conn, filters, sort_key, sort_dir):
+def load_holding_items(conn, filters, sort_key, sort_dir):
+    """保有行を組み立てる。設定画面のKPIカード表の補足も
+    同じ保有行から出すため、画面をまたいで使う。"""
     where, params = _filter_sql(filters)
     rows = conn.execute(
         _SELECT_SQL + where + _order_sql(sort_key, sort_dir), params
@@ -259,56 +255,31 @@ def dashboard(request: Request):
         filters = _filters_from_query(
             qp, broker_names={b["name"] for b in brokers})
         # KPI は全保有が対象で、保存フィルタの影響を受けない。
-        all_items, price_at = _load_items(
+        all_items, price_at = load_holding_items(
             conn, {}, *saved_sort(request, "holdings"))
         if _filter_active(filters):
-            items, _ = _load_items(
+            items, _ = load_holding_items(
                 conn, filters, *saved_sort(request, "holdings"))
         else:
             items = all_items
         trust_view = list_investment_trusts(
             conn, *saved_sort(request, "investment-trusts"))
+        kpi_config = load_config(conn)
 
-    n = len(all_items)
-    total_value = sum(i["value"] for i in all_items
-                      if i["value"] is not None)
-    total_div = sum(i["div_amt"] for i in all_items)
-    tax = st.get("tax_rate", DEFAULT_TAX_RATE)
-    monthly = total_div * (1 - tax) / 12
-    avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
-        i["y_buy"] for i in all_items)
-    avg_y_now, avg_y_now_excluded = _average_and_excluded(
-        i["y_now"] for i in all_items)
-    stock_pnl = sum(i["pnl"] for i in all_items
-                    if i["pnl"] is not None)
-    kpi = dict(
-        count=n,
-        total_value=total_value,
-        trust_count=len(trust_view["items"]),
-        trust_total_value=trust_view["evaluation_total_yen"],
-        total_pnl=stock_pnl + trust_view["profit_total_yen"],
-        trust_annual_distribution=(
-            trust_view["annual_distribution_yen"]),
-        total_div=total_div,
-        monthly=monthly,
-        avg_y_buy=avg_y_buy,
-        avg_y_now=avg_y_now,
-        avg_y_buy_excluded=avg_y_buy_excluded,
-        avg_y_now_excluded=avg_y_now_excluded,
-        div_ratio=total_div / total_value if total_value else None,
-        target_div=st.get("target_dividend_total"),
-        target_monthly=settings_view(st)["target_monthly_income"],
-        target_y_buy=st.get("target_yield_buy"),
-        target_y_now=st.get("target_yield_now"),
-        target_y_value=st.get("target_yield_portfolio", 0.04),
-    )
+    # KPIカードは設定の並び順で、表示ONのものだけを出す。
+    # 値と補足の組み立ては core.kpi_cards が正（設定画面と共通）。
+    kpi_cards, kpi_notes = build_cards(
+        all_items, trust_view, st, kpi_config)
     accounts = list(ACCOUNT_TYPES)
     return templates.TemplateResponse(
         request,
         "dashboard.html",
         dict(items=items, total_holdings=len(all_items),
              filter_state=filter_state(qp, _FILTER_KEYS),
-             kpi=kpi, price_at=price_at, accounts=accounts,
+             kpi_cards=[c for c in kpi_cards if c["visible"]],
+             kpi_columns=kpi_config["columns"],
+             kpi_notes=kpi_notes,
+             price_at=price_at, accounts=accounts,
              brokers=brokers, trust_rows=trust_view["items"],
              editor=[{**item,
                       "base_date": item["base_date"].isoformat()}
@@ -330,7 +301,7 @@ def holdings_rows(request: Request):
     qp = request.query_params
     filters = _filters_from_query(qp)
     with db() as conn:
-        items, _price_at = _load_items(
+        items, _price_at = load_holding_items(
             conn, filters, qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
         request, "dashboard_rows.html", dict(items=items),

@@ -7,24 +7,28 @@
   <a class="tab{% if settings_tab == 'system' %} active{% endif %}" href="/settings?tab=system">システム</a>
 </div>
 {% if settings_tab == 'general' %}
-<div class="note">KPI・優待の設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
+<div class="note">項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
-<form id="settings-form" style="max-width:640px">
+<form id="settings-form">
   <h2>KPI</h2>
   <div class="section-body">
-  <table>
+  <table style="max-width:640px">
     <tbody>
       <tr>
         <td><label for="settings-tax_rate_pct">源泉徴収税率（%）</label></td>
         <td><input type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_dividend_total">目標：年間配当予想（円）</label></td>
+        <td><label for="settings-target_dividend_total">目標：年間配当予想（税引き前）（円）</label></td>
         <td><input type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_monthly_income">目標：月あたり所得（税引き後）（円）</label><br><span class="note">年間配当予想 ×（1 − 税率）÷ 12 で自動算出</span></td>
-        <td><input type="text" id="settings-target_monthly_income" name="target_monthly_income" value="{{ target_monthly_income|int }}" readonly style="width:140px; background:var(--color-surface-hover); color:var(--color-ink-sub)"></td>
+        <td><label for="settings-target_dividend_after_tax">目標：年間配当予想（税引き後）（円）</label></td>
+        <td><input type="number" id="settings-target_dividend_after_tax" name="target_dividend_after_tax" step="1" min="0" value="{{ target_dividend_after_tax|int }}" style="width:140px"></td>
+      </tr>
+      <tr>
+        <td><label for="settings-target_monthly_dividend">目標：月あたり配当（税引き後）（円）</label></td>
+        <td><input type="number" id="settings-target_monthly_dividend" name="target_monthly_dividend" step="1" min="0" value="{{ target_monthly_dividend|int }}" style="width:140px"></td>
       </tr>
       <tr>
         <td><label for="settings-target_yield_buy_pct">目標：平均取得利回り（%）</label></td>
@@ -35,16 +39,43 @@
         <td><input type="number" id="settings-target_yield_now_pct" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}" style="width:140px"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_yield_portfolio_pct">目標：配当利回り（%）</label></td>
+        <td><label for="settings-target_yield_portfolio_pct">目標：保有株 配当利回り（%）</label></td>
         <td><input type="number" id="settings-target_yield_portfolio_pct" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}" style="width:140px"></td>
       </tr>
     </tbody>
   </table>
   </div>
 
+  <h2>KPIカード</h2>
+  <div class="section-body">
+  <p class="note">保有銘柄一覧に表示するKPIカードと、その並び順です。<span id="kpi-card-count">現在 {{ kpi_cards|length }} 枚中 {{ kpi_visible_count }} 枚を表示しています。</span></p>
+  <div class="kpi-columns-row">
+    <label for="kpi-columns">1行の表示項目数</label>
+    <select id="kpi-columns">
+      {% for n in range(1, 6) %}<option value="{{ n }}"{% if n == kpi_columns %} selected{% endif %}>{{ n }}項目</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="tblwrap">
+  <table id="kpi-cards">
+    <thead><tr><th>カード名</th><th>補足</th><th class="kpi-card-display-head">表示</th><th></th></tr></thead>
+    <tbody>
+    {% for card in kpi_cards %}
+      <tr data-kpi-card-id="{{ card.id }}"{% if not card.visible %} class="kpi-card-off"{% endif %}>
+        <td>{{ card.name }}</td>
+        <td data-kpi-card-supplement="{{ card.id }}"{% if card.target_kind %} data-kpi-target-kind="{{ card.target_kind }}" data-kpi-value="{{ card.value_num if card.value_num is not none else '' }}"{% endif %}>{{ card.supplement }}</td>
+        <td class="kpi-card-display"><input type="checkbox" class="switch" data-kpi-card-visible="{{ card.id }}"{% if card.visible %} checked{% endif %} aria-label="{{ card.name }}を表示"></td>
+        <td class="kpi-card-move"><button type="button" class="rowbtn" data-kpi-card-move="{{ card.id }}" data-move-direction="up" aria-label="{{ card.name }}を上へ"{% if loop.first %} disabled{% endif %}>↑</button><button type="button" class="rowbtn" data-kpi-card-move="{{ card.id }}" data-move-direction="down" aria-label="{{ card.name }}を下へ"{% if loop.last %} disabled{% endif %}>↓</button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </div>
+
   <h2>優待</h2>
   <div class="section-body">
-  <table>
+  <table style="max-width:640px">
     <tbody>
       <tr>
         <td><label for="settings-benefit_deadline_alert_days">優待期限アラート日数（日）</label></td>
@@ -52,7 +83,7 @@
       </tr>
     </tbody>
   </table>
-  <div class="note">優待メモの申込期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは申込期限に注意色のタグを付けます。</div>
+  <div class="note" style="max-width:640px">優待メモの申込期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは申込期限に注意色のタグを付けます。</div>
   </div>
 
 </form>
@@ -573,10 +604,12 @@
   }|tojson }};
   const FIELD_LABELS = {
     tax_rate_pct: '源泉徴収税率',
-    target_dividend_total: '目標：年間配当予想',
+    target_dividend_total: '目標：年間配当予想（税引き前）',
+    target_dividend_after_tax: '目標：年間配当予想（税引き後）',
+    target_monthly_dividend: '目標：月あたり配当（税引き後）',
     target_yield_buy_pct: '目標：平均取得利回り',
     target_yield_now_pct: '目標：平均配当利回り',
-    target_yield_portfolio_pct: '目標：配当利回り',
+    target_yield_portfolio_pct: '目標：保有株 配当利回り',
     benefit_deadline_alert_days: '優待期限アラート日数',
     log_retention_days: '動作ログの保存期間',
     otel_endpoint: 'エンドポイント（URL）',
@@ -613,15 +646,30 @@
     } else {
       el.value = prevValue;
     }
-    if (el === taxEl || el === totalEl) calcMonthly();
+    if ([taxEl, totalEl, afterTaxEl, monthlyEl].includes(el)) {
+      // 換算で書き換えた税引き前も、保存前の値に戻してから
+      // 税引き後・月あたりを出し直す。
+      if (totalEl && savedSnapshot.target_dividend_total !== undefined) {
+        totalEl.value = savedSnapshot.target_dividend_total;
+      }
+      dividendTargetsFromTotal();
+    }
   }
 
   // Client-side check before sending: an empty or non-numeric value
   // is treated as a failed save without a request. Range checks are
   // left to the API (its 422 is shown as a fixed readable message).
+  // 目標の入力欄は空欄を「目標未設定」（0）として扱う。
+  const TARGET_FIELDS = [
+    'target_dividend_total', 'target_dividend_after_tax',
+    'target_monthly_dividend', 'target_yield_buy_pct',
+    'target_yield_now_pct', 'target_yield_portfolio_pct'];
   function validateChanged(el) {
     const label = FIELD_LABELS[el.name] || el.name;
     if (el.type === 'checkbox' || el.name === 'otel_endpoint') return null;
+    if (el.value.trim() === '' && TARGET_FIELDS.includes(el.name)) {
+      return null;
+    }
     if (el.value.trim() === '') return label + 'を入力してください。';
     if (el.type === 'number' && Number.isNaN(Number(el.value))) {
       return label + 'は数値で入力してください。';
@@ -689,9 +737,12 @@
     });
     // Keep the embedded other-tab values at the saved state.
     Object.assign(currentSettings, view);
-    if (monthlyEl) {
-      monthlyEl.value = Number(view.target_monthly_income).toLocaleString('ja-JP');
-    }
+    // 配当額の3表示は保存済みの換算値でそろえる（入力した表し方
+    // からの丸めもここで正の値に寄る）。
+    if (totalEl) totalEl.value = view.target_dividend_total;
+    if (afterTaxEl) afterTaxEl.value = view.target_dividend_after_tax;
+    if (monthlyEl) monthlyEl.value = view.target_monthly_dividend;
+    refreshKpiSupplements();
 {% if settings_tab == 'system' %}
     updateSwaggerDocsButton(view.swagger_enabled);
 {% endif %}
@@ -747,9 +798,12 @@
   let saveChain = Promise.resolve();
   settingsForm.addEventListener('change', (e) => {
     const el = e.target;
-    if (!el.name || el.name === 'target_monthly_income') return;
+    if (!el.name) return;
+    // 配当額の3表示はどれを入力しても残りを埋め、保存は税引き前
+    // の金額に換算してから行う。税率変更時は税引き前を基準にする。
+    const linkError = linkDividendTarget(el);
     const payload = buildPayload();
-    const validationError = validateChanged(el);
+    const validationError = linkError || validateChanged(el);
     const run = () => withBusy(el, () => saveSettings(el, payload, validationError));
     saveChain = saveChain.then(run, run);
   });
@@ -761,17 +815,112 @@
 
   const taxEl = document.querySelector('[name="tax_rate_pct"]');
   const totalEl = document.querySelector('[name="target_dividend_total"]');
-  const monthlyEl = document.querySelector('[name="target_monthly_income"]');
-  function calcMonthly() {
-    if (!taxEl || !totalEl || !monthlyEl) return;
-    const t = Number.parseFloat(taxEl.value) || 0;
-    const d = Number.parseFloat(totalEl.value) || 0;
-    monthlyEl.value = Math.round(d * (1 - t / 100) / 12).toLocaleString('ja-JP');
+  const afterTaxEl = document.querySelector(
+    '[name="target_dividend_after_tax"]');
+  const monthlyEl = document.querySelector(
+    '[name="target_monthly_dividend"]');
+  const yieldBuyEl = document.querySelector(
+    '[name="target_yield_buy_pct"]');
+  const yieldNowEl = document.querySelector(
+    '[name="target_yield_now_pct"]');
+  const yieldPortfolioEl = document.querySelector(
+    '[name="target_yield_portfolio_pct"]');
+
+  function keepRate() {
+    const tax = taxEl ? Number.parseFloat(taxEl.value) : NaN;
+    return 1 - (Number.isNaN(tax) ? 0 : tax) / 100;
   }
-  [taxEl, totalEl].forEach(el => {
-    if (el) el.addEventListener('input', calcMonthly);
+  function enteredNumber(el) {
+    if (!el || el.value.trim() === '') return 0;
+    return Number(el.value);
+  }
+  // 税引き前を基準に、税引き後・月あたりを埋める。
+  function dividendTargetsFromTotal() {
+    if (!totalEl) return;
+    const total = enteredNumber(totalEl);
+    const after = Math.round(total * keepRate());
+    if (afterTaxEl) afterTaxEl.value = after;
+    if (monthlyEl) monthlyEl.value = Math.round(after / 12);
+    refreshKpiSupplements();
+  }
+  // 入力中の表し方を基準に、他の2つをその場で埋める（入力欄
+  // 自体は書き換えない）。
+  function liveLinkDividendTarget(el) {
+    if (!totalEl) return;
+    const keep = keepRate();
+    if (el === afterTaxEl || el === monthlyEl) {
+      const after = el === afterTaxEl
+        ? enteredNumber(el) : enteredNumber(el) * 12;
+      if (el === monthlyEl && afterTaxEl) afterTaxEl.value = after;
+      if (el === afterTaxEl && monthlyEl) {
+        monthlyEl.value = Math.round(after / 12);
+      }
+      if (keep > 0) totalEl.value = Math.round(after / keep);
+    } else {
+      dividendTargetsFromTotal();
+      return;
+    }
+    refreshKpiSupplements();
+  }
+  // 保存の直前に、入力した表し方から税引き前の金額へ換算する。
+  // 税率100%では税引き後から税引き前を逆算できないため、理由を
+  // 示して保存しない（税引き前の入力を案内する）。
+  function linkDividendTarget(el) {
+    if (!totalEl) return null;
+    if (el === afterTaxEl || el === monthlyEl) {
+      const after = el === afterTaxEl
+        ? enteredNumber(el) : enteredNumber(el) * 12;
+      if (Number.isNaN(after)) return null;
+      if (keepRate() <= 0 && after > 0) {
+        return '税率が100%のときは、税引き後の金額から'
+          + '年間配当予想（税引き前）を算出できません。'
+          + '税引き前で入力してください。';
+      }
+      totalEl.value = keepRate() > 0
+        ? Math.round(after / keepRate()) : 0;
+    }
+    if (TARGET_FIELDS.includes(el.name) && el.value.trim() === '') {
+      el.value = 0;
+    }
+    dividendTargetsFromTotal();
+    return null;
+  }
+  // KPIカード表の補足（目標・達成率）を目標入力に追随させる。
+  function refreshKpiSupplements() {
+    const targets = {
+      annual_dividend_before_tax: enteredNumber(totalEl),
+      annual_dividend_after_tax: enteredNumber(afterTaxEl),
+      monthly_dividend_after_tax: enteredNumber(monthlyEl),
+      stock_dividend_yield: enteredNumber(yieldPortfolioEl) / 100,
+      average_dividend_yield: enteredNumber(yieldNowEl) / 100,
+      average_acquisition_yield: enteredNumber(yieldBuyEl) / 100,
+    };
+    document.querySelectorAll('[data-kpi-target-kind]').forEach(td => {
+      const id = td.dataset.kpiCardSupplement;
+      const target = targets[id];
+      if (!target || target <= 0) {
+        td.textContent = '目標未設定';
+        return;
+      }
+      const shown = td.dataset.kpiTargetKind === 'yen'
+        ? '¥' + Math.round(target).toLocaleString('ja-JP')
+        : (target * 100).toFixed(2) + '%';
+      const value = td.dataset.kpiValue === ''
+        ? null : Number(td.dataset.kpiValue);
+      const rate = value === null
+        ? '―' : (value / target * 100).toFixed(1) + '%';
+      td.textContent = '目標 ' + shown + '（達成率 ' + rate + '）';
+    });
+  }
+  [taxEl, totalEl, afterTaxEl, monthlyEl].forEach(el => {
+    if (el) {
+      el.addEventListener('input', () => liveLinkDividendTarget(el));
+    }
   });
-  calcMonthly();
+  [yieldBuyEl, yieldNowEl, yieldPortfolioEl].forEach(el => {
+    if (el) el.addEventListener('input', refreshKpiSupplements);
+  });
+  dividendTargetsFromTotal();
 </script>
 {% endif %}
 {% if settings_tab == 'general' %}
@@ -951,6 +1100,128 @@
       location.reload();
     });
   });
+</script>
+<script>
+  // KPIカードの表示／非表示・並び順・1行の表示項目数は、操作した
+  // 時点で保存する（/api/v1/settings/kpi-cards）。失敗したら理由を
+  // 残して表示し、表は保存前の状態に戻す。
+  (function () {
+    const tbody = document.querySelector('#kpi-cards tbody');
+    const columnsEl = document.getElementById('kpi-columns');
+    const countEl = document.getElementById('kpi-card-count');
+    const errorEl = document.getElementById('settings-save-error');
+    if (!tbody || !columnsEl) return;
+
+    function collectState() {
+      return {
+        columns: Number(columnsEl.value),
+        cards: Array.from(tbody.querySelectorAll('tr')).map(row => ({
+          id: row.dataset.kpiCardId,
+          visible: row.querySelector(
+            '[data-kpi-card-visible]').checked,
+        })),
+      };
+    }
+    let savedState = collectState();
+
+    function refreshRows() {
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      let visibleCount = 0;
+      rows.forEach((row, i) => {
+        const visible = row.querySelector(
+          '[data-kpi-card-visible]').checked;
+        row.classList.toggle('kpi-card-off', !visible);
+        if (visible) visibleCount++;
+        row.querySelector('[data-move-direction="up"]').disabled =
+          i === 0;
+        row.querySelector('[data-move-direction="down"]').disabled =
+          i === rows.length - 1;
+      });
+      if (countEl) {
+        countEl.textContent = '現在 ' + rows.length + ' 枚中 '
+          + visibleCount + ' 枚を表示しています。';
+      }
+    }
+    function restoreState(state) {
+      columnsEl.value = String(state.columns);
+      const rowsById = {};
+      tbody.querySelectorAll('tr').forEach(row => {
+        rowsById[row.dataset.kpiCardId] = row;
+      });
+      state.cards.forEach(card => {
+        const row = rowsById[card.id];
+        row.querySelector('[data-kpi-card-visible]').checked =
+          card.visible;
+        tbody.appendChild(row);
+      });
+      refreshRows();
+    }
+    async function saveKpiCards() {
+      const state = collectState();
+      let r;
+      try {
+        r = await fetch('/api/v1/settings/kpi-cards', {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(state),
+        });
+      } catch (err) {
+        restoreState(savedState);
+        errorEl.textContent =
+          '保存できませんでした。通信状態を確認してください。';
+        errorEl.style.display = '';
+        return;
+      }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        restoreState(savedState);
+        errorEl.textContent = (typeof d.detail === 'string' && d.detail)
+          ? d.detail
+          : '保存できませんでした（' + r.status + '）';
+        errorEl.style.display = '';
+        return;
+      }
+      savedState = state;
+      errorEl.textContent = '';
+      errorEl.style.display = 'none';
+      showToast('保存しました');
+    }
+    // 保存を直列化し、遅い先行保存が後の変更を上書きしないようにする。
+    let saveChain = Promise.resolve();
+    function queueSave() {
+      refreshRows();
+      saveChain = saveChain.then(saveKpiCards, saveKpiCards);
+    }
+    tbody.addEventListener('change', (e) => {
+      if (e.target.matches('[data-kpi-card-visible]')) queueSave();
+    });
+    columnsEl.addEventListener('change', queueSave);
+    tbody.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-kpi-card-move]');
+      if (!btn || btn.disabled) return;
+      const row = btn.closest('tr');
+      const up = btn.dataset.moveDirection === 'up';
+      if (up) {
+        const prev = row.previousElementSibling;
+        if (!prev) return;
+        tbody.insertBefore(row, prev);
+      } else {
+        const next = row.nextElementSibling;
+        if (!next) return;
+        tbody.insertBefore(next, row);
+      }
+      queueSave();
+      // 端に来て押せなくなったら、反対向きのボタンへ焦点を移す。
+      if (btn.disabled) {
+        row.querySelector(
+          '[data-move-direction="' + (up ? 'down' : 'up') + '"]')
+          .focus();
+      } else {
+        btn.focus();
+      }
+    });
+    refreshRows();
+  })();
 </script>
 {% endif %}
 {% endblock %}

@@ -2,11 +2,17 @@
 
 routes/master.py から切り出した（Issue #441）。
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
+from app.core.kpi_cards import save_config
 from app.db import db
 from app.observability import configure_otlp, emit_event
-from app.schemas import SettingsIn, SettingsOut
+from app.schemas import (
+    KpiCardsIn,
+    KpiCardsOut,
+    SettingsIn,
+    SettingsOut,
+)
 from app.settings import (
     prune_app_logs,
     settings_full_view,
@@ -44,3 +50,27 @@ def api_settings_update(payload: SettingsIn):
     # Toggling the OTel integration takes effect without a restart.
     configure_otlp(payload.otel_enabled, payload.otel_endpoint)
     return view
+
+
+@router.put(
+    "/api/v1/settings/kpi-cards", response_model=KpiCardsOut,
+    tags=["settings"])
+def api_kpi_cards_update(payload: KpiCardsIn):
+    """KPIカードの表示／非表示・並び順・1行の表示項目数を保存する。
+
+    カードは全14枚をちょうど1回ずつ含むこと（欠け・重複・未知は
+    422）。保存は settings テーブルの1行で、再読み込み・別タブ・
+    再起動をまたいで保持する（Issue #780）。
+    """
+    with db() as conn:
+        try:
+            config = save_config(
+                conn, payload.columns,
+                [c.model_dump() for c in payload.cards])
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+        conn.commit()
+    emit_event(
+        "kpi_cards.updated", columns=config["columns"],
+        visible_count=sum(1 for c in config["cards"] if c["visible"]))
+    return config

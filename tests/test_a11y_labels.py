@@ -129,8 +129,9 @@ def _section_body(soup, heading):
 # 設定フォーム内の対象12件（name 属性）。
 SETTINGS_FIELDS = [
     "tax_rate_pct",                # KPI: 源泉徴収税率
-    "target_dividend_total",       # KPI: 目標・年間配当予想
-    "target_monthly_income",       # KPI: 目標・月あたり所得（自動算出）
+    "target_dividend_total",       # KPI: 目標・年間配当予想（税引き前）
+    "target_dividend_after_tax",   # KPI: 目標・年間配当予想（税引き後）
+    "target_monthly_dividend",     # KPI: 目標・月あたり配当（税引き後）
     "target_yield_buy_pct",        # KPI: 平均取得利回り
     "target_yield_now_pct",        # KPI: 平均配当利回り
     "target_yield_portfolio_pct",  # KPI: 配当利回り

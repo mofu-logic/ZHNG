@@ -155,7 +155,7 @@ def test_settings_inputs_wired_to_change_event():
     editable = [
         name
         for name in re.findall(r'name="([^"]+)"', _settings_form(src))
-        if name != "target_monthly_income"  # 自動算出（readonly）
+        # 配当額の3表示も入力可能で、changeで保存する（#780）
     ]
     assert editable, "設定フォームに編集可能な項目がありません"
     assert "FormData" in region or all(

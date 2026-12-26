@@ -15,10 +15,14 @@ from app.core.ai_settings import (
     skill_out,
     request_template_out,
 )
+from app.core.investment_trusts import list_investment_trusts
+from app.core.kpi_cards import build_cards, load_config
+from app.routes.pages.dashboard import load_holding_items
 from app.services import list_brokers
 from app.settings import (
     MAX_BENEFIT_DEADLINE_ALERT_DAYS,
     MAX_LOG_RETENTION_DAYS,
+    get_settings,
     settings_full_view,
 )
 from app.templating import templates
@@ -34,6 +38,18 @@ def settings_page(request: Request, tab: str | None = None):
         view["settings_tab"] = (
             tab if tab in ("ai", "system") else "general")
         view["brokers"] = list_brokers(conn)
+        # KPIカード表の補足は保有銘柄一覧のカードと同じ組み立て
+        # （core.kpi_cards）から出す。一般タブでだけ組み立てる。
+        if view["settings_tab"] == "general":
+            kpi_config = load_config(conn)
+            all_items, _price_at = load_holding_items(conn, {}, "", "")
+            kpi_cards, _notes = build_cards(
+                all_items, list_investment_trusts(conn),
+                get_settings(conn), kpi_config)
+            view["kpi_cards"] = kpi_cards
+            view["kpi_columns"] = kpi_config["columns"]
+            view["kpi_visible_count"] = sum(
+                1 for c in kpi_cards if c["visible"])
         view["ai_connections"] = [
             connection_out(r)
             for r in conn.execute(

@@ -27,6 +27,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from psycopg.rows import dict_row
 from playwright.sync_api import sync_playwright
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -179,7 +180,7 @@ def _ensure_analysis_schema(db_url):
     from app.edinet_documents import ensure_schema
     from app.jquants_master import ensure_master_schema
 
-    with psycopg.connect(db_url) as conn:
+    with psycopg.connect(db_url, row_factory=dict_row) as conn:
         ensure_schema(conn)
         ensure_master_schema(conn)
         conn.commit()

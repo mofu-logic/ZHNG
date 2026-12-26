@@ -405,7 +405,7 @@ def test_hover_on_dark_token_defined_and_used():
 def test_settings_inline_colour_uses_token():
     text = _tpl("settings.html")
     assert "#43506a" not in text
-    assert "color:var(--color-ink-sub)" in text
+    assert "color:var(--color-danger)" in text
 
 
 def test_design_token_table_has_hover_on_dark():
