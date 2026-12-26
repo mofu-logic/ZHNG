@@ -1,6 +1,6 @@
 ---
 version: 0.1
-updated: 2026-12-24
+updated: 2026-12-26
 colors:
   ink: "#1c2330"
   ink-sub: "#5b6575"
@@ -70,6 +70,7 @@ spacing:
   sidebar-collapsed-width: 58px
   sidebar-breakpoint: 760px
   kpi-min-width: 280px
+  kpi-columns-min-width: 180px
   kpi-gap: 10px
 shadows:
   dialog: "0 12px 40px rgba(0,0,0,.3)"
@@ -200,7 +201,14 @@ motion:
   下 `spacing.page-bottom`。
 - KPI カードは横並びのフレックスで、最小幅 `spacing.kpi-min-width`、
   間隔 `spacing.kpi-gap` で折り返す。カード内側の余白は `spacing.card`、
-  表のセルは `spacing.cell`。
+  表のセルは `spacing.cell`。ただし保有銘柄一覧の KPI カードは
+  1行の表示項目数（1〜5項目、既定3項目）を設定でき、設定値から
+  基準幅（（全体 − 間隔 ×（項目数 − 1））÷ 項目数）を決めて、
+  最小幅 `spacing.kpi-columns-min-width` で折り返す。設定値は
+  「最大で何項目まで」として効き、画面が狭い場合は最小幅を
+  下回らないよう項目数を減らして折り返す。資産・費用画面の
+  合計カードはこの設定の対象外とし、最小幅
+  `spacing.kpi-min-width` のまま変えない。
 - 余白の段は `spacing.scale` を基本単位とし、これ以外の値を増やさない。
 
 ## 5. 形状
