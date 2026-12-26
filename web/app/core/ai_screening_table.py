@@ -15,6 +15,7 @@ current_indicators（項目ごとに値のある直近行）から引く。
 """
 
 from app.core.current_indicators import indicators_join_sql
+from app.core.current_prices import prices_join_sql
 from app.core.yield_change import (
     benefit_yield_sql,
     dividend_yield_sql,
@@ -58,7 +59,7 @@ _FROM_SQL = """
     LEFT JOIN stocks s ON s.code = u.code
     LEFT JOIN stock_judgments j ON j.code = u.code
     LEFT JOIN benefits ben ON ben.code = u.code
-    LEFT JOIN current_prices cp ON cp.code = u.code
+""" + prices_join_sql("u.code", "cp") + """
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
                FROM holdings GROUP BY code) tot ON tot.code = u.code
 """ + indicators_join_sql("u.code", "snap")

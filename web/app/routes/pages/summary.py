@@ -9,6 +9,7 @@ from app.core.ai_ir_check import (
     ir_check_connection_options,
     latest_ir_check,
 )
+from app.core.current_prices import prices_join_sql
 from app.core.yield_change import dividend_yield_pct, price_change
 from app.db import db
 from app.formatting import fnum
@@ -66,12 +67,12 @@ def _dividend_changes(conn, run):
     changes = []
     if run:
         for c in conn.execute(
-            "SELECT dc.code, dc.old_div, dc.new_div, s.name,"
-            " p.price AS close_price"
-            " FROM dividend_changes dc"
-            " LEFT JOIN stocks s ON s.code = dc.code"
-            " LEFT JOIN current_prices p ON p.code = dc.code"
-            " WHERE dc.run_id = %s ORDER BY dc.code",
+            ("SELECT dc.code, dc.old_div, dc.new_div, s.name,"
+             " p.price AS close_price"
+             " FROM dividend_changes dc"
+             " LEFT JOIN stocks s ON s.code = dc.code")
+            + prices_join_sql("dc.code", "p")
+            + " WHERE dc.run_id = %s ORDER BY dc.code",
             (run["id"],),
         ).fetchall():
             close = fnum(c["close_price"])
@@ -106,8 +107,8 @@ def _priceless_count(conn):
     # how many such codes exist.
     return conn.execute(
         "SELECT COUNT(DISTINCT h.code) AS n FROM holdings h"
-        " WHERE NOT EXISTS (SELECT 1 FROM current_prices p"
-        "                   WHERE p.code = h.code)"
+        + prices_join_sql("h.code", "p")
+        + " WHERE p.code IS NULL"
     ).fetchone()["n"]
 
 
@@ -173,15 +174,15 @@ def _top_movers(conn):
     """
     movers = []
     for r in conn.execute(
-        "SELECT h.code, s.name, cp.price AS close_price,"
-        " latest.prev_close"
-        " FROM (SELECT DISTINCT code FROM holdings) h"
-        " LEFT JOIN stocks s ON s.code = h.code"
-        " LEFT JOIN current_prices cp ON cp.code = h.code"
-        " LEFT JOIN LATERAL ("
-        "   SELECT prev_close FROM daily_snapshots"
-        "   WHERE code = h.code ORDER BY snap_date DESC LIMIT 1"
-        " ) latest ON true"
+        ("SELECT h.code, s.name, cp.price AS close_price,"
+         " latest.prev_close"
+         " FROM (SELECT DISTINCT code FROM holdings) h"
+         " LEFT JOIN stocks s ON s.code = h.code")
+        + prices_join_sql("h.code", "cp")
+        + (" LEFT JOIN LATERAL ("
+           "   SELECT prev_close FROM daily_snapshots"
+           "   WHERE code = h.code ORDER BY snap_date DESC LIMIT 1"
+           " ) latest ON true")
     ).fetchall():
         close = fnum(r["close_price"])
         prev_price = fnum(r["prev_close"])

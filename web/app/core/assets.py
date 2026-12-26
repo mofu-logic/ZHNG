@@ -12,6 +12,7 @@ iDeCoが月額のため月額で持つ）を持つ。年金資産で追加した
 from datetime import datetime
 
 from app.config import JST
+from app.core.current_prices import prices_join_sql
 from app.core.investment_trusts import investment_trusts_value_yen
 
 CATEGORIES = (
@@ -236,7 +237,7 @@ def holdings_value_yen(conn):
     """
     row = conn.execute(
         "SELECT COALESCE(sum(l.price * h.shares), 0) AS total"
-        " FROM holdings h JOIN current_prices l ON l.code = h.code"
+        " FROM holdings h" + prices_join_sql("h.code", "l")
     ).fetchone()
     return int(float(row["total"]) + 0.5)
 
