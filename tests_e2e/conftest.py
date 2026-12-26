@@ -165,10 +165,31 @@ def db_url():
     return os.environ["DATABASE_URL"]
 
 
+def _ensure_analysis_schema(db_url):
+    """解析用DBの蓄積テーブル（空）をテスト用DB内に用意する。
+
+    銘柄コードの解決（買い・売り注文の追加など）は解析用DBを
+    読むため、未設定だと追加系フローが502で失敗する。実データは
+    使わず、空のスキーマだけを同じテスト用DBに作って指す
+    （単体テスト側が解析用テーブルを本体テストDBに作る方式と
+    同じ）。蓄積が空でも既存銘柄マスタの名前で解決できる。
+    """
+    if str(WEB_DIR) not in sys.path:
+        sys.path.insert(0, str(WEB_DIR))
+    from app.edinet_documents import ensure_schema
+    from app.jquants_master import ensure_master_schema
+
+    with psycopg.connect(db_url) as conn:
+        ensure_schema(conn)
+        ensure_master_schema(conn)
+        conn.commit()
+
+
 @pytest.fixture(scope="session")
 def app_server(db_url):
     """アプリを uvicorn の実サーバとして起動する（セッション共有）。"""
     run_alembic_upgrade(db_url)
+    _ensure_analysis_schema(db_url)
 
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
@@ -178,6 +199,7 @@ def app_server(db_url):
         os.environ,
         DATABASE_URL=db_url,
         PYTHONPATH=str(REPO_ROOT / "web"),
+        ANALYSIS_DATABASE_URL=db_url,
         SCHEDULER_DISABLED="1",
     )
     with open(log_path, "ab") as log:

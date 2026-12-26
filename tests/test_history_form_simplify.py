@@ -130,7 +130,7 @@ def test_forms_do_not_submit_removed_fields(client, db):
     # The policy is read from the shared checkboxes, not a form field
     # (buyPolicyToSend; null when unchanged, Issue #582).
     assert "buyPolicyToSend()" in buy_js
-    sell_js = _handler_js(page, "sell-form", "location.hash = 'sell'")
+    sell_js = _handler_js(page, "sell-form", "reloadKeepingFilters('sell')")
     for removed in ("name", "buy_price", "shares", "purchase_date",
                     "profit"):
         assert f"f.get('{removed}')" not in sell_js, removed
