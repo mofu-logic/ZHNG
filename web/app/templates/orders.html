@@ -16,7 +16,7 @@
   <label>約定状態
     <select id="buys-status-filter">
       <option value="">すべて</option>
-      {% for s in trade_statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      {% for s in trade_statuses %}<option value="{{ s }}"{% if s == buys_status_filter %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select>
   </label>
 </div>
@@ -32,7 +32,7 @@
   </tbody>
 </table>
 </div>
-{% if not buys %}<div class="note" style="margin-top:10px">買い注文はまだありません。</div>{% endif %}
+{% if not buys and not buys_status_filter %}<div class="note" style="margin-top:10px">買い注文はまだありません。</div>{% endif %}
 </div>
 
 <div id="panel-sell" style="display:none">
@@ -43,7 +43,7 @@
   <label>約定状態
     <select id="sales-status-filter">
       <option value="">すべて</option>
-      {% for s in trade_statuses %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      {% for s in trade_statuses %}<option value="{{ s }}"{% if s == sales_status_filter %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select>
   </label>
 </div>
@@ -59,7 +59,7 @@
   </tbody>
 </table>
 </div>
-{% if not sales %}<div class="note" style="margin-top:10px">売り注文はまだありません。</div>{% endif %}
+{% if not sales and not sales_status_filter %}<div class="note" style="margin-top:10px">売り注文はまだありません。</div>{% endif %}
 <div class="note" style="margin-top:10px">約定状態は買い・売りとも「注文中／一部約定／約定済」で統一しています。</div>
 </div>
 
@@ -403,6 +403,25 @@
     '/orders-and-stock-events/sales/rows', 'sales-status-filter');
   wireServerSort('stock-events', 'stock-events-tbody',
     'stock-events-count', '/orders-and-stock-events/stock-events/rows');
+  // 更新操作（追加・取消し・削除・訂正）の完了後は画面全体を
+  // 再読み込みするが、約定状態フィルタの現在値と表示中のタブは
+  // 維持する（Issue #773）。フィルタは保存しない画面（クリアボタンが
+  // 無い画面）のため Cookie 等には保存せず、この再読み込みの
+  // URL クエリだけで引き継ぐ。画面を離れて戻れば初期状態に戻る。
+  function reloadKeepingFilters(tab) {
+    const params = new URLSearchParams();
+    const buysFilter = document.getElementById('buys-status-filter');
+    const salesFilter = document.getElementById('sales-status-filter');
+    if (buysFilter && buysFilter.value) {
+      params.set('buys_status', buysFilter.value);
+    }
+    if (salesFilter && salesFilter.value) {
+      params.set('sales_status', salesFilter.value);
+    }
+    const query = params.toString();
+    location.replace(location.pathname
+      + (query ? '?' + query : '') + (tab ? '#' + tab : ''));
+  }
   // buildPolicyChecks is defined in base.html's trailing script,
   // which runs after this content-block script, so it must not be
   // called at top level here. Build the buy policy checkboxes
@@ -660,7 +679,7 @@
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の買い注文を追加しました。',
     });
-    location.reload();
+    reloadKeepingFilters();
     });
   });
   document.getElementById('sell-form').addEventListener('submit', async (e) => {
@@ -686,8 +705,7 @@
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売り注文を追加しました。',
     });
-    location.hash = 'sell';
-    location.reload();
+    reloadKeepingFilters('sell');
     });
   });
   document.addEventListener('click', async (e) => {
@@ -706,8 +724,7 @@
         resultMessage: (d) => (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
       }));
       if (!done) return;
-      if (btn.dataset.cancel === 'sales') location.hash = 'sell';
-      location.reload();
+      reloadKeepingFilters(btn.dataset.cancel === 'sales' ? 'sell' : '');
   });
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-del]');
@@ -736,8 +753,7 @@
         resultMessage: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
       }));
       if (!done) return;
-      if (btn.dataset.del === 'sales') location.hash = 'sell';
-      location.reload();
+      reloadKeepingFilters(btn.dataset.del === 'sales' ? 'sell' : '');
   });
 
   // Execution additions share one dialog: the row button picks the
@@ -773,8 +789,7 @@
       title: '追加しました',
       message: (d.code || '') + ' ' + (d.name || '') + ' に約定を追加しました。',
     });
-    if (execTarget.kind === 'sales') location.hash = 'sell';
-    location.reload();
+    reloadKeepingFilters(execTarget.kind === 'sales' ? 'sell' : '');
     });
   });
 
@@ -837,8 +852,7 @@
         title: '訂正しました',
         message: label + 'を訂正しました。',
       });
-      if (correctTarget.kind === 'sales') location.hash = 'sell';
-      location.reload();
+      reloadKeepingFilters(correctTarget.kind === 'sales' ? 'sell' : '');
     });
   });
 
@@ -952,7 +966,7 @@
       title: '追加しました',
       message: message,
     });
-    location.reload();
+    reloadKeepingFilters('stock-events');
     });
   });
 
@@ -1016,7 +1030,7 @@
           resultMessage: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + '）を削除しました。',
         }));
         if (!done) return;
-        location.reload();
+        reloadKeepingFilters('stock-events');
       } finally {
         stockEventDeleteBusy = false;
         setStockEventDeleteDisabled(false);
