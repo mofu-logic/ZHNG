@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の36項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の37項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -146,6 +146,30 @@
     <button type="button" class="delbtn">行内ボタン（危険）</button>
     <button type="button" class="cancelbtn">取消ボタン（危険）</button>
   </p>
+</div>
+
+<h2>行の並び替え操作（↑／↓）</h2>
+<div class="section-body">
+  {{ spec("行の並び順そのものが意味を持つ一覧で、隣の行と入れ替えて順序を変える。列の値で並べ替えるソートとは別とする", "右端の操作列（見出しは空）の最後に編集／削除／↑／↓の順、操作同士の間隔は6px／↑↓は .rowbtn、aria-label は「◯◯を上へ／◯◯を下へ」／先頭行の↑と末尾行の↓は隠さずに無効化。見本はダミーの処理で実際に並び替わる") }}
+  <div class="tblwrap">
+  <table id="catalog-row-reorder">
+    <thead><tr><th>項目名</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td>見本の項目1</td>
+        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目1を上へ" disabled>↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目1を下へ">↓</button></td>
+      </tr>
+      <tr>
+        <td>見本の項目2</td>
+        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目2を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目2を下へ">↓</button></td>
+      </tr>
+      <tr>
+        <td>見本の項目3</td>
+        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目3を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目3を下へ" disabled>↓</button></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
 </div>
 
 <h2>入力欄</h2>
@@ -514,6 +538,43 @@
   document.getElementById('catalog-code-form').addEventListener('submit', (e) => {
     e.preventDefault();
     showToast('見本のため、実際には登録しません');
+  });
+
+  // 行の並び替え操作の見本: 実データには触れず、見本の行だけを
+  // 隣の行と入れ替える。端に来た方向は無効化し、フォーカスは
+  // 移動した行に残す（端では反対向きのボタンへ移す）。
+  const catalogReorderTbody =
+    document.querySelector('#catalog-row-reorder tbody');
+  function refreshCatalogReorder() {
+    const rows = Array.from(catalogReorderTbody.querySelectorAll('tr'));
+    rows.forEach((row, i) => {
+      row.querySelector('[data-move-direction="up"]').disabled = i === 0;
+      row.querySelector('[data-move-direction="down"]').disabled =
+        i === rows.length - 1;
+    });
+    stripeVisibleRows(catalogReorderTbody);
+  }
+  catalogReorderTbody.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-catalog-row-move]');
+    if (!btn || btn.disabled) return;
+    const row = btn.closest('tr');
+    const up = btn.dataset.moveDirection === 'up';
+    if (up) {
+      const prev = row.previousElementSibling;
+      if (!prev) return;
+      catalogReorderTbody.insertBefore(row, prev);
+    } else {
+      const next = row.nextElementSibling;
+      if (!next) return;
+      catalogReorderTbody.insertBefore(next, row);
+    }
+    refreshCatalogReorder();
+    if (btn.disabled) {
+      row.querySelector(
+        '[data-move-direction="' + (up ? 'down' : 'up') + '"]').focus();
+    } else {
+      btn.focus();
+    }
   });
 
   // 表の見本: 絞り込み・並べ替えはサーバ側（/component-catalog/rows）
