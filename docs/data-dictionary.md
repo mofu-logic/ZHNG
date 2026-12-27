@@ -606,17 +606,20 @@ AIスクリーニングの点数と理由は直近の1回だけ保存する
 ### ir_dividend_forecast_records（企業IR開示から拾った配当予想の記録）
 
 公式IRの開示PDFから抽出した配当予想の履歴（Issue #538、
-ADR 040）。第一段階は記録だけを行い、表示・計算には使わない。
-同じ開示（銘柄コード＋開示PDFのURL）は1件に保ち、訂正開示は
-新しい記録として積む。検証を通った記録（`recorded`）と検証で
-落とした記録（`rejected`）は再抽出せず、取得・抽出の失敗
-（`failed`）は次回発見時に再抽出して同じ記録を更新する。
+ADR 040・041）。第一段階は記録だけを行い、表示・計算には
+使わない。記録は対象期間ごとに分け、1開示に当期・翌期両方の
+予想があれば両方記録する。同一性は「開示＋対象期間」で、同じ
+開示を複数経路で見つけても期ごとに二重記録しない。訂正開示は
+新しい記録として積む。確定した記録（`recorded`・`undetermined`・
+`rejected`）は再抽出せず、取得・抽出の失敗（`failed`）は次回
+発見時に再抽出して更新する。対象期間が特定できない行は
+`period_end_date` が NULL で、同じ開示では1件だけに保つ。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 記録ID |
 | `code` | text | NN | 銘柄コード |
-| `disclosure_key` | text | NN、UNIQUE | 同じ開示の同一性キー（銘柄コード＋開示PDFのURL。PDFが無い場合は見出し・一覧URL・候補の開示日で代用） |
+| `disclosure_key` | text | NN | 同じ開示の同一性キー（銘柄コード＋開示PDFのURL。PDFが無い場合は見出し・一覧URL・候補の開示日で代用）。記録の同一性は `period_end_date` との組で一意（NULL 同士も重複とみなす） |
 | `headline` | text | | 開示の見出し |
 | `list_url` | text | | 発見した公式IR一覧ページのURL |
 | `pdf_url` | text | | 開示PDFへの直接リンク |
@@ -627,19 +630,19 @@ ADR 040）。第一段階は記録だけを行い、表示・計算には使わ�
 | `annual_dividend` | numeric | | 年間配当（1株あたり円。特別配当・記念配当を含む。無配明記は0） |
 | `annual_is_calculated` | boolean | NN、既定 false | 年間額が中間＋期末のプログラム計算かどうか |
 | `special_dividend` | numeric | | 特別配当・記念配当の額（1株あたり円。年間額に含まれる分の別記録） |
-| `is_undetermined` | boolean | NN、既定 false | 「未定」開示かどうか |
+| `is_undetermined` | boolean | NN、既定 false | その対象期間の配当予想が「未定」開示かどうか。他の検証に落ちて `rejected` になった場合も真のまま残る |
 | `is_no_dividend` | boolean | NN、既定 false | 無配明記かどうか |
 | `evidence` | text | | 根拠箇所の引用 |
-| `status` | text | NN、CHECK | 状態（`recorded` 検証通過・記録のみ／`rejected` 検証で不採用／`failed` 取得・抽出失敗） |
-| `reason` | text | | 不採用・失敗の理由 |
+| `status` | text | NN、CHECK | 状態（`recorded` 検証通過・記録のみ／`undetermined` 未定で他の検証は通過（年間額は NULL、表示に含めるかは採用段階で決める）／`rejected` 検証で不採用／`failed` 取得・抽出失敗） |
+| `reason` | text | | 不採用・失敗の理由。`undetermined` の場合は未定のため使わない旨 |
 | `extracted_at` | timestamptz | | 抽出を実行した日時 |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 | `updated_at` | timestamptz | NN、既定 now() | 更新日時（失敗記録の再抽出時） |
 
 ### ir_dividend_forecast_discoveries（配当予想記録の発見来歴）
 
-同じ開示を複数の発見経路で見つけた場合の来歴。記録は1件に
-保ち、発見経路はここに両方残す。
+同じ開示を複数の発見経路で見つけた場合の来歴。記録は期ごとに
+分かれるため、発見来歴は期ごとの記録それぞれに両経路分残す。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
