@@ -603,6 +603,53 @@ AIスクリーニングの点数と理由は直近の1回だけ保存する
 | `consecutive_failures` | integer | NN、既定 0 | 保存済みURLの連続取得失敗回数（成功で0に戻る） |
 | `fetch_via_renderer` | boolean | NN、既定 false | 静的取得が403で描画取得で読めた印。真なら次回から最初から描画取得を使う |
 
+### ir_dividend_forecast_records（企業IR開示から拾った配当予想の記録）
+
+公式IRの開示PDFから抽出した配当予想の履歴（Issue #538、
+ADR 040）。第一段階は記録だけを行い、表示・計算には使わない。
+同じ開示（銘柄コード＋開示PDFのURL）は1件に保ち、訂正開示は
+新しい記録として積む。検証を通った記録（`recorded`）と検証で
+落とした記録（`rejected`）は再抽出せず、取得・抽出の失敗
+（`failed`）は次回発見時に再抽出して同じ記録を更新する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 記録ID |
+| `code` | text | NN | 銘柄コード |
+| `disclosure_key` | text | NN、UNIQUE | 同じ開示の同一性キー（銘柄コード＋開示PDFのURL。PDFが無い場合は見出し・一覧URL・候補の開示日で代用） |
+| `headline` | text | | 開示の見出し |
+| `list_url` | text | | 発見した公式IR一覧ページのURL |
+| `pdf_url` | text | | 開示PDFへの直接リンク |
+| `disclosure_date` | date | | 開示日（抽出値。無ければ候補の開示日） |
+| `period_end_date` | date | | 対象期間の期末日 |
+| `interim_dividend` | numeric | | 中間配当（1株あたり円。年間合計の構成としての中間分） |
+| `year_end_dividend` | numeric | | 期末配当（1株あたり円） |
+| `annual_dividend` | numeric | | 年間配当（1株あたり円。特別配当・記念配当を含む。無配明記は0） |
+| `annual_is_calculated` | boolean | NN、既定 false | 年間額が中間＋期末のプログラム計算かどうか |
+| `special_dividend` | numeric | | 特別配当・記念配当の額（1株あたり円。年間額に含まれる分の別記録） |
+| `is_undetermined` | boolean | NN、既定 false | 「未定」開示かどうか |
+| `is_no_dividend` | boolean | NN、既定 false | 無配明記かどうか |
+| `evidence` | text | | 根拠箇所の引用 |
+| `status` | text | NN、CHECK | 状態（`recorded` 検証通過・記録のみ／`rejected` 検証で不採用／`failed` 取得・抽出失敗） |
+| `reason` | text | | 不採用・失敗の理由 |
+| `extracted_at` | timestamptz | | 抽出を実行した日時 |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+| `updated_at` | timestamptz | NN、既定 now() | 更新日時（失敗記録の再抽出時） |
+
+### ir_dividend_forecast_discoveries（配当予想記録の発見来歴）
+
+同じ開示を複数の発見経路で見つけた場合の来歴。記録は1件に
+保ち、発見経路はここに両方残す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `record_id` | integer | NN、FK → `ir_dividend_forecast_records(id)` ON DELETE CASCADE | 紐づく記録 |
+| `discovery_route` | text | NN | 発見経路（`summary_news` 保有株のニュース。将来の専用巡回もここに増える） |
+| `discovery_run_id` | bigint | | 発見した実行のID（経路ごとの実行を指すため外部キーは付けない） |
+| `candidate_disclosure_date` | date | | 発見時点で分かっていた開示日 |
+| `discovered_at` | timestamptz | NN、既定 now() | 発見日時 |
+
 ### asset_items（資産項目）
 
 現在の資産を属性ごとに持つ（Issue #117、ADR 018）。資産は

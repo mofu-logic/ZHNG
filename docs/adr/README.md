@@ -52,3 +52,4 @@
 | 037 | [内部チューニング値は設定ファイルに一元化し、設定画面には出さない](037-internal-tuning-config.md) | Accepted | 2026-12-25 | Decision 項 3 の描画取得 User-Agent 部分は ADR 038、Decision 項 1・2 の実効値の置き場と反映方法は ADR 039 で置き換え（部分） |
 | 038 | [取得のUser-Agentはチューニング設定に置き、描画取得へも効かせる](038-user-agent-tuning.md) | Accepted | 2026-12-25 |  |
 | 039 | [内部チューニング設定の実効値はローカルファイルをマウントして保持する](039-tuning-local-mount.md) | Accepted | 2026-12-25 | ADR 037 の Decision 項 1・2 の実効値の置き場と反映方法を置き換え（部分） |
+| 040 | [企業IRから拾った配当予想は、まず記録だけして表示・計算に使わない](040-ir-dividend-record.md) | Accepted | 2026-12-27 |  |
