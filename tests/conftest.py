@@ -137,6 +137,8 @@ TABLES = [
     "ai_ir_check_items",
     "ai_ir_check_runs",
     "ai_ir_list_urls",
+    "ir_dividend_forecast_discoveries",
+    "ir_dividend_forecast_records",
     "ai_tool_results",
     "ai_request_templates",
     "ai_screening_latest_items",
