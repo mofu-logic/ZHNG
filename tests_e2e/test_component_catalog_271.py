@@ -164,6 +164,7 @@ EXPECTED_CATALOG_H2 = [
     "ツールチップ",
     "追加フォーム",
     "フォームのヒント",
+    "インラインエラー",
     "銘柄コードの入力",
     "注記",
     "アラート",
@@ -185,7 +186,7 @@ def _catalog_section(page, heading):
 
 
 def test_catalog_all_section_headings_visible(page, app_server):
-    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋37件）。"""
+    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋38件）。"""
     page.goto(app_server + "/component-catalog")
     headings = page.locator("main h2")
     expect(headings).to_have_count(len(EXPECTED_CATALOG_H2))

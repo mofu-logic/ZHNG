@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の37項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の38項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -133,7 +133,7 @@
       <div class="filter-row filter-row-end"><label>下限：<input type="number" step="any"></label></div>
     </div>
   </form>
-  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。「フィルタをクリア」はフィルタの並びの最後に置きます。</p>
+  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。「フィルタをクリア」はフィルタの並びの最後に置き、型は主アクション（navy背景・白文字）とします。絞り込み条件を初期状態へ戻す操作であり、用途の違いから目立たせる形にします。</p>
 </div>
 
 <h2>ボタン</h2>
@@ -335,6 +335,15 @@
   </form>
 </div>
 
+<h2>インラインエラー</h2>
+<div class="section-body">
+  {{ spec("入力や操作の失敗を対象の近くに残して伝える。確認・選択が要るものはダイアログ、読み返しが要らない軽い成功の通知はトースト、注意が必要な事項の一覧はアラートと使い分ける", ".inline-error（赤文字 danger・1px赤枠・薄赤背景 impact-high-bg・角丸 rounded.md・余白は段の値）／置き場所は入力欄の直下か節の先頭／再入力で直ったときと成功時に消える／文面は理由と対処が分かる形") }}
+  <form class="addform">
+    <label>見本の項目<input type="text" placeholder="例：見本の文字"></label>
+  </form>
+  <p class="inline-error">見本の項目を保存できませんでした。入力した値を確かめて、もう一度保存してください。</p>
+</div>
+
 <h2>銘柄コードの入力</h2>
 <div class="section-body">
   {{ spec("銘柄コードを入力する欄には名前解決を付ける。コードを入れたら銘柄名を引いて表示し、引けないコードのときは確定ボタンを押せないようにする", "見本は実 API を叩かず、この節の見本専用の固定データで解決の振る舞いを再現する") }}
@@ -413,9 +422,10 @@
 
 <h2>リンク</h2>
 <div class="section-body">
-  {{ spec("一般のテキストリンクは a の基本型（navy-mid）を使う。銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロで描く", "code_link（_macros.html、rel=\"noopener noreferrer\"）") }}
+  {{ spec("種類をパラメータとして分ける。一般のテキストリンクは a の基本型（navy-mid）、銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロ、銘柄名は銘柄詳細画面へ別タブで開く", "一般=a の基本型／銘柄コード外部=code_link（_macros.html、rel=\"noopener noreferrer\"）／銘柄名=/stocks/<コード> へ target=\"_blank\" rel=\"noopener\"") }}
   <p><a href="/summary">一般のテキストリンクの見本（サマリーへ）</a></p>
   <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
+  <p>銘柄名リンクの見本：<a href="/stocks/7203" target="_blank" rel="noopener"><span class="name">トヨタ自動車</span></a></p>
 </div>
 
 <dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">
