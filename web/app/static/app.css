@@ -264,6 +264,18 @@
   .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-add, .expense-add { width: 34px; text-align: center; font-size: 16px; line-height: 1.2; }
+  /* 分類節と項目行の表形式（#810、案C）: 見出し行だけ紺で入力欄は
+     白地のセル。表の最大幅800px、項目名欄220px・金額欄180pxは
+     既存クラス（asset-name 等）が持つ。掛け金欄は140px。 */
+  .category-item-table { max-width: 800px; margin-bottom: 14px; }
+  .item-name-cell { width: 232px; }
+  .item-amount-cell { width: 236px; }
+  .item-contrib-cell { width: 264px; }
+  .item-annual-cell { width: 176px; }
+  .item-op-cell { width: 64px; text-align: right; }
+  .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+  tr.add-row:hover { background: var(--color-surface); }
 
 /* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
    （DESIGN.md 第6節の複合パターン・第7節グラフ・生テキスト等）と

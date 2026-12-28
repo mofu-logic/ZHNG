@@ -439,11 +439,24 @@
 
 <h2>分類節と項目行</h2>
 <div class="section-body">
-  {{ spec("分類ごとの節（見出し＋小計、枠なし）と項目行。追加は最後の行の次の「＋」", "削除可否は項目の性質で決める。特殊な項目は削除不可・0円で表す") }}
+  {{ spec("分類ごとの節（見出し＋小計、枠なし）と項目行。追加は最後の項目の次の「＋」", "項目行の形式=横並び／表。表のときは見出し行の有無・項目名列の地色・表の最大幅・列構成を画面ごとに決める。削除可否は項目の性質で決める。特殊な項目は削除不可・0円で表す") }}
+  <p class="note">横並びの実物：</p>
   <div class="expense-section">
     <div class="expense-section-head"><p><strong>見本の分類</strong></p><span class="expense-subtotal">小計 <strong>12,000</strong> 円</span></div>
     <div class="expense-row"><span class="expense-name">見本の項目</span><input class="expense-amount" type="number" value="12000" aria-label="見本の項目の金額（円／月）"><span class="expense-unit">円／月</span></div>
     <div class="expense-row"><button type="button" class="rowbtn expense-add" aria-label="項目を追加">＋</button></div>
+  </div>
+  <p class="note">表形式の実物（見出し行だけ紺、入力欄は白地のセル）：</p>
+  <div class="expense-section">
+    <div class="expense-section-head"><p><strong>見本の分類</strong></p><span class="expense-subtotal">小計 <strong>12,000</strong> 円</span></div>
+    <div class="tblwrap category-item-table"><table>
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        <tr><td class="item-name-cell"><input type="text" class="expense-name" value="見本の項目" aria-label="見本の分類の項目名"></td><td class="item-amount-cell"><div class="cell-flex"><input class="expense-amount" type="number" value="12000" aria-label="見本の項目の金額（円／月）"><span class="expense-unit">円／月</span></div></td><td class="item-op-cell nowrap"><button type="button" class="delbtn" aria-label="見本の項目を削除する">削除</button></td></tr>
+        <tr class="alt"><td class="item-name-cell"><input type="text" class="expense-name" value="見本の項目2" aria-label="見本の分類の項目名"></td><td class="item-amount-cell"><div class="cell-flex"><input class="expense-amount" type="number" value="3000" aria-label="見本の項目2の金額（円／月）"><span class="expense-unit">円／月</span></div></td><td class="item-op-cell nowrap"><button type="button" class="delbtn" aria-label="見本の項目2を削除する">削除</button></td></tr>
+        <tr class="add-row"><td colspan="3"><button type="button" class="rowbtn expense-add" aria-label="見本の分類の項目を追加する" title="見本の分類の項目を追加する">＋</button></td></tr>
+      </tbody>
+    </table></div>
   </div>
 </div>
 
