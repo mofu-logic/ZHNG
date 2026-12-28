@@ -131,6 +131,6 @@ def test_connection_dialog_fields_still_fill_content_width(
     measured = _open_and_measure(
         page, app_server, add_button_id, dialog_id)
     names = [f["name"] for f in measured["fields"]]
-    assert "conn_name" in names and "base_instruction" in names, (
+    assert "conn_name" in names and "model" in names, (
         f"{label}で測れた入力欄が想定と違います: {names}")
     _assert_fields_fill_content_width(label, measured)

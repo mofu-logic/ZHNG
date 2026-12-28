@@ -290,9 +290,9 @@ def _seed(conn):
     conn.execute(
         "INSERT INTO daily_snapshots(code, snap_date, close_price,"
         " dividend_forecast) VALUES"
-        " ('1111', '2026-01-05', 1000, 40),"
-        " ('2222', '2026-01-05', 1600, 30),"
-        " ('3333', '2026-01-05', 2100, NULL)"
+        " ('1111', CURRENT_DATE, 1000, 40),"
+        " ('2222', CURRENT_DATE, 1600, 30),"
+        " ('3333', CURRENT_DATE, 2100, NULL)"
     )
     conn.execute(
         "INSERT INTO benefits(code, benefit_status, benefit_value) VALUES"
