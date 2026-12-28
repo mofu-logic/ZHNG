@@ -145,7 +145,7 @@ def test_design_catalog_has_inline_error_item():
 
 def test_component_catalog_shows_inline_error_sample(client):
     page = client.get("/component-catalog").text
-    assert "部品目録の38項目" in page
+    assert "部品目録の49項目" in page
 
     soup, body = _catalog_section(page, ITEM)
     headings = [h.get_text(strip=True) for h in soup.find_all("h2")]
@@ -170,7 +170,7 @@ def test_catalog_sections_match_design_items(client):
     assert headings[:2] == ["カラー", "タイポグラフィ"]
     assert headings[2:] == _catalog_items(), (
         f"見本の節と目録の項目が一致しません: {headings[2:]}")
-    assert len(_catalog_items()) == 38
+    assert len(_catalog_items()) == 49
 
 
 def test_css_defines_inline_error_with_existing_tokens():

@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の38項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の49項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -426,6 +426,91 @@
   <p><a href="/summary">一般のテキストリンクの見本（サマリーへ）</a></p>
   <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
   <p>銘柄名リンクの見本：{{ name_link("7203", "トヨタ自動車") }}</p>
+</div>
+
+<h2>項目・値表</h2>
+<div class="section-body">
+  {{ spec("1対象の項目と値を縦に並べる。左列が項目名、右列が値", "値の種類=表示のみ／入力欄／選択肢グループ。項目名列の幅は画面ごとに決める") }}
+  <div class="tblwrap"><table><tbody>
+    <tr><th style="width:160px">銘柄</th><td>{{ name_link("7203", "トヨタ自動車") }}（{{ code_link("7203") }}）</td></tr>
+    <tr><th>状態</th><td>正常</td></tr>
+  </tbody></table></div>
+</div>
+
+<h2>分類節と項目行</h2>
+<div class="section-body">
+  {{ spec("分類ごとの節（見出し＋小計、枠なし）と項目行。追加は最後の行の次の「＋」", "削除可否は項目の性質で決める。特殊な項目は削除不可・0円で表す") }}
+  <div class="expense-section">
+    <div class="expense-section-head"><p><strong>見本の分類</strong></p><span class="expense-subtotal">小計 <strong>12,000</strong> 円</span></div>
+    <div class="expense-row"><span class="expense-name">見本の項目</span><input class="expense-amount" type="number" value="12000"><span class="expense-unit">円／月</span></div>
+    <div class="expense-row"><button type="button" class="rowbtn expense-add" aria-label="項目を追加">＋</button></div>
+  </div>
+</div>
+
+<h2>即時保存フォーム</h2>
+<div class="section-body">
+  {{ spec("保存ボタンを置かず変更時点で保存する。成功はトースト、失敗はインラインエラーで理由を示し表示値を戻す", "保存の単位=項目ごと／節ごと。数値・テキストはフォーカスを外したとき、スイッチ・選択は変えた瞬間") }}
+  <p class="note">実物は資産・費用・設定画面の各項目です。見本では保存は行いません。</p>
+  <label>見本の金額 <input type="number" value="1000"> 円</label>
+</div>
+
+<h2>主アクション行</h2>
+<div class="section-body">
+  {{ spec("ページの主アクション（対象を明示）をフィルタ群より上に置く。副アクションは右に並べる", "主アクションは主要ボタンの型。表のツールバー行とは分ける") }}
+  <p><button type="button">見本の追加</button> <button type="button" class="subbtn">見本のインポート</button></p>
+</div>
+
+<h2>行操作セル</h2>
+<div class="section-body">
+  {{ spec("表の行末尾の操作セル。編集・削除・並び替えを行内ボタンで横並び、折り返さない", "移動できない方向は無効化。削除は常時表示し有効・無効で示す") }}
+  <div class="tblwrap"><table><tbody>
+    <tr><td>見本の行</td><td class="nowrap"><button type="button" class="rowbtn">編集</button> <button type="button" class="delbtn">削除</button> <button type="button" class="rowbtn" disabled aria-label="見本の行を上へ">↑</button> <button type="button" class="rowbtn" aria-label="見本の行を下へ">↓</button></td></tr>
+  </tbody></table></div>
+</div>
+
+<h2>選択肢グループ</h2>
+<div class="section-body">
+  {{ spec("ラジオ／チェックの選択肢をひとまとまりで出す。コントロール左・ラベル右、横並び基本", "単一選択はラジオ、複数選択はチェックと要素で分ける。数が多い場合は格子状に折り返す") }}
+  <p>
+    <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="catalog-choice" checked> 見本A</label>
+    <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="catalog-choice"> 見本B</label>
+  </p>
+</div>
+
+<h2>実行操作行</h2>
+<div class="section-body">
+  {{ spec("実行ボタン・実行条件の選択・実行中表示を同じ行に置く。実行中はボタンと条件選択を無効化", "完了後の伝え方=画面再読み込み／結果をその場に出す") }}
+  <p><label>使用するAI <select><option>見本の接続</option></select></label>
+  <button type="button" disabled>見本の取得を実行する</button>
+  {{ running_status("見本を取得中です", "", "0:12") }}</p>
+</div>
+
+<h2>グラフ</h2>
+<div class="section-body">
+  {{ spec("容器は画面幅に合わせて広げ最小1280px。色はトークンと chart-palette から渡す", "Chart.js が描く内部は例外。容器・幅・スクロール・余白だけを型とする") }}
+  <div style="overflow-x:auto"><div style="width:100%;min-width:1280px;margin:8px 0 14px"><p class="note">グラフ容器の見本（実物はサマリー画面の業種別比率）</p></div></div>
+</div>
+
+<h2>AI回答本文</h2>
+<div class="section-body">
+  {{ spec("AIの回答（Markdown描画）の本文。見出しは意味の定義を分けるがサイズは変えない", "広い表・コード・数式は横スクロール。Markdown内容とKaTeX内部は例外") }}
+  <div class="ai-answer"><p><strong>見本の見出し</strong></p><p>見本の回答本文です。</p></div>
+</div>
+
+<h2>生テキスト表示</h2>
+<div class="section-body">
+  {{ spec("加工しないテキストを改行を保って折り返して出す。読み物のAI回答本文とは分ける", "折りたたみの中に置く場合は折りたたみの型に従う") }}
+  <pre style="white-space:pre-wrap">見本の生テキスト
+2行目もそのまま出ます。</pre>
+</div>
+
+<h2>状態・符号表示</h2>
+<div class="section-body">
+  {{ spec("符号は .pos／.neg（赤・緑は符号専用）。状態はタグ・注意色で示し文字を併記する", "状態表示とインラインエラーは分ける。データ更新画面の失敗状態は状態表示とし、入力・保存の失敗のインラインエラーへ寄せない") }}
+  <p>騰落率 <span class="pos">+1.25%</span>／<span class="neg">-0.50%</span>　
+  <span class="tag impact-high">高</span> <span class="tag attention">あと3日</span>
+  <span class="muted-gray">廃止</span></p>
+  <p>状態の見本：正常／<span class="neg">失敗</span>（データ更新画面の状態表示）</p>
 </div>
 
 <dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">
