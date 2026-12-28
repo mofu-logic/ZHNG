@@ -572,7 +572,7 @@ def test_page_reconnects_to_running_run(client, db):
     assert run["id"] in html
     assert "pollRun" in html
     # 停止ボタンが見え、実行ボタンは無効（サーバ描画の初期状態）
-    assert "id=\"screening-stop\" style=\"display:none\"" not in html
+    assert "id=\"screening-stop\" class=\"subbtn is-hidden\"" not in html
     run_btn = re.search(
         r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
     assert "disabled" in run_btn
@@ -585,7 +585,7 @@ def test_page_reconnects_to_running_run(client, db):
     html = client.get(PAGE).text
     assert "完了後の理由" in html
     assert "2／2銘柄 完了（完了しました）" in html
-    assert "id=\"screening-stop\" style=\"display:none\"" in html
+    assert "id=\"screening-stop\" class=\"subbtn is-hidden\"" in html
     run_btn = re.search(
         r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
     assert "disabled" not in run_btn
