@@ -235,9 +235,9 @@
 </script>
 <script src="/static/chart.umd.min.js"></script>
 <script>
-  const INDUSTRY_LABELS = {{ industry_chart["labels_json"]|safe }};
-  const INDUSTRY_SEGMENTS = {{ industry_chart["segments_json"]|safe }};
-  const INDUSTRY_TOTALS = {{ industry_chart["totals_json"]|safe }};
+  const INDUSTRY_LABELS = {{ industry_chart["labels"]|tojson }};
+  const INDUSTRY_SEGMENTS = {{ industry_chart["segments"]|tojson }};
+  const INDUSTRY_TOTALS = {{ industry_chart["totals"]|tojson }};
   const INDUSTRY_TEXT_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
   const INDUSTRY_BORDER_COLOR = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim();
   const industryOrder = [];
