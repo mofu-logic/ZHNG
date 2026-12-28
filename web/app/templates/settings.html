@@ -8,7 +8,7 @@
 </div>
 {% if settings_tab == 'general' %}
 <div class="note">項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
+<div id="settings-save-error" class="inline-error" role="alert" style="display:none"></div>
 <form id="settings-form">
   <h2>KPI</h2>
   <div class="section-body">
@@ -89,7 +89,7 @@
 </form>
 {% elif settings_tab == 'system' %}
 <div class="note">ログ・OpenTelemetry連携・開発者向けの設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error" role="alert" style="display:none; color:var(--color-danger)"></div>
+<div id="settings-save-error" class="inline-error" role="alert" style="display:none"></div>
 <form id="settings-form" style="max-width:640px">
   <h2>ログ</h2>
   <div class="section-body">

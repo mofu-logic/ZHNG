@@ -205,8 +205,8 @@
   .collapsible-body { display: grid; gap: 10px; margin-top: 10px; }
   .memo-tip { border-bottom: 1px dotted var(--color-ink-faint); cursor: help; }
   .preview-name { font-weight: 700; color: var(--color-navy); }
-  .preview-err { color: var(--color-negative); }
   .inline-error { color: var(--color-danger); border: 1px solid var(--color-danger); background: var(--color-impact-high-bg); border-radius: var(--radius-md); padding: 8px 12px; }
+  .inline-error:empty { display: none; }
   .switch { --switch-w: 44px; --switch-h: 24px; --switch-knob: 18px; --switch-pad: 3px; appearance: none; -webkit-appearance: none; width: var(--switch-w); height: var(--switch-h); margin: 0; border: none; border-radius: var(--radius-pill); background: var(--color-border-input); position: relative; display: inline-block; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast); }
   .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-circle); background: var(--color-surface); transition: transform var(--motion-fast); }
   .switch:checked { background: var(--color-navy); }
@@ -252,7 +252,7 @@
 
 /* 資産画面（/assets）と費用画面（/expenses、Issue #117）:
    属性・分類ごとの節と項目行。行の型は両画面で共有する。 */
-  .expense-section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 12px 14px; margin-bottom: 14px; }
+  .expense-section { margin-bottom: 14px; }
   .asset-section-head, .expense-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .asset-section-head h2, .expense-section-head h2 { margin-bottom: 8px; }
   .asset-subtotal, .expense-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
