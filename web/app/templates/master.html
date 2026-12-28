@@ -7,8 +7,8 @@
   {{ help_tip("優待は自身で更新が必要です。更新すると、保有銘柄一覧の優待体感額にも反映されます。判断は保有銘柄一覧で更新します。優待もこの画面の編集で更新します。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。", tip_right=true) }}
 </div>
-<form class="addform" id="master-add-form" style="margin-top:12px">
-  <label>銘柄コード<input type="text" name="code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
+<form class="addform mt-12" id="master-add-form">
+  <label>銘柄コード<input class="input-code" type="text" name="code" required placeholder="例：9984" autocomplete="off"></label>
   <span id="master-add-preview"></span>
   <label>優待
     <select name="benefit_status">
@@ -17,7 +17,7 @@
   </label>
   <button type="submit" disabled>配当・優待マスタに追加</button>
 </form>
-<div class="filters" style="margin-top:10px">
+<div class="filters mt-10">
   <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
   <label><input type="checkbox" id="mf-benefit"> 優待あり</label>
   <label>優待の状態
@@ -28,7 +28,7 @@
   <label><input type="checkbox" id="mf-held"> 保有中のみ</label>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="mf-count">データ数：{{ rows|length }}件</span></div>
-<div class="tblwrap" style="margin-top:10px">
+<div class="tblwrap mt-10">
 <table id="master" data-sort-mode="server">
   <thead><tr>
     <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="sortable" data-type="str" data-sort="created_on">登録日</th><th class="sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="benefit_value">優待体感額</th><th class="sortable" data-type="str" data-sort="benefit_desc">優待内容</th><th class="num">配当利回り</th><th class="num">優待込み利回り</th>
@@ -39,8 +39,8 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}<div class="note" style="margin-top:10px">配当・優待マスタはまだありません。</div>{% endif %}
-<div class="note" id="mf-empty" style="margin-top:10px; display:none">選択した条件に合う銘柄はありません。</div>
+{% if not rows %}<div class="note mt-10">配当・優待マスタはまだありません。</div>{% endif %}
+<div class="note mt-10 is-hidden" id="mf-empty">選択した条件に合う銘柄はありません。</div>
 <script>
   // Server-side filtering and sorting (Issue #262 unit E): changing
   // a filter or clicking a sortable header fetches only the matching
@@ -92,7 +92,7 @@
     mfTbody.innerHTML = html;
     const count = mfTbody.querySelectorAll('tr').length;
     mfCount.textContent = 'データ数：' + count + '件';
-    mfEmpty.style.display = (TOTAL_MASTER && count === 0) ? '' : 'none';
+    mfEmpty.style.display = (TOTAL_MASTER && count === 0) ? 'block' : 'none';
     mfStripe();
   }
   ['mf-dividend', 'mf-benefit', 'mf-held', 'mf-benefit-status'].forEach(id =>
@@ -136,9 +136,7 @@
       t.id = 'master-edit-title';
       t.textContent = code + ' ' + (name || '') + ' の編集';
       const form = document.createElement('div');
-      form.className = 'addform';
-      form.style.display = 'grid';
-      form.style.gap = '10px';
+      form.className = 'addform stack-form';
       const mkLabel = (text) => {
         const lab = document.createElement('label');
         lab.textContent = text;
@@ -165,13 +163,9 @@
       const monthsWrap = document.createElement('div');
       const monthsTitle = document.createElement('div');
       monthsTitle.textContent = '権利確定月';
-      monthsTitle.style.fontSize = '13px';
-      monthsTitle.style.color = 'var(--color-ink-sub)';
-      monthsTitle.style.marginBottom = '2px';
+      monthsTitle.className = 'field-title';
       const monthsGrid = document.createElement('div');
-      monthsGrid.style.display = 'grid';
-      monthsGrid.style.gridTemplateColumns = 'repeat(6, 1fr)';
-      monthsGrid.style.gap = '6px 8px';
+      monthsGrid.className = 'month-grid';
       const monthChecks = [];
       for (let m = 1; m <= 12; m++) {
         const monthCb = buildLabeledCheckbox(m + '月', m);
@@ -196,7 +190,7 @@
       const descLabel = mkLabel('優待内容');
       const descInput = document.createElement('input');
       descInput.type = 'text';
-      descInput.style.width = '100%';
+      descInput.className = 'w-full';
       descInput.value = cur.benefit_desc || '';
       descLabel.appendChild(descInput);
       form.append(statusLabel, monthsWrap, urlLabel, descLabel, valueLabel);

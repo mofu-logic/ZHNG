@@ -7,12 +7,12 @@
   {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、登録済み銘柄・J-Quants銘柄マスタ（12週間遅延）・株式相場表由来の情報（名証・福証・札証のみの銘柄や上場直後の銘柄も含みます）と株式相場表の最新終値で登録します。登録した銘柄は夜間バッチの反映対象にも追加され、情報が更新されます。
 1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。PBR・自己資本比率・ROEはEDINET財務系列の直近年度と最新終値から計算した値です。", tip_right=true) }}
 </div>
-<form class="addform" id="candidate-form" style="margin-top:12px">
-  <label>銘柄コード<input type="text" name="code" id="candidate-code" required style="width:100px" placeholder="例：9984" autocomplete="off"></label>
+<form class="addform mt-12" id="candidate-form">
+  <label>銘柄コード<input class="input-code" type="text" name="code" id="candidate-code" required placeholder="例：9984" autocomplete="off"></label>
   <button type="submit" id="candidate-submit" disabled>候補に登録</button>
-  <span id="candidate-preview" style="margin-left:10px"></span>
+  <span class="ml-10" id="candidate-preview"></span>
 </form>
-<div class="filters" style="margin-top:12px">
+<div class="filters mt-12">
   <label><input type="checkbox" id="cf-reached"{% if filter_state.reached %} checked{% endif %}> 到達のみ</label>
   <label><input type="checkbox" id="cf-benefit"{% if filter_state.benefit %} checked{% endif %}> 優待ありのみ</label>
   <label>方針
@@ -59,7 +59,7 @@
 </table>
 </div>
 {% if not rows %}
-<div class="note" style="margin-top:10px">購入候補はまだありません。</div>
+<div class="note mt-10">購入候補はまだありません。</div>
 {% endif %}
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
@@ -264,37 +264,23 @@
       t.id = 'candidates-edit-title';
       t.textContent = code + ' ' + (name || '') + ' の編集';
       const form = document.createElement('div');
-      form.className = 'addform';
-      form.style.display = 'grid';
-      form.style.gap = '10px';
+      form.className = 'addform stack-form';
       const policyLabel = document.createElement('label');
       policyLabel.textContent = '方針';
-      policyLabel.style.flexDirection = 'row';
-      policyLabel.style.alignItems = 'center';
-      policyLabel.style.gap = '20px';
+      policyLabel.className = 'choice-row-label';
       const policyBox = document.createElement('div');
-      policyBox.style.display = 'flex';
-      policyBox.style.alignItems = 'center';
-      policyBox.style.gap = '20px';
+      policyBox.className = 'choice-row';
       const policyChecks = buildPolicyChecks(cur.policy, policyBox);
       policyChecks[0].autofocus = true;
       policyLabel.appendChild(policyBox);
       const priorityLabel = document.createElement('label');
       priorityLabel.textContent = '優先度';
-      priorityLabel.style.flexDirection = 'row';
-      priorityLabel.style.alignItems = 'center';
-      priorityLabel.style.gap = '20px';
+      priorityLabel.className = 'choice-row-label';
       const priorityBox = document.createElement('div');
-      priorityBox.style.display = 'flex';
-      priorityBox.style.alignItems = 'center';
-      priorityBox.style.gap = '20px';
+      priorityBox.className = 'choice-row';
       const priorityRadios = ['', 'A', 'B', 'C'].map(v => {
         const lab = document.createElement('label');
-        lab.style.fontWeight = '400';
-        lab.style.display = 'inline-flex';
-        lab.style.flexDirection = 'row';
-        lab.style.alignItems = 'center';
-        lab.style.gap = '2px';
+        lab.className = 'choice-label';
         const rb = document.createElement('input');
         rb.type = 'radio';
         rb.name = 'candidate-priority';
@@ -309,7 +295,7 @@
       memoLabel.textContent = 'メモ';
       const memoArea = document.createElement('textarea');
       memoArea.rows = 3;
-      memoArea.style.width = '100%';
+      memoArea.className = 'w-full';
       memoArea.value = cur.memo || '';
       memoLabel.appendChild(memoArea);
       const targetLabel = document.createElement('label');
