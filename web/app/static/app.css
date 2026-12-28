@@ -258,7 +258,7 @@
   .asset-subtotal, .expense-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-subtotal strong, .expense-subtotal strong { color: var(--color-navy); font-variant-numeric: tabular-nums; }
   .asset-import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 8px; }
-  .asset-row, .expense-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
+  div.asset-row, div.expense-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
   .asset-name, .expense-name { width: 220px; }
   .asset-amount, .expense-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
   .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
@@ -275,7 +275,7 @@
   .item-op-cell { width: 64px; text-align: right; }
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
   .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
-  tr.add-row:hover { background: var(--color-surface); }
+  tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }
 
 /* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
    （DESIGN.md 第6節の複合パターン・第7節グラフ・生テキスト等）と

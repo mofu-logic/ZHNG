@@ -42,41 +42,40 @@
     {% if not cat["items"] %}
     <p class="note">項目はまだありません。</p>
     {% endif %}
-    {% for item in cat["items"] %}
-    <div class="asset-row" data-item-id="{{ item.id }}">
-      <input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
-             maxlength="100" required aria-label="{{ cat.label }}の項目名">
-      {% if item.kind == "public_pension" %}
-      <label class="asset-field">65歳時点の受給見込額
-        <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
-               min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／年）">
-      </label>
-      <span class="asset-unit">円／年（合計に含めません）</span>
-      {% else %}
-      <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
-             min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
-      <span class="asset-unit">円</span>
-      {% endif %}
-      {% if item.has_contribution %}
-      <label class="asset-field">掛け金
-        <input type="number" class="asset-amount" data-field="monthly_contribution_yen"
-               value="{{ item.monthly_contribution_yen if item.monthly_contribution_yen is not none else 0 }}"
-               min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／月）">
-      </label>
-      <span class="asset-unit">円／月</span>
-      {% endif %}
-      {% if item.deletable %}
-      <button type="button" class="delbtn" data-delete-id="{{ item.id }}"
-              data-delete-name="{{ item.name }}"
-              aria-label="{{ item.name }}を削除する">削除</button>
-      {% endif %}
-    </div>
-    {% endfor %}
-    <div class="asset-row">
-      <button type="button" class="rowbtn asset-add" data-add-category="{{ cat.key }}"
-              aria-label="{{ cat.label }}の項目を追加する"
-              title="{{ cat.label }}の項目を追加する">＋</button>
-    </div>
+    <div class="tblwrap category-item-table"><table>
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th>{% if cat.key == "pension" %}<th scope="col">掛け金</th>{% endif %}<th scope="col">操作</th></tr></thead>
+      <tbody>
+      {% for item in cat["items"] %}
+      <tr class="asset-row{% if loop.index is even %} alt{% endif %}" data-item-id="{{ item.id }}">
+        <td class="item-name-cell"><input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
+               maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
+        {% if item.kind == "public_pension" %}
+        <td colspan="3"><div class="cell-flex"><label class="asset-field">65歳時点の受給見込額
+          <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
+                 min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／年）">
+        </label>
+        <span class="asset-unit">円／年（合計に含めません）</span></div></td>
+        {% else %}
+        <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
+               min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
+        <span class="asset-unit">円</span></div></td>
+        {% if cat.key == "pension" %}
+        <td class="item-contrib-cell"><div class="cell-flex">{% if item.has_contribution %}<input type="number" class="contrib-amount" data-field="monthly_contribution_yen"
+                 value="{{ item.monthly_contribution_yen if item.monthly_contribution_yen is not none else 0 }}"
+                 min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／月）">
+        <span class="asset-unit">円／月</span>{% endif %}</div></td>
+        {% endif %}
+        <td class="item-op-cell nowrap">{% if item.deletable %}<button type="button" class="delbtn" data-delete-id="{{ item.id }}"
+                data-delete-name="{{ item.name }}"
+                aria-label="{{ item.name }}を削除する">削除</button>{% endif %}</td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+      <tr class="add-row"><td colspan="{{ 4 if cat.key == "pension" else 3 }}"><button type="button" class="rowbtn asset-add" data-add-category="{{ cat.key }}"
+                aria-label="{{ cat.label }}の項目を追加する"
+                title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
+      </tbody>
+    </table></div>
   </div>
 </section>
 {% endfor %}
