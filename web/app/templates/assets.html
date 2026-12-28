@@ -115,6 +115,36 @@
       if (el) el.textContent = formatYen(cat.subtotal_yen);
     });
   }
+  // 項目名に連動する読み上げ名と削除確認の項目名は、保存応答の
+  // 項目一覧から再設定する（付け替え直後に旧名のまま残らない
+  // ようにする。Issue #816）。公的年金の金額の読み上げ名は
+  // 固定文言のため対象外。
+  function applyItemLabels(view) {
+    view.categories.forEach(cat => {
+      cat.items.forEach(item => {
+        const row = document.querySelector(
+          '.asset-row[data-item-id="' + item.id + '"]');
+        if (!row) return;
+        if (item.kind !== 'public_pension') {
+          const amount = row.querySelector('.asset-amount');
+          if (amount) {
+            amount.setAttribute(
+              'aria-label', item.name + 'の金額（円）');
+          }
+          const contrib = row.querySelector('.contrib-amount');
+          if (contrib) {
+            contrib.setAttribute(
+              'aria-label', item.name + 'の掛け金（円／月）');
+          }
+        }
+        const del = row.querySelector('[data-delete-id]');
+        if (del) {
+          del.dataset.deleteName = item.name;
+          del.setAttribute('aria-label', item.name + 'を削除する');
+        }
+      });
+    });
+  }
   function rowInputs(row) {
     return row.querySelectorAll('input[data-field]');
   }
@@ -167,6 +197,7 @@
     }
     const view = await r.json();
     applyTotals(view);
+    applyItemLabels(view);
     remember(row);
     errorEl.textContent = '';
     showToast('保存しました');
