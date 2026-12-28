@@ -3,7 +3,8 @@
 単年度の値ではなく、株式相場表の日次データ・配当履歴系列・
 EDINET財務系列の複数年度から決定的に作れる指標（20日平均
 売買代金・DOE年次系列・配当の増減年数・EPS増加年度数・
-フリーキャッシュフロー年次系列と1株当たりFCF・配当CAGR）を
+フリーキャッシュフロー（営業CF＋投資CF）と簡易FCF
+（営業CF－設備投資）の年次系列と各1株当たり・配当CAGR）を
 プログラムで計算し、定義・対象期間・出典付きで1指標1行に
 組み立てる。入力が欠ける指標は値を捏造せず不足／対象外として
 理由付きで明示する。DBやネットワークには依存しない。
@@ -205,6 +206,16 @@ def eps_increase_line(ctx):
             "そのまま使用し、分割調整は未調整。出典: EDINET）")
 
 
+# FCFの定義は2つをラベルで分けて渡す（#791）。相談スキル3件の
+# 基本定義は営業CF－設備投資（簡易FCF）で、営業CF＋投資CFの
+# フリーキャッシュフローとは大型投資の年度に大きく食い違う。
+_FCF_LABEL = "フリーキャッシュフロー（営業CF＋投資CF）"
+_SIMPLE_FCF_LABEL = "簡易FCF（営業CF－設備投資）"
+_CAPEX_ABSENT_NOTE = (
+    "有形・無形のどちらか一方の行が無い年はその区分を0として計算し、"
+    "設備投資の行がすべて無い年と「－」の年は除きます")
+
+
 def _free_cash_flow(period):
     """その年度の営業CF＋投資CF。どちらか欠ければ None。"""
     operating = period_value(period, "operating_cash_flow")
@@ -214,65 +225,167 @@ def _free_cash_flow(period):
     return operating + investing
 
 
-def free_cash_flow_line(ctx):
-    """フリーキャッシュフロー（営業CF＋投資CF）の年次系列（#545）。"""
+def _capex_state(period, key):
+    """設備投資項目の状態（値／行なし／「－」）を返す。"""
+    values = period.get("values") or {}
+    if key in (period.get("absent_items") or []) or key not in values:
+        return "absent", None
+    if values[key] is None:
+        return "dash", None
+    return "present", float(values[key])
+
+
+def _capex(period):
+    """その年度の設備投資（支出はマイナスの符号のまま）と不足理由。
+
+    IFRSで合算行がある年は合算行だけを使い、有形・無形と二重に
+    足さない。有形・無形のどちらか一方だけ行が無い年は、その区分を
+    0として扱う（キャッシュフロー計算書にその支出の行が無い形で、
+    もう一方の行で設備投資の区分自体は確認できるため。定義文で
+    明示する）。すべて行が無い年は設備投資0と断定せず不足とし、
+    行があって「－」の区分がある年も0と断定せず不足とする
+    （有利子負債の行なし／「－」の扱いとそろえる、#791）。
+    """
+    combined_state, combined = _capex_state(period, "capex_combined")
+    if combined_state == "present":
+        return combined, None
+    states = [_capex_state(period, key)
+              for key in ("capex_tangible", "capex_intangible")]
+    present = [value for state, value in states if state == "present"]
+    if present:
+        if any(state == "dash" for state, _value in states):
+            return None, "dash"
+        return sum(present), None
+    if combined_state == "dash" or any(
+            state == "dash" for state, _value in states):
+        return None, "dash"
+    return None, "absent"
+
+
+def _simple_free_cash_flow(period):
+    """その年度の簡易FCF（営業CF－設備投資）と不足理由を返す。
+
+    設備投資は支出がマイナスの符号で入っているため、営業CFへ
+    そのまま足すことが支出を引くことになる。
+    """
+    operating = period_value(period, "operating_cash_flow")
+    if operating is None:
+        return None, "operating"
+    capex, reason = _capex(period)
+    if capex is None:
+        return None, reason
+    return operating + capex, None
+
+
+def _series_line(ctx, label, calc, definition, no_years_reason):
+    """年次系列1行。同じ決算期が重なった場合は後の期間を優先する。"""
     if not ctx["periods"]:
         return missing_line(
-            "フリーキャッシュフロー",
-            ["EDINET財務系列が無いためフリーキャッシュフローが"
-             "不足しています"])
-    # 同じ決算期が重なった場合は後の期間を優先し、決算期順に出す
-    # （DOE年次系列と同じ扱い）。
+            label, [f"EDINET財務系列が無いため{label}が不足しています"])
     periods = {(period["period_end"].year, period["period_end"].month):
                period for period in ctx["periods"]}
     values = []
     for period in sorted(periods.values(),
                          key=lambda period: period["period_end"]):
-        fcf = _free_cash_flow(period)
-        if fcf is None:
+        value = calc(period)
+        if value is None:
             continue
         values.append(
-            f"{period['period_end'].isoformat()} {millions(fcf)}")
+            f"{period['period_end'].isoformat()} {millions(value)}")
     if not values:
+        return missing_line(label, [no_years_reason])
+    return f"- {label}: {'、'.join(values)}（{definition}。出典: EDINET）"
+
+
+def free_cash_flow_line(ctx):
+    """フリーキャッシュフロー（営業CF＋投資CF）の年次系列（#545）。"""
+    return _series_line(
+        ctx, _FCF_LABEL, _free_cash_flow,
+        "営業CFと投資CFがそろう年度のみ。簡易FCFとは定義が違います",
+        "営業CFと投資CFがそろう年度が無いため算出できません")
+
+
+def simple_free_cash_flow_line(ctx):
+    """簡易FCF（営業CF－設備投資）の年次系列（#791）。"""
+    return _series_line(
+        ctx, _SIMPLE_FCF_LABEL,
+        lambda period: _simple_free_cash_flow(period)[0],
+        "営業CF－設備投資（有形固定資産取得支出＋"
+        "無形固定資産取得支出。IFRSで合算行がある年は合算行を"
+        f"使います）。{_CAPEX_ABSENT_NOTE}",
+        "営業CFと設備投資がそろう年度が無いため算出できません")
+
+
+def _per_share_line(ctx, label, value, inputs, missing_reasons):
+    """1株当たり1行。直近年度の値÷発行済株式総数（自己株式を含む）。"""
+    latest = ctx["latest"]
+    issued = period_value(latest, "issued_shares") \
+        if latest is not None else None
+    reasons = list(missing_reasons)
+    if latest is not None and issued is None:
+        reasons.append(
+            "直近年度の発行済株式総数が無いため算出できません")
+    if reasons:
+        return missing_line(label, reasons)
+    if issued <= 0:
         return missing_line(
-            "フリーキャッシュフロー",
-            ["営業CFと投資CFがそろう年度が無いため算出できません"])
-    return (f"- フリーキャッシュフロー: {'、'.join(values)}"
-            "（営業CF＋投資CF、営業CFと投資CFがそろう年度のみ。"
+            label, ["発行済株式総数が0以下のため算出できません"],
+            kind="算出不可")
+    return (f"- {label}: {yen(value / issued)}"
+            f"（{inputs} ÷ 発行済株式総数 {shares(issued)}"
+            "（自己株式を含む、期末）。"
+            f"直近年度（期末 {period_end_text(latest)}）、"
             "出典: EDINET）")
 
 
 def free_cash_flow_per_share_line(ctx):
-    """1株当たりFCF（直近年度FCF÷発行済株式総数、#545）。"""
+    """1株当たりFCF（営業CF＋投資CF、直近年度÷発行済株式総数）。"""
+    label = f"1株当たり{_FCF_LABEL}"
     latest = ctx["latest"]
     if latest is None:
         return missing_line(
-            "1株当たりフリーキャッシュフロー",
+            label,
             ["EDINET財務系列の直近年度が無いためフリーキャッシュ"
              "フローが不足しています"])
     fcf = _free_cash_flow(latest)
-    issued = period_value(latest, "issued_shares")
     reasons = []
     if fcf is None:
         reasons.append(
             "直近年度の営業CFまたは投資CFが無いため算出できません")
-    if issued is None:
-        reasons.append(
-            "直近年度の発行済株式総数が無いため算出できません")
-    if reasons:
-        return missing_line("1株当たりフリーキャッシュフロー", reasons)
-    if issued <= 0:
+    inputs = (f"直近年度フリーキャッシュフロー {millions(fcf)}"
+              if fcf is not None else "")
+    return _per_share_line(ctx, label, fcf, inputs, reasons)
+
+
+def simple_free_cash_flow_per_share_line(ctx):
+    """1株当たり簡易FCF（営業CF－設備投資、直近年度÷株数、#791）。"""
+    label = f"1株当たり{_SIMPLE_FCF_LABEL}"
+    latest = ctx["latest"]
+    if latest is None:
         return missing_line(
-            "1株当たりフリーキャッシュフロー",
-            ["発行済株式総数が0以下のため算出できません"],
-            kind="算出不可")
-    return (f"- 1株当たりフリーキャッシュフロー: {yen(fcf / issued)}"
-            f"（直近年度フリーキャッシュフロー {millions(fcf)} ÷ "
-            f"発行済株式総数 {shares(issued)}"
-            "（自己株式を含む、期末）。フリーキャッシュフローは"
-            "営業CF＋投資CF。"
-            f"直近年度（期末 {period_end_text(latest)}）、"
-            "出典: EDINET）")
+            label,
+            ["EDINET財務系列の直近年度が無いため簡易FCFが"
+             "不足しています"])
+    fcf, reason = _simple_free_cash_flow(latest)
+    reasons = []
+    if reason == "operating":
+        reasons.append("直近年度の営業CFが無いため算出できません")
+    elif reason == "absent":
+        reasons.append(
+            "直近年度の設備投資（有形・無形固定資産取得）の行が"
+            "無いため、設備投資を0と断定できず算出できません")
+    elif reason == "dash":
+        reasons.append(
+            "直近年度の設備投資が「－」のため算出できません"
+            "（0と断定しません）")
+    inputs = ""
+    if fcf is not None:
+        operating = period_value(latest, "operating_cash_flow")
+        capex, _reason = _capex(latest)
+        inputs = (f"直近年度簡易FCF {millions(fcf)}"
+                  f"（営業CF {millions(operating)}－設備投資 "
+                  f"{millions(-capex)}。{_CAPEX_ABSENT_NOTE}）")
+    return _per_share_line(ctx, label, fcf, inputs, reasons)
 
 
 def _dividend_state(entry):
