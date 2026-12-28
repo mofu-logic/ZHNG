@@ -233,16 +233,18 @@ def universe_codes(conn, codes):
 
 
 def apply_run_results(rows, run):
-    """実行結果（点数・理由）を行へ重ねる。run が無ければそのまま。"""
+    """実行結果（点数・理由）を行へその場で重ねる。
+
+    run が無ければ何もしない。
+    """
     if not run:
-        return rows
+        return
     by_code = {item["code"]: item for item in run["items"]}
     for row in rows:
         item = by_code.get(row["code"])
         if item is not None:
             row["score"] = item["score"]
             row["reason"] = item["reason"]
-    return rows
 
 
 def sort_by_result(rows, sort_key, sort_dir):

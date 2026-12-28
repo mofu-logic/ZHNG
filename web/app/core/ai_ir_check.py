@@ -164,7 +164,7 @@ def _parse_dividend_candidates(text):
     そのまま返し、記録側で理由付きの失敗として残す。
     """
     candidates = []
-    for match in re.finditer(r"^配当候補[:：]\s*(.+)$", text, re.MULTILINE):
+    for match in re.finditer(r"^配当候補[:：]\s*+(.+)$", text, re.MULTILINE):
         line = match.group(1).strip()
         if line == "なし":
             continue

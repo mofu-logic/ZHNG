@@ -16,7 +16,7 @@ from app.quotations.parse_common import (
     _num, normalize_industry,
 )
 
-_CODE_RE = re.compile(r"^\s*([0-9]{3}[0-9A-Z])\s+(.*)$")
+_CODE_RE = re.compile(r"^\s*([0-9]{3}[0-9A-Z])\s++(.*)$")
 _TABLE_CODE_RE = re.compile(r"^\|\s*([0-9]{3}[0-9A-Z])\s*\|")
 _DASHES = {"－", "-", "―"}
 _JAPANESE_RE = re.compile(r"[ぁ-んァ-ヶ一-龥]")

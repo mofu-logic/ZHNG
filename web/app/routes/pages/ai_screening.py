@@ -94,7 +94,7 @@ def _load_rows(conn, qp):
         sort_dir)
     run_id = qp.get("run_id")
     run = get_run(run_id) if run_id else latest_run(conn)
-    rows = apply_run_results(rows, run)
+    apply_run_results(rows, run)
     if sort_key in RESULT_SORT_KEYS:
         rows = sort_by_result(rows, sort_key, sort_dir)
     return rows
@@ -121,7 +121,7 @@ def ai_screening_page(request: Request):
             sort_dir)
         total_rows = (len(list_screening_rows(conn, None, None, None))
                       if active else len(rows))
-        rows = apply_run_results(rows, current)
+        apply_run_results(rows, current)
         if sort_key in RESULT_SORT_KEYS:
             rows = sort_by_result(rows, sort_key, sort_dir)
         screening_templates = conn.execute(
