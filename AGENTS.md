@@ -5,7 +5,7 @@
 
 ## これは何か
 
-個人用の株式ポートフォリオ管理 Web アプリ。Python + FastAPI + Jinja2
+個人用の資産管理 Web アプリ「FIRE資産管理」。Python + FastAPI + Jinja2
 （サーバサイド描画）、PostgreSQL、docker compose の5コンテナ（`web` + `db` +
 `pdf-converter` + `page-renderer` + `analysis-index`）。
 `pdf-converter` は AI相談の PDF 変換専用

@@ -18,7 +18,7 @@
 
 実装の契約（このテストで固定する最小限の形）:
 
-- 失敗表示の置き場は、設定画面内に id="settings-save-error" の
+- 失敗表示の置き場は、設定画面内に id="settings-save-error-general" の
   要素として静的に置き、保存処理がその要素を参照して理由を
   表示する（トーストのように自動で消える形にしない）。
 - 即時保存の配線は settings.html テンプレート自身のスクリプトに
@@ -52,7 +52,7 @@ NEW_BENEFIT_NOTE = (
 )
 OLD_BENEFIT_PHRASE = "画面上部にアラートを表示します"
 
-ERROR_AREA_ID = "settings-save-error"
+ERROR_AREA_ID = "settings-save-error-general"
 
 
 def _template():
@@ -210,7 +210,7 @@ def test_settings_failure_is_shown_in_persistent_error_area():
     src = _template()
     region = _change_handler_region(src)
     assert ERROR_AREA_ID in region, (
-        "保存処理が失敗表示領域（settings-save-error）を"
+        "保存処理が失敗表示領域（settings-save-error-general）を"
         "参照していません（失敗時に理由をそこへ表示すること）"
     )
     assert "catch" in region or ".catch(" in src, (

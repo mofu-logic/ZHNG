@@ -135,7 +135,7 @@ app = FastAPI(
     lifespan=lifespan,
     docs_url=None,  # served by the gated routes below
     redoc_url=None,
-    title="株式ポートフォリオ API",
+    title="FIRE資産管理 API",
     version="1.0.0",
     description=(
         "注文と株式イベント・配当・優待マスタ・設定の登録／更新／参照を行う "

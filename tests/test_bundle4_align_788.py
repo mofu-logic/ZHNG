@@ -55,7 +55,7 @@ def test_existing_error_displays_use_inline_error():
             ("ai_screening.html", "screening-error"),
             ("assets.html", "assets-save-error"),
             ("expenses.html", "expenses-save-error"),
-            ("settings.html", "settings-save-error"),
+            ("settings.html", "settings-save-error-general"),
             ("stock_detail.html", "judgment-save-error"),
             ("stock_detail.html", "ai-consult-error"),
             ("summary.html", "ir-check-error")):
