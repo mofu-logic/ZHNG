@@ -51,6 +51,8 @@ def test_sidebar_layout(client, db):
     assert 'id="sidebar-toggle"' in page
     assert 'class="side-bottom"' in page
     # Main items on top in order, utility items in the bottom group.
+    # タブタイトルにも画面名が出るため、サイドバー内だけを見る。
+    page = page[page.index('id="sidebar"'):]
     top = page.index("サマリー")
     for label in ("保有銘柄一覧", "注文と株式イベント", "配当・優待マスタ", "購入候補"):
         nxt = page.index(label)
