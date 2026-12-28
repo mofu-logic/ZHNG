@@ -301,16 +301,16 @@ def test_summary_changes_name_links_to_stock_detail(client, db):
     ) in _links(section)
 
 
-def test_summary_candidate_name_links_to_candidates(client, db):
+def test_summary_candidate_name_links_to_stock_detail(client, db):
     _seed_full_scenario(db, client)
     section = _section(client.get("/summary").text, CANDIDATES_HEADING)
-    assert ("/candidates", "候補銘柄") in _links(section)
+    assert ("/stocks/7777", "候補銘柄") in _links(section)
 
 
-def test_summary_deadline_name_links_to_benefit_memos(client, db):
+def test_summary_deadline_name_links_to_stock_detail(client, db):
     _seed_full_scenario(db, client)
     section = _section(client.get("/summary").text, DEADLINE_HEADING)
-    assert ("/benefit-memos", "テスト銘柄") in _links(section)
+    assert ("/stocks/9999", "テスト銘柄") in _links(section)
 
 
 def test_summary_code_link_to_yahoo_preserved(client, db):
