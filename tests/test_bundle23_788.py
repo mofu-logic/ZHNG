@@ -34,4 +34,4 @@ def test_state_display_split_from_inline_error():
 
 def test_design_version_bumped():
     design = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
-    assert "version: 0.4" in design.split("---")[1]
+    assert "version: 0.5" in design.split("---")[1]
