@@ -193,11 +193,11 @@
   <table>
     <tbody>
       <tr>
-        <td><label for="catalog-switch-on">見本の設定（オン）</label></td>
+        <th scope="row" class="kv-head"><label for="catalog-switch-on">見本の設定（オン）</label></th>
         <td class="switch-cell"><input type="checkbox" class="switch" id="catalog-switch-on" name="catalog_switch_on" checked></td>
       </tr>
       <tr>
-        <td><label for="catalog-switch-off">見本の設定（オフ）</label></td>
+        <th scope="row"><label for="catalog-switch-off">見本の設定（オフ）</label></th>
         <td class="switch-cell"><input type="checkbox" class="switch" id="catalog-switch-off" name="catalog_switch_off"></td>
       </tr>
     </tbody>
@@ -464,7 +464,7 @@
 <div class="section-body">
   {{ spec("表の行末尾の操作セル。編集・削除・並び替えを行内ボタンで横並び、折り返さない", "移動できない方向は無効化。削除は常時表示し有効・無効で示す") }}
   <div class="tblwrap"><table><tbody>
-    <tr><td>見本の行</td><td class="nowrap"><button type="button" class="rowbtn">編集</button> <button type="button" class="delbtn">削除</button> <button type="button" class="rowbtn" disabled aria-label="見本の行を上へ">↑</button> <button type="button" class="rowbtn" aria-label="見本の行を下へ">↓</button></td></tr>
+    <tr><th scope="row" class="kv-head">見本の行</th><td class="nowrap"><button type="button" class="rowbtn">編集</button> <button type="button" class="delbtn">削除</button> <button type="button" class="rowbtn" disabled aria-label="見本の行を上へ">↑</button> <button type="button" class="rowbtn" aria-label="見本の行を下へ">↓</button></td></tr>
   </tbody></table></div>
 </div>
 

@@ -13,38 +13,40 @@
 <form id="settings-form">
   <h2>KPI</h2>
   <div class="section-body">
-  <table class="maxw-640">
+  <div class="tblwrap maxw-640">
+  <table>
     <tbody>
       <tr>
-        <td><label for="settings-tax_rate_pct">源泉徴収税率（%）</label></td>
+        <th scope="row" class="kv-head"><label for="settings-tax_rate_pct">源泉徴収税率（%）</label></th>
         <td><input class="input-num" type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_dividend_total">目標：年間配当予想（税引き前）（円）</label></td>
+        <th scope="row"><label for="settings-target_dividend_total">目標：年間配当予想（税引き前）（円）</label></th>
         <td><input class="input-num" type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_dividend_after_tax">目標：年間配当予想（税引き後）（円）</label></td>
+        <th scope="row"><label for="settings-target_dividend_after_tax">目標：年間配当予想（税引き後）（円）</label></th>
         <td><input class="input-num" type="number" id="settings-target_dividend_after_tax" name="target_dividend_after_tax" step="1" min="0" value="{{ target_dividend_after_tax|int }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_monthly_dividend">目標：月あたり配当（税引き後）（円）</label></td>
+        <th scope="row"><label for="settings-target_monthly_dividend">目標：月あたり配当（税引き後）（円）</label></th>
         <td><input class="input-num" type="number" id="settings-target_monthly_dividend" name="target_monthly_dividend" step="1" min="0" value="{{ target_monthly_dividend|int }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_yield_buy_pct">目標：平均取得利回り（%）</label></td>
+        <th scope="row"><label for="settings-target_yield_buy_pct">目標：平均取得利回り（%）</label></th>
         <td><input class="input-num" type="number" id="settings-target_yield_buy_pct" name="target_yield_buy_pct" step="0.01" min="0" value="{{ target_yield_buy_pct }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_yield_now_pct">目標：平均配当利回り（%）</label></td>
+        <th scope="row"><label for="settings-target_yield_now_pct">目標：平均配当利回り（%）</label></th>
         <td><input class="input-num" type="number" id="settings-target_yield_now_pct" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}"></td>
       </tr>
       <tr>
-        <td><label for="settings-target_yield_portfolio_pct">目標：保有株 配当利回り（%）</label></td>
+        <th scope="row"><label for="settings-target_yield_portfolio_pct">目標：保有株 配当利回り（%）</label></th>
         <td><input class="input-num" type="number" id="settings-target_yield_portfolio_pct" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}"></td>
       </tr>
     </tbody>
   </table>
+  </div>
   </div>
 
   <h2>KPIカード</h2>
@@ -76,14 +78,16 @@
 
   <h2>優待</h2>
   <div class="section-body">
-  <table class="maxw-640">
+  <div class="tblwrap maxw-640">
+  <table>
     <tbody>
       <tr>
-        <td><label for="settings-benefit_deadline_alert_days">優待期限アラート日数（日）</label></td>
+        <th scope="row" class="kv-head"><label for="settings-benefit_deadline_alert_days">優待期限アラート日数（日）</label></th>
         <td><input class="input-num" type="number" id="settings-benefit_deadline_alert_days" name="benefit_deadline_alert_days" step="1" min="0" max="{{ benefit_deadline_alert_days_max }}" value="{{ benefit_deadline_alert_days }}"></td>
       </tr>
     </tbody>
   </table>
+  </div>
   <div class="note maxw-640">優待メモの申込期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは申込期限に注意色のタグを付けます。</div>
   </div>
 
@@ -94,44 +98,50 @@
 <form class="maxw-640" id="settings-form">
   <h2>ログ</h2>
   <div class="section-body">
+  <div class="tblwrap">
   <table>
     <tbody>
       <tr>
-        <td><label for="settings-log_retention_days">動作ログの保存期間（日）</label></td>
+        <th scope="row" class="kv-head"><label for="settings-log_retention_days">動作ログの保存期間（日）</label></th>
         <td><input class="input-num" type="number" id="settings-log_retention_days" name="log_retention_days" step="1" min="1" max="{{ log_retention_days_max }}" value="{{ log_retention_days }}"></td>
       </tr>
     </tbody>
   </table>
+  </div>
   <div class="note">保存期間を過ぎた動作ログは、起動時とこの設定の保存時に削除されます。</div>
   </div>
 
   <h2>OpenTelemetry連携</h2>
   <div class="section-body">
+  <div class="tblwrap">
   <table>
     <tbody>
       <tr>
-        <td><label for="settings-otel_enabled">OTLP/HTTPでログを送信する</label></td>
+        <th scope="row" class="kv-head"><label for="settings-otel_enabled">OTLP/HTTPでログを送信する</label></th>
         <td class="switch-cell"><input type="checkbox" class="switch" id="settings-otel_enabled" name="otel_enabled" {% if otel_enabled %}checked{% endif %}></td>
       </tr>
       <tr>
-        <td><label for="settings-otel_endpoint">エンドポイント（URL）</label></td>
+        <th scope="row"><label for="settings-otel_endpoint">エンドポイント（URL）</label></th>
         <td><input class="input-url" type="text" id="settings-otel_endpoint" name="otel_endpoint" value="{{ otel_endpoint }}" placeholder="http://localhost:4318/v1/logs"></td>
       </tr>
     </tbody>
   </table>
+  </div>
   <div class="note">構造化ログを OTLP/HTTP で外部コレクタへ送信します。変更は再起動なしで反映されます。送信に失敗してもアプリの動作には影響しません。</div>
   </div>
 
   <h2>開発者向け</h2>
   <div class="section-body">
+  <div class="tblwrap">
   <table>
     <tbody>
       <tr>
-        <td><label for="settings-swagger_enabled">APIテスト（Swagger UI）</label></td>
+        <th scope="row" class="kv-head"><label for="settings-swagger_enabled">APIテスト（Swagger UI）</label></th>
         <td class="switch-cell"><input type="checkbox" class="switch" id="settings-swagger_enabled" name="swagger_enabled" {% if swagger_enabled %}checked{% endif %}></td>
       </tr>
     </tbody>
   </table>
+  </div>
   <div class="note">有効な間だけ /docs（Swagger UI）へアクセスできます。普段は無効にしておくのがおすすめです。</div>
   <div id="swagger-docs-slot">{% if swagger_enabled %}
   <div><button type="button" onclick="window.open('/docs', '_blank', 'noopener')">/docs を開く（Swagger UI）</button></div>
