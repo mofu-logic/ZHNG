@@ -136,15 +136,16 @@ def test_clear_button_resets_all_filters(page, app_server, db_url):
         expect(page.locator(ROWS)).to_have_count(3)
 
         # 複数の条件を入れる（検索・口座・証券会社・売却候補・
-        # 損益・利回り種別・下限・上限・方針の選び方）。
+        # 損益・利回り3枠の下限・上限・方針の選び方）。
         page.locator("#f-q").fill("サンプル")
         page.locator("#f-account").select_option("NISA")
         page.locator("#f-broker").select_option(BROKER_B)
         page.locator("#f-funding").check()
         page.locator("#f-pnl").select_option("neg")
-        page.locator("#f-yield-type").select_option("ybuy")
-        page.locator("#f-yield").fill("1")
-        page.locator("#f-yield-max").fill("9")
+        page.locator("#f-ybuy-min").fill("1")
+        page.locator("#f-ybuy-max").fill("9")
+        page.locator("#f-ynow-min").fill("1")
+        page.locator("#f-ybnow-max").fill("9")
         page.locator(
             'input[name="f-policy-match"][value="all"]'
         ).check()
@@ -155,7 +156,7 @@ def test_clear_button_resets_all_filters(page, app_server, db_url):
 
         page.locator("#f-clear").click()
         _expect_codes(page, ["1111", "2222", "3333"])
-        expect(page.locator(".tbltoolbar .fcount")).to_contain_text(
+        expect(page.locator("#f-count")).to_contain_text(
             "データ数：3件")
 
         # 各コントロールが初期状態に戻っていること。
@@ -164,9 +165,9 @@ def test_clear_button_resets_all_filters(page, app_server, db_url):
         assert page.locator("#f-broker").input_value() == ""
         assert not page.locator("#f-funding").is_checked()
         assert page.locator("#f-pnl").input_value() == ""
-        assert page.locator("#f-yield-type").input_value() == "ynow"
-        assert page.locator("#f-yield").input_value() == ""
-        assert page.locator("#f-yield-max").input_value() == ""
+        for element_id in ("#f-ybuy-min", "#f-ybuy-max", "#f-ynow-min",
+                           "#f-ynow-max", "#f-ybnow-min", "#f-ybnow-max"):
+            assert page.locator(element_id).input_value() == ""
         assert page.locator(
             'input[name="f-policy-match"][value="any"]'
         ).is_checked()

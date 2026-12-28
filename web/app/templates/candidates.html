@@ -24,14 +24,23 @@
       <option value="">すべて</option><option{% if filter_state.priority == 'A' %} selected{% endif %}>A</option><option{% if filter_state.priority == 'B' %} selected{% endif %}>B</option><option{% if filter_state.priority == 'C' %} selected{% endif %}>C</option>
     </select>
   </label>
-  <label>配当利回り 下限（%）<input type="number" id="cf-yield-min" step="any" style="width:80px" value="{{ filter_state.yield_min }}"></label>
-  <label>配当利回り 上限（%）<input type="number" id="cf-yield-max" step="any" style="width:80px" value="{{ filter_state.yield_max }}"></label>
-  <label>PER（会社予想） 下限<input type="number" id="cf-per-min" step="any" style="width:80px" value="{{ filter_state.per_min }}"></label>
-  <label>PER（会社予想） 上限<input type="number" id="cf-per-max" step="any" style="width:80px" value="{{ filter_state.per_max }}"></label>
-  <label>PBR 下限<input type="number" id="cf-pbr-min" step="any" style="width:80px" value="{{ filter_state.pbr_min }}"></label>
-  <label>PBR 上限<input type="number" id="cf-pbr-max" step="any" style="width:80px" value="{{ filter_state.pbr_max }}"></label>
-  <label>自己資本比率 下限（%）<input type="number" id="cf-equity-min" step="any" style="width:80px" value="{{ filter_state.equity_min }}"></label>
-  <label>自己資本比率 上限（%）<input type="number" id="cf-equity-max" step="any" style="width:80px" value="{{ filter_state.equity_max }}"></label>
+  <div class="filter-break" aria-hidden="true"></div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="cf-yield-max" step="any" aria-label="配当利回り（%）上限" value="{{ filter_state.yield_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="cf-yield-min" step="any" aria-label="配当利回り（%）下限" value="{{ filter_state.yield_min }}"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>PER（会社予想）</span><label>上限：<input type="number" id="cf-per-max" step="any" aria-label="PER（会社予想）上限" value="{{ filter_state.per_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="cf-per-min" step="any" aria-label="PER（会社予想）下限" value="{{ filter_state.per_min }}"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="cf-pbr-max" step="any" aria-label="PBR上限" value="{{ filter_state.pbr_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="cf-pbr-min" step="any" aria-label="PBR下限" value="{{ filter_state.pbr_min }}"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="cf-equity-max" step="any" aria-label="自己資本比率（%）上限" value="{{ filter_state.equity_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="cf-equity-min" step="any" aria-label="自己資本比率（%）下限" value="{{ filter_state.equity_min }}"></label></div>
+  </div>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" class="subbtn" id="cand-export">CSVエクスポート</button></div>

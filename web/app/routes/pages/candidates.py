@@ -101,10 +101,17 @@ def candidates_page(request: Request):
                         priority=r["priority"])
         for r in all_rows
     }
+    # 数値として解釈できない保存値は入力欄へも戻さず、条件なしの
+    # 初期状態へ落とす（#788）。
+    state = filter_state(qp, _FILTER_KEYS)
+    for key in ("yield", "per", "pbr", "equity"):
+        for bound in ("min", "max"):
+            name = f"{key}_{bound}"
+            if _float_or_none(state[name]) is None:
+                state[name] = ""
     return templates.TemplateResponse(
         request, "candidates.html",
-        dict(rows=rows, editor=editor,
-             filter_state=filter_state(qp, _FILTER_KEYS)),
+        dict(rows=rows, editor=editor, filter_state=state),
     )
 
 

@@ -385,8 +385,11 @@ def test_collect_then_append_end_to_end(db):
 def test_candidates_page_labels_per_as_company_forecast(client, db):
     page = client.get("/candidates").text
     assert ">PER（会社予想）</th>" in page, page
-    assert "PER（会社予想） 下限" in page, page
-    assert "PER（会社予想） 上限" in page, page
+    # 数値フィルタは2行1枠（#788）: 項目名は1行目、上限・下限は
+    # aria-label で項目名と結ぶ。
+    assert "<span>PER（会社予想）</span>" in page, page
+    assert 'aria-label="PER（会社予想）下限"' in page, page
+    assert 'aria-label="PER（会社予想）上限"' in page, page
     assert ">PER</th>" not in page, page
     assert "PER 下限" not in page and "PER 上限" not in page, page
 
