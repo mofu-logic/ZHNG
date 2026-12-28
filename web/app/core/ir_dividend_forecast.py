@@ -205,9 +205,9 @@ def parse_extraction_answer(answer):
         text = text[3:]
         if text.startswith("json"):
             text = text[4:]
-        text = re.sub(r"^\s+", "", text)
+        text = text.lstrip()
     if text.endswith("```"):
-        text = re.sub(r"\s+$", "", text[:-3])
+        text = text[:-3].rstrip()
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("抽出結果のJSONが見つかりませんでした")
