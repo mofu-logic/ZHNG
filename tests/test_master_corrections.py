@@ -170,7 +170,7 @@ def test_master_add_form_is_above_filters(client, db):
     _seed(db, "4001", "銘柄")
     page = client.get("/master").text
     assert page.index('id="master-add-form"') < page.index(
-        'class="filters"'), (
+        'class="filters'), (
         "主アクション（追加フォーム）はフィルタ群より上に置く")
 
 
@@ -182,7 +182,7 @@ def test_master_count_is_sole_child_before_table_wrap(client, db):
     page = client.get("/master").text
     assert re.search(
         r"<div class=\"tbltoolbar\"><span class=\"fcount\" id=\"mf-count\">"
-        r"データ数：1件</span></div>\s*<div class=\"tblwrap\"",
+        r"データ数：1件</span></div>\s*<div class=\"tblwrap",
         page), "件数表示が表の塊の直前のツールバー行の左端に置かれていません"
 
 

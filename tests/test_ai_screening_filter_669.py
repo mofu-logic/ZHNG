@@ -31,7 +31,7 @@ def _read(path):
 
 
 def _filters_segment(html):
-    start = html.index('class="filters"')
+    start = html.index('class="filters')
     end = html.index('class="tbltoolbar"', start)
     return html[start:end]
 
@@ -39,7 +39,7 @@ def _filters_segment(html):
 def test_filters_are_chips_above_toolbar_outside_table():
     html = _read(TEMPLATES / "ai_screening.html")
     # 並び: フィルタ（チップ形）→ ツールバー行 → 表
-    assert (html.index('class="filters"')
+    assert (html.index('class="filters')
             < html.index('class="tbltoolbar"')
             < html.index('id="ai-screening-table"'))
     segment = _filters_segment(html)

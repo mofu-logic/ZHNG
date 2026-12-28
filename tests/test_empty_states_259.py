@@ -19,7 +19,7 @@ from conftest import seed_settings, seed_stock_holding
 
 def _note_texts(body):
     """class に note を含む要素のテキスト一覧を返す。"""
-    return re.findall(r'class="note"[^>]*>([^<]+)<', body)
+    return re.findall(r'class="note[^"]*"[^>]*>([^<]+)<', body)
 
 
 def _section(body, heading, next_heading=None):
@@ -55,7 +55,7 @@ def test_holdings_filter_empty_note_exists_hidden(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
     m = re.search(
-        r'<div class="note" id="([^"]+)"[^>]*>'
+        r'<div class="note[^"]*" id="([^"]+)"[^>]*>'
         r"選択した条件に合う保有銘柄はありません。</div>",
         page,
     )
@@ -64,7 +64,7 @@ def test_holdings_filter_empty_note_exists_hidden(client, db):
         "「選択した条件に合う保有銘柄はありません。」(.note) がありません"
     )
     tag = m.group(0)
-    assert "display:none" in tag or "display: none" in tag, (
+    assert "is-hidden" in tag, (
         "絞り込み結果0件の注記は初期状態では非表示のはずです"
         "(マスタの mf-empty と同じ)"
     )
@@ -125,7 +125,7 @@ def test_stock_events_empty_state_single_note(client, db):
     assert _has_note_with(panel, "株式イベントはまだありません。")
     # パネル内の .note は「効力発生日当日の売買は…」の常設注記1つと
     # 空状態1つだけ。空状態で説明の注記がもう1つ並ばないこと。
-    notes = re.findall(r'class="note"', panel)
+    notes = re.findall(r'class="note[^"]*"', panel)
     assert len(notes) == 2, (
         f"株式イベントの空状態で .note が {len(notes)} 個あります"
         "(常設注記1つ + 空状態1つの計2つのはずです)"

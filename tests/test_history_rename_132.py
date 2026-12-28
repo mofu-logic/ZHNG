@@ -115,7 +115,7 @@ def test_history_stock_events_panel_hidden_with_empty_state(client, db):
     # carries display:none, like the existing panel-sell does.
     idx = page.index("株式イベントはまだありません。")
     before = page[max(0, idx - 1500):idx]
-    assert re.search(r"display\s*:\s*none", before), (
+    assert 'class="is-hidden" id="panel-stock-events"' in before, (
         "株式イベントのパネルが初期状態で非表示になっていません"
     )
 

@@ -105,7 +105,8 @@ def test_migrated_screens_use_native_dialog():
     for template, ids in MIGRATED_SCREENS.items():
         text = _template(template)
         for dialog_id in ids:
-            assert f'<dialog class="dlg" id="{dialog_id}"' in text, (
+            assert re.search(
+                rf'<dialog class="dlg[^"]*" id="{dialog_id}"', text), (
                 f"{template} の {dialog_id} がネイティブ <dialog> "
                 "になっていません"
             )

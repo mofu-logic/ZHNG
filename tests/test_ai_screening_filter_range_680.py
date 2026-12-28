@@ -32,7 +32,7 @@ def _read(path):
 
 
 def _filters_segment(html):
-    start = html.index('class="filters"')
+    start = html.index('class="filters')
     end = html.index('class="tbltoolbar"', start)
     return html[start:end]
 
