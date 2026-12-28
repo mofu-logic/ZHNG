@@ -28,7 +28,8 @@ from app.core.ai_context_indicator_common import (
 from app.core.ai_context_series_indicators import (
     dividend_cagr_line, dividend_change_line, doe_line,
     eps_increase_line, free_cash_flow_line,
-    free_cash_flow_per_share_line, trading_value_line)
+    free_cash_flow_per_share_line, simple_free_cash_flow_line,
+    simple_free_cash_flow_per_share_line, trading_value_line)
 from app.core.yield_change import dividend_yield_pct
 
 _HEADER = (
@@ -36,7 +37,8 @@ _HEADER = (
     "プログラムで計算した指標です。入力が欠ける指標は不足として"
     "明示し、推測で補わないでください。財務系列と予想の金額の入力は"
     "百万円単位で示します（現在値・1株配当（会社予想）・"
-    "EPS（実績・予想）・1株当たりフリーキャッシュフローは円、"
+    "EPS（実績・予想）・1株当たりフリーキャッシュフロー・"
+    "1株当たり簡易FCFは円、"
     "発行済株式総数は株）。")
 
 
@@ -107,7 +109,9 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         eps_increase_line(ctx),
         _debt_to_capital_line(ctx),
         free_cash_flow_line(ctx),
+        simple_free_cash_flow_line(ctx),
         free_cash_flow_per_share_line(ctx),
+        simple_free_cash_flow_per_share_line(ctx),
         dividend_cagr_line(ctx),
         _price_to_sales_line(ctx),
         _interest_coverage_line(),
