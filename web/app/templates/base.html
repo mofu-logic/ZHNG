@@ -526,11 +526,7 @@
   // label element is the input's parent.
   function buildLabeledCheckbox(text, value) {
     const lab = document.createElement('label');
-    lab.style.fontWeight = '400';
-    lab.style.display = 'inline-flex';
-    lab.style.flexDirection = 'row';
-    lab.style.alignItems = 'center';
-    lab.style.gap = '2px';
+    lab.className = 'choice-label';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.value = value;

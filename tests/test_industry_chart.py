@@ -689,11 +689,10 @@ def test_summary_chart_area_is_wide_and_scrolls_horizontally(client, db):
 
     section = _section(client.get("/summary").text)
 
-    widths = [
-        int(w) for w in re.findall(r"(?:max-)?width\s*:\s*(\d+)px", section)
-    ]
-    assert any(w >= 1000 for w in widths)
-    assert re.search(r"overflow-x\s*:\s*(auto|scroll)", section)
+    # 幅と横スクロールはグラフ型のクラス（.chart-box/.chart-scroll、
+    # #788）で持ち、値の正は app.css 側にある。
+    assert 'class="chart-box"' in section
+    assert 'class="chart-scroll"' in section
 
 
 def test_summary_labels_carry_stock_count_and_percentage(client, db):

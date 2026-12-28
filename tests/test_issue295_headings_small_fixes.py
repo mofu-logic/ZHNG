@@ -430,35 +430,32 @@ def test_css_spacing_steps_aligned():
 
 def test_dashboard_spacing_aligned():
     text = _tpl("dashboard.html")
-    assert "margin: 6px 0 10px" in text
+    assert 'class="action-row-10"' in text
     assert "margin: 4px 0 10px" not in text
     assert "gap:18px" not in text and "gap: 18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
-    # The 20px gap now lives on the policy-filter container itself
-    # (the per-dialog JS that used to set style.gap was removed
-    # with the judgment dialog; policy checks come from base.html).
-    assert 'id="f-policy-checks" style="display:flex; align-items:center; gap:20px"' in text
+    # The 20px gap now lives on the choice-row class (#788).
+    assert 'class="choice-row" id="f-policy-checks"' in text
 
 
 def test_candidates_js_gap_aligned():
     text = _tpl("candidates.html")
     assert "'18px'" not in text and '"18px"' not in text
-    assert text.count("style.gap = '20px'") == 4
+    assert text.count("className = 'choice-row'") == 2
+    assert text.count("className = 'choice-row-label'") == 2
 
 
 def test_orders_spacing_aligned():
     text = _tpl("orders.html")
     assert "margin:4px 0 12px" not in text and "margin: 4px 0 12px" not in text
-    assert text.count("margin:6px 0 12px") + text.count(
-        "margin: 6px 0 12px") == 3
+    assert text.count('class="action-row"') == 3
     assert "gap:18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
+    assert 'class="choice-row"' in text
 
 
 def test_component_catalog_gap_aligned():
     text = _tpl("component_catalog.html")
     assert "gap:18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
+    assert 'class="choice-row"' in text
 
 
 # ============================================================ 6. .sub 改名

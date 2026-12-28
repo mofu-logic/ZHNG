@@ -157,15 +157,15 @@
     <tbody>
       <tr>
         <td>見本の項目1</td>
-        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目1を上へ" disabled>↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目1を下へ">↓</button></td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目1を上へ" disabled>↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目1を下へ">↓</button></td>
       </tr>
       <tr>
         <td>見本の項目2</td>
-        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目2を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目2を下へ">↓</button></td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目2を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目2を下へ">↓</button></td>
       </tr>
       <tr>
         <td>見本の項目3</td>
-        <td class="nowrap" style="display:flex; align-items:center; justify-content:flex-end; gap:6px"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目3を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目3を下へ" disabled>↓</button></td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目3を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目3を下へ" disabled>↓</button></td>
       </tr>
     </tbody>
   </table>
@@ -226,7 +226,7 @@
 <div class="section-body">
   {{ spec("方針（銘柄への投資方針）を編集する場所で使うチェックボックス群", "方針=buildPolicyChecks（共通スクリプト）が生成し、選択肢は「値上がり／配当／優待」の並び、保存形式は「・」つなぎ") }}
   <p>方針チェックボックス（共通スクリプト buildPolicyChecks で生成）：</p>
-  <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
+  <div class="choice-row" id="catalog-policy-checks"></div>
 </div>
 
 <h2>タグ</h2>
@@ -432,7 +432,7 @@
 <div class="section-body">
   {{ spec("1対象の項目と値を縦に並べる。左列が項目名、右列が値", "値の種類=表示のみ／入力欄／選択肢グループ。項目名列の幅は画面ごとに決める") }}
   <div class="tblwrap"><table><tbody>
-    <tr><th style="width:160px">銘柄</th><td>{{ name_link("7203", "トヨタ自動車") }}（{{ code_link("7203") }}）</td></tr>
+    <tr><th class="kv-head">銘柄</th><td>{{ name_link("7203", "トヨタ自動車") }}（{{ code_link("7203") }}）</td></tr>
     <tr><th>状態</th><td>正常</td></tr>
   </tbody></table></div>
 </div>
@@ -472,8 +472,8 @@
 <div class="section-body">
   {{ spec("ラジオ／チェックの選択肢をひとまとまりで出す。コントロール左・ラベル右、横並び基本", "単一選択はラジオ、複数選択はチェックと要素で分ける。数が多い場合は格子状に折り返す") }}
   <p>
-    <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="catalog-choice" checked> 見本A</label>
-    <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="catalog-choice"> 見本B</label>
+    <label class="choice-label"><input type="radio" name="catalog-choice" checked> 見本A</label>
+    <label class="choice-label"><input type="radio" name="catalog-choice"> 見本B</label>
   </p>
 </div>
 
@@ -488,7 +488,7 @@
 <h2>グラフ</h2>
 <div class="section-body">
   {{ spec("容器は画面幅に合わせて広げ最小1280px。色はトークンと chart-palette から渡す", "Chart.js が描く内部は例外。容器・幅・スクロール・余白だけを型とする") }}
-  <div style="overflow-x:auto"><div style="width:100%;min-width:1280px;margin:8px 0 14px"><p class="note">グラフ容器の見本（実物はサマリー画面の業種別比率）</p></div></div>
+  <div class="chart-scroll"><div class="chart-box"><p class="note">グラフ容器の見本（実物はサマリー画面の業種別比率）</p></div></div>
 </div>
 
 <h2>AI回答本文</h2>
@@ -500,7 +500,7 @@
 <h2>生テキスト表示</h2>
 <div class="section-body">
   {{ spec("加工しないテキストを改行を保って折り返して出す。読み物のAI回答本文とは分ける", "折りたたみの中に置く場合は折りたたみの型に従う") }}
-  <pre style="white-space:pre-wrap">見本の生テキスト
+  <pre class="raw-text">見本の生テキスト
 2行目もそのまま出ます。</pre>
 </div>
 
@@ -515,7 +515,7 @@
 
 <dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">
   <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
-  <form class="addform" style="display:grid; gap:10px">
+  <form class="addform stack-form">
     <label>見本の入力欄 <input type="text" placeholder="例：見本の文字" autofocus></label>
     <label><input type="checkbox"> 見本のチェックボックス</label>
   </form>
@@ -527,11 +527,11 @@
 
 <dialog class="dlg" id="catalog-tall-dialog" aria-labelledby="catalog-tall-title" closedby="any">
   <div class="dlg-title" id="catalog-tall-title">背の高いダイアログの見本</div>
-  <form class="addform" style="display:grid; gap:10px">
+  <form class="addform stack-form">
     {% for i in range(1, 13) %}
     <label>見本の入力欄{{ i }} <input type="text" placeholder="例：見本の文字{{ i }}"{% if i == 1 %} autofocus{% endif %}></label>
     {% endfor %}
-    <label>メモ入力欄の見本 <textarea rows="3" style="width:100%"></textarea></label>
+    <label>メモ入力欄の見本 <textarea class="w-full" rows="3"></textarea></label>
   </form>
   <div class="dlg-btns">
     <button type="button" class="dlg-cancel" id="catalog-tall-cancel">キャンセル</button>

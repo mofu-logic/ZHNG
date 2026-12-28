@@ -14,7 +14,7 @@
 {% endfor %}
 
 <h2>株式</h2>
-<div style="margin: 6px 0 10px">
+<div class="action-row-10">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
 </div>
@@ -28,7 +28,7 @@
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks(filter_state.policy) }}</div>
+      <div class="choice-row" id="f-policy-checks">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>口座
@@ -90,14 +90,14 @@
 </table>
 </div>
 
-{% if not items %}<div class="note" style="margin-top:10px">保有銘柄はまだありません。</div>{% endif %}
-<div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有銘柄はありません。</div>
+{% if not items %}<div class="note mt-10">保有銘柄はまだありません。</div>{% endif %}
+<div class="note mt-10 is-hidden" id="hf-empty">選択した条件に合う保有銘柄はありません。</div>
 
 {% include "_investment_trusts_section.html" %}
 
 <dialog class="dlg" id="holding-add-dialog" aria-labelledby="holding-add-title" closedby="any">
   <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>
-  <form class="addform" id="holding-add-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="holding-add-form">
     <label>銘柄コード <input type="text" name="code" required></label>
     <span id="holding-add-preview"></span>
     <label>証券会社
@@ -124,7 +124,7 @@
 
 <dialog class="dlg" id="holding-import-dialog" aria-labelledby="holding-import-title" closedby="any">
   <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
-  <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="holding-import-form">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
     <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「銘柄コード」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。</div>
@@ -230,7 +230,7 @@
     tbody.innerHTML = html;
     const count = tbody.querySelectorAll('tr').length;
     fc.textContent = 'データ数：' + count + '件';
-    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? '' : 'none';
+    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? 'block' : 'none';
     stripe();
   }
   [fq, fa, fb, ff, fn, fybuyMin, fybuyMax, fynowMin, fynowMax,

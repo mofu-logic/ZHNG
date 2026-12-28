@@ -11,9 +11,9 @@
 {% if not connections %}
 <div class="note">モデル接続が未登録です。AIスクリーニングを使うには、<a href="/settings?tab=ai">設定画面</a>でAIモデル接続を登録してください。</div>
 {% endif %}
-<form id="screening-form" style="display:grid; gap:10px">
+<form class="stack-form" id="screening-form">
   <label>テンプレート
-    <span style="display:flex; align-items:center; gap:8px">
+    <span class="inline-row-8">
       <select id="screening-template">
         <option value="">選択してください</option>
         {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
@@ -27,21 +27,21 @@
       {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
-  <label><span style="display:inline-flex; align-items:center; gap:6px">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。点数の尺度（例：100点満点）もここで指定できます。指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
-    <textarea id="screening-request" rows="5" style="width:100%" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
+  <label><span class="inline-label-row">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。点数の尺度（例：100点満点）もここで指定できます。指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
+    <textarea class="w-full" id="screening-request" rows="5" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
   </label>
-  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+  <div class="exec-row">
     <button type="button" class="subbtn" id="screening-template-save">テンプレートを保存する</button>
     <button type="button" id="screening-run"{% if not connections or not rows or (latest_run and latest_run.status == 'running') %} disabled{% endif %}>表示中の銘柄で実行する</button>
-    <button type="button" class="subbtn" id="screening-stop"{% if not latest_run or latest_run.status != 'running' %} style="display:none"{% endif %}>停止する</button>
+    <button type="button" class="subbtn" id="screening-stop"{% if not latest_run or latest_run.status != 'running' %} hidden{% endif %}>停止する</button>
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
     <span id="screening-progress">{% if latest_run %}{{ latest_run.done_count }}／{{ latest_run.total_count }}銘柄 完了{% if latest_run.status == 'succeeded' %}（完了しました）{% elif latest_run.status == 'cancelled' %}（停止しました）{% elif latest_run.status == 'failed' %}（失敗しました）{% endif %}{% if latest_run.error %} {{ latest_run.error }}{% endif %}{% endif %}</span>
   </div>
-  <div class="inline-error" id="screening-error" style="display:none"></div>
+  <div class="inline-error is-hidden" id="screening-error"></div>
 </form>
 </div>
 
-<div class="filters" style="margin-top:14px">
+<div class="filters mt-14">
   <label>区分
     <select id="sf-category">
       <option value="">すべて</option>
@@ -58,7 +58,7 @@
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks(filter_state.policy) }}</div>
+      <div class="choice-row" id="sf-policy-checks">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>業種
@@ -139,8 +139,8 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}<div class="note" style="margin-top:10px">保有銘柄も購入候補もまだありません。</div>{% endif %}
-<div class="note" id="sf-empty" style="margin-top:10px; display:none">選択した条件に合う銘柄はありません。</div>
+{% if not rows %}<div class="note mt-10">保有銘柄も購入候補もまだありません。</div>{% endif %}
+<div class="note mt-10 is-hidden" id="sf-empty">選択した条件に合う銘柄はありません。</div>
 
 <script>
   // Server-side filtering and sorting (ADR-008): changing a filter
@@ -248,7 +248,7 @@
     screeningCount.textContent = 'データ数：' + count + '件';
     targetCount.textContent = '対象銘柄：' + count + '件';
     document.getElementById('sf-empty').style.display =
-      (TOTAL_ROWS && count === 0) ? '' : 'none';
+      (TOTAL_ROWS && count === 0) ? 'block' : 'none';
     screeningStripe();
     if (lastRun) applyRun(lastRun);
     updateRunButton();
@@ -370,9 +370,7 @@
       t.id = 'screening-template-title';
       t.textContent = 'テンプレートを保存する';
       const form = document.createElement('div');
-      form.className = 'addform';
-      form.style.display = 'grid';
-      form.style.gap = '10px';
+      form.className = 'addform stack-form';
       const label = document.createElement('label');
       label.textContent = '名前';
       const input = document.createElement('input');
@@ -606,7 +604,7 @@
       currentRunId = d.id;
       running = true;
       stopRequested = false;
-      stopBtn.style.display = '';
+      stopBtn.style.display = 'block';
       stopBtn.disabled = false;
       screeningTbody.querySelectorAll('[data-score]')
         .forEach(cell => { cell.textContent = ''; });
@@ -669,7 +667,7 @@
       if (INITIAL_RUN.status === 'running') {
         currentRunId = INITIAL_RUN.id;
         running = true;
-        stopBtn.style.display = '';
+        stopBtn.style.display = 'block';
         stopBtn.disabled = false;
         pollTimer = setTimeout(pollRun, 500);
       }

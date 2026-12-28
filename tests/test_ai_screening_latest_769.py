@@ -116,7 +116,7 @@ def test_completed_run_survives_memory_loss_and_sort_works(
     run_btn = re.search(
         r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
     assert "disabled" not in run_btn
-    assert "id=\"screening-stop\" style=\"display:none\"" in html
+    assert "id=\"screening-stop\" hidden" in html
 
     # run_id 無しの行フラグメントでも点数ソートが効く
     # （対象でない 3333 は末尾）

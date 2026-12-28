@@ -77,7 +77,7 @@
   #broker-form { margin-top: 12px; }
   .brokers-tblwrap { margin-top: 10px; }
   .brokers-empty-note { margin-top: 10px; }
-  .broker-actions, .ai-conn-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .broker-actions, .ai-conn-actions, .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
   .broker-usage { margin-right: auto; padding-right: 14px; font-size: 13px; }
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
@@ -264,3 +264,52 @@
   .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-add, .expense-add { width: 34px; text-align: center; font-size: 16px; line-height: 1.2; }
+
+/* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
+   （DESIGN.md 第6節の複合パターン・第7節グラフ・生テキスト等）と
+   余白の段（spacing）の実装クラス。見え方は寄せ前と同じ値。
+   例外として残すインラインは部品見本の色見本と、設定値で決まる
+   --kpi-columns だけ。 */
+  .stack-form { display: grid; gap: 10px; }
+  .stack-6 { display: grid; gap: 6px; }
+  .is-hidden { display: none; }
+  .action-row { margin: 6px 0 12px; }
+  .action-row-10 { margin: 6px 0 10px; }
+  .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .inline-row { display: flex; align-items: center; gap: 6px; }
+  .inline-row-8 { display: flex; align-items: center; gap: 8px; }
+  .inline-label-row { display: inline-flex; align-items: center; gap: 6px; }
+  .choice-row { display: flex; align-items: center; gap: 20px; }
+  label.choice-label { font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; gap: 2px; }
+  label.choice-row-label { flex-direction: row; align-items: center; gap: 20px; }
+  .choice-group-label { font-size: 13px; color: var(--color-ink-sub); display: flex; flex-direction: column; gap: 2px; }
+  .month-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 8px; max-width: 480px; }
+  .field-title { font-size: 13px; color: var(--color-ink-sub); margin-bottom: 2px; }
+  .justify-start { justify-self: start; }
+  .raw-text { white-space: pre-wrap; }
+  .chart-scroll { overflow-x: auto; }
+  .chart-box { width: 100%; min-width: 1280px; margin: 8px 0 14px; }
+  .chart-total { font-size: 16px; }
+  .conn-select { max-width: min(420px, 100%); }
+  .stock-title { font-size: 20px; font-weight: 700; }
+  .row-strong { font-weight: 700; }
+  .consult-hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; margin: 0; }
+  .kv-head { width: 160px; }
+  .input-num { width: 140px; }
+  .input-code { width: 100px; }
+  .input-url { width: 320px; }
+  .corr-shares { width: 110px; }
+  .corr-price { width: 130px; }
+  .ratio-input { width: 5em; }
+  .dlg .addform input.ratio-input:not([type="checkbox"]):not([type="radio"]) { width: 5em; }
+  .mono-input { font-family: monospace; }
+  .w-full { width: 100%; }
+  .maxw-640 { max-width: 640px; }
+  dialog.dlg-wide { width: min(640px, 92vw); max-width: 640px; }
+  .mt-8 { margin-top: 8px; }
+  .mt-10 { margin-top: 10px; }
+  .mt-12 { margin-top: 12px; }
+  .mt-14 { margin-top: 14px; }
+  .mb-10 { margin-bottom: 10px; }
+  .ml-10 { margin-left: 10px; }
+  .my-8 { margin: 8px 0; }

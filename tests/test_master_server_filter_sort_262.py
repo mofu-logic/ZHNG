@@ -174,7 +174,7 @@ def test_master_count_is_standard_wording_outside_filters(client, db):
     _seed(db)
     page = client.get("/master").text
     assert "データ数：4件" in page
-    filters = page[page.index('class="filters"'):page.index('id="master-add-form"')]
+    filters = page[page.index('class="filters'):page.index('id="master-add-form"')]
     assert 'id="mf-count"' not in filters, (
         "件数表示はフィルタ行に置かず、表のツールバー行の左端に置く"
     )

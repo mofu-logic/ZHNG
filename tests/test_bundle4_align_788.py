@@ -88,10 +88,12 @@ def test_inline_error_empty_container_is_hidden():
 def test_industry_chart_width_follows_screen_with_minimum():
     summary = _template("summary.html")
     assert 'style="width:1280px' not in summary
-    container = re.search(
-        r'<div style="([^"]*)">\s*<canvas id="industry-value-chart">',
-        summary).group(1)
-    assert "width:100%" in container, container
-    assert "min-width:1280px" in container, container
+    assert re.search(
+        r'<div class="chart-box">\s*<canvas id="industry-value-chart">',
+        summary)
+    css = APP_CSS.read_text(encoding="utf-8")
+    rule = _css_rule(css, ".chart-box")
+    assert "width: 100%" in rule, rule
+    assert "min-width: 1280px" in rule, rule
     # 狭い画面では横スクロールで受ける容器が外側にある。
-    assert 'style="overflow-x:auto"' in summary
+    assert 'class="chart-scroll"' in summary

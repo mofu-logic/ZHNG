@@ -9,39 +9,39 @@
 </div>
 {% if settings_tab == 'general' %}
 <div class="note">項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error-general" class="inline-error" role="alert" style="display:none"></div>
+<div id="settings-save-error-general" class="inline-error is-hidden" role="alert"></div>
 <form id="settings-form">
   <h2>KPI</h2>
   <div class="section-body">
-  <table style="max-width:640px">
+  <table class="maxw-640">
     <tbody>
       <tr>
         <td><label for="settings-tax_rate_pct">源泉徴収税率（%）</label></td>
-        <td><input type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_dividend_total">目標：年間配当予想（税引き前）（円）</label></td>
-        <td><input type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_dividend_after_tax">目標：年間配当予想（税引き後）（円）</label></td>
-        <td><input type="number" id="settings-target_dividend_after_tax" name="target_dividend_after_tax" step="1" min="0" value="{{ target_dividend_after_tax|int }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_dividend_after_tax" name="target_dividend_after_tax" step="1" min="0" value="{{ target_dividend_after_tax|int }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_monthly_dividend">目標：月あたり配当（税引き後）（円）</label></td>
-        <td><input type="number" id="settings-target_monthly_dividend" name="target_monthly_dividend" step="1" min="0" value="{{ target_monthly_dividend|int }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_monthly_dividend" name="target_monthly_dividend" step="1" min="0" value="{{ target_monthly_dividend|int }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_yield_buy_pct">目標：平均取得利回り（%）</label></td>
-        <td><input type="number" id="settings-target_yield_buy_pct" name="target_yield_buy_pct" step="0.01" min="0" value="{{ target_yield_buy_pct }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_yield_buy_pct" name="target_yield_buy_pct" step="0.01" min="0" value="{{ target_yield_buy_pct }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_yield_now_pct">目標：平均配当利回り（%）</label></td>
-        <td><input type="number" id="settings-target_yield_now_pct" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_yield_now_pct" name="target_yield_now_pct" step="0.01" min="0" value="{{ target_yield_now_pct }}"></td>
       </tr>
       <tr>
         <td><label for="settings-target_yield_portfolio_pct">目標：保有株 配当利回り（%）</label></td>
-        <td><input type="number" id="settings-target_yield_portfolio_pct" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-target_yield_portfolio_pct" name="target_yield_portfolio_pct" step="0.01" min="0" value="{{ target_yield_portfolio_pct }}"></td>
       </tr>
     </tbody>
   </table>
@@ -76,29 +76,29 @@
 
   <h2>優待</h2>
   <div class="section-body">
-  <table style="max-width:640px">
+  <table class="maxw-640">
     <tbody>
       <tr>
         <td><label for="settings-benefit_deadline_alert_days">優待期限アラート日数（日）</label></td>
-        <td><input type="number" id="settings-benefit_deadline_alert_days" name="benefit_deadline_alert_days" step="1" min="0" max="{{ benefit_deadline_alert_days_max }}" value="{{ benefit_deadline_alert_days }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-benefit_deadline_alert_days" name="benefit_deadline_alert_days" step="1" min="0" max="{{ benefit_deadline_alert_days_max }}" value="{{ benefit_deadline_alert_days }}"></td>
       </tr>
     </tbody>
   </table>
-  <div class="note" style="max-width:640px">優待メモの申込期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは申込期限に注意色のタグを付けます。</div>
+  <div class="note maxw-640">優待メモの申込期限までの残り日数がこの日数以下（期限切れを含む）になると、サマリーにアラートを表示し、優待メモでは申込期限に注意色のタグを付けます。</div>
   </div>
 
 </form>
 {% elif settings_tab == 'system' %}
 <div class="note">ログ・OpenTelemetry連携・開発者向けの設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error-system" class="inline-error" role="alert" style="display:none"></div>
-<form id="settings-form" style="max-width:640px">
+<div id="settings-save-error-system" class="inline-error is-hidden" role="alert"></div>
+<form class="maxw-640" id="settings-form">
   <h2>ログ</h2>
   <div class="section-body">
   <table>
     <tbody>
       <tr>
         <td><label for="settings-log_retention_days">動作ログの保存期間（日）</label></td>
-        <td><input type="number" id="settings-log_retention_days" name="log_retention_days" step="1" min="1" max="{{ log_retention_days_max }}" value="{{ log_retention_days }}" style="width:140px"></td>
+        <td><input class="input-num" type="number" id="settings-log_retention_days" name="log_retention_days" step="1" min="1" max="{{ log_retention_days_max }}" value="{{ log_retention_days }}"></td>
       </tr>
     </tbody>
   </table>
@@ -115,7 +115,7 @@
       </tr>
       <tr>
         <td><label for="settings-otel_endpoint">エンドポイント（URL）</label></td>
-        <td><input type="text" id="settings-otel_endpoint" name="otel_endpoint" value="{{ otel_endpoint }}" placeholder="http://localhost:4318/v1/logs" style="width:320px"></td>
+        <td><input class="input-url" type="text" id="settings-otel_endpoint" name="otel_endpoint" value="{{ otel_endpoint }}" placeholder="http://localhost:4318/v1/logs"></td>
       </tr>
     </tbody>
   </table>
@@ -210,9 +210,9 @@
 {% endif %}
 </div>
 
-<dialog class="dlg" id="ai-conn-dialog" aria-labelledby="ai-conn-title" closedby="any" style="width:min(640px, 92vw); max-width:640px">
+<dialog class="dlg dlg-wide" id="ai-conn-dialog" aria-labelledby="ai-conn-title" closedby="any">
   <div class="dlg-title" id="ai-conn-title">モデル接続</div>
-  <form class="addform" id="ai-conn-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="ai-conn-form">
     <div class="dlg-section-title">接続</div>
     <label>接続名 <input type="text" name="conn_name" autofocus></label>
     <label>エンドポイントURL <input type="text" name="endpoint"></label>
@@ -254,11 +254,11 @@
   </form>
 </dialog>
 
-<dialog class="dlg" id="ai-skill-dialog" aria-labelledby="ai-skill-title" closedby="any" style="width:min(640px, 92vw); max-width:640px">
+<dialog class="dlg dlg-wide" id="ai-skill-dialog" aria-labelledby="ai-skill-title" closedby="any">
   <div class="dlg-title" id="ai-skill-title">スキル</div>
-  <form class="addform" id="ai-skill-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="ai-skill-form">
     <label>スキル定義（フロントマター＋本文のMarkdown）
-      <textarea name="skill_md" id="ai-skill-text" autofocus rows="20" style="width:100%; font-family:monospace"></textarea>
+      <textarea class="w-full mono-input" name="skill_md" id="ai-skill-text" autofocus rows="20"></textarea>
     </label>
     <div class="dlg-btns">
       <button type="button" class="dlg-cancel" data-ai-close>キャンセル</button>
@@ -268,12 +268,12 @@
 </dialog>
 
 
-<dialog class="dlg" id="ai-req-dialog" aria-labelledby="ai-req-title" closedby="any" style="width:min(640px, 92vw); max-width:640px">
+<dialog class="dlg dlg-wide" id="ai-req-dialog" aria-labelledby="ai-req-title" closedby="any">
   <div class="dlg-title" id="ai-req-title">要望テンプレート</div>
-  <form class="addform" id="ai-req-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="ai-req-form">
     <label>名前 <input type="text" name="req_name" id="ai-req-name" autofocus></label>
     <label>本文
-      <textarea name="req_body" id="ai-req-body" rows="6" style="width:100%"></textarea>
+      <textarea class="w-full" name="req_body" id="ai-req-body" rows="6"></textarea>
       <span class="hint">銘柄詳細画面のAI相談で選ぶと、この本文が要望欄の末尾に追記されます</span>
     </label>
     <div class="dlg-btns">
@@ -633,7 +633,7 @@
 
   function showSettingsError(message) {
     settingsError.textContent = message;
-    settingsError.style.display = '';
+    settingsError.style.display = 'block';
   }
   function clearSettingsError() {
     settingsError.textContent = '';
@@ -1173,7 +1173,7 @@
         restoreState(savedState);
         errorEl.textContent =
           '保存できませんでした。通信状態を確認してください。';
-        errorEl.style.display = '';
+        errorEl.style.display = 'block';
         return;
       }
       if (!r.ok) {
@@ -1182,7 +1182,7 @@
         errorEl.textContent = (typeof d.detail === 'string' && d.detail)
           ? d.detail
           : '保存できませんでした（' + r.status + '）';
-        errorEl.style.display = '';
+        errorEl.style.display = 'block';
         return;
       }
       savedState = state;

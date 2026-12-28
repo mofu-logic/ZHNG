@@ -158,7 +158,7 @@ def test_page_has_status_filter_selects(client, db):
         assert options == ["すべて", "注文中", "一部約定", "約定済"], (
             select_id, options)
     # 既存フィルタのパターン（.filters）に合わせる。
-    assert r.text.count('class="filters"') >= 2
+    assert r.text.count('class="filters') >= 2
 
 
 def test_page_wires_filter_to_rows_refresh():

@@ -58,7 +58,7 @@
 <div class="section-body">
 <div class="note">変化した銘柄数：{{ changes|length }}銘柄</div>
 {% if changes %}
-<div class="tblwrap" style="margin-top:8px">
+<div class="tblwrap mt-8">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">1株配当（会社予想）</th><th class="num">配当利回り</th></tr></thead>
   <tbody>
@@ -79,9 +79,9 @@
 <h2>保有株のニュース</h2>
 <div class="section-body">
 <div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
-<div style="margin:8px 0">
+<div class="my-8">
   <label>使用するAI
-    <select id="ir-check-connection" style="max-width:min(420px, 100%)" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
+    <select class="conn-select" id="ir-check-connection" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
       {% if not ir_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
       {% for c in ir_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
     </select>
@@ -98,7 +98,7 @@
 {% if ir_check %}
 {% if ir_check.previous %}<div class="note">前回の実行：{{ ir_check.previous.finished_at_text }}（{{ ir_check.previous.done_count }}／{{ ir_check.previous.total_count }}銘柄）</div>{% endif %}
 {% if ir_check["items"] %}
-<div class="tblwrap" style="margin-top:8px">
+<div class="tblwrap mt-8">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>インパクト</th><th>サマリ</th><th>内容</th><th>開示PDF</th></tr></thead>
   <tbody>
@@ -177,9 +177,9 @@
 
 <h2>保有銘柄の業種別比率</h2>
 <div class="section-body">
-<div style="font-size:16px">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
-<div style="overflow-x:auto">
-<div style="width:100%;min-width:1280px;margin:8px 0 14px">
+<div class="chart-total">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
+<div class="chart-scroll">
+<div class="chart-box">
   <canvas id="industry-value-chart"></canvas>
 </div>
 </div>
