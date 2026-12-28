@@ -14,8 +14,10 @@ SonarQube の Web:InputWithoutLabelCheck 等の指摘への是正を固定する
    平均取得単価と優待 select）にラベルが付いていること。
 3. 部品見本画面（/component-catalog）の対象入力（タイポグラフィ節の
    テキスト入力、入力欄節のテキスト入力・select・textarea、
-   メモ入力欄の textarea、スイッチ節の2つのスイッチ）にラベルが
-   付いていること。
+   メモ入力欄の textarea、スイッチ節の2つのスイッチ、
+   分類節と項目行の金額入力欄）にラベルが付いていること。
+   金額入力欄の名前は実物の費用画面（「項目名の金額（単位）」）に
+   そろえること（Issue #803）。
 4. 注文と株式イベント画面（/orders-and-stock-events）の買い注文
    ダイアログの「方針」チェックボックス群に、グループとしての
    アクセシブルな名前（「方針」）が付いていること
@@ -351,6 +353,22 @@ def test_catalog_switches_have_labels(client, db):
     unlabeled = _unlabeled(switches, soup)
     assert not unlabeled, (
         f"スイッチ節でラベルが紐付いていないスイッチがあります: {unlabeled}"
+    )
+
+
+def test_catalog_expense_amount_has_label(client, db):
+    soup = _catalog_soup(client, db)
+    section = _section_body(soup, "分類節と項目行")
+    el = section.find("input", class_="expense-amount")
+    assert el is not None, "分類節と項目行の金額入力欄がありません"
+    assert _has_programmatic_label(el, soup), (
+        "分類節と項目行の金額入力欄にラベルが紐付いていません"
+    )
+    # 実物の費用画面は「項目名の金額（単位）」という名前を付ける。
+    assert el.get("aria-label") == "見本の項目の金額（円／月）", (
+        "金額入力欄の名前が実物の費用画面の形"
+        "（「項目名の金額（単位）」）と違います: "
+        f"{el.get('aria-label')!r}"
     )
 
 
