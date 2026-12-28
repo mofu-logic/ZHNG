@@ -120,7 +120,7 @@ def test_elapsed_origin_applied_via_running_row_consultation_id(client, db):
 
 
 def test_screen_specs_describe_start_display():
-    for rel in ("docs/screens/stock-detail.md",
+    for rel in ("docs/domain/ai-consultation.md",
                 "docs/screens/ai-consultation.md"):
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         assert "データ準備中" in text, f"{rel} に開始時表示の記述がありません"

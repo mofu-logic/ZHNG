@@ -438,7 +438,8 @@ J-Quants 財務サマリー・銘柄マスタ・日足株価は解析用DB
   （不明な値を捏造しない）。
 
 画面側の決定（表示・停止・保存と削除など）は
-`docs/screens/ai-consultation.md` が正である。
+`docs/screens/ai-consultation.md`、ツール・Web取得・計算などの
+ドメイン仕様は `docs/domain/ai-consultation.md` が正である。
 
 ## 9. 保有と取引のモデル
 
