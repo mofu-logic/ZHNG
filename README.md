@@ -131,6 +131,7 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | 概念モデル・全体像・計算式・設計原則 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | デザインの型（部品目録・用語・トークン） | [DESIGN.md](DESIGN.md) |
 | 画面ごとの目的・表示項目・決定 | [docs/screens/](docs/screens/README.md) |
+| ドメイン仕様（画面に依らない仕様） | [docs/domain/](docs/domain/README.md) |
 | 決定の理由（なぜそう決めたか） | [docs/adr/](docs/adr/README.md) |
 | 運用手順（デプロイ・障害時確認など） | [docs/runbook.md](docs/runbook.md) |
 | テーブル・列・設定キーの意味 | [docs/data-dictionary.md](docs/data-dictionary.md) |

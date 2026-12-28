@@ -1157,7 +1157,7 @@ def test_wording_no_longer_says_ifrs_unsupported():
         REPO_ROOT / "web" / "app" / "core" / "ai_prompt.py",
         REPO_ROOT / "web" / "app" / "core" / "ai_tool_definitions.py",
         REPO_ROOT / "web" / "app" / "core" / "ai_tool_runners.py",
-        REPO_ROOT / "docs" / "screens" / "ai-consultation.md",
+        REPO_ROOT / "docs" / "domain" / "ai-consultation.md",
     ]
     for path in targets:
         text = path.read_text(encoding="utf-8")
