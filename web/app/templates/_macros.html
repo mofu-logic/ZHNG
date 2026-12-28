@@ -9,6 +9,15 @@
    Pass the sentence_breaks flag only for the AI-screening reason to
    break the popup text at each 。 (#757); the cell text and the
    light memos stay unchanged. #}
+{# Stock name link: the unified spec (#788) is that wherever a
+   stock name appears, it links to the stock detail page
+   (/stocks/<code>) in a new tab. Every screen renders it through
+   this macro so the shape cannot drift per screen. Not used on
+   the stock detail page itself, inside inputs / code-resolution
+   previews / edit-dialog titles, or for investment-trust fund
+   names (no detail page). #}
+{% macro name_link(code, name) %}{% if code %}<a href="/stocks/{{ code }}" target="_blank" rel="noopener"><span class="name">{{ name or '' }}</span></a>{% else %}<span class="name">{{ name or '' }}</span>{% endif %}{% endmacro %}
+
 {% macro code_link(code) %}{% if code %}<a href="https://finance.yahoo.co.jp/quote/{{ code }}" target="_blank" rel="noopener noreferrer">{{ code }}</a>{% endif %}{% endmacro %}
 
 {% macro memo_tip(text, wide=false, sentence_breaks=false) %}{% if text %}{% if text|length > 20 %}<span class="memo-tip{% if wide %} memo-tip-wide{% endif %}" tabindex="0" data-tip="{{ text|sentence_breaks if sentence_breaks else text }}" aria-describedby="tooltip-popover">{{ text[:20] }}…</span>{% else %}{{ text }}{% endif %}{% endif %}{% endmacro %}

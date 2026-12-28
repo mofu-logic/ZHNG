@@ -279,18 +279,18 @@ def test_summary_no_batch_section_or_data_link_when_normal(client, db):
     assert ("/data", "データ更新画面を開く") not in _section_links(page)
 
 
-def test_summary_candidate_name_still_links_to_candidates(client, db):
-    # 従来どおり: 到達した購入候補 → 購入候補。
+def test_summary_candidate_name_links_to_stock_detail(client, db):
+    # 統一仕様（#788）: 到達した購入候補の銘柄名も銘柄詳細へ別タブ。
     _seed_summary_scenario(db, client)
     section = _section(client.get("/summary").text, CANDIDATES_HEADING)
-    assert ("/candidates", CANDIDATE_NAME) in _section_links(section)
+    assert ("/stocks/7777", CANDIDATE_NAME) in _section_links(section)
 
 
-def test_summary_deadline_name_still_links_to_benefit_memos(client, db):
-    # 従来どおり: 優待期限アラート → 優待メモ。
+def test_summary_deadline_name_links_to_stock_detail(client, db):
+    # 統一仕様（#788）: 優待期限アラートの銘柄名も銘柄詳細へ別タブ。
     _seed_summary_scenario(db, client)
     section = _section(client.get("/summary").text, DEADLINE_HEADING)
-    assert ("/benefit-memos", HELD_NAME) in _section_links(section)
+    assert (f"/stocks/{HELD_CODE}", HELD_NAME) in _section_links(section)
 
 
 def test_summary_movers_code_link_to_yahoo_preserved(client, db):
