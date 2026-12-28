@@ -300,7 +300,7 @@ def test_debt_to_capital_without_annual_is_missing():
 # ------------------------------------------------- フリーキャッシュフロー
 
 def test_free_cash_flow_series():
-    line = _line(_section(), "- フリーキャッシュフロー:")
+    line = _line(_section(), "- フリーキャッシュフロー（営業CF＋投資CF）:")
     for year, fcf_m in FCF_M.items():
         assert f"{year}-03-31 {fcf_m:,}百万円" in line, line
     for word in ("営業CF", "投資CF", "EDINET"):
@@ -310,7 +310,7 @@ def test_free_cash_flow_series():
 def test_free_cash_flow_excludes_incomplete_years():
     annual = _annual()
     annual[5] = _period(2024, absent=("investing_cash_flow",))
-    line = _line(_section(annual), "- フリーキャッシュフロー:")
+    line = _line(_section(annual), "- フリーキャッシュフロー（営業CF＋投資CF）:")
     assert "2024-03-31" not in line, line
     assert "2026-03-31 8,000百万円" in line, line
 
@@ -318,13 +318,13 @@ def test_free_cash_flow_excludes_incomplete_years():
 def test_free_cash_flow_without_complete_year_is_missing():
     annual = [_period(year, absent=("operating_cash_flow",))
               for year in range(2019, 2027)]
-    _assert_missing(_section(annual), "- フリーキャッシュフロー:",
+    _assert_missing(_section(annual), "- フリーキャッシュフロー（営業CF＋投資CF）:",
                     "不足")
-    _assert_missing(_section([]), "- フリーキャッシュフロー:", "不足")
+    _assert_missing(_section([]), "- フリーキャッシュフロー（営業CF＋投資CF）:", "不足")
 
 
 def test_free_cash_flow_per_share():
-    line = _line(_section(), "- 1株当たりフリーキャッシュフロー:")
+    line = _line(_section(), "- 1株当たりフリーキャッシュフロー（営業CF＋投資CF）:")
     # 直近年度FCF 8,000百万円÷発行済株式総数80,000,000株＝100円。
     assert "100円" in line, line
     for word in ("8,000百万円", "80,000,000株", "自己株式を含む",
@@ -337,18 +337,18 @@ def test_free_cash_flow_per_share_latest_missing():
     annual = _annual()
     annual[-1] = _period(2026, absent=("investing_cash_flow",))
     _assert_missing(_section(annual),
-                    "- 1株当たりフリーキャッシュフロー:", "不足")
+                    "- 1株当たりフリーキャッシュフロー（営業CF＋投資CF）:", "不足")
 
 
 def test_free_cash_flow_per_share_shares_missing_or_zero():
     annual = _annual()
     annual[-1] = _period(2026, absent=("issued_shares",))
     _assert_missing(_section(annual),
-                    "- 1株当たりフリーキャッシュフロー:",
+                    "- 1株当たりフリーキャッシュフロー（営業CF＋投資CF）:",
                     "発行済株式総数")
     annual[-1] = _period(2026, values={"issued_shares": 0})
     _assert_missing(_section(annual),
-                    "- 1株当たりフリーキャッシュフロー:",
+                    "- 1株当たりフリーキャッシュフロー（営業CF＋投資CF）:",
                     "算出不可")
 
 
@@ -459,8 +459,8 @@ def test_interest_coverage_is_missing_with_reason():
 
 def test_all_new_lines_present_without_annual():
     section = _section([])
-    for prefix in ("- Debt-to-Capital:", "- フリーキャッシュフロー:",
-                   "- 1株当たりフリーキャッシュフロー:",
+    for prefix in ("- Debt-to-Capital:", "- フリーキャッシュフロー（営業CF＋投資CF）:",
+                   "- 1株当たりフリーキャッシュフロー（営業CF＋投資CF）:",
                    "- 配当CAGR:", "- P/S",
                    "- インタレスト・カバレッジ:"):
         _line(section, prefix)

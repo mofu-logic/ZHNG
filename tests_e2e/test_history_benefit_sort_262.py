@@ -152,15 +152,15 @@ def test_stock_events_sort_without_reload(page, app_server, db_url):
         "#panel-stock-events .fcount")).to_contain_text(
         "データ数：2件")
     # 初期順は発生日昇順: 2222（1/15）, 1111（2/1）。
-    _wait_codes(page, "#stock-events tbody td.code a",
+    _wait_codes(page, "#stock-events tbody td.code a:first-child",
                 ["2222", "1111"])
     page.evaluate("window.__no_reload_marker = 5")
     header = page.locator("#stock-events thead th", has_text="発生日")
     header.click()  # 昇順（初期順と同じ）
-    _wait_codes(page, "#stock-events tbody td.code a",
+    _wait_codes(page, "#stock-events tbody td.code a:first-child",
                 ["2222", "1111"])
     header.click()  # 降順
-    _wait_codes(page, "#stock-events tbody td.code a",
+    _wait_codes(page, "#stock-events tbody td.code a:first-child",
                 ["1111", "2222"])
     assert page.evaluate("window.__no_reload_marker") == 5
 
@@ -169,16 +169,16 @@ def _add_benefit_memos(db_url):
     with psycopg.connect(db_url) as conn:
         conn.execute(
             "UPDATE benefits SET shareholder_no = 'S-2',"
-            " deadline_1 = DATE '2026-05-01' WHERE code = '1111'")
+            " application_deadline = DATE '2026-05-01' WHERE code = '1111'")
         conn.execute(
             "INSERT INTO benefits(code, benefit_status,"
-            " shareholder_no, deadline_1) VALUES"
+            " shareholder_no, application_deadline) VALUES"
             " ('2222', 'あり', 'S-3', DATE '2026-06-01'),"
             " ('3333', 'あり', 'S-1', DATE '2026-04-01')"
             " ON CONFLICT(code) DO UPDATE SET"
             " benefit_status = EXCLUDED.benefit_status,"
             " shareholder_no = EXCLUDED.shareholder_no,"
-            " deadline_1 = EXCLUDED.deadline_1")
+            " application_deadline = EXCLUDED.application_deadline")
         conn.commit()
 
 
@@ -187,14 +187,14 @@ def test_benefit_memos_sort_without_reload(page, app_server, db_url):
     page.goto(app_server + "/benefit-memos")
     expect(page.locator("#benefit-memos tbody tr")).to_have_count(3)
     expect(page.locator(".fcount")).to_contain_text("データ数：3件")
-    _wait_codes(page, "#benefit-memos tbody td.code a",
+    _wait_codes(page, "#benefit-memos tbody td:first-child a:first-child",
                 ["1111", "2222", "3333"])
     page.evaluate("window.__no_reload_marker = 9")
     url_before = page.url
     header = page.locator(
         "#benefit-memos thead th", has_text="株主番号")
     header.click()  # 昇順: S-1(3333), S-2(1111), S-3(2222)
-    _wait_codes(page, "#benefit-memos tbody td.code a",
+    _wait_codes(page, "#benefit-memos tbody td:first-child a:first-child",
                 ["3333", "1111", "2222"])
     assert page.url == url_before
     assert page.evaluate("window.__no_reload_marker") == 9

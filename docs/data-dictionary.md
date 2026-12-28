@@ -59,6 +59,7 @@
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `name` | text | PK | 証券会社名。保有・注文・イベントの `broker` はこの値を論理参照する（NULL＝未指定） |
+| `sort_order` | integer | NN、既定0 | 表示順。設定画面の↑↓で変更し、証券会社を選ぶ選択肢の表示順にも使う。新規追加は末尾 |
 
 ### holdings（保有）
 
@@ -430,6 +431,7 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 | `top_k` | integer | | 生成パラメータ |
 | `repeat_penalty` | double precision | | 生成パラメータ |
 | `max_tool_rounds` | integer | | ツール往復上限。NULL＝既定上限 |
+| `sort_order` | integer | NN、既定0 | 表示順。設定画面の↑↓で変更し、AIを選ぶ画面の選択肢の順と初期選択にも使う。新規追加は末尾 |
 
 ### ai_skills（AIスキル）
 
@@ -456,13 +458,43 @@ AI相談で使うモデル接続。生成パラメータと往復上限は
 
 AIスクリーニング（Issue #667）専用の要望の雛形。個別銘柄の
 AI相談の要望テンプレート（ai_request_templates）とは共有しない。
-スクリーニングの実行結果は保存しないため、実行のテーブルは無い。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | テンプレートID |
 | `name` | text | NN | テンプレート名 |
 | `body` | text | NN | 要望本文 |
+
+### ai_screening_latest_run（AIスクリーニング直近実行）
+
+AIスクリーニングの点数と理由は直近の1回だけ保存する
+（Issue #769）。実行はこの単一行（id=1固定）で持ち、次回実行の
+開始時に前回分を置き換えるため履歴は蓄積しない。サーバ再起動で
+実行中のまま残った行は次回起動時に失敗として確定する。要望本文・
+使用した接続は保存しない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | integer | PK、CHECK (id = 1) | 単一行の固定ID |
+| `run_id` | text | NN | 実行ID（APIの実行識別子） |
+| `status` | text | NN | 状態（`running`／`succeeded`／`failed`／`cancelled`） |
+| `error` | text | | 実行全体の失敗理由 |
+| `started_epoch_ms` | bigint | NN | 開始時刻（epochミリ秒。APIの公開形と同値） |
+
+### ai_screening_latest_items（AIスクリーニング直近結果）
+
+直近1回の銘柄ごとの点数と理由。銘柄コードで1行ずつ持ち、
+銘柄ごとの完了のたびに更新する。銘柄コードに外部キーは付けない
+（保有銘柄・購入候補から消えた銘柄の結果も次回実行まで残し、
+戻れば表示に戻る）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `code` | text | PK | 銘柄コード |
+| `position` | integer | NN、UNIQUE | 実行順（表示中の並び） |
+| `status` | text | NN | 状態（`pending`／`succeeded`／`failed`／`cancelled`） |
+| `score` | double precision | | 点数（読み取れない・失敗時は空） |
+| `reason` | text | | 理由（失敗時は失敗理由） |
 
 ### ai_consultations（AI相談）
 
@@ -557,7 +589,10 @@ AI相談の要望テンプレート（ai_request_templates）とは共有しな�
 一覧URLを1行保持する。次回からは保存済みURLを先に取得して成否を
 判定し、一時障害が2回続いたとき（404／410はその場）だけ探し直し、
 取得確認できた新しいURLで置き換える。保有しなくなった銘柄の行も
-消さない。
+消さない。静的取得が403で描画取得で読めたURLは
+`fetch_via_renderer` を立て、次回以降は最初から描画取得を使う
+（Issue #739）。URLが置き換わったら新しいURLで成功したルートを
+記録し直す。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
@@ -566,6 +601,57 @@ AI相談の要望テンプレート（ai_request_templates）とは共有しな�
 | `found_at` | timestamptz | | そのURLを見つけて取得確認できた日時 |
 | `last_success_at` | timestamptz | | 最後にそのURLを取得できた日時 |
 | `consecutive_failures` | integer | NN、既定 0 | 保存済みURLの連続取得失敗回数（成功で0に戻る） |
+| `fetch_via_renderer` | boolean | NN、既定 false | 静的取得が403で描画取得で読めた印。真なら次回から最初から描画取得を使う |
+
+### ir_dividend_forecast_records（企業IR開示から拾った配当予想の記録）
+
+公式IRの開示PDFから抽出した配当予想の履歴（Issue #538、
+ADR 040・041）。第一段階は記録だけを行い、表示・計算には
+使わない。記録は対象期間ごとに分け、1開示に当期・翌期両方の
+予想があれば両方記録する。同一性は「開示＋対象期間」で、同じ
+開示を複数経路で見つけても期ごとに二重記録しない。訂正開示は
+新しい記録として積む。確定した記録（`recorded`・`undetermined`・
+`rejected`）は再抽出せず、取得・抽出の失敗（`failed`）は次回
+発見時に再抽出して更新する。対象期間が特定できない行は
+`period_end_date` が NULL で、同じ開示では1件だけに保つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 記録ID |
+| `code` | text | NN | 銘柄コード |
+| `disclosure_key` | text | NN | 同じ開示の同一性キー（銘柄コード＋開示PDFのURL。PDFが無い場合は見出し・一覧URL・候補の開示日で代用）。記録の同一性は `period_end_date` との組で一意（NULL 同士も重複とみなす） |
+| `headline` | text | | 開示の見出し |
+| `list_url` | text | | 発見した公式IR一覧ページのURL |
+| `pdf_url` | text | | 開示PDFへの直接リンク |
+| `disclosure_date` | date | | 開示日（抽出値。無ければ候補の開示日） |
+| `period_end_date` | date | | 対象期間の期末日 |
+| `interim_dividend` | numeric | | 中間配当（1株あたり円。年間合計の構成としての中間分） |
+| `year_end_dividend` | numeric | | 期末配当（1株あたり円） |
+| `annual_dividend` | numeric | | 年間配当（1株あたり円。特別配当・記念配当を含む。無配明記は0） |
+| `annual_is_calculated` | boolean | NN、既定 false | 年間額が中間＋期末のプログラム計算かどうか |
+| `special_dividend` | numeric | | 特別配当・記念配当の額（1株あたり円。年間額に含まれる分の別記録） |
+| `is_undetermined` | boolean | NN、既定 false | その対象期間の配当予想が「未定」開示かどうか。他の検証に落ちて `rejected` になった場合も真のまま残る |
+| `is_no_dividend` | boolean | NN、既定 false | 無配明記かどうか |
+| `evidence` | text | | 根拠箇所の引用 |
+| `status` | text | NN、CHECK | 状態（`recorded` 検証通過・記録のみ／`undetermined` 未定で他の検証は通過（年間額は NULL、表示に含めるかは採用段階で決める）／`rejected` 検証で不採用／`failed` 取得・抽出失敗） |
+| `reason` | text | | 不採用・失敗の理由。`undetermined` の場合は未定のため使わない旨 |
+| `extracted_at` | timestamptz | | 抽出を実行した日時 |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+| `updated_at` | timestamptz | NN、既定 now() | 更新日時（失敗記録の再抽出時） |
+
+### ir_dividend_forecast_discoveries（配当予想記録の発見来歴）
+
+同じ開示を複数の発見経路で見つけた場合の来歴。記録は期ごとに
+分かれるため、発見来歴は期ごとの記録それぞれに両経路分残す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 行ID |
+| `record_id` | integer | NN、FK → `ir_dividend_forecast_records(id)` ON DELETE CASCADE | 紐づく記録 |
+| `discovery_route` | text | NN | 発見経路（`summary_news` 保有株のニュース。将来の専用巡回もここに増える） |
+| `discovery_run_id` | bigint | | 発見した実行のID（経路ごとの実行を指すため外部キーは付けない） |
+| `candidate_disclosure_date` | date | | 発見時点で分かっていた開示日 |
+| `discovered_at` | timestamptz | NN、既定 now() | 発見日時 |
 
 ### asset_items（資産項目）
 
@@ -690,10 +776,10 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | キー | 型 | 既定 | 意味・導出 |
 | --- | --- | --- | --- |
 | `tax_rate` | 数値（割合） | 0.20315 | 源泉徴収税率。表示は%換算 |
-| `target_dividend_total` | 数値（円） | 0 | 年間配当目標 |
+| `target_dividend_total` | 数値（円） | 0 | 目標：年間配当予想（税引き前）。税引き後・月あたりは換算で出す |
 | `target_yield_buy` | 数値（割合） | 0 | 目標：平均取得利回り |
 | `target_yield_now` | 数値（割合） | 0 | 目標：平均配当利回り |
-| `target_yield_portfolio` | 数値（割合） | 0.04 | 目標：配当利回り |
+| `target_yield_portfolio` | 数値（割合） | 0.04 | 目標：保有株 配当利回り |
 | `log_retention_days` | 数値（日） | 90 | 動作ログの保持期間 |
 | `benefit_deadline_alert_days` | 数値（日） | 30 | 優待期限アラートの対象日数（0〜3650の範囲外は既定に戻す） |
 | `otel_enabled` | 真偽 | false | OTLP/HTTP での外部送信の有効化 |
@@ -701,10 +787,12 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
+| `kpi_card_settings` | 文字列（JSON） | （行なし） | 保有銘柄一覧のKPIカードの表示／非表示・並び順・1行の表示項目数（`{columns, cards: [{id, visible}]}`）。行が無い・壊れている場合は既定（現行9枚を表示、追加5枚を非表示、1行3項目）。保存に無いカードは末尾へ非表示で足す |
 
-導出値で保存しないもの：月あたり所得（税引き後）の
-目標は `年間配当目標 ×（1 − 税率）÷ 12`（四捨五入）を
-表示時に再計算する。保存行は持たない（旧キー
+導出値で保存しないもの：年間配当予想（税引き後）の目標は
+`年間配当目標（税引き前）×（1 − 税率）`（四捨五入）、
+月あたり配当（税引き後）の目標はその12分の1（四捨五入）
+を表示時に換算する。保存行は持たない（旧キー
 `target_monthly_income`・`confirm_dialogs_enabled`・
 `fetch_start_time`（夜間バッチ開始時刻、01:00 JST固定化に
 伴い廃止、Issue #637）は廃止済みで、マイグレーションで

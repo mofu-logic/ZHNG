@@ -42,8 +42,8 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
     assert 'data-sort="y_buy">取得利回り</th>' in page
     assert 'data-sort="y_now">配当利回り</th>' in page
     assert 'data-sort="yb_now">優待込み利回り</th>' in page
-    # 利回りフィルタの選択肢
-    assert '<option value="ybnow">優待込み利回り</option>' in page
+    # 利回りフィルタは種別ごとの2行1枠（#788）
+    assert "<span>優待込み利回り（%）</span>" in page
     # KPIラベル（並び順も含めて固定する）
     labels = re.findall(r'<div class="k">([^<]+)', page)
     assert labels == [
@@ -51,11 +51,11 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
         "投資信託 評価額合計",
         "損益合計",
         "年間配当予想（税引き前）",
+        "月あたり配当（税引き後）",
         "分配金1年分期待値",
-        "月あたり所得（税引き後）",
+        "保有株 配当利回り",
         "平均配当利回り",
         "平均取得利回り",
-        "配当利回り",
     ], labels
     _assert_no_old_terms(page)
 
@@ -83,11 +83,11 @@ def test_settings_yield_target_labels(client, db):
     page = client.get("/settings").text
     assert "目標：平均取得利回り（%）" in page
     assert "目標：平均配当利回り（%）" in page
-    assert "目標：配当利回り（%）" in page
+    assert "目標：保有株 配当利回り（%）" in page
     # 保存時の項目名表示（FIELD_LABELS）も同じ呼称に揃える
     assert "target_yield_buy_pct: '目標：平均取得利回り'" in page
     assert "target_yield_now_pct: '目標：平均配当利回り'" in page
-    assert "target_yield_portfolio_pct: '目標：配当利回り'" in page
+    assert "target_yield_portfolio_pct: '目標：保有株 配当利回り'" in page
     _assert_no_old_terms(page)
 
 

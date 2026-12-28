@@ -24,16 +24,12 @@ def _compact(text):
 
 # ------------------------------------------------- 5. settings 読み取り専用欄
 
-def test_settings_readonly_monthly_income_uses_surface_hover_bg():
+def test_settings_monthly_dividend_is_editable():
+    # #780で月あたり配当（税引き後）の入力制限（readonly）を撤廃した。
     src = _read("settings.html")
-    m = re.search(r'<input[^>]*name="target_monthly_income"[^>]*>', src)
-    assert m, "settings.html に target_monthly_income の入力欄がない"
-    tag = _compact(m.group(0))
-    assert "background:var(--color-surface-hover)" in tag, (
-        "読み取り専用入力欄の背景は #eef1f6 ではなく "
-        "var(--color-surface-hover) を使う"
-    )
-    assert "#eef1f6" not in tag
+    m = re.search(r'<input[^>]*name="target_monthly_dividend"[^>]*>', src)
+    assert m, "settings.html に target_monthly_dividend の入力欄がない"
+    assert "readonly" not in m.group(0)
 
 
 # ------------------------------------------------- 6. data 進捗表記

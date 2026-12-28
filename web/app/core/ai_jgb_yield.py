@@ -25,6 +25,7 @@ from pathlib import Path
 import httpx
 
 from app.timezones import JST
+from app.tuning import TUNING
 
 logger = logging.getLogger("stock-app")
 
@@ -33,7 +34,8 @@ CURRENT_MONTH_URL = (
 ALL_PERIOD_URL = (
     "https://www.mof.go.jp/jgbs/reference/interest_rate/"
     "data/jgbcm_all.csv")
-TIMEOUT_SECONDS = 30
+# 値は tuning.toml が正（Issue #740）。
+TIMEOUT_SECONDS = TUNING.jgb_yield.timeout_seconds
 
 # キャッシュファイルの置き場。既定は compose でホスト側 ./cache を
 # バインドマウントする /srv/cache 配下（コンテナ再作成で消えない）。

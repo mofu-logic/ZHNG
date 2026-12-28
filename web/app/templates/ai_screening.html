@@ -1,22 +1,25 @@
 {% extends "base.html" %}
+{% block title_suffix %} - AIスクリーニング{% endblock %}
 {% from "_macros.html" import help_tip, policy_checks %}
 {% block content %}
 <div class="pagehead">
   <h1>AIスクリーニング</h1>
-  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。結果は保存されません（履歴に残りません）。点数の尺度は要望で指定できます。", tip_right=true) }}
+  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。点数と理由は直近の1回だけ保存され、次回実行で置き換わります。点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
 </div>
 
-<h2>AIスクリーニング</h2>
 <div class="section-body">
 {% if not connections %}
 <div class="note">モデル接続が未登録です。AIスクリーニングを使うには、<a href="/settings?tab=ai">設定画面</a>でAIモデル接続を登録してください。</div>
 {% endif %}
-<form id="screening-form" style="display:grid; gap:10px; max-width:640px">
-  <label>要望テンプレート
-    <select id="screening-template">
-      <option value="">選択してください</option>
-      {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
-    </select>
+<form class="stack-form" id="screening-form">
+  <label>テンプレート
+    <span class="inline-row-8">
+      <select id="screening-template">
+        <option value="">選択してください</option>
+        {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
+      </select>
+      <button type="button" class="delbtn" id="screening-template-delete" aria-label="選択中のテンプレートを削除する" disabled>削除</button>
+    </span>
   </label>
   <label>使用するAI
     <select id="screening-connection">
@@ -24,86 +27,85 @@
       {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
-  <label>要望
-    <textarea id="screening-request" rows="5" style="width:100%" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
-    <span class="hint">要望が評価の観点になります。点数の尺度も要望で指定できます（指定が無ければAIが決め、理由に明記します）</span>
+  <label><span class="inline-label-row">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。点数の尺度（例：100点満点）もここで指定できます。指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
+    <textarea class="w-full" id="screening-request" rows="5" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
   </label>
-  <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
-    <button type="button" class="subbtn" id="screening-template-save">要望テンプレートを保存する</button>
-    <button type="button" id="screening-run"{% if not connections or not rows or running_run %} disabled{% endif %}>表示中の銘柄で実行する</button>
-    <button type="button" class="subbtn" id="screening-stop"{% if not running_run %} style="display:none"{% endif %}>停止する</button>
+  <div class="exec-row">
+    <button type="button" class="subbtn" id="screening-template-save">テンプレートを保存する</button>
+    <button type="button" id="screening-run"{% if not connections or not rows or (latest_run and latest_run.status == 'running') %} disabled{% endif %}>表示中の銘柄で実行する</button>
+    <button type="button" class="subbtn" id="screening-stop"{% if not latest_run or latest_run.status != 'running' %} hidden{% endif %}>停止する</button>
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
-    <span id="screening-progress">{% if running_run %}{{ running_run.done_count }}／{{ running_run.total_count }}銘柄 完了{% endif %}</span>
+    <span id="screening-progress">{% if latest_run %}{{ latest_run.done_count }}／{{ latest_run.total_count }}銘柄 完了{% if latest_run.status == 'succeeded' %}（完了しました）{% elif latest_run.status == 'cancelled' %}（停止しました）{% elif latest_run.status == 'failed' %}（失敗しました）{% endif %}{% if latest_run.error %} {{ latest_run.error }}{% endif %}{% endif %}</span>
   </div>
-  <div class="save-error" id="screening-error" style="display:none"></div>
+  <div class="inline-error is-hidden" id="screening-error"></div>
 </form>
 </div>
 
-<div class="filters" style="margin-top:14px">
+<div class="filters mt-14">
   <label>区分
     <select id="sf-category">
       <option value="">すべて</option>
-      <option value="held">保有のみ</option>
-      <option value="candidate">候補のみ</option>
-      <option value="both">両方</option>
+      <option value="held"{% if filter_state.category == 'held' %} selected{% endif %}>保有銘柄</option>
+      <option value="candidate"{% if filter_state.category == 'candidate' %} selected{% endif %}>購入候補</option>
+      <option value="both"{% if filter_state.category == 'both' %} selected{% endif %}>両方</option>
     </select>
   </label>
   <div class="filter-item">
     <div class="filter-row">
       <span class="filter-row-label">選び方</span>
-      <label><input type="radio" name="sf-policy-match" value="any" checked> いずれか</label>
-      <label><input type="radio" name="sf-policy-match" value="all"> すべて</label>
+      <label><input type="radio" name="sf-policy-match" value="any"{% if filter_state.policy_match != 'all' %} checked{% endif %}> いずれか</label>
+      <label><input type="radio" name="sf-policy-match" value="all"{% if filter_state.policy_match == 'all' %} checked{% endif %}> すべて</label>
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="sf-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
+      <div class="choice-row" id="sf-policy-checks">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>業種
     <select id="sf-industry">
       <option value="">すべて</option>
-      {% for value, label in industries %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+      {% for value, label in industries %}<option value="{{ value }}"{% if value == filter_state.industry %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </label>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>現在値</span><label>上限：<input type="number" id="sf-price-max" step="any" aria-label="現在値上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-price-min" step="any" aria-label="現在値下限"></label></div>
+    <div class="filter-row"><span>現在値</span><label>上限：<input type="number" id="sf-price-max" step="any" aria-label="現在値上限" value="{{ filter_state.price_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-price-min" step="any" aria-label="現在値下限" value="{{ filter_state.price_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="sf-yield-max" step="any" aria-label="配当利回り（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-yield-min" step="any" aria-label="配当利回り（%）下限"></label></div>
+    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="sf-yield-max" step="any" aria-label="配当利回り（%）上限" value="{{ filter_state.yield_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-yield-min" step="any" aria-label="配当利回り（%）下限" value="{{ filter_state.yield_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="sf-benefit-yield-max" step="any" aria-label="優待込み利回り（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-benefit-yield-min" step="any" aria-label="優待込み利回り（%）下限"></label></div>
+    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="sf-benefit-yield-max" step="any" aria-label="優待込み利回り（%）上限" value="{{ filter_state.benefit_yield_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-benefit-yield-min" step="any" aria-label="優待込み利回り（%）下限" value="{{ filter_state.benefit_yield_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>PER</span><label>上限：<input type="number" id="sf-per-max" step="any" aria-label="PER上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-per-min" step="any" aria-label="PER下限"></label></div>
+    <div class="filter-row"><span>PER</span><label>上限：<input type="number" id="sf-per-max" step="any" aria-label="PER上限" value="{{ filter_state.per_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-per-min" step="any" aria-label="PER下限" value="{{ filter_state.per_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="sf-pbr-max" step="any" aria-label="PBR上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-pbr-min" step="any" aria-label="PBR下限"></label></div>
+    <div class="filter-row"><span>PBR</span><label>上限：<input type="number" id="sf-pbr-max" step="any" aria-label="PBR上限" value="{{ filter_state.pbr_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-pbr-min" step="any" aria-label="PBR下限" value="{{ filter_state.pbr_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="sf-equity-max" step="any" aria-label="自己資本比率（%）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-equity-min" step="any" aria-label="自己資本比率（%）下限"></label></div>
+    <div class="filter-row"><span>自己資本比率（%）</span><label>上限：<input type="number" id="sf-equity-max" step="any" aria-label="自己資本比率（%）上限" value="{{ filter_state.equity_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-equity-min" step="any" aria-label="自己資本比率（%）下限" value="{{ filter_state.equity_min }}"></label></div>
   </div>
   <div class="filter-item filter-range">
-    <div class="filter-row"><span>時価総額（百万円）</span><label>上限：<input type="number" id="sf-market-cap-max" step="any" aria-label="時価総額（百万円）上限"></label></div>
-    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-market-cap-min" step="any" aria-label="時価総額（百万円）下限"></label></div>
+    <div class="filter-row"><span>時価総額（百万円）</span><label>上限：<input type="number" id="sf-market-cap-max" step="any" aria-label="時価総額（百万円）上限" value="{{ filter_state.market_cap_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="sf-market-cap-min" step="any" aria-label="時価総額（百万円）下限" value="{{ filter_state.market_cap_min }}"></label></div>
   </div>
   <label>優待
     <select id="sf-benefit">
       <option value="">すべて</option>
-      <option>あり</option><option>なし</option>
-      <option>未設定</option><option>廃止</option>
+      <option{% if filter_state.benefit_status == 'あり' %} selected{% endif %}>あり</option><option{% if filter_state.benefit_status == 'なし' %} selected{% endif %}>なし</option>
+      <option{% if filter_state.benefit_status == '未設定' %} selected{% endif %}>未設定</option><option{% if filter_state.benefit_status == '廃止' %} selected{% endif %}>廃止</option>
     </select>
   </label>
   <label>権利確定月
     <select id="sf-record-month">
       <option value="">すべて</option>
-      {% for m in range(1, 13) %}<option value="{{ m }}">{{ m }}月</option>{% endfor %}
+      {% for m in range(1, 13) %}<option value="{{ m }}"{% if filter_state.record_month == m|string %} selected{% endif %}>{{ m }}月</option>{% endfor %}
     </select>
   </label>
   <button type="button" id="sf-clear">フィルタをクリア</button>
@@ -137,8 +139,8 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}<div class="note" style="margin-top:10px">保有銘柄も購入候補もまだありません。</div>{% endif %}
-<div class="note" id="sf-empty" style="margin-top:10px; display:none">選択した条件に合う銘柄はありません。</div>
+{% if not rows %}<div class="note mt-10">保有銘柄も購入候補もまだありません。</div>{% endif %}
+<div class="note mt-10 is-hidden" id="sf-empty">選択した条件に合う銘柄はありません。</div>
 
 <script>
   // Server-side filtering and sorting (ADR-008): changing a filter
@@ -153,7 +155,7 @@
   const targetCount = document.getElementById('screening-target-count');
   const screeningHeaders = Array.from(
     screeningTable.querySelectorAll('thead th'));
-  const TOTAL_ROWS = {{ rows|length }};
+  const TOTAL_ROWS = {{ total_rows }};
   const NUMERIC_FILTERS = [
     ['price', 'sf-price'], ['yield', 'sf-yield'],
     ['benefit_yield', 'sf-benefit-yield'], ['per', 'sf-per'],
@@ -167,9 +169,9 @@
   let running = false;
   let stopRequested = false;
   let pollTimer = null;
-  // 実行中の実行（再読み込み・別タブからの再接続用）。完了した
-  // 実行は渡されない（結果は保存しない）。
-  const INITIAL_RUN = {{ running_run|tojson }};
+  // 直近の1回（Issue #769）。実行中なら再読み込み・別タブからの
+  // 再接続用で、完了後は保存済み結果の復元用。
+  const INITIAL_RUN = {{ latest_run|tojson }};
 
   const runBtn = document.getElementById('screening-run');
   const stopBtn = document.getElementById('screening-stop');
@@ -177,6 +179,8 @@
   const connectionSelect = document.getElementById('screening-connection');
   const requestArea = document.getElementById('screening-request');
   const templateSelect = document.getElementById('screening-template');
+  const templateDeleteBtn =
+    document.getElementById('screening-template-delete');
 
   function screeningStripe() {
     Array.from(screeningTbody.querySelectorAll('tr')).forEach((r, i) => {
@@ -226,10 +230,12 @@
     if (refreshAbort) refreshAbort.abort();
     const controller = new AbortController();
     refreshAbort = controller;
+    const params = filterParams();
+    saveFilterCookie('ai-screening-table', params);
     let html;
     try {
       const r = await fetch(
-        '/ai-screening/rows?' + filterParams().toString(),
+        '/ai-screening/rows?' + params.toString(),
         {signal: controller.signal});
       html = await r.text();
     } catch (e) {
@@ -242,7 +248,7 @@
     screeningCount.textContent = 'データ数：' + count + '件';
     targetCount.textContent = '対象銘柄：' + count + '件';
     document.getElementById('sf-empty').style.display =
-      (TOTAL_ROWS && count === 0) ? '' : 'none';
+      (TOTAL_ROWS && count === 0) ? 'block' : 'none';
     screeningStripe();
     if (lastRun) applyRun(lastRun);
     updateRunButton();
@@ -296,11 +302,62 @@
   // Selecting a request template fills the request area with its
   // body (the templates are screening-only, not shared with the
   // per-stock consultation).
+  function updateTemplateDeleteButton() {
+    // 選択中のみ有効。未選択時は隠さず無効化する。実行中も
+    // 削除できる（実行は送信済みの内容で進むため影響しない）。
+    templateDeleteBtn.disabled = !templateSelect.value;
+  }
   templateSelect.addEventListener('change', () => {
     const option = templateSelect.selectedOptions[0];
     if (option && option.value) {
       requestArea.value = option.dataset.body || '';
     }
+    updateTemplateDeleteButton();
+  });
+
+  // 削除：確認ダイアログ→実行→結果ダイアログの共通フロー。
+  // 削除できたらリストへすぐ反映し、選択は「選択してください」に
+  // 戻す。スクリーニング内容欄の入力は残す（誤って消しても
+  // そのまま名前を付けて保存し直せる）。
+  templateDeleteBtn.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const option = templateSelect.selectedOptions[0];
+    if (!option || !option.value) return;
+    const id = option.value;
+    const name = option.textContent;
+    await withBusy(btn, () => runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: 'テンプレートを削除しますか？',
+        message: '「' + name + '」を削除します。'
+          + '削除したテンプレートは元に戻せません。',
+        okText: '削除する',
+        cancelText: 'キャンセル',
+        danger: true,
+      }),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/ai-screening-request-templates/'
+            + encodeURIComponent(id),
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'テンプレートを削除できませんでした',
+            message: apiFailureMessage(
+              d, r.status, 'エラーが発生しました'),
+          });
+          return false;
+        }
+        option.remove();
+        templateSelect.value = '';
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: '「' + name + '」を削除しました。',
+    }));
+    // withBusy がボタンを戻すため、選択状態に合わせて無効化し直す
+    updateTemplateDeleteButton();
   });
 
   function askTemplateName(defaultName) {
@@ -311,11 +368,9 @@
       const t = document.createElement('div');
       t.className = 'dlg-title';
       t.id = 'screening-template-title';
-      t.textContent = '要望テンプレートを保存する';
+      t.textContent = 'テンプレートを保存する';
       const form = document.createElement('div');
-      form.className = 'addform';
-      form.style.display = 'grid';
-      form.style.gap = '10px';
+      form.className = 'addform stack-form';
       const label = document.createElement('label');
       label.textContent = '名前';
       const input = document.createElement('input');
@@ -353,8 +408,8 @@
       const body = requestArea.value.trim();
       if (!body) {
         await showDialog({
-          title: '要望テンプレートを保存できませんでした',
-          message: '要望を入力してから保存してください。',
+          title: 'テンプレートを保存できませんでした',
+          message: 'スクリーニング内容を入力してから保存してください。',
         });
         return;
       }
@@ -376,7 +431,7 @@
         const d = await r.json().catch(() => ({}));
         if (!r.ok) {
           await showDialog({
-            title: '要望テンプレートを保存できませんでした',
+            title: 'テンプレートを保存できませんでした',
             message: apiFailureMessage(
               d, r.status, 'エラーが発生しました'),
           });
@@ -393,7 +448,8 @@
           templateSelect.appendChild(option);
           templateSelect.value = String(d.id);
         }
-        showToast('要望テンプレートを保存しました');
+        updateTemplateDeleteButton();
+        showToast('テンプレートを保存しました');
       });
     });
 
@@ -401,6 +457,17 @@
   // The running stock shows the running status (spinner + label +
   // elapsed clock) in its reason cell, like the per-stock
   // consultation. Completed scores and reasons stay in the table.
+  // 理由ポップアップだけ句点「。」ごとに改行する（#757、B案）。
+  // サーバ描画側（app.formatting.break_sentences）と同じ規則:
+  // 閉じ括弧・引用符の後ろで改行し、助詞で文が続く場合と
+  // 既存の改行・末尾の句点では増やさない。
+  function breakSentences(text) {
+    return text.replace(
+      /(。+[」』）)】〕〉》\]｝}”’"']*)([ \t　]*)(\r?\n|$|[とはがをにでもやの、])?/g,
+      (m, end, spaces, keep, offset, whole) =>
+        (keep !== undefined || offset + m.length === whole.length)
+          ? m : end + '\n');
+  }
   function formatScore(score) {
     if (score === null || score === undefined) return '';
     return String(Math.round(score * 100) / 100);
@@ -418,7 +485,12 @@
       if (item.started_epoch_ms) {
         clock.dataset.elapsedStart = item.started_epoch_ms;
       }
-      clock.textContent = '経過 0:00';
+      // ポーリングのたびにセルを作り直すため、初期表示も開始時刻
+      // からの実経過にする（0:00で描くと次の1秒tickまで戻って
+      // 見える。Issue #750）。
+      clock.textContent = '経過 ' + (item.started_epoch_ms
+        ? formatElapsedClock((Date.now() - item.started_epoch_ms) / 1000)
+        : '0:00');
       wrap.append(spinner, document.createTextNode('回答作成中 '), clock);
       cell.appendChild(wrap);
       return;
@@ -426,9 +498,9 @@
     const reason = item.reason || '';
     if (reason.length > 20) {
       const span = document.createElement('span');
-      span.className = 'memo-tip';
+      span.className = 'memo-tip memo-tip-wide';
       span.tabIndex = 0;
-      span.dataset.tip = reason;
+      span.dataset.tip = breakSentences(reason);
       span.setAttribute('aria-describedby', 'tooltip-popover');
       span.textContent = reason.slice(0, 20) + '…';
       cell.appendChild(span);
@@ -468,11 +540,12 @@
       const r = await fetch(
         '/api/v1/ai-screening-runs/' + encodeURIComponent(currentRunId));
       if (r.status === 404) {
-        // 結果は保存しないため、サーバ再起動などで実行が
-        // 消えたら追跡を止める（表の点数・理由はそのまま残る）。
+        // 別の実行に置き換わったなどで実行が見つからなければ
+        // 追跡を止める（表の点数・理由はそのまま残り、再読み込み
+        // すると保存済みの直近1回が表示される）。
         finishRunUi();
         progressEl.textContent =
-          '実行の状態を取得できませんでした（結果は保存されません）';
+          '実行の状態を取得できませんでした';
         return;
       }
       if (!r.ok) throw new Error('poll ' + r.status);
@@ -495,7 +568,7 @@
     if (!request) {
       await showDialog({
         title: 'AIスクリーニングを実行できませんでした',
-        message: '要望を入力してください。要望が評価の観点になります。',
+        message: 'スクリーニング内容を入力してください。スクリーニング内容が評価の観点になります。',
       });
       return;
     }
@@ -531,7 +604,7 @@
       currentRunId = d.id;
       running = true;
       stopRequested = false;
-      stopBtn.style.display = '';
+      stopBtn.style.display = 'block';
       stopBtn.disabled = false;
       screeningTbody.querySelectorAll('[data-score]')
         .forEach(cell => { cell.textContent = ''; });
@@ -587,14 +660,17 @@
         .querySelectorAll('input'));
     screeningStripe();
     if (INITIAL_RUN) {
-      // 実行中に再読み込み・別タブで開いた場合の再接続:
-      // 進捗確認（ポーリング）と停止を再開する。
-      currentRunId = INITIAL_RUN.id;
-      running = true;
-      stopBtn.style.display = '';
-      stopBtn.disabled = false;
+      // 直近の1回を表と進捗へ反映する。実行中なら再読み込み・
+      // 別タブからの再接続として進捗確認（ポーリング）と停止を
+      // 再開し、完了後は保存済み結果の表示だけにする。
       applyRun(INITIAL_RUN);
-      pollTimer = setTimeout(pollRun, 500);
+      if (INITIAL_RUN.status === 'running') {
+        currentRunId = INITIAL_RUN.id;
+        running = true;
+        stopBtn.style.display = 'block';
+        stopBtn.disabled = false;
+        pollTimer = setTimeout(pollRun, 500);
+      }
     }
     updateRunButton();
   });

@@ -1,9 +1,9 @@
-{% from "_macros.html" import benefit_cell, code_link, memo_tip %}
+{% from "_macros.html" import benefit_cell, code_link, memo_tip, name_link %}
   {% for r in rows %}
     <tr data-code="{{ r.code }}"{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="nowrap">{{ r.category }}</td>
       <td class="code">{{ code_link(r.code) }}</td>
-      <td><a href="/stocks/{{ r.code }}" target="_blank" rel="noopener"><span class="name">{{ r.name or '' }}</span></a></td>
+      <td>{{ name_link(r.code, r.name) }}</td>
       <td class="nowrap">{{ r.policy or '' }}</td>
       <td class="nowrap">{{ r.industry or '―' }}</td>
       <td class="num">{{ r.close_price|price }}</td>
@@ -16,6 +16,6 @@
       <td>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="nowrap">{% if r.benefit_record_months %}{{ r.benefit_record_months|map('string')|join('月・') }}月{% else %}―{% endif %}</td>
       <td class="num" data-score>{{ r.score|price if r.score is not none else '' }}</td>
-      <td data-reason>{{ memo_tip(r.reason) }}</td>
+      <td data-reason>{{ memo_tip(r.reason, wide=true, sentence_breaks=true) }}</td>
     </tr>
   {% endfor %}

@@ -124,7 +124,7 @@ def _assert_template_places_count_inside_tbltoolbar(src, count_id):
     assert m, f"{count_id}: static .tbltoolbar with the count at its left end missing"
     assert src.count(f'id="{count_id}"') == 1, count_id
     # そのツールバー行が表（.tblwrap）より前にあること。
-    tblwrap_at = src.find('<div class="tblwrap"', m.end())
+    tblwrap_at = src.find('<div class="tblwrap', m.end())
     assert tblwrap_at > m.start(), count_id
     # 単独の div 行の形が残っていないこと。
     assert f'<div><span class="fcount" id="{count_id}">' not in src, count_id

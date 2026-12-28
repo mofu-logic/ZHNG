@@ -1,7 +1,7 @@
 """AIスクリーニング画面の表のデータ取得（Issue #667）。
 
 母集団は保有銘柄（holdings）と購入候補（candidates）の和集合で、
-銘柄ごとに1行とする。区分は保有のみ／候補のみ／両方。
+銘柄ごとに1行とする。区分は保有銘柄／購入候補／両方。
 現在値は current_prices（終値が無ければ最新スナップショットの
 前日終値、購入候補画面と同じ代替）、配当・指標は読み口
 current_indicators（項目ごとに値のある直近行）から引く。
@@ -9,12 +9,13 @@ current_indicators（項目ごとに値のある直近行）から引く。
 計算し、優待込みの前提株数は保有合計株数（無ければ100株）。
 
 絞り込み・並べ替えはサーバ側（DB）で行う（ADR-008）。
-点数・理由は実行結果（メモリ上、core.ai_screening）から
-後から重ねるため、ここでは空で返す。点数・理由の並べ替えだけは
-実行結果がDBに無いためサーバプロセス内で行う。
+点数・理由は直近の実行結果（core.ai_screening、直近1回だけ
+保存）から後から重ねるため、ここでは空で返す。点数・理由の
+並べ替えは重ねた結果をサーバプロセス内で並べ替える。
 """
 
 from app.core.current_indicators import indicators_join_sql
+from app.core.current_prices import prices_join_sql
 from app.core.yield_change import (
     benefit_yield_sql,
     dividend_yield_sql,
@@ -35,7 +36,7 @@ _BENEFIT_YIELD_SQL = (
 
 _CATEGORY_SQL = (
     "(CASE WHEN u.held AND u.candidate THEN '両方'"
-    " WHEN u.held THEN '保有のみ' ELSE '候補のみ' END)"
+    " WHEN u.held THEN '保有銘柄' ELSE '購入候補' END)"
 )
 
 _UNIVERSE_SQL = """
@@ -58,7 +59,7 @@ _FROM_SQL = """
     LEFT JOIN stocks s ON s.code = u.code
     LEFT JOIN stock_judgments j ON j.code = u.code
     LEFT JOIN benefits ben ON ben.code = u.code
-    LEFT JOIN current_prices cp ON cp.code = u.code
+""" + prices_join_sql("u.code", "cp") + """
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
                FROM holdings GROUP BY code) tot ON tot.code = u.code
 """ + indicators_join_sql("u.code", "snap")
@@ -97,7 +98,7 @@ _SORT_SQL = {
         " unnest(ben.benefit_record_months) AS m), 0)"),
 }
 
-# 実行結果（点数・理由）で並べ替える列。DBには無いため
+# 実行結果（点数・理由）で並べ替える列。重ねた結果を
 # サーバプロセス内で並べ替える。
 RESULT_SORT_KEYS = ("score", "reason")
 

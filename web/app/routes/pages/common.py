@@ -6,6 +6,9 @@
 """
 import re
 from datetime import timedelta
+from urllib.parse import unquote
+
+from starlette.datastructures import QueryParams
 
 
 def _prev_trading_date(d, prev_snap_date):
@@ -37,3 +40,48 @@ def saved_sort(request, table_id):
     if not _SORT_KEY_RE.match(key):
         return None, None
     return key, direction
+
+
+# 保存済みフィルタ（Issue #760）: 「フィルタをクリア」がある画面
+# だけ、フィルタ入力一式を Cookie（filter_<表id>、値は条件の
+# クエリ文字列を encodeURIComponent したもの）に保存し、サーバが
+# 初期描画の時点で絞り込んで描く（ソート保存 #721 と同じ方式。
+# DESIGN.md 第6節）。書き込みは base.html の共通スクリプト
+# （saveFilterCookie）が行い、ここでは読み取りと検証だけを持つ。
+# 許可キー以外・長すぎる値は捨て、安全に初期状態へ落とす。
+_FILTER_COOKIE_MAX = 3000
+_FILTER_VALUE_MAX = 200
+
+
+def saved_filter(request, table_id, allowed_keys):
+    """Cookie の保存済みフィルタを QueryParams で返す。無ければ空。"""
+    value = request.cookies.get(f"filter_{table_id}") or ""
+    if not value or len(value) > _FILTER_COOKIE_MAX:
+        return QueryParams()
+    try:
+        decoded = unquote(value, errors="strict")
+    except (UnicodeDecodeError, ValueError):
+        return QueryParams()
+    items = [(k, v) for k, v in QueryParams(decoded).multi_items()
+             if k in allowed_keys and len(v) <= _FILTER_VALUE_MAX]
+    return QueryParams(items)
+
+
+def initial_filter(request, table_id, allowed_keys):
+    """初期表示のフィルタ条件。URL明示指定を保存値より優先する。"""
+    qp = request.query_params
+    if any(k in allowed_keys for k in qp.keys()):
+        return QueryParams([(k, v) for k, v in qp.multi_items()
+                            if k in allowed_keys])
+    return saved_filter(request, table_id, allowed_keys)
+
+
+def filter_state(qp, allowed_keys):
+    """テンプレートの入力欄復元用に、条件を dict 化する。
+
+    複数値の policy はリスト、他は先頭の値（無ければ空文字）。
+    """
+    state = {k: qp.get(k) or "" for k in allowed_keys}
+    if "policy" in allowed_keys:
+        state["policy"] = qp.getlist("policy")
+    return state

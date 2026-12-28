@@ -21,6 +21,7 @@ from decimal import Decimal
 
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
+from app.core.current_prices import prices_join_sql
 from app.core.judgments import get_stock_judgment
 from app.core.yield_change import dividend_yield_sql, price_change_pct_sql
 
@@ -166,8 +167,8 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN benefits ben ON ben.code = c.code
         LEFT JOIN stock_judgments j ON j.code = c.code
-        LEFT JOIN current_prices cp ON cp.code = c.code
-        """ + indicators_join_sql("c.code", "snap")
+        """ + prices_join_sql("c.code", "cp")
+        + indicators_join_sql("c.code", "snap")
         + where
         + _order_sql(sort_key, sort_dir),
         params,
@@ -298,8 +299,8 @@ def candidates_at_target(conn):
         FROM candidates c
         LEFT JOIN stocks s ON s.code = c.code
         LEFT JOIN stock_judgments j ON j.code = c.code
-        LEFT JOIN current_prices cp ON cp.code = c.code
-        """ + indicators_join_sql("c.code", "snap") + f"""
+        """ + prices_join_sql("c.code", "cp")
+        + indicators_join_sql("c.code", "snap") + f"""
         WHERE j.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
           AND {_CLOSE_SQL} <= j.target_price

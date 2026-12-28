@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip, running_status %}
-{% block title %}部品見本{% endblock %}
+{% block title_suffix %} - 部品見本{% endblock %}
+{% from "_macros.html" import code_link, help_tip, memo_tip, running_status, name_link %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の36項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の49項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -57,7 +57,7 @@
 <h2>ヘッダ</h2>
 <div class="section-body">
   {{ spec("画面上部の navy の帯。左にハンバーガー（サイドバー開閉）とアプリ名を置く", "この画面の上部にあるヘッダそのものが実物") }}
-  <p class="note">実物はこの画面の上部の帯です（ハンバーガーとアプリ名「株式ポートフォリオ」）。</p>
+  <p class="note">実物はこの画面の上部の帯です（ハンバーガーとアプリ名「FIRE資産管理」）。</p>
 </div>
 
 <h2>サイドナビ</h2>
@@ -104,8 +104,8 @@
       <th>方針</th>
     </tr></thead>
     <tbody>
-      <tr><td class="code">9999</td><td><span class="name">見本フーズ</span></td><td class="num">1,234</td><td>配当・優待</td></tr>
-      <tr><td class="code">8888</td><td><span class="name">見本リテール</span></td><td class="num">2,345</td><td>配当・優待</td></tr>
+      <tr><td class="code">9999</td><td>{{ name_link("9999", "見本フーズ") }}</td><td class="num">1,234</td><td>配当・優待</td></tr>
+      <tr><td class="code">8888</td><td>{{ name_link("8888", "見本リテール") }}</td><td class="num">2,345</td><td>配当・優待</td></tr>
     </tbody>
   </table>
   </div>
@@ -133,7 +133,7 @@
       <div class="filter-row filter-row-end"><label>下限：<input type="number" step="any"></label></div>
     </div>
   </form>
-  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。「フィルタをクリア」はフィルタの並びの最後に置きます。</p>
+  <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。「フィルタをクリア」はフィルタの並びの最後に置き、型は主アクション（navy背景・白文字）とします。絞り込み条件を初期状態へ戻す操作であり、用途の違いから目立たせる形にします。</p>
 </div>
 
 <h2>ボタン</h2>
@@ -146,6 +146,30 @@
     <button type="button" class="delbtn">行内ボタン（危険）</button>
     <button type="button" class="cancelbtn">取消ボタン（危険）</button>
   </p>
+</div>
+
+<h2>行の並び替え操作（↑／↓）</h2>
+<div class="section-body">
+  {{ spec("行の並び順そのものが意味を持つ一覧で、隣の行と入れ替えて順序を変える。列の値で並べ替えるソートとは別とする", "右端の操作列（見出しは空）の最後に編集／削除／↑／↓の順、操作同士の間隔は6px／↑↓は .rowbtn、aria-label は「◯◯を上へ／◯◯を下へ」／先頭行の↑と末尾行の↓は隠さずに無効化。見本はダミーの処理で実際に並び替わる") }}
+  <div class="tblwrap">
+  <table id="catalog-row-reorder">
+    <thead><tr><th>項目名</th><th></th></tr></thead>
+    <tbody>
+      <tr>
+        <td>見本の項目1</td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目1を上へ" disabled>↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目1を下へ">↓</button></td>
+      </tr>
+      <tr>
+        <td>見本の項目2</td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目2を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目2を下へ">↓</button></td>
+      </tr>
+      <tr>
+        <td>見本の項目3</td>
+        <td class="nowrap row-actions"><button type="button" class="rowbtn">編集</button><button type="button" class="delbtn">削除</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="up" aria-label="見本の項目3を上へ">↑</button><button type="button" class="rowbtn" data-catalog-row-move data-move-direction="down" aria-label="見本の項目3を下へ" disabled>↓</button></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
 </div>
 
 <h2>入力欄</h2>
@@ -202,7 +226,7 @@
 <div class="section-body">
   {{ spec("方針（銘柄への投資方針）を編集する場所で使うチェックボックス群", "方針=buildPolicyChecks（共通スクリプト）が生成し、選択肢は「値上がり／配当／優待」の並び、保存形式は「・」つなぎ") }}
   <p>方針チェックボックス（共通スクリプト buildPolicyChecks で生成）：</p>
-  <div id="catalog-policy-checks" style="display:flex; align-items:center; gap:20px"></div>
+  <div class="choice-row" id="catalog-policy-checks"></div>
 </div>
 
 <h2>タグ</h2>
@@ -289,8 +313,9 @@
 
 <h2>ツールチップ</h2>
 <div class="section-body">
-  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストもホバー／フォーカスで全文を出す（表の節のメモ列）", "help_tip／memo_tip マクロの data-tip に全文。共有の popover 要素（#tooltip-popover）で表示し、吹き出しは「？」用270px幅・表内用300px幅。Popover API 未対応時は title 属性に落とす") }}
+  {{ spec("項目の説明を「？」アイコンのホバー／フォーカスで出す（離れる／Esc で閉じる）。表内の省略テキストもホバー／フォーカスで全文を出す（表の節のメモ列）", "help_tip／memo_tip マクロの data-tip に全文。共有の popover 要素（#tooltip-popover）で表示し、吹き出しは「？」用270px幅・表内用は軽量なメモ300px幅／理由のような重いテキスト600px幅（memo_tip の wide 指定）。AIスクリーニングの理由はポップアップだけ句点ごとに改行する（memo_tip の sentence_breaks 指定）。Popover API 未対応時は title 属性に落とす") }}
   <p>ツールチップの見本 {{ help_tip("これはツールチップの見本です。説明文は data-tip に入れ、共有の popover で表示します。") }}</p>
+  <p>重いテキスト用の見本（600px幅）：{{ memo_tip("これは理由のような簡単な分析を含む重いテキストの見本です。吹き出しは600px幅で表示され、句点ごとに改行されます。軽量なメモの300px幅とは使い分けます。", wide=true, sentence_breaks=true) }}</p>
 </div>
 
 <h2>追加フォーム</h2>
@@ -308,6 +333,15 @@
   <form class="addform">
     <label>見本の項目<input type="text" placeholder="例：見本の文字"><span class="hint">これはフォームのヒントの見本です。入力欄の下に短い説明を置きます。</span></label>
   </form>
+</div>
+
+<h2>インラインエラー</h2>
+<div class="section-body">
+  {{ spec("入力や操作の失敗を対象の近くに残して伝える。確認・選択が要るものはダイアログ、読み返しが要らない軽い成功の通知はトースト、注意が必要な事項の一覧はアラートと使い分ける", ".inline-error（赤文字 danger・1px赤枠・薄赤背景 impact-high-bg・角丸 rounded.md・余白は段の値）／置き場所は入力欄の直下か節の先頭／再入力で直ったときと成功時に消える／文面は理由と対処が分かる形") }}
+  <form class="addform">
+    <label>見本の項目<input type="text" placeholder="例：見本の文字"></label>
+  </form>
+  <p class="inline-error">見本の項目を保存できませんでした。入力した値を確かめて、もう一度保存してください。</p>
 </div>
 
 <h2>銘柄コードの入力</h2>
@@ -336,14 +370,14 @@
     <tbody>
       <tr>
         <td class="code">9999</td>
-        <td><span class="name">見本フーズ</span></td>
+        <td>{{ name_link("9999", "見本フーズ") }}</td>
         <td>優待券</td>
         <td class="date">2026-12-31</td>
         <td class="num attention">あと10日</td>
       </tr>
       <tr>
         <td class="code">8888</td>
-        <td><span class="name">見本リテール</span></td>
+        <td>{{ name_link("8888", "見本リテール") }}</td>
         <td>カタログ</td>
         <td class="date">2027-01-15</td>
         <td class="num attention">あと25日</td>
@@ -388,14 +422,100 @@
 
 <h2>リンク</h2>
 <div class="section-body">
-  {{ spec("一般のテキストリンクは a の基本型（navy-mid）を使う。銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロで描く", "code_link（_macros.html、rel=\"noopener noreferrer\"）") }}
+  {{ spec("種類をパラメータとして分ける。一般のテキストリンクは a の基本型（navy-mid）、銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロ、銘柄名が出る画面すべてで銘柄名は銘柄詳細画面へ別タブで開く（銘柄詳細画面自身・入力欄の中・投資信託のファンド名は除く）", "一般=a の基本型／銘柄コード外部=code_link（_macros.html、rel=\"noopener noreferrer\"）／銘柄名=name_link マクロ（_macros.html）で /stocks/<コード> へ target=\"_blank\" rel=\"noopener\"") }}
   <p><a href="/summary">一般のテキストリンクの見本（サマリーへ）</a></p>
   <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
+  <p>銘柄名リンクの見本：{{ name_link("7203", "トヨタ自動車") }}</p>
+</div>
+
+<h2>項目・値表</h2>
+<div class="section-body">
+  {{ spec("1対象の項目と値を縦に並べる。左列が項目名、右列が値", "値の種類=表示のみ／入力欄／選択肢グループ。項目名列の幅は画面ごとに決める") }}
+  <div class="tblwrap"><table><tbody>
+    <tr><th class="kv-head">銘柄</th><td>{{ name_link("7203", "トヨタ自動車") }}（{{ code_link("7203") }}）</td></tr>
+    <tr><th>状態</th><td>正常</td></tr>
+  </tbody></table></div>
+</div>
+
+<h2>分類節と項目行</h2>
+<div class="section-body">
+  {{ spec("分類ごとの節（見出し＋小計、枠なし）と項目行。追加は最後の行の次の「＋」", "削除可否は項目の性質で決める。特殊な項目は削除不可・0円で表す") }}
+  <div class="expense-section">
+    <div class="expense-section-head"><p><strong>見本の分類</strong></p><span class="expense-subtotal">小計 <strong>12,000</strong> 円</span></div>
+    <div class="expense-row"><span class="expense-name">見本の項目</span><input class="expense-amount" type="number" value="12000"><span class="expense-unit">円／月</span></div>
+    <div class="expense-row"><button type="button" class="rowbtn expense-add" aria-label="項目を追加">＋</button></div>
+  </div>
+</div>
+
+<h2>即時保存フォーム</h2>
+<div class="section-body">
+  {{ spec("保存ボタンを置かず変更時点で保存する。成功はトースト、失敗はインラインエラーで理由を示し表示値を戻す", "保存の単位=項目ごと／節ごと。数値・テキストはフォーカスを外したとき、スイッチ・選択は変えた瞬間") }}
+  <p class="note">実物は資産・費用・設定画面の各項目です。見本では保存は行いません。</p>
+  <label>見本の金額 <input type="number" value="1000"> 円</label>
+</div>
+
+<h2>主アクション行</h2>
+<div class="section-body">
+  {{ spec("ページの主アクション（対象を明示）をフィルタ群より上に置く。副アクションは右に並べる", "主アクションは主要ボタンの型。表のツールバー行とは分ける") }}
+  <p><button type="button">見本の追加</button> <button type="button" class="subbtn">見本のインポート</button></p>
+</div>
+
+<h2>行操作セル</h2>
+<div class="section-body">
+  {{ spec("表の行末尾の操作セル。編集・削除・並び替えを行内ボタンで横並び、折り返さない", "移動できない方向は無効化。削除は常時表示し有効・無効で示す") }}
+  <div class="tblwrap"><table><tbody>
+    <tr><td>見本の行</td><td class="nowrap"><button type="button" class="rowbtn">編集</button> <button type="button" class="delbtn">削除</button> <button type="button" class="rowbtn" disabled aria-label="見本の行を上へ">↑</button> <button type="button" class="rowbtn" aria-label="見本の行を下へ">↓</button></td></tr>
+  </tbody></table></div>
+</div>
+
+<h2>選択肢グループ</h2>
+<div class="section-body">
+  {{ spec("ラジオ／チェックの選択肢をひとまとまりで出す。コントロール左・ラベル右、横並び基本", "単一選択はラジオ、複数選択はチェックと要素で分ける。数が多い場合は格子状に折り返す") }}
+  <p>
+    <label class="choice-label"><input type="radio" name="catalog-choice" checked> 見本A</label>
+    <label class="choice-label"><input type="radio" name="catalog-choice"> 見本B</label>
+  </p>
+</div>
+
+<h2>実行操作行</h2>
+<div class="section-body">
+  {{ spec("実行ボタン・実行条件の選択・実行中表示を同じ行に置く。実行中はボタンと条件選択を無効化", "完了後の伝え方=画面再読み込み／結果をその場に出す") }}
+  <p><label>使用するAI <select><option>見本の接続</option></select></label>
+  <button type="button" disabled>見本の取得を実行する</button>
+  {{ running_status("見本を取得中です", "", "0:12") }}</p>
+</div>
+
+<h2>グラフ</h2>
+<div class="section-body">
+  {{ spec("容器は画面幅に合わせて広げ最小1280px。色はトークンと chart-palette から渡す", "Chart.js が描く内部は例外。容器・幅・スクロール・余白だけを型とする") }}
+  <div class="chart-scroll"><div class="chart-box"><p class="note">グラフ容器の見本（実物はサマリー画面の業種別比率）</p></div></div>
+</div>
+
+<h2>AI回答本文</h2>
+<div class="section-body">
+  {{ spec("AIの回答（Markdown描画）の本文。見出しは意味の定義を分けるがサイズは変えない", "広い表・コード・数式は横スクロール。Markdown内容とKaTeX内部は例外") }}
+  <div class="ai-answer"><p><strong>見本の見出し</strong></p><p>見本の回答本文です。</p></div>
+</div>
+
+<h2>生テキスト表示</h2>
+<div class="section-body">
+  {{ spec("加工しないテキストを改行を保って折り返して出す。読み物のAI回答本文とは分ける", "折りたたみの中に置く場合は折りたたみの型に従う") }}
+  <pre class="raw-text">見本の生テキスト
+2行目もそのまま出ます。</pre>
+</div>
+
+<h2>状態・符号表示</h2>
+<div class="section-body">
+  {{ spec("符号は .pos／.neg（赤・緑は符号専用）。状態はタグ・注意色で示し文字を併記する", "状態表示とインラインエラーは分ける。データ更新画面の失敗状態は状態表示とし、入力・保存の失敗のインラインエラーへ寄せない") }}
+  <p>騰落率 <span class="pos">+1.25%</span>／<span class="neg">-0.50%</span>　
+  <span class="tag impact-high">高</span> <span class="tag attention">あと3日</span>
+  <span class="muted-gray">廃止</span></p>
+  <p>状態の見本：正常／<span class="neg">失敗</span>（データ更新画面の状態表示）</p>
 </div>
 
 <dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">
   <div class="dlg-title" id="catalog-form-title">フォーム用ダイアログの見本</div>
-  <form class="addform" style="display:grid; gap:10px">
+  <form class="addform stack-form">
     <label>見本の入力欄 <input type="text" placeholder="例：見本の文字" autofocus></label>
     <label><input type="checkbox"> 見本のチェックボックス</label>
   </form>
@@ -407,11 +527,11 @@
 
 <dialog class="dlg" id="catalog-tall-dialog" aria-labelledby="catalog-tall-title" closedby="any">
   <div class="dlg-title" id="catalog-tall-title">背の高いダイアログの見本</div>
-  <form class="addform" style="display:grid; gap:10px">
+  <form class="addform stack-form">
     {% for i in range(1, 13) %}
     <label>見本の入力欄{{ i }} <input type="text" placeholder="例：見本の文字{{ i }}"{% if i == 1 %} autofocus{% endif %}></label>
     {% endfor %}
-    <label>メモ入力欄の見本 <textarea rows="3" style="width:100%"></textarea></label>
+    <label>メモ入力欄の見本 <textarea class="w-full" rows="3"></textarea></label>
   </form>
   <div class="dlg-btns">
     <button type="button" class="dlg-cancel" id="catalog-tall-cancel">キャンセル</button>
@@ -513,6 +633,43 @@
   document.getElementById('catalog-code-form').addEventListener('submit', (e) => {
     e.preventDefault();
     showToast('見本のため、実際には登録しません');
+  });
+
+  // 行の並び替え操作の見本: 実データには触れず、見本の行だけを
+  // 隣の行と入れ替える。端に来た方向は無効化し、フォーカスは
+  // 移動した行に残す（端では反対向きのボタンへ移す）。
+  const catalogReorderTbody =
+    document.querySelector('#catalog-row-reorder tbody');
+  function refreshCatalogReorder() {
+    const rows = Array.from(catalogReorderTbody.querySelectorAll('tr'));
+    rows.forEach((row, i) => {
+      row.querySelector('[data-move-direction="up"]').disabled = i === 0;
+      row.querySelector('[data-move-direction="down"]').disabled =
+        i === rows.length - 1;
+    });
+    stripeVisibleRows(catalogReorderTbody);
+  }
+  catalogReorderTbody.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-catalog-row-move]');
+    if (!btn || btn.disabled) return;
+    const row = btn.closest('tr');
+    const up = btn.dataset.moveDirection === 'up';
+    if (up) {
+      const prev = row.previousElementSibling;
+      if (!prev) return;
+      catalogReorderTbody.insertBefore(row, prev);
+    } else {
+      const next = row.nextElementSibling;
+      if (!next) return;
+      catalogReorderTbody.insertBefore(next, row);
+    }
+    refreshCatalogReorder();
+    if (btn.disabled) {
+      row.querySelector(
+        '[data-move-direction="' + (up ? 'down' : 'up') + '"]').focus();
+    } else {
+      btn.focus();
+    }
   });
 
   // 表の見本: 絞り込み・並べ替えはサーバ側（/component-catalog/rows）

@@ -61,7 +61,7 @@ def test_settings_page_has_no_data_fetch_section(client, db):
     assert "<h2>データ取得</h2>" not in page
     assert "fetch_start_time" not in page
     assert "夜間バッチの開始時刻" not in page
-    assert "KPI・優待の設定です" in page
+    assert "項目を変更すると、その時点で保存され即座に反映されます。" in page
 
 
 # --- 注記は固定時刻01:00（古い保存行に引きずられない） --------------

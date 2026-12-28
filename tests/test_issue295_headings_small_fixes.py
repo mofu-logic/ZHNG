@@ -176,22 +176,23 @@ def test_settings_headings_promoted_and_inline_margin_removed():
 def test_component_catalog_headings_promoted():
     # 仕様変更による陳腐化の見直し（2026-12-08、部品見本ページ作り直し
     # e601ac8）: 旧固定は「節は旧 h3 の17件がすべて h2 になり、h3 は
-    # 無い」だったが、新仕様では DESIGN.md 第6節の36項目＋カラー／
-    # タイポグラフィの全38節を h2 で並べ（Issue #425 で折りたたみ
-    # が増えた）、「見出し」の節（および
+    # 無い」だったが、新仕様では DESIGN.md 第6節の49項目＋カラー／
+    # タイポグラフィの全40節を h2 で並べ（Issue #425 で折りたたみ、
+    # Issue #745 で行の並び替え操作、Issue #788 でインラインエラーが
+    # 増えた）、「見出し」の節（および
     # タイポグラフィ節の18px段階の実物）には見出しの見本として
     # h3 の実物を置く。そのため「h3 が無い」という固定は新仕様と
     # 両立しない。本来の意図は Issue #295 の見出し階層（ページ見出し
     # h1／節 h2／小節 h3 という意味の階層）であり、新仕様の下では
-    # 次の形で守る: ページ見出しは h1 が1件、節見出しは h2 が38件、
+    # 次の形で守る: ページ見出しは h1 が1件、節見出しは h2 が40件、
     # h3 は節の見出しとして濫用されず、見本として置かれた2件だけが
     # .section-body の中にある。
     text = _tpl("component_catalog.html")
     assert re.search(r"<h1>\s*部品見本\s*</h1>", text)
     assert len(re.findall(r"<h1[ >]", text)) == 1, (
         "ページ見出し h1 は1件だけであるべきです")
-    assert len(re.findall(r"<h2[ >]", text)) == 38, (
-        "節見出しがすべて h2 で38件（目録36項目＋カラー／"
+    assert len(re.findall(r"<h2[ >]", text)) == 51, (
+        "節見出しがすべて h2 で51件（目録49項目＋カラー／"
         "タイポグラフィ）になっていません")
     soup = BeautifulSoup(text, "html.parser")
     h3s = soup.find_all("h3")
@@ -405,7 +406,10 @@ def test_hover_on_dark_token_defined_and_used():
 def test_settings_inline_colour_uses_token():
     text = _tpl("settings.html")
     assert "#43506a" not in text
-    assert "color:var(--color-ink-sub)" in text
+    # 保存エラーはインラインエラー案B（#788）で、色はクラス側の
+    # トークンに寄せる（インラインの色指定は持たない）。
+    assert "color:var(--color-danger)" not in text
+    assert "inline-error" in text
 
 
 def test_design_token_table_has_hover_on_dark():
@@ -426,35 +430,32 @@ def test_css_spacing_steps_aligned():
 
 def test_dashboard_spacing_aligned():
     text = _tpl("dashboard.html")
-    assert "margin: 6px 0 10px" in text
+    assert 'class="action-row-10"' in text
     assert "margin: 4px 0 10px" not in text
     assert "gap:18px" not in text and "gap: 18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
-    # The 20px gap now lives on the policy-filter container itself
-    # (the per-dialog JS that used to set style.gap was removed
-    # with the judgment dialog; policy checks come from base.html).
-    assert 'id="f-policy-checks" style="display:flex; align-items:center; gap:20px"' in text
+    # The 20px gap now lives on the choice-row class (#788).
+    assert 'class="choice-row" id="f-policy-checks"' in text
 
 
 def test_candidates_js_gap_aligned():
     text = _tpl("candidates.html")
     assert "'18px'" not in text and '"18px"' not in text
-    assert text.count("style.gap = '20px'") == 4
+    assert text.count("className = 'choice-row'") == 2
+    assert text.count("className = 'choice-row-label'") == 2
 
 
 def test_orders_spacing_aligned():
     text = _tpl("orders.html")
     assert "margin:4px 0 12px" not in text and "margin: 4px 0 12px" not in text
-    assert text.count("margin:6px 0 12px") + text.count(
-        "margin: 6px 0 12px") == 3
+    assert text.count('class="action-row"') == 3
     assert "gap:18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
+    assert 'class="choice-row"' in text
 
 
 def test_component_catalog_gap_aligned():
     text = _tpl("component_catalog.html")
     assert "gap:18px" not in text
-    assert "gap:20px" in text or "gap: 20px" in text
+    assert 'class="choice-row"' in text
 
 
 # ============================================================ 6. .sub 改名
@@ -476,7 +477,7 @@ def test_base_js_uses_subbtn_class():
 
 def test_component_catalog_uses_subbtn():
     text = _tpl("component_catalog.html")
-    assert text.count('class="subbtn"') == 8
+    assert text.count('class="subbtn"') == 9
     assert 'class="sub"' not in text
 
 

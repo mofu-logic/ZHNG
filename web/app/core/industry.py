@@ -14,6 +14,7 @@ from app.config import (
     TSE_INDUSTRIES,
     UNCLASSIFIED_INDUSTRY,
 )
+from app.core.current_prices import prices_join_sql
 
 
 def normalize_industry(raw):
@@ -62,8 +63,7 @@ def industry_breakdown(conn):
                l.price AS price
         FROM holdings h
         JOIN stocks s ON s.code = h.code
-        LEFT JOIN current_prices l ON l.code = h.code
-        """
+        """ + prices_join_sql("h.code", "l")
     ).fetchall()
     groups = {}
     for r in rows:

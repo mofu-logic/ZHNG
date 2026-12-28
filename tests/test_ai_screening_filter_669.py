@@ -31,7 +31,7 @@ def _read(path):
 
 
 def _filters_segment(html):
-    start = html.index('class="filters"')
+    start = html.index('class="filters')
     end = html.index('class="tbltoolbar"', start)
     return html[start:end]
 
@@ -39,7 +39,7 @@ def _filters_segment(html):
 def test_filters_are_chips_above_toolbar_outside_table():
     html = _read(TEMPLATES / "ai_screening.html")
     # 並び: フィルタ（チップ形）→ ツールバー行 → 表
-    assert (html.index('class="filters"')
+    assert (html.index('class="filters')
             < html.index('class="tbltoolbar"')
             < html.index('id="ai-screening-table"'))
     segment = _filters_segment(html)
@@ -71,7 +71,11 @@ def test_policy_filter_is_composite_chip_like_dashboard():
     assert segment.count('class="filter-row"') == 9
     assert '<span class="filter-row-label">選び方</span>' in segment
     assert '<span class="filter-row-label">方針</span>' in segment
-    assert 'name="sf-policy-match" value="any" checked' in segment
+    # 既定は「いずれか」。保存フィルタ復元（#760）で条件付きに
+    # なったため、checked の条件式ごと固定する。
+    assert ('name="sf-policy-match" value="any"'
+            "{% if filter_state.policy_match != 'all' %} checked"
+            "{% endif %}") in segment
     assert 'name="sf-policy-match" value="all"' in segment
 
 

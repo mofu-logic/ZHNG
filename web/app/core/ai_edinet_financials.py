@@ -20,6 +20,7 @@ from app.core.ai_dividend_history import format_dividend_history
 from app.core.ai_qualitative_history import format_qualitative_history
 from app.edinet_financials import get_cached_series, request_extraction
 from app.edinet_index import normalize_stock_code
+from app.tuning import TUNING
 
 __all__ = [
     "DEFAULT_POLL_INTERVAL_SECONDS", "DEFAULT_POLL_TIMEOUT_SECONDS",
@@ -27,8 +28,10 @@ __all__ = [
     "format_financial_series",
 ]
 
-DEFAULT_POLL_TIMEOUT_SECONDS = 45.0
-DEFAULT_POLL_INTERVAL_SECONDS = 1.0
+# 値は tuning.toml が正（Issue #740）。解析用DBへの問い合わせ
+# 間隔であり、EDINET API の取得間隔ではない。
+DEFAULT_POLL_TIMEOUT_SECONDS = TUNING.edinet_financials.poll_timeout_seconds
+DEFAULT_POLL_INTERVAL_SECONDS = TUNING.edinet_financials.poll_interval_seconds
 
 _CODE_RE = re.compile(r"^[0-9A-Z]{4}$")
 _MISSING_NOTE = "この情報は不足として明示し、推測で補わないでください。"

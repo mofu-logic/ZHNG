@@ -23,6 +23,7 @@ from app.edinet_documents import (
     ensure_schema,
     parse_documents_payload,
 )
+from app.tuning import TUNING
 
 DOCUMENTS_URL = "https://api.edinet-fsa.go.jp/api/v2/documents.json"
 DEFAULT_INTERVAL_SECONDS = 1.0
@@ -139,7 +140,8 @@ async def _fetch_range(conn, kind, key, from_date, today,
     fetched_days = 0
     stored_documents = 0
     day = from_date
-    async with httpx.AsyncClient(timeout=25) as client:
+    async with httpx.AsyncClient(
+            timeout=TUNING.edinet_index.timeout_seconds) as client:
         while day <= today:
             if fetched_days:
                 await sleep_fn(interval_seconds)

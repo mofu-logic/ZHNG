@@ -8,7 +8,8 @@
    ddgs の「No results found」は例外（DDGSException）として
    上がるためリトライ対象になる。
 3. リトライ間隔は数秒以内。各試行のタイムアウトは現行の
-   ツール制限（TOOL_TIMEOUT_SECONDS=30）に従う。
+   検索専用タイムアウト（SEARCH_TIMEOUT_SECONDS、
+   Issue #740 で15秒）に従う。
 4. ログ: ai_tool.web_search の記録に試行回数を含める
    （成功・失敗いずれも）。属性名は attempts
    （1 = リトライなし、2 = 1 回リトライ後）。
@@ -171,7 +172,7 @@ def test_web_search_passes_region_jp_jp(fake_search):
     assert call["kwargs"].get("max_results") == ai_tools.MAX_SEARCH_RESULTS
     assert FakeDDGS.init_calls, "DDGS が生成されていません"
     assert (FakeDDGS.init_calls[0]["kwargs"].get("timeout")
-            == ai_tools.TOOL_TIMEOUT_SECONDS)
+            == ai_tools.SEARCH_TIMEOUT_SECONDS)
 
 
 # ------------------------------------------------------------ retry

@@ -77,9 +77,23 @@
   #broker-form { margin-top: 12px; }
   .brokers-tblwrap { margin-top: 10px; }
   .brokers-empty-note { margin-top: 10px; }
+  .broker-actions, .ai-conn-actions, .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .broker-usage { margin-right: auto; padding-right: 14px; font-size: 13px; }
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
+  /* 保有銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
+     既定3項目・最大5項目）で基準幅を決める。設定値は最大として
+     効き、狭い画面では最小幅180px（DESIGN.md
+     spacing.kpi-columns-min-width）を下回らないよう折り返す。
+     資産・費用画面の合計カードは対象外で従来のまま。 */
+  .kpis-configured .kpi { flex: 1 1 calc((100% - (var(--kpi-columns, 3) - 1) * 10px) / var(--kpi-columns, 3)); min-width: 180px; }
+  .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+  .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
+  td.kpi-card-display { width: 1%; padding-right: 0; }
+  td.kpi-card-move { width: 1%; padding-left: 6px; white-space: nowrap; }
+  td.kpi-card-move .rowbtn + .rowbtn { margin-left: 6px; }
+  tr.kpi-card-off td { color: var(--color-ink-sub); }
   .kpi { flex: 1 1 30%; min-width: 280px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
   .kpi .k { font-size: 20px; font-weight: 700; color: var(--color-navy); display: flex; align-items: center; gap: 8px; }
   .help { margin-left: auto; flex: none; width: 22px; height: 22px; border-radius: var(--radius-circle); border: 1.5px solid var(--color-navy-mid); color: var(--color-navy-mid); background: var(--color-surface-active); font-size: 14px; font-weight: 700; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: help; }
@@ -91,8 +105,10 @@
      (they fall back to the title attribute instead); the margin /
      border / inset resets cancel the popover UA styles. */
   #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
-  /* Table variant: 300px wide, pre-wrap. */
+  /* Table variant: 300px wide for a light memo, pre-wrap.
+     Heavy text (.memo-tip-wide, e.g. a screening reason) is 600px. */
   #tooltip-popover.tip-memo { width: 300px; white-space: pre-wrap; }
+  #tooltip-popover.tip-memo-wide { width: 600px; }
   #tooltip-popover:popover-open { display: block; opacity: 1; }
   @starting-style { #tooltip-popover:popover-open { opacity: 0; } }
   .kpi .v { font-size: 23px; font-weight: 700; margin-top: 2px; }
@@ -128,6 +144,8 @@
   .filters .filter-row label { display: inline-flex; align-items: center; gap: 2px; font-weight: 400; }
   .filters .filter-row-end { justify-content: flex-end; }
   .filters .filter-range input[type="number"] { width: 80px; }
+  /* フィルタの改行位置（項目群の区切り。#788） */
+  .filters .filter-break { flex-basis: 100%; height: 0; }
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 2px 14px; margin-right: 10px; white-space: nowrap; }
   button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.subbtn { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
@@ -187,7 +205,8 @@
   .collapsible-body { display: grid; gap: 10px; margin-top: 10px; }
   .memo-tip { border-bottom: 1px dotted var(--color-ink-faint); cursor: help; }
   .preview-name { font-weight: 700; color: var(--color-navy); }
-  .preview-err { color: var(--color-negative); }
+  .inline-error { color: var(--color-danger); border: 1px solid var(--color-danger); background: var(--color-impact-high-bg); border-radius: var(--radius-md); padding: 8px 12px; }
+  .inline-error:empty { display: none; }
   .switch { --switch-w: 44px; --switch-h: 24px; --switch-knob: 18px; --switch-pad: 3px; appearance: none; -webkit-appearance: none; width: var(--switch-w); height: var(--switch-h); margin: 0; border: none; border-radius: var(--radius-pill); background: var(--color-border-input); position: relative; display: inline-block; vertical-align: middle; cursor: pointer; flex: none; transition: background var(--motion-fast); }
   .switch::after { content: ""; position: absolute; top: var(--switch-pad); left: var(--switch-pad); width: var(--switch-knob); height: var(--switch-knob); border-radius: var(--radius-circle); background: var(--color-surface); transition: transform var(--motion-fast); }
   .switch:checked { background: var(--color-navy); }
@@ -233,7 +252,7 @@
 
 /* 資産画面（/assets）と費用画面（/expenses、Issue #117）:
    属性・分類ごとの節と項目行。行の型は両画面で共有する。 */
-  .expense-section { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 12px 14px; margin-bottom: 14px; }
+  .expense-section { margin-bottom: 14px; }
   .asset-section-head, .expense-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .asset-section-head h2, .expense-section-head h2 { margin-bottom: 8px; }
   .asset-subtotal, .expense-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
@@ -245,3 +264,52 @@
   .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-add, .expense-add { width: 34px; text-align: center; font-size: 16px; line-height: 1.2; }
+
+/* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
+   （DESIGN.md 第6節の複合パターン・第7節グラフ・生テキスト等）と
+   余白の段（spacing）の実装クラス。見え方は寄せ前と同じ値。
+   例外として残すインラインは部品見本の色見本と、設定値で決まる
+   --kpi-columns だけ。 */
+  .stack-form { display: grid; gap: 10px; }
+  .stack-6 { display: grid; gap: 6px; }
+  .is-hidden { display: none; }
+  .action-row { margin: 6px 0 12px; }
+  .action-row-10 { margin: 6px 0 10px; }
+  .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .inline-row { display: flex; align-items: center; gap: 6px; }
+  .inline-row-8 { display: flex; align-items: center; gap: 8px; }
+  .inline-label-row { display: inline-flex; align-items: center; gap: 6px; }
+  .choice-row { display: flex; align-items: center; gap: 20px; }
+  label.choice-label { font-weight: 400; display: inline-flex; flex-direction: row; align-items: center; gap: 2px; }
+  label.choice-row-label { flex-direction: row; align-items: center; gap: 20px; }
+  .choice-group-label { font-size: 13px; color: var(--color-ink-sub); display: flex; flex-direction: column; gap: 2px; }
+  .month-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px 8px; max-width: 480px; }
+  .field-title { font-size: 13px; color: var(--color-ink-sub); margin-bottom: 2px; }
+  .justify-start { justify-self: start; }
+  .raw-text { white-space: pre-wrap; }
+  .chart-scroll { overflow-x: auto; }
+  .chart-box { width: 100%; min-width: 1280px; margin: 8px 0 14px; }
+  .chart-total { font-size: 16px; }
+  .conn-select { max-width: min(420px, 100%); }
+  .stock-title { font-size: 20px; font-weight: 700; }
+  .row-strong { font-weight: 700; }
+  .consult-hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; margin: 0; }
+  .kv-head { width: 160px; }
+  .input-num { width: 140px; }
+  .input-code { width: 100px; }
+  .input-url { width: 320px; }
+  .corr-shares { width: 110px; }
+  .corr-price { width: 130px; }
+  .ratio-input { width: 5em; }
+  .dlg .addform input.ratio-input:not([type="checkbox"]):not([type="radio"]) { width: 5em; }
+  .mono-input { font-family: monospace; }
+  .w-full { width: 100%; }
+  .maxw-640 { max-width: 640px; }
+  dialog.dlg-wide { width: min(640px, 92vw); max-width: 640px; }
+  .mt-8 { margin-top: 8px; }
+  .mt-10 { margin-top: 10px; }
+  .mt-12 { margin-top: 12px; }
+  .mt-14 { margin-top: 14px; }
+  .mb-10 { margin-bottom: 10px; }
+  .ml-10 { margin-left: 10px; }
+  .my-8 { margin: 8px 0; }

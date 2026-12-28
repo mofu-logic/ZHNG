@@ -1,6 +1,6 @@
 <h2>投資信託</h2>
 <div class="note">非上場の一般投資信託です。基準価額は自動取得せず、手入力かCSV取り込みで更新します。基準価額と平均取得額は1万口あたりの金額、分配金は毎月分配される額です。</div>
-<div style="margin: 6px 0 10px">
+<div class="action-row-10">
   <button type="button" id="trust-add-open">投資信託の追加</button>
   <button type="button" id="trust-import-open">投資信託のインポート</button>
 </div>
@@ -29,11 +29,11 @@
   </tbody>
 </table>
 </div>
-{% if not trust_rows %}<div class="note" style="margin-top:10px">投資信託はまだありません。「投資信託の追加」か「投資信託のインポート」で登録してください。</div>{% endif %}
+{% if not trust_rows %}<div class="note mt-10">投資信託はまだありません。「投資信託の追加」か「投資信託のインポート」で登録してください。</div>{% endif %}
 
 <dialog class="dlg" id="trust-edit-dialog" aria-labelledby="trust-edit-title" closedby="any">
   <div class="dlg-title" id="trust-edit-title">投資信託の追加</div>
-  <form class="addform" id="trust-edit-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="trust-edit-form">
     <label>ファンド名 <input type="text" name="fund_name" maxlength="200" required></label>
     <label>証券会社
       <select name="broker" required>
@@ -66,7 +66,7 @@
 
 <dialog class="dlg" id="trust-import-dialog" aria-labelledby="trust-import-title" closedby="any">
   <div class="dlg-title" id="trust-import-title">投資信託のインポート</div>
-  <form class="addform" id="trust-import-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="trust-import-form">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
     <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンド・証券会社・口座区分の既存行を上書き更新し、分配金の取扱い・分配金は変えません。列を指定しなかった項目は既存の値を保ちます。</div>

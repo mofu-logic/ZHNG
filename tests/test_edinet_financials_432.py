@@ -2001,7 +2001,7 @@ def test_design_registers_user_facing_name():
 
 def test_docs_describe_financial_series_tool():
     _require_tool_module()
-    doc = (REPO_ROOT / "docs" / "screens" / "ai-consultation.md"
+    doc = (REPO_ROOT / "docs" / "domain" / "ai-consultation.md"
            ).read_text(encoding="utf-8")
     assert TOOL_NAME in doc
     assert "開示書類の財務系列" in doc
@@ -2013,7 +2013,7 @@ def test_docs_describe_financial_series_tool():
 
 def test_logs_doc_describes_tool_event():
     _require_tool_module()
-    doc = (REPO_ROOT / "docs" / "screens" / "logs.md").read_text(
+    doc = (REPO_ROOT / "docs" / "domain" / "logging.md").read_text(
         encoding="utf-8")
     assert f"ai_tool.{TOOL_NAME}" in doc
 

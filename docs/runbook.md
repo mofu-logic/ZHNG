@@ -63,6 +63,29 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
      `/master`、`/settings`、`/data`）が200を返すこと。
    - `docker compose logs web` に起動直後のエラーが無いこと。
 
+### 内部チューニング値の変更
+
+- ローカルでだけ変える値は、リポジトリ直下の
+  `tuning.local.toml`（gitignore 対象）を編集し、`web` と
+  `analysis-index` を再作成して反映する。再起動だけでは、
+  エディタの置き換え保存でファイルが差し替わった場合に新しい
+  内容が見えないことがあるため、再作成で行う。
+
+  ```sh
+  docker compose up -d --force-recreate web analysis-index
+  ```
+
+- 値は起動時に1回だけ読まれ、欠落・未知キー・不正値は起動時に
+  エラーで止まる。反映後は `docker compose ps` と
+  `docker compose logs web` で起動エラーの無いことを確認する。
+  再作成の前に、実行中の夜間バッチ・AI相談が無いことを確認する
+  （前提）。
+- 既定値を変える場合は、雛形の `web/app/tuning.toml` を通常の
+  PR で編集する。雛形にキーが追加された場合、ローカルファイルに
+  そのキーが無いと起動時にエラーになるため、不足分を
+  `tuning.local.toml` へ手動で取り込む。
+- 秘密情報は `tuning.local.toml` に置かない（キーは `.env` 側）。
+
 ### イメージの dev／prod 切り替え
 
 `web`（`analysis-index` と共用）と `pdf-converter` と
@@ -95,6 +118,17 @@ ensurepip を除く。差分は道具の有無だけである。
   する。`EDINET_API_KEY` と `JQUANTS_API_KEY` は任意で、
   使う場合は `.env` に設定する（未設定でも起動し、取得を
   スキップして理由をログに残す）。
+- 内部チューニング設定のローカル実効値を、既定値の雛形から
+  作る。`tuning.local.toml` は gitignore 対象で、compose が
+  `web` と `analysis-index` へ読み取り専用でマウントする。
+  ファイルが無い場合は、bind mount 先にディレクトリを作らず
+  起動前にエラーで止まる。既存環境でこの形を初めて取り込む
+  場合も、現在の値を変えないため同じコピーを先に行う。
+
+  ```sh
+  cp -n web/app/tuning.toml tuning.local.toml
+  ```
+
 - compose がマウントする受け取り・出力フォルダを、リポジトリ
   直下に作る。
 

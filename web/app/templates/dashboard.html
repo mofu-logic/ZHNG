@@ -1,61 +1,59 @@
 {% extends "base.html" %}
+{% block title_suffix %} - 保有銘柄一覧{% endblock %}
 {% from "_macros.html" import code_link, help_tip, policy_checks %}
 {% block content %}
 <h1 class="visually-hidden">保有銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
 
-<div class="kpis">
-  <div class="kpi"><div class="k">保有株 評価額合計{{ help_tip("保有している全銘柄について「現在値 × 保有株数」を合計した、今の時価での評価額です。") }}</div><div class="v">¥{{ kpi.total_value|yen }}</div><div class="t">{{ kpi.count }}銘柄</div></div>
-  <div class="kpi"><div class="k">投資信託 評価額合計{{ help_tip("投資信託の表の評価額（保有口数 × 基準価額（1万口あたり）÷ 10,000）の合計です。基準価額は手入力かCSV取り込みで更新します。") }}</div><div class="v">¥{{ kpi.trust_total_value|yen }}</div><div class="t">{{ kpi.trust_count }}ファンド</div></div>
-  <div class="kpi"><div class="k">損益合計{{ help_tip("保有株の損益（現在値が取得できている銘柄）と投資信託の損益（評価額 − 保有口数×平均取得額÷10,000）の合計です。") }}</div><div class="v {{ 'pos' if kpi.total_pnl >= 0 else 'neg' }}">¥{{ kpi.total_pnl|signed }}</div><div class="t">保有株＋投資信託</div></div>
-  <div class="kpi"><div class="k">年間配当予想（税引き前）{{ help_tip("各銘柄の「1株配当（会社予想）× 保有株数」を合計した、1年分の配当の見込み額です。税金は引かれていない金額です。
-1株配当は会社予想です（出典：J-Quants、無料枠は12週間遅延のため、直近の修正開示は未反映の可能性があります）。") }}</div><div class="v">¥{{ kpi.total_div|yen }}</div><div class="t">目標 ¥{{ kpi.target_div|yen }}</div></div>
-  <div class="kpi"><div class="k">分配金1年分期待値{{ help_tip("投資信託の表の分配金（毎月分配される額）の合計 × 12 です。分配金の増減は見込んでいません。") }}</div><div class="v">¥{{ kpi.trust_annual_distribution|yen }}</div><div class="t">毎月分配の合計 × 12</div></div>
-  <div class="kpi"><div class="k">月あたり所得（税引き後）{{ help_tip("年間配当予想（税引き前）から税金を引いて、12か月で割った金額です。計算：年間配当予想 ×（1 − 税率）÷ 12。税率は設定タブで変更できます。") }}</div><div class="v">¥{{ kpi.monthly|yen }}</div><div class="t">目標 ¥{{ kpi.target_monthly|yen }}</div></div>
-  <div class="kpi"><div class="k">平均配当利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 現在値」で求めた利回りを、単純に平均したものです。保有額の大きい・小さいは考慮しません。今買うとした場合の利回りの目安です。") }}</div><div class="v">{{ kpi.avg_y_now|pct }}</div><div class="t">目標 {{ kpi.target_y_now|pct }} ／ 「1株配当 ÷ 現在値」の平均</div></div>
-  <div class="kpi"><div class="k">平均取得利回り{{ help_tip("銘柄ごとに「1株配当 ÷ 平均取得単価」で求めた利回りを、単純に平均したものです。自分が買った金額に対して、配当がどれだけ戻ってくるかを見る指標です。") }}</div><div class="v">{{ kpi.avg_y_buy|pct }}</div><div class="t">目標 {{ kpi.target_y_buy|pct }} ／ 「1株配当 ÷ 平均取得単価」の平均</div></div>
-  <div class="kpi"><div class="k">配当利回り{{ help_tip("「年間配当予想 ÷ 評価額合計」で求めた、ポートフォリオ全体としての利回りです。保有額が大きいほど効きます（加重平均）。") }}</div><div class="v">{{ kpi.div_ratio|pct }}</div><div class="t">目標 {{ kpi.target_y_value|pct }} ／ 年間配当予想 ÷ 評価額合計</div></div>
+<div class="kpis kpis-configured" style="--kpi-columns: {{ kpi_columns }}">
+  {% for card in kpi_cards %}
+  <div class="kpi"><div class="k">{{ card.name }}{{ help_tip(card.help) }}</div><div class="v{% if card.value_class %} {{ card.value_class }}{% endif %}">{{ card.value_text }}</div><div class="t">{{ card.supplement }}</div></div>
+  {% endfor %}
 </div>
-{% if kpi.avg_y_now_excluded %}<div class="note">現在値または配当予想がないため、平均配当利回りに含まれていない保有が{{ kpi.avg_y_now_excluded }}件あります。</div>{% endif %}
-{% if kpi.avg_y_buy_excluded %}<div class="note">平均取得単価または配当予想がないため、平均取得利回りに含まれていない保有が{{ kpi.avg_y_buy_excluded }}件あります。</div>{% endif %}
+{% for note in kpi_notes %}<div class="note">{{ note }}</div>
+{% endfor %}
 
 <h2>株式</h2>
-<div style="margin: 6px 0 10px">
+<div class="action-row-10">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
 </div>
 <div class="filters">
-  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード"></label>
+  <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード" value="{{ filter_state.q }}"></label>
   <div class="filter-item">
     <div class="filter-row">
       <span class="filter-row-label">選び方</span>
-      <label><input type="radio" name="f-policy-match" value="any" checked> いずれか</label>
-      <label><input type="radio" name="f-policy-match" value="all"> すべて</label>
+      <label><input type="radio" name="f-policy-match" value="any"{% if filter_state.policy_match != 'all' %} checked{% endif %}> いずれか</label>
+      <label><input type="radio" name="f-policy-match" value="all"{% if filter_state.policy_match == 'all' %} checked{% endif %}> すべて</label>
     </div>
     <div class="filter-row">
       <span class="filter-row-label">方針</span>
-      <div id="f-policy-checks" style="display:flex; align-items:center; gap:20px">{{ policy_checks() }}</div>
+      <div class="choice-row" id="f-policy-checks">{{ policy_checks(filter_state.policy) }}</div>
     </div>
   </div>
   <label>口座
-    <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option>{{ a }}</option>{% endfor %}</select>
+    <select id="f-account"><option value="">すべて</option>{% for a in accounts %}<option{% if a == filter_state.account %} selected{% endif %}>{{ a }}</option>{% endfor %}</select>
   </label>
   <label>証券会社
-    <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}">{{ b.name }}</option>{% endfor %}</select>
+    <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}"{% if b.name == filter_state.broker %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>
   </label>
-  <label><input type="checkbox" id="f-funding"> 売却候補のみ</label>
+  <label><input type="checkbox" id="f-funding"{% if filter_state.funding %} checked{% endif %}> 売却候補のみ</label>
   <label>損益
-    <select id="f-pnl"><option value="">すべて</option><option value="pos">含み益</option><option value="neg">含み損</option></select>
+    <select id="f-pnl"><option value="">すべて</option><option value="pos"{% if filter_state.pnl == 'pos' %} selected{% endif %}>含み益</option><option value="neg"{% if filter_state.pnl == 'neg' %} selected{% endif %}>含み損</option></select>
   </label>
-  <label>利回り
-    <select id="f-yield-type"><option value="ynow">配当利回り</option><option value="ybuy">取得利回り</option><option value="ybnow">優待込み利回り</option></select>
-  </label>
-  <label>下限（%）
-    <input type="number" id="f-yield" step="0.1" min="0" style="width:80px" placeholder="例：4">
-  </label>
-  <label>上限（%）
-    <input type="number" id="f-yield-max" step="0.1" min="0" style="width:80px" placeholder="例：2">
-  </label>
+  <div class="filter-break" aria-hidden="true"></div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>取得利回り（%）</span><label>上限：<input type="number" id="f-ybuy-max" step="0.1" aria-label="取得利回り（%）上限" value="{{ filter_state.ybuy_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="f-ybuy-min" step="0.1" aria-label="取得利回り（%）下限" value="{{ filter_state.ybuy_min }}"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>配当利回り（%）</span><label>上限：<input type="number" id="f-ynow-max" step="0.1" aria-label="配当利回り（%）上限" value="{{ filter_state.ynow_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="f-ynow-min" step="0.1" aria-label="配当利回り（%）下限" value="{{ filter_state.ynow_min }}"></label></div>
+  </div>
+  <div class="filter-item filter-range">
+    <div class="filter-row"><span>優待込み利回り（%）</span><label>上限：<input type="number" id="f-ybnow-max" step="0.1" aria-label="優待込み利回り（%）上限" value="{{ filter_state.ybnow_max }}"></label></div>
+    <div class="filter-row filter-row-end"><label>下限：<input type="number" id="f-ybnow-min" step="0.1" aria-label="優待込み利回り（%）下限" value="{{ filter_state.ybnow_min }}"></label></div>
+  </div>
   <button type="button" id="f-clear">フィルタをクリア</button>
 </div>
 
@@ -92,14 +90,14 @@
 </table>
 </div>
 
-{% if not items %}<div class="note" style="margin-top:10px">保有銘柄はまだありません。</div>{% endif %}
-<div class="note" id="hf-empty" style="margin-top:10px; display:none">選択した条件に合う保有銘柄はありません。</div>
+{% if not items %}<div class="note mt-10">保有銘柄はまだありません。</div>{% endif %}
+<div class="note mt-10 is-hidden" id="hf-empty">選択した条件に合う保有銘柄はありません。</div>
 
 {% include "_investment_trusts_section.html" %}
 
 <dialog class="dlg" id="holding-add-dialog" aria-labelledby="holding-add-title" closedby="any">
   <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>
-  <form class="addform" id="holding-add-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="holding-add-form">
     <label>銘柄コード <input type="text" name="code" required></label>
     <span id="holding-add-preview"></span>
     <label>証券会社
@@ -126,7 +124,7 @@
 
 <dialog class="dlg" id="holding-import-dialog" aria-labelledby="holding-import-title" closedby="any">
   <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
-  <form class="addform" id="holding-import-form" style="display:grid; gap:10px">
+  <form class="addform stack-form" id="holding-import-form">
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
     <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「銘柄コード」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。</div>
@@ -162,7 +160,7 @@
   // reload); the count follows the number of returned rows.
   const holdingsTable = document.getElementById('holdings');
   const tbody = document.getElementById('holdings-tbody');
-  const TOTAL_HOLDINGS = {{ items|length }};
+  const TOTAL_HOLDINGS = {{ total_holdings }};
   const holdingsHeaders = Array.from(
     holdingsTable.querySelectorAll('thead th'));
   function stripe() {
@@ -174,8 +172,13 @@
         fa = document.getElementById('f-account'), fn = document.getElementById('f-pnl'),
         fb = document.getElementById('f-broker'), ff = document.getElementById('f-funding'),
         fclear = document.getElementById('f-clear'),
-        fy = document.getElementById('f-yield'), fc = document.getElementById('f-count'),
-        fymax = document.getElementById('f-yield-max'), fyt = document.getElementById('f-yield-type'),
+        fc = document.getElementById('f-count'),
+        fybuyMin = document.getElementById('f-ybuy-min'),
+        fybuyMax = document.getElementById('f-ybuy-max'),
+        fynowMin = document.getElementById('f-ynow-min'),
+        fynowMax = document.getElementById('f-ynow-max'),
+        fybnowMin = document.getElementById('f-ybnow-min'),
+        fybnowMax = document.getElementById('f-ybnow-max'),
         fpc = document.getElementById('f-policy-checks'),
         hfEmpty = document.getElementById('hf-empty');
   let policyChecks = [];
@@ -201,13 +204,17 @@
     if (fb.value) params.set('broker', fb.value);
     if (ff.checked) params.set('funding', 'only');
     if (fn.value) params.set('pnl', fn.value);
-    params.set('yield_type', fyt.value);
-    if (fy.value !== '') params.set('yield_min', fy.value);
-    if (fymax.value !== '') params.set('yield_max', fymax.value);
+    if (fybuyMin.value !== '') params.set('ybuy_min', fybuyMin.value);
+    if (fybuyMax.value !== '') params.set('ybuy_max', fybuyMax.value);
+    if (fynowMin.value !== '') params.set('ynow_min', fynowMin.value);
+    if (fynowMax.value !== '') params.set('ynow_max', fynowMax.value);
+    if (fybnowMin.value !== '') params.set('ybnow_min', fybnowMin.value);
+    if (fybnowMax.value !== '') params.set('ybnow_max', fybnowMax.value);
     if (currentSort) {
       params.set('sort', currentSort.key);
       params.set('dir', currentSort.dir);
     }
+    saveFilterCookie('holdings', params);
     const controller = new AbortController();
     refreshAbort = controller;
     let html;
@@ -223,10 +230,12 @@
     tbody.innerHTML = html;
     const count = tbody.querySelectorAll('tr').length;
     fc.textContent = 'データ数：' + count + '件';
-    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? '' : 'none';
+    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? 'block' : 'none';
     stripe();
   }
-  [fq, fa, fb, ff, fn, fy, fymax, fyt].forEach(el => el.addEventListener('input', applyFilter));
+  [fq, fa, fb, ff, fn, fybuyMin, fybuyMax, fynowMin, fynowMax,
+   fybnowMin, fybnowMax,
+  ].forEach(el => el.addEventListener('input', applyFilter));
   fclear.addEventListener('click', () => {
     fq.value = '';
     policyChecks.forEach(c => { c.checked = false; });
@@ -236,9 +245,8 @@
     fb.value = '';
     ff.checked = false;
     fn.value = '';
-    fyt.value = 'ynow';
-    fy.value = '';
-    fymax.value = '';
+    [fybuyMin, fybuyMax, fynowMin, fynowMax, fybnowMin, fybnowMax]
+      .forEach(el => { el.value = ''; });
     refreshRows();
   });
   document.querySelectorAll('input[name="f-policy-match"]').forEach(el => el.addEventListener('change', applyFilter));
@@ -340,7 +348,7 @@
           const d = await r.json().catch(() => ({}));
           addPreview.innerHTML = '';
           const errSpan = document.createElement('span');
-          errSpan.className = 'preview-err';
+          errSpan.className = 'inline-error';
           errSpan.textContent = apiFailureMessage(d, r.status, '銘柄を取得できませんでした');
           addPreview.appendChild(errSpan);
           return;

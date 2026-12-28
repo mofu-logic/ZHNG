@@ -35,6 +35,13 @@ _IR_CHECK_INTERRUPTED_ERROR = (
     "保有株のニュースを取得できませんでした（サーバーの再起動により中断され"
     "ました）。もう一度実行してください。")
 
+# 起動時に実行中のまま残った AIスクリーニング（直近1回）を失敗として
+# 確定させるときの、利用者向けの理由（Issue #769）。完了済みの
+# 点数・理由は残し、対処（再実行）まで書く。
+_SCREENING_INTERRUPTED_ERROR = (
+    "AIスクリーニングを実行できませんでした（サーバーの再起動により中断され"
+    "ました）。もう一度実行してください。")
+
 
 def db():
     return psycopg.connect(
@@ -104,6 +111,14 @@ def initialize_database(conn):
         "UPDATE ai_ir_check_runs SET status = 'failed', error = %s,"
         " finished_at = now() WHERE status = 'running'",
         (_IR_CHECK_INTERRUPTED_ERROR,),
+    )
+    conn.commit()
+    # AIスクリーニングの直近1回も同様に、実行中のまま残っていたら
+    # 失敗として確定させる（Issue #769）。完了済みの点数・理由は残す。
+    conn.execute(
+        "UPDATE ai_screening_latest_run SET status = 'failed',"
+        " error = %s WHERE status = 'running'",
+        (_SCREENING_INTERRUPTED_ERROR,),
     )
     conn.commit()
     return fetch_cur.rowcount, consult_cur.rowcount

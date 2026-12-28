@@ -1,11 +1,11 @@
-# ZHNG（株式ポートフォリオ）
+# ZHNG（FIRE資産管理）
 
-個人用の株式ポートフォリオ管理 Web アプリです。保有銘柄の状態
+個人用の資産管理 Web アプリ「FIRE資産管理」です。保有銘柄の状態
 （評価額・損益・配当利回り・優待込み利回り等）と銘柄への判断を
 一覧・銘柄単位で参照し、判断を記録できます。非上場の一般投資信託は
 手入力とCSV取り込みで管理します。あわせて、資産・費用の
 基礎値の管理や、銘柄ごとの AI 相談（回答と使った文脈を履歴として
-残す）も行えます。将来は株式専用ではなく資産管理全般を扱える
+残す）も行えます。将来はFIREのグラフ表示も含め、資産管理全般を扱える
 アプリに育てる方針です。
 
 この README は、人と AI エージェントの両方に向けた入口です。
@@ -85,20 +85,25 @@ flowchart LR
 #     解析データの取得だけがスキップされる）
 cp .env.example .env
 
-# 2. イメージをビルドする
+# 2. 内部チューニング設定のローカル実効値を既定値の雛形から作る
+#    （初回のみ。tuning.local.toml は gitignore 対象で、ローカルで
+#     だけ変えた値を保持する。無いと起動前にエラーで止まる）
+cp -n web/app/tuning.toml tuning.local.toml
+
+# 3. イメージをビルドする
 docker compose build
 
-# 3. 受け取り・出力フォルダを作る（初回のみ）
+# 4. 受け取り・出力フォルダを作る（初回のみ）
 mkdir -p quotation-inbox debug-traces cache
 
-# 4. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
+# 5. db を起動し、起動完了を待って解析用DBを作成する（初回のみ）
 docker compose up -d --wait db
 docker compose exec db createdb -U stock stock_analysis
 
-# 5. マイグレーションを適用する（起動時には自動適用されない）
+# 6. マイグレーションを適用する（起動時には自動適用されない）
 docker compose run --rm web alembic upgrade head
 
-# 6. 全サービスを起動する
+# 7. 全サービスを起動する
 docker compose up -d
 ```
 
@@ -126,6 +131,7 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | 概念モデル・全体像・計算式・設計原則 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | デザインの型（部品目録・用語・トークン） | [DESIGN.md](DESIGN.md) |
 | 画面ごとの目的・表示項目・決定 | [docs/screens/](docs/screens/README.md) |
+| ドメイン仕様（画面に依らない仕様） | [docs/domain/](docs/domain/README.md) |
 | 決定の理由（なぜそう決めたか） | [docs/adr/](docs/adr/README.md) |
 | 運用手順（デプロイ・障害時確認など） | [docs/runbook.md](docs/runbook.md) |
 | テーブル・列・設定キーの意味 | [docs/data-dictionary.md](docs/data-dictionary.md) |

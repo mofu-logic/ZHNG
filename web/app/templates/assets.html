@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}資産 | 株式ポートフォリオ{% endblock %}
+{% block title_suffix %} - 資産{% endblock %}
 {% block content %}
 <h1>資産</h1>
 <p class="note">現在の資産を属性ごとに管理します。入力が完了した時点で即時に保存されます。公的年金の受給見込額は残高ではないため、合計に含めません。</p>
@@ -12,7 +12,7 @@
   </div>
 </div>
 
-<div id="assets-save-error" class="preview-err" role="alert"></div>
+<div id="assets-save-error" class="inline-error" role="alert"></div>
 
 {% for cat in categories %}
 <section class="asset-section">

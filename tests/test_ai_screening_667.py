@@ -8,7 +8,8 @@
   「AIスクリーニング」で、個別銘柄のAI相談と混同しない。
   画面は AIスクリーニング節 → 銘柄の表の順。
 - 母集団は保有銘柄と購入候補の和集合（銘柄ごとに1行）。
-  区分は保有のみ／候補のみ／両方。
+  区分は保有銘柄／購入候補／両方（Issue #767 で「保有のみ／
+  候補のみ」から改名。メニューと単語を合わせる）。
 - 表の列順・フィルタ（表の外、ツールバー行の上のチップ形）・
   ツールバー行・列の表示は
   Issue の仕様どおり。絞り込み・並べ替えはサーバ側
@@ -16,7 +17,8 @@
 - 要望テンプレートはスクリーニング専用テーブルに保存し、
   個別銘柄の要望テンプレートと共有しない。
 - 実行は表示中の銘柄を上から順に評価し、点数と理由を返す。
-  結果は保存しない（ai_consultations に残らない）。
+  結果は相談履歴（ai_consultations）には残らない。直近の1回
+  だけの保存は Issue #769（test_ai_screening_latest_769.py）。
   停止したら現在の銘柄を中断し、残りは開始せず、
   完了済みは残る。
 """
@@ -130,10 +132,10 @@ def test_page_menu_section_and_table(client, db):
     assert html.index("AIスクリーニング") < html.index(
         'id="ai-screening-table"')
     # 節の入力とボタン
-    assert "要望テンプレート" in html
+    assert "テンプレート" in html
     assert "使用するAI" in html
     assert 'rows="5"' in html
-    assert "要望テンプレートを保存する" in html
+    assert "テンプレートを保存する" in html
     assert "表示中の銘柄で実行する" in html
     assert "停止する" in html
     # 実行前の件数表示
@@ -156,11 +158,17 @@ def test_page_menu_section_and_table(client, db):
     # フィルタは表の外（ツールバー行の上のチップ形。Issue #669）
     assert "table-filter-row" not in html
     assert "フィルタをクリア" not in table
-    filters = html[html.index('class="filters"'):
+    filters = html[html.index('class="filters'):
                    html.index('class="tbltoolbar"')]
     assert "フィルタをクリア" in filters
     for label in ("区分", "方針", "業種", "優待", "権利確定月"):
         assert label in filters
+    # 区分フィルタの選択肢はメニューと単語を合わせる（Issue #767）
+    assert ">保有銘柄</option>" in filters
+    assert ">購入候補</option>" in filters
+    assert ">両方</option>" in filters
+    assert "保有のみ" not in html
+    assert "候補のみ" not in html
     # 銘柄コード・銘柄名のフィルタは付けない
     assert 'id="sf-code"' not in html
     assert 'id="sf-name"' not in html
@@ -179,9 +187,11 @@ def test_rows_population_category_and_values(client, db):
     _seed(db)
     r = client.get(ROWS)
     assert _codes(r.text) == ["1111", "2222", "3333", "4444"]
-    assert "保有のみ" in r.text
-    assert "候補のみ" in r.text
-    assert "両方" in r.text
+    assert '<td class="nowrap">保有銘柄</td>' in r.text
+    assert '<td class="nowrap">購入候補</td>' in r.text
+    assert '<td class="nowrap">両方</td>' in r.text
+    assert "保有のみ" not in r.text
+    assert "候補のみ" not in r.text
     # 銘柄コードは外部リンク、銘柄名は銘柄詳細
     assert 'href="https://finance.yahoo.co.jp/quote/1111"' in r.text
     assert 'href="/stocks/1111"' in r.text
@@ -294,7 +304,8 @@ def _answer_payload(text):
     return {"choices": [{"message": {"content": text}}]}
 
 
-def test_run_scores_in_order_and_not_saved(client, db, monkeypatch):
+def test_run_scores_in_order_and_not_in_consultations(
+        client, db, monkeypatch):
     from app.core import ai_screening
 
     _seed(db)
@@ -330,7 +341,7 @@ def test_run_scores_in_order_and_not_saved(client, db, monkeypatch):
     assert items["1111"]["score"] == 80
     assert "評価理由" in items["1111"]["reason"]
     assert items["3333"]["score"] == 65
-    # 結果は保存しない（相談履歴に残らない）
+    # 結果は相談履歴に残らない（直近1回の保存は #769）
     count = db.execute(
         "SELECT COUNT(*) AS n FROM ai_consultations").fetchone()["n"]
     assert count == 0
@@ -547,8 +558,8 @@ def test_readme_screen_list_has_ai_screening():
 def test_page_reconnects_to_running_run(client, db):
     """実行中の再読み込み・別タブでも進捗確認と停止ができる。
 
-    結果を保存しない仕様と矛盾しないよう、再接続するのは
-    実行中の実行だけで、完了した実行の結果は画面に出さない。
+    完了後は再接続せず、保存済みの直近1回として点数・理由と
+    進捗文言が画面に出る（Issue #769）。
     """
     from app.core import ai_screening
 
@@ -561,19 +572,23 @@ def test_page_reconnects_to_running_run(client, db):
     assert run["id"] in html
     assert "pollRun" in html
     # 停止ボタンが見え、実行ボタンは無効（サーバ描画の初期状態）
-    assert "id=\"screening-stop\" style=\"display:none\"" not in html
+    assert "id=\"screening-stop\" hidden" not in html
     run_btn = re.search(
         r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
     assert "disabled" in run_btn
     # 進捗が初期表示される
     assert "0／2銘柄 完了" in html
-    # 完了後は再接続しない（結果は保存されず、画面にも出ない）
+    # 完了後は再接続しないが、直近1回として結果が画面に出る
     ai_screening.execute_run(
         run["id"],
         evaluate=lambda code, is_cancelled: (70.0, "完了後の理由"))
     html = client.get(PAGE).text
-    assert run["id"] not in html
-    assert "完了後の理由" not in html
+    assert "完了後の理由" in html
+    assert "2／2銘柄 完了（完了しました）" in html
+    assert "id=\"screening-stop\" hidden" in html
+    run_btn = re.search(
+        r"<button[^>]*id=\"screening-run\"[^>]*>", html).group(0)
+    assert "disabled" not in run_btn
 
 
 def test_execute_run_start_failure_finishes_failed(db, monkeypatch):

@@ -117,7 +117,7 @@ def test_buy_add_success_dialog(client, db):
     assert ".name" in js
     assert "showDialog({" in js
     assert js.index("の買い注文を追加しました。") < js.index(
-        "location.reload()"
+        "reloadKeepingFilters("
     )
 
 
@@ -130,10 +130,11 @@ def test_sell_add_success_dialog(client, db):
     assert ".name" in js
     assert "showDialog({" in js
     assert js.index("の売り注文を追加しました。") < js.index(
-        "location.reload()"
+        "reloadKeepingFilters("
     )
-    # The sell tab is restored after the reload, as before.
-    assert "location.hash = 'sell'" in js
+    # The sell tab is restored after the reload, as before
+    # (Issue #773: the status filters are kept as well).
+    assert "reloadKeepingFilters('sell')" in js
 
 
 def test_history_cancel_success_dialog(client, db):
@@ -149,7 +150,8 @@ def test_history_cancel_success_dialog(client, db):
     assert "を取り消しますか？" in js
     assert js.count("showDialog({") >= 1
     assert "runDeleteFlow({" in js
-    assert js.index("を取り消しました。") < js.index("location.reload()")
+    assert js.index("を取り消しました。") < js.index(
+        "reloadKeepingFilters(")
 
 
 def test_history_delete_success_dialog(client, db):
@@ -161,7 +163,8 @@ def test_history_delete_success_dialog(client, db):
     assert "dataset.code" in js
     assert "dataset.name" in js
     assert "showDialog({" in js
-    assert js.index("を削除しました。") < js.index("location.reload()")
+    assert js.index("を削除しました。") < js.index(
+        "reloadKeepingFilters(")
 
 
 def test_history_delete_buttons_carry_code_and_name(client, db):

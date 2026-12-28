@@ -151,6 +151,12 @@ class _FakeFetch:
 def _run_once(db, monkeypatch, stage1, fetch):
     monkeypatch.setattr(ir, "_run_stage1", stage1)
     monkeypatch.setattr(ir, "web_fetch", fetch)
+    # 一覧URLの取得確認はルート付き境界（#739）。このテストの
+    # フェイクは静的取得の成否だけを表すので、成功は "auto"、
+    # 例外は描画取得でも駄目だった最終失敗としてそのまま返す。
+    monkeypatch.setattr(
+        ir, "web_fetch_with_fetch_route",
+        lambda url, prefer_rendered=False: (fetch(url), "auto"))
     with ir.db() as conn:
         run = ir.start_ir_check(conn)
     ir.run_ir_check(run["id"], today=TODAY)

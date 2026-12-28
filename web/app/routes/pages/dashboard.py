@@ -5,6 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES
+from app.core.current_prices import prices_join_sql
 from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
@@ -20,19 +21,13 @@ from app.core.yield_change import (
 from app.db import db
 from app.formatting import fnum
 from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
-from app.routes.pages.common import saved_sort
-from app.settings import DEFAULT_TAX_RATE, get_settings, settings_view
+from app.routes.pages.common import filter_state, initial_filter, saved_sort
+from app.core.kpi_cards import build_cards, load_config
+from app.settings import get_settings
 from app.templating import templates
 
 router = APIRouter()
 
-
-def _average_and_excluded(values):
-    """None（計算できない値）を除いた平均と、除外件数を返す。"""
-    values = list(values)
-    vals = [v for v in values if v is not None]
-    avg = sum(vals) / len(vals) if vals else None
-    return avg, len(values) - len(vals)
 
 
 # 方針は銘柄に対して1つで、正は stock_judgments.policy
@@ -51,7 +46,11 @@ _Y_NOW_SQL = dividend_yield_sql("div.dividend_forecast", "l.price")
 _YB_NOW_SQL = benefit_yield_sql(
     "div.dividend_forecast", "bn.benefit_value", "l.price",
     premise_shares_sql("tot.total_shares"))
-_YIELD_SQL = {"ynow": _Y_NOW_SQL, "ybuy": _Y_BUY_SQL, "ybnow": _YB_NOW_SQL}
+# 利回りフィルタは種別ごとに上限・下限を持つ（Issue #788 束4）。
+# 並びは表の列順（取得／配当／優待込み）。
+_YIELD_SQL = {"ybuy": _Y_BUY_SQL, "ynow": _Y_NOW_SQL, "ybnow": _YB_NOW_SQL}
+_YIELD_KEYS = tuple(
+    f"{kind}_{bound}" for kind in _YIELD_SQL for bound in ("min", "max"))
 
 # ソート列キー -> ORDER BY 式。数値列は表示文字列ではなく生の値で
 # 並べ、価格未取得など計算できない値は現行の data-v と同じく 0 扱い。
@@ -94,7 +93,7 @@ _SELECT_SQL = f"""
     JOIN stocks s ON s.code = h.code
     LEFT JOIN benefits bn ON bn.code = h.code
     LEFT JOIN stock_judgments j ON j.code = h.code
-    LEFT JOIN current_prices l ON l.code = h.code
+""" + prices_join_sql("h.code", "l") + """
     LEFT JOIN (SELECT code, SUM(shares) AS total_shares
                FROM holdings GROUP BY code) tot ON tot.code = h.code
 """ + dividend_join_sql("h.code")
@@ -141,18 +140,18 @@ def _filter_sql(filters):
         clauses.append(f"COALESCE({_PNL_SQL}, 0) >= 0")
     elif filters.get("pnl") == "neg":
         clauses.append(f"COALESCE({_PNL_SQL}, 0) < 0")
-    yield_sql = _YIELD_SQL.get(filters.get("yield_type") or "ynow",
-                               _Y_NOW_SQL)
-    yield_min = _float_or_none(filters.get("yield_min"))
-    yield_max = _float_or_none(filters.get("yield_max"))
     # 利回りが空欄（配当予想なし等）の行は、0としてではなく
-    # 条件に合わないものとして外す（Issue #586）。
-    if yield_min is not None:
-        clauses.append(f"{yield_sql} * 100 >= %s")
-        params.append(yield_min)
-    if yield_max is not None:
-        clauses.append(f"{yield_sql} * 100 <= %s")
-        params.append(yield_max)
+    # 条件に合わないものとして外す（Issue #586）。複数種別の
+    # 条件はANDで効く。
+    for kind, yield_sql in _YIELD_SQL.items():
+        yield_min = _float_or_none(filters.get(f"{kind}_min"))
+        yield_max = _float_or_none(filters.get(f"{kind}_max"))
+        if yield_min is not None:
+            clauses.append(f"{yield_sql} * 100 >= %s")
+            params.append(yield_min)
+        if yield_max is not None:
+            clauses.append(f"{yield_sql} * 100 <= %s")
+            params.append(yield_max)
     if not clauses:
         return "", params
     return " WHERE " + " AND ".join(clauses), params
@@ -199,7 +198,9 @@ def _build_items(rows):
     return items, price_at
 
 
-def _load_items(conn, filters, sort_key, sort_dir):
+def load_holding_items(conn, filters, sort_key, sort_dir):
+    """保有行を組み立てる。設定画面のKPIカード表の補足も
+    同じ保有行から出すため、画面をまたいで使う。"""
     where, params = _filter_sql(filters)
     rows = conn.execute(
         _SELECT_SQL + where + _order_sql(sort_key, sort_dir), params
@@ -207,54 +208,113 @@ def _load_items(conn, filters, sort_key, sort_dir):
     return _build_items(rows)
 
 
+# 保存対象のフィルタキー（#760。「フィルタをクリア」がある画面）。
+_FILTER_KEYS = ("q", "policy", "policy_match", "account", "broker",
+                "funding", "pnl") + _YIELD_KEYS
+# 旧形式（利回り種別＋下限・上限）の入力キー。保存済みフィルタと
+# URL指定の読み替えだけに使い、新しい形では保存しない（#788）。
+_LEGACY_YIELD_KEYS = ("yield_type", "yield_min", "yield_max")
+_INPUT_KEYS = _FILTER_KEYS + _LEGACY_YIELD_KEYS
+_POLICY_PARTS = ("値上がり", "配当", "優待")
+
+
+def _yield_values(qp):
+    """利回り条件を種別ごとの下限・上限（文字列）にする。
+
+    新キーが1つでもあれば新キーだけを使い、旧キーは二重に
+    効かせない。旧形式だけの場合は yield_type（省略時は配当
+    利回り）に対応する枠へ読み替える。種別が無効な旧形式と、
+    数値として解釈できない値は条件なしへ落とす（#788）。
+    """
+    values = {key: "" for key in _YIELD_KEYS}
+    if any(qp.get(key) for key in _YIELD_KEYS):
+        for key in _YIELD_KEYS:
+            raw = qp.get(key) or ""
+            values[key] = raw if _float_or_none(raw) is not None else ""
+        return values
+    kind = qp.get("yield_type") or "ynow"
+    if kind not in _YIELD_SQL:
+        return values
+    for bound in ("min", "max"):
+        raw = qp.get(f"yield_{bound}") or ""
+        if _float_or_none(raw) is not None:
+            values[f"{kind}_{bound}"] = raw
+    return values
+
+
+def _filter_state(qp):
+    """テンプレート復元用の状態。利回りは読み替え後の値を持つ。"""
+    state = filter_state(qp, _FILTER_KEYS)
+    state.update(_yield_values(qp))
+    return state
+
+
+def _filters_from_query(qp, broker_names=None):
+    """クエリ／保存済みフィルタを _filter_sql 用の dict にする。
+
+    選択肢に無い値（消えた証券会社名など）は条件なしへ落とし、
+    保存値が古くても画面が壊れないようにする。
+    """
+    account = qp.get("account") or ""
+    broker = qp.get("broker") or ""
+    if broker_names is not None and broker not in broker_names:
+        broker = ""
+    return dict(
+        q=qp.get("q") or "",
+        policy=[v for v in qp.getlist("policy")
+                if v in _POLICY_PARTS],
+        policy_match=("all" if qp.get("policy_match") == "all"
+                      else "any"),
+        account=account if account in ACCOUNT_TYPES else "",
+        broker=broker,
+        funding="only" if qp.get("funding") == "only" else "",
+        pnl=qp.get("pnl") if qp.get("pnl") in ("pos", "neg") else "",
+        **_yield_values(qp),
+    )
+
+
+def _filter_active(filters):
+    return any(filters[k] for k in
+               ("q", "policy", "account", "broker", "funding", "pnl")
+               + _YIELD_KEYS)
+
+
 @router.get("/", response_class=HTMLResponse)
 def dashboard(request: Request):
+    qp = initial_filter(request, "holdings", _INPUT_KEYS)
     with db() as conn:
         st = get_settings(conn)
-        items, price_at = _load_items(
-            conn, {}, *saved_sort(request, "holdings"))
         brokers = conn.execute(
-            "SELECT name FROM brokers ORDER BY name"
+            "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
+        filters = _filters_from_query(
+            qp, broker_names={b["name"] for b in brokers})
+        # KPI は全保有が対象で、保存フィルタの影響を受けない。
+        all_items, price_at = load_holding_items(
+            conn, {}, *saved_sort(request, "holdings"))
+        if _filter_active(filters):
+            items, _ = load_holding_items(
+                conn, filters, *saved_sort(request, "holdings"))
+        else:
+            items = all_items
         trust_view = list_investment_trusts(
             conn, *saved_sort(request, "investment-trusts"))
+        kpi_config = load_config(conn)
 
-    n = len(items)
-    total_value = sum(i["value"] for i in items if i["value"] is not None)
-    total_div = sum(i["div_amt"] for i in items)
-    tax = st.get("tax_rate", DEFAULT_TAX_RATE)
-    monthly = total_div * (1 - tax) / 12
-    avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
-        i["y_buy"] for i in items)
-    avg_y_now, avg_y_now_excluded = _average_and_excluded(
-        i["y_now"] for i in items)
-    stock_pnl = sum(i["pnl"] for i in items if i["pnl"] is not None)
-    kpi = dict(
-        count=n,
-        total_value=total_value,
-        trust_count=len(trust_view["items"]),
-        trust_total_value=trust_view["evaluation_total_yen"],
-        total_pnl=stock_pnl + trust_view["profit_total_yen"],
-        trust_annual_distribution=(
-            trust_view["annual_distribution_yen"]),
-        total_div=total_div,
-        monthly=monthly,
-        avg_y_buy=avg_y_buy,
-        avg_y_now=avg_y_now,
-        avg_y_buy_excluded=avg_y_buy_excluded,
-        avg_y_now_excluded=avg_y_now_excluded,
-        div_ratio=total_div / total_value if total_value else None,
-        target_div=st.get("target_dividend_total"),
-        target_monthly=settings_view(st)["target_monthly_income"],
-        target_y_buy=st.get("target_yield_buy"),
-        target_y_now=st.get("target_yield_now"),
-        target_y_value=st.get("target_yield_portfolio", 0.04),
-    )
+    # KPIカードは設定の並び順で、表示ONのものだけを出す。
+    # 値と補足の組み立ては core.kpi_cards が正（設定画面と共通）。
+    kpi_cards, kpi_notes = build_cards(
+        all_items, trust_view, st, kpi_config)
     accounts = list(ACCOUNT_TYPES)
     return templates.TemplateResponse(
         request,
         "dashboard.html",
-        dict(items=items, kpi=kpi, price_at=price_at, accounts=accounts,
+        dict(items=items, total_holdings=len(all_items),
+             filter_state=_filter_state(qp),
+             kpi_cards=[c for c in kpi_cards if c["visible"]],
+             kpi_columns=kpi_config["columns"],
+             kpi_notes=kpi_notes,
+             price_at=price_at, accounts=accounts,
              brokers=brokers, trust_rows=trust_view["items"],
              editor=[{**item,
                       "base_date": item["base_date"].isoformat()}
@@ -274,20 +334,9 @@ def holdings_rows(request: Request):
     HTML だけを返す。条件の意味は従来のクライアント側フィルタと同じ。
     """
     qp = request.query_params
-    filters = dict(
-        q=qp.get("q") or "",
-        policy=[v for k, v in qp.multi_items() if k == "policy"],
-        policy_match=qp.get("policy_match") or "any",
-        account=qp.get("account") or "",
-        broker=qp.get("broker") or "",
-        funding=qp.get("funding") or "",
-        pnl=qp.get("pnl") or "",
-        yield_type=qp.get("yield_type") or "ynow",
-        yield_min=qp.get("yield_min") or "",
-        yield_max=qp.get("yield_max") or "",
-    )
+    filters = _filters_from_query(qp)
     with db() as conn:
-        items, _price_at = _load_items(
+        items, _price_at = load_holding_items(
             conn, filters, qp.get("sort") or "", qp.get("dir") or "")
     return templates.TemplateResponse(
         request, "dashboard_rows.html", dict(items=items),

@@ -242,7 +242,7 @@ def test_forms_submit_account_type(client, db):
     page = client.get("/orders-and-stock-events").text
     buy_js = _handler_js(page, "buy-form", "getElementById('sell-form')")
     assert "f.get('account_type')" in buy_js
-    sell_js = _handler_js(page, "sell-form", "location.hash = 'sell'")
+    sell_js = _handler_js(page, "sell-form", "reloadKeepingFilters('sell')")
     assert "f.get('account_type')" in sell_js
 
 

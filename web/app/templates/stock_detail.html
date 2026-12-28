@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link, help_tip, memo_tip %}
-{% block title %}{{ stock.name if stock else code }}（{{ code }}）銘柄詳細{% endblock %}
+{% block title_suffix %} - 銘柄詳細：{{ stock.name if stock else code }}（{{ code }}）{% endblock %}
 {% block content %}
 {% if not exists %}
 <h1>銘柄詳細</h1>
@@ -12,7 +12,7 @@
 <h1>{{ stock.name if stock else code }} <span class="code">{{ code_link(code) }}</span></h1>
 <div class="section-body">
 {% if price.price is not none %}
-<div style="font-size:20px;font-weight:700">
+<div class="stock-title">
   現在値 {{ price.price|price }}円
   {% if price.change is not none %}
   （前日比 <span class="{{ 'pos' if price.change >= 0 else 'neg' }}">{{ price.change|signed2 }}円 ／ {{ price.change_pct|pcts }}</span>）
@@ -42,7 +42,7 @@
     </tr>
   {% endfor %}
   {% if holdings_total %}
-    <tr style="font-weight:700">
+    <tr class="row-strong">
       <td colspan="2">合計</td>
       <td class="num">{{ '{:,}'.format(holdings_total.shares) }}</td>
       <td class="num">{{ holdings_total.avg_price|price }}</td>
@@ -68,33 +68,33 @@
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">方針</th><td>
-      <div style="display:flex; align-items:center; gap:20px">
+    <tr><th class="kv-head">方針</th><td>
+      <div class="choice-row">
         {% for part in policy_parts %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
+        <label class="choice-label"><input type="checkbox" name="policy_part" value="{{ part }}" {% if judgment and part in (judgment.policy or '').split('・') %}checked{% endif %}> {{ part }}</label>
         {% endfor %}
       </div>
     </td></tr>
-    <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea id="judgment-note" name="judgment_note" rows="3" style="width:100%" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
-    <tr><th>売却候補</th><td><label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
+    <tr><th><label for="judgment-note">判断メモ</label></th><td><textarea class="w-full" id="judgment-note" name="judgment_note" rows="3" {% if not holdings %}disabled{% endif %}>{{ judgment.judgment_note if judgment and judgment.judgment_note else '' }}</textarea></td></tr>
+    <tr><th>売却候補</th><td><label class="choice-label"><input type="checkbox" name="funding_target" {% if judgment and judgment.funding_target %}checked{% endif %} {% if not holdings %}disabled{% endif %}> 売却候補にする</label></td></tr>
     <tr><th>判断日</th><td class="date" id="judgment-on">{{ judgment.judgment_on if judgment and judgment.judgment_on else '―' }}</td></tr>
     {% if candidate %}
     <tr><th>優先度</th><td>
-      <div style="display:flex; align-items:center; gap:20px">
+      <div class="choice-row">
         {% for p in ['', 'A', 'B', 'C'] %}
-        <label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="radio" name="c_priority" value="{{ p }}" {% if (candidate.priority or '') == p %}checked{% endif %}> {{ p or '未設定' }}</label>
+        <label class="choice-label"><input type="radio" name="c_priority" value="{{ p }}" {% if (candidate.priority or '') == p %}checked{% endif %}> {{ p or '未設定' }}</label>
         {% endfor %}
       </div>
     </td></tr>
     <tr><th><label for="candidate-target-price">希望購入価格</label></th><td><input type="number" id="candidate-target-price" name="c_target_price" value="{{ judgment.target_price if judgment and judgment.target_price is not none else '' }}"> 円</td></tr>
-    <tr><th><label for="candidate-memo">メモ</label></th><td><textarea id="candidate-memo" name="c_memo" rows="3" style="width:100%">{{ judgment.memo if judgment and judgment.memo else '' }}</textarea></td></tr>
+    <tr><th><label for="candidate-memo">メモ</label></th><td><textarea class="w-full" id="candidate-memo" name="c_memo" rows="3">{{ judgment.memo if judgment and judgment.memo else '' }}</textarea></td></tr>
     <tr><th>判断更新日</th><td class="date" id="candidate-judgment-updated-on">{{ judgment.judgment_updated_on if judgment and judgment.judgment_updated_on else '―' }}</td></tr>
     {% endif %}
   </tbody>
 </table>
 </div>
-<div class="save-error" id="judgment-save-error" style="display:none"></div>
-<div class="save-error" id="candidate-save-error" style="display:none"></div>
+<div class="inline-error is-hidden" id="judgment-save-error"></div>
+<div class="inline-error is-hidden" id="candidate-save-error"></div>
 </form>
 </div>
 
@@ -104,21 +104,21 @@
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
+    <tr><th class="kv-head">1株配当（会社予想）</th><td>{% if facts.dividend is not none %}{{ facts.dividend|price }}円{% else %}―{% endif %}</td></tr>
     <tr><th>配当予想の開示日</th><td class="date">{{ facts.dividend_disc_date or '―' }}（出典：J-Quants、無料枠は12週間遅延）</td></tr>
     <tr><th>配当利回り</th><td>{{ facts.dividend_yield|pct }}</td></tr>
     {% set benefit_status = facts.benefit_status or '未設定' %}
     {% set benefit_status_options = ['あり', '廃止'] if benefit_status in ('あり', '廃止') else ['未設定', 'なし', 'あり'] %}
     <tr><th><label for="benefit-status">優待の状態</label></th><td><select id="benefit-status" name="benefit_status">{% for s in benefit_status_options %}<option value="{{ s }}" {% if s == benefit_status %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></td></tr>
-    <tr><th>権利確定月</th><td><div style="display:grid; grid-template-columns:repeat(6, 1fr); gap:6px 8px; max-width:480px">{% for m in range(1, 13) %}<label style="font-weight:400; display:inline-flex; flex-direction:row; align-items:center; gap:2px"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
-    <tr><th><label for="benefit-official-url">公式URL</label></th><td><input type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" style="width:100%" placeholder="https://…"></td></tr>
-    <tr><th><label for="benefit-desc">優待の内容</label></th><td><input type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}" style="width:100%"></td></tr>
+    <tr><th>権利確定月</th><td><div class="month-grid">{% for m in range(1, 13) %}<label class="choice-label"><input type="checkbox" name="benefit_record_months" value="{{ m }}" {% if m in facts.benefit_record_months %}checked{% endif %}> {{ m }}月</label>{% endfor %}</div></td></tr>
+    <tr><th><label for="benefit-official-url">公式URL</label></th><td><input class="w-full" type="url" id="benefit-official-url" name="benefit_official_url" value="{{ facts.benefit_official_url or '' }}" placeholder="https://…"></td></tr>
+    <tr><th><label for="benefit-desc">優待の内容</label></th><td><input class="w-full" type="text" id="benefit-desc" name="benefit_desc" value="{{ facts.benefit_desc or '' }}"></td></tr>
     <tr><th><label for="benefit-value">優待体感額</label></th><td><input type="number" id="benefit-value" name="benefit_value" min="0" step="any" value="{{ (facts.benefit_value|int if facts.benefit_value == facts.benefit_value|int else facts.benefit_value) if facts.benefit_value is not none else '' }}"> 円</td></tr>
     <tr><th>優待込み利回り</th><td>{{ facts.yb_yield|pct }}</td></tr>
   </tbody>
 </table>
 </div>
-<div class="save-error" id="benefit-save-error" style="display:none"></div>
+<div class="inline-error is-hidden" id="benefit-save-error"></div>
 </form>
 </div>
 
@@ -127,7 +127,7 @@
 <div class="tblwrap">
 <table>
   <tbody>
-    <tr><th style="width:160px">PBR</th><td>{{ indicators.pbr|price }}</td></tr>
+    <tr><th class="kv-head">PBR</th><td>{{ indicators.pbr|price }}</td></tr>
     <tr><th>PBRの開示日</th><td class="date">{{ indicators.pbr_disc_date or '―' }}</td></tr>
     <tr><th>自己資本比率</th><td>{{ indicators.equity_ratio|pctv }}</td></tr>
     <tr><th>自己資本比率の開示日</th><td class="date">{{ indicators.equity_ratio_disc_date or '―' }}</td></tr>
@@ -169,7 +169,7 @@
 </div>
 {% else %}
 <div class="note">買い注文の記録はまだありません。</div>
-<table id="stock-buys" style="display:none"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>買い単価</th><th>約定株数</th><th>注文株数</th><th>方針</th><th>買い契機</th><th>メモ</th></tr></thead></table>
+<table class="is-hidden" id="stock-buys"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>買い単価</th><th>約定株数</th><th>注文株数</th><th>方針</th><th>買い契機</th><th>メモ</th></tr></thead></table>
 {% endif %}
 
 <h3>売り注文</h3>
@@ -197,7 +197,7 @@
 </div>
 {% else %}
 <div class="note">売り注文の記録はまだありません。</div>
-<table id="stock-sales" style="display:none"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>売り単価</th><th>約定株数</th><th>注文株数</th><th>損益</th><th>メモ</th></tr></thead></table>
+<table class="is-hidden" id="stock-sales"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>売り単価</th><th>約定株数</th><th>注文株数</th><th>損益</th><th>メモ</th></tr></thead></table>
 {% endif %}
 
 <h3>イベント列</h3>
@@ -222,7 +222,7 @@
 </div>
 {% else %}
 <div class="note">イベントはまだありません。</div>
-<table id="stock-events" style="display:none"><thead><tr><th>発生日</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th></tr></thead></table>
+<table class="is-hidden" id="stock-events"><thead><tr><th>発生日</th><th>証券会社</th><th>口座区分</th><th>種別</th><th>発生源</th><th>内容</th><th>適用後の保有</th></tr></thead></table>
 {% endif %}
 </div>
 
@@ -240,16 +240,16 @@
       <td>{{ h.account_type }}</td>
       <td>{{ h.broker or '―' }}</td>
       <td><input type="date" name="event_date" aria-labelledby="corr-event-date" required value="{{ h.baseline_date or '' }}" form="stock-corr-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="shares" aria-labelledby="corr-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-corr-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="avg_price" aria-labelledby="corr-avg-price" step="any" min="0" required value="{{ h.avg_price }}" style="width:130px" form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input class="corr-shares" type="number" name="shares" aria-labelledby="corr-shares" min="0" required value="{{ h.shares }}" form="stock-corr-{{ loop.index }}"></td>
+      <td class="num"><input class="corr-price" type="number" name="avg_price" aria-labelledby="corr-avg-price" step="any" min="0" required value="{{ h.avg_price }}" form="stock-corr-{{ loop.index }}"></td>
       <td><button type="submit" form="stock-corr-{{ loop.index }}">訂正する</button></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
 </div>
-<div class="note" id="correction-preview" style="display:none"></div>
-<div class="save-error" id="correction-save-error" style="display:none"></div>
+<div class="note is-hidden" id="correction-preview"></div>
+<div class="inline-error is-hidden" id="correction-save-error"></div>
 <h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容は配当・優待マスタにも反映される。", tip_right=true) }}</h3>
 {% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form stock-align-form" data-holding-id="{{ h.id }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
@@ -260,8 +260,8 @@
     <tr>
       <td>{{ h.account_type }}</td>
       <td>{{ h.broker or '―' }}</td>
-      <td class="num"><input type="number" name="shares" aria-labelledby="adj-shares" min="0" required value="{{ h.shares }}" style="width:110px" form="stock-adj-{{ loop.index }}"></td>
-      <td class="num"><input type="number" name="avg_price" aria-labelledby="adj-avg-price" step="any" min="0" value="{{ h.avg_price }}" style="width:130px" form="stock-adj-{{ loop.index }}"></td>
+      <td class="num"><input class="corr-shares" type="number" name="shares" aria-labelledby="adj-shares" min="0" required value="{{ h.shares }}" form="stock-adj-{{ loop.index }}"></td>
+      <td class="num"><input class="corr-price" type="number" name="avg_price" aria-labelledby="adj-avg-price" step="any" min="0" value="{{ h.avg_price }}" form="stock-adj-{{ loop.index }}"></td>
       <td><select name="benefit_status" aria-labelledby="adj-benefit" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
       <td><button type="submit" form="stock-adj-{{ loop.index }}">合わせる</button></td>
     </tr>
@@ -269,7 +269,7 @@
   </tbody>
 </table>
 </div>
-<div class="save-error" id="align-save-error" style="display:none"></div>
+<div class="inline-error is-hidden" id="align-save-error"></div>
 </div>
 {% endif %}
 
@@ -283,7 +283,7 @@
 <div class="note">スキルが未登録です。AI相談を使うには、<a href="/settings?tab=ai">設定画面</a>でAIスキルを登録してください。</div>
 {% endif %}
 {% else %}
-<form id="ai-consult-form" style="display:grid; gap:10px; max-width:640px">
+<form class="stack-form maxw-640" id="ai-consult-form">
   <label>スキル
     <select name="skill_id">
       {% for s in ai_skills %}<option value="{{ s.id }}" data-skill-name="{{ s.name }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
@@ -307,16 +307,16 @@
   </div>
   {% endif %}
   <label>追加の要望（任意）
-    <textarea name="request" rows="5" style="width:100%" placeholder="例：優待の継続性を重視して判断してください"></textarea>
+    <textarea class="w-full" name="request" rows="5" placeholder="例：優待の継続性を重視して判断してください"></textarea>
     <span class="hint">要望は『その時の目的』です。分析の方法はスキルで指定します</span>
   </label>
-  <ul class="hint" style="font-size:13px; color:var(--color-ink-sub); font-weight:400; margin:0">
+  <ul class="hint consult-hint">
     <li>聞きたいことは1つに絞ると、回答の精度が上がります</li>
     <li>金額は『1株いくらで買えば』のように具体的に書いてください</li>
     <li>AIにはこの画面の情報に加え、財務系列・配当履歴・有報の定性情報・計算済み指標などを渡します。ご自身の計画などの前提は要望に書いてください</li>
   </ul>
   <div><button type="submit">AIに相談</button></div>
-  <div class="save-error" id="ai-consult-error" style="display:none"></div>
+  <div class="inline-error is-hidden" id="ai-consult-error"></div>
 </form>
 {% endif %}
 <h3>相談履歴</h3>
@@ -505,7 +505,7 @@
             removeProvisionalHistoryRow();
             if (errorEl) {
               errorEl.textContent = '相談を開始できませんでした';
-              errorEl.style.display = '';
+              errorEl.style.display = 'block';
             }
             return;
           }
@@ -515,7 +515,7 @@
             if (errorEl) {
               errorEl.textContent = (typeof d.detail === 'string' && d.detail)
                 ? d.detail : '相談を開始できませんでした（' + r.status + '）';
-              errorEl.style.display = '';
+              errorEl.style.display = 'block';
             }
             return;
           }
@@ -610,7 +610,7 @@
       var el = document.getElementById(id);
       if (!el) return;
       el.textContent = message;
-      el.style.display = message ? '' : 'none';
+      el.style.display = message ? 'block' : 'none';
     }
     async function saveByApi(url, payload, errorId, quiet) {
       var r;
@@ -780,7 +780,7 @@
             text += ' 内容を確認し、もう一度ボタンを押すと訂正を実行します。';
             if (previewEl) {
               previewEl.textContent = text;
-              previewEl.style.display = '';
+              previewEl.style.display = 'block';
             }
             pendingKey = key;
             return;

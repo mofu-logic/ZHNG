@@ -1,9 +1,10 @@
 """AIスクリーニングの実行（Issue #667）。
 
 表示中の銘柄を上から順に1銘柄ずつAIへ評価させ、点数と理由を
-集める。結果は保存しない（スクリーニングなので履歴に残さない）
-ため、実行の状態と結果はサーバのメモリ上だけに保持する。
-サーバ再起動で消える。同時に実行できるのは1件まで。
+集める。点数と理由は直近の1回だけDBに保存し（履歴は残さない、
+core.ai_screening_store）、再読み込み・別タブ・サーバ再起動を
+またいで復元する。実行中の進捗確認と停止はメモリ上の実行が
+担う。同時に実行できるのは1件まで。
 
 1銘柄のAI依頼は個別AI相談と同じ文脈（固定組み立て＋計算済み
 指標等）と固定systemを使い、モデル接続で「Webの情報を参照
@@ -20,6 +21,7 @@ import threading
 import time
 import uuid
 
+from app.core import ai_screening_store
 from app.core.ai_chat_client import (
     ConsultationCancelled,
     _extract_answer,
@@ -47,8 +49,9 @@ from app.text_sanitize import strip_control_chars
 
 logger = logging.getLogger(__name__)
 
-# 実行中の実行は1件まで。終わった実行は直近の1件だけ残し、
-# 画面のポーリングと点数ソートが参照できるようにする。
+# 実行中の実行は1件まで。メモリ上は直近の1件だけ残し、画面の
+# ポーリングと点数ソートが参照できるようにする。保存済みの
+# 直近1回は ai_screening_store が持つ。
 _RUNS = {}
 _LOCK = threading.Lock()
 
@@ -126,7 +129,6 @@ def start_run(codes, connection_id, request):
     with _LOCK:
         if any(run["status"] == "running" for run in _RUNS.values()):
             raise ScreeningError(409, ALREADY_RUNNING_MESSAGE)
-        _RUNS.clear()
         run = {
             "id": uuid.uuid4().hex[:12],
             "status": "running",
@@ -142,6 +144,18 @@ def start_run(codes, connection_id, request):
                 for code in codes
             ],
         }
+        # 開始時点で前回分を置き換える（直近の1回＝いまの実行）。
+        # 保存できなければ実行を始めない（保存されない実行を
+        # 走らせて、再読み込みで消える形にしない）。
+        try:
+            ai_screening_store.replace_latest_run(run)
+        except Exception:
+            logger.exception(
+                "AIスクリーニングの直近結果を保存できませんでした")
+            raise ScreeningError(
+                500, "AIスクリーニングの実行結果を保存できません"
+                     "でした。もう一度実行してください。")
+        _RUNS.clear()
         _RUNS[run["id"]] = run
     emit_event(
         "ai_screening.started", run_id=run["id"],
@@ -150,23 +164,29 @@ def start_run(codes, connection_id, request):
 
 
 def get_run(run_id):
-    """実行の公開形を返す。無ければ None。"""
+    """実行の公開形を返す。無ければ None。
+
+    メモリ上に無ければ、保存済みの直近1回と一致する場合だけ
+    そちらを返す（サーバ再起動後のポーリング・再表示用）。
+    """
     with _LOCK:
         run = _RUNS.get(run_id)
-        return _public_run(run) if run is not None else None
+        if run is not None:
+            return _public_run(run)
+    return ai_screening_store.load_run(run_id)
 
 
-def running_run():
-    """実行中の実行の公開形を返す。無ければ None。
+def latest_run(conn=None):
+    """直近の1回の公開形を返す。無ければ None。
 
-    画面の再読み込み・別タブからの再接続用。結果を保存しない
-    仕様と矛盾しないよう、完了した実行は返さない。
+    画面の再読み込み・別タブ用。実行中ならメモリ上の実行を
+    返して進捗確認と停止に再接続でき、完了後・サーバ再起動後は
+    保存済みの直近1回を返す。
     """
     with _LOCK:
         for run in _RUNS.values():
-            if run["status"] == "running":
-                return _public_run(run)
-    return None
+            return _public_run(run)
+    return ai_screening_store.load_latest(conn)
 
 
 def cancel_run(run_id):
@@ -178,6 +198,11 @@ def cancel_run(run_id):
     with _LOCK:
         run = _RUNS.get(run_id)
         if run is None:
+            # 保存済みの直近1回と一致するなら、実行中ではない
+            # （完了済み、または再起動で中断が確定した）実行。
+            if ai_screening_store.load_run(run_id) is not None:
+                raise ScreeningError(
+                    409, "実行中ではないため、停止できませんでした")
             raise ScreeningError(
                 404, "AIスクリーニングの実行が見つかりませんでした")
         if run["status"] != "running":
@@ -307,6 +332,7 @@ def _execute_run(run, evaluate):
         except ConsultationCancelled:
             with _LOCK:
                 item["status"] = "cancelled"
+            _save_item(run_id, item)
             cancelled = True
             break
         except Exception as e:
@@ -315,6 +341,7 @@ def _execute_run(run, evaluate):
                 item["status"] = "failed"
                 item["score"] = None
                 item["reason"] = f"AIの評価に失敗しました：{reason}"
+            _save_item(run_id, item)
             emit_event(
                 "ai_screening.item_failed", severity="ERROR",
                 run_id=run_id, code=item["code"], reason=reason)
@@ -323,6 +350,7 @@ def _execute_run(run, evaluate):
             item["status"] = "succeeded"
             item["score"] = score
             item["reason"] = strip_control_chars(reason)
+        _save_item(run_id, item)
     _finish_run(run, "cancelled" if cancelled else "succeeded")
     emit_event(
         "ai_screening.cancelled" if cancelled
@@ -332,8 +360,28 @@ def _execute_run(run, evaluate):
         total_count=len(run["items"]))
 
 
+def _save_item(run_id, item):
+    """銘柄1件の結果を保存する。保存失敗で実行自体は止めない。
+
+    メモリ上の結果は画面に出続けるため、保存失敗はログに残して
+    次の銘柄へ進む（DB障害時は画面自体も使えない）。
+    """
+    try:
+        ai_screening_store.save_item(run_id, dict(item))
+    except Exception:
+        logger.exception(
+            "AIスクリーニングの結果を保存できませんでした"
+            " run_id=%s code=%s", run_id, item["code"])
+
+
 def _finish_run(run, status, error=None):
     with _LOCK:
         run["status"] = status
         run["current_code"] = None
         run["error"] = error
+    try:
+        ai_screening_store.save_finish(run["id"], status, error)
+    except Exception:
+        logger.exception(
+            "AIスクリーニングの終了状態を保存できませんでした"
+            " run_id=%s", run["id"])

@@ -36,6 +36,7 @@ from conftest import seed_settings, seed_stock_holding
 
 GENERAL_SECTIONS = [
     "KPI",
+    "KPIカード",
     "優待",
     "証券会社",
 ]

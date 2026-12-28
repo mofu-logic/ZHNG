@@ -122,7 +122,8 @@ def test_dashboard_uses_shared_build_policy_checks():
     # policy_checks macro) so inserting them after display does
     # not shift the page; the script only collects the inputs.
     src = _src()
-    assert "{{ policy_checks() }}" in src, (
+    # #760: 保存フィルタの復元で選択済み方針を渡す形になった
+    assert "{{ policy_checks(filter_state.policy) }}" in src, (
         "dashboard.html must render the policy filter checkboxes "
         "with the shared policy_checks macro"
     )
@@ -340,13 +341,15 @@ def test_other_filters_and_count_still_wired(client, db):
     seed_settings(db)
     page = client.get("/").text
     for element_id in (
-        "f-q", "f-account", "f-pnl", "f-yield", "f-yield-max",
-        "f-yield-type", "f-count",
+        "f-q", "f-account", "f-pnl", "f-ybuy-min", "f-ybuy-max",
+        "f-ynow-min", "f-ynow-max", "f-ybnow-min", "f-ybnow-max",
+        "f-count",
     ):
         assert f'id="{element_id}"' in page, element_id
     body = _apply_filter_body(page)
     for fragment in ("params.set('q'", "params.set('account'",
-                     "params.set('pnl'", "params.set('yield_type'",
+                     "params.set('pnl'", "params.set('ybuy_min'",
+                     "params.set('ynow_min'", "params.set('ybnow_min'",
                      "'/holdings/rows"):
         assert fragment in body, fragment
     assert "'データ数：' + count + '件'" in body, (

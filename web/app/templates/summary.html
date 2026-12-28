@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, running_status %}
+{% block title_suffix %} - サマリー{% endblock %}
+{% from "_macros.html" import code_link, running_status, name_link %}
 {% block content %}
 <h1 class="visually-hidden">サマリー</h1>
 {% if holiday_failed %}
@@ -39,7 +40,7 @@
   {% for m in movers %}
     <tr>
       <td class="code">{{ code_link(m.code) }}</td>
-      <td><a href="/stocks/{{ m.code }}"><span class="name">{{ m.name }}</span></a></td>
+      <td>{{ name_link(m.code, m.name) }}</td>
       <td class="num">{{ m.prev_price|price }}</td>
       <td class="num">{{ m.price|price }}</td>
       <td class="num {{ 'pos' if m.pct >= 0 else 'neg' }}">{{ m.pct|pcts }}</td>
@@ -57,14 +58,14 @@
 <div class="section-body">
 <div class="note">変化した銘柄数：{{ changes|length }}銘柄</div>
 {% if changes %}
-<div class="tblwrap" style="margin-top:8px">
+<div class="tblwrap mt-8">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">1株配当（会社予想）</th><th class="num">配当利回り</th></tr></thead>
   <tbody>
   {% for c in changes %}
     <tr>
       <td class="code">{{ code_link(c.code) }}</td>
-      <td><a href="/stocks/{{ c.code }}"><span class="name">{{ c.name }}</span></a></td>
+      <td>{{ name_link(c.code, c.name) }}</td>
       <td class="num">{{ c.old_div|price }} → {{ c.new_div|price }}</td>
       <td class="num">{{ c.old_yield|pctv }} → {{ c.new_yield|pctv }}</td>
     </tr>
@@ -78,9 +79,9 @@
 <h2>保有株のニュース</h2>
 <div class="section-body">
 <div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
-<div style="margin:8px 0">
+<div class="my-8">
   <label>使用するAI
-    <select id="ir-check-connection" style="max-width:min(420px, 100%)" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
+    <select class="conn-select" id="ir-check-connection" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
       {% if not ir_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
       {% for c in ir_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
     </select>
@@ -93,18 +94,18 @@
   {% endif %}
   </span>
 </div>
-<div class="note" id="ir-check-error">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
+<div class="inline-error" id="ir-check-error" role="alert">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
 {% if ir_check %}
-<div class="note">前回の実行：{{ ir_check.started_at_text }}（{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄）</div>
+{% if ir_check.previous %}<div class="note">前回の実行：{{ ir_check.previous.finished_at_text }}（{{ ir_check.previous.done_count }}／{{ ir_check.previous.total_count }}銘柄）</div>{% endif %}
 {% if ir_check["items"] %}
-<div class="tblwrap" style="margin-top:8px">
+<div class="tblwrap mt-8">
 <table>
   <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>インパクト</th><th>サマリ</th><th>内容</th><th>開示PDF</th></tr></thead>
   <tbody>
   {% for item in ir_check["items"] %}
     <tr>
       <td class="code">{{ code_link(item.code) }}</td>
-      <td><a href="/stocks/{{ item.code }}"><span class="name">{{ item.name }}</span></a></td>
+      <td>{{ name_link(item.code, item.name) }}</td>
       <td>{% set impact_class = {'高': 'impact-high', '中': 'impact-medium', '低': 'impact-low'}.get(item.impact, '') %}<span class="tag{% if impact_class %} {{ impact_class }}{% endif %}">{{ item.impact }}</span></td>
       <td>{{ item.summary }}</td>
       <td>{{ item.content or '―' }}</td>
@@ -118,7 +119,7 @@
 <div class="note">保有株のニュースはありませんでした。</div>
 {% endif %}
 {% if ir_check.failures %}
-<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ f.code }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
+<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ code_link(f.code) }} {{ name_link(f.code, f.name) }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
 {% endif %}
 {% else %}
 <div class="note">保有株のニュースの取得はまだ実行されていません。</div>
@@ -135,7 +136,7 @@
   {% for t in target_hits %}
     <tr>
       <td class="code">{{ code_link(t.code) }}</td>
-      <td><a href="/candidates"><span class="name">{{ t.name }}</span></a></td>
+      <td>{{ name_link(t.code, t.name) }}</td>
       <td>{{ t.priority or '未設定' }}</td>
       <td class="num">{{ t.close_price|price }}</td>
       <td class="num">{{ t.target_price|price }}</td>
@@ -160,7 +161,7 @@
   {% for a in deadline_alerts %}
     <tr>
       <td class="code">{{ code_link(a.code) }}</td>
-      <td><a href="/benefit-memos"><span class="name">{{ a.name }}</span></a></td>
+      <td>{{ name_link(a.code, a.name) }}</td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
       <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
@@ -176,9 +177,9 @@
 
 <h2>保有銘柄の業種別比率</h2>
 <div class="section-body">
-<div style="font-size:16px">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
-<div style="overflow-x:auto">
-<div style="width:1280px;margin:8px 0 14px">
+<div class="chart-total">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
+<div class="chart-scroll">
+<div class="chart-box">
   <canvas id="industry-value-chart"></canvas>
 </div>
 </div>

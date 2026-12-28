@@ -12,6 +12,8 @@ import asyncio
 import logging
 from datetime import timedelta
 
+from app.tuning import TUNING
+
 logger = logging.getLogger("stock-app")
 
 # 夜間バッチの開始時刻（JST）。実行と表示の両方が引く唯一の正。
@@ -31,13 +33,16 @@ def next_run_at(now, start_time):
 async def scheduler(*, db, lock, fetch_all, now_fn):
     """毎日01:00 JST（NIGHTLY_BATCH_START_TIME）に
     fetch_all("batch") を実行する。lock は必須 (fetch_all の docstring
-    を参照)。待機中は最大60秒ごとに次回を再計算するので、時計の
+    を参照)。待機中は設定した間隔（tuning.toml の
+    fetch_scheduler.poll_interval_seconds）ごとに次回を再計算するので、時計の
     ずれやサスペンドからの復帰でも開始時刻を取りこぼさない。
-    fetch_all("batch") が例外で落ちた場合は30分後に1回だけ
+    fetch_all("batch") が例外で落ちた場合は、設定した待ち時間
+    （tuning.toml の fetch_scheduler.batch_retry_delay_seconds）
+    の後に1回だけ
     fetch_all("batch-retry") で再試行する。再試行予定時刻も通常の
     次回開始時刻と並ぶ「次の予定」として同じループで扱う。
     再試行が例外で落ちてもそれ以上は再試行せず、例外はログに残す。
-    db は fetch_all へ渡すためだけに受け取る（設定は読まない）。"""
+    db は fetch_all へ渡すためだけに受け取る。"""
     retry_at = None
     while True:
         try:
@@ -47,7 +52,8 @@ async def scheduler(*, db, lock, fetch_all, now_fn):
             if is_retry:
                 target = retry_at
             wait_seconds = min(
-                max((target - now).total_seconds(), 0), 60
+                max((target - now).total_seconds(), 0),
+                TUNING.fetch_scheduler.poll_interval_seconds,
             )
             await asyncio.sleep(wait_seconds)
             if now_fn() < target:
@@ -65,12 +71,16 @@ async def scheduler(*, db, lock, fetch_all, now_fn):
             except Exception:
                 logger.exception(failure_message)
                 if not is_retry:
-                    retry_at = now_fn() + timedelta(minutes=30)
+                    retry_at = now_fn() + timedelta(
+                        seconds=TUNING.fetch_scheduler
+                        .batch_retry_delay_seconds)
         except Exception:
             # 一時的な障害で例外がループを抜けるとスケジューラが
             # 恒常停止してしまう。記録してバックオフを挟み、次の
             # 反復で回復を待つ。
             logger.exception(
-                "scheduler iteration failed; retrying in 60 seconds"
+                "scheduler iteration failed; retrying in %s seconds",
+                TUNING.fetch_scheduler.error_retry_delay_seconds,
             )
-            await asyncio.sleep(60)
+            await asyncio.sleep(
+                TUNING.fetch_scheduler.error_retry_delay_seconds)

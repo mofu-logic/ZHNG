@@ -144,6 +144,7 @@ EXPECTED_CATALOG_H2 = [
     "ツールバー行",
     "フィルタ",
     "ボタン",
+    "行の並び替え操作（↑／↓）",
     "入力欄",
     "メモ入力欄",
     "スイッチ",
@@ -157,11 +158,13 @@ EXPECTED_CATALOG_H2 = [
     "結果表示",
     "トースト",
     "処理中表示",
+    "実行中表示",
     "フォーム用ダイアログ",
     "折りたたみ",
     "ツールチップ",
     "追加フォーム",
     "フォームのヒント",
+    "インラインエラー",
     "銘柄コードの入力",
     "注記",
     "アラート",
@@ -171,6 +174,17 @@ EXPECTED_CATALOG_H2 = [
     "進捗表示",
     "ボタンの無効化",
     "リンク",
+    "項目・値表",
+    "分類節と項目行",
+    "即時保存フォーム",
+    "主アクション行",
+    "行操作セル",
+    "選択肢グループ",
+    "実行操作行",
+    "グラフ",
+    "AI回答本文",
+    "生テキスト表示",
+    "状態・符号表示",
 ]
 
 
@@ -183,7 +197,7 @@ def _catalog_section(page, heading):
 
 
 def test_catalog_all_section_headings_visible(page, app_server):
-    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋34件）。"""
+    """全節の見出しが目録順に表示される（カラー／タイポグラフィ＋49件）。"""
     page.goto(app_server + "/component-catalog")
     headings = page.locator("main h2")
     expect(headings).to_have_count(len(EXPECTED_CATALOG_H2))

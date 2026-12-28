@@ -12,7 +12,7 @@ def _save_template(page, name, method):
     page.click("#screening-template-save")
     dialog = page.locator("body > dialog.dlg[open]").last
     expect(dialog.locator(".dlg-title")).to_have_text(
-        "要望テンプレートを保存する")
+        "テンプレートを保存する")
     dialog.locator("input[type='text']").fill(name)
     with page.expect_response(
             lambda r: "/api/v1/ai-screening-request-templates" in r.url

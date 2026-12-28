@@ -1,3 +1,18 @@
+# 内部チューニング設定のマウント（Issue #762）。実効値は
+# リポジトリ直下の tuning.local.toml（gitignore 対象）で、
+# ローカルでだけ変えた値を git pull・build・再作成をまたいで
+# 保持する。web と analysis-index で同じ定義を共有し、同じ値を
+# 読む。ファイルが無い場合は bind mount 先にディレクトリを
+# 作らず起動前にエラーで止める（初回は web/app/tuning.toml
+# からコピーする。README・runbook 参照）。
+x-tuning-volume: &tuning-volume
+  type: bind
+  source: ./tuning.local.toml
+  target: /srv/app/tuning.toml
+  read_only: true
+  bind:
+    create_host_path: false
+
 services:
   db:
     image: postgres:18-alpine
@@ -45,6 +60,9 @@ services:
       # 営業日9時30分まで保持し、再起動・コンテナ再作成をまたいで
       # 残すためホスト側フォルダをマウントする。
       - ./cache:/srv/cache
+      # 内部チューニング設定（Issue #762）。定義は冒頭の
+      # x-tuning-volume が正。
+      - *tuning-volume
     depends_on:
       db:
         condition: service_healthy
@@ -122,6 +140,10 @@ services:
       EDINET_API_KEY: ${EDINET_API_KEY:-}
       JQUANTS_API_KEY: ${JQUANTS_API_KEY:-}
       ANALYSIS_DATABASE_URL: postgresql://stock:${DB_PASSWORD}@db:5432/stock_analysis
+    volumes:
+      # 内部チューニング設定（Issue #762）。web と同じファイルを
+      # 読み、同じ値を共有する。定義は冒頭の x-tuning-volume が正。
+      - *tuning-volume
     depends_on:
       db:
         condition: service_healthy

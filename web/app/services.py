@@ -20,6 +20,7 @@ from app.core.brokers import (
     create_broker as create_broker,
     delete_broker as delete_broker,
     list_brokers as list_brokers,
+    move_broker as move_broker,
     rename_broker as rename_broker,
 )
 
@@ -141,6 +142,7 @@ __all__ = [
     "get_holding", "get_stock_judgment", "industry_breakdown",
     "industry_colors", "industry_shades", "list_benefit_memo_rows",
     "list_brokers", "list_candidate_rows", "list_holding_events",
+    "move_broker",
     "list_stock_events", "parse_import_row", "preview_baseline_correction",
     "preview_buy_correction", "preview_delete_buy", "preview_delete_sale",
     "preview_delete_stock_event", "preview_sale_correction",

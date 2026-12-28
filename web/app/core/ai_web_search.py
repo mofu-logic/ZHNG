@@ -7,9 +7,12 @@
 """
 import time
 
-MAX_SEARCH_RESULTS = 8
-SEARCH_RETRY_DELAY_SECONDS = 1
-SEARCH_MAX_ATTEMPTS = 2
+from app.tuning import TUNING
+
+# 値は tuning.toml が正（Issue #740）。ここは従来の名前を保つ写し。
+MAX_SEARCH_RESULTS = TUNING.web_search.max_results
+SEARCH_RETRY_DELAY_SECONDS = TUNING.web_search.retry_delay_seconds
+SEARCH_MAX_ATTEMPTS = TUNING.web_search.max_attempts
 
 
 def _format_search_results(results, *, max_results):

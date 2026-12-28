@@ -243,10 +243,12 @@ def test_memo_snippet_lives_in_one_shared_macro():
     }
     # Exactly one template spells the .memo-tip span out, and it is
     # a shared macro file, not one of the pages that show memos.
+    # The class may carry the wide variant (600px, #754), so match
+    # the prefix without the closing quote.
     with_snippet = [
         name
         for name, src in sources.items()
-        if '<span class="memo-tip"' in src
+        if '<span class="memo-tip' in src
     ]
     assert len(with_snippet) == 1
     shared = with_snippet[0]
@@ -255,7 +257,7 @@ def test_memo_snippet_lives_in_one_shared_macro():
     # Each memo page imports the shared file instead of copying the
     # snippet.
     for name in MEMO_TEMPLATES:
-        assert '<span class="memo-tip"' not in sources[name]
+        assert '<span class="memo-tip' not in sources[name]
         assert shared in sources[name]
         assert "{% import" in sources[name] or "{% from" in sources[name]
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}株式ポートフォリオ{% endblock %}</title>
+<title>FIRE資産管理{% block title_suffix %}{% endblock %}</title>
 <style>
   /* 画面切り替えの opt-in（#721）: 外部CSS（app.css）の到着が
      最初の描画に間に合わないと Chrome が遷移を中止するため、
@@ -28,7 +28,7 @@
 </script>
 <header>
   <button id="sidebar-toggle" type="button" aria-label="サイドメニューの表示切り替え" title="サイドメニューの表示切り替え"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-  <div class="logo">株式ポートフォリオ</div>
+  <div class="logo">FIRE資産管理</div>
 </header>
 <div class="layout">
 <nav id="sidebar">
@@ -405,8 +405,10 @@
   // focused trigger in the top layer, so the bubble never overflows
   // a scrollable table wrapper. Help bubbles are 270px wide and
   // align to the icon's right edge (left edge for .tip-right);
-  // memo bubbles are 300px wide (.tip-memo class) and align to the
-  // text's left edge. Both sit under the trigger (8px / 6px gap),
+  // memo bubbles align to the text's left edge and are 300px wide
+  // (.tip-memo class), or 600px for heavy text (.memo-tip-wide
+  // triggers get .tip-memo-wide, e.g. a screening reason). Both
+  // sit under the trigger (8px / 6px gap),
   // clamped to the screen edges and flipped above when they would
   // overflow the bottom. The wiring is delegated to the document:
   // triggers replaced by partial updates or created dynamically
@@ -451,6 +453,8 @@
     if (el !== tooltipShownFor) {
       tooltipPopover.textContent = el.dataset.tip || '';
       tooltipPopover.classList.toggle('tip-memo', isMemoTip(el));
+      tooltipPopover.classList.toggle('tip-memo-wide',
+        el.classList.contains('memo-tip-wide'));
       if (!tooltipShownFor) tooltipPopover.showPopover();
       tooltipShownFor = el;
     }
@@ -522,11 +526,7 @@
   // label element is the input's parent.
   function buildLabeledCheckbox(text, value) {
     const lab = document.createElement('label');
-    lab.style.fontWeight = '400';
-    lab.style.display = 'inline-flex';
-    lab.style.flexDirection = 'row';
-    lab.style.alignItems = 'center';
-    lab.style.gap = '2px';
+    lab.className = 'choice-label';
     const cb = document.createElement('input');
     cb.type = 'checkbox';
     cb.value = value;
@@ -605,6 +605,30 @@
 
   function writeSortCookie(table, key, dir) {
     document.cookie = sortCookieName(table) + '=' + key + ':' + dir
+      + '; path=/; max-age=31536000; SameSite=Lax';
+  }
+
+  // Saved filter (#760): only screens with a clear button save
+  // their filter inputs, per table, in a cookie
+  // (filter_<table id>=encodeURIComponent(query string)) so the
+  // server renders the initial page already filtered, like the
+  // saved sort. Sort/run parameters and default values are not
+  // saved; when nothing is left the cookie is deleted, which is
+  // also how the clear button erases the saved state.
+  function saveFilterCookie(tableId, params) {
+    const saved = new URLSearchParams();
+    params.forEach((value, key) => {
+      if (key === 'sort' || key === 'dir' || key === 'run_id') return;
+      if (key === 'policy_match' && value === 'any') return;
+      saved.append(key, value);
+    });
+    const name = 'filter_' + tableId;
+    if (![...saved.keys()].length) {
+      document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
+      return;
+    }
+    document.cookie = name + '='
+      + encodeURIComponent(saved.toString())
       + '; path=/; max-age=31536000; SameSite=Lax';
   }
 
