@@ -25,9 +25,9 @@ _DANGEROUS_BLOCK = re.compile(
 _COMMENT = re.compile(r"<!--(?:[^-]|-(?!->))*+-->", re.DOTALL)
 _ANY_TAG = re.compile(
     r"<!--(?:[^-]|-(?!->))*+-->|<[^>]++>", re.DOTALL)
-_HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
-_UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
-_OL_ITEM = re.compile(r"^\s*\d+[.)]\s+(.*)$")
+_HEADING = re.compile(r"^(#{1,6})\s++(.*)$")
+_UL_ITEM = re.compile(r"^\s*+[-*]\s++(.*)$")
+_OL_ITEM = re.compile(r"^\s*+\d++[.)]\s++(.*)$")
 _TABLE_SEP = re.compile(r"^\|?[\s:|-]+\|?$")
 _HRULE = re.compile(r"^\s*(-{3,}|\*{3,})\s*$")
 
