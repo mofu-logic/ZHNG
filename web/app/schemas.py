@@ -5,6 +5,7 @@ settings.py（設定の既定値・パターン）にのみ依存し、main.py �
 import しない（循環 import を作らない）。
 """
 
+import math
 import re
 from datetime import date, datetime
 from typing import Annotated
@@ -737,7 +738,7 @@ class InvestmentTrustIn(BaseModel):
                      "avg_acquisition_amount_yen")
     @classmethod
     def _price_finite(cls, v):
-        if v != v or v in (float("inf"), float("-inf")):
+        if not math.isfinite(v):
             raise ValueError("金額が数値として解釈できません")
         return v
 

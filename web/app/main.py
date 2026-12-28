@@ -124,11 +124,13 @@ async def lifespan(app):
     quotation_task = None
     if os.environ.get("QUOTATION_WATCHER_DISABLED") != "1":
         quotation_task = asyncio.create_task(quotation_watcher(db=db))
-    yield
-    if task is not None:
-        task.cancel()
-    if quotation_task is not None:
-        quotation_task.cancel()
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+        if quotation_task is not None:
+            quotation_task.cancel()
 
 
 app = FastAPI(

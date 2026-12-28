@@ -70,9 +70,13 @@ _OUTPUT_INSTRUCTION = (
     "してください。"
 )
 
+# 量指定子は所有（possessive）にして、空白と装飾の取り合いによる
+# 超線形の後戻りを避ける（Issue #803）。区切り文字・数値とは
+# 文字集合が重ならないため、一致する範囲は変わらない。
 _SCORE_RE = re.compile(
-    r"点数\s*[*_]*\s*[:：]\s*[*_]*\s*([+-]?\d+(?:\.\d+)?)")
-_REASON_RE = re.compile(r"理由\s*[*_]*\s*[:：]\s*[*_]*\s*(.*)", re.DOTALL)
+    r"点数\s*+[*_]*+\s*+[:：]\s*+[*_]*+\s*+([+-]?\d+(?:\.\d+)?)")
+_REASON_RE = re.compile(
+    r"理由\s*+[*_]*+\s*+[:：]\s*+[*_]*+\s*+(.*)", re.DOTALL)
 
 
 class ScreeningError(Exception):
