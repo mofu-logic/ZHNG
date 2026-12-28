@@ -6,7 +6,7 @@
 - 「設定を保存」ボタンは無く、数値項目はフォーカスを外したとき
   （change）、スイッチは変えた瞬間に保存される。
 - 保存の成功はトースト（.toast）で知らせる。
-- 保存の失敗は、消えずに残る表示（#settings-save-error）で理由を
+- 保存の失敗は、消えずに残る表示（#settings-save-error-general）で理由を
   示し、表示値は保存前の状態に戻り、サーバ側の値も変わらない。
 
 実時刻・実ネットワークには依存しない（外部アクセスは発生せず、
@@ -22,7 +22,7 @@ PUT が飛ばず、トーストも失敗表示領域も無いため失敗する�
 from playwright.sync_api import expect
 
 TOAST = ".toast"
-ERROR_AREA = "#settings-save-error"
+ERROR_AREA = "#settings-save-error-general"
 TAX_FIELD = "input[name='tax_rate_pct']"
 SWAGGER_SWITCH = "input.switch[name='swagger_enabled']"
 

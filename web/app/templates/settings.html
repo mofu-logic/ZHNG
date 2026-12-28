@@ -9,7 +9,7 @@
 </div>
 {% if settings_tab == 'general' %}
 <div class="note">項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error" class="inline-error" role="alert" style="display:none"></div>
+<div id="settings-save-error-general" class="inline-error" role="alert" style="display:none"></div>
 <form id="settings-form">
   <h2>KPI</h2>
   <div class="section-body">
@@ -90,7 +90,7 @@
 </form>
 {% elif settings_tab == 'system' %}
 <div class="note">ログ・OpenTelemetry連携・開発者向けの設定です。項目を変更すると、その時点で保存され即座に反映されます。</div>
-<div id="settings-save-error" class="inline-error" role="alert" style="display:none"></div>
+<div id="settings-save-error-system" class="inline-error" role="alert" style="display:none"></div>
 <form id="settings-form" style="max-width:640px">
   <h2>ログ</h2>
   <div class="section-body">
@@ -584,7 +584,9 @@
   // clients. There is no bulk save button: each item is saved on its
   // own change (text/number on blur, switches as toggled).
   const settingsForm = document.getElementById('settings-form');
-  const settingsError = document.getElementById('settings-save-error');
+  const settingsError = document.getElementById(
+    'settings-save-error-general')
+    || document.getElementById('settings-save-error-system');
   // The settings form is split across the general / system tabs
   // (Issue #567), but PUT /api/v1/settings still takes the full set
   // of fields (omitted fields reset to their defaults). The values
@@ -1110,7 +1112,8 @@
     const tbody = document.querySelector('#kpi-cards tbody');
     const columnsEl = document.getElementById('kpi-columns');
     const countEl = document.getElementById('kpi-card-count');
-    const errorEl = document.getElementById('settings-save-error');
+    const errorEl = document.getElementById(
+      'settings-save-error-general');
     if (!tbody || !columnsEl) return;
 
     function collectState() {

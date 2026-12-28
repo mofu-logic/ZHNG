@@ -17,7 +17,7 @@
   残さない）。システムタブにも即時保存の案内を置く。
 - 保存方式（即時保存）と設定項目は変えない。システムタブでも
   設定フォーム（id="settings-form"）と失敗表示
-  （id="settings-save-error"）を持ち、change契機で
+  （id="settings-save-error-system"）を持ち、change契機で
   /api/v1/settings へ保存する配線が描画されること。一般／
   システム両タブの入力項目を合わせると従来の全項目になり、
   重複も欠落も無いこと。
@@ -304,9 +304,9 @@ def test_settings_system_tab_keeps_instant_save(client, db):
     page = _get(client, db, "/settings?tab=system")
     _assert_tabs(page, "システム")
     assert 'id="settings-form"' in page
-    assert 'id="settings-save-error"' in page, (
+    assert 'id="settings-save-error-system"' in page, (
         "システムタブに保存失敗の表示領域"
-        "（id=\"settings-save-error\"）がありません"
+        "（id=\"settings-save-error-system\"）がありません"
     )
     assert "設定を保存" not in page, (
         "システムタブに一括保存ボタンが置かれています"

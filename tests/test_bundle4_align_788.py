@@ -36,11 +36,10 @@ def test_expense_section_has_no_frame():
 
 def test_summary_stock_name_links_open_detail_in_new_tab():
     summary = _template("summary.html")
-    links = re.findall(r'<a href="/stocks/\{\{[^"]*"[^>]*>', summary)
-    assert len(links) == 3, links
-    for link in links:
-        assert 'target="_blank"' in link, link
-        assert 'rel="noopener"' in link, link
+    # 銘柄名は name_link マクロで描く（統一仕様）。サマリーの
+    # 銘柄名6か所（騰落・配当変化・ニュース・取得失敗・到達候補・
+    # 優待期限）すべてがマクロ経由で別タブ・銘柄詳細へ開く。
+    assert summary.count("name_link(") == 6, summary.count("name_link(")
 
 
 def test_existing_error_displays_use_inline_error():
@@ -56,7 +55,7 @@ def test_existing_error_displays_use_inline_error():
             ("ai_screening.html", "screening-error"),
             ("assets.html", "assets-save-error"),
             ("expenses.html", "expenses-save-error"),
-            ("settings.html", "settings-save-error"),
+            ("settings.html", "settings-save-error-general"),
             ("stock_detail.html", "judgment-save-error"),
             ("stock_detail.html", "ai-consult-error"),
             ("summary.html", "ir-check-error")):

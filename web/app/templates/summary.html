@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title_suffix %} - サマリー{% endblock %}
-{% from "_macros.html" import code_link, running_status %}
+{% from "_macros.html" import code_link, running_status, name_link %}
 {% block content %}
 <h1 class="visually-hidden">サマリー</h1>
 {% if holiday_failed %}
@@ -40,7 +40,7 @@
   {% for m in movers %}
     <tr>
       <td class="code">{{ code_link(m.code) }}</td>
-      <td><a href="/stocks/{{ m.code }}" target="_blank" rel="noopener"><span class="name">{{ m.name }}</span></a></td>
+      <td>{{ name_link(m.code, m.name) }}</td>
       <td class="num">{{ m.prev_price|price }}</td>
       <td class="num">{{ m.price|price }}</td>
       <td class="num {{ 'pos' if m.pct >= 0 else 'neg' }}">{{ m.pct|pcts }}</td>
@@ -65,7 +65,7 @@
   {% for c in changes %}
     <tr>
       <td class="code">{{ code_link(c.code) }}</td>
-      <td><a href="/stocks/{{ c.code }}" target="_blank" rel="noopener"><span class="name">{{ c.name }}</span></a></td>
+      <td>{{ name_link(c.code, c.name) }}</td>
       <td class="num">{{ c.old_div|price }} → {{ c.new_div|price }}</td>
       <td class="num">{{ c.old_yield|pctv }} → {{ c.new_yield|pctv }}</td>
     </tr>
@@ -105,7 +105,7 @@
   {% for item in ir_check["items"] %}
     <tr>
       <td class="code">{{ code_link(item.code) }}</td>
-      <td><a href="/stocks/{{ item.code }}" target="_blank" rel="noopener"><span class="name">{{ item.name }}</span></a></td>
+      <td>{{ name_link(item.code, item.name) }}</td>
       <td>{% set impact_class = {'高': 'impact-high', '中': 'impact-medium', '低': 'impact-low'}.get(item.impact, '') %}<span class="tag{% if impact_class %} {{ impact_class }}{% endif %}">{{ item.impact }}</span></td>
       <td>{{ item.summary }}</td>
       <td>{{ item.content or '―' }}</td>
@@ -119,7 +119,7 @@
 <div class="note">保有株のニュースはありませんでした。</div>
 {% endif %}
 {% if ir_check.failures %}
-<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ code_link(f.code) }} {{ f.name }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
+<div class="note">取得できなかった銘柄：{% for f in ir_check.failures %}{{ code_link(f.code) }} {{ name_link(f.code, f.name) }}（{{ f.error }}）{% if not loop.last %}／{% endif %}{% endfor %}</div>
 {% endif %}
 {% else %}
 <div class="note">保有株のニュースの取得はまだ実行されていません。</div>
@@ -136,7 +136,7 @@
   {% for t in target_hits %}
     <tr>
       <td class="code">{{ code_link(t.code) }}</td>
-      <td><a href="/candidates"><span class="name">{{ t.name }}</span></a></td>
+      <td>{{ name_link(t.code, t.name) }}</td>
       <td>{{ t.priority or '未設定' }}</td>
       <td class="num">{{ t.close_price|price }}</td>
       <td class="num">{{ t.target_price|price }}</td>
@@ -161,7 +161,7 @@
   {% for a in deadline_alerts %}
     <tr>
       <td class="code">{{ code_link(a.code) }}</td>
-      <td><a href="/benefit-memos"><span class="name">{{ a.name }}</span></a></td>
+      <td>{{ name_link(a.code, a.name) }}</td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
       <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
