@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link, help_tip, memo_tip %}
-{% block title %}{{ stock.name if stock else code }}（{{ code }}）銘柄詳細{% endblock %}
+{% block title_suffix %} - 銘柄詳細：{{ stock.name if stock else code }}（{{ code }}）{% endblock %}
 {% block content %}
 {% if not exists %}
 <h1>銘柄詳細</h1>
