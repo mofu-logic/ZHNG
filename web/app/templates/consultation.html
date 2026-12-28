@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import code_link, running_status, name_link %}
-{% block title %}AI相談（{{ consultation.stock_name }}）{% endblock %}
+{% block title_suffix %} - AI相談（{{ consultation.stock_name }}）{% endblock %}
 {% block content %}
 {% if consultation.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
 <link rel="stylesheet" href="/static/katex/katex.min.css">

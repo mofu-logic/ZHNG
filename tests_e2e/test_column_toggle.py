@@ -39,8 +39,8 @@ from playwright.sync_api import expect
 
 TABLE = "#holdings"
 ROWS = "#holdings tbody tr"
-TOGGLE_BTN = ".tbltoolbar button[data-column-toggle-btn]"
-PANEL = "[data-column-toggle-panel]"
+TOGGLE_BTN = ".tbltoolbar:has(#f-count) button[data-column-toggle-btn]"
+PANEL = ".tbltoolbar:has(#f-count) [data-column-toggle-panel]"
 RESET_BTN_TEXT = "すべて表示に戻す"
 
 BROKER = "証券会社"
@@ -98,7 +98,7 @@ def test_toolbar_has_column_toggle_button(page, app_server):
 
     # ツールバー行の中で、件数表示（左端）より右に置かれていること。
     box_btn = btn.bounding_box()
-    box_count = page.locator(".tbltoolbar .fcount").bounding_box()
+    box_count = page.locator("#f-count").bounding_box()
     assert box_btn is not None and box_count is not None
     assert box_btn["x"] > box_count["x"], (
         "カラム切り替えボタンが件数表示より右に置かれていません"

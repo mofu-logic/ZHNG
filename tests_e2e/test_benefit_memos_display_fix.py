@@ -38,27 +38,27 @@ def _seed_memos(db_url):
     with psycopg.connect(db_url) as conn:
         conn.execute(
             "UPDATE benefits SET shareholder_no='S-1111',"
-            " deadline_1=%s, deadline_2=%s,"
-            " form_arrival_1=%s, form_arrival_2=%s,"
-            " item_arrival_1=%s, item_arrival_2=%s,"
-            " delivery_waiting=FALSE, handling_status='申込書待ち'"
+            " application_deadline=%s,"
+            " form_arrival_dates=ARRAY[%s::date, %s::date],"
+            " item_arrival_dates=ARRAY[%s::date],"
+            " application_status='未申込'"
             " WHERE code='1111'",
-            (_in(60), _in(10), _in(-100), _in(-90), _in(-80), _in(-70)),
+            (_in(10), _in(-100), _in(-90), _in(-70)),
         )
         conn.execute(
             "UPDATE benefits SET benefit_status='あり',"
             " shareholder_no='S-2222',"
-            " form_arrival_1=%s, form_arrival_2=%s,"
-            " item_arrival_1=%s, item_arrival_2=%s,"
-            " delivery_waiting=TRUE, handling_status='配送待ち'"
+            " form_arrival_dates=ARRAY[%s::date],"
+            " item_arrival_dates=ARRAY[%s::date, %s::date],"
+            " application_status='配達待ち'"
             " WHERE code='2222'",
-            (_in(-100), _in(-90), _in(-80), _in(-20)),
+            (_in(-90), _in(-80), _in(-20)),
         )
         conn.commit()
 
 
 def _codes(page):
-    cells = page.locator("#benefit-memos tbody td.code")
+    cells = page.locator("#benefit-memos tbody td:first-child")
     return [cells.nth(i).inner_text().split()[0]
             for i in range(cells.count())]
 
@@ -81,20 +81,18 @@ def test_benefit_memos_columns_and_display_round(page, app_server, db_url):
     labels = [headers.nth(i).inner_text().strip()
               for i in range(headers.count())]
     assert labels == [
-        "銘柄コード", "銘柄名", "株主番号", "期限", "配達待ち",
-        "ステータス", "申込書到着日", "優待品到着日", "",
+        "銘柄", "株主番号", "型", "申込書が届いた日", "申込期限",
+        "優待品が届いた日", "申込状態", "メモ", "",
     ], labels
 
-    # 1111: 表示する回は期限の近い2回目。その回の日付だけが出る。
+    # 1111: 届いた日は複数登録でき、すべて並んで出る。
     text = _row_text(page, "1111")
     assert _in(10) in text and _in(-90) in text and _in(-70) in text
-    assert _in(60) not in text
-    assert _in(-100) not in text and _in(-80) not in text
+    assert _in(-100) in text
 
-    # 2222: 自動配送型は優待品到着日の遅い2回目が出る。
+    # 2222: 優待品が届いた日も複数並ぶ。
     text = _row_text(page, "2222")
-    assert _in(-20) in text and _in(-90) in text
-    assert _in(-80) not in text and _in(-100) not in text
+    assert _in(-20) in text and _in(-90) in text and _in(-80) in text
 
 
 def test_benefit_memos_deadline_attention_tag(page, app_server, db_url):
@@ -102,7 +100,7 @@ def test_benefit_memos_deadline_attention_tag(page, app_server, db_url):
     page.goto(app_server + "/benefit-memos")
     expect(page.locator(ROWS)).to_have_count(2)
 
-    # 1111 の表示中の期限（+10日、既定30日以内）は注意タグ付き。
+    # 1111 の申込期限（+10日、既定30日以内）は注意タグ付き。
     tag = page.locator(
         "#benefit-memos tbody .tag.attention", has_text=_in(10))
     expect(tag).to_have_count(1)

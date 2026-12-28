@@ -22,14 +22,20 @@ MASTER_ROWS = "#master tbody tr"
 def _add_master_rows(db_url):
     with psycopg.connect(db_url) as conn:
         conn.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES ('3333', 0, 0), ('4444', 40, 40)"
-            " ON CONFLICT(code) DO NOTHING"
+            "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+            " dividend_forecast) VALUES"
+            " ('4444', CURRENT_DATE, 1500, 40)"
+            " ON CONFLICT (code, snap_date) DO UPDATE SET"
+            " dividend_forecast = EXCLUDED.dividend_forecast"
         )
         conn.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"
-            " VALUES ('3333', 'なし', 0), ('4444', 'あり', 3000)"
+            " VALUES ('3333', 'あり', 0), ('4444', 'あり', 3000)"
             " ON CONFLICT(code) DO NOTHING"
+        )
+        conn.execute(
+            "UPDATE benefits SET benefit_status='あり'"
+            " WHERE code='2222'"
         )
         conn.commit()
 
@@ -70,14 +76,15 @@ def test_master_filter_filters_rows_without_reload(page, app_server, db_url):
     assert page.evaluate("window.__no_reload_marker") == 42
 
     _check(page, "優待あり")
-    expect(page.locator(MASTER_ROWS)).to_have_count(2)
-    assert sorted(_visible_codes(page)) == ["1111", "4444"]
-    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：2件")
+    # 母集団自体が優待「あり」のため件数は変わらない。
+    expect(page.locator(MASTER_ROWS)).to_have_count(3)
+    assert sorted(_visible_codes(page)) == ["1111", "2222", "4444"]
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：3件")
 
     _check(page, "保有中のみ")
-    expect(page.locator(MASTER_ROWS)).to_have_count(1)
-    assert sorted(_visible_codes(page)) == ["1111"]
-    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：1件")
+    expect(page.locator(MASTER_ROWS)).to_have_count(2)
+    assert sorted(_visible_codes(page)) == ["1111", "2222"]
+    expect(page.locator(".tbltoolbar .fcount")).to_contain_text("データ数：2件")
     assert page.evaluate("window.__no_reload_marker") == 42
 
 

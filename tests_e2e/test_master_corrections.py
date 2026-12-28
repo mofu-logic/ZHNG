@@ -25,14 +25,20 @@ ROWS = "#master tbody tr"
 def _add_master_rows(db_url):
     with psycopg.connect(db_url) as conn:
         conn.execute(
-            "INSERT INTO dividend_benefits(code, dividend_forecast,"
-            " dividend_auto) VALUES ('3333', 0, 0), ('4444', 40, 40)"
-            " ON CONFLICT(code) DO NOTHING"
+            "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+            " dividend_forecast) VALUES"
+            " ('4444', CURRENT_DATE, 1500, 40)"
+            " ON CONFLICT (code, snap_date) DO UPDATE SET"
+            " dividend_forecast = EXCLUDED.dividend_forecast"
         )
         conn.execute(
             "INSERT INTO benefits(code, benefit_status, benefit_value)"
-            " VALUES ('3333', 'なし', 0), ('4444', '廃止', 3000)"
+            " VALUES ('3333', 'あり', 0), ('4444', 'あり', 3000)"
             " ON CONFLICT(code) DO NOTHING"
+        )
+        conn.execute(
+            "UPDATE benefits SET benefit_status='あり'"
+            " WHERE code='2222'"
         )
         conn.commit()
 
@@ -43,7 +49,7 @@ def _codes(page):
             for i in range(cells.count())]
 
 
-def test_master_yield_columns_and_delete_buttons(page, app_server, db_url):
+def test_master_yield_columns_and_edit_only(page, app_server, db_url):
     _add_master_rows(db_url)
     page.goto(app_server + "/master")
     headers = page.locator("#master thead th").all_text_contents()
@@ -51,19 +57,10 @@ def test_master_yield_columns_and_delete_buttons(page, app_server, db_url):
     assert "配当利回り" in headers, headers
     assert "優待込み利回り" in headers, headers
 
+    # 行操作は編集のみ。削除操作は廃止した（Issue #614）。
     held_row = page.locator(ROWS).filter(has_text="1111")
-    delete_held = held_row.locator("button[data-delete-benefit]")
-    expect(delete_held).to_have_count(1)
-    expect(delete_held).to_be_visible()
-    expect(delete_held).to_be_disabled()
-    expect(delete_held).to_have_text("削除")
-    # 編集の隣にある。
     expect(held_row.locator("button[data-edit-benefit]")).to_have_count(1)
-
-    unheld_row = page.locator(ROWS).filter(has_text="4444")
-    delete_unheld = unheld_row.locator("button[data-delete-benefit]")
-    expect(delete_unheld).to_have_count(1)
-    expect(delete_unheld).to_be_enabled()
+    expect(page.locator("button[data-delete-benefit]")).to_have_count(0)
 
 
 def test_master_main_action_above_filters_and_count_in_toolbar(
@@ -102,24 +99,18 @@ def test_master_benefit_status_filter_without_reload(
     assert options == ["未設定", "なし", "あり", "廃止"], options
 
     # 行数が変わる絞り込みでも、/master/rows の応答完了を待ってから読む。
+    # 母集団は優待「あり」のため、「廃止」では0件になる。
     with page.expect_response(lambda r: "/master/rows" in r.url):
         select.select_option(label="廃止")
-    expect(page.locator(ROWS)).to_have_count(1)
-    expect(page.locator("#master tbody td.code").first).to_contain_text(
-        "4444")
-    assert _codes(page) == ["4444"]
+    expect(page.locator(ROWS)).to_have_count(0)
     expect(page.locator(".tbltoolbar .fcount")).to_contain_text(
-        "データ数：1件")
+        "データ数：0件")
     assert page.evaluate("window.__no_reload_marker") == 42
 
-    # 行数が変わらない絞り込み（1件→1件）では行数だけでは完了を
-    # 判断できないため、応答完了に加えて行の内容の変化まで待つ。
     with page.expect_response(lambda r: "/master/rows" in r.url):
-        select.select_option(label="未設定")
-    expect(page.locator(ROWS)).to_have_count(1)
-    expect(page.locator("#master tbody td.code").first).to_contain_text(
-        "2222")
-    assert _codes(page) == ["2222"]
+        select.select_option(label="あり")
+    expect(page.locator(ROWS)).to_have_count(4)
+    assert _codes(page) == ["1111", "2222", "3333", "4444"]
     assert page.evaluate("window.__no_reload_marker") == 42
 
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}株式ポートフォリオ{% endblock %}</title>
+<title>FIRE資産管理{% block title_suffix %}{% endblock %}</title>
 <style>
   /* 画面切り替えの opt-in（#721）: 外部CSS（app.css）の到着が
      最初の描画に間に合わないと Chrome が遷移を中止するため、
@@ -28,7 +28,7 @@
 </script>
 <header>
   <button id="sidebar-toggle" type="button" aria-label="サイドメニューの表示切り替え" title="サイドメニューの表示切り替え"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-  <div class="logo">株式ポートフォリオ</div>
+  <div class="logo">FIRE資産管理</div>
 </header>
 <div class="layout">
 <nav id="sidebar">

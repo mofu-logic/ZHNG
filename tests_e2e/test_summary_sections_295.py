@@ -22,7 +22,6 @@ import psycopg
 from playwright.sync_api import expect
 
 EXPECTED_ORDER = [
-    "バッチ取得結果",
     "株式相場表の取り込み",
     "銘柄の騰落数",
     "値動きの大きかった銘柄 Top10",
@@ -55,11 +54,11 @@ def _seed_movers(db_url):
         conn.execute(
             "INSERT INTO daily_snapshots(code, snap_date, close_price,"
             " prev_close, dividend_yield) VALUES"
-            " ('1111', '2026-11-24', 900, 890, 4.2),"
-            " ('1111', '2026-11-25', 1000, 900, 5.0),"
-            " ('2222', '2026-11-24', 1600, 1500, 3.0),"
-            " ('2222', '2026-11-25', 1500, 1600, 3.0)"
-            " ON CONFLICT (code, snap_date) DO NOTHING"
+            " ('1111', CURRENT_DATE, 1000, 900, 5.0),"
+            " ('2222', CURRENT_DATE, 1500, 1600, 3.0)"
+            " ON CONFLICT (code, snap_date) DO UPDATE SET"
+            " close_price = EXCLUDED.close_price,"
+            " prev_close = EXCLUDED.prev_close"
         )
         conn.execute(
             "INSERT INTO fetch_runs(started_at, finished_at, ok_count,"
@@ -73,15 +72,20 @@ def _seed_candidate_hit(db_url):
     """4444 ノート工業を到達候補にする（現在値1500 <= 希望2000）。"""
     with psycopg.connect(db_url) as conn:
         conn.execute(
-            "INSERT INTO candidates(code, target_price, priority)"
-            " VALUES ('4444', 2000, 'A')"
+            "INSERT INTO candidates(code, priority)"
+            " VALUES ('4444', 'A')"
             " ON CONFLICT (code) DO UPDATE SET"
-            " target_price = EXCLUDED.target_price,"
             " priority = EXCLUDED.priority"
         )
         conn.execute(
+            "INSERT INTO stock_judgments(code, target_price)"
+            " VALUES ('4444', 2000)"
+            " ON CONFLICT (code) DO UPDATE SET"
+            " target_price = EXCLUDED.target_price"
+        )
+        conn.execute(
             "INSERT INTO daily_snapshots(code, snap_date, close_price)"
-            " VALUES ('4444', '2026-01-05', 1500)"
+            " VALUES ('4444', CURRENT_DATE, 1500)"
         )
         conn.commit()
 
@@ -94,7 +98,7 @@ def _seed_deadline_alert(db_url):
     )
     with psycopg.connect(db_url) as conn:
         conn.execute(
-            "UPDATE benefits SET deadline_1 = %s WHERE code = '1111'",
+            "UPDATE benefits SET application_deadline = %s WHERE code = '1111'",
             (deadline,),
         )
         conn.commit()
@@ -104,7 +108,7 @@ def _seed_deadline_alert(db_url):
 def _clear_deadline_alert(db_url):
     with psycopg.connect(db_url) as conn:
         conn.execute(
-            "UPDATE benefits SET deadline_1 = NULL WHERE code = '1111'"
+            "UPDATE benefits SET application_deadline = NULL WHERE code = '1111'"
         )
         conn.commit()
 
@@ -144,47 +148,38 @@ def test_summary_empty_states_always_shown(page, app_server, db_url):
 
 # ------------------------------------------------------------ 内部リンクの遷移
 
-def test_summary_batch_link_navigates_to_data(page, app_server, db_url):
-    _seed_movers(db_url)
-    page.goto(app_server + "/summary")
-    page.get_by_role("link", name="データ更新画面を開く").click()
-    page.wait_for_url(app_server + "/data")
-    expect(page.locator("body")).to_contain_text("データ更新")
+def _click_name_link_opens_detail(page, section, name, code):
+    # 統一仕様（#788）: 銘柄名は別タブで銘柄詳細を開く。
+    with page.expect_popup() as popup_info:
+        section.get_by_role("link", name=name).click()
+    popup = popup_info.value
+    popup.wait_for_load_state()
+    assert popup.url.endswith(f"/stocks/{code}"), popup.url
+    popup.close()
 
 
-def test_summary_counts_link_navigates_to_orders_and_stock_events(
-        page, app_server, db_url):
-    _seed_movers(db_url)
-    page.goto(app_server + "/summary")
-    page.get_by_role("link", name="注文と株式イベントを開く").click()
-    page.wait_for_url(app_server + "/orders-and-stock-events")
-
-
-def test_summary_mover_name_link_navigates_to_orders_and_stock_events(
+def test_summary_mover_name_link_opens_stock_detail(
         page, app_server, db_url):
     _seed_movers(db_url)
     page.goto(app_server + "/summary")
     section = _section(page, "値動きの大きかった銘柄 Top10")
-    section.get_by_role("link", name="テスト電気").click()
-    page.wait_for_url(app_server + "/orders-and-stock-events")
+    _click_name_link_opens_detail(page, section, "テスト電気", "1111")
 
 
-def test_summary_candidate_name_link_navigates_to_candidates(
+def test_summary_candidate_name_link_opens_stock_detail(
         page, app_server, db_url):
     _seed_candidate_hit(db_url)
     page.goto(app_server + "/summary")
     section = _section(page, "希望購入価格に到達した購入候補")
-    section.get_by_role("link", name="ノート工業").click()
-    page.wait_for_url(app_server + "/candidates")
+    _click_name_link_opens_detail(page, section, "ノート工業", "4444")
 
 
-def test_summary_deadline_name_link_navigates_to_benefit_memos(
+def test_summary_deadline_name_link_opens_stock_detail(
         page, app_server, db_url):
     _seed_deadline_alert(db_url)
     try:
         page.goto(app_server + "/summary")
         section = _section(page, "優待期限アラート")
-        section.get_by_role("link", name="テスト電気").click()
-        page.wait_for_url(app_server + "/benefit-memos")
+        _click_name_link_opens_detail(page, section, "テスト電気", "1111")
     finally:
         _clear_deadline_alert(db_url)
