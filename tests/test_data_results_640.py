@@ -47,8 +47,11 @@
 解析用DBへの接続は環境変数 ANALYSIS_DATABASE_URL 経由
 （app.analysis_db の既存の入口）とする。本体DBの記録と合わせ、
 テストは両DBへ実記録の形でシードして画面の振る舞いだけを見る。
-実装の内部名・配置は固定しない。実時刻には依存せず、シード日付は
-実行日（JST）からの相対日付で置く。実ネットワークには出ない
+実装の内部名・配置は固定しない。シード日付は実行日（JST）からの
+相対日付で置く。鮮度判定は開始予定＋猶予と現在時刻の比較で決まる
+ため、鮮度のテストでは画面の現在時刻をスタブで固定し、実行時刻に
+よらず同じ結果になるようにする（Issue #814）。
+実ネットワークには出ない
 （国債CSVへの取得は失敗として差し替える）。
 
 Red の確認（想定）: 現行 /data は取得履歴・日次データ・
@@ -105,6 +108,26 @@ def _now():
 
 def _at(day, hour=1, minute=0):
     return datetime.combine(day, time(hour, minute), tzinfo=JST)
+
+
+def _freeze_data_page_time(monkeypatch, moment):
+    """データ更新画面の現在時刻を moment に固定する。
+
+    鮮度判定（開始予定01:00＋猶予6時間など）は現在時刻で結果が
+    変わるため、固定しないと猶予中の時間帯にだけ落ちるテストに
+    なる（Issue #814）。conftest.freeze_fetch_time の流儀で、
+    画面ハンドラの datetime を差し替える。
+    """
+    from app.routes.pages import data as data_page
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            if tz is None:
+                return moment.replace(tzinfo=None)
+            return moment.astimezone(tz)
+
+    monkeypatch.setattr(data_page, "datetime", FrozenDateTime)
 
 
 # ------------------------------------------------------------ HTML helpers
@@ -710,11 +733,17 @@ def test_screen_spec_follows_new_screen():
 # レビュー要対応1: 直近記録が成功でも、次回予定を過ぎて新しい成功が
 # 無ければ失敗（赤字）として未取得内容と最終成功を出す。
 # 東証（手動ダウンロード）は手動前提のため対象外。
+# 現在時刻は _freeze_data_page_time で固定する（Issue #814）。
 
-def test_stale_apply_success_is_failure(client, db, analysis):
+def test_stale_apply_success_is_failure(client, db, analysis, monkeypatch):
     """反映の成功が30日前で止まっていれば、失敗記録が無くても
-    失敗（赤字・未取得）になり最終成功が残る。"""
+    失敗（赤字・未取得）になり最終成功が残る。
+
+    現在時刻は猶予（01:00＋6時間）を過ぎた20:00に固定する。
+    固定しないと01:00〜07:00の猶予中は正常表示になり落ちる。
+    """
     today = _today()
+    _freeze_data_page_time(monkeypatch, _at(today, 20, 0))
     stale_day = today - timedelta(days=30)
     _seed_fetch_run(db, _at(stale_day, 1, 5), ok=7, ng=0)
 
@@ -725,19 +754,36 @@ def test_stale_apply_success_is_failure(client, db, analysis):
     _assert_date_in(cells["最終成功"], stale_day, "蓄積データの反映の最終成功")
 
 
-def test_recent_apply_success_is_normal(client, db, analysis):
-    """直近に終わった反映は、開始時刻＋猶予の範囲なら正常のまま。"""
-    _seed_fetch_run(db, _now() - timedelta(hours=2), ok=7, ng=0)
+def test_stale_apply_within_grace_is_not_failure(
+        client, db, analysis, monkeypatch):
+    """猶予（01:00＋6時間）の中では、成功が古くてもまだ失敗に
+    しない（実行中の可能性があるため）。"""
+    today = _today()
+    _freeze_data_page_time(monkeypatch, _at(today, 3, 0))
+    stale_day = today - timedelta(days=30)
+    _seed_fetch_run(db, _at(stale_day, 1, 5), ok=7, ng=0)
+
+    soup, _ = _soup(client)
+    _assert_normal(_item_cells(soup, "蓄積データの反映"), "蓄積データの反映")
+
+
+def test_recent_apply_success_is_normal(client, db, analysis, monkeypatch):
+    """直近の開始予定の回が成功していれば正常のまま。"""
+    today = _today()
+    moment = _at(today, 20, 0)
+    _freeze_data_page_time(monkeypatch, moment)
+    _seed_fetch_run(db, moment - timedelta(hours=2), ok=7, ng=0)
 
     soup, _ = _soup(client)
     _assert_normal(_item_cells(soup, "蓄積データの反映"), "蓄積データの反映")
 
 
 def test_stale_quotation_success_is_failure_and_tse_exempt(
-        client, db, analysis):
+        client, db, analysis, monkeypatch):
     """名証・福証・札証日報の成功が30日前で止まっていれば失敗
     （赤字・未取得）になり、東証（手動）は対象外で正常のまま。"""
     today = _today()
+    _freeze_data_page_time(monkeypatch, _at(today, 20, 0))
     stale_day = today - timedelta(days=30)
     for market in ("東証", "名証", "福証", "札証"):
         _seed_quotation(db, market, stale_day, "success", 100,
@@ -752,10 +798,11 @@ def test_stale_quotation_success_is_failure_and_tse_exempt(
     _assert_normal(_item_cells(soup, "東証"), "東証")
 
 
-def test_stale_holiday_success_is_failure(client, db, analysis):
+def test_stale_holiday_success_is_failure(client, db, analysis, monkeypatch):
     """祝日カレンダーの最終成功が365日を超えて古ければ、
     更新失敗の記録が無くても失敗（赤字・未取得）になる。"""
     today = _today()
+    _freeze_data_page_time(monkeypatch, _at(today, 20, 0))
     last_success = today - timedelta(days=400)
     _seed_holidays(db, last_success, False,
                    [(today + timedelta(days=30), "テスト祝日")])
@@ -767,10 +814,12 @@ def test_stale_holiday_success_is_failure(client, db, analysis):
     _assert_date_in(cells["最終成功"], last_success, "祝日カレンダーの最終成功")
 
 
-def test_holiday_at_365_days_is_not_failure(client, db, analysis):
+def test_holiday_at_365_days_is_not_failure(
+        client, db, analysis, monkeypatch):
     """最終成功からちょうど365日は更新予定日であり、猶予として
     まだ失敗にしない（365日を超えたら失敗）。"""
     today = _today()
+    _freeze_data_page_time(monkeypatch, _at(today, 20, 0))
     _seed_holidays(db, today - timedelta(days=365), False,
                    [(today + timedelta(days=30), "テスト祝日")])
 
