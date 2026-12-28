@@ -624,7 +624,6 @@
     params.forEach((value, key) => {
       if (key === 'sort' || key === 'dir' || key === 'run_id') return;
       if (key === 'policy_match' && value === 'any') return;
-      if (key === 'yield_type' && value === 'ynow') return;
       saved.append(key, value);
     });
     const name = 'filter_' + tableId;

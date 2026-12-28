@@ -77,7 +77,8 @@ DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
 OTHER_FILTER_IDS = (
     "f-count", "f-q", "f-account", "f-pnl",
-    "f-yield-type", "f-yield", "f-yield-max",
+    "f-ybuy-max", "f-ybuy-min", "f-ynow-max", "f-ynow-min",
+    "f-ybnow-max", "f-ybnow-min",
 )
 
 

@@ -42,8 +42,8 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
     assert 'data-sort="y_buy">取得利回り</th>' in page
     assert 'data-sort="y_now">配当利回り</th>' in page
     assert 'data-sort="yb_now">優待込み利回り</th>' in page
-    # 利回りフィルタの選択肢
-    assert '<option value="ybnow">優待込み利回り</option>' in page
+    # 利回りフィルタは種別ごとの2行1枠（#788）
+    assert "<span>優待込み利回り（%）</span>" in page
     # KPIラベル（並び順も含めて固定する）
     labels = re.findall(r'<div class="k">([^<]+)', page)
     assert labels == [

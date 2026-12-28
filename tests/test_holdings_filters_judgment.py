@@ -235,7 +235,8 @@ def test_dashboard_clear_button_is_after_last_filter_item():
     filters = src[start:src.index('<div class="tbltoolbar">')]
     item_ids = [
         "f-q", "f-policy-checks", "f-account", "f-broker", "f-funding",
-        "f-pnl", "f-yield-type", "f-yield", "f-yield-max",
+        "f-pnl", "f-ybuy-max", "f-ybuy-min", "f-ynow-max",
+        "f-ynow-min", "f-ybnow-max", "f-ybnow-min",
     ]
     clear_pos = filters.index('id="f-clear"')
     for item_id in item_ids:

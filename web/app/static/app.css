@@ -144,6 +144,8 @@
   .filters .filter-row label { display: inline-flex; align-items: center; gap: 2px; font-weight: 400; }
   .filters .filter-row-end { justify-content: flex-end; }
   .filters .filter-range input[type="number"] { width: 80px; }
+  /* フィルタの改行位置（項目群の区切り。#788） */
+  .filters .filter-break { flex-basis: 100%; height: 0; }
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 2px 14px; margin-right: 10px; white-space: nowrap; }
   button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.subbtn { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }

@@ -235,10 +235,10 @@ def test_example_placeholders_use_fullwidth_colon(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     dash = client.get("/").text
-    assert 'placeholder="例：4"' in dash
-    assert 'placeholder="例：2"' in dash
+    # 利回りフィルタは2行1枠（#788）で、例のplaceholderは持たない。
     assert 'placeholder="例 4"' not in dash
     assert 'placeholder="例 2"' not in dash
+    assert "例: " not in dash
     cand = client.get("/candidates").text
     assert 'placeholder="例：9984"' in cand
     assert "'例：1500'" in cand
@@ -249,7 +249,10 @@ def test_dashboard_yield_filter_percent_labels(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     page = client.get("/").text
-    assert "下限（%）" in page
-    assert "上限（%）" in page
+    # 2行1枠（#788）: 単位は項目名に付け、上限・下限は全角コロン。
+    for label in ("取得利回り（%）", "配当利回り（%）",
+                  "優待込み利回り（%）"):
+        assert label in page
+    assert "上限：" in page and "下限：" in page
     assert "下限 %" not in page
     assert "上限 %" not in page
