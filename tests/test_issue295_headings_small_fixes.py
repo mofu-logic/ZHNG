@@ -176,7 +176,7 @@ def test_settings_headings_promoted_and_inline_margin_removed():
 def test_component_catalog_headings_promoted():
     # 仕様変更による陳腐化の見直し（2026-12-08、部品見本ページ作り直し
     # e601ac8）: 旧固定は「節は旧 h3 の17件がすべて h2 になり、h3 は
-    # 無い」だったが、新仕様では DESIGN.md 第6節の38項目＋カラー／
+    # 無い」だったが、新仕様では DESIGN.md 第6節の49項目＋カラー／
     # タイポグラフィの全40節を h2 で並べ（Issue #425 で折りたたみ、
     # Issue #745 で行の並び替え操作、Issue #788 でインラインエラーが
     # 増えた）、「見出し」の節（および
@@ -191,8 +191,8 @@ def test_component_catalog_headings_promoted():
     assert re.search(r"<h1>\s*部品見本\s*</h1>", text)
     assert len(re.findall(r"<h1[ >]", text)) == 1, (
         "ページ見出し h1 は1件だけであるべきです")
-    assert len(re.findall(r"<h2[ >]", text)) == 40, (
-        "節見出しがすべて h2 で40件（目録38項目＋カラー／"
+    assert len(re.findall(r"<h2[ >]", text)) == 51, (
+        "節見出しがすべて h2 で51件（目録49項目＋カラー／"
         "タイポグラフィ）になっていません")
     soup = BeautifulSoup(text, "html.parser")
     h3s = soup.find_all("h3")
@@ -480,7 +480,7 @@ def test_base_js_uses_subbtn_class():
 
 def test_component_catalog_uses_subbtn():
     text = _tpl("component_catalog.html")
-    assert text.count('class="subbtn"') == 8
+    assert text.count('class="subbtn"') == 9
     assert 'class="sub"' not in text
 
 

@@ -35,7 +35,7 @@ def _expect_codes(page, expected, timeout=5.0):
 
 
 def _expect_count(page, n):
-    expect(page.locator(".tbltoolbar .fcount")).to_contain_text(
+    expect(page.locator("#f-count")).to_contain_text(
         f"データ数：{n}件")
 
 
@@ -92,7 +92,7 @@ def test_dashboard_sort_clear_and_restore(page, app_server):
     _expect_codes(page, ["2222", "1111", "3333"])
 
     # ソートをクリアすると初期順に戻り、保存も消える。
-    page.locator(".tbltoolbar").get_by_role(
+    page.locator(".tbltoolbar:has(#f-count)").get_by_role(
         "button", name="ソートをクリア", exact=True).click()
     _expect_codes(page, ["1111", "2222", "3333"])
     page.reload()
