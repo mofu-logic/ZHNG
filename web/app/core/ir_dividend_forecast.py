@@ -197,7 +197,17 @@ def _normalize_extracted(extracted):
 def parse_extraction_answer(answer):
     """モデルの回答から抽出JSONを取り出して整える。失敗は ValueError。"""
     text = (answer or "").strip()
-    text = re.sub(r"(?:^```(?:json)?\s*+|\s*+```$)", "", text)
+    # コードフェンスの除去は文字列操作で行う（正規表現の選択肢と
+    # アンカーの組み合わせを避ける、Issue #803）。先頭フェンス
+    # （``` と任意の json と続く空白）と末尾フェンス（直前の空白
+    # ごと）を外す点は従来と同じ。
+    if text.startswith("```"):
+        text = text[3:]
+        if text.startswith("json"):
+            text = text[4:]
+        text = re.sub(r"^\s+", "", text)
+    if text.endswith("```"):
+        text = re.sub(r"\s+$", "", text[:-3])
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         raise ValueError("抽出結果のJSONが見つかりませんでした")
