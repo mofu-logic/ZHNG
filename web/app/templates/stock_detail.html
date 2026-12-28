@@ -93,8 +93,8 @@
   </tbody>
 </table>
 </div>
-<div class="save-error" id="judgment-save-error" style="display:none"></div>
-<div class="save-error" id="candidate-save-error" style="display:none"></div>
+<div class="inline-error" id="judgment-save-error" style="display:none"></div>
+<div class="inline-error" id="candidate-save-error" style="display:none"></div>
 </form>
 </div>
 
@@ -118,7 +118,7 @@
   </tbody>
 </table>
 </div>
-<div class="save-error" id="benefit-save-error" style="display:none"></div>
+<div class="inline-error" id="benefit-save-error" style="display:none"></div>
 </form>
 </div>
 
@@ -249,7 +249,7 @@
 </table>
 </div>
 <div class="note" id="correction-preview" style="display:none"></div>
-<div class="save-error" id="correction-save-error" style="display:none"></div>
+<div class="inline-error" id="correction-save-error" style="display:none"></div>
 <h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容は配当・優待マスタにも反映される。", tip_right=true) }}</h3>
 {% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form stock-align-form" data-holding-id="{{ h.id }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
@@ -269,7 +269,7 @@
   </tbody>
 </table>
 </div>
-<div class="save-error" id="align-save-error" style="display:none"></div>
+<div class="inline-error" id="align-save-error" style="display:none"></div>
 </div>
 {% endif %}
 
@@ -316,7 +316,7 @@
     <li>AIにはこの画面の情報に加え、財務系列・配当履歴・有報の定性情報・計算済み指標などを渡します。ご自身の計画などの前提は要望に書いてください</li>
   </ul>
   <div><button type="submit">AIに相談</button></div>
-  <div class="save-error" id="ai-consult-error" style="display:none"></div>
+  <div class="inline-error" id="ai-consult-error" style="display:none"></div>
 </form>
 {% endif %}
 <h3>相談履歴</h3>

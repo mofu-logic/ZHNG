@@ -544,7 +544,7 @@
   }
   // Name resolution for the add dialogs (DESIGN.md 銘柄コードの
   // 入力): same wiring as candidates / master -- 400ms debounce,
-  // /api/v1/stocks/resolve/{code}, .preview-name / .preview-err,
+  // /api/v1/stocks/resolve/{code}, .preview-name / .inline-error,
   // and the submit button stays disabled until the code resolves.
   function attachCodeResolver(input, previewEl, onChange) {
     let timer = null;
@@ -570,7 +570,7 @@
             if (mySeq !== seq) return;
             previewEl.innerHTML = '';
             const errSpan = document.createElement('span');
-            errSpan.className = 'preview-err';
+            errSpan.className = 'inline-error';
             errSpan.textContent = apiFailureMessage(err, r.status, '銘柄を取得できませんでした');
             previewEl.appendChild(errSpan);
             return;

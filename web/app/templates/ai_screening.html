@@ -36,7 +36,7 @@
     <span id="screening-target-count">対象銘柄：{{ rows|length }}件</span>
     <span id="screening-progress">{% if latest_run %}{{ latest_run.done_count }}／{{ latest_run.total_count }}銘柄 完了{% if latest_run.status == 'succeeded' %}（完了しました）{% elif latest_run.status == 'cancelled' %}（停止しました）{% elif latest_run.status == 'failed' %}（失敗しました）{% endif %}{% if latest_run.error %} {{ latest_run.error }}{% endif %}{% endif %}</span>
   </div>
-  <div class="save-error" id="screening-error" style="display:none"></div>
+  <div class="inline-error" id="screening-error" style="display:none"></div>
 </form>
 </div>
 

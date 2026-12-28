@@ -406,7 +406,10 @@ def test_hover_on_dark_token_defined_and_used():
 def test_settings_inline_colour_uses_token():
     text = _tpl("settings.html")
     assert "#43506a" not in text
-    assert "color:var(--color-danger)" in text
+    # 保存エラーはインラインエラー案B（#788）で、色はクラス側の
+    # トークンに寄せる（インラインの色指定は持たない）。
+    assert "color:var(--color-danger)" not in text
+    assert "inline-error" in text
 
 
 def test_design_token_table_has_hover_on_dark():

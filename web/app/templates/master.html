@@ -260,7 +260,7 @@
           const d = await r.json().catch(() => ({}));
           masterAddPreview.innerHTML = '';
           const errSpan = document.createElement('span');
-          errSpan.className = 'preview-err';
+          errSpan.className = 'inline-error';
           errSpan.textContent = apiFailureMessage(d, r.status, '銘柄を取得できませんでした');
           masterAddPreview.appendChild(errSpan);
           return;

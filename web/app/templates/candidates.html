@@ -202,7 +202,7 @@
           if (seq !== previewSeq) return;
           previewEl.innerHTML = '';
           const errSpan = document.createElement('span');
-          errSpan.className = 'preview-err';
+          errSpan.className = 'inline-error';
           errSpan.textContent = apiFailureMessage(err, r.status, '銘柄を取得できませんでした');
           previewEl.appendChild(errSpan);
           return;
