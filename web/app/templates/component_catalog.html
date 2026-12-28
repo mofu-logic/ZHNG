@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip, memo_tip, running_status %}
+{% from "_macros.html" import code_link, help_tip, memo_tip, running_status, name_link %}
 {% block title %}部品見本{% endblock %}
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
@@ -104,8 +104,8 @@
       <th>方針</th>
     </tr></thead>
     <tbody>
-      <tr><td class="code">9999</td><td><span class="name">見本フーズ</span></td><td class="num">1,234</td><td>配当・優待</td></tr>
-      <tr><td class="code">8888</td><td><span class="name">見本リテール</span></td><td class="num">2,345</td><td>配当・優待</td></tr>
+      <tr><td class="code">9999</td><td>{{ name_link("9999", "見本フーズ") }}</td><td class="num">1,234</td><td>配当・優待</td></tr>
+      <tr><td class="code">8888</td><td>{{ name_link("8888", "見本リテール") }}</td><td class="num">2,345</td><td>配当・優待</td></tr>
     </tbody>
   </table>
   </div>
@@ -370,14 +370,14 @@
     <tbody>
       <tr>
         <td class="code">9999</td>
-        <td><span class="name">見本フーズ</span></td>
+        <td>{{ name_link("9999", "見本フーズ") }}</td>
         <td>優待券</td>
         <td class="date">2026-12-31</td>
         <td class="num attention">あと10日</td>
       </tr>
       <tr>
         <td class="code">8888</td>
-        <td><span class="name">見本リテール</span></td>
+        <td>{{ name_link("8888", "見本リテール") }}</td>
         <td>カタログ</td>
         <td class="date">2027-01-15</td>
         <td class="num attention">あと25日</td>
@@ -422,10 +422,10 @@
 
 <h2>リンク</h2>
 <div class="section-body">
-  {{ spec("種類をパラメータとして分ける。一般のテキストリンクは a の基本型（navy-mid）、銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロ、銘柄名は銘柄詳細画面へ別タブで開く", "一般=a の基本型／銘柄コード外部=code_link（_macros.html、rel=\"noopener noreferrer\"）／銘柄名=/stocks/<コード> へ target=\"_blank\" rel=\"noopener\"") }}
+  {{ spec("種類をパラメータとして分ける。一般のテキストリンクは a の基本型（navy-mid）、銘柄コードの Yahoo!ファイナンスへの外部リンクは code_link マクロ、銘柄名が出る画面すべてで銘柄名は銘柄詳細画面へ別タブで開く（銘柄詳細画面自身・入力欄の中・投資信託のファンド名は除く）", "一般=a の基本型／銘柄コード外部=code_link（_macros.html、rel=\"noopener noreferrer\"）／銘柄名=name_link マクロ（_macros.html）で /stocks/<コード> へ target=\"_blank\" rel=\"noopener\"") }}
   <p><a href="/summary">一般のテキストリンクの見本（サマリーへ）</a></p>
   <p>銘柄コードの外部リンクの見本：<span class="code">{{ code_link("7203.T") }}</span></p>
-  <p>銘柄名リンクの見本：<a href="/stocks/7203" target="_blank" rel="noopener"><span class="name">トヨタ自動車</span></a></p>
+  <p>銘柄名リンクの見本：{{ name_link("7203", "トヨタ自動車") }}</p>
 </div>
 
 <dialog class="dlg" id="catalog-form-dialog" aria-labelledby="catalog-form-title" closedby="any">

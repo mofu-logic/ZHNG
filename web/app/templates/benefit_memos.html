@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import code_link, help_tip %}
+{% from "_macros.html" import code_link, help_tip, name_link %}
 {% block content %}
 <div class="pagehead">
   <h1>優待メモ</h1>
@@ -15,7 +15,7 @@
   {% for a in deadline_alerts %}
     <tr>
       <td class="code">{{ code_link(a.code) }}</td>
-      <td><span class="name">{{ a.name }}</span></td>
+      <td>{{ name_link(a.code, a.name) }}</td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
       <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>

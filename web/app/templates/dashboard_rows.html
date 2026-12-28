@@ -1,8 +1,8 @@
-{% from "_macros.html" import code_link, memo_tip %}
+{% from "_macros.html" import code_link, memo_tip, name_link %}
   {% for i in items %}
     <tr>
       <td class="code">{{ code_link(i.code) }}</td>
-      <td><a href="/stocks/{{ i.code }}" target="_blank" rel="noopener"><span class="name">{{ i.name }}</span></a></td>
+      <td>{{ name_link(i.code, i.name) }}</td>
       <td>{{ i.account_type or '' }}</td>
       <td>{{ i.broker or '' }}</td>
       <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>
