@@ -19,7 +19,7 @@ import psycopg
 from playwright.sync_api import expect
 
 LATEST_TABLE = (
-    "xpath=//h2[normalize-space()='最新の取得値']/following::table[1]"
+    "xpath=//h2[normalize-space()='データ取得結果']/following::table[1]"
 )
 
 # CSS 変数の実色（web/app/static の --color-negative / --color-attention）。
@@ -34,9 +34,9 @@ def _seed_snapshots(db_url):
         conn.execute(
             "INSERT INTO daily_snapshots(code, snap_date, close_price,"
             " dividend_forecast, dividend_yield) VALUES"
-            " ('1111', '2026-11-25', 1000, 40, 4.00),"
-            " ('2222', '2026-11-25', 1600, 30, 1.88),"
-            " ('3333', '2026-11-25', 2100, 105, 5.00)"
+            " ('1111', CURRENT_DATE, 1000, 40, 4.00),"
+            " ('2222', CURRENT_DATE, 1600, 30, 1.88),"
+            " ('3333', CURRENT_DATE, 2100, 105, 5.00)"
             " ON CONFLICT (code, snap_date) DO NOTHING"
         )
         conn.commit()
@@ -84,28 +84,25 @@ def _level_color(page, body):
 
 # ------------------------------------------------------------ データ更新
 
-def test_data_latest_table_shows_dividend_columns(page, app_server, db_url):
+def test_data_results_table_shows_status_columns(
+        page, app_server, db_url):
     _seed_snapshots(db_url)
     page.goto(app_server + "/data")
     table = page.locator(LATEST_TABLE)
-    expect(table.locator("thead th", has_text="1株配当")).to_have_count(1)
-    expect(table.locator("thead th", has_text="配当利回り")).to_have_count(1)
-    row = table.locator("tbody tr", has_text="1111")
-    expect(row).to_contain_text("40")
-    expect(row).to_contain_text("4.00%")
+    for label in ("項目", "状態", "最新データ", "最終成功",
+                  "件数・内容", "次回予定"):
+        expect(table.locator(
+            "thead th", has_text=label)).to_have_count(1)
+    expect(table.locator("tbody tr").first).to_be_visible()
 
 
-def test_data_yield_header_click_sorts_rows(page, app_server, db_url):
+def test_data_results_table_has_no_old_sections(
+        page, app_server, db_url):
     _seed_snapshots(db_url)
     page.goto(app_server + "/data")
-    _expect_codes(page, ["1111", "2222", "3333"])  # 既定は銘柄コード順
-
-    header = page.locator(LATEST_TABLE).locator(
-        "thead th", has_text="配当利回り")
-    header.click()  # 昇順: 1.88%(2222) < 4.00%(1111) < 5.00%(3333)
-    _expect_codes(page, ["2222", "1111", "3333"])
-    header.click()  # 降順: 逆順
-    _expect_codes(page, ["3333", "1111", "2222"])
+    # 旧節（#640 で廃止）は出ない。
+    expect(page.locator("h2", has_text="最新の取得値")).to_have_count(0)
+    expect(page.locator("h2", has_text="データ取得結果")).to_have_count(1)
 
 
 # ---------------------------------------------------------------- ログ
