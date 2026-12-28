@@ -81,6 +81,33 @@
       });
     });
   }
+  // 項目名・単位に連動する読み上げ名と削除確認の項目名は、
+  // 保存応答の項目一覧から再設定する（付け替え・単位変更の
+  // 直後に旧名・旧単位のまま残らないようにする。Issue #816）。
+  function applyItemLabels(view) {
+    view.categories.forEach(cat => {
+      cat.items.forEach(item => {
+        const row = document.querySelector(
+          '.expense-row[data-item-id="' + item.id + '"]');
+        if (!row) return;
+        const amount = row.querySelector('.expense-amount');
+        if (amount) {
+          amount.setAttribute(
+            'aria-label',
+            item.name + 'の金額（' + item.period_label + '）');
+        }
+        const period = row.querySelector('.expense-period');
+        if (period) {
+          period.setAttribute('aria-label', item.name + 'の単位');
+        }
+        const del = row.querySelector('[data-delete-id]');
+        if (del) {
+          del.dataset.deleteName = item.name;
+          del.setAttribute('aria-label', item.name + 'を削除する');
+        }
+      });
+    });
+  }
   function rowInputs(row) {
     return row.querySelectorAll('[data-field]');
   }
@@ -136,6 +163,7 @@
     }
     const view = await r.json();
     applyTotals(view);
+    applyItemLabels(view);
     remember(row);
     errorEl.textContent = '';
     showToast('保存しました');
