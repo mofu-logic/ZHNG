@@ -3,11 +3,13 @@
 判断なしに直せる指摘（正規表現の超線形性能・演算子優先順位、
 常に同じ値を返すメソッド、同一部分式、yield後の後片付け）を
 等価な形へ書き換えるため、書き換え前後で振る舞いが変わらない
-ことをここで固定する。
+ことをここで固定する。サマリーの業種別グラフのデータ埋め込みを
+自作のエスケープから標準の tojson へ寄せる変更も含む。
 """
 import asyncio
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -165,3 +167,58 @@ def test_lifespan_cancels_tasks_on_early_exit(monkeypatch):
         assert sorted(cancelled) == ["scheduler", "watcher"]
 
     asyncio.run(run())
+
+
+def _embedded_json(body, const_name):
+    marker = f"const {const_name} = "
+    start = body.index(marker) + len(marker)
+    value, _ = json.JSONDecoder().raw_decode(body[start:])
+    return value
+
+
+def test_summary_chart_data_uses_tojson_not_safe():
+    # 自動エスケープ無効化（|safe）と自作のエスケープ処理を残さず、
+    # 標準の tojson で埋め込む（Issue #803、ろじさん決定）。
+    root = Path(__file__).resolve().parent.parent
+    template = (root / "web/app/templates/summary.html").read_text()
+    assert "|safe" not in template
+    for const_name in (
+            "INDUSTRY_LABELS", "INDUSTRY_SEGMENTS", "INDUSTRY_TOTALS"):
+        line = next(
+            ln for ln in template.splitlines() if const_name in ln)
+        assert "|tojson" in line, line
+    route = (root / "web/app/routes/pages/summary.py").read_text()
+    assert "_script_json" not in route
+
+
+def test_summary_chart_data_round_trips_dangerous_name(client, db):
+    # 銘柄名に script 終了タグ等が入っても、埋め込んだ JSON が
+    # そのままの値として読め、タグを閉じないこと（見え方不変）。
+    name = "危険</script><b>&'銘柄"
+    db.execute(
+        "INSERT INTO stocks(code, name, market, industry)"
+        " VALUES ('9999', %s, '東証', '銀行業')",
+        (name,),
+    )
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES ('9999', '特定', 500, 100)"
+    )
+    db.execute(
+        "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+        " prev_close) VALUES ('9999', CURRENT_DATE, 1000, 1000)"
+    )
+    db.commit()
+
+    r = client.get("/summary")
+    assert r.status_code == 200, r.status_code
+    labels = _embedded_json(r.text, "INDUSTRY_LABELS")
+    segments = _embedded_json(r.text, "INDUSTRY_SEGMENTS")
+    totals = _embedded_json(r.text, "INDUSTRY_TOTALS")
+    assert labels == ["銀行業 1銘柄 100.0%"]
+    assert [seg["name"] for seg in segments] == [name]
+    assert totals == [100000.0]
+    # 生の </script> が値の中に現れない（埋め込み行で確認する）
+    seg_line = next(
+        ln for ln in r.text.splitlines() if "INDUSTRY_SEGMENTS" in ln)
+    assert "</script>" not in seg_line

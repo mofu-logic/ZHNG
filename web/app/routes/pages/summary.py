@@ -1,5 +1,4 @@
 """サマリー画面（/summary）。"""
-import json
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
@@ -25,23 +24,6 @@ from app.settings import app_config
 from app.templating import templates
 
 router = APIRouter()
-
-
-def _script_json(value):
-    """Serialize for embedding in a <script> block.
-
-    Unlike the tojson filter (which escapes non-ASCII), this keeps
-    Japanese labels readable, while escaping the characters that
-    could break out of the tag -- the same set markupsafe escapes
-    for tojson.
-    """
-    return (
-        json.dumps(value, ensure_ascii=False)
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("&", "\\u0026")
-        .replace("'", "\\u0027")
-    )
 
 
 def _latest_fetch_run(conn):
@@ -148,16 +130,18 @@ def _industry_chart(industry_rows):
         # (code x account type). Server-side value, like
         # total_value.
         total_count=sum(r["count"] for r in industry_rows),
-        labels_json=_script_json([
+        # The chart data is embedded by the template with the
+        # standard tojson filter (Issue #803).
+        labels=[
             f"{r['industry']} {r['count']}銘柄"
             f" {_share(r['value'], total_value)}%"
             for r in industry_rows
-        ]),
-        segments_json=_script_json(segments),
+        ],
+        segments=segments,
         # The per-industry totals for the tooltip title: the
         # server-side "value" of industry_breakdown is the single
         # source, passed in label (bar) order alongside the labels.
-        totals_json=_script_json([r["value"] for r in industry_rows]),
+        totals=[r["value"] for r in industry_rows],
     )
 
 

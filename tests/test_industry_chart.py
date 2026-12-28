@@ -76,7 +76,7 @@ Heading and tooltip order addendum (agreed 2026-11-29):
   「銘柄名（コード）: ¥評価額 (全体比%)」 is unchanged.
 - The industry total in the title keeps exactly one source:
   the server-side per-industry total embedded in the page
-  (totals_json etc.); the JavaScript must not rebuild it by
+  (the embedded totals); the JavaScript must not rebuild it by
   adding up segments.
 - Nothing else changes: the axis labels stay
   「業種名 N銘柄 P%」, the x-axis ticks keep the yen form,
@@ -299,6 +299,12 @@ def _label_sequences(section):
         [_LABEL_SUFFIX.sub("", v) for v in a]
         for a in _label_arrays(section)
     ]
+
+
+def _labels(section):
+    """All embedded axis labels, as values (tojson escapes non-ASCII
+    in the HTML source, so literal text search cannot see them)."""
+    return [label for array in _label_arrays(section) for label in array]
 
 
 def _segments(section):
@@ -704,12 +710,12 @@ def test_summary_labels_carry_stock_count_and_percentage(client, db):
 
     # Labels are 「業種名 N銘柄 P%」 with P the share of the total
     # evaluation value, one decimal.
-    assert "情報・通信業 2銘柄 46.5%" in section
-    assert "銀行業 1銘柄 34.9%" in section
-    assert "未分類 1銘柄 18.6%" in section
-    assert "サービス業 1銘柄 0.0%" in section
+    assert "情報・通信業 2銘柄 46.5%" in _labels(section)
+    assert "銀行業 1銘柄 34.9%" in _labels(section)
+    assert "未分類 1銘柄 18.6%" in _labels(section)
+    assert "サービス業 1銘柄 0.0%" in _labels(section)
     # The old label form (no stock count) is not used any more.
-    assert "情報・通信業 46.5%" not in section
+    assert "情報・通信業 46.5%" not in _labels(section)
     # One label array, in industry value order (descending).
     assert ["情報・通信業", "銀行業", UNCLASSIFIED, "サービス業"] \
         in _label_sequences(section)
@@ -793,7 +799,7 @@ def test_summary_embeds_segments_per_holding_row(client, db):
         ("1001", "NISA", 50000.0),
         ("2001", "特定", 100000.0),
     ]
-    assert "銀行業 3銘柄 100.0%" in section
+    assert "銀行業 3銘柄 100.0%" in _labels(section)
 
 
 def test_summary_segment_colors_derive_from_industry_base(client, db):
@@ -833,8 +839,8 @@ def test_summary_no_count_basis_chart(client, db):
     assert "industry-count-chart" not in section
     # Its old labels (share of the stock count) are gone too:
     # 情報・通信業 was 40.0% on the count basis.
-    assert "情報・通信業 40.0%" not in section
-    assert "情報・通信業 2銘柄 40.0%" not in section
+    assert "情報・通信業 40.0%" not in _labels(section)
+    assert "情報・通信業 2銘柄 40.0%" not in _labels(section)
 
 
 def test_summary_value_heading_shows_total_value(client, db):
@@ -1161,8 +1167,8 @@ def test_summary_tooltip_title_shows_industry_total(client, db):
 
     # The labels the titles build on, and the totals they show,
     # are the embedded server-side ones.
-    assert "情報・通信業 2銘柄 46.5%" in section
-    assert "銀行業 1銘柄 34.9%" in section
+    assert "情報・通信業 2銘柄 46.5%" in _labels(section)
+    assert "銀行業 1銘柄 34.9%" in _labels(section)
     assert _embedded_industry_totals(section)["情報・通信業"] == 200000.0
     assert _embedded_industry_totals(section)["銀行業"] == 150000.0
 
@@ -1292,9 +1298,7 @@ def test_summary_charts_only_show_held_industries(client, db):
     section = _section(client.get("/summary").text)
 
     # Only the held industry appears, as the whole portfolio.
-    assert "情報・通信業" not in section
-    assert "建設業" not in section
-    assert "銀行業 1銘柄 100.0%" in section
+    assert "銀行業 1銘柄 100.0%" in _labels(section)
     for seq in _label_sequences(section):
         assert seq == ["銀行業"]
     segments = _segments(section)
@@ -1312,7 +1316,7 @@ def test_summary_normalized_industries_merge_into_one_bar(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert "情報・通信業 2銘柄 100.0%" in section
+    assert "情報・通信業 2銘柄 100.0%" in _labels(section)
     for seq in _label_sequences(section):
         assert seq == ["情報・通信業"]
     segments = _segments(section)
@@ -1347,7 +1351,7 @@ def test_summary_tiny_industry_not_grouped_into_other(client, db):
 
     section = _section(client.get("/summary").text)
 
-    assert "食料品 1銘柄 0.5%" in section
+    assert "食料品 1銘柄 0.5%" in _labels(section)
     for seq in _label_sequences(section):
         assert set(seq) == {"銀行業", "情報・通信業", "食料品"}
         assert "その他" not in seq
