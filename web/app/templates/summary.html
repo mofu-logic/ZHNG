@@ -192,6 +192,29 @@
   const irConnection = document.getElementById('ir-check-connection');
   const irStatus = document.getElementById('ir-check-status');
   const irError = document.getElementById('ir-check-error');
+  // 押した時点を起点に、その場で実行中表示を出す（AI相談の仮の行と
+  // 同じ考え方。型は DESIGN.md「実行中表示」）。開始に成功しても
+  // 再読み込みせず、起点は押した時点のまま連続させる。進捗は
+  // ポーリングで入れる。開始に失敗したら表示を取り除く。
+  function showIrRunning(pressedAt) {
+    const status = document.createElement('span');
+    status.className = 'running-status';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const clock = document.createElement('span');
+    clock.className = 'elapsed-clock';
+    clock.dataset.elapsedStart = String(pressedAt);
+    clock.textContent = '経過 0:00';
+    status.append(spinner, '保有株のニュースを取得中です ', clock);
+    const progress = document.createElement('span');
+    progress.id = 'ir-check-progress';
+    irStatus.replaceChildren(status, ' ', progress);
+    updateElapsedClocks();
+  }
+  function hideIrRunning() {
+    irStatus.replaceChildren();
+  }
   async function pollIrCheck() {
     try {
       const r = await fetch('/api/v1/ir-checks/latest');
@@ -211,6 +234,8 @@
     irBtn.disabled = true;
     irConnection.disabled = true;
     irError.textContent = '';
+    // サーバ応答を待たず、押した時点を起点にその場で表示する。
+    showIrRunning(Date.now());
     try {
       const r = await fetch('/api/v1/ir-checks', {
         method: 'POST',
@@ -219,13 +244,16 @@
       });
       if (!r.ok) {
         const body = await r.json().catch(function () { return {}; });
+        hideIrRunning();
         irError.textContent = body.detail || '保有株のニュースを取得できませんでした。時間をおいてもう一度実行してください。';
         irBtn.disabled = false;
         irConnection.disabled = false;
         return;
       }
-      location.reload();
+      // 再読み込みせず、押した時点起点の表示のまま進捗を追う。
+      pollIrCheck();
     } catch (e) {
+      hideIrRunning();
       irError.textContent = '保有株のニュースを取得できませんでした。接続を確認して、もう一度実行してください。';
       irBtn.disabled = false;
       irConnection.disabled = false;
