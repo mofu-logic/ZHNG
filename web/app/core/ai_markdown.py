@@ -15,15 +15,16 @@ _ALLOWED_TAGS = {
     "td", "a", "blockquote", "hr", "br",
 }
 # 終了側の並びが始まらない文字だけを進める形（tempered greedy token）
-# にして、遅延量指定子の後戻りによる超線形の性能低下を避ける
+# を所有量指定子にして、後戻りによる超線形の性能低下を避ける
 # （Issue #803）。最初に現れる終了側で止まる点は従来と同じ。
 _DANGEROUS_BLOCK = re.compile(
     r"<(script|style|iframe|object|embed|form|textarea|title)\b"
-    r"(?:(?!</\1\s*>).)*</\1\s*>",
+    r"(?:(?!</\1\s*>).)*+</\1\s*>",
     re.IGNORECASE | re.DOTALL,
 )
-_COMMENT = re.compile(r"<!--(?:[^-]|-(?!->))*-->", re.DOTALL)
-_ANY_TAG = re.compile(r"<!--(?:[^-]|-(?!->))*-->|<[^>]+>", re.DOTALL)
+_COMMENT = re.compile(r"<!--(?:[^-]|-(?!->))*+-->", re.DOTALL)
+_ANY_TAG = re.compile(
+    r"<!--(?:[^-]|-(?!->))*+-->|<[^>]++>", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _UL_ITEM = re.compile(r"^\s*[-*]\s+(.*)$")
 _OL_ITEM = re.compile(r"^\s*\d+[.)]\s+(.*)$")
