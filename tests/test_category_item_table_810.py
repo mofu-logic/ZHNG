@@ -14,9 +14,9 @@ def _read(*parts):
     return ROOT.joinpath(*parts).read_text(encoding="utf-8")
 
 
-def test_design_version_bumped_to_04():
+def test_design_version_bumped():
     design = _read("DESIGN.md")
-    assert "version: 0.4" in design.split("---")[1]
+    assert "version: 0.5" in design.split("---")[1]
 
 
 def test_design_defines_table_variant():
