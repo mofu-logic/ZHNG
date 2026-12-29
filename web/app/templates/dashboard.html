@@ -5,6 +5,7 @@
 <h1 class="visually-hidden">保有銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
 
+<div id="holdings-kpis" data-total-holdings="{{ total_holdings }}">
 <div class="kpis kpis-configured" style="--kpi-columns: {{ kpi_columns }}">
   {% for card in kpi_cards %}
   <div class="kpi"><div class="k">{{ card.name }}{{ help_tip(card.help) }}</div><div class="v{% if card.value_class %} {{ card.value_class }}{% endif %}">{{ card.value_text }}</div><div class="t">{{ card.supplement }}</div></div>
@@ -12,6 +13,7 @@
 </div>
 {% for note in kpi_notes %}<div class="note">{{ note }}</div>
 {% endfor %}
+</div>
 
 <h2>株式</h2>
 <div class="action-row-10">
@@ -90,7 +92,7 @@
 </table>
 </div>
 
-{% if not items %}<div class="note mt-10">保有銘柄はまだありません。</div>{% endif %}
+<div class="note mt-10" id="holdings-none-note"{% if items %} hidden{% endif %}>保有銘柄はまだありません。</div>
 <div class="note mt-10 is-hidden" id="hf-empty">選択した条件に合う保有銘柄はありません。</div>
 
 {% include "_investment_trusts_section.html" %}
@@ -160,7 +162,7 @@
   // reload); the count follows the number of returned rows.
   const holdingsTable = document.getElementById('holdings');
   const tbody = document.getElementById('holdings-tbody');
-  const TOTAL_HOLDINGS = {{ total_holdings }};
+  let totalHoldings = {{ total_holdings }};
   const holdingsHeaders = Array.from(
     holdingsTable.querySelectorAll('thead th'));
   function stripe() {
@@ -190,6 +192,15 @@
   let refreshSeq = 0;
   let refreshAbort = null;
   function applyFilter() { refreshRows(); }
+  // 書き込み後のKPIカード節の追随（#832）。再読み込みせず節だけ
+  // 差し替え、総保有数も差し替え後の属性から読み直す。
+  async function refreshHoldingsKpis() {
+    await refreshPageRegions(['holdings-kpis']);
+    const kpis = document.getElementById('holdings-kpis');
+    if (kpis) totalHoldings = Number(kpis.dataset.totalHoldings) || 0;
+    document.getElementById('holdings-none-note').hidden =
+      totalHoldings > 0;
+  }
   async function refreshRows() {
     const seq = ++refreshSeq;
     if (refreshAbort) refreshAbort.abort();
@@ -230,7 +241,9 @@
     tbody.innerHTML = html;
     const count = tbody.querySelectorAll('tr').length;
     fc.textContent = 'データ数：' + count + '件';
-    hfEmpty.style.display = (TOTAL_HOLDINGS && count === 0) ? 'block' : 'none';
+    hfEmpty.style.display = (totalHoldings && count === 0) ? 'block' : 'none';
+    document.getElementById('holdings-none-note').hidden =
+      totalHoldings > 0;
     stripe();
   }
   [fq, fa, fb, ff, fn, fybuyMin, fybuyMax, fynowMin, fynowMax,
@@ -290,6 +303,7 @@
   document.getElementById('holding-add-open').addEventListener('click', openAdd);
   document.getElementById('holding-add-cancel').addEventListener('click', closeAdd);
   document.getElementById('holding-add-save').addEventListener('click', async (e) => {
+    let added = false;
     await withBusy(e.currentTarget, async () => {
     const fd = new FormData(addForm);
     const values = {
@@ -310,7 +324,13 @@
         title: '追加しました',
         message: (d.code || values.code) + ' ' + (d.name || '') + ' を追加しました。',
       });
-      location.reload();
+      // 再読み込みせず、行とKPIカード節をその場で差し替える（#832）。
+      closeAdd();
+      addForm.reset();
+      addPreview.textContent = '';
+      added = true;
+      await refreshRows();
+      await refreshHoldingsKpis();
       return;
     }
     const d = await r.json().catch(() => ({}));
@@ -319,6 +339,7 @@
       message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
     });
+    if (added) addSaveBtn.disabled = true;
   });
 
   // Name resolution for the add form (DESIGN.md 銘柄コードの入力):
@@ -408,7 +429,9 @@
       }
       closeImport();
       await showDialog({title: 'インポート結果', message});
-      location.reload();
+      holdingImportForm.reset();
+      await refreshRows();
+      await refreshHoldingsKpis();
     });
   });
 </script>
