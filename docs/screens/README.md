@@ -57,6 +57,7 @@ Issue 番号は決定の経緯への参照として添える。
 | AIスクリーニング | /ai-screening | [ai-screening.md](ai-screening.md) |
 | 資産 | /assets | [assets.md](assets.md) |
 | 費用 | /expenses | [expenses.md](expenses.md) |
+| 資産推移グラフ | /asset-trend-graph | [asset-trend-graph.md](asset-trend-graph.md) |
 | 設定 | /settings | [settings.md](settings.md) |
 | データ更新 | /data | [data-update.md](data-update.md) |
 | ログ | /logs | [logs.md](logs.md) |

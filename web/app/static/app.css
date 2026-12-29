@@ -364,3 +364,54 @@
   .mb-10 { margin-bottom: 10px; }
   .ml-10 { margin-left: 10px; }
   .my-8 { margin: 8px 0; }
+
+/* 資産推移グラフ画面（/asset-trend-graph、#860）: 組み合わせの
+   編集欄・カード内併記・グラフ枠。部品は追加フォーム／KPIカード／
+   グラフ／表／選択肢グループの既存の型の組み合わせで、色・余白は
+   DESIGN.md のトークンと段に従う。 */
+  .trend-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .trend-section-head h2 { margin-bottom: 8px; }
+  .trend-combo-toolbar { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr) auto auto; gap: 12px 14px; align-items: end; }
+  .trend-select-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 14px; margin-top: 14px; }
+  .trend-assump-head { margin: 14px 0 10px; padding-top: 14px; border-top: 1px solid var(--color-border-light); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .trend-assump-head h3 { margin: 0; }
+  .trend-assump-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 14px; }
+  .trend-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .trend-field > label { font-size: 13px; font-weight: 700; color: var(--color-navy); }
+  .trend-field .hint { font-size: 13px; color: var(--color-ink-sub); }
+  .trend-field select, .trend-field input[type="text"] { width: 100%; min-width: 0; }
+  .trend-unit { display: flex; align-items: center; gap: 6px; }
+  .trend-unit input { flex: 1; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .trend-unit span { white-space: nowrap; color: var(--color-ink-sub); font-size: 13px; }
+  .trend-kpis .kpi { flex: 1 1 calc((100% - 30px) / 4); min-width: 180px; }
+  .trend-kpi-label { font-size: 14px; font-weight: 700; color: var(--color-navy); }
+  .trend-kpi-lines { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+  .trend-kpi-line { display: flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+  .trend-kpi-name { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
+  .trend-kpi-value { margin-left: auto; font-size: 18px; font-weight: 700; color: var(--color-navy); text-align: right; white-space: nowrap; }
+  .trend-kpi-value.neg { color: var(--color-negative); }
+  .trend-line-sample { display: inline-block; flex: none; width: 24px; border-top: 3px solid var(--color-navy-mid); align-self: center; }
+  .trend-chart-wrap { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 14px 10px 6px; margin: 0 0 14px; }
+  .trend-visible-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 10px; padding: 0 12px 10px; border-bottom: 1px solid var(--color-border-light); }
+  .trend-visible-label { font-weight: 700; color: var(--color-navy); font-size: 13px; }
+  #visible-list { display: flex; gap: 8px; flex-wrap: wrap; }
+  .trend-visible-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: var(--radius-pill); padding: 6px 12px 6px 10px; font-size: 14px; cursor: pointer; }
+  .trend-visible-chip.editing { border-color: var(--color-navy-mid); background: var(--color-surface-active); font-weight: 700; }
+  .trend-legend { display: flex; gap: 20px; flex-wrap: wrap; padding: 0 12px 6px; font-size: 14px; color: var(--color-navy); font-weight: 700; }
+  .trend-legend-item { display: inline-flex; align-items: center; gap: 8px; }
+  .trend-chart-box { height: 440px; }
+  .trend-notes { margin: 10px 0; padding-left: 20px; color: var(--color-ink-sub); font-size: 14px; }
+  .trend-chart-wrap .trend-notes { margin: 2px 12px 10px; padding-top: 10px; border-top: 1px solid var(--color-border-light); }
+  .trend-notes li { margin: 2px 0; }
+  @media (max-width: 1020px) {
+    .trend-assump-grid { grid-template-columns: repeat(3, 1fr); }
+    .trend-combo-toolbar { grid-template-columns: 1fr 1fr; }
+    .trend-select-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 760px) {
+    .trend-assump-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 420px) {
+    .trend-select-grid { grid-template-columns: 1fr; }
+    .trend-combo-toolbar { grid-template-columns: 1fr; }
+  }

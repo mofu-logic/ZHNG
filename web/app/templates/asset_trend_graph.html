@@ -1,0 +1,597 @@
+{% extends "base.html" %}
+{% block title_suffix %} - 資産推移グラフ{% endblock %}
+{% block content %}
+<h1>資産推移グラフ</h1>
+<p class="note">保存した資産と費用の組み合わせから、100歳までの総資産の推移を描きます。</p>
+
+<div id="trend-notices"></div>
+<div id="trend-error" class="inline-error" role="alert"></div>
+
+<section aria-labelledby="combo-title">
+  <div class="trend-section-head">
+    <h2 id="combo-title">組み合わせ</h2>
+    <span class="note">リストボックスで切り替えて1つずつ編集します。組み合わせを増やしても、この入力欄は縦に伸びません。</span>
+  </div>
+  <div class="section-body">
+    <div class="trend-combo-toolbar">
+      <div class="trend-field">
+        <label for="combo-switch">編集する組み合わせ</label>
+        <select id="combo-switch" aria-describedby="editing-note"></select>
+      </div>
+      <div class="trend-field">
+        <label for="combo-name">組み合わせ名</label>
+        <input type="text" id="combo-name" maxlength="30">
+      </div>
+      <button type="button" id="add-combo">＋ 組み合わせを追加</button>
+      <button type="button" class="subdangerbtn" id="delete-combo">この組み合わせを削除</button>
+    </div>
+    <p class="note" id="editing-note"></p>
+    <div class="trend-select-grid">
+      <div class="trend-field">
+        <label for="edit-asset">資産</label>
+        <select id="edit-asset"></select>
+      </div>
+      <div class="trend-field">
+        <label for="edit-living">生活費</label>
+        <select id="edit-living"></select>
+      </div>
+      <div class="trend-field">
+        <label for="edit-housing">住居費・個別費用</label>
+        <select id="edit-housing"></select>
+      </div>
+      <div class="trend-field">
+        <label for="edit-tax">税・社会保険</label>
+        <select id="edit-tax"></select>
+      </div>
+    </div>
+    <div class="trend-assump-head">
+      <h3>試算の前提</h3>
+      <span class="note">編集中の組み合わせだけの前提です。切り替えても、他の組み合わせの入力はそのまま残ります。</span>
+    </div>
+    <div class="trend-assump-grid">
+      <div class="trend-field">
+        <label for="edit-start-age">1年目の年齢</label>
+        <div class="trend-unit"><input type="number" id="edit-start-age" min="20" max="99" step="1"><span>歳</span></div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-yield-main">運用利回り（運用資産・現金資産）</label>
+        <div class="trend-unit"><span>年率</span><input type="number" id="edit-yield-main" min="-10" max="20" step="0.1"><span>%</span></div>
+        <div class="hint">「維持する現金枠」を除いた分に掛けます。</div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-yield-pension">運用利回り（年金資産）</label>
+        <div class="trend-unit"><span>年率</span><input type="number" id="edit-yield-pension" min="-10" max="20" step="0.1"><span>%</span></div>
+        <div class="hint">確定拠出年金・iDeCoに掛けます。</div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-cash-reserve">維持する現金枠</label>
+        <div class="trend-unit"><input type="number" id="edit-cash-reserve" min="0" step="10"><span>万円</span></div>
+        <div class="hint">緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。</div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-inflation-living-housing">上昇率（生活費・住居費・個別費用）</label>
+        <div class="trend-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" min="-5" max="20" step="0.1"><span>%</span></div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-inflation-tax">上昇率（税・社会保険）</label>
+        <div class="trend-unit"><span>年率</span><input type="number" id="edit-inflation-tax" min="-5" max="20" step="0.1"><span>%</span></div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-pension-age">公的年金の受給開始年齢</label>
+        <div class="trend-unit"><input type="number" id="edit-pension-age" min="60" max="75" step="1"><span>歳</span></div>
+      </div>
+      <div class="trend-field">
+        <label for="edit-contrib-age">掛け金の終了年齢</label>
+        <div class="trend-unit"><input type="number" id="edit-contrib-age" min="20" max="100" step="1"><span>歳まで</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="kpi-area"></div>
+
+<div class="trend-chart-wrap">
+  <div class="trend-visible-row">
+    <span class="trend-visible-label" id="visible-label">グラフに表示：</span>
+    <span id="visible-list" role="group" aria-labelledby="visible-label"></span>
+  </div>
+  <div class="trend-legend" id="legend"></div>
+  <div class="chart-scroll">
+    <div class="chart-box trend-chart-box">
+      <canvas id="trend-chart" role="img" aria-label="年齢ごとの総資産の推移を表す折れ線グラフ。数値は下の年次推移表にもあります。"></canvas>
+    </div>
+  </div>
+  <ul class="trend-notes">
+    <li>試算は100歳まで固定で、資産がマイナスになっても止めずに計算を続けます。</li>
+    <li>費用の上昇率は、「生活費・住居費・個別費用」と「税・社会保険」の2区分でそれぞれ掛けます。住居費・個別費用の一度だけの費用にも、生活費・住居費・個別費用側の上昇率を掛けます。</li>
+    <li>運用利回りは、「運用資産＋現金資産－維持する現金枠」と「年金資産」の2区分でそれぞれ掛けます。「維持する現金枠」は運用利回りの対象外で、資産がその枠以下になった分には運用益を付けません。</li>
+    <li>確定拠出年金・iDeCoは年金資産として年金資産側の利回りを掛け、65歳で運用資産・現金資産側へ組み入れてからはそちらの利回りを掛けます。公的年金は資産に含めず、受給開始年齢から収入として年間出費に充てます。掛け金は資産に保存された月額を、終了年齢まで積みます。</li>
+  </ul>
+</div>
+
+<section aria-labelledby="table-title">
+  <div class="trend-section-head">
+    <h2 id="table-title">年次推移表</h2>
+    <span class="note" id="table-sub"></span>
+  </div>
+  <div class="section-body">
+    <div class="tblwrap">
+      <table id="yearly-table">
+        <thead><tr id="yearly-head"></tr></thead>
+        <tbody id="yearly-body"></tbody>
+      </table>
+    </div>
+    <ul class="trend-notes">
+      <li>住居費・個別費用は、タイプと年数で年ごとに展開します。たとえば家賃は5年目まで、旅行は毎年、冷蔵庫の買い替えは10年に一度、一度だけの不動産購入はその年に全額を出費にします。</li>
+      <li>総資産は、その年齢の初めの値です。年間出費は、その1年分です。</li>
+    </ul>
+  </div>
+</section>
+
+<script src="/static/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  const MAX_COMBOS = 5;
+  let view = null;
+  let chart = null;
+  const errorEl = document.getElementById('trend-error');
+
+  function escapeHtml(t) {
+    return String(t).replace(/[&<>"']/g, function (ch) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;',
+              '"': '&quot;', "'": '&#39;'}[ch];
+    });
+  }
+  function fmtYenAsMan(yen) {
+    const man = Math.round(yen / 10000);
+    return (man < 0 ? '−' : '') +
+      Math.abs(man).toLocaleString('ja-JP') + '万円';
+  }
+  function fmtManPlain(man) {
+    const r = Math.round(man);
+    return (r < 0 ? '−' : '') + Math.abs(r).toLocaleString('ja-JP');
+  }
+  function editingCombo() {
+    return view.combinations.find(
+      c => c.id === view.editing_combination_id);
+  }
+  function comboPayload(combo, over) {
+    const payload = {};
+    ['name', 'is_visible', 'asset_state_id',
+     'living_expense_state_id', 'housing_expense_state_id',
+     'tax_expense_state_id', 'start_age', 'yield_main_percent',
+     'yield_pension_percent', 'cash_reserve_yen',
+     'inflation_living_housing_percent', 'inflation_tax_percent',
+     'pension_start_age', 'contribution_end_age',
+    ].forEach(k => { payload[k] = combo[k]; });
+    return Object.assign(payload, over || {});
+  }
+  async function reload() {
+    render(await apiJson('GET', '/api/v1/asset-trend-graph',
+                         undefined, '表示できませんでした'));
+  }
+  async function saveCombo(combo, over) {
+    try {
+      render(await apiJson(
+        'PUT', '/api/v1/asset-trend-combinations/' + combo.id,
+        comboPayload(combo, over)));
+      errorEl.textContent = '';
+    } catch (e) {
+      await reload();
+    }
+  }
+
+  function lineSample(color, dash) {
+    const span = document.createElement('span');
+    span.className = 'trend-line-sample';
+    span.setAttribute('aria-hidden', 'true');
+    span.style.borderTopColor = color;
+    if (dash) span.style.borderTopStyle = 'dashed';
+    return span;
+  }
+  function styleOf(comboId) {
+    // 線の色・破線はサーバが組み合わせの並び順で割り当てる。
+    return view.combinations.find(c => c.id === comboId);
+  }
+
+  function renderControls() {
+    const editing = editingCombo();
+    const switchEl = document.getElementById('combo-switch');
+    switchEl.innerHTML = view.combinations.map(c =>
+      '<option value="' + c.id + '"' +
+      (c.id === editing.id ? ' selected' : '') + '>' +
+      escapeHtml(c.name) + '</option>').join('');
+    document.getElementById('combo-name').value = editing.name;
+    const addBtn = document.getElementById('add-combo');
+    addBtn.disabled = view.combinations.length >= MAX_COMBOS;
+    addBtn.textContent = view.combinations.length >= MAX_COMBOS
+      ? '＋ 組み合わせを追加（最大' + MAX_COMBOS + 'つ）'
+      : '＋ 組み合わせを追加';
+    document.getElementById('delete-combo').disabled =
+      view.combinations.length <= 1;
+    document.getElementById('editing-note').textContent =
+      editing.is_visible ? ''
+        : '表示するにはグラフのそばの「グラフに表示」にチェックを' +
+          '入れてください。年次表の年間出費はこの組み合わせの値です。';
+
+    const visibleList = document.getElementById('visible-list');
+    visibleList.innerHTML = '';
+    view.combinations.forEach(combo => {
+      const style = styleOf(combo.id);
+      const label = document.createElement('label');
+      label.className = 'trend-visible-chip' +
+        (combo.id === editing.id ? ' editing' : '');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = combo.is_visible;
+      box.setAttribute('aria-label',
+                       combo.name + 'をグラフに表示');
+      box.addEventListener('change', () => {
+        saveCombo(combo, {is_visible: box.checked});
+      });
+      label.append(box, lineSample(style.color, style.dash),
+                   document.createTextNode(combo.name));
+      visibleList.appendChild(label);
+    });
+
+    const selections = [
+      ['edit-asset', 'asset', '現在の資産',
+       editing.asset_state_id],
+      ['edit-living', 'living_expenses', '現在の生活費',
+       editing.living_expense_state_id],
+      ['edit-housing', 'housing_individual',
+       '現在の住居費・個別費用',
+       editing.housing_expense_state_id],
+      ['edit-tax', 'tax_social_insurance', '現在の税・社会保険',
+       editing.tax_expense_state_id],
+    ];
+    selections.forEach(([id, key, current, selected]) => {
+      const select = document.getElementById(id);
+      select.innerHTML = '<option value="">' +
+        escapeHtml(current) + '</option>' +
+        view.options[key].map(o =>
+          '<option value="' + o.id + '">' +
+          escapeHtml(o.name) + '</option>').join('');
+      select.value = selected === null ? '' : String(selected);
+    });
+    document.getElementById('edit-start-age').value =
+      editing.start_age;
+    document.getElementById('edit-yield-main').value =
+      editing.yield_main_percent;
+    document.getElementById('edit-yield-pension').value =
+      editing.yield_pension_percent;
+    document.getElementById('edit-cash-reserve').value =
+      editing.cash_reserve_yen / 10000;
+    document.getElementById('edit-inflation-living-housing').value =
+      editing.inflation_living_housing_percent;
+    document.getElementById('edit-inflation-tax').value =
+      editing.inflation_tax_percent;
+    document.getElementById('edit-pension-age').value =
+      editing.pension_start_age;
+    document.getElementById('edit-contrib-age').value =
+      editing.contribution_end_age;
+  }
+
+  function renderKpis() {
+    const area = document.getElementById('kpi-area');
+    area.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'kpis trend-kpis';
+    grid.setAttribute('aria-label', 'グラフ表示中の組み合わせの要点');
+    view.kpis.forEach(kpi => {
+      const card = document.createElement('div');
+      card.className = 'kpi';
+      const label = document.createElement('div');
+      label.className = 'trend-kpi-label';
+      label.textContent = kpi.label;
+      card.appendChild(label);
+      const lines = document.createElement('div');
+      lines.className = 'trend-kpi-lines';
+      kpi.lines.forEach(line => {
+        const row = document.createElement('div');
+        row.className = 'trend-kpi-line';
+        const name = document.createElement('span');
+        name.className = 'trend-kpi-name';
+        name.textContent = line.name;
+        const value = document.createElement('span');
+        value.className = 'trend-kpi-value' +
+          (line.is_negative ? ' neg' : '');
+        if (kpi.key === 'deplete') {
+          value.textContent = line.value === null
+            ? '100歳まで尽きません' : line.value + '歳';
+        } else {
+          value.textContent = line.value === null
+            ? '—' : fmtYenAsMan(line.value);
+        }
+        row.append(lineSample(line.color, line.dash), name, value);
+        lines.appendChild(row);
+      });
+      card.appendChild(lines);
+      if (kpi.sub) {
+        const sub = document.createElement('div');
+        sub.className = 't';
+        sub.textContent = kpi.sub;
+        card.appendChild(sub);
+      }
+      grid.appendChild(card);
+    });
+    area.appendChild(grid);
+  }
+
+  function renderLegend() {
+    const legend = document.getElementById('legend');
+    legend.innerHTML = '';
+    view.series.forEach(series => {
+      const item = document.createElement('span');
+      item.className = 'trend-legend-item';
+      item.append(lineSample(series.color, series.dash),
+                  document.createTextNode(series.label));
+      legend.appendChild(item);
+    });
+  }
+
+  const pointLabels = {
+    id: 'trendPointLabels',
+    afterDatasetsDraw(c) {
+      const editingId = view.editing_combination_id;
+      const ctx = c.ctx;
+      ctx.save();
+      ctx.font = '700 13px "Hiragino Sans", "Noto Sans JP", ' +
+        'system-ui, sans-serif';
+      ctx.fillStyle = getComputedStyle(document.documentElement)
+        .getPropertyValue('--color-navy').trim();
+      c.data.datasets.forEach((dataset, datasetIndex) => {
+        if (dataset.combinationId !== editingId) return;
+        const meta = c.getDatasetMeta(datasetIndex);
+        [65, 100].forEach(age => {
+          const index = c.data.labels.indexOf(age);
+          if (index < 0 || dataset.data[index] === null) return;
+          const point = meta.data[index];
+          ctx.textAlign = age === 100 ? 'right' : 'center';
+          const dy = dataset.data[index] >= 0 ? -12 : 20;
+          ctx.fillText(age + '歳 ' +
+            fmtYenAsMan(dataset.data[index] * 10000),
+            point.x, point.y + dy);
+        });
+      });
+      ctx.restore();
+    },
+  };
+
+  function renderChart() {
+    const minAge = Math.min(
+      ...view.series.map(s => s.rows[0].age));
+    const labels = [];
+    for (let age = minAge; age <= 100; age++) labels.push(age);
+    const datasets = view.series.map(series => {
+      const byAge = {};
+      series.rows.forEach(r => { byAge[r.age] = r.total_yen; });
+      return {
+        label: series.name,
+        combinationId: series.combination_id,
+        data: labels.map(age => age in byAge
+          ? byAge[age] / 10000 : null),
+        borderColor: series.color,
+        backgroundColor: series.color,
+        borderDash: series.dash
+          ? series.dash.split(' ').map(Number) : [],
+        borderWidth: 3,
+        pointRadius: ctx => [65, 100].includes(labels[ctx.dataIndex])
+          ? 4.5 : 0,
+        pointBackgroundColor: series.color,
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 1.6,
+        tension: 0,
+        spanGaps: false,
+      };
+    });
+    // 縦軸の刻みは合意した段から選ぶ（万円）。
+    let minV = 0, maxV = 0;
+    datasets.forEach(d => d.data.forEach(v => {
+      if (v !== null) {
+        minV = Math.min(minV, v);
+        maxV = Math.max(maxV, v);
+      }
+    }));
+    const span = maxV - minV || 1000;
+    const steps = [250, 500, 1000, 2000, 2500, 5000, 10000];
+    let step = steps[steps.length - 1];
+    for (const candidate of steps) {
+      if (span / candidate <= 6) { step = candidate; break; }
+    }
+    if (chart) chart.destroy();
+    const inkSub = getComputedStyle(document.documentElement)
+      .getPropertyValue('--color-ink-sub').trim();
+    chart = new Chart(document.getElementById('trend-chart'), {
+      type: 'line',
+      data: {labels: labels, datasets: datasets},
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {mode: 'index', intersect: false},
+        plugins: {
+          legend: {display: false},
+          tooltip: {
+            callbacks: {
+              title: items => items[0].label + '歳',
+              label: ctx => ctx.dataset.label + '：' +
+                fmtYenAsMan(ctx.parsed.y * 10000),
+            },
+          },
+        },
+        scales: {
+          x: {
+            grid: {display: false},
+            title: {display: true, text: '年齢', color: inkSub},
+            ticks: {
+              color: inkSub,
+              autoSkip: false,
+              maxRotation: 0,
+              callback: function (value) {
+                const age = this.getLabelForValue(value);
+                return age === minAge || age % 10 === 0 ||
+                  age === 100 ? age + '歳' : '';
+              },
+            },
+          },
+          y: {
+            suggestedMin: Math.floor(minV / step) * step,
+            suggestedMax: Math.ceil(maxV / step) * step,
+            title: {display: true, text: '総資産（万円）',
+                    color: inkSub},
+            ticks: {
+              color: inkSub,
+              stepSize: step,
+              callback: value => fmtManPlain(value),
+            },
+          },
+        },
+      },
+      plugins: [pointLabels],
+    });
+  }
+
+  function renderTable() {
+    const editing = editingCombo();
+    document.getElementById('table-sub').textContent =
+      '5年ごとと100歳。年間出費・公的年金収入は編集中の「' +
+      editing.name + '」の値、総資産はグラフに表示中の組み合わせです。';
+    const head = document.getElementById('yearly-head');
+    head.innerHTML = '<th>年齢（年目）</th>' +
+      '<th class="num">年間出費</th>' +
+      '<th class="num">公的年金収入</th>' +
+      view.series.map(s =>
+        '<th class="num">総資産（' + escapeHtml(s.name) +
+        '）</th>').join('');
+    const body = document.getElementById('yearly-body');
+    body.innerHTML = view.table_rows.map((row, index) => {
+      const classes = [];
+      if (index % 2 === 1) classes.push('alt');
+      if (row.age === 65 || row.age === 100) {
+        classes.push('row-strong');
+      }
+      return '<tr' + (classes.length
+          ? ' class="' + classes.join(' ') + '"' : '') + '>' +
+        '<td class="nowrap">' + row.age + '歳（' + row.year_index +
+        '年目）</td>' +
+        '<td class="num">' + fmtYenAsMan(row.expense_yen) + '</td>' +
+        '<td class="num">' + (row.pension_income_yen > 0
+          ? fmtYenAsMan(row.pension_income_yen) : '—') + '</td>' +
+        row.totals.map(t => t.total_yen === null
+          ? '<td class="num">—</td>'
+          : '<td class="num' + (t.total_yen < 0 ? ' neg' : '') +
+            '">' + fmtYenAsMan(t.total_yen) + '</td>').join('') +
+        '</tr>';
+    }).join('');
+  }
+
+  function render(next) {
+    view = next;
+    const notices = document.getElementById('trend-notices');
+    notices.innerHTML = view.notices.map(n =>
+      '<p class="note">' + escapeHtml(n) + '</p>').join('');
+    renderControls();
+    renderKpis();
+    renderLegend();
+    renderChart();
+    renderTable();
+  }
+
+  document.getElementById('combo-switch')
+    .addEventListener('change', async function () {
+      try {
+        render(await apiJson(
+          'PUT', '/api/v1/asset-trend-graph/editing',
+          {combination_id: Number(this.value)}));
+      } catch (e) { await reload(); }
+    });
+  document.getElementById('combo-name')
+    .addEventListener('change', function () {
+      saveCombo(editingCombo(), {name: this.value});
+    });
+  [['edit-asset', 'asset_state_id'],
+   ['edit-living', 'living_expense_state_id'],
+   ['edit-housing', 'housing_expense_state_id'],
+   ['edit-tax', 'tax_expense_state_id'],
+  ].forEach(([id, key]) => {
+    document.getElementById(id)
+      .addEventListener('change', function () {
+        const over = {};
+        over[key] = this.value === '' ? null : Number(this.value);
+        saveCombo(editingCombo(), over);
+      });
+  });
+  [['edit-start-age', 'start_age', v => Math.round(v)],
+   ['edit-yield-main', 'yield_main_percent', v => v],
+   ['edit-yield-pension', 'yield_pension_percent', v => v],
+   ['edit-cash-reserve', 'cash_reserve_yen',
+    v => Math.round(v * 10000)],
+   ['edit-inflation-living-housing',
+    'inflation_living_housing_percent', v => v],
+   ['edit-inflation-tax', 'inflation_tax_percent', v => v],
+   ['edit-pension-age', 'pension_start_age', v => Math.round(v)],
+   ['edit-contrib-age', 'contribution_end_age',
+    v => Math.round(v)],
+  ].forEach(([id, key, convert]) => {
+    document.getElementById(id)
+      .addEventListener('change', function () {
+        const value = parseFloat(this.value);
+        if (!isFinite(value)) {
+          errorEl.textContent =
+            '数値を入力してください。入力前の値に戻しました。';
+          render(view);
+          return;
+        }
+        const over = {};
+        over[key] = convert(value);
+        saveCombo(editingCombo(), over);
+      });
+  });
+  document.getElementById('add-combo')
+    .addEventListener('click', async function () {
+      const btn = this;
+      await withBusy(btn, async () => {
+        try {
+          render(await apiJson(
+            'POST', '/api/v1/asset-trend-combinations',
+            {source_combination_id: view.editing_combination_id}));
+        } catch (e) { await reload(); }
+      });
+    });
+  document.getElementById('delete-combo')
+    .addEventListener('click', async function () {
+      const combo = editingCombo();
+      await runDeleteFlow({
+        enabled: true,
+        confirm: () => showDialog({
+          title: '組み合わせを削除しますか？',
+          message: '「' + combo.name + '」を削除します。' +
+            'よろしいですか？',
+          okText: '削除する',
+          cancelText: 'キャンセル',
+          danger: true,
+        }),
+        action: async () => {
+          render(await apiJson(
+            'DELETE',
+            '/api/v1/asset-trend-combinations/' + combo.id));
+          return true;
+        },
+        resultTitle: '削除しました',
+        resultMessage: '「' + combo.name + '」を削除しました。',
+      });
+    });
+
+  // 共通スクリプト（apiJson 等）は base.html の末尾で読み込まれる
+  // ため、初回表示は DOMContentLoaded の後に始める。
+  document.addEventListener('DOMContentLoaded', () => {
+    reload().catch(e => {
+      console.error(e);
+      errorEl.textContent =
+        '表示できませんでした。画面を再読み込みしてください。';
+    });
+  });
+})();
+</script>
+{% endblock %}
