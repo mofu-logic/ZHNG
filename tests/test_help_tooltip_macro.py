@@ -32,6 +32,7 @@ TEMPLATES = (
 # 現行の直書き箇所の棚卸し（ファイル別件数、合計12件）。
 # うち data.html と orders.html は data-tip が複数行。
 EXPECTED_CALLS = {
+    "_investment_trusts_section.html": 1,  # tip-right（#838）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
     "component_catalog.html": 1,
@@ -69,6 +70,12 @@ DASHBOARD_TIPS = [
     "戻ってくるかを見る指標です。",
 ]
 
+TRUST_TIP = (
+    "非上場の一般投資信託です。\n"
+    "基準価額は自動取得せず、手入力かCSV取り込みで更新します。\n"
+    "基準価額と平均取得額は1万口あたりの金額、"
+    "分配金は毎月分配される額です。"
+)
 MASTER_TIP = (
     "優待は自身で更新が必要です。更新すると、保有銘柄一覧の"
     "優待体感額にも反映されます。判断は保有銘柄一覧で更新します。"
@@ -294,7 +301,11 @@ def test_multiline_tip_text_preserved_in_data_template():
 def test_dashboard_renders_all_help_tips(client, db):
     seed_settings(db)
     spans = _help_spans(client.get("/").text)
-    assert spans == [("help", tip) for tip in DASHBOARD_TIPS], spans
+    # KPIカードの「？」の後に、投資信託の見出しの「？」が続く（#838）
+    assert spans == (
+        [("help", tip) for tip in DASHBOARD_TIPS]
+        + [("help tip-right", TRUST_TIP)]
+    ), spans
 
 
 def test_master_renders_tip_right_help(client, db):

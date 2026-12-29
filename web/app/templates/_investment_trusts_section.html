@@ -1,5 +1,10 @@
-<h2>投資信託</h2>
-<div class="note">非上場の一般投資信託です。基準価額は自動取得せず、手入力かCSV取り込みで更新します。基準価額と平均取得額は1万口あたりの金額、分配金は毎月分配される額です。</div>
+{% from "_macros.html" import help_tip %}
+<div class="pagehead">
+  <h2>投資信託</h2>
+  {{ help_tip("非上場の一般投資信託です。
+基準価額は自動取得せず、手入力かCSV取り込みで更新します。
+基準価額と平均取得額は1万口あたりの金額、分配金は毎月分配される額です。", tip_right=true) }}
+</div>
 <div class="action-row-10">
   <button type="button" id="trust-add-open">投資信託の追加</button>
   <button type="button" id="trust-import-open">投資信託のインポート</button>
