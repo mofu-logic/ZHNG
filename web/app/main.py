@@ -51,6 +51,7 @@ from app.routes.system import (
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
+from app.routes.asset_trend import router as _asset_trend_router
 from app.routes.investment_trusts import (
     router as _investment_trusts_router,
 )
@@ -168,6 +169,7 @@ app.include_router(_ai_screening_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
 app.include_router(_expenses_router)
+app.include_router(_asset_trend_router)
 app.include_router(_investment_trusts_router)
 
 install_request_logging(app, tracer)

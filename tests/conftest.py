@@ -131,6 +131,7 @@ TABLES = [
     "saved_asset_state_items",
     "saved_asset_states",
     "asset_items",
+    "asset_trend_combinations",
     "saved_expense_state_items",
     "saved_expense_states",
     "expense_items",

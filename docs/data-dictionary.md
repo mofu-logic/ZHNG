@@ -776,6 +776,36 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 未設定（NULL）があり得る。種類（`kind`）は項目名やIDから
 推測せず、保存時点の値を複製して持つ。
 
+### asset_trend_combinations（資産推移グラフの組み合わせ）
+
+資産推移グラフの組み合わせ（ADR 045）。資産／生活費／住居費・
+個別費用／税・社会保険の保存済みへの参照と試算の前提を
+組み合わせごとに持つ。保存済みの内容は複製せず参照のまま
+使うため、参照列に外部キーは付けない（削除された参照は
+表示時に検出して「現在の○○」へ戻し、知らせる）。最大5つ、
+全部非表示にはできない（アプリ側で担保）。編集中の
+組み合わせは `settings` の
+`asset_trend_editing_combination_id` に持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 組み合わせID |
+| `name` | text | NN | 組み合わせ名（最大30文字） |
+| `is_visible` | boolean | NN、既定 true | グラフに表示するか |
+| `asset_state_id` | integer | | 保存済み資産のID（NULLは「現在の資産」） |
+| `living_expense_state_id` | integer | | 保存済み生活費のID（NULLは「現在の生活費」） |
+| `housing_expense_state_id` | integer | | 保存済み住居費・個別費用のID（NULLは「現在の住居費・個別費用」） |
+| `tax_expense_state_id` | integer | | 保存済み税・社会保険のID（NULLは「現在の税・社会保険」） |
+| `start_age` | integer | NN、CHECK 20〜99 | 1年目の年齢 |
+| `yield_main_percent` | double precision | NN、CHECK -10〜20 | 運用利回り（運用資産・現金資産、年率%） |
+| `yield_pension_percent` | double precision | NN、CHECK -10〜20 | 運用利回り（年金資産、年率%） |
+| `cash_reserve_yen` | bigint | NN、CHECK >= 0 | 維持する現金枠（円。画面では万円） |
+| `inflation_living_housing_percent` | double precision | NN、CHECK -5〜20 | 上昇率（生活費・住居費・個別費用、年率%） |
+| `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 上昇率（税・社会保険、年率%） |
+| `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢 |
+| `contribution_end_age` | integer | NN、CHECK 20〜100 | 掛け金の終了年齢 |
+| `sort_order` | integer | NN、既定 0 | 組み合わせの並び順（線の色・線種の割り当て順） |
+
 ### quotation_imports（株式相場表の取り込み記録）
 
 市場ごとの株式相場表（日報PDF）取り込みの成否の記録
@@ -840,6 +870,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
+| `asset_trend_editing_combination_id` | 文字列 | （行なし） | 資産推移グラフで編集中の組み合わせID。行が無い・消えた組み合わせを指す場合は先頭の組み合わせ |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
 | `kpi_card_settings` | 文字列（JSON） | （行なし） | 保有銘柄一覧のKPIカードの表示／非表示・並び順・1行の表示項目数（`{columns, cards: [{id, visible}]}`）。行が無い・壊れている場合は既定（現行9枚を表示、追加5枚を非表示、1行3項目）。保存に無いカードは末尾へ非表示で足す |
 

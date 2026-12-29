@@ -24,6 +24,7 @@ from fastapi import APIRouter
 from app.routes.pages import (
     ai_consultation,
     ai_screening,
+    asset_trend,
     assets,
     benefit_memos,
     candidates,
@@ -56,6 +57,7 @@ for _mod in (
     ai_screening,
     assets,
     expenses,
+    asset_trend,
     stock_detail,
     component_catalog,
     data,

@@ -799,6 +799,127 @@ class SavedExpenseStateViewOut(SavedExpenseStateOut):
     once_total_yen: int
 
 
+
+class AssetTrendCombinationOut(BaseModel):
+    id: int
+    name: str
+    is_visible: bool
+    asset_state_id: int | None
+    living_expense_state_id: int | None
+    housing_expense_state_id: int | None
+    tax_expense_state_id: int | None
+    start_age: int
+    yield_main_percent: float
+    yield_pension_percent: float
+    cash_reserve_yen: int
+    inflation_living_housing_percent: float
+    inflation_tax_percent: float
+    pension_start_age: int
+    contribution_end_age: int
+    color: str
+    dash: str
+
+
+class AssetTrendOptionOut(BaseModel):
+    id: int
+    name: str
+
+
+class AssetTrendOptionsOut(BaseModel):
+    asset: list[AssetTrendOptionOut]
+    living_expenses: list[AssetTrendOptionOut]
+    housing_individual: list[AssetTrendOptionOut]
+    tax_social_insurance: list[AssetTrendOptionOut]
+
+
+class AssetTrendRowOut(BaseModel):
+    age: int
+    year_index: int
+    expense_yen: float
+    pension_income_yen: float
+    total_yen: float
+
+
+class AssetTrendSeriesOut(BaseModel):
+    combination_id: int
+    name: str
+    label: str
+    color: str
+    dash: str
+    rows: list[AssetTrendRowOut]
+
+
+class AssetTrendKpiLineOut(BaseModel):
+    combination_id: int
+    name: str
+    color: str
+    dash: str
+    value: float | None
+    is_negative: bool
+
+
+class AssetTrendKpiOut(BaseModel):
+    key: str
+    label: str
+    sub: str | None
+    lines: list[AssetTrendKpiLineOut]
+
+
+class AssetTrendTableTotalOut(BaseModel):
+    combination_id: int
+    name: str
+    total_yen: float | None
+
+
+class AssetTrendTableRowOut(BaseModel):
+    age: int
+    year_index: int
+    expense_yen: float
+    pension_income_yen: float
+    totals: list[AssetTrendTableTotalOut]
+
+
+class AssetTrendViewOut(BaseModel):
+    combinations: list[AssetTrendCombinationOut]
+    editing_combination_id: int
+    options: AssetTrendOptionsOut
+    notices: list[str]
+    series: list[AssetTrendSeriesOut]
+    editing_rows: list[AssetTrendRowOut]
+    kpis: list[AssetTrendKpiOut]
+    table_rows: list[AssetTrendTableRowOut]
+
+
+class AssetTrendCombinationUpdateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=30)]
+    is_visible: bool
+    asset_state_id: int | None = None
+    living_expense_state_id: int | None = None
+    housing_expense_state_id: int | None = None
+    tax_expense_state_id: int | None = None
+    start_age: int = Field(ge=20, le=99)
+    yield_main_percent: float = Field(
+        ge=-10, le=20, allow_inf_nan=False)
+    yield_pension_percent: float = Field(
+        ge=-10, le=20, allow_inf_nan=False)
+    cash_reserve_yen: int = Field(ge=0, le=10_000_000_000)
+    inflation_living_housing_percent: float = Field(
+        ge=-5, le=20, allow_inf_nan=False)
+    inflation_tax_percent: float = Field(
+        ge=-5, le=20, allow_inf_nan=False)
+    pension_start_age: int = Field(ge=60, le=75)
+    contribution_end_age: int = Field(ge=20, le=100)
+
+
+class AssetTrendCombinationDuplicateIn(BaseModel):
+    source_combination_id: int
+
+
+class AssetTrendEditingIn(BaseModel):
+    combination_id: int
+
+
 class InvestmentTrustIn(BaseModel):
     fund_name: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=200)]
