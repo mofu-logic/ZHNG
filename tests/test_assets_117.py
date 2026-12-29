@@ -311,6 +311,8 @@ def test_assets_page(client):
     assert "1,234,567" in html
     assert "合計に含めません" in html
     assert "65歳時点の受給見込額" in html
+    # 即時保存の説明文は置かない（費用画面とそろえる）
+    assert "入力が完了した時点で即時に保存されます" not in html
     assert "掛け金" in html
     # 掛け金は月額（円／月）で表示する
     assert "掛け金（円／月）" in html

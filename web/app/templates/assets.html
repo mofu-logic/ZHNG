@@ -2,7 +2,7 @@
 {% block title_suffix %} - 資産{% endblock %}
 {% block content %}
 <h1>資産</h1>
-<p class="note">現在の資産を属性ごとに管理します。入力が完了した時点で即時に保存されます。公的年金の受給見込額は残高ではないため、合計に含めません。</p>
+<p class="note">現在の資産を属性ごとに管理します。公的年金の受給見込額は残高ではないため、合計に含めません。</p>
 
 <div class="kpis">
   <div class="kpi">
@@ -25,7 +25,7 @@
           <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
                  min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／年）">
         </label>
-        <span class="asset-unit">円／年（合計に含めません）</span></div></td>
+        <span class="asset-unit">円／年（小計に含めません）</span></div></td>
         {% else %}
         <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
                min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
