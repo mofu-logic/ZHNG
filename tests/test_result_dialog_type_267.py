@@ -7,7 +7,8 @@
   のコメント「判断4：結果表示の型」が正）.
 - 型から外れている配当・優待マスタの追加を型に寄せる:
   成功（201）で無言の再読み込みではなく, 他の追加と同じく
-  結果ダイアログ（追加しました）を出してから再読み込みする.
+  結果ダイアログ（追加しました）を出してからその場で行を
+  差し替える（#832）.
   文言は応答の銘柄コード・銘柄名から組み立てる.
 - DESIGN.md 第6節に結果表示の型がある: 追加・削除・取消は
   結果ダイアログで伝える, 編集の保存は無言でよい.
@@ -51,11 +52,12 @@ def test_master_add_shows_result_dialog_on_success():
     # The wording is built from the response values.
     assert ".code" in region[ok_at:], "結果文言に応答の銘柄コードを使っていません"
     assert ".name" in region[ok_at:], "結果文言に応答の銘柄名を使っていません"
-    # The dialog comes before the reload, as in the other adds.
-    reload_at = region.find("location.reload()", ok_at)
-    assert reload_at != -1 and dialog_at < reload_at, (
-        "結果ダイアログが再読み込みより前にありません"
+    # The dialog comes before the in-place refresh (#832).
+    refresh_at = region.find("refreshRows()", ok_at)
+    assert refresh_at != -1 and dialog_at < refresh_at, (
+        "結果ダイアログが行の差し替えより前にありません"
     )
+    assert "location.reload()" not in region
 
 
 def test_master_add_failure_dialog_stays():
