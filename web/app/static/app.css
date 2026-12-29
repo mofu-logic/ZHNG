@@ -257,7 +257,10 @@
   .asset-section-head h2, .expense-section-head h2 { margin-bottom: 8px; }
   .asset-subtotal, .expense-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-subtotal strong, .expense-subtotal strong { color: var(--color-navy); font-variant-numeric: tabular-nums; }
-  .asset-import-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 2px 0 8px; }
+  /* 取り込み時点と差の2行表示（#825）: ボタンの下に株・投資信託で
+     1行ずつ置き、時点と差の始まる位置を列でそろえる。 */
+  .asset-import-button-row { margin: 2px 0 6px; }
+  .asset-import-lines { display: grid; grid-template-columns: max-content max-content max-content max-content; column-gap: 12px; row-gap: 2px; margin: 0 0 8px; justify-content: start; }
   div.asset-row, div.expense-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
   .asset-name, .expense-name { width: 220px; }
   .asset-amount, .expense-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
