@@ -207,6 +207,31 @@
     }
   }
 
+  // Partial page refresh skeleton, shared by write operations
+  // whose result spans more than the table rows (alert sections,
+  // KPI cards, settings lists): re-fetch this same page and swap
+  // only the named regions, instead of reloading the whole page
+  // (a reload cross-fades and jumps the scroll position, #832).
+  // Regions must exist in both renders (render the wrapper always,
+  // hidden when empty) and must not carry directly-bound listeners,
+  // because swapped-in elements lose them; delegation on document
+  // or an ancestor keeps working. Scripts in the fetched page are
+  // not executed (DOMParser), so regions are display-only or
+  // delegation-wired.
+  async function refreshPageRegions(ids) {
+    const r = await fetch(location.pathname + location.search);
+    if (!r.ok) throw new Error('refresh failed: ' + r.status);
+    const doc = new DOMParser().parseFromString(
+      await r.text(), 'text/html');
+    ids.forEach(id => {
+      const cur = document.getElementById(id);
+      const next = doc.getElementById(id);
+      if (cur && next) {
+        cur.replaceWith(document.importNode(next, true));
+      }
+    });
+  }
+
   // Elapsed clock for the running-status component: elements with
   // data-elapsed-start (epoch ms) show "経過 m:ss" (h:mm:ss past an
   // hour) and count up every second. The interval re-queries the
