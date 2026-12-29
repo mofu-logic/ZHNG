@@ -58,9 +58,7 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}
-<div class="note mt-10">購入候補はまだありません。</div>
-{% endif %}
+<div class="note mt-10" id="cand-empty-note"{% if rows %} hidden{% endif %}>購入候補はまだありません。</div>
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
@@ -127,8 +125,14 @@
     }
     if (seq !== candRefreshSeq) return;
     candTbody.innerHTML = html;
-    candCount.textContent =
-      'データ数：' + candTbody.querySelectorAll('tr').length + '件';
+    const rowCount = candTbody.querySelectorAll('tr').length;
+    candCount.textContent = 'データ数：' + rowCount + '件';
+    // 空状態の注記は、フィルタで0件のときではなく候補自体が
+    // 無いときだけ出す（フィルタ条件が付いていれば出さない）。
+    const hasFilter = Array.from(params.keys()).some(
+      k => k !== 'sort' && k !== 'dir');
+    document.getElementById('cand-empty-note').hidden =
+      rowCount > 0 || hasFilter;
     candStripe();
   }
   ['cf-reached', 'cf-benefit', 'cf-policy', 'cf-priority',
@@ -225,6 +229,7 @@
   document.getElementById('candidate-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const code = codeInput.value.trim().toUpperCase();
+    let registered = false;
     await withBusy(submitBtn, async () => {
     try {
       const r = await fetch('/api/v1/candidates', {
@@ -238,7 +243,18 @@
           title: '登録しました',
           message: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
         });
-        location.reload();
+        // 再読み込みせずその場で行を差し替える（#832。再読み込みは
+        // 画面切り替えのクロスフェードとスクロールの跳びでブレて
+        // 見えるため）。編集ダイアログの初期値とフォームも追随させる。
+        EDITOR[d.code || code] = {
+          policy: d.policy || null, memo: d.memo || null,
+          target_price: d.target_price != null ? d.target_price : null,
+          priority: d.priority || null,
+        };
+        codeInput.value = '';
+        previewEl.textContent = '';
+        registered = true;
+        await refreshCandidateRows();
         return;
       }
       await showDialog({
@@ -249,6 +265,9 @@
       await showDialog({title: '登録できませんでした', message: '通信エラーが発生しました。'});
     }
     }, '取得中…');
+    // withBusy がボタンを有効に戻すため、登録後は無効化し直す
+    // （コード未入力の初期状態に合わせる）。
+    if (registered) submitBtn.disabled = true;
   });
 
   // Editor dialog for policy / memo / target price (same modal shell
@@ -355,7 +374,11 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify(values),
         });
-        if (r.ok) { location.reload(); return; }
+        if (r.ok) {
+          EDITOR[code] = values;
+          await refreshCandidateRows();
+          return;
+        }
         const d = await r.json().catch(() => ({}));
         await showDialog({
           title: '保存できませんでした',
@@ -390,7 +413,8 @@
         resultMessage: code + ' ' + (delBtn.dataset.name || '') + ' を削除しました。',
       }));
       if (!done) return;
-      location.reload();
+      delete EDITOR[code];
+      await refreshCandidateRows();
     }
   });
 </script>

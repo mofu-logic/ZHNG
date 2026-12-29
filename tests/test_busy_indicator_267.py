@@ -402,7 +402,11 @@ def test_candidate_register_uses_with_busy_with_label():
         "候補の登録の処理中ラベル「取得中…」が busyLabel で"
         "渡されていません"
     )
-    assert "submitBtn.disabled = true" not in region, (
+    # 登録後はコード未入力の初期状態に合わせるため withBusy の
+    # 後で無効化し直す（#832）。処理中表示の手動実装として
+    # withBusy の前に無効化していないことを見る。
+    before_busy = region[:region.index("withBusy(submitBtn")]
+    assert "submitBtn.disabled = true" not in before_busy, (
         "候補の登録に手動の無効化が残っています"
         "（withBusy への置き換えが済んでいません）"
     )

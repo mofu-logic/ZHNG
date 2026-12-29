@@ -33,8 +33,8 @@ sentence as the message), always naming the stock by code and name:
   title 削除しました / "{code} {name} を削除しました。"
   (from the delete button's dataset, which already carries both)
 
-In every case the success dialog is composed before the
-location.reload() that refreshes the list, so the dialog is seen
+In every case the success dialog is composed before the list
+refresh (in-place row swap since #832), so the dialog is seen
 first -- the same order as PR #62.
 """
 from conftest import seed_settings, seed_stock_holding
@@ -185,7 +185,9 @@ def test_candidate_delete_success_dialog(client, db):
     assert "を削除しました。" in js
     # Confirmation, success and failure dialogs alike.
     assert js.count("showDialog({") >= 3
-    assert js.index("を削除しました。") < js.index("location.reload()")
+    assert "location.reload()" not in js
+    assert js.index("を削除しました。") < js.index(
+        "refreshCandidateRows()")
 
 
 # ------------------------------------------- data sources (guards, green)

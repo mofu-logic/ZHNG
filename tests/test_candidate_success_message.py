@@ -12,7 +12,7 @@ registration submit handler of /candidates:
 
 - the handler composes the 〜を登録しました。 message from the
   response values (.code / .name) and shows it via showDialog,
-- the list refresh (location.reload) survives and is composed
+- the list refresh (in-place row swap, #832) survives and is composed
   after the success dialog, so the dialog is seen before the
   page reloads,
 - the failure dialogs (登録済みの銘柄です / 登録できませんでした)
@@ -55,14 +55,15 @@ def test_success_message_goes_through_show_dialog(client, db):
     assert handler.count("showDialog({") >= 3
 
 
-def test_success_dialog_precedes_reload(client, db):
+def test_success_dialog_precedes_refresh(client, db):
     # The list refresh must survive, and it has to run after the
-    # success dialog is composed: a reload first would discard
-    # the dialog before it is ever seen.
+    # success dialog is composed. Since #832 the refresh swaps the
+    # rows in place instead of reloading the page.
     handler = _register_handler(client.get("/candidates").text)
-    assert "location.reload()" in handler
+    assert "location.reload()" not in handler
+    assert "refreshCandidateRows()" in handler
     assert handler.index("を登録しました。") < handler.index(
-        "location.reload()"
+        "refreshCandidateRows()"
     )
 
 
