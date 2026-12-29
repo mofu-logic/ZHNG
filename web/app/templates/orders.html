@@ -33,7 +33,7 @@
   </tbody>
 </table>
 </div>
-{% if not buys and not buys_status_filter %}<div class="note mt-10">買い注文はまだありません。</div>{% endif %}
+<div class="note mt-10" id="buys-none-note"{% if buys or buys_status_filter %} hidden{% endif %}>買い注文はまだありません。</div>
 </div>
 
 <div class="is-hidden" id="panel-sell">
@@ -60,7 +60,7 @@
   </tbody>
 </table>
 </div>
-{% if not sales and not sales_status_filter %}<div class="note mt-10">売り注文はまだありません。</div>{% endif %}
+<div class="note mt-10" id="sales-none-note"{% if sales or sales_status_filter %} hidden{% endif %}>売り注文はまだありません。</div>
 <div class="note mt-10">約定状態は買い・売りとも「注文中／一部約定／約定済」で統一しています。</div>
 </div>
 
@@ -216,7 +216,7 @@
     </tbody>
   </table>
   </div>
-  {% if not stock_events %}<div class="note mt-10">株式イベントはまだありません。株式分割・併合、移管などの記録がここに入ります。</div>{% endif %}
+  <div class="note mt-10" id="stock-events-none-note"{% if stock_events %} hidden{% endif %}>株式イベントはまだありません。株式分割・併合、移管などの記録がここに入ります。</div>
 
   <dialog class="dlg" id="stock-event-add-dialog" aria-labelledby="stock-event-add-title" closedby="any">
     <div class="dlg-title" id="stock-event-add-title">株式イベントの追加</div>
@@ -325,7 +325,7 @@
   // the latest request per table may update it (sequence number
   // + AbortController, same approach as unit F).
   function wireServerSort(tableId, tbodyId, countId, endpoint,
-                          statusFilterId) {
+                          statusFilterId, noneNoteId) {
     const table = document.getElementById(tableId);
     if (!table) return;
     const tbody = document.getElementById(tbodyId);
@@ -365,8 +365,12 @@
       }
       if (mySeq !== seq) return;
       tbody.innerHTML = html;
-      count.textContent =
-        'データ数：' + tbody.querySelectorAll('tr').length + '件';
+      const rowCount = tbody.querySelectorAll('tr').length;
+      count.textContent = 'データ数：' + rowCount + '件';
+      if (noneNoteId) {
+        document.getElementById(noneNoteId).hidden =
+          rowCount > 0 || !!(statusFilter && statusFilter.value);
+      }
       stripe();
     }
     // Header clicks, the clear button and the saved-sort restore
@@ -397,31 +401,28 @@
     if (statusFilter) {
       statusFilter.addEventListener('change', refresh);
     }
+    return refresh;
   }
-  wireServerSort('buys', 'buys-tbody', 'buys-count',
-    '/orders-and-stock-events/buys/rows', 'buys-status-filter');
-  wireServerSort('sales', 'sales-tbody', 'sales-count',
-    '/orders-and-stock-events/sales/rows', 'sales-status-filter');
-  wireServerSort('stock-events', 'stock-events-tbody',
-    'stock-events-count', '/orders-and-stock-events/stock-events/rows');
-  // 更新操作（追加・取消し・削除・訂正）の完了後は画面全体を
-  // 再読み込みするが、約定状態フィルタの現在値と表示中のタブは
-  // 維持する（Issue #773）。フィルタは保存しない画面（クリアボタンが
-  // 無い画面）のため Cookie 等には保存せず、この再読み込みの
-  // URL クエリだけで引き継ぐ。画面を離れて戻れば初期状態に戻る。
-  function reloadKeepingFilters(tab) {
-    const params = new URLSearchParams();
-    const buysFilter = document.getElementById('buys-status-filter');
-    const salesFilter = document.getElementById('sales-status-filter');
-    if (buysFilter && buysFilter.value) {
-      params.set('buys_status', buysFilter.value);
-    }
-    if (salesFilter && salesFilter.value) {
-      params.set('sales_status', salesFilter.value);
-    }
-    const query = params.toString();
-    location.replace(location.pathname
-      + (query ? '?' + query : '') + (tab ? '#' + tab : ''));
+  const refreshOrderTables = [
+    wireServerSort('buys', 'buys-tbody', 'buys-count',
+      '/orders-and-stock-events/buys/rows', 'buys-status-filter',
+      'buys-none-note'),
+    wireServerSort('sales', 'sales-tbody', 'sales-count',
+      '/orders-and-stock-events/sales/rows', 'sales-status-filter',
+      'sales-none-note'),
+    wireServerSort('stock-events', 'stock-events-tbody',
+      'stock-events-count', '/orders-and-stock-events/stock-events/rows',
+      null, 'stock-events-none-note'),
+  ];
+  // 更新操作（追加・取消し・削除・訂正・約定・株式イベント）の
+  // 完了後は、再読み込みせず3表の行をその場で差し替える（#832。
+  // 再読み込みは画面がブレて見えるため）。約定状態フィルタと
+  // 表示中のタブはその場更新なら自然に保たれる（#773 の要件）。
+  // 3表すべて取り直すのは、株式イベント等が他表の表示にも
+  // 影響しうるため。タブ指定がある場合はそのタブへ切り替える。
+  async function refreshOrders(tab) {
+    if (tab) activateTab(tab);
+    await Promise.all(refreshOrderTables.map(refresh => refresh()));
   }
   // buildPolicyChecks is defined in base.html's trailing script,
   // which runs after this content-block script, so it must not be
@@ -656,6 +657,7 @@
   wireStatusExecuted(sellFormEl, 'sell_shares');
   document.getElementById('buy-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    let buyAdded = false;
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     // 無効化した約定株数欄は FormData に含まれないため、約定株数は
@@ -680,11 +682,24 @@
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の買い注文を追加しました。',
     });
-    reloadKeepingFilters();
+    // 方針・優待の初期表示連動も保存結果に追随させる。
+    const addedCode = (f.get('code') || '').trim().toUpperCase();
+    if (buyPolicyToSend() !== null) {
+      STOCK_POLICIES[addedCode] = buyPolicyToSend();
+    }
+    BENEFIT_STATUSES[addedCode] = f.get('benefit_status');
+    closeFormDialog(document.getElementById('buy-add-dialog'));
+    buyFormEl.reset();
+    document.getElementById('buy-code-preview').textContent = '';
+    buyPolicyChecks.forEach(cb => { cb.checked = false; });
+    buyAdded = true;
+    await refreshOrders();
     });
+    if (buyAdded) buySubmitBtn.disabled = true;
   });
   document.getElementById('sell-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    let sellAdded = false;
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     // 買いと同じく、約定株数は約定状態から決める。
@@ -706,8 +721,13 @@
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売り注文を追加しました。',
     });
-    reloadKeepingFilters('sell');
+    closeFormDialog(document.getElementById('sell-add-dialog'));
+    sellFormEl.reset();
+    document.getElementById('sell-code-preview').textContent = '';
+    sellAdded = true;
+    await refreshOrders('sell');
     });
+    if (sellAdded) sellSubmitBtn.disabled = true;
   });
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-cancel]');
@@ -725,7 +745,7 @@
         resultMessage: (d) => (d.code || '') + ' ' + (d.name || '') + ' の' + label + 'を取り消しました。',
       }));
       if (!done) return;
-      reloadKeepingFilters(btn.dataset.cancel === 'sales' ? 'sell' : '');
+      await refreshOrders(btn.dataset.cancel === 'sales' ? 'sell' : 'buy');
   });
   document.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-del]');
@@ -754,7 +774,7 @@
         resultMessage: (btn.dataset.code || '') + ' ' + (btn.dataset.name || '') + ' の' + label + 'を削除しました。',
       }));
       if (!done) return;
-      reloadKeepingFilters(btn.dataset.del === 'sales' ? 'sell' : '');
+      await refreshOrders(btn.dataset.del === 'sales' ? 'sell' : 'buy');
   });
 
   // Execution additions share one dialog: the row button picks the
@@ -790,7 +810,9 @@
       title: '追加しました',
       message: (d.code || '') + ' ' + (d.name || '') + ' に約定を追加しました。',
     });
-    reloadKeepingFilters(execTarget.kind === 'sales' ? 'sell' : '');
+    closeExecDialog();
+    execForm.reset();
+    await refreshOrders(execTarget.kind === 'sales' ? 'sell' : 'buy');
     });
   });
 
@@ -823,6 +845,7 @@
   document.getElementById('correct-cancel').addEventListener('click', closeCorrectDialog);
   correctForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     correctPayload = {
       executed_date: strOrNull(f.get('executed_date')),
@@ -843,6 +866,7 @@
     correctPreview.textContent = text;
     correctPreview.style.display = 'block';
     correctApply.style.display = 'block';
+    });
   });
   correctApply.addEventListener('click', async () => {
     if (!correctTarget || !correctPayload) return;
@@ -853,20 +877,22 @@
         title: '訂正しました',
         message: label + 'を訂正しました。',
       });
-      reloadKeepingFilters(correctTarget.kind === 'sales' ? 'sell' : '');
+      closeCorrectDialog();
+      await refreshOrders(
+        correctTarget.kind === 'sales' ? 'sell' : 'buy');
     });
   });
 
   const tabs = document.querySelectorAll('.tab[data-tab]');
-  function activate(tab) {
+  function activateTab(tab) {
     tabs.forEach(x => x.classList.toggle('active', x.dataset.tab === tab));
     document.getElementById('panel-buy').style.display = tab === 'buy' ? 'block' : 'none';
     document.getElementById('panel-sell').style.display = tab === 'sell' ? 'block' : 'none';
     document.getElementById('panel-stock-events').style.display = tab === 'stock-events' ? 'block' : 'none';
   }
-  tabs.forEach(t => t.addEventListener('click', () => activate(t.dataset.tab)));
-  if (location.hash === '#sell') activate('sell');
-  if (location.hash === '#stock-events') activate('stock-events');
+  tabs.forEach(t => t.addEventListener('click', () => activateTab(t.dataset.tab)));
+  if (location.hash === '#sell') activateTab('sell');
+  if (location.hash === '#stock-events') activateTab('stock-events');
 
   // Add forms live in modal dialogs, same shell as the holdings add
   // form on the dashboard: open button, cancel button, backdrop click.
@@ -912,6 +938,7 @@
   toggleStockEventFields();
   document.getElementById('stock-event-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    let seAdded = false;
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const kind = f.get('kind');
@@ -967,8 +994,16 @@
       title: '追加しました',
       message: message,
     });
-    reloadKeepingFilters('stock-events');
+    closeFormDialog(document.getElementById('stock-event-add-dialog'));
+    seFormEl.reset();
+    toggleStockEventFields();
+    document.getElementById('stock-event-code-preview').textContent = '';
+    document.getElementById(
+      'stock-event-new-code-preview').textContent = '';
+    seAdded = true;
+    await refreshOrders('stock-events');
     });
+    if (seAdded) seSubmitBtn.disabled = true;
   });
 
   // Stock event deletion follows the shared delete flow: the
@@ -1031,7 +1066,7 @@
           resultMessage: (stockEventDeleteBtn.dataset.kindLabel || '株式イベント') + '（' + (stockEventDeleteBtn.dataset.code || '') + '）を削除しました。',
         }));
         if (!done) return;
-        reloadKeepingFilters('stock-events');
+        await refreshOrders('stock-events');
       } finally {
         stockEventDeleteBusy = false;
         setStockEventDeleteDisabled(false);

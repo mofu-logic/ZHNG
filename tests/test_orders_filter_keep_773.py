@@ -1,9 +1,10 @@
 """Issue #773: 注文と株式イベントでデータ追加後もフィルタ条件を維持する。
 
 仕様:
-1. 追加などの更新操作の完了後の再読み込みでは、買い・売りの
-   約定状態フィルタの現在値を URL クエリ（buys_status／
-   sales_status）で引き継ぎ、表示中のタブも維持する。
+1. 追加などの更新操作の完了後は再読み込みせずその場で表を
+   差し替え（#832）、買い・売りの約定状態フィルタと表示中の
+   タブを維持する。URL クエリ（buys_status／sales_status）での
+   初期反映は従来どおり。
 2. 画面の初期描画は buys_status／sales_status を受け付け、
    フィルタ select の選択値と絞り込み結果の両方に反映する。
    不正な値は絞り込みなし（行フラグメントの status と同じ扱い）。
@@ -80,16 +81,15 @@ def test_page_without_filter_query_is_initial_state(client, db):
     assert 'id="sales-count">データ数：2件' in r.text
 
 
-def test_update_flows_reload_keeping_filters_and_tab():
+def test_update_flows_refresh_keeping_filters_and_tab():
     html = ORDERS.read_text(encoding="utf-8")
-    # 更新操作の完了後は素の再読み込みではなく、フィルタ現在値を
-    # クエリに載せて再読み込みする共通経路を通る。
+    # 更新操作の完了後は再読み込みせず、3表の行をその場で
+    # 差し替える共通経路を通る（#832）。フィルタとタブは
+    # その場更新なら自然に保たれる。
     assert "location.reload()" not in html
-    assert "function reloadKeepingFilters(" in html
-    assert "params.set('buys_status'" in html
-    assert "params.set('sales_status'" in html
+    assert "async function refreshOrders(" in html
     # 追加（買い・売り・約定・株式イベント）・取消し・削除・訂正・
     # 株式イベント削除の全経路が共通経路を使う。
-    assert html.count("reloadKeepingFilters(") >= 9
+    assert html.count("refreshOrders(") >= 9
     # 株式イベントの追加・削除後は株式イベントタブのままにする。
-    assert html.count("reloadKeepingFilters('stock-events')") == 2
+    assert html.count("refreshOrders('stock-events')") == 2

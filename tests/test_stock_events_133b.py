@@ -792,7 +792,9 @@ def test_history_page_renders_transfer_row(client, db):
     assert BROKER_FROM in panel
     assert BROKER_TO in panel
     assert "40" in panel
-    assert "株式イベントはまだありません。" not in panel
+    # 空状態注記はその場更新のため常設するが、行があるときは
+    # hidden で表示されない（#832）。
+    assert 'id="stock-events-none-note" hidden' in panel
 
 
 def test_history_page_renders_reprice_row(client, db):
