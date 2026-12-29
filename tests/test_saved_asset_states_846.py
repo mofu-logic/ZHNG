@@ -7,8 +7,9 @@
 - 同じ名前（「現在の資産」を含む）では保存できず理由を示す。
 - 上書き保存は保存済み状態だけを置き換え、現在の資産は変えない。
 - 公的年金（受給見込額）は保存済み状態でも小計・合計に含めない。
-- 削除不可の種別を欠く状態や、掛け金を付けられない項目への
-  掛け金は、APIでも理由を示して拒否する。
+- 削除不可の種別を欠く状態でも保存できる（Issue #850。必須項目の
+  縛りは入れない）。掛け金を付けられない項目への掛け金や、同じ
+  削除不可の種別が複数ある状態は、APIでも理由を示して拒否する。
 """
 
 
@@ -122,7 +123,9 @@ def test_missing_saved_state_is_404(client):
 
 
 def test_saved_state_validation(client):
-    items = [i for i in _current_items(client) if i["kind"] != "stock"]
+    # 同じ削除不可の種別が複数ある状態は整合性として拒否する
+    items = _current_items(client)
+    items.append(dict(next(i for i in items if i["kind"] == "stock")))
     r = _create(client, items=items)
     assert r.status_code == 422, r.text
     assert "株" in r.json()["detail"]
@@ -141,6 +144,89 @@ def test_saved_state_validation(client):
             item["category"] = "cash"
     r = _create(client, items=items)
     assert r.status_code == 422, r.text
+
+
+def test_missing_items_can_be_saved_and_resaved(client):
+    # Issue #850: 現在の資産に無い項目（移行済みの確定拠出年金等）が
+    # あっても、新規保存・読み込み後の編集と上書き保存・別名での
+    # 再保存ができる。削除不可の種別をすべて欠く状態も同じ。
+    items = [i for i in _current_items(client) if i["kind"] != "dc"]
+    items = _set_amount(items, "銀行預金", 2500000)
+    r = _create(client, items=items)
+    assert r.status_code == 201, r.text
+    created = r.json()
+    kinds = [i["kind"] for c in created["categories"]
+             for i in c["items"]]
+    assert "dc" not in kinds
+    assert created["total_yen"] == 2500000
+
+    # 読み込み後の下書き編集→上書き保存
+    loaded = client.get(
+        f"/api/v1/saved-asset-states/{created['id']}").json()
+    draft = [{"category": c["key"], "kind": i["kind"],
+              "name": i["name"], "amount_yen": i["amount_yen"],
+              "monthly_contribution_yen":
+                  i["monthly_contribution_yen"]}
+             for c in loaded["categories"] for i in c["items"]]
+    draft = _set_amount(draft, "銀行預金", 3000000)
+    r = client.put(f"/api/v1/saved-asset-states/{created['id']}",
+                   json={"items": draft})
+    assert r.status_code == 200, r.text
+    assert r.json()["total_yen"] == 3000000
+
+    # 読み込んだ内容を別名で再保存
+    r = _create(client, name="別の想定", items=draft)
+    assert r.status_code == 201, r.text
+
+    # 削除不可の種別をすべて欠く状態、項目が1つも無い状態も保存できる
+    protected = {"stock", "investment_trust", "public_pension",
+                 "dc", "ideco"}
+    items = [i for i in _current_items(client)
+             if i["kind"] not in protected]
+    r = _create(client, name="削除不可なし", items=items)
+    assert r.status_code == 201, r.text
+    r = _create(client, name="項目なし", items=[])
+    assert r.status_code == 201, r.text
+    assert r.json()["total_yen"] == 0
+    r = client.put(f"/api/v1/saved-asset-states/{r.json()['id']}",
+                   json={"items": []})
+    assert r.status_code == 200, r.text
+
+
+def test_renamed_and_deletable_removed_items_can_be_saved(client):
+    # Issue #850 追加: 項目名は変更できるため、項目名で縛らない。
+    # 対象の見極めは種別で行い、削除可能な項目（銀行預金等）を
+    # 除いた状態や、改名した項目でも保存できる。
+    items = [i for i in _current_items(client)
+             if i["kind"] not in ("bank_deposit", "broker_cash", "dc")]
+    for item in items:
+        if item["kind"] == "stock":
+            item["name"] = "改名した株"
+        if item["kind"] == "public_pension":
+            item["name"] = "改名した年金"
+            item["amount_yen"] = 1800000
+    # 同じ項目名の任意項目が複数あっても縛らない
+    items.append({"category": "cash", "kind": "custom",
+                  "name": "改名した株", "amount_yen": 1000,
+                  "monthly_contribution_yen": None})
+    r = _create(client, name="改名あり", items=items)
+    assert r.status_code == 201, r.text
+    names = [i["name"] for c in r.json()["categories"]
+             for i in c["items"]]
+    assert "改名した株" in names and "改名した年金" in names
+    # 公的年金は改名しても小計・合計に含めない（種別で見極める）
+    assert r.json()["total_yen"] == 1000
+    # 種類（kind）は項目名から推測せず、保存時点の値をレコードに
+    # 複製して持つ（グラフ描画で種類を使うため）。読み込み後も
+    # 改名した項目の種類がそのまま残る。
+    loaded = client.get(
+        f"/api/v1/saved-asset-states/{r.json()['id']}").json()
+    kind_by_name = {i["name"]: i["kind"]
+                    for c in loaded["categories"] for i in c["items"]}
+    assert kind_by_name["改名した年金"] == "public_pension"
+    assert sorted(i["kind"] for c in loaded["categories"]
+                  for i in c["items"] if i["name"] == "改名した株") == [
+                      "custom", "stock"]
 
 
 def test_stock_values_do_not_mutate_current(client):

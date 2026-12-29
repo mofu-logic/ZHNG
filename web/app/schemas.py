@@ -677,11 +677,13 @@ class SavedAssetItemIn(BaseModel):
 class SavedAssetStateCreateIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True,
                                            min_length=1, max_length=100)]
-    items: list[SavedAssetItemIn] = Field(min_length=1)
+    # 必須項目の縛りは入れない（Issue #850）。項目が1つも無い
+    # 状態でも保存できる。
+    items: list[SavedAssetItemIn]
 
 
 class SavedAssetStateOverwriteIn(BaseModel):
-    items: list[SavedAssetItemIn] = Field(min_length=1)
+    items: list[SavedAssetItemIn]
 
 
 class SavedAssetStateOut(BaseModel):

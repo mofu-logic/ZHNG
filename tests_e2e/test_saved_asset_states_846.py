@@ -3,6 +3,7 @@
 名前をつけて保存→下書き編集→破棄確認→上書き保存→現在の資産と
 の切り替え→下書きへの取り込み→削除まで、実ブラウザで通す。
 """
+import psycopg
 from playwright.sync_api import expect
 
 from tests_e2e.helpers import dialog_cancel, dialog_ok, dialog_title
@@ -97,3 +98,42 @@ def test_saved_asset_state_flow(page, app_server):
     expect(select.locator("option")).to_have_count(1)
     expect(select.locator("option:checked")).to_have_text("現在の資産")
     expect(_bank(page)).to_have_value("2500000")
+
+
+def test_saved_asset_state_without_dc(page, app_server, db_url):
+    # Issue #850: 現在の資産に確定拠出年金が無い状態（移行済み等）
+    # でも、名前をつけて保存と上書き保存が通る。
+    page.goto(app_server + "/assets")
+    expect(page.get_by_label("確定拠出年金の金額（円）")).to_be_visible()
+    with psycopg.connect(db_url) as conn:
+        conn.execute("DELETE FROM asset_items WHERE kind = 'dc'")
+        conn.commit()
+    page.reload()
+    expect(page.get_by_label("確定拠出年金の金額（円）")).to_have_count(0)
+
+    _bank(page).fill("2500000")
+    _bank(page).blur()
+    expect(page.locator("#asset-total")).to_have_text("2,500,000円")
+    page.get_by_role("button", name="名前をつけて保存").click()
+    dialog = page.locator("#saved-asset-save-as-dialog")
+    expect(dialog).to_be_visible()
+    page.locator("#saved-asset-save-as-name").fill("確定拠出年金なし")
+    page.get_by_role("button", name="この名前で保存").click()
+    expect(dialog).to_be_hidden()
+    select = page.locator("#saved-asset-select")
+    expect(select.locator("option:checked")).to_have_text(
+        "確定拠出年金なし")
+    expect(page.get_by_label("確定拠出年金の金額（円）")).to_have_count(0)
+
+    # 読み込み後の下書き編集→上書き保存も通る
+    _bank(page).fill("3000000")
+    _bank(page).blur()
+    expect(page.locator("#saved-asset-banner")).to_contain_text(
+        "未保存の変更があります")
+    page.get_by_role("button", name="上書き保存").click()
+    expect(page.locator("#saved-asset-banner")).not_to_contain_text(
+        "未保存の変更があります")
+    select.select_option(label="現在の資産")
+    expect(_bank(page)).to_have_value("2500000")
+    select.select_option(label="確定拠出年金なし")
+    expect(_bank(page)).to_have_value("3000000")
