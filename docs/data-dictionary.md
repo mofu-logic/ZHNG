@@ -749,6 +749,33 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `years` | integer | CHECK >= 1（NULL可） | 住居費・個別費用の年数（間隔／〇年目まで／〇年目以降／〇年目に）。他分類と入力途中はNULL |
 | `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
 
+### saved_expense_states（保存済み費用）／saved_expense_state_items（保存済み費用の項目）
+
+費用を分類ごとに名前をつけて保存したもの（ADR 043）。現在の
+費用（`expense_items`）とは独立に、項目一覧を丸ごと複製して
+持つ。分類は状態側のレコードに持ち、組み合わせを選んで
+グラフ描画の元にできる形にする。対象日は持たず、保存日時は
+内部の記録として自動で残す。合計・小計は項目から導出する。
+完成した行だけ保存できるため、未完成行は入らない。必須項目の
+縛りは無く、無い項目がある状態や項目が1つも無い状態でも
+保存できる。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 保存済み費用ID |
+| `category` | text | NN、CHECK | 分類（`expense_items.category` と同じ値） |
+| `name` | text | NN、UNIQUE（`category` と組） | 名前（同じ分類の中で同じ名前では保存できない。「現在の○○」もその分類では使えない。別分類には同じ名前を付けられる） |
+| `saved_at` | timestamptz | NN、既定 now() | 保存日時（上書き保存で更新。画面には出さない） |
+
+項目側（`saved_expense_state_items`）は `state_id`（FK →
+`saved_expense_states(id)` ON DELETE CASCADE）と、
+`expense_items` と同じ `kind`／`name`／`amount_yen`／
+`period`／`item_type`／`years`／`sort_order` を持つ
+（`category` は状態側が持つ）。完成した行だけのため
+`amount_yen` は NN で、`period` は定期的／一度だけでは
+未設定（NULL）があり得る。種類（`kind`）は項目名やIDから
+推測せず、保存時点の値を複製して持つ。
+
 ### quotation_imports（株式相場表の取り込み記録）
 
 市場ごとの株式相場表（日報PDF）取り込みの成否の記録

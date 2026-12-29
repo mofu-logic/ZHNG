@@ -1,0 +1,112 @@
+{# 費用の1分類分の表（現在の費用と保存済み費用で共通、#856）。
+   表示する費用の切り替えでは、この部分だけを差し替える。
+   項目行の描画はここだけに置く。表示中の行と、追加時にその場へ
+   挿入する雛形（template要素）の両方をこのマクロで描く（#828）。
+   未完成行（項目名・タイプ・年数・金額・毎月／毎年の不足）は
+   行の背景色だけを変えて示す（#856）。 #}
+{% macro expense_row(cat, item, alt) %}
+      <tr class="expense-row{% if alt %} alt{% endif %}{% if not item.name %} incomplete{% endif %}" data-item-id="{{ item.id }}" data-category="{{ cat.key }}" data-kind="{{ item.kind }}">
+        <td class="item-name-cell"><input type="text" class="expense-name" data-field="name" value="{{ item.name }}"
+               maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
+        <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="expense-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
+               min="0" step="1" required aria-label="{{ item.name }}の金額（{{ item.period_label }}）">
+        {% if item.period_editable %}
+        <select class="expense-period" data-field="period" aria-label="{{ item.name }}の単位">
+          <option value="annual"{% if item.period == "annual" %} selected{% endif %}>円／年</option>
+          <option value="monthly"{% if item.period == "monthly" %} selected{% endif %}>円／月</option>
+        </select>
+        {% else %}
+        <span class="expense-unit">{{ item.period_label }}</span>
+        <input type="hidden" data-field="period" value="{{ item.period }}">
+        {% endif %}</div></td>
+        <td class="item-annual-cell"><span class="expense-annual" data-annual-for="{{ item.id }}">{{ item.annual_amount_yen|yen }}円</span></td>
+        <td class="item-op-cell nowrap"><button type="button" class="delbtn" data-delete-id="{{ item.id }}"
+                data-delete-name="{{ item.name }}"
+                aria-label="{{ item.name }}を削除する">削除</button></td>
+      </tr>
+{% endmacro %}
+
+{# 住居費・個別費用の行（#854）。固定列は項目名・タイプだけ。
+   内容はタイプごとに必要な入力だけを文章の形で出し、時期を
+   先に置く。入力途中の空欄は未設定としてそのまま残すため、
+   金額・年数・毎月／毎年の現在値は行の data 属性にも持ち、
+   タイプ切替で表示されなくなっても保持する。 #}
+{% macro housing_detail(item, display_name) %}
+        <td class="expense-detail" data-detail-cell>
+        {% if item.item_type == "periodic" %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">年に一度 </span><input type="number" class="expense-detail-amount" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% elif item.item_type == "once" %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">年目に </span><input type="number" class="expense-detail-amount expense-detail-amount-once" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% elif item.item_type in ("until", "from") %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">{{ "年目まで " if item.item_type == "until" else "年目以降 " }}</span><select data-field="period" aria-label="{{ display_name }}の払い方">
+            <option value=""{% if not item.period %} selected{% endif %}>選択</option>
+            <option value="monthly"{% if item.period == "monthly" %} selected{% endif %}>毎月</option>
+            <option value="annual"{% if item.period == "annual" %} selected{% endif %}>毎年</option>
+          </select><input type="number" class="expense-detail-amount" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% endif %}
+        </td>
+{% endmacro %}
+
+{% macro housing_row(cat, item, alt) %}
+{% set display_name = item.name if item.name else "新しい項目" %}
+      <tr class="housing-row{% if alt %} alt{% endif %}{% if not item.is_complete or not item.name %} incomplete{% endif %}" data-item-id="{{ item.id }}" data-category="{{ cat.key }}" data-kind="{{ item.kind }}"
+          data-state-amount="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+          data-state-years="{{ item.years if item.years is not none else '' }}"
+          data-state-period="{{ item.period if item.period else '' }}">
+        <td><input type="text" class="expense-name-housing" data-field="name" value="{{ item.name }}"
+               maxlength="100" placeholder="項目名" aria-label="{{ cat.label }}の項目名"></td>
+        <td><select class="expense-type" data-field="item_type" aria-label="{{ display_name }}のタイプ">
+          <option value=""{% if not item.item_type %} selected{% endif %}>選択してください</option>
+          {% for t in item_types %}
+          <option value="{{ t.key }}"{% if item.item_type == t.key %} selected{% endif %}>{{ t.label }}</option>
+          {% endfor %}
+        </select></td>
+        {{ housing_detail(item, display_name) }}
+        <td><span class="expense-annual" data-annual-for="{{ item.id }}">{% if item.first_year_amount_yen is not none %}{{ item.first_year_amount_yen|yen }}円{% else %}―{% endif %}</span></td>
+        <td class="item-op-cell nowrap"><button type="button" class="delbtn" data-delete-id="{{ item.id }}"
+                data-delete-name="{{ display_name }}"
+                aria-label="{{ display_name }}を削除する">削除</button></td>
+      </tr>
+{% endmacro %}
+
+<div class="expense-category-body" data-category-body="{{ cat.key }}">
+    <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
+    <div class="category-item-block">
+    <div class="tblwrap category-item-table"><table>
+      {% if cat.key == "housing_individual" %}
+      <thead><tr><th scope="col">項目名</th><th scope="col">タイプ</th><th scope="col">内容</th><th scope="col">開始時の年額</th><th scope="col">操作</th></tr></thead>
+      {% else %}
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">年額換算</th><th scope="col">操作</th></tr></thead>
+      {% endif %}
+      <tbody>
+      {% for item in cat["items"] %}
+      {% if cat.key == "housing_individual" %}
+      {{ housing_row(cat, item, loop.index is even) }}
+      {% else %}
+      {{ expense_row(cat, item, loop.index is even) }}
+      {% endif %}
+      {% endfor %}
+      <tr class="add-row"><td colspan="{{ 5 if cat.key == 'housing_individual' else 4 }}"><button type="button" class="rowbtn expense-add" data-add-category="{{ cat.key }}"
+                aria-label="{{ cat.label }}の項目を追加する"
+                title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
+      </tbody>
+    </table></div>
+    {% if cat.key == "housing_individual" %}
+    <div class="category-subtotal-row"><span class="expense-subtotal">小計（開始時の年額・費用合計に含めます） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
+    <div class="once-note"><span class="expense-subtotal" data-once-total-for="{{ cat.key }}">{% if cat.once_total_yen %}一度だけの費用 合計 {{ cat.once_total_yen|yen }}円（小計に含めません）{% endif %}</span></div>
+    {% else %}
+    <div class="category-subtotal-row"><span class="expense-subtotal">小計（年額換算） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
+    {% endif %}
+    </div>
+    {% if cat.key == "housing_individual" %}
+    <template data-row-template>{{ housing_row(cat, {'id': '', 'kind': 'custom', 'name': '', 'item_type': none, 'amount_yen': none, 'period': none, 'years': none, 'first_year_amount_yen': none, 'is_complete': false}, false) }}</template>
+    {% else %}
+    <template data-row-template>{{ expense_row(cat, {'id': '', 'kind': 'custom', 'name': '新しい項目', 'amount_yen': 0, 'period': 'annual', 'period_label': '円／年', 'period_editable': true, 'annual_amount_yen': 0}, false) }}</template>
+    {% endif %}
+</div>

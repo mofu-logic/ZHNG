@@ -166,23 +166,36 @@ def _item_out(row):
     }
 
 
+def category_view_from_rows(category_key, rows):
+    """1分類分の表示（項目・小計・一度だけの別合計）を組み立てる。
+
+    現在の費用と保存済み費用（#856）で共通に使う。rows の各行は
+    expense_items と同じ列（id・category・kind・name・amount_yen・
+    period・item_type・years）を持つこと。
+    """
+    cat = next(c for c in CATEGORIES if c["key"] == category_key)
+    items = [_item_out(r) for r in rows]
+    return {**cat, "items": items,
+            "subtotal_annual_yen": sum(
+                i["first_year_amount_yen"] or 0 for i in items),
+            "once_total_yen": sum(_once_amount(r) for r in rows)}
+
+
 def expense_view(conn):
     """分類ごとの項目・小計と合計（1年目の金額）を返す。"""
     ensure_defaults(conn)
     rows = conn.execute(
         "SELECT * FROM expense_items ORDER BY sort_order, id"
     ).fetchall()
-    categories = []
-    total = 0
-    for cat in CATEGORIES:
-        cat_rows = [r for r in rows if r["category"] == cat["key"]]
-        items = [_item_out(r) for r in cat_rows]
-        subtotal = sum(i["first_year_amount_yen"] or 0 for i in items)
-        total += subtotal
-        categories.append(
-            {**cat, "items": items, "subtotal_annual_yen": subtotal,
-             "once_total_yen": sum(_once_amount(r) for r in cat_rows)})
-    return {"categories": categories, "total_annual_yen": total,
+    categories = [
+        category_view_from_rows(
+            cat["key"],
+            [r for r in rows if r["category"] == cat["key"]])
+        for cat in CATEGORIES
+    ]
+    return {"categories": categories,
+            "total_annual_yen": sum(
+                c["subtotal_annual_yen"] for c in categories),
             "item_types": ITEM_TYPES}
 
 

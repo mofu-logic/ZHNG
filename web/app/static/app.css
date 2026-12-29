@@ -304,11 +304,16 @@
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
   .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }
-  /* 名前付き保存の保存バー（#846）: 主アクション行の並びに、
-     保存した資産の選択（入力欄）を組み合わせた行。 */
-  .asset-save-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
-  .asset-save-bar label { font-size: 14px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
-  .asset-save-bar select { min-width: 240px; max-width: 100%; }
+  /* 名前付き保存の保存バー（#846、費用は分類ごと #856）:
+     主アクション行の並びに、保存した資産・費用の選択（入力欄）を
+     組み合わせた行。 */
+  .asset-save-bar, .expense-save-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+  .asset-save-bar label, .expense-save-bar label { font-size: 14px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
+  .asset-save-bar select, .expense-save-bar select { min-width: 240px; max-width: 100%; }
+  .expense-dirty { font-size: 13px; color: #9a5b00; font-weight: 700; }
+  /* 未完成行（#856）: 行の背景色だけを変えて示す。セルの背景に
+     指定し、交互行（縞）の色より優先する。色はモック合意値。 */
+  tbody tr.incomplete td { background: #fbd9dc; }
   .asset-total-diff { margin-left: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
