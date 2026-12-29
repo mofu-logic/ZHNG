@@ -486,7 +486,9 @@ def test_history_page_renders_ratio_event_row(client, db):
         "比率イベントの内容に比率（×3）が含まれません"
     )
     # イベントがあるので空状態文言は出ない。
-    assert "株式イベントはまだありません。" not in panel
+    # 空状態注記はその場更新のため常設するが、行があるときは
+    # hidden で表示されない（#832）。
+    assert 'id="stock-events-none-note" hidden' in panel
 
 
 def test_history_page_renders_fraction_in_content(client, db):

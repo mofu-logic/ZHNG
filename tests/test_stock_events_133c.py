@@ -370,7 +370,9 @@ def test_history_page_renders_other_acquisition_row(client, db):
     assert "その他の取得" in panel
     assert "100" in panel, "内容に株数が含まれません"
     assert "800" in panel, "内容に引き継いだ単価が含まれません"
-    assert "株式イベントはまだありません。" not in panel
+    # 空状態注記はその場更新のため常設するが、行があるときは
+    # hidden で表示されない（#832）。
+    assert 'id="stock-events-none-note" hidden' in panel
 
 
 # ---------------------------------------------------------- 追加ダイアログ
