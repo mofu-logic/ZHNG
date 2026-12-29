@@ -53,7 +53,7 @@ from app.core.ai_consultation_runner import (
 )
 from app.core.ai_prompt import (
     BASE_INSTRUCTION as BASE_INSTRUCTION,
-    TOOL_CARD_GUIDANCE,
+    TOOL_CARD_GUIDANCE as TOOL_CARD_GUIDANCE,
     build_messages as build_messages,
 )
 from app.core.ai_settings import (
@@ -73,7 +73,8 @@ from app.text_sanitize import strip_control_chars
 
 __all__ = [
     "BASE_INSTRUCTION", "ConsultationCancelled", "MAX_FINAL_CALCULATE_ROUNDS",
-    "MAX_TOOL_ROUNDS", "_response_error_summary", "build_messages",
+    "MAX_TOOL_ROUNDS", "TOOL_CARD_GUIDANCE", "_response_error_summary",
+    "build_messages",
     "consultation_out", "load_ai_section", "load_consultation_display",
     "run_consultation",
 ]
@@ -346,16 +347,18 @@ def run_consultation(consultation_id):
                     instruction, max_tool_rounds)
         if connection is None:
             raise RuntimeError("モデル接続が削除されています")
-        messages = build_messages(
-            row["skill_markdown"], row["context"], row["request"])
         tools_enabled = False
         try:
             tools_enabled = bool(connection.get("tools_enabled"))
         except Exception:
             tools_enabled = False
+        # ツール案内（往復上限に接続ごとの設定値を埋め込む）は
+        # Web参照有効時にだけ system へ付く（Issue #857）。
+        messages = build_messages(
+            row["skill_markdown"], row["context"], row["request"],
+            tools_enabled=tools_enabled,
+            max_tool_rounds=max_tool_rounds)
         if tools_enabled:
-            # ツール案内は固定で、ベース指示の後ろに付く。
-            messages[0]["content"] = instruction + TOOL_CARD_GUIDANCE
             counter = [0]
             try:
                 answer, tool_calls_count = _run_with_tools(

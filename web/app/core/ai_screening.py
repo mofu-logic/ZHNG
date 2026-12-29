@@ -36,7 +36,7 @@ from app.core.ai_context import (
     build_context,
     collect_indicator_inputs,
 )
-from app.core.ai_prompt import BASE_INSTRUCTION, TOOL_CARD_GUIDANCE
+from app.core.ai_prompt import build_messages
 from app.core.ai_settings import effective_max_tool_rounds
 from app.core.ai_tool_definitions import (
     CALCULATE_TOOL_DEFINITIONS,
@@ -218,17 +218,18 @@ def cancel_run(run_id):
     return public
 
 
-def _screening_messages(context, request, tools_enabled):
-    system = BASE_INSTRUCTION
-    if tools_enabled:
-        system += TOOL_CARD_GUIDANCE
-    user = (
-        f"{context}\n\n## 要望\n{request.strip()}\n\n"
-        f"{_OUTPUT_INSTRUCTION}")
-    return [
-        {"role": "system", "content": system},
-        {"role": "user", "content": user},
-    ]
+def _screening_messages(context, request, tools_enabled,
+                        max_tool_rounds=None):
+    # 固定system・ツール案内はAI相談と共有し、スキルが無い形で
+    # 組み立てる（Issue #857）。出力形式は要望の後ろに付ける。
+    messages = build_messages(
+        "", context, request, tools_enabled=tools_enabled,
+        max_tool_rounds=max_tool_rounds)
+    user = messages[1]["content"]
+    messages[1]["content"] = (
+        f"{user}\n\n{_OUTPUT_INSTRUCTION}" if user
+        else _OUTPUT_INSTRUCTION)
+    return messages
 
 
 def _evaluate_stock(code, connection, request, is_cancelled):
@@ -241,7 +242,11 @@ def _evaluate_stock(code, connection, request, is_cancelled):
     if is_cancelled():
         raise ConsultationCancelled("取り消されました")
     tools_enabled = bool(connection.get("tools_enabled"))
-    messages = _screening_messages(context, request, tools_enabled)
+    max_tool_rounds = effective_max_tool_rounds(
+        connection.get("max_tool_rounds"))
+    messages = _screening_messages(
+        context, request, tools_enabled,
+        max_tool_rounds=max_tool_rounds)
     if tools_enabled:
         def timed_post_chat(conn, msgs, stats, tools=None,
                             timeout=None, is_cancelled=None,
@@ -260,8 +265,7 @@ def _evaluate_stock(code, connection, request, is_cancelled):
                 name, args, consultation_id=None, phase=phase),
             emit_event=emit_event,
             monotonic=time.monotonic,
-            max_tool_rounds=effective_max_tool_rounds(
-                connection.get("max_tool_rounds")),
+            max_tool_rounds=max_tool_rounds,
             max_final_calculate_rounds=MAX_FINAL_CALCULATE_ROUNDS,
             tool_definitions=TOOL_DEFINITIONS,
             calculate_tool_definitions=CALCULATE_TOOL_DEFINITIONS,

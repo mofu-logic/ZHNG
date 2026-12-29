@@ -56,3 +56,4 @@
 | 041 | [企業IRから拾った配当予想の記録は対象期間ごとに分け、未定を区別する](041-ir-dividend-periods.md) | Accepted | 2026-12-27 | ADR 040 の Decision 項 2・項 3 の一部を置き換え（部分） |
 | 042 | [任意の資産状態は名前付きの複製として保存し、現在の資産の正は1つに保つ](042-saved-asset-states.md) | Accepted | 2026-12-29 |  |
 | 043 | [費用は分類ごとに名前付きの複製として保存し、現在の費用の正は1つに保つ](043-saved-expense-states.md) | Accepted | 2026-12-29 |  |
+| 044 | [AI相談の共通指示は system に置き、ツール往復の上限は通常フェーズ分だけ伝える](044-ai-common-instruction.md) | Accepted | 2026-12-29 |  |

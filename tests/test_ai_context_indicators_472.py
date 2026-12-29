@@ -662,4 +662,5 @@ def test_calculate_tool_and_context_instruction_remain():
     system = build_messages("スキル", "文脈", "要望")[0]["content"]
     assert "文脈" in system
     assert any(w in system for w in
-               ("探し直さない", "調べ直さない", "再取得しない")), system
+               ("探し直さない", "探し直したり", "調べ直さない",
+                "再取得しない")), system

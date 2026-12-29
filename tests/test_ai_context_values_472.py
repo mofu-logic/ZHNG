@@ -237,7 +237,8 @@ def test_append_default_timeout_is_capped():
 
 # ------------------------------------------------- プロンプトの指示
 
-_NO_RESEARCH_WORDS = ("探し直さない", "調べ直さない", "再取得しない",
+_NO_RESEARCH_WORDS = ("探し直さない", "探し直したり", "調べ直さない",
+                      "再取得しない",
                       "探し直す必要", "改めて調べない", "調べ直す必要")
 
 
@@ -254,7 +255,13 @@ def test_prompt_tells_to_use_context_values():
 
 
 def test_tool_guidance_limits_search_to_missing_and_qualitative():
-    _assert_use_context_instruction(TOOL_CARD_GUIDANCE)
+    # Issue #857: 文脈数値を使う指示は共通指示（system）に一本化し、
+    # ツール案内側には重複して置かない。ツール有効時の system 全体で
+    # 指示が効くことを確かめる。
+    msgs = build_messages(
+        "スキルマーカー", "文脈マーカー", "要望マーカー",
+        tools_enabled=True)
+    _assert_use_context_instruction(msgs[0]["content"])
     assert "だけ" in TOOL_CARD_GUIDANCE, TOOL_CARD_GUIDANCE
     assert "定性" in TOOL_CARD_GUIDANCE, (
         f"Web検索を定性情報に絞る指示がありません: {TOOL_CARD_GUIDANCE}")
