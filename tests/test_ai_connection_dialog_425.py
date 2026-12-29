@@ -50,30 +50,13 @@ import re
 from pathlib import Path
 
 
-from app.core.ai_prompt import (
-    BASE_INSTRUCTION,
-    CONTEXT_VALUES_INSTRUCTION,
-)
+from app.core.ai_prompt import BASE_INSTRUCTION
 from conftest import seed_settings
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CONN_URL = "/api/v1/ai-connections"
 ENDPOINT = "https://ai.example.test/v1"
 MODEL = "fake-model-1"
-
-# Issue #425 以前の既定文（改行なし）。この文で保存された接続が
-# 既存データにあり得る。
-OLD_DEFAULT = (
-    "あなたは株式の分析を支援するアシスタントです。"
-    "回答はMarkdownで記述すること。"
-    "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて回答し、"
-    "文脈に無い事実を創作しないこと。"
-    "必要な情報が不足し、取得を試みても得られない場合は、その旨と"
-    "不足している情報を明示すること。"
-    "その上で、手元の情報で言える範囲の暫定判断か、判断不能かを"
-    "述べて回答を終えること。"
-    "中途半端な推測で断定しないこと。"
-)
 
 CUSTOM = "カスタム指示マーカー425：結論を最初に一文で述べること。"
 
@@ -136,33 +119,11 @@ def _update_connection(client, conn_id, **overrides):
 # ------------------------------------------------- 既定プロンプト文と改行
 
 def test_default_prompt_has_newlines():
-    assert "\n" in BASE_INSTRUCTION, (
-        f"既定プロンプト文に改行がありません: {BASE_INSTRUCTION!r}")
-    lines = BASE_INSTRUCTION.split("\n")
-    assert all(line.strip() for line in lines), (
-        f"既定プロンプト文に空行・空白だけの行があります: {lines!r}")
-
-
-def test_default_prompt_wording_unchanged_except_newlines():
-    # Issue #472 で「文脈の数値を使う」指示を1文足した分だけが
-    # 旧既定文との差分で、それ以外は改行の追加だけであること。
-    assert BASE_INSTRUCTION.replace("\n", "") == (
-        OLD_DEFAULT.replace(
-            "文脈に無い事実を創作しないこと。",
-            "文脈に無い事実を創作しないこと。"
-            + CONTEXT_VALUES_INSTRUCTION)), (
-        "既定プロンプト文は改行と #472 の指示文の追加だけで"
-        f"文言は変えないはずです: {BASE_INSTRUCTION!r}")
-
-
-
-
-
-
-
-
-
-
+    # Issue #857: 既定文は基本姿勢と共通指示の見出し構成になる。
+    assert BASE_INSTRUCTION.startswith("## 基本姿勢\n")
+    assert "\n\n## 共通指示\n" in BASE_INSTRUCTION
+    assert "あなたは株式の分析を支援するアシスタントです。" in \
+        BASE_INSTRUCTION
 
 
 # ------------------------------------------------- 旧既定文の保存・取得・表示

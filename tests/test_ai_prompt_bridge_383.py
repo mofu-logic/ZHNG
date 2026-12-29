@@ -62,6 +62,9 @@ BRIDGE = (
 
 SKILL = "# 分析手順\nスキル本文のマーカーです。"
 CONTEXT = "## 銘柄の事実\n文脈のマーカーです。"
+# Issue #857 の見出し構成での期待値
+SKILL_SECTION = "## スキル：分析手順\n\nスキル本文のマーカーです。"
+CONTEXT_SECTION = "## 文脈\n\n### 銘柄の事実\n文脈のマーカーです。"
 REQUEST = "優待の継続性を重視して判断してください"
 
 
@@ -72,9 +75,12 @@ def _messages(user_content):
     ]
 
 
-def _current_style(skill_markdown, with_request):
-    """現状（橋渡し文なし）の組み立て結果。回帰防止の期待値。"""
-    parts = [skill_markdown, CONTEXT]
+def _current_style(skill_section, with_request):
+    """橋渡し文なしの組み立て結果（#857 の見出し構成）。"""
+    parts = []
+    if skill_section:
+        parts.append(skill_section)
+    parts.append(CONTEXT_SECTION)
     if with_request:
         parts.append(f"## 要望\n{REQUEST}")
     return _messages("\n\n".join(parts))
@@ -84,8 +90,8 @@ def _current_style(skill_markdown, with_request):
 
 def test_bridge_inserted_when_skill_and_request_present():
     expected = _messages("\n\n".join([
-        SKILL,
-        CONTEXT,
+        SKILL_SECTION,
+        CONTEXT_SECTION,
         f"## 要望\n{BRIDGE}\n{REQUEST}",
     ]))
     messages = ac.build_messages(SKILL, CONTEXT, REQUEST)
@@ -99,8 +105,8 @@ def test_bridge_inserted_when_skill_and_request_present():
 def test_bridge_inserted_and_request_stripped_when_padded():
     # 要望の前後の空白は現状どおり除去したうえで橋渡し文を挿入する。
     expected = _messages("\n\n".join([
-        SKILL,
-        CONTEXT,
+        SKILL_SECTION,
+        CONTEXT_SECTION,
         f"## 要望\n{BRIDGE}\n{REQUEST}",
     ]))
     assert ac.build_messages(
@@ -111,34 +117,34 @@ def test_bridge_inserted_and_request_stripped_when_padded():
 
 def test_no_skill_with_request_is_unchanged():
     messages = ac.build_messages("", CONTEXT, REQUEST)
-    assert messages == _current_style("", with_request=True)
+    assert messages == _current_style(None, with_request=True)
     assert BRIDGE not in messages[1]["content"]
 
 
 def test_skill_without_request_is_unchanged():
     messages = ac.build_messages(SKILL, CONTEXT, "")
-    assert messages == _current_style(SKILL, with_request=False)
+    assert messages == _current_style(SKILL_SECTION, with_request=False)
     assert BRIDGE not in messages[1]["content"]
     assert "## 要望" not in messages[1]["content"]
 
 
 def test_no_skill_no_request_is_unchanged():
     messages = ac.build_messages("", CONTEXT, "")
-    assert messages == _current_style("", with_request=False)
+    assert messages == _current_style(None, with_request=False)
     assert BRIDGE not in messages[1]["content"]
     assert "## 要望" not in messages[1]["content"]
 
 
 def test_skill_with_blank_request_treated_as_no_request():
     messages = ac.build_messages(SKILL, CONTEXT, "  \n\t ")
-    assert messages == _current_style(SKILL, with_request=False)
+    assert messages == _current_style(SKILL_SECTION, with_request=False)
     assert BRIDGE not in messages[1]["content"]
     assert "## 要望" not in messages[1]["content"]
 
 
 def test_no_skill_with_blank_request_treated_as_no_request():
     messages = ac.build_messages("", CONTEXT, "   ")
-    assert messages == _current_style("", with_request=False)
+    assert messages == _current_style(None, with_request=False)
     assert BRIDGE not in messages[1]["content"]
     assert "## 要望" not in messages[1]["content"]
 

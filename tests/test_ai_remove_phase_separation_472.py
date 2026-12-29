@@ -446,7 +446,8 @@ def test_kept_features_still_present():
     )
 
     messages = build_messages(SKILL_MD, "文脈マーカー", "要望マーカー")
-    assert "文脈にある数値はそれを使い" in messages[0]["content"]
+    assert "文脈にある数値と計算済み指標はそのまま使い" \
+        in messages[0]["content"]
     assert "calculate" in TOOL_CARD_GUIDANCE
     tool_names = {(t.get("function") or {}).get("name")
                   for t in TOOL_DEFINITIONS}
