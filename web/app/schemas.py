@@ -756,6 +756,49 @@ class ExpenseMutationOut(ExpenseViewOut):
     item: ExpenseItemOut
 
 
+class SavedExpenseItemIn(BaseModel):
+    kind: str = Field(
+        pattern=r"^(custom|pension_premium|additional_pension"
+                r"|health_insurance|resident_tax|income_tax)$")
+    # 完成した行だけ保存できる。項目名の空欄はサービス層で
+    # 理由を示して拒否する（Issue #856）。
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           max_length=100)]
+    amount_yen: int | None = Field(default=None, ge=0)
+    period: str | None = Field(default=None,
+                               pattern=r"^(monthly|annual)$")
+    item_type: str | None = Field(
+        default=None, pattern=r"^(periodic|until|from|once)$")
+    years: int | None = Field(default=None, ge=1)
+
+
+class SavedExpenseStateCreateIn(BaseModel):
+    category: str = Field(
+        pattern=r"^(living_expenses|housing_individual"
+                r"|tax_social_insurance)$")
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    # 必須項目の縛りは入れない。項目が1つも無い状態でも保存できる。
+    items: list[SavedExpenseItemIn]
+
+
+class SavedExpenseStateOverwriteIn(BaseModel):
+    items: list[SavedExpenseItemIn]
+
+
+class SavedExpenseStateOut(BaseModel):
+    id: int
+    category: str
+    name: str
+    saved_at: datetime
+
+
+class SavedExpenseStateViewOut(SavedExpenseStateOut):
+    items: list[ExpenseItemOut]
+    subtotal_annual_yen: int
+    once_total_yen: int
+
+
 class InvestmentTrustIn(BaseModel):
     fund_name: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=200)]
