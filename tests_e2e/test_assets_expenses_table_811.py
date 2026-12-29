@@ -47,12 +47,14 @@ def test_assets_table_edit_add_delete(page, app_server):
 
 def test_expenses_table_edit_add_delete(page, app_server):
     page.goto(app_server + "/expenses")
-    # 分類ごとに表がある（生活費・税・社会保険。Issue #822）
+    # 分類ごとに表がある（生活費・住居費・個別費用・税・社会保険）
     table = page.locator("table")
-    expect(table).to_have_count(2)
+    expect(table).to_have_count(3)
     expect(table.nth(0).locator("thead th")).to_have_text(
         ["項目名", "金額", "年額換算", "操作"])
     expect(table.nth(1).locator("thead th")).to_have_text(
+        ["項目名", "タイプ", "内容", "開始時の年額", "操作"])
+    expect(table.nth(2).locator("thead th")).to_have_text(
         ["項目名", "金額", "年額換算", "操作"])
     expect(page.locator("th input")).to_have_count(0)
 

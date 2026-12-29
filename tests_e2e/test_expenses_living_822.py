@@ -15,7 +15,8 @@ def test_living_expenses_add_edit_delete(page, app_server):
 
     # 生活費が税・社会保険の上、初回は空の状態
     headings = page.locator(".expense-section-head h2")
-    expect(headings).to_have_text(["生活費", "税・社会保険"])
+    expect(headings).to_have_text(
+        ["生活費", "住居費・個別費用", "税・社会保険"])
     living = page.locator(".expense-section").nth(0)
     expect(living.get_by_text("項目はまだありません。")).to_have_count(1)
     expect(page.locator(

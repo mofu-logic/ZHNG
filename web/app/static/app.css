@@ -291,6 +291,16 @@
   .item-contrib-cell { width: 264px; }
   .item-annual-cell { width: 176px; }
   .item-op-cell { width: 64px; text-align: right; }
+  /* 住居費・個別費用（#854）: 項目名・タイプは固定列、内容は
+     タイプごとに文章の中に入力欄を置く形。幅はモック合意値。 */
+  .expense-name-housing { width: 170px; }
+  .expense-type { width: 132px; }
+  .expense-detail { white-space: nowrap; }
+  .expense-detail .word { font-size: 14px; }
+  .expense-detail-amount { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+  .expense-detail-amount-once { width: 150px; }
+  .expense-years { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+  .once-note { display: flex; justify-content: flex-end; }
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
   .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }

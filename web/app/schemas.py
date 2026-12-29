@@ -701,14 +701,22 @@ class SavedAssetStateViewOut(AssetViewOut):
 
 class ExpenseItemCreateIn(BaseModel):
     category: str = Field(
-        pattern=r"^(living_expenses|tax_social_insurance)$")
+        pattern=r"^(living_expenses|housing_individual"
+                r"|tax_social_insurance)$")
 
 
 class ExpenseItemUpdateIn(BaseModel):
+    # 住居費・個別費用は入力途中の行を残すため、項目名・金額・
+    # 毎月／毎年・タイプ・年数の空欄（未設定）を許す（Issue
+    # #854）。既存分類の必須はサービス層で分類ごとに検証する。
     name: Annotated[str, StringConstraints(strip_whitespace=True,
-                                           min_length=1, max_length=100)]
-    amount_yen: int = Field(ge=0)
-    period: str = Field(pattern=r"^(monthly|annual)$")
+                                           max_length=100)]
+    amount_yen: int | None = Field(default=None, ge=0)
+    period: str | None = Field(default=None,
+                               pattern=r"^(monthly|annual)$")
+    item_type: str | None = Field(
+        default=None, pattern=r"^(periodic|until|from|once)$")
+    years: int | None = Field(default=None, ge=1)
 
 
 class ExpenseItemOut(BaseModel):
@@ -716,10 +724,16 @@ class ExpenseItemOut(BaseModel):
     category: str
     kind: str
     name: str
-    amount_yen: int
-    period: str
-    period_label: str
-    annual_amount_yen: int
+    amount_yen: int | None
+    period: str | None
+    period_label: str | None
+    item_type: str | None
+    item_type_label: str | None
+    years: int | None
+    is_complete: bool
+    # 開始時（1年目）の年額。初年度にかからない・未完成は null。
+    first_year_amount_yen: int | None
+    annual_amount_yen: int | None
     period_editable: bool
 
 
@@ -729,6 +743,8 @@ class ExpenseCategoryOut(BaseModel):
     description: str
     items: list[ExpenseItemOut]
     subtotal_annual_yen: int
+    # 「一度だけ」の別合計（住居費・個別費用だけ。他は0）。
+    once_total_yen: int
 
 
 class ExpenseViewOut(BaseModel):
