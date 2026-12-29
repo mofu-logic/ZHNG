@@ -266,7 +266,10 @@
   .asset-amount, .expense-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
   .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
-  .asset-add, .expense-add { width: 34px; text-align: center; font-size: 16px; line-height: 1.2; }
+  /* 「＋」ボタン（#828）: 処理中表示でラベルが「処理中…」に
+     差し替わっても折り返して行の高さが変わらないよう、幅は
+     最小34pxで横に伸びる形にする（表の幅・高さは変えない）。 */
+  .asset-add, .expense-add { min-width: 34px; white-space: nowrap; text-align: center; font-size: 16px; line-height: 1.2; }
   /* 分類節と項目行の表形式（#810、案C）: 見出し行だけ紺で入力欄は
      白地のセル。表の最大幅800px、項目名欄220px・金額欄180pxは
      既存クラス（asset-name 等）が持つ。掛け金欄は140px。 */

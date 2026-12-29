@@ -14,35 +14,10 @@
 
 <div id="assets-save-error" class="inline-error" role="alert"></div>
 
-{% for cat in categories %}
-<section class="asset-section">
-  <div class="asset-section-head">
-    <h2>{{ cat.label }}</h2>
-    <span class="note">{{ cat.description }}</span>
-  </div>
-  <div class="section-body">
-    {% if cat.key == "investing" %}
-    {% set stock_item = cat["items"]|selectattr("kind", "equalto", "stock")|list|first %}
-    {% set trust_item = cat["items"]|selectattr("kind", "equalto", "investment_trust")|list|first %}
-    <div class="asset-import-button-row">
-      <button type="button" id="asset-import-stock">保有評価額から取り込む</button>
-    </div>
-    <div class="asset-import-lines note">
-      <span>株へ取り込んだ時点：</span><span class="date" id="asset-stock-imported-at">{{ stock_item.imported_at.strftime("%Y-%m-%d %H:%M") if stock_item and stock_item.imported_at else "―" }}</span>
-      <span>現在の保有評価額との差：</span><span id="asset-stock-diff">{{ (stock_value_diff_yen|signed ~ "円") if stock_value_diff_yen is not none else "―" }}</span>
-      <span>投資信託へ取り込んだ時点：</span><span class="date" id="asset-trust-imported-at">{{ trust_item.imported_at.strftime("%Y-%m-%d %H:%M") if trust_item and trust_item.imported_at else "―" }}</span>
-      <span>現在の投資信託評価額との差：</span><span id="asset-trust-diff">{{ (investment_trust_value_diff_yen|signed ~ "円") if investment_trust_value_diff_yen is not none else "―" }}</span>
-    </div>
-    {% endif %}
-    {% if not cat["items"] %}
-    <p class="note">項目はまだありません。</p>
-    {% endif %}
-    <div class="category-item-block">
-    <div class="tblwrap category-item-table"><table>
-      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th>{% if cat.key == "pension" %}<th scope="col">掛け金</th>{% endif %}<th scope="col">操作</th></tr></thead>
-      <tbody>
-      {% for item in cat["items"] %}
-      <tr class="asset-row{% if loop.index is even %} alt{% endif %}" data-item-id="{{ item.id }}">
+{# 項目行の描画はここだけに置く。表示中の行と、追加時にその場へ
+   挿入する雛形（template要素）の両方をこのマクロで描く（#828）。 #}
+{% macro asset_row(cat, item, alt) %}
+      <tr class="asset-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}">
         <td class="item-name-cell"><input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
                maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
         {% if item.kind == "public_pension" %}
@@ -66,6 +41,35 @@
                 aria-label="{{ item.name }}を削除する">削除</button>{% endif %}</td>
         {% endif %}
       </tr>
+{% endmacro %}
+
+{% for cat in categories %}
+<section class="asset-section">
+  <div class="asset-section-head">
+    <h2>{{ cat.label }}</h2>
+    <span class="note">{{ cat.description }}</span>
+  </div>
+  <div class="section-body">
+    {% if cat.key == "investing" %}
+    {% set stock_item = cat["items"]|selectattr("kind", "equalto", "stock")|list|first %}
+    {% set trust_item = cat["items"]|selectattr("kind", "equalto", "investment_trust")|list|first %}
+    <div class="asset-import-button-row">
+      <button type="button" id="asset-import-stock">保有評価額から取り込む</button>
+    </div>
+    <div class="asset-import-lines note">
+      <span>株へ取り込んだ時点：</span><span class="date" id="asset-stock-imported-at">{{ stock_item.imported_at.strftime("%Y-%m-%d %H:%M") if stock_item and stock_item.imported_at else "―" }}</span>
+      <span>現在の保有評価額との差：</span><span id="asset-stock-diff">{{ (stock_value_diff_yen|signed ~ "円") if stock_value_diff_yen is not none else "―" }}</span>
+      <span>投資信託へ取り込んだ時点：</span><span class="date" id="asset-trust-imported-at">{{ trust_item.imported_at.strftime("%Y-%m-%d %H:%M") if trust_item and trust_item.imported_at else "―" }}</span>
+      <span>現在の投資信託評価額との差：</span><span id="asset-trust-diff">{{ (investment_trust_value_diff_yen|signed ~ "円") if investment_trust_value_diff_yen is not none else "―" }}</span>
+    </div>
+    {% endif %}
+    <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
+    <div class="category-item-block">
+    <div class="tblwrap category-item-table"><table>
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th>{% if cat.key == "pension" %}<th scope="col">掛け金</th>{% endif %}<th scope="col">操作</th></tr></thead>
+      <tbody>
+      {% for item in cat["items"] %}
+      {{ asset_row(cat, item, loop.index is even) }}
       {% endfor %}
       <tr class="add-row"><td colspan="{{ 4 if cat.key == "pension" else 3 }}"><button type="button" class="rowbtn asset-add" data-add-category="{{ cat.key }}"
                 aria-label="{{ cat.label }}の項目を追加する"
@@ -74,6 +78,7 @@
     </table></div>
     <div class="category-subtotal-row"><span class="asset-subtotal">小計 <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_yen|yen }}円</strong></span></div>
     </div>
+    <template data-row-template>{{ asset_row(cat, {'id': '', 'kind': 'custom', 'name': '新しい項目', 'amount_yen': 0, 'monthly_contribution_yen': 0, 'has_contribution': cat.key == 'pension', 'deletable': true}, false) }}</template>
   </div>
 </section>
 {% endfor %}
@@ -167,7 +172,6 @@
   function remember(row) {
     rowInputs(row).forEach(el => { el.dataset.prev = el.value; });
   }
-  document.querySelectorAll('.asset-row[data-item-id]').forEach(remember);
 
   // 即時保存（設定画面方式）：入力が完了した時点で保存し、成功は
   // トースト、失敗は理由を残して値を保存前に戻す。
@@ -218,60 +222,111 @@
     errorEl.textContent = '';
     showToast('保存しました');
   }
-  document.querySelectorAll('.asset-row[data-item-id]').forEach(row => {
+  // 縞と空状態は、行の増減のたびにその節だけ付け直す。
+  function refreshSection(section) {
+    const rows = section.querySelectorAll('.asset-row[data-item-id]');
+    rows.forEach((row, i) => row.classList.toggle('alt', i % 2 === 1));
+    const note = section.querySelector('[data-empty-note]');
+    if (note) note.hidden = rows.length > 0;
+  }
+  function wireRow(row) {
+    remember(row);
     row.addEventListener('change', () => {
       const run = () => saveRow(row);
       saveChain = saveChain.then(run, run);
     });
-  });
+    const del = row.querySelector('[data-delete-id]');
+    if (del) del.addEventListener('click', () => deleteRow(row, del));
+  }
+  document.querySelectorAll('.asset-row[data-item-id]').forEach(wireRow);
 
-  // 追加：その属性の最後に項目を作り、名前を編集できる状態で開く。
+  // 追加：その属性の最後に項目を作り、再読み込みせずその場へ行を
+  // 挿入して名前を編集できる状態で開く（#828。ページ全体の
+  // 再読み込みは画面切り替えのクロスフェードとスクロールの跳びで
+  // ブレて見えるため）。追加項目は0円なので合計は変わらない。
   document.querySelectorAll('[data-add-category]').forEach(btn => {
     btn.addEventListener('click', async () => {
       await withBusy(btn, async () => {
         const item = await apiJson('POST', '/api/v1/asset-items',
           {category: btn.dataset.addCategory}, '追加できませんでした');
-        location.href = '/assets?added=' + item.id;
+        insertRow(btn, item);
       });
     });
   });
-  const addedId = new URLSearchParams(location.search).get('added');
-  if (addedId) {
-    const input = document.querySelector(
-      '.asset-row[data-item-id="' + addedId + '"] .asset-name');
-    if (input) { input.focus(); input.select(); }
+  function insertRow(btn, item) {
+    const section = btn.closest('.asset-section');
+    const tpl = section.querySelector('[data-row-template]');
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.itemId = item.id;
+    const name = row.querySelector('.asset-name');
+    name.value = item.name;
+    const amount = row.querySelector('.asset-amount');
+    amount.value = item.amount_yen;
+    amount.setAttribute('aria-label', item.name + 'の金額（円）');
+    const contrib = row.querySelector('.contrib-amount');
+    if (contrib) {
+      contrib.value = item.monthly_contribution_yen == null
+        ? 0 : item.monthly_contribution_yen;
+      contrib.setAttribute('aria-label',
+        item.name + 'の掛け金（円／月）');
+    }
+    const del = row.querySelector('[data-delete-id]');
+    if (del) {
+      del.dataset.deleteId = item.id;
+      del.dataset.deleteName = item.name;
+      del.setAttribute('aria-label', item.name + 'を削除する');
+    }
+    btn.closest('tr').before(row);
+    wireRow(row);
+    refreshSection(section);
+    name.focus();
+    name.select();
   }
 
   // 削除：確認ダイアログ→実行→結果ダイアログの共通フロー。
-  document.querySelectorAll('[data-delete-id]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const name = btn.dataset.deleteName;
-      const done = await runDeleteFlow({
-        enabled: true,
-        confirm: () => showDialog({
-          title: '資産項目を削除しますか？',
-          message: name + ' を削除します。',
-          okText: '削除する', cancelText: 'キャンセル', danger: true}),
-        action: async () => {
-          const r = await fetch(
-            '/api/v1/asset-items/' + btn.dataset.deleteId,
-            {method: 'DELETE'});
-          if (r.status !== 204) {
-            const d = await r.json().catch(() => ({}));
-            await showDialog({
-              title: 'エラー',
-              message: apiFailureMessage(d, r.status,
-                                         '削除できませんでした')});
-            return false;
-          }
-          return true;
-        },
-        resultTitle: '削除しました',
-        resultMessage: name + ' を削除しました。',
-      });
-      if (done) location.reload();
+  // 完了後は再読み込みせず行だけ外し、合計を取り直す（#828）。
+  async function deleteRow(row, btn) {
+    const name = btn.dataset.deleteName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '資産項目を削除しますか？',
+        message: name + ' を削除します。',
+        okText: '削除する', cancelText: 'キャンセル', danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/asset-items/' + btn.dataset.deleteId,
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(d, r.status,
+                                       '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: name + ' を削除しました。',
     });
-  });
+    if (!done) return;
+    const section = row.closest('.asset-section');
+    row.remove();
+    refreshSection(section);
+    section.querySelector('[data-add-category]').focus();
+    try {
+      const r = await fetch('/api/v1/asset-items');
+      if (!r.ok) throw new Error('api ' + r.status);
+      const view = await r.json();
+      applyTotals(view);
+      applyItemLabels(view);
+    } catch (err) {
+      errorEl.textContent =
+        '削除しましたが、合計を更新できませんでした。'
+        + '画面を再読み込みしてください。';
+    }
+  }
 
   // 保有評価額の取り込み：株と投資信託の金額と取り込み時点を更新する。
   const importBtn = document.getElementById('asset-import-stock');

@@ -14,22 +14,10 @@
 
 <div id="expenses-save-error" class="inline-error" role="alert"></div>
 
-{% for cat in categories %}
-<section class="expense-section">
-  <div class="expense-section-head">
-    <h2>{{ cat.label }}</h2>
-    <span class="note">{{ cat.description }}</span>
-  </div>
-  <div class="section-body">
-    {% if not cat["items"] %}
-    <p class="note">項目はまだありません。</p>
-    {% endif %}
-    <div class="category-item-block">
-    <div class="tblwrap category-item-table"><table>
-      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">年額換算</th><th scope="col">操作</th></tr></thead>
-      <tbody>
-      {% for item in cat["items"] %}
-      <tr class="expense-row{% if loop.index is even %} alt{% endif %}" data-item-id="{{ item.id }}">
+{# 項目行の描画はここだけに置く。表示中の行と、追加時にその場へ
+   挿入する雛形（template要素）の両方をこのマクロで描く（#828）。 #}
+{% macro expense_row(cat, item, alt) %}
+      <tr class="expense-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}">
         <td class="item-name-cell"><input type="text" class="expense-name" data-field="name" value="{{ item.name }}"
                maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
         <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="expense-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
@@ -48,6 +36,22 @@
                 data-delete-name="{{ item.name }}"
                 aria-label="{{ item.name }}を削除する">削除</button></td>
       </tr>
+{% endmacro %}
+
+{% for cat in categories %}
+<section class="expense-section">
+  <div class="expense-section-head">
+    <h2>{{ cat.label }}</h2>
+    <span class="note">{{ cat.description }}</span>
+  </div>
+  <div class="section-body">
+    <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
+    <div class="category-item-block">
+    <div class="tblwrap category-item-table"><table>
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">年額換算</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+      {% for item in cat["items"] %}
+      {{ expense_row(cat, item, loop.index is even) }}
       {% endfor %}
       <tr class="add-row"><td colspan="4"><button type="button" class="rowbtn expense-add" data-add-category="{{ cat.key }}"
                 aria-label="{{ cat.label }}の項目を追加する"
@@ -56,6 +60,7 @@
     </table></div>
     <div class="category-subtotal-row"><span class="expense-subtotal">小計（年額換算） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
     </div>
+    <template data-row-template>{{ expense_row(cat, {'id': '', 'name': '新しい項目', 'amount_yen': 0, 'period': 'annual', 'period_label': '円／年', 'period_editable': true, 'annual_amount_yen': 0}, false) }}</template>
   </div>
 </section>
 {% endfor %}
@@ -116,7 +121,6 @@
   function remember(row) {
     rowInputs(row).forEach(el => { el.dataset.prev = el.value; });
   }
-  document.querySelectorAll('.expense-row[data-item-id]').forEach(remember);
 
   // 入力が完了した時点で項目ごとに保存し、成功はトースト、失敗は
   // 理由を残して値を保存前に戻す（資産画面・設定画面と同じ方式）。
@@ -170,60 +174,111 @@
     errorEl.textContent = '';
     showToast('保存しました');
   }
-  document.querySelectorAll('.expense-row[data-item-id]').forEach(row => {
+  // 縞と空状態は、行の増減のたびにその節だけ付け直す。
+  function refreshSection(section) {
+    const rows = section.querySelectorAll('.expense-row[data-item-id]');
+    rows.forEach((row, i) => row.classList.toggle('alt', i % 2 === 1));
+    const note = section.querySelector('[data-empty-note]');
+    if (note) note.hidden = rows.length > 0;
+  }
+  function wireRow(row) {
+    remember(row);
     row.addEventListener('change', () => {
       const run = () => saveRow(row);
       saveChain = saveChain.then(run, run);
     });
-  });
+    const del = row.querySelector('[data-delete-id]');
+    if (del) del.addEventListener('click', () => deleteRow(row, del));
+  }
+  document.querySelectorAll('.expense-row[data-item-id]').forEach(wireRow);
 
-  // 追加：その分類の最後に項目を作り、名前を編集できる状態で開く。
+  // 追加：その分類の最後に項目を作り、再読み込みせずその場へ行を
+  // 挿入して名前を編集できる状態で開く（#828。ページ全体の
+  // 再読み込みは画面切り替えのクロスフェードとスクロールの跳びで
+  // ブレて見えるため）。追加項目は0円なので合計は変わらない。
   document.querySelectorAll('[data-add-category]').forEach(btn => {
     btn.addEventListener('click', async () => {
       await withBusy(btn, async () => {
         const item = await apiJson('POST', '/api/v1/expense-items',
           {category: btn.dataset.addCategory}, '追加できませんでした');
-        location.href = '/expenses?added=' + item.id;
+        insertRow(btn, item);
       });
     });
   });
-  const addedId = new URLSearchParams(location.search).get('added');
-  if (addedId) {
-    const input = document.querySelector(
-      '.expense-row[data-item-id="' + addedId + '"] .expense-name');
-    if (input) { input.focus(); input.select(); }
+  function insertRow(btn, item) {
+    const section = btn.closest('.expense-section');
+    const tpl = section.querySelector('[data-row-template]');
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.itemId = item.id;
+    const name = row.querySelector('.expense-name');
+    name.value = item.name;
+    const amount = row.querySelector('.expense-amount');
+    amount.value = item.amount_yen;
+    amount.setAttribute('aria-label',
+      item.name + 'の金額（' + item.period_label + '）');
+    const period = row.querySelector('.expense-period');
+    if (period) {
+      period.value = item.period;
+      period.setAttribute('aria-label', item.name + 'の単位');
+    }
+    const annual = row.querySelector('.expense-annual');
+    annual.dataset.annualFor = item.id;
+    annual.textContent = formatYen(item.annual_amount_yen);
+    const del = row.querySelector('[data-delete-id]');
+    del.dataset.deleteId = item.id;
+    del.dataset.deleteName = item.name;
+    del.setAttribute('aria-label', item.name + 'を削除する');
+    btn.closest('tr').before(row);
+    wireRow(row);
+    refreshSection(section);
+    name.focus();
+    name.select();
   }
 
   // 削除：確認ダイアログ→実行→結果ダイアログの共通フロー。
-  document.querySelectorAll('[data-delete-id]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      const name = btn.dataset.deleteName;
-      const done = await runDeleteFlow({
-        enabled: true,
-        confirm: () => showDialog({
-          title: '費用項目を削除しますか？',
-          message: name + ' を削除します。',
-          okText: '削除する', cancelText: 'キャンセル', danger: true}),
-        action: async () => {
-          const r = await fetch(
-            '/api/v1/expense-items/' + btn.dataset.deleteId,
-            {method: 'DELETE'});
-          if (r.status !== 204) {
-            const d = await r.json().catch(() => ({}));
-            await showDialog({
-              title: 'エラー',
-              message: apiFailureMessage(d, r.status,
-                                         '削除できませんでした')});
-            return false;
-          }
-          return true;
-        },
-        resultTitle: '削除しました',
-        resultMessage: name + ' を削除しました。',
-      });
-      if (done) location.reload();
+  // 完了後は再読み込みせず行だけ外し、合計を取り直す（#828）。
+  async function deleteRow(row, btn) {
+    const name = btn.dataset.deleteName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '費用項目を削除しますか？',
+        message: name + ' を削除します。',
+        okText: '削除する', cancelText: 'キャンセル', danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/expense-items/' + btn.dataset.deleteId,
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(d, r.status,
+                                       '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: name + ' を削除しました。',
     });
-  });
+    if (!done) return;
+    const section = row.closest('.expense-section');
+    row.remove();
+    refreshSection(section);
+    section.querySelector('[data-add-category]').focus();
+    try {
+      const r = await fetch('/api/v1/expense-items');
+      if (!r.ok) throw new Error('api ' + r.status);
+      const view = await r.json();
+      applyTotals(view);
+      applyItemLabels(view);
+    } catch (err) {
+      errorEl.textContent =
+        '削除しましたが、合計を更新できませんでした。'
+        + '画面を再読み込みしてください。';
+    }
+  }
 })();
 </script>
 {% endblock %}
