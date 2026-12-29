@@ -10,6 +10,7 @@
    h2→h1＋節 h3→h2。app.css は
    `h1, h2, h3 { font-size: 18px; margin: 20px 0 8px; }`、
    `.pagehead h1`、`.visually-hidden` 新設。
+   （#838 で `.pagehead` は節見出し h2 にも使う形へ広げた）
 2. サマリー Top10 空状態（決定17）: `.section-body` の中に
    `.note` で「値動きのデータはまだありません。」
 3. CONFIRM_DIALOGS_ENABLED 削除（決定12）: 設定項目を廃止し
@@ -97,11 +98,12 @@ def test_css_heading_rule_covers_h1_h2_h3():
     assert "margin: 20px 0 8px" in body, body
 
 
-def test_css_pagehead_targets_h1_not_h2():
-    body = _css_rule(".pagehead h1")
+def test_css_pagehead_targets_h1_and_h2():
+    # #838: 投資信託の節見出し（h2）も見出しと「？」の
+    # 横並び行（案B）にするため、.pagehead の余白手当ては
+    # h1 と h2 の両方に効かせる（旧仕様は h1 のみだった）。
+    body = _css_rule(".pagehead h1, .pagehead h2")
     assert "margin: 0" in body, body
-    selectors = [sel for sel, _ in _css_rules()]
-    assert ".pagehead h2" not in selectors
 
 
 def test_css_defines_visually_hidden():
