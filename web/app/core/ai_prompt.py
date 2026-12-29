@@ -4,6 +4,8 @@
 置く。実行や永続化は持たない。
 """
 
+from app.core.ai_settings import strip_skill_frontmatter
+
 # system の基本姿勢はアプリ固定（Issue #472）。接続ごとの
 # プロンプトは廃止した。既存の列は残すが使わない。
 # 文脈へ相談開始時に数値を足す（Issue #472）ため、文脈にある
@@ -93,11 +95,16 @@ REQUEST_BRIDGE = (
 
 
 def build_messages(skill_markdown, context, request):
-    """固定system → スキル本文 → 文脈 → 要望 の順に組み立てる。"""
-    user_parts = [skill_markdown, context]
+    """固定system → スキル本文 → 文脈 → 要望 の順に組み立てる。
+
+    スキルのフロントマター（人間がスキルを選ぶための name／
+    description）はモデルへ渡さず、本文だけを渡す（Issue #830）。
+    """
+    skill_body = strip_skill_frontmatter(skill_markdown)
+    user_parts = [skill_body, context]
     if request and request.strip():
         body = request.strip()
-        if skill_markdown:
+        if skill_body and skill_body.strip():
             body = f"{REQUEST_BRIDGE}\n{body}"
         user_parts.append(f"## 要望\n{body}")
     return [

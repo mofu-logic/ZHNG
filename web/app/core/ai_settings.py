@@ -53,43 +53,76 @@ def sampling_params(row):
     return {name: row.get(name) for name in SAMPLING_PARAM_NAMES}
 
 
-def parse_skill_frontmatter(markdown):
-    """Markdown 先頭のフロントマターから (name, description) を引く。
+def _split_skill_frontmatter(markdown):
+    """先頭のフロントマターを (項目dict, 本文) に分ける。
 
-    フロントマターが無い、または name が無い／空の場合は ValueError。
+    フロントマターが無い、閉じていない、または name が無い／空の
+    場合は ValueError。本文は閉じの区切りの次の行からそのまま
+    （改行形式も含め）返す。
     """
     if not markdown or not markdown.strip():
         raise ValueError(
             "フロントマター（frontmatter）に name（名前）がありません:"
             "先頭に --- で囲んだフロントマターを付け、name を指定してください"
         )
-    lines = markdown.splitlines()
+    lines = markdown.splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
         raise ValueError(
             "フロントマター（frontmatter）がありません:"
             "先頭に --- で囲んだフロントマターを付け、name を指定してください"
         )
     fields = {}
-    closed = False
-    for line in lines[1:]:
+    body = None
+    for index, line in enumerate(lines[1:], start=1):
         if line.strip() == "---":
-            closed = True
+            body = "".join(lines[index + 1:])
             break
         if ":" in line:
             key, value = line.split(":", 1)
             fields[key.strip()] = value.strip().strip('"').strip("'")
-    if not closed:
+    if body is None:
         raise ValueError(
             "フロントマター（frontmatter）が閉じていません:"
             "--- で囲み、name を指定してください"
         )
-    name = (fields.get("name") or "").strip()
-    if not name:
+    if not (fields.get("name") or "").strip():
         raise ValueError(
             "フロントマター（frontmatter）に name（名前）がありません:"
             "name を指定してください"
         )
+    return fields, body
+
+
+def parse_skill_frontmatter(markdown):
+    """Markdown 先頭のフロントマターから (name, description) を引く。
+
+    フロントマターが無い、または name が無い／空の場合は ValueError。
+    """
+    fields, _body = _split_skill_frontmatter(markdown)
+    name = (fields.get("name") or "").strip()
     return name, (fields.get("description") or "").strip()
+
+
+def strip_skill_frontmatter(markdown):
+    """モデルへ渡す文面用に、先頭のフロントマターを取り除く。
+
+    フロントマターは人間がスキルを選ぶための情報（name／
+    description）であり、保存形式と画面表示はそのままに、モデルへ
+    渡す組み立てでだけ除去する（Issue #830）。認識できる
+    フロントマター（name があるもの）だけを取り除き、無い文面・
+    閉じていない文面・name の無い区切りブロックは、本文を
+    失わないようそのまま返す。除去後に残る本文先頭の空行は落とす。
+    """
+    if not markdown:
+        return markdown
+    try:
+        _fields, body = _split_skill_frontmatter(markdown)
+    except ValueError:
+        return markdown
+    lines = body.splitlines(keepends=True)
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    return "".join(lines)
 
 
 def connection_out(row):
