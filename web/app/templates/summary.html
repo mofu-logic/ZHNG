@@ -95,6 +95,7 @@
   </span>
 </div>
 <div class="inline-error" id="ir-check-error" role="alert">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
+<div id="ir-check-results">
 {% if ir_check %}
 {% if ir_check.previous %}<div class="note">前回の実行：{{ ir_check.previous.finished_at_text }}（{{ ir_check.previous.done_count }}／{{ ir_check.previous.total_count }}銘柄）</div>{% endif %}
 {% if ir_check["items"] %}
@@ -124,6 +125,7 @@
 {% else %}
 <div class="note">保有株のニュースの取得はまだ実行されていません。</div>
 {% endif %}
+</div>
 </div>
 
 <h2>希望購入価格に到達した購入候補</h2>
@@ -226,7 +228,13 @@
         }
         setTimeout(pollIrCheck, 10000);
       } else {
-        location.reload();
+        // 完了したら再読み込みせず、結果の節だけを差し替えて
+        // 取得ボタンとAI選択を戻す（#832）。
+        hideIrRunning();
+        irError.textContent = s.error || '';
+        irBtn.disabled = false;
+        irConnection.disabled = false;
+        await refreshPageRegions(['ir-check-results']);
       }
     } catch (e) { setTimeout(pollIrCheck, 15000); }
   }
