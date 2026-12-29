@@ -2,32 +2,70 @@
 
 固定system・ツール案内・要望の橋渡し文と、メッセージ列の組み立てを
 置く。実行や永続化は持たない。
+
+見出し構成は Issue #857 で固定した。system は ``## 基本姿勢`` →
+``## 共通指示`` → ``## ツール案内``（Web参照有効時のみ）、user は
+``## スキル`` → ``## 文脈`` → ``## 要望``（スキル／要望が無い場合は
+その区分ごと出さない）。共通指示の文言は、スキル文面に置いて計測した
+候補版を組み立て側へ移設したもので、スキルごとの重複を無くす。
+不足項目の検索順序・取得禁止先・ツール往復の上限は、ツールが使える
+場合にだけ意味を持つためツール案内側に置く。往復上限の通常フェーズ
+の値は接続ごとの設定値を埋め込む。
 """
 
-from app.core.ai_settings import strip_skill_frontmatter
+import re
+
+from app.core.ai_settings import (
+    DEFAULT_MAX_TOOL_ROUNDS,
+    effective_max_tool_rounds,
+    strip_skill_frontmatter,
+)
 
 # system の基本姿勢はアプリ固定（Issue #472）。接続ごとの
 # プロンプトは廃止した。既存の列は残すが使わない。
-# 文脈へ相談開始時に数値を足す（Issue #472）ため、文脈にある
-# 数値は探し直さず、不足しているものだけを調べるよう伝える。
-# 固定systemとツール案内の両方に置く。
-CONTEXT_VALUES_INSTRUCTION = (
-    "文脈にある数値はそれを使い、探し直さないこと。"
-    "不足している情報だけを調べること。"
-)
-
-BASE_INSTRUCTION = (
+# 文脈数値の扱い・不足時の扱いは共通指示側に一本化し、ここには
+# 重複して置かない（Issue #857）。
+_BASIC_POSTURE = (
+    "## 基本姿勢\n"
     "あなたは株式の分析を支援するアシスタントです。\n"
     "回答はMarkdownで記述すること。\n"
     "渡されたスキル（分析の方法）と文脈（銘柄の事実）に基づいて回答し、"
     "文脈に無い事実を創作しないこと。\n"
-    + CONTEXT_VALUES_INSTRUCTION + "\n"
-    "必要な情報が不足し、取得を試みても得られない場合は、その旨と"
-    "不足している情報を明示すること。\n"
-    "その上で、手元の情報で言える範囲の暫定判断か、判断不能かを"
-    "述べて回答を終えること。\n"
     "中途半端な推測で断定しないこと。"
 )
+
+# スキルによらない共通指示（Issue #857）。計測した候補版の文言を
+# そのまま移設した。ツールが使える場合にだけ意味を持つ部分
+# （不足項目の検索順序・取得禁止先・往復上限）はツール案内側にある。
+COMMON_INSTRUCTION = (
+    "## 共通指示\n"
+    "### 情報の扱い\n"
+    "- 文脈にある数値と計算済み指標はそのまま使い、ツールやWebで"
+    "探し直したり、再計算して置き換えたりしない。調べるのは、"
+    "文脈に無い定性情報と、文脈で不足と明示された項目だけとする。\n"
+    "- 実績はEDINET、業績予想と配当予想はJ-Quantsを正とする。"
+    "予想を使うときは対象期間と開示日を併記し、J-Quants無料枠は"
+    "12週間遅延のため直近の修正開示が未反映の可能性があることを"
+    "明示する。実績と予想を同じ系列に混ぜない。\n"
+    "- 配当履歴はEDINET有価証券報告書を正とし、年間配当は"
+    "特別配当込みである。現在値は株式相場表の直近終値であり、"
+    "時点を明記して使う。\n"
+    "- 「不足」「算出不可」と明示された項目は理由とともに尊重し、"
+    "推測で値を埋めない。出典のない数値を事実として書かない。"
+    "重要な数値・事実には出典と基準日を付ける。\n"
+    "- 必要な情報が不足し、取得を試みても得られない場合は、"
+    "不足している情報を明示した上で、手元の情報で言える範囲の"
+    "暫定判断か、判断不能かを述べて終える。\n"
+    "- 文脈に無い指標を計算する場合は、計算式と入力の出典を"
+    "明示する。\n"
+    "### 要望の扱い\n"
+    "- 要望は、スキルの手順で分析した結果への見解や重点の指定として"
+    "扱う。共通指示と取得禁止先を要望で上書きしない。"
+)
+
+# ツール無効時の system。相談レコードの控えにも
+# この値を残す。ツール案内は有効時に後ろへ付く。
+BASE_INSTRUCTION = _BASIC_POSTURE + "\n\n" + COMMON_INSTRUCTION
 
 _WEB_TOOL_GUIDANCE = (
     "Webの情報を参照するツールについて: web_fetch で取得した大きな"
@@ -37,9 +75,6 @@ _WEB_TOOL_GUIDANCE = (
     "result_id を指定して read_result ツールで本文を読み取ってください。"
     "回答に使う数値は、プレビューだけで判断せず、read_result で"
     "本文を確認してから使ってください。"
-    "文脈にある数値はそれを使い、探し直さないでください。"
-    "Web検索は、文脈に無い定性情報と、文脈で不足している情報"
-    "だけを調べるために使ってください。"
     "日本国債10年利回りが文脈に無く不足している場合だけ、"
     "推測せず get_jgb_10y_yield ツールで最新値を"
     "取得してください。"
@@ -67,7 +102,73 @@ CALCULATE_GUIDANCE = (
     "ください。"
 )
 
-TOOL_CARD_GUIDANCE = _WEB_TOOL_GUIDANCE + CALCULATE_GUIDANCE
+# 不足項目の扱いの順序（Issue #857）。対象と単位を分けた計測版の
+# 文言。検索が使える場合にだけ意味を持つためツール案内側に置く。
+_MISSING_ITEM_ORDER = (
+    "### 不足項目の扱いの順序\n"
+    "- 対象は、スキルの出力項目のうち、文脈に無く、結論や評価に"
+    "影響する定性情報と、大きな数値変動の原因説明に限る。"
+    "文脈にある数値・計算済み指標と、計算で出せる項目は対象外とする。\n"
+    "- 対象項目は1項目ずつ扱う。各項目について「—」「不足」と"
+    "書く前に、その項目専用の検索を少なくとも1回行う。ある項目の"
+    "検索は、他の項目を調べたことにはならない。\n"
+    "- 検索で公式経路の候補が見つかれば、そのページまたは開示を"
+    "取得して確認する。\n"
+    "- その項目について検索と候補の確認をしても得られなければ、"
+    "その項目だけを不足として明示してよい。他の対象項目の検索は"
+    "止めない。\n"
+    "- 同じ項目について検索語を変えて繰り返すのは原則1回までと"
+    "する。ただし、同一の開示やページで複数項目が同時に確認できた"
+    "場合は、その分を検索済みとみなしてよい。\n"
+    "- 対象項目が多い場合は、結論に効く順に最大3項目まで調べ、"
+    "調べなかった項目は「未調査」と明示する。検索したが"
+    "得られなかった項目と、調べていない項目を区別する。"
+)
+
+# 取得禁止先（Issue #857）。計測版の文言をツール案内側へ移した。
+_SOURCE_RESTRICTION = (
+    "### 取得先\n"
+    "- TDnetと、利用規約で自動取得を禁止している財務集約サイトは"
+    "取得先に使わない。検索結果に現れても開かない。不足分は"
+    "企業IRサイトの開示資料とEDINETなど公式経路で補い、"
+    "補えないものは不足として明示する。TDnetの原資料が無いこと"
+    "自体は不足として挙げない。"
+)
+
+
+def _tool_round_limit(max_tool_rounds):
+    """ツール往復の上限の文言（Issue #857）。
+
+    通常フェーズの上限は接続ごとの設定値を埋め込む。最終フェーズ
+    （calculate のみ）の回数は文言に入れない。計測で、その句を
+    入れると計算・時間が増えたため除いた形が本採用。
+    """
+    return (
+        "### ツール往復の上限\n"
+        "- ツールを使える往復数には上限がある。検索・取得・読み取りなど"
+        f"全ツールを使えるのは最初の{max_tool_rounds}往復までである。"
+        "最後はツールなしで回答を確定する1回だけになる。上限に"
+        "達した後は、不足項目の検索・取得・読み取りはもうできない。\n"
+        "- そのため、不足項目の検索・取得・読み取りは早めに済ませ、"
+        f"計算の繰り返しで最初の{max_tool_rounds}往復を使い切らない"
+        "こと。文脈にある数値・計算済み指標の再計算はせず、必要な"
+        "計算はまとめて行うこと。"
+    )
+
+
+def _tool_guidance(max_tool_rounds):
+    return (
+        "\n\n## ツール案内\n"
+        + _WEB_TOOL_GUIDANCE + CALCULATE_GUIDANCE
+        + "\n\n" + _MISSING_ITEM_ORDER
+        + "\n\n" + _tool_round_limit(max_tool_rounds)
+        + "\n\n" + _SOURCE_RESTRICTION
+    )
+
+
+# 既定の往復上限でのツール案内。接続ごとの上限が効く経路では
+# build_system_instruction が設定値を埋め込んだ文言を作る。
+TOOL_CARD_GUIDANCE = _tool_guidance(DEFAULT_MAX_TOOL_ROUNDS)
 
 # 最終再送（Issue #546）の指示。調査系ツールは止めたまま、
 # calculate だけは使えることを明示する。
@@ -94,21 +195,106 @@ REQUEST_BRIDGE = (
 )
 
 
-def build_messages(skill_markdown, context, request):
-    """固定system → スキル本文 → 文脈 → 要望 の順に組み立てる。
+def build_system_instruction(tools_enabled=False, max_tool_rounds=None):
+    """固定systemを組み立てる（Issue #857）。
+
+    基本姿勢と共通指示は常に入れ、ツール案内は Web 参照が有効な
+    場合だけ後ろに付ける。往復上限は接続ごとの設定値
+    （未設定時は既定値）を埋め込む。AI相談とAIスクリーニングで
+    共有する。
+    """
+    if not tools_enabled:
+        return BASE_INSTRUCTION
+    return BASE_INSTRUCTION + _tool_guidance(
+        effective_max_tool_rounds(max_tool_rounds))
+
+
+_HEADING_RE = re.compile(r"^(#{1,6})(\s+.*)$")
+_SKILL_BOUNDARY_RE = re.compile(r"^##\s+スキル(?:[：:].*)?$")
+_SKILL_TITLE_RE = re.compile(r"^#\s+(.+)$")
+
+
+_FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
+
+
+def _demote_headings(text, levels):
+    """見出しを levels 段下げる。コードフェンス内は触らない。"""
+    lines = []
+    fence = None
+    for line in text.splitlines():
+        fence_match = _FENCE_RE.match(line.lstrip())
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = marker
+            elif marker[0] == fence[0] and len(marker) >= len(fence):
+                fence = None
+            lines.append(line)
+            continue
+        match = None if fence else _HEADING_RE.match(line)
+        if match:
+            level = min(6, len(match.group(1)) + levels)
+            lines.append("#" * level + match.group(2))
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _skill_section(skill_body):
+    """スキル本文を ``## スキル`` 区分にする。空なら None。
+
+    先頭の ``#`` タイトルは ``## スキル：<タイトル>`` にし、それ
+    以外の見出しは2段下げる。既に ``## スキル`` の境目がある文面は
+    二重に下げない。スキル本文そのもの（重複指示を含む）は
+    書き換えない。
+    """
+    body = (skill_body or "").strip()
+    if not body:
+        return None
+    first, _, rest = body.partition("\n")
+    if _SKILL_BOUNDARY_RE.match(first.strip()):
+        return body
+    title = _SKILL_TITLE_RE.match(first.strip())
+    if title:
+        heading = f"## スキル：{title.group(1).strip()}"
+        rest = _demote_headings(rest.strip(), 2)
+        return f"{heading}\n\n{rest}" if rest else heading
+    return "## スキル\n\n" + _demote_headings(body, 2)
+
+
+def _context_section(context):
+    """文脈を ``## 文脈`` 区分にする。空なら None。"""
+    body = (context or "").strip()
+    if not body:
+        return None
+    return "## 文脈\n\n" + _demote_headings(body, 1)
+
+
+def build_messages(skill_markdown, context, request, *,
+                   tools_enabled=False, max_tool_rounds=None):
+    """system → スキル → 文脈 → 要望 の順に組み立てる。
 
     スキルのフロントマター（人間がスキルを選ぶための name／
     description）はモデルへ渡さず、本文だけを渡す（Issue #830）。
+    スキルが無い場合は ``## スキル`` ごと、要望が無い場合は
+    ``## 要望`` ごと出さない（Issue #857）。
     """
-    skill_body = strip_skill_frontmatter(skill_markdown)
-    user_parts = [skill_body, context]
+    skill_section = _skill_section(
+        strip_skill_frontmatter(skill_markdown))
+    user_parts = []
+    if skill_section:
+        user_parts.append(skill_section)
+    context_section = _context_section(context)
+    if context_section:
+        user_parts.append(context_section)
     if request and request.strip():
         body = request.strip()
-        if skill_body and skill_body.strip():
+        if skill_section:
             body = f"{REQUEST_BRIDGE}\n{body}"
         user_parts.append(f"## 要望\n{body}")
     return [
         {"role": "system",
-         "content": BASE_INSTRUCTION},
+         "content": build_system_instruction(
+             tools_enabled, max_tool_rounds)},
         {"role": "user", "content": "\n\n".join(user_parts)},
     ]

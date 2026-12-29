@@ -154,18 +154,21 @@ def test_existing_base_instruction_wording_preserved():
 
 
 def test_build_messages_order_and_structure_unchanged():
-    # 組み立て順序（ベース指示 → スキル本文 → 文脈 → 要望）と
-    # メッセージ構成は従来どおりであること。
+    # 組み立て順序（ベース指示 → スキル → 文脈 → 要望。見出し構成は
+    # Issue #857）とメッセージ構成を確かめる。
     messages = ac.build_messages(SKILL, CONTEXT, REQUEST)
     assert [m["role"] for m in messages] == ["system", "user"]
     assert messages[0]["content"] == ac.BASE_INSTRUCTION
     user = messages[1]["content"]
-    assert user.index(SKILL) < user.index(CONTEXT) < user.index("## 要望")
+    assert user.index("## スキル：分析手順") < user.index("## 文脈") \
+        < user.index("## 要望")
     assert user.index("## 要望") < user.index(REQUEST)
 
 
 def test_build_messages_without_request_unchanged():
     messages = ac.build_messages(SKILL, CONTEXT, "")
     assert messages[0]["content"] == ac.BASE_INSTRUCTION
-    assert messages[1]["content"] == f"{SKILL}\n\n{CONTEXT}"
+    assert messages[1]["content"] == (
+        "## スキル：分析手順\n\nスキル本文のマーカーです。\n\n"
+        "## 文脈\n\n### 銘柄の事実\n文脈のマーカーです。")
     assert "## 要望" not in messages[1]["content"]
