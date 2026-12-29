@@ -53,7 +53,7 @@ def test_assets_page_table_form(client):
     # 公的年金は金額以降の列分を使って1行に収める
     public_row = pension.select("tbody tr[data-item-id]")[0]
     assert "65歳時点の受給見込額" in public_row.get_text()
-    assert "円／年（合計に含めません）" in public_row.get_text()
+    assert "円／年（小計に含めません）" in public_row.get_text()
     assert public_row.select_one("td[colspan]") is not None
     # 削除不可の項目（株）には削除ボタンが無く、削除可（銀行預金）にはある
     assert soup.select_one('button[aria-label="株を削除する"]') is None
