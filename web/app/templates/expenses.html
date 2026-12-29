@@ -43,10 +43,10 @@
   <div class="expense-section-head">
     <h2>{{ cat.label }}</h2>
     <span class="note">{{ cat.description }}</span>
-    <span class="expense-subtotal">小計（年額換算） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span>
   </div>
   <div class="section-body">
     <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
+    <div class="category-item-block">
     <div class="tblwrap category-item-table"><table>
       <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">年額換算</th><th scope="col">操作</th></tr></thead>
       <tbody>
@@ -58,6 +58,8 @@
                 title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
       </tbody>
     </table></div>
+    <div class="category-subtotal-row"><span class="expense-subtotal">小計（年額換算） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
+    </div>
     <template data-row-template>{{ expense_row(cat, {'id': '', 'name': '新しい項目', 'amount_yen': 0, 'period': 'annual', 'period_label': '円／年', 'period_editable': true, 'annual_amount_yen': 0}, false) }}</template>
   </div>
 </section>
