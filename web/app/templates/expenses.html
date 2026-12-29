@@ -2,13 +2,13 @@
 {% block title_suffix %} - 費用{% endblock %}
 {% block content %}
 <h1>費用</h1>
-<p class="note">年間のコストの基礎値を分類ごとに管理します。合計は年額換算で表示します。</p>
+<p class="note">年間のコストの基礎値を分類ごとに管理します。合計は1年目の金額で表示します。</p>
 
 <div class="kpis">
   <div class="kpi">
-    <div class="k">費用合計（年額換算）</div>
+    <div class="k">費用合計（1年目）</div>
     <div class="v" id="expense-total">{{ total_annual_yen|yen }}円</div>
-    <div class="t">月額の項目は12倍して年額換算します</div>
+    <div class="t">1年目の生活費、住居費・個別費用、税・社会保険の合計です。<br>一度だけ、初年度以外の費用は含みません。</div>
   </div>
 </div>
 
@@ -38,6 +38,55 @@
       </tr>
 {% endmacro %}
 
+{# 住居費・個別費用の行（#854）。固定列は項目名・タイプだけ。
+   内容はタイプごとに必要な入力だけを文章の形で出し、時期を
+   先に置く。入力途中の空欄は未設定としてそのまま残すため、
+   金額・年数・毎月／毎年の現在値は行の data 属性にも持ち、
+   タイプ切替で表示されなくなっても保持する。 #}
+{% macro housing_detail(item, display_name) %}
+        <td class="expense-detail" data-detail-cell>
+        {% if item.item_type == "periodic" %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">年に一度 </span><input type="number" class="expense-detail-amount" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% elif item.item_type == "once" %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">年目に </span><input type="number" class="expense-detail-amount expense-detail-amount-once" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% elif item.item_type in ("until", "from") %}
+          <input type="number" class="expense-years" data-field="years" value="{{ item.years if item.years is not none else '' }}"
+                 min="1" step="1" aria-label="{{ display_name }}の年数"><span class="word">{{ "年目まで " if item.item_type == "until" else "年目以降 " }}</span><select data-field="period" aria-label="{{ display_name }}の払い方">
+            <option value=""{% if not item.period %} selected{% endif %}>選択</option>
+            <option value="monthly"{% if item.period == "monthly" %} selected{% endif %}>毎月</option>
+            <option value="annual"{% if item.period == "annual" %} selected{% endif %}>毎年</option>
+          </select><input type="number" class="expense-detail-amount" data-field="amount_yen" value="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+                 min="0" step="1" aria-label="{{ display_name }}の金額"><span class="word">円</span>
+        {% endif %}
+        </td>
+{% endmacro %}
+
+{% macro housing_row(cat, item, alt) %}
+{% set display_name = item.name if item.name else "新しい項目" %}
+      <tr class="housing-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}"
+          data-state-amount="{{ item.amount_yen if item.amount_yen is not none else '' }}"
+          data-state-years="{{ item.years if item.years is not none else '' }}"
+          data-state-period="{{ item.period if item.period else '' }}">
+        <td><input type="text" class="expense-name-housing" data-field="name" value="{{ item.name }}"
+               maxlength="100" placeholder="項目名" aria-label="{{ cat.label }}の項目名"></td>
+        <td><select class="expense-type" data-field="item_type" aria-label="{{ display_name }}のタイプ">
+          <option value=""{% if not item.item_type %} selected{% endif %}>選択してください</option>
+          {% for t in item_types %}
+          <option value="{{ t.key }}"{% if item.item_type == t.key %} selected{% endif %}>{{ t.label }}</option>
+          {% endfor %}
+        </select></td>
+        {{ housing_detail(item, display_name) }}
+        <td><span class="expense-annual" data-annual-for="{{ item.id }}">{% if item.first_year_amount_yen is not none %}{{ item.first_year_amount_yen|yen }}円{% else %}―{% endif %}</span></td>
+        <td class="item-op-cell nowrap"><button type="button" class="delbtn" data-delete-id="{{ item.id }}"
+                data-delete-name="{{ display_name }}"
+                aria-label="{{ display_name }}を削除する">削除</button></td>
+      </tr>
+{% endmacro %}
+
 {% for cat in categories %}
 <section class="expense-section">
   <div class="expense-section-head">
@@ -48,19 +97,36 @@
     <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
     <div class="category-item-block">
     <div class="tblwrap category-item-table"><table>
+      {% if cat.key == "housing_individual" %}
+      <thead><tr><th scope="col">項目名</th><th scope="col">タイプ</th><th scope="col">内容</th><th scope="col">開始時の年額</th><th scope="col">操作</th></tr></thead>
+      {% else %}
       <thead><tr><th scope="col">項目名</th><th scope="col">金額</th><th scope="col">年額換算</th><th scope="col">操作</th></tr></thead>
+      {% endif %}
       <tbody>
       {% for item in cat["items"] %}
+      {% if cat.key == "housing_individual" %}
+      {{ housing_row(cat, item, loop.index is even) }}
+      {% else %}
       {{ expense_row(cat, item, loop.index is even) }}
+      {% endif %}
       {% endfor %}
-      <tr class="add-row"><td colspan="4"><button type="button" class="rowbtn expense-add" data-add-category="{{ cat.key }}"
+      <tr class="add-row"><td colspan="{{ 5 if cat.key == 'housing_individual' else 4 }}"><button type="button" class="rowbtn expense-add" data-add-category="{{ cat.key }}"
                 aria-label="{{ cat.label }}の項目を追加する"
                 title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
       </tbody>
     </table></div>
+    {% if cat.key == "housing_individual" %}
+    <div class="category-subtotal-row"><span class="expense-subtotal">小計（開始時の年額・費用合計に含めます） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
+    <div class="once-note"><span class="expense-subtotal" data-once-total-for="{{ cat.key }}">{% if cat.once_total_yen %}一度だけの費用 合計 {{ cat.once_total_yen|yen }}円（小計に含めません）{% endif %}</span></div>
+    {% else %}
     <div class="category-subtotal-row"><span class="expense-subtotal">小計（年額換算） <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_annual_yen|yen }}円</strong></span></div>
+    {% endif %}
     </div>
+    {% if cat.key == "housing_individual" %}
+    <template data-row-template>{{ housing_row(cat, {'id': '', 'name': '', 'item_type': none, 'amount_yen': none, 'period': none, 'years': none, 'first_year_amount_yen': none}, false) }}</template>
+    {% else %}
     <template data-row-template>{{ expense_row(cat, {'id': '', 'name': '新しい項目', 'amount_yen': 0, 'period': 'annual', 'period_label': '円／年', 'period_editable': true, 'annual_amount_yen': 0}, false) }}</template>
+    {% endif %}
   </div>
 </section>
 {% endfor %}
@@ -79,11 +145,21 @@
       const el = document.querySelector(
         '[data-subtotal-for="' + cat.key + '"]');
       if (el) el.textContent = formatYen(cat.subtotal_annual_yen);
+      const once = document.querySelector(
+        '[data-once-total-for="' + cat.key + '"]');
+      if (once) {
+        once.textContent = cat.once_total_yen
+          ? '一度だけの費用 合計 ' + formatYen(cat.once_total_yen)
+            + '（小計に含めません）'
+          : '';
+      }
       cat.items.forEach(item => {
         const annual = document.querySelector(
           '[data-annual-for="' + item.id + '"]');
         if (annual) {
-          annual.textContent = formatYen(item.annual_amount_yen);
+          // 初年度にかからない・未完成の行は「0円」でなく「―」
+          annual.textContent = item.first_year_amount_yen === null
+            ? '―' : formatYen(item.first_year_amount_yen);
         }
       });
     });
@@ -95,8 +171,9 @@
     view.categories.forEach(cat => {
       cat.items.forEach(item => {
         const row = document.querySelector(
-          '.expense-row[data-item-id="' + item.id + '"]');
+          'tr[data-item-id="' + item.id + '"]');
         if (!row) return;
+        const displayName = item.name || '新しい項目';
         const amount = row.querySelector('.expense-amount');
         if (amount) {
           amount.setAttribute(
@@ -107,10 +184,21 @@
         if (period) {
           period.setAttribute('aria-label', item.name + 'の単位');
         }
+        const type = row.querySelector('.expense-type');
+        if (type) {
+          type.setAttribute('aria-label', displayName + 'のタイプ');
+          row.querySelectorAll('[data-detail-cell] [data-field]')
+            .forEach(el => {
+              const suffix = el.dataset.field === 'years' ? 'の年数'
+                : el.dataset.field === 'period' ? 'の払い方'
+                : 'の金額';
+              el.setAttribute('aria-label', displayName + suffix);
+            });
+        }
         const del = row.querySelector('[data-delete-id]');
         if (del) {
-          del.dataset.deleteName = item.name;
-          del.setAttribute('aria-label', item.name + 'を削除する');
+          del.dataset.deleteName = displayName;
+          del.setAttribute('aria-label', displayName + 'を削除する');
         }
       });
     });
@@ -125,6 +213,33 @@
   // 入力が完了した時点で項目ごとに保存し、成功はトースト、失敗は
   // 理由を残して値を保存前に戻す（資産画面・設定画面と同じ方式）。
   let saveChain = Promise.resolve();
+  function enqueueSave(run) {
+    saveChain = saveChain.then(run, run);
+  }
+  async function putItem(row, payload) {
+    let r;
+    try {
+      r = await fetch('/api/v1/expense-items/' + row.dataset.itemId, {
+        method: 'PUT',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      errorEl.textContent =
+        '保存できませんでした。通信状態を確認してください。';
+      return null;
+    }
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      errorEl.textContent = (typeof d.detail === 'string' && d.detail)
+        ? d.detail
+        : r.status === 422
+          ? '入力内容が正しくありません。値を確認して再度入力してください。'
+          : ('保存できませんでした（' + r.status + '）');
+      return null;
+    }
+    return await r.json();
+  }
   async function saveRow(row) {
     const payload = {};
     let invalid = false;
@@ -144,39 +259,159 @@
       payload[el.dataset.field] = el.dataset.field === 'amount_yen'
         ? Number(el.value) : el.value;
     });
-    let r;
-    try {
-      r = await fetch('/api/v1/expense-items/' + row.dataset.itemId, {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(payload),
-      });
-    } catch (err) {
-      errorEl.textContent =
-        '保存できませんでした。通信状態を確認してください。';
+    const view = await putItem(row, payload);
+    if (!view) {
       rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
       return;
     }
-    if (!r.ok) {
-      const d = await r.json().catch(() => ({}));
-      errorEl.textContent = (typeof d.detail === 'string' && d.detail)
-        ? d.detail
-        : r.status === 422
-          ? '入力内容が正しくありません。値を確認して再度入力してください。'
-          : ('保存できませんでした（' + r.status + '）');
-      rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
-      return;
-    }
-    const view = await r.json();
     applyTotals(view);
     applyItemLabels(view);
     remember(row);
     errorEl.textContent = '';
     showToast('保存しました');
   }
+
+  // 住居費・個別費用（#854）: 入力途中の空欄も未設定として
+  // 保存し、再読み込み後も残す。タイプ切替では表示されない
+  // 入力値も行の状態として保持して送る。
+  function housingState(row) {
+    return {
+      name: row.querySelector('[data-field="name"]').value,
+      item_type: row.querySelector('[data-field="item_type"]').value,
+      amount: row.dataset.stateAmount,
+      years: row.dataset.stateYears,
+      period: row.dataset.statePeriod,
+    };
+  }
+  function syncHousingState(row) {
+    row.querySelectorAll('[data-detail-cell] [data-field]')
+      .forEach(el => {
+        if (el.dataset.field === 'amount_yen') {
+          row.dataset.stateAmount = el.value;
+        } else if (el.dataset.field === 'years') {
+          row.dataset.stateYears = el.value;
+        } else if (el.dataset.field === 'period') {
+          row.dataset.statePeriod = el.value;
+        }
+      });
+  }
+  function rememberHousing(row) {
+    row.dataset.prevState = JSON.stringify(housingState(row));
+  }
+  function wordSpan(text) {
+    const s = document.createElement('span');
+    s.className = 'word';
+    s.textContent = text;
+    return s;
+  }
+  function numberInput(cls, value, min, label) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = cls;
+    input.value = value;
+    input.min = String(min);
+    input.step = '1';
+    input.setAttribute('aria-label', label);
+    return input;
+  }
+  // 内容欄はタイプごとに必要な入力だけを文章の形で組み立てる。
+  // 「毎月／毎年」は期間限定・将来開始だけに出す。
+  function buildHousingDetail(row) {
+    const state = housingState(row);
+    const displayName = state.name.trim() || '新しい項目';
+    const cell = row.querySelector('[data-detail-cell]');
+    cell.textContent = '';
+    if (!state.item_type) return;
+    const years = numberInput(
+      'expense-years', state.years, 1, displayName + 'の年数');
+    years.dataset.field = 'years';
+    const amount = numberInput(
+      'expense-detail-amount'
+        + (state.item_type === 'once'
+           ? ' expense-detail-amount-once' : ''),
+      state.amount, 0, displayName + 'の金額');
+    amount.dataset.field = 'amount_yen';
+    if (state.item_type === 'periodic') {
+      cell.append(years, wordSpan('年に一度 '), amount, wordSpan('円'));
+      return;
+    }
+    if (state.item_type === 'once') {
+      cell.append(years, wordSpan('年目に '), amount, wordSpan('円'));
+      return;
+    }
+    const period = document.createElement('select');
+    period.dataset.field = 'period';
+    period.setAttribute('aria-label', displayName + 'の払い方');
+    [['', '選択'], ['monthly', '毎月'], ['annual', '毎年']]
+      .forEach(([value, label]) => {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label;
+        if (value === state.period) opt.selected = true;
+        period.appendChild(opt);
+      });
+    cell.append(
+      years,
+      wordSpan(state.item_type === 'until' ? '年目まで ' : '年目以降 '),
+      period, amount, wordSpan('円'));
+  }
+  function restoreHousing(row) {
+    const prev = JSON.parse(row.dataset.prevState);
+    row.querySelector('[data-field="name"]').value = prev.name;
+    row.querySelector('[data-field="item_type"]').value = prev.item_type;
+    row.dataset.stateAmount = prev.amount;
+    row.dataset.stateYears = prev.years;
+    row.dataset.statePeriod = prev.period;
+    buildHousingDetail(row);
+  }
+  async function saveHousingRow(row) {
+    syncHousingState(row);
+    let invalid = false;
+    row.querySelectorAll('[data-detail-cell] input')
+      .forEach(el => { if (!el.checkValidity()) invalid = true; });
+    if (invalid) {
+      errorEl.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      restoreHousing(row);
+      return;
+    }
+    const state = housingState(row);
+    const payload = {
+      name: state.name,
+      amount_yen: state.amount === '' ? null : Number(state.amount),
+      period: state.period || null,
+      item_type: state.item_type || null,
+      years: state.years === '' ? null : Number(state.years),
+    };
+    const view = await putItem(row, payload);
+    if (!view) {
+      restoreHousing(row);
+      return;
+    }
+    applyTotals(view);
+    applyItemLabels(view);
+    rememberHousing(row);
+    errorEl.textContent = '';
+    showToast('保存しました');
+  }
+  function wireHousingRow(row) {
+    rememberHousing(row);
+    row.addEventListener('change', event => {
+      // タイプ切替では、切替前の入力値を保持したまま内容欄を
+      // そのタイプの形に組み替えてから保存する。
+      if (event.target.dataset.field === 'item_type') {
+        syncHousingState(row);
+        buildHousingDetail(row);
+      }
+      enqueueSave(() => saveHousingRow(row));
+    });
+    const del = row.querySelector('[data-delete-id]');
+    if (del) del.addEventListener('click', () => deleteRow(row, del));
+  }
+
   // 縞と空状態は、行の増減のたびにその節だけ付け直す。
   function refreshSection(section) {
-    const rows = section.querySelectorAll('.expense-row[data-item-id]');
+    const rows = section.querySelectorAll('tr[data-item-id]');
     rows.forEach((row, i) => row.classList.toggle('alt', i % 2 === 1));
     const note = section.querySelector('[data-empty-note]');
     if (note) note.hidden = rows.length > 0;
@@ -184,18 +419,19 @@
   function wireRow(row) {
     remember(row);
     row.addEventListener('change', () => {
-      const run = () => saveRow(row);
-      saveChain = saveChain.then(run, run);
+      enqueueSave(() => saveRow(row));
     });
     const del = row.querySelector('[data-delete-id]');
     if (del) del.addEventListener('click', () => deleteRow(row, del));
   }
   document.querySelectorAll('.expense-row[data-item-id]').forEach(wireRow);
+  document.querySelectorAll('.housing-row[data-item-id]')
+    .forEach(wireHousingRow);
 
   // 追加：その分類の最後に項目を作り、再読み込みせずその場へ行を
   // 挿入して名前を編集できる状態で開く（#828。ページ全体の
   // 再読み込みは画面切り替えのクロスフェードとスクロールの跳びで
-  // ブレて見えるため）。追加項目は0円なので合計は変わらない。
+  // ブレて見えるため）。追加項目は合計に影響しない。
   document.querySelectorAll('[data-add-category]').forEach(btn => {
     btn.addEventListener('click', async () => {
       await withBusy(btn, async () => {
@@ -210,8 +446,23 @@
     const tpl = section.querySelector('[data-row-template]');
     const row = tpl.content.firstElementChild.cloneNode(true);
     row.dataset.itemId = item.id;
-    const name = row.querySelector('.expense-name');
+    const name = row.querySelector('[data-field="name"]');
     name.value = item.name;
+    const del = row.querySelector('[data-delete-id]');
+    del.dataset.deleteId = item.id;
+    const annual = row.querySelector('.expense-annual');
+    annual.dataset.annualFor = item.id;
+    if (item.category === 'housing_individual') {
+      // 追加直後は項目名・タイプ・内容とも空（#854）
+      del.dataset.deleteName = '新しい項目';
+      del.setAttribute('aria-label', '新しい項目を削除する');
+      annual.textContent = '―';
+      btn.closest('tr').before(row);
+      wireHousingRow(row);
+      refreshSection(section);
+      name.focus();
+      return;
+    }
     const amount = row.querySelector('.expense-amount');
     amount.value = item.amount_yen;
     amount.setAttribute('aria-label',
@@ -221,11 +472,7 @@
       period.value = item.period;
       period.setAttribute('aria-label', item.name + 'の単位');
     }
-    const annual = row.querySelector('.expense-annual');
-    annual.dataset.annualFor = item.id;
     annual.textContent = formatYen(item.annual_amount_yen);
-    const del = row.querySelector('[data-delete-id]');
-    del.dataset.deleteId = item.id;
     del.dataset.deleteName = item.name;
     del.setAttribute('aria-label', item.name + 'を削除する');
     btn.closest('tr').before(row);

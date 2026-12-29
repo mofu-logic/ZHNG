@@ -55,6 +55,8 @@ def test_living_expenses_category_is_first_and_empty(client):
     assert [(c["key"], c["label"], c["description"])
             for c in view["categories"]] == [
         ("living_expenses", "生活費", "日常生活にかかる費用の基礎値"),
+        ("housing_individual", "住居費・個別費用",
+         "住居費と、時期によってかかり方が変わる個別費用の基礎値"),
         ("tax_social_insurance", "税・社会保険", "税金と社会保険料の基礎値"),
     ]
     living = view["categories"][0]
@@ -62,7 +64,7 @@ def test_living_expenses_category_is_first_and_empty(client):
     assert living["items"] == []
     assert living["subtotal_annual_yen"] == 0
     # 税・社会保険の初期項目は現行のまま
-    assert [i["name"] for i in view["categories"][1]["items"]] == [
+    assert [i["name"] for i in view["categories"][2]["items"]] == [
         "年金保険料", "付加年金", "健康保険", "住民税", "所得税"]
     assert view["total_annual_yen"] == 0
 
@@ -95,7 +97,7 @@ def test_living_subtotal_and_total_are_annualized(client):
     r = _put(client, pension, amount_yen=5_000)
     assert r.status_code == 200, r.text
     view = r.json()
-    assert view["categories"][1]["subtotal_annual_yen"] == 60_000
+    assert view["categories"][2]["subtotal_annual_yen"] == 60_000
     assert view["total_annual_yen"] == 180_000
 
 
@@ -139,9 +141,10 @@ def test_living_expenses_page(client):
     assert 'aria-label="項目Aの単位"' in html
     assert 'aria-label="項目Aの金額（円／月）"' in html
     assert 'aria-label="項目Aを削除する"' in html
-    # 小計・合計は年額換算。合計カード補足は現行のまま
+    # 小計は年額換算。合計カードは1年目の合計（Issue #854）
     assert "120,000円" in html
-    assert "月額の項目は12倍して年額換算します" in html
+    assert "費用合計（1年目）" in html
+    assert "1年目の生活費、住居費・個別費用、税・社会保険の合計です。" in html
 
 
 def test_living_expenses_empty_page(client):
@@ -166,20 +169,20 @@ def test_migration_allows_living_expenses(scratch_db):
     url = scratch_db_url(scratch_db.info.dbname)
     run_alembic(url, "upgrade", "0058_ir_dividend_periods")
     scratch_db.execute(
-        "INSERT INTO expense_items(category, kind, name, period)"
-        " VALUES ('tax_social_insurance', 'custom', '項目T', 'annual')")
+        "INSERT INTO expense_items(category, kind, name, amount_yen, period)"
+        " VALUES ('tax_social_insurance', 'custom', '項目T', 0, 'annual')")
     scratch_db.commit()
     with pytest.raises(psycopg.errors.CheckViolation):
         scratch_db.execute(
-            "INSERT INTO expense_items(category, kind, name, period)"
-            " VALUES ('living_expenses', 'custom', '項目A', 'monthly')")
+            "INSERT INTO expense_items(category, kind, name, amount_yen, period)"
+            " VALUES ('living_expenses', 'custom', '項目A', 0, 'monthly')")
     scratch_db.rollback()
 
     # head へ上げると生活費を入れられ、既存行は残る
     run_alembic(url, "upgrade", "head")
     scratch_db.execute(
-        "INSERT INTO expense_items(category, kind, name, period)"
-        " VALUES ('living_expenses', 'custom', '項目A', 'monthly')")
+        "INSERT INTO expense_items(category, kind, name, amount_yen, period)"
+        " VALUES ('living_expenses', 'custom', '項目A', 0, 'monthly')")
     scratch_db.commit()
     rows = scratch_db.execute(
         "SELECT category, name FROM expense_items ORDER BY id").fetchall()
@@ -194,6 +197,6 @@ def test_migration_allows_living_expenses(scratch_db):
     assert rows == [("tax_social_insurance", "項目T")]
     with pytest.raises(psycopg.errors.CheckViolation):
         scratch_db.execute(
-            "INSERT INTO expense_items(category, kind, name, period)"
-            " VALUES ('living_expenses', 'custom', '項目A', 'monthly')")
+            "INSERT INTO expense_items(category, kind, name, amount_yen, period)"
+            " VALUES ('living_expenses', 'custom', '項目A', 0, 'monthly')")
     scratch_db.rollback()

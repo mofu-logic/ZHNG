@@ -51,7 +51,7 @@ def _put(client, item, **overrides):
 def test_defaults_are_seeded_once(client):
     view = _view(client)
     assert [c["label"] for c in view["categories"]] == [
-        "生活費", "税・社会保険"]
+        "生活費", "住居費・個別費用", "税・社会保険"]
     items = _items(client)
     assert [(i["name"], i["period"]) for i in items] == [
         ("年金保険料", "monthly"),

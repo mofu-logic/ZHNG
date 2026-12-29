@@ -13,9 +13,10 @@ def test_expenses_add_delete_without_reload(client):
     assert "?added=" not in html
     assert "location.reload" not in html
     assert "location.href" not in html
-    # 分類ごとに挿入用の行雛形がある（生活費・税・社会保険）
-    assert html.count("<template data-row-template>") == 2
-    assert html.count("<p class=\"note\" data-empty-note") == 2
+    # 分類ごとに挿入用の行雛形がある（生活費・住居費・個別費用・
+    # 税・社会保険）
+    assert html.count("<template data-row-template>") == 3
+    assert html.count("<p class=\"note\" data-empty-note") == 3
 
 
 def test_assets_add_delete_without_reload(client):

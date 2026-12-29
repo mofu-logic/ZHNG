@@ -729,20 +729,24 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 
 年間のコストの基礎値を分類ごとに持つ（Issue #117、ADR 019）。
 費用の基礎値は資産と同様に共通に持ち、ケースごとに分けない。
-分類は生活費と税・社会保険（Issue #822。住居費は生活費に
-含めず別分類を後で足す）。生活費は初期項目を持たず空から足す。
+分類は生活費・住居費・個別費用・税・社会保険（Issue #822、
+#854）。生活費と住居費・個別費用は初期項目を持たず空から足す。
 初期項目はアプリが初回だけ用意し、削除しても再表示しない
 （`settings` の `expense_items_initialized` で判定）。合計は
-年額換算（月額は12倍）で出す。
+1年目の金額で出す。住居費・個別費用はタイプ・年数・金額・
+毎月／毎年を持ち、入力途中の行は未設定（NULL）のまま残して
+必須がそろうまで合計に含めない。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 項目ID |
-| `category` | text | NN、CHECK | 分類（`living_expenses` 生活費／`tax_social_insurance` 税・社会保険） |
+| `category` | text | NN、CHECK | 分類（`living_expenses` 生活費／`housing_individual` 住居費・個別費用／`tax_social_insurance` 税・社会保険） |
 | `kind` | text | NN、既定 `custom` | 種別（`pension_premium` 年金保険料／`additional_pension` 付加年金／`health_insurance` 健康保険／`resident_tax` 住民税／`income_tax` 所得税／`custom` 任意追加） |
-| `name` | text | NN | 項目名（編集可能） |
-| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。単位は `period` による |
-| `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる。追加直後は生活費が `monthly`、税・社会保険が `annual` |
+| `name` | text | NN | 項目名（編集可能）。住居費・個別費用の入力途中は空文字 |
+| `amount_yen` | bigint | CHECK >= 0（NULL可） | 金額（円）。単位は `period` による。住居費・個別費用の入力途中はNULL（未設定）。生活費・税・社会保険はアプリが常に値を入れる |
+| `period` | text | CHECK（NULL可） | 単位（`monthly` 円／月・毎月／`annual` 円／年・毎年）。初期項目は固定、追加項目は選べる。追加直後は生活費が `monthly`、税・社会保険が `annual`、住居費・個別費用はNULL（未設定）。住居費・個別費用ではタイプ切替後も保持する |
+| `item_type` | text | CHECK（NULL可） | 住居費・個別費用のタイプ（`periodic` 定期的／`until` 期間限定／`from` 将来開始／`once` 一度だけ）。他分類と入力途中はNULL |
+| `years` | integer | CHECK >= 1（NULL可） | 住居費・個別費用の年数（間隔／〇年目まで／〇年目以降／〇年目に）。他分類と入力途中はNULL |
 | `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
 
 ### quotation_imports（株式相場表の取り込み記録）

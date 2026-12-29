@@ -83,7 +83,7 @@ def test_expenses_add_delete_in_place(page, app_server):
 
     # 再読み込みなし・スクロール位置不変・名前欄選択状態
     name = page.locator(
-        ".expense-section").nth(1).locator(
+        ".expense-section").nth(2).locator(
             "tr[data-item-id] input.expense-name[value='新しい項目']")
     expect(name).to_be_focused()
     selected = name.evaluate(
@@ -93,7 +93,7 @@ def test_expenses_add_delete_in_place(page, app_server):
     assert navs == [], navs
     assert "added=" not in after["url"]
     assert abs(after["scrollY"] - before["scrollY"]) <= 1, (before, after)
-    expect(page.locator(".expense-section").nth(1).get_by_label(
+    expect(page.locator(".expense-section").nth(2).get_by_label(
         "新しい項目の単位")).to_have_value("annual")
 
     # その場で付け替え・金額変更が即時保存できる（配線が生きている）

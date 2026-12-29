@@ -120,5 +120,10 @@ def test_expenses_subtotals_below_tables(client):
     soup = _soup(client, "/expenses")
     _assert_subtotals_below_tables(
         soup, "expense-section", "expense-section-head")
-    for el in soup.select(".category-subtotal-row .expense-subtotal"):
-        assert el.get_text(strip=True).startswith("小計（年額換算）")
+    labels = [el.get_text(strip=True) for el in
+              soup.select(".category-subtotal-row .expense-subtotal")]
+    # 生活費・税・社会保険は年額換算、住居費・個別費用は開始時の
+    # 年額（Issue #854）
+    assert labels[0].startswith("小計（年額換算）")
+    assert labels[1].startswith("小計（開始時の年額・費用合計に含めます）")
+    assert labels[2].startswith("小計（年額換算）")

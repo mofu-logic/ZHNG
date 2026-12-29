@@ -58,6 +58,7 @@ def api_expense_items_update(item_id: int, payload: ExpenseItemUpdateIn):
             item = update_item(
                 conn, item_id, name=payload.name,
                 amount_yen=payload.amount_yen, period=payload.period,
+                item_type=payload.item_type, years=payload.years,
             )
         except ExpenseItemNotFound:
             _raise_not_found()
