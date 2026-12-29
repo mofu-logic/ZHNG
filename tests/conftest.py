@@ -128,6 +128,8 @@ TABLES = [
     "quotation_master",
     "quotation_imports",
     "investment_trusts",
+    "saved_asset_state_items",
+    "saved_asset_states",
     "asset_items",
     "expense_items",
     "app_logs",
