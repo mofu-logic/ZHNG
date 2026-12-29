@@ -98,7 +98,7 @@ def test_history_finished_row_disabled_view_and_delete(
     assert 'class="spinner"' not in row
 
 
-def test_consultation_page_running_shows_spinner_stop_and_refresh(
+def test_consultation_page_running_shows_spinner_stop_and_polling(
         client, db):
     seed_stock_holding(db)
     cid = _insert_consultation(db, "running", "実行中スキル")
@@ -110,7 +110,10 @@ def test_consultation_page_running_shows_spinner_stop_and_refresh(
     assert re.search(
         r'<button[^>]*class="cancelbtn"[^>]*id="consultation-stop"'
         r'[^>]*>\s*停止する\s*</button>', r.text), r.text
-    assert '<meta http-equiv="refresh" content="2">' in r.text
+    # 実行中も再読み込みせず、節だけをポーリングで差し替える
+    # （#832）。
+    assert 'http-equiv="refresh"' not in r.text
+    assert 'id="consultation-status"' in r.text
     assert re.search(
         r'<button[^>]*id="consultation-delete"[^>]*disabled',
         r.text), r.text
@@ -173,8 +176,8 @@ def test_elapsed_clock_format():
 # 計算の値に戻るため、時計ずれの分だけ表示が戻って見える。
 # 契約: 部分更新で差し替えた直後に、次のtickを待たずブラウザ側で
 # 経過時間を再計算して表示する（サーバ初期値は残してよい）。
-# 相談ページは meta refresh の全画面更新で、共通スクリプトが
-# 読み込み直後に再計算する現行を壊さない。
+# 相談ページは節のポーリング差し替えで（#832）、共通
+# スクリプトが読み込み直後に再計算する現行を壊さない。
 #
 # 実装方式は固定しない。差し替え直後の再計算呼び出し、再計算を
 # 含む共通ヘルパーの呼び出し、インライン再計算、再計算する
@@ -292,7 +295,7 @@ def test_history_partial_update_recalculates_elapsed_immediately():
 
 
 def test_common_script_recalculates_elapsed_on_load():
-    # 相談ページ（meta refresh の全画面更新）の現行を壊さない:
+    # 相談ページ（節のポーリング差し替え）の現行を壊さない:
     # 共通スクリプトは読み込み直後に再計算し、以後1秒ごとに更新する。
     base = _strip_js_comments(_template_text("base.html"))
     bodies = _function_bodies(base)

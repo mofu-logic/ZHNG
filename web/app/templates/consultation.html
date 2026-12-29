@@ -2,7 +2,6 @@
 {% from "_macros.html" import code_link, running_status, name_link %}
 {% block title_suffix %} - AI相談（{{ consultation.stock_name }}）{% endblock %}
 {% block content %}
-{% if consultation.status == 'running' %}<meta http-equiv="refresh" content="2">{% endif %}
 <link rel="stylesheet" href="/static/katex/katex.min.css">
 <h1>AI相談：{{ name_link(consultation.code, consultation.stock_name) }} <span class="code">{{ code_link(consultation.code) }}</span></h1>
 <div class="section-body">
@@ -11,19 +10,19 @@
   <tbody>
     <tr><th class="kv-head">銘柄</th><td>{{ name_link(consultation.code, consultation.stock_name) }}（{{ code_link(consultation.code) }}）</td></tr>
     <tr><th>日時</th><td class="date">{{ consultation.created_at_text }}</td></tr>
-    <tr><th>状態</th><td>{% if consultation.status == 'running' %}{{ running_status(consultation.status_label, consultation.started_epoch_ms, consultation.elapsed_clock_text) }} <button type="button" class="cancelbtn" id="consultation-stop">停止する</button>{% else %}{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}{% endif %}</td></tr>
+    <tr><th>状態</th><td id="consultation-status" data-status="{{ consultation.status }}">{% if consultation.status == 'running' %}{{ running_status(consultation.status_label, consultation.started_epoch_ms, consultation.elapsed_clock_text) }} <button type="button" class="cancelbtn" id="consultation-stop">停止する</button>{% else %}{{ consultation.status_label }}{% if consultation.status == 'failed' and consultation.error %}：{{ consultation.error }}{% endif %}{% endif %}</td></tr>
     <tr><th>スキル</th><td>{{ consultation.skill_name }}</td></tr>
     <tr><th>接続／モデル</th><td>{{ consultation.connection_name }}／{{ consultation.model }}</td></tr>
     <tr><th>要望</th><td>{{ consultation.request or '（要望なし）' }}</td></tr>
-    <tr><th>所要時間</th><td>{{ consultation.elapsed_text }}</td></tr>
-    <tr><th>Web参照回数</th><td>{{ consultation.tool_calls_count or 0 }}</td></tr>
+    <tr><th>所要時間</th><td id="consultation-elapsed">{{ consultation.elapsed_text }}</td></tr>
+    <tr><th>Web参照回数</th><td id="consultation-tool-calls">{{ consultation.tool_calls_count or 0 }}</td></tr>
   </tbody>
 </table>
 </div>
 </div>
 
 <h2>回答</h2>
-<div class="section-body">
+<div class="section-body" id="consultation-answer">
 {% if consultation.status == 'succeeded' %}
 <div class="ai-answer">{{ answer_html|safe }}</div>
 {% elif consultation.status == 'failed' %}
@@ -51,10 +50,44 @@
 <button type="button" id="consultation-delete"{% if consultation.status == 'running' %} disabled{% endif %}>この相談を削除する</button>
 </div>
 <script>
-  var stopBtn = document.getElementById('consultation-stop');
-  if (stopBtn) {
-    stopBtn.addEventListener('click', async function (e) {
-      var btn = e.currentTarget;
+  // 実行中はページ全体を再読み込みせず（従来は meta refresh で
+  // 2秒ごとに再読み込みされ画面がブレていた。#832）、状態・回答・
+  // 所要時間・Web参照回数の節だけをポーリングで差し替える。
+  async function refreshConsultation() {
+    await refreshPageRegions([
+      'consultation-status', 'consultation-answer',
+      'consultation-elapsed', 'consultation-tool-calls']);
+    var statusEl = document.getElementById('consultation-status');
+    var running = statusEl && statusEl.dataset.status === 'running';
+    document.getElementById('consultation-delete').disabled = !!running;
+    if (!running && window.renderMathInElement) {
+      document.querySelectorAll('.ai-answer').forEach(function (el) {
+        renderMathInElement(el, {
+          delimiters: [
+            {left: '\\[', right: '\\]', display: true},
+            {left: '\\(', right: '\\)', display: false},
+            {left: '$$', right: '$$', display: true}
+          ],
+          throwOnError: false
+        });
+      });
+    }
+    return running;
+  }
+  {% if consultation.status == 'running' %}
+  var consultationPoll = setInterval(async function () {
+    try {
+      if (!await refreshConsultation()) {
+        clearInterval(consultationPoll);
+      }
+    } catch (e) { /* 次のポーリングで再試行する */ }
+  }, 2000);
+  {% endif %}
+  // 状態節はポーリングで差し替わるため、停止ボタンは委譲で受ける。
+  document.addEventListener('click', async function (e) {
+    var btn = e.target.closest('#consultation-stop');
+    if (!btn) return;
+    {
       var done = await withBusy(btn, () => runDeleteFlow({
         enabled: true,
         confirm: () => showDialog({
@@ -77,9 +110,9 @@
         resultTitle: '取り消しました',
         resultMessage: '相談を取り消しました。',
       }));
-      if (done) location.reload();
-    });
-  }
+      if (done) await refreshConsultation();
+    }
+  });
   document.getElementById('consultation-delete').addEventListener('click', async function (e) {
     var btn = e.currentTarget;
     var done = await withBusy(btn, () => runDeleteFlow({
