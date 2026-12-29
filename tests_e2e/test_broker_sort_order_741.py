@@ -23,7 +23,7 @@ def test_broker_reorder_up_down(page, app_server):
         assert r.status == 201
     page.goto(app_server + "/settings")
     expect(page.locator("#brokers tbody tr")).to_have_count(4)
-    assert _row_names(page) == ["テスト証券", "A証券", "B証券", "C証券"]
+    expect(page.locator("#brokers tbody tr td:first-child")).to_have_text(["テスト証券", "A証券", "B証券", "C証券"])
     # 操作列のボタンは右端に寄り、名称変更／削除／↑／↓の順に並ぶ
     buttons = page.locator("#brokers tbody tr").first.locator("button")
     boxes = [buttons.nth(i).bounding_box() for i in range(4)]
@@ -39,9 +39,9 @@ def test_broker_reorder_up_down(page, app_server):
             lambda r: "/move" in r.url and r.request.method == "POST"):
         page.get_by_label("C証券を上へ").click()
     expect(page.locator("#brokers tbody tr")).to_have_count(4)
-    assert _row_names(page) == ["テスト証券", "A証券", "C証券", "B証券"]
+    expect(page.locator("#brokers tbody tr td:first-child")).to_have_text(["テスト証券", "A証券", "C証券", "B証券"])
 
     page.reload()
     expect(page.locator("#brokers tbody tr")).to_have_count(4)
-    assert _row_names(page) == ["テスト証券", "A証券", "C証券", "B証券"]
+    expect(page.locator("#brokers tbody tr td:first-child")).to_have_text(["テスト証券", "A証券", "C証券", "B証券"])
     expect(page.get_by_label("B証券を下へ")).to_be_disabled()

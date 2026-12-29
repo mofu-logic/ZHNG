@@ -152,7 +152,7 @@
 
 {% else %}
 <h2>AIモデル接続</h2>
-<div class="section-body">
+<div class="section-body" id="ai-connections-section">
 <div class="note">AI相談で使うモデル接続です。接続ごとにAPIキーを持ちます。キーは「設定済み」とだけ表示され、読み出すことはできません。↑↓で並び替えると、AIを選ぶ画面の選択肢の順と初期選択にも反映されます。</div>
 <div><button type="button" id="ai-conn-add">モデル接続の追加</button></div>
 <div class="tblwrap">
@@ -174,7 +174,7 @@
 </div>
 
 <h2>AIスキル</h2>
-<div class="section-body">
+<div class="section-body" id="ai-skills-section">
 <div class="note">スキルは「分析の方法」を定義するMarkdownです。先頭にフロントマター（name と description）を付けます。</div>
 <div><button type="button" id="ai-skill-add">スキルの追加</button></div>
 <div class="tblwrap">
@@ -198,7 +198,7 @@
 
 
 <h2>要望テンプレート</h2>
-<div class="section-body">
+<div class="section-body" id="ai-request-templates-section">
 <div class="note">AI相談の「追加の要望」に入れる定型文（定型質問）です。銘柄詳細画面のAI相談で選ぶと、要望欄の末尾に追記されます。</div>
 <div><button type="button" id="ai-req-add">要望テンプレートの追加</button></div>
 <div class="tblwrap">
@@ -309,6 +309,24 @@
     var editingSkillId = null;
     var editingReqId = null;
     var newSkillTemplate = ['---', 'name: ', 'description: ', '---', '', '# ', ''].join('\n');
+    // 並び替え後の節差し替えでも、フォーカスを移動した行の
+    // ボタンに残す。端に来て押せなくなったら反対向きのボタンへ
+    // 移す（証券会社と同じ形。#832 で再読み込みをやめたため
+    // sessionStorage 経由の復帰は不要になった）。
+    var focusMovedButton = function (selector, datasetKey, key, direction) {
+      var buttons = document.querySelectorAll(selector);
+      var find = function (dir) {
+        return Array.from(buttons).find(function (btn) {
+          return btn.dataset[datasetKey] === key
+            && btn.dataset.moveDirection === dir;
+        });
+      };
+      var btn = find(direction);
+      if (!btn) return;
+      (btn.disabled
+        ? find(direction === 'up' ? 'down' : 'up')
+        : btn).focus();
+    };
     // 登録ゲートの見た目: 開いた時点ではモデル未設定・保存不可とし、
     // モデル一覧の取得成功で初めて選択・保存できるようにする。
     // 編集で開き直した場合も同じく未設定から始める。
@@ -336,15 +354,23 @@
       resetConnGate();
       openFormDialog(connDialog);
     };
-    document.getElementById('ai-conn-add').addEventListener('click', function () { openConn(null, '', ''); });
-    document.querySelectorAll('[data-ai-conn-edit]').forEach(function (b) {
-      b.addEventListener('click', function () { openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools, {temperature: b.dataset.aiConnTemperature, top_p: b.dataset.aiConnTopP, top_k: b.dataset.aiConnTopK, repeat_penalty: b.dataset.aiConnRepeatPenalty, max_tool_rounds: b.dataset.aiConnMaxToolRounds}); });
+    // 一覧節は書き込み後にその場で差し替える（#832）ため、
+    // 節内のボタンは委譲で受ける。
+    document.addEventListener('click', function (e) {
+      if (e.target.closest('#ai-conn-add')) openConn(null, '', '');
+      var b = e.target.closest('[data-ai-conn-edit]');
+      if (b) openConn(b.dataset.aiConnEdit, b.dataset.aiConnName, b.dataset.aiConnEndpoint, b.dataset.aiConnTimeout, b.dataset.aiConnTools, {temperature: b.dataset.aiConnTemperature, top_p: b.dataset.aiConnTopP, top_k: b.dataset.aiConnTopK, repeat_penalty: b.dataset.aiConnRepeatPenalty, max_tool_rounds: b.dataset.aiConnMaxToolRounds});
+      if (e.target.closest('#ai-req-add')) {
+        editingReqId = null; reqName.value = ''; reqBody.value = ''; openFormDialog(reqDialog);
+      }
+      if (e.target.closest('#ai-skill-add')) {
+        editingSkillId = null; skillText.value = newSkillTemplate; openFormDialog(skillDialog);
+      }
     });
-    document.getElementById('ai-req-add').addEventListener('click', function () {
-      editingReqId = null; reqName.value = ''; reqBody.value = ''; openFormDialog(reqDialog);
-    });
-    document.querySelectorAll('[data-ai-req-edit]').forEach(function (b) {
-      b.addEventListener('click', async function () {
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-ai-req-edit]');
+      if (!b) return;
+      {
         editingReqId = b.dataset.aiReqEdit;
         reqName.value = ''; reqBody.value = '読み込み中…';
         try {
@@ -353,13 +379,12 @@
           reqName.value = d.name || ''; reqBody.value = d.body || '';
         } catch (e) { reqBody.value = ''; }
         openFormDialog(reqDialog);
-      });
+      }
     });
-    document.getElementById('ai-skill-add').addEventListener('click', function () {
-      editingSkillId = null; skillText.value = newSkillTemplate; openFormDialog(skillDialog);
-    });
-    document.querySelectorAll('[data-ai-skill-edit]').forEach(function (b) {
-      b.addEventListener('click', async function () {
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-ai-skill-edit]');
+      if (!b) return;
+      {
         editingSkillId = b.dataset.aiSkillEdit;
         skillText.value = '読み込み中…';
         try {
@@ -368,12 +393,13 @@
           skillText.value = d.markdown || '';
         } catch (e) { skillText.value = ''; }
         openFormDialog(skillDialog);
-      });
+      }
     });
     document.querySelectorAll('[data-ai-close]').forEach(function (b) {
       b.addEventListener('click', function () { closeFormDialog(b.closest('dialog')); });
     });
-    document.getElementById('ai-models-fetch').addEventListener('click', async function () {
+    document.getElementById('ai-models-fetch').addEventListener('click', async function (e) {
+      await withBusy(e.currentTarget, async function () {
       var endpoint = connForm.querySelector('[name="endpoint"]').value.trim();
       var apiKey = connForm.querySelector('[name="api_key"]').value;
       resetConnGate();
@@ -397,6 +423,7 @@
         resetConnGate();
         connNote.textContent = '取得できませんでした：' + e.message;
       }
+      });
     });
     var optNum = function (n) {
       var v = connForm.querySelector('[name="' + n + '"]').value.trim();
@@ -412,6 +439,7 @@
     }, true);
     connForm.addEventListener('submit', async function (e) {
       e.preventDefault();
+      await withBusy(e.submitter, async function () {
       var payload = {
         name: connForm.querySelector('[name="conn_name"]').value.trim(),
         endpoint: connForm.querySelector('[name="endpoint"]').value.trim(),
@@ -433,50 +461,71 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload),
       });
-      if (r.ok) { closeFormDialog(connDialog); location.reload(); return; }
+      if (r.ok) {
+        closeFormDialog(connDialog);
+        await refreshPageRegions(['ai-connections-section']);
+        return;
+      }
       var d = await r.json().catch(() => ({}));
       var detail = (typeof d.detail === 'string' && d.detail)
         || (Array.isArray(d.detail) && d.detail.map(function (x) { return ((x.loc || []).slice(-1)[0] || '') + ': ' + (x.msg || ''); }).join('、'))
         || ('エラーが発生しました（' + r.status + '）');
       await showDialog({title: '保存できませんでした', message: detail});
+      });
     });
     document.getElementById('ai-req-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      await withBusy(e.submitter, async function () {
       var url = editingReqId ? '/api/v1/ai-request-templates/' + editingReqId : '/api/v1/ai-request-templates';
       var r = await fetch(url, {
         method: editingReqId ? 'PUT' : 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({name: reqName.value, body: reqBody.value}),
       });
-      if (r.ok) { closeFormDialog(reqDialog); location.reload(); return; }
+      if (r.ok) {
+        closeFormDialog(reqDialog);
+        await refreshPageRegions(['ai-request-templates-section']);
+        return;
+      }
       var d = await r.json().catch(() => ({}));
       await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+      });
     });
     document.getElementById('ai-skill-form').addEventListener('submit', async function (e) {
       e.preventDefault();
+      await withBusy(e.submitter, async function () {
       var url = editingSkillId ? '/api/v1/ai-skills/' + editingSkillId : '/api/v1/ai-skills';
       var r = await fetch(url, {
         method: editingSkillId ? 'PUT' : 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({markdown: skillText.value}),
       });
-      if (r.ok) { closeFormDialog(skillDialog); location.reload(); return; }
+      if (r.ok) {
+        closeFormDialog(skillDialog);
+        await refreshPageRegions(['ai-skills-section']);
+        return;
+      }
       var d = await r.json().catch(() => ({}));
       await showDialog({title: '保存できませんでした', message: (typeof d.detail === 'string' && d.detail) || ('エラーが発生しました（' + r.status + '）')});
+      });
     });
-    document.querySelectorAll('[data-ai-conn-del]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        var done = await runDeleteFlow({
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-ai-conn-del]');
+      if (!b) return;
+      {
+        var done = await withBusy(b, () => runDeleteFlow({
           enabled: true,
           confirm: () => showDialog({title: 'モデル接続を削除しますか？', message: b.dataset.aiConnName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
           action: async () => (await fetch('/api/v1/ai-connections/' + b.dataset.aiConnDel, {method: 'DELETE'})).status === 204,
           resultTitle: '削除しました', resultMessage: b.dataset.aiConnName + ' を削除しました。',
-        });
-        if (done) location.reload();
-      });
+        }));
+        if (done) await refreshPageRegions(['ai-connections-section']);
+      }
     });
-    document.querySelectorAll('[data-move-ai-conn]').forEach(function (b) {
-      b.addEventListener('click', async function () {
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-move-ai-conn]');
+      if (!b) return;
+      {
         var id = b.dataset.moveAiConn;
         var direction = b.dataset.moveDirection;
         await withBusy(b, async function () {
@@ -495,9 +544,9 @@
             return;
           }
           if (r.ok) {
-            sessionStorage.setItem(
-              'ai-conn-move-focus', JSON.stringify({id: id, direction: direction}));
-            location.reload();
+            await refreshPageRegions(['ai-connections-section']);
+            focusMovedButton('[data-move-ai-conn]', 'moveAiConn',
+                             id, direction);
             return;
           }
           var d = await r.json().catch(() => ({}));
@@ -507,50 +556,35 @@
               || ('エラーが発生しました（' + r.status + '）'),
           });
         });
-      });
+      }
     });
-    // 並び替え後の再表示でも、フォーカスを移動した行のボタンに残す。
-    // 端に来て押せなくなったら反対向きのボタンへ移す（証券会社と同じ形）。
-    (function restoreAiConnMoveFocus() {
-      var saved = sessionStorage.getItem('ai-conn-move-focus');
-      if (!saved) return;
-      sessionStorage.removeItem('ai-conn-move-focus');
-      var target = null;
-      try { target = JSON.parse(saved); } catch (e) { return; }
-      var buttons = document.querySelectorAll('[data-move-ai-conn]');
-      var find = function (direction) {
-        return Array.from(buttons).find(function (btn) {
-          return btn.dataset.moveAiConn === target.id
-            && btn.dataset.moveDirection === direction;
-        });
-      };
-      var btn = find(target.direction);
-      if (!btn) return;
-      (btn.disabled
-        ? find(target.direction === 'up' ? 'down' : 'up')
-        : btn).focus();
-    })();
-    document.querySelectorAll('[data-ai-req-del]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        var done = await runDeleteFlow({
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-ai-req-del]');
+      if (!b) return;
+      {
+        var done = await withBusy(b, () => runDeleteFlow({
           enabled: true,
           confirm: () => showDialog({title: '要望テンプレートを削除しますか？', message: b.dataset.aiReqName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
           action: async () => (await fetch('/api/v1/ai-request-templates/' + b.dataset.aiReqDel, {method: 'DELETE'})).status === 204,
           resultTitle: '削除しました', resultMessage: b.dataset.aiReqName + ' を削除しました。',
-        });
-        if (done) location.reload();
-      });
+        }));
+        if (done) {
+          await refreshPageRegions(['ai-request-templates-section']);
+        }
+      }
     });
-    document.querySelectorAll('[data-ai-skill-del]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        var done = await runDeleteFlow({
+    document.addEventListener('click', async function (e) {
+      var b = e.target.closest('[data-ai-skill-del]');
+      if (!b) return;
+      {
+        var done = await withBusy(b, () => runDeleteFlow({
           enabled: true,
           confirm: () => showDialog({title: 'スキルを削除しますか？', message: b.dataset.aiSkillName + ' を削除します。', okText: '削除する', cancelText: 'キャンセル', danger: true}),
           action: async () => (await fetch('/api/v1/ai-skills/' + b.dataset.aiSkillDel, {method: 'DELETE'})).status === 204,
           resultTitle: '削除しました', resultMessage: b.dataset.aiSkillName + ' を削除しました。',
-        });
-        if (done) location.reload();
-      });
+        }));
+        if (done) await refreshPageRegions(['ai-skills-section']);
+      }
     });
   })();
 </script>
@@ -558,7 +592,7 @@
 {% endif %}
 {% if settings_tab == 'general' %}
 <h2>証券会社</h2>
-<div class="section-body">
+<div class="section-body" id="brokers-section">
 <div class="note">注文と株式イベントや保有で使う証券会社のマスタです。名称変更は登録済みのデータにも反映されます。使用中の証券会社は削除できません。</div>
 <form class="addform" id="broker-form">
   <label>証券会社名<input type="text" name="broker_name" required maxlength="100" pattern=".*\S.*" title="証券会社名は1文字以上100文字以内で入力してください" placeholder="例：◯◯証券" autocomplete="off"></label>
@@ -956,7 +990,8 @@
     await showDialog({title, message});
   }
 
-  document.getElementById('broker-form').addEventListener('submit', async (e) => {
+  document.addEventListener('submit', async (e) => {
+    if (e.target.id !== 'broker-form') return;
     e.preventDefault();
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
@@ -978,7 +1013,7 @@
         title: '追加しました',
         message: name + ' を追加しました。',
       });
-      location.reload();
+      await refreshPageRegions(['brokers-section']);
       return;
     }
     await showBrokerError(r, '追加できませんでした');
@@ -1030,8 +1065,10 @@
     });
   }
 
-  document.querySelectorAll('[data-rename-broker]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-rename-broker]');
+    if (!btn) return;
+    {
       const current = btn.dataset.renameBroker;
       const newName = await openBrokerRenameDialog(current);
       if (!newName || newName === current) return;
@@ -1041,14 +1078,19 @@
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({name: newName}),
         });
-        if (r.ok) { location.reload(); return; }
+        if (r.ok) {
+          await refreshPageRegions(['brokers-section']);
+          return;
+        }
         await showBrokerError(r, '名称変更できませんでした');
       });
-    });
+    }
   });
 
-  document.querySelectorAll('[data-move-broker]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-move-broker]');
+    if (!btn) return;
+    {
       const name = btn.dataset.moveBroker;
       const direction = btn.dataset.moveDirection;
       await withBusy(btn, async () => {
@@ -1059,37 +1101,30 @@
             body: JSON.stringify({direction}),
           });
         if (r.ok) {
-          sessionStorage.setItem(
-            'broker-move-focus', JSON.stringify({name, direction}));
-          location.reload();
+          await refreshPageRegions(['brokers-section']);
+          // フォーカスを移動した行のボタンに残す。端に来て
+          // 押せなくなったら反対向きのボタンへ移す。
+          const buttons = document.querySelectorAll('[data-move-broker]');
+          const find = (dir) => Array.from(buttons).find(
+            b => b.dataset.moveBroker === name
+              && b.dataset.moveDirection === dir);
+          const moved = find(direction);
+          if (moved) {
+            (moved.disabled
+              ? find(direction === 'up' ? 'down' : 'up')
+              : moved).focus();
+          }
           return;
         }
         await showBrokerError(r, '並び替えできませんでした');
       });
-    });
+    }
   });
 
-  // 並び替え後の再表示でも、フォーカスを移動した行のボタンに残す。
-  // 端に来て押せなくなったら反対向きのボタンへ移す。
-  (function restoreBrokerMoveFocus() {
-    const saved = sessionStorage.getItem('broker-move-focus');
-    if (!saved) return;
-    sessionStorage.removeItem('broker-move-focus');
-    let target = null;
-    try { target = JSON.parse(saved); } catch (e) { return; }
-    const buttons = document.querySelectorAll('[data-move-broker]');
-    const find = (direction) => Array.from(buttons).find(
-      b => b.dataset.moveBroker === target.name
-        && b.dataset.moveDirection === direction);
-    const btn = find(target.direction);
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-del-broker]');
     if (!btn) return;
-    (btn.disabled
-      ? find(target.direction === 'up' ? 'down' : 'up')
-      : btn).focus();
-  })();
-
-  document.querySelectorAll('[data-del-broker]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    {
       const name = btn.dataset.delBroker;
       const done = await withBusy(btn, () => runDeleteFlow({
         enabled: true,
@@ -1110,8 +1145,8 @@
         resultMessage: name + ' を削除しました。',
       }));
       if (!done) return;
-      location.reload();
-    });
+      await refreshPageRegions(['brokers-section']);
+    }
   });
 </script>
 <script>
