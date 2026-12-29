@@ -1,5 +1,5 @@
 ---
-version: 0.6
+version: 0.7
 updated: 2026-12-29
 colors:
   ink: "#1c2330"
@@ -374,6 +374,7 @@ motion:
   | --- | --- |
   | ページの主アクション | navy 背景・白文字。font-size table、padding 6px 14px、角丸 `rounded.md` |
   | ページの副アクション | 白背景・navy 文字・border-input の枠。font-size table、padding 6px 14px、角丸 `rounded.md` |
+  | ページの副アクション（危険：削除・取消） | 白背景・赤文字（danger）・赤枠（danger）。font-size table、padding 6px 14px、角丸 `rounded.md` |
   | 表の行内（通常） | 小サイズ・白背景・ink 文字・border-input の枠。font-size small、padding 2px 8px、角丸 `rounded.sm` |
   | 表の行内（危険：削除・取消） | 小サイズ・白背景・赤文字（danger）・border-input の枠。font-size small、padding 2px 8px、角丸 `rounded.sm` |
   | ダイアログの確定 | 主要と同じ（危険時は danger 背景）。font-size table、padding 6px 14px、角丸 `rounded.md` |
