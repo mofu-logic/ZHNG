@@ -105,7 +105,9 @@ def test_candidates_no_empty_state_when_present(client, db):
     db.execute("INSERT INTO candidates(code) VALUES ('7777')")
     db.commit()
     page = client.get("/candidates").text
-    assert "購入候補はまだありません。" not in page
+    # 空状態注記はその場更新のため常設するが、候補があるときは
+    # hidden で表示されない（#832）。
+    assert 'id="cand-empty-note" hidden' in page
     assert "まだ登録がありません。" not in page
 
 
