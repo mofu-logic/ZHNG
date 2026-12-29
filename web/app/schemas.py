@@ -650,10 +650,51 @@ class AssetViewOut(BaseModel):
     total_yen: int
     stock_value_diff_yen: int | None
     investment_trust_value_diff_yen: int | None
+    stock_value_yen: int
+    investment_trust_value_yen: int
 
 
 class AssetMutationOut(AssetViewOut):
     item: AssetItemOut
+
+
+class StockValuesOut(BaseModel):
+    stock_value_yen: int
+    investment_trust_value_yen: int
+
+
+class SavedAssetItemIn(BaseModel):
+    category: str = Field(pattern=r"^(investing|cash|pension)$")
+    kind: str = Field(
+        pattern=r"^(stock|investment_trust|bank_deposit|broker_cash"
+                r"|public_pension|dc|ideco|custom)$")
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    amount_yen: int = Field(ge=0)
+    monthly_contribution_yen: int | None = Field(default=None, ge=0)
+
+
+class SavedAssetStateCreateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    items: list[SavedAssetItemIn] = Field(min_length=1)
+
+
+class SavedAssetStateOverwriteIn(BaseModel):
+    items: list[SavedAssetItemIn] = Field(min_length=1)
+
+
+class SavedAssetStateOut(BaseModel):
+    id: int
+    name: str
+    saved_at: datetime
+
+
+class SavedAssetStateViewOut(AssetViewOut):
+    id: int
+    name: str
+    saved_at: datetime
+    current_total_yen: int
 
 
 class ExpenseItemCreateIn(BaseModel):

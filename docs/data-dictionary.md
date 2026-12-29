@@ -674,6 +674,26 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 | `imported_at` | timestamptz | | 株・投資信託へ評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
 
+### saved_asset_states（保存済み資産）／saved_asset_state_items（保存済み資産の項目）
+
+任意の資産状態を名前をつけて保存したもの（ADR 042）。現在の
+資産（`asset_items`）とは独立に、項目一覧を丸ごと複製して持つ。
+対象日は持たず、保存日時は内部の記録として自動で残す。
+取り込み時点は持ち込まない。合計・小計は項目から導出する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 保存済み資産ID |
+| `name` | text | NN、UNIQUE | 名前（同じ名前では保存できない。「現在の資産」も使えない） |
+| `saved_at` | timestamptz | NN、既定 now() | 保存日時（上書き保存で更新。画面には出さない） |
+
+項目側（`saved_asset_state_items`）は `state_id`（FK →
+`saved_asset_states(id)` ON DELETE CASCADE）と、`asset_items`
+と同じ `category`／`kind`／`name`／`amount_yen`／
+`monthly_contribution_yen`／`sort_order` を持つ（`imported_at`
+は持たない）。削除不可の種別（株・投資信託・公的年金・確定
+拠出年金・iDeCo）は保存済み状態でも欠かせない。
+
 ### investment_trusts（投資信託）
 
 非上場の一般投資信託の保有を持つ（ADR 035）。口座区分・

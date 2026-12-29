@@ -293,6 +293,12 @@
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
   .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }
+  /* 名前付き保存の保存バー（#846）: 主アクション行の並びに、
+     保存した資産の選択（入力欄）を組み合わせた行。 */
+  .asset-save-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
+  .asset-save-bar label { font-size: 14px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
+  .asset-save-bar select { min-width: 240px; max-width: 100%; }
+  .asset-total-diff { margin-left: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* インラインスタイルの一括寄せ（#788 判断1）: 既存の型
    （DESIGN.md 第6節の複合パターン・第7節グラフ・生テキスト等）と

@@ -6,99 +6,92 @@
 
 <div class="kpis">
   <div class="kpi">
-    <div class="k">資産合計</div>
+    <div class="k" id="asset-total-label">資産合計（現在の資産）</div>
     <div class="v" id="asset-total">{{ total_yen|yen }}円</div>
-    <div class="t">公的年金の受給見込額は合計に含めません</div>
+    <div class="t">公的年金の受給見込額は合計に含めません<span class="asset-total-diff" id="asset-total-diff" hidden></span></div>
   </div>
 </div>
 
+<div class="asset-save-bar">
+  <label for="saved-asset-select">保存した資産</label>
+  <select id="saved-asset-select" aria-label="保存した資産を選ぶ">
+    <option value="">現在の資産</option>
+    {% for state in saved_states %}<option value="{{ state.id }}">{{ state.name }}</option>{% endfor %}
+  </select>
+  <button type="button" id="saved-asset-save-as">名前をつけて保存</button>
+  <button type="button" class="subbtn" id="saved-asset-overwrite" disabled>上書き保存</button>
+  <button type="button" class="delbtn" id="saved-asset-delete" disabled aria-label="選択中の保存した資産を削除する">削除</button>
+</div>
+<p class="note" id="saved-asset-banner" role="status" hidden></p>
+
 <div id="assets-save-error" class="inline-error" role="alert"></div>
 
-{# 項目行の描画はここだけに置く。表示中の行と、追加時にその場へ
-   挿入する雛形（template要素）の両方をこのマクロで描く（#828）。 #}
-{% macro asset_row(cat, item, alt) %}
-      <tr class="asset-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}">
-        <td class="item-name-cell"><input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
-               maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
-        {% if item.kind == "public_pension" %}
-        <td colspan="3"><div class="cell-flex"><label class="asset-field">65歳時点の受給見込額
-          <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
-                 min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／年）">
-        </label>
-        <span class="asset-unit">円／年（小計に含めません）</span></div></td>
-        {% else %}
-        <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
-               min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
-        <span class="asset-unit">円</span></div></td>
-        {% if cat.key == "pension" %}
-        <td class="item-contrib-cell"><div class="cell-flex">{% if item.has_contribution %}<input type="number" class="contrib-amount" data-field="monthly_contribution_yen"
-                 value="{{ item.monthly_contribution_yen if item.monthly_contribution_yen is not none else 0 }}"
-                 min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／月）">
-        <span class="asset-unit">円／月</span>{% endif %}</div></td>
-        {% endif %}
-        <td class="item-op-cell nowrap">{% if item.deletable %}<button type="button" class="delbtn" data-delete-id="{{ item.id }}"
-                data-delete-name="{{ item.name }}"
-                aria-label="{{ item.name }}を削除する">削除</button>{% endif %}</td>
-        {% endif %}
-      </tr>
-{% endmacro %}
+{% include "assets_categories.html" %}
 
-{% for cat in categories %}
-<section class="asset-section">
-  <div class="asset-section-head">
-    <h2>{{ cat.label }}</h2>
-    <span class="note">{{ cat.description }}</span>
+<dialog class="dlg" id="saved-asset-save-as-dialog" aria-labelledby="saved-asset-save-as-title" closedby="any">
+  <div class="dlg-title" id="saved-asset-save-as-title">名前をつけて保存</div>
+  <form class="addform stack-form" id="saved-asset-save-as-form">
+    <div class="inline-error" id="saved-asset-save-as-error" role="alert"></div>
+    <label>名前
+      <input type="text" id="saved-asset-save-as-name" maxlength="100" required placeholder="例：2027年末の想定" autocomplete="off" autofocus>
+      <span class="hint">同じ名前では保存できません。</span>
+    </label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="saved-asset-save-as-cancel">キャンセル</button>
+    <button type="button" id="saved-asset-save-as-submit">この名前で保存</button>
   </div>
-  <div class="section-body">
-    {% if cat.key == "investing" %}
-    {% set stock_item = cat["items"]|selectattr("kind", "equalto", "stock")|list|first %}
-    {% set trust_item = cat["items"]|selectattr("kind", "equalto", "investment_trust")|list|first %}
-    <div class="asset-import-button-row">
-      <button type="button" id="asset-import-stock">保有評価額から取り込む</button>
-    </div>
-    <div class="asset-import-lines note">
-      <span>株へ取り込んだ時点：</span><span class="date" id="asset-stock-imported-at">{{ stock_item.imported_at.strftime("%Y-%m-%d %H:%M") if stock_item and stock_item.imported_at else "―" }}</span>
-      <span>現在の保有評価額との差：</span><span id="asset-stock-diff">{{ (stock_value_diff_yen|signed ~ "円") if stock_value_diff_yen is not none else "―" }}</span>
-      <span>投資信託へ取り込んだ時点：</span><span class="date" id="asset-trust-imported-at">{{ trust_item.imported_at.strftime("%Y-%m-%d %H:%M") if trust_item and trust_item.imported_at else "―" }}</span>
-      <span>現在の投資信託評価額との差：</span><span id="asset-trust-diff">{{ (investment_trust_value_diff_yen|signed ~ "円") if investment_trust_value_diff_yen is not none else "―" }}</span>
-    </div>
-    {% endif %}
-    <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
-    <div class="category-item-block">
-    <div class="tblwrap category-item-table"><table>
-      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th>{% if cat.key == "pension" %}<th scope="col">掛け金</th>{% endif %}<th scope="col">操作</th></tr></thead>
-      <tbody>
-      {% for item in cat["items"] %}
-      {{ asset_row(cat, item, loop.index is even) }}
-      {% endfor %}
-      <tr class="add-row"><td colspan="{{ 4 if cat.key == "pension" else 3 }}"><button type="button" class="rowbtn asset-add" data-add-category="{{ cat.key }}"
-                aria-label="{{ cat.label }}の項目を追加する"
-                title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
-      </tbody>
-    </table></div>
-    <div class="category-subtotal-row"><span class="asset-subtotal">小計 <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_yen|yen }}円</strong></span></div>
-    </div>
-    <template data-row-template>{{ asset_row(cat, {'id': '', 'kind': 'custom', 'name': '新しい項目', 'amount_yen': 0, 'monthly_contribution_yen': 0, 'has_contribution': cat.key == 'pension', 'deletable': true}, false) }}</template>
-  </div>
-</section>
-{% endfor %}
+</dialog>
 
 <script>
 (function () {
   const errorEl = document.getElementById('assets-save-error');
+  const selectEl = document.getElementById('saved-asset-select');
+  const bannerEl = document.getElementById('saved-asset-banner');
+  const overwriteBtn = document.getElementById('saved-asset-overwrite');
+  const deleteStateBtn = document.getElementById('saved-asset-delete');
+  const saveAsBtn = document.getElementById('saved-asset-save-as');
+  const saveAsDialog = document.getElementById('saved-asset-save-as-dialog');
+  const saveAsName = document.getElementById('saved-asset-save-as-name');
+  const saveAsError = document.getElementById('saved-asset-save-as-error');
+
+  // 表示中の資産（#846）。selectedStateId が空なら現在の資産で、
+  // 従来どおり即時保存する。保存済み表示中は編集を下書きとして
+  // 持ち、baselineItems（保存済みの内容）との差で未保存を判定する。
+  let selectedStateId = '';
+  let selectedStateName = '現在の資産';
+  let baselineItems = null;
+  let currentTotalYen = 0;
+  let stockValueYen = 0;
+  let trustValueYen = 0;
+  let draftImportedAt = {stock: null, investment_trust: null};
+  let draftRowSeq = 0;
 
   function formatYen(v) {
     return Number(v).toLocaleString('ja-JP') + '円';
   }
   function formatSignedYen(v) {
-    return (v > 0 ? '+' : '') + formatYen(v);
+    if (v === 0) return '0円';
+    return (v > 0 ? '+' : '-') + formatYen(Math.abs(v));
   }
   function formatImportedAt(v) {
     return v ? v.slice(0, 16).replace('T', ' ') : '―';
   }
+  function categoriesEl() {
+    return document.getElementById('asset-categories');
+  }
+  function isCurrent() {
+    return selectedStateId === '';
+  }
+
   function applyTotals(view) {
     document.getElementById('asset-total').textContent =
       formatYen(view.total_yen);
+    if (isCurrent()) currentTotalYen = view.total_yen;
+    if (view.stock_value_yen != null) {
+      stockValueYen = view.stock_value_yen;
+      trustValueYen = view.investment_trust_value_yen;
+    }
     const diffEl = document.getElementById('asset-stock-diff');
     if (diffEl) {
       diffEl.textContent = view.stock_value_diff_yen == null
@@ -146,25 +139,27 @@
         const row = document.querySelector(
           '.asset-row[data-item-id="' + item.id + '"]');
         if (!row) return;
-        if (item.kind !== 'public_pension') {
-          const amount = row.querySelector('.asset-amount');
-          if (amount) {
-            amount.setAttribute(
-              'aria-label', item.name + 'の金額（円）');
-          }
-          const contrib = row.querySelector('.contrib-amount');
-          if (contrib) {
-            contrib.setAttribute(
-              'aria-label', item.name + 'の掛け金（円／月）');
-          }
-        }
-        const del = row.querySelector('[data-delete-id]');
-        if (del) {
-          del.dataset.deleteName = item.name;
-          del.setAttribute('aria-label', item.name + 'を削除する');
-        }
+        applyRowLabels(row, item.name);
       });
     });
+  }
+  function applyRowLabels(row, name) {
+    if (row.dataset.kind !== 'public_pension') {
+      const amount = row.querySelector('.asset-amount');
+      if (amount) {
+        amount.setAttribute('aria-label', name + 'の金額（円）');
+      }
+      const contrib = row.querySelector('.contrib-amount');
+      if (contrib) {
+        contrib.setAttribute(
+          'aria-label', name + 'の掛け金（円／月）');
+      }
+    }
+    const del = row.querySelector('[data-delete-id]');
+    if (del) {
+      del.dataset.deleteName = name;
+      del.setAttribute('aria-label', name + 'を削除する');
+    }
   }
   function rowInputs(row) {
     return row.querySelectorAll('input[data-field]');
@@ -172,9 +167,114 @@
   function remember(row) {
     rowInputs(row).forEach(el => { el.dataset.prev = el.value; });
   }
+  function rememberAllRows() {
+    categoriesEl().querySelectorAll('.asset-row[data-item-id]')
+      .forEach(remember);
+  }
+
+  // 表示中の項目一覧を集める。入力が正しくない行があれば null。
+  function collectItems() {
+    const items = [];
+    let invalid = false;
+    categoriesEl().querySelectorAll('.asset-row[data-item-id]')
+      .forEach(row => {
+        const item = {
+          category: row.dataset.category,
+          kind: row.dataset.kind,
+          name: '',
+          amount_yen: 0,
+          monthly_contribution_yen: null,
+        };
+        rowInputs(row).forEach(el => {
+          if (el.value.trim() === '' || !el.checkValidity()) {
+            invalid = true;
+          }
+          item[el.dataset.field] = el.dataset.field === 'name'
+            ? el.value.trim() : Number(el.value);
+        });
+        items.push(item);
+      });
+    return invalid ? null : items;
+  }
+  function isDirty() {
+    if (isCurrent()) return false;
+    const items = collectItems();
+    if (items === null) return true;
+    return JSON.stringify(items) !== JSON.stringify(baselineItems);
+  }
+
+  // 保存バーの状態（案内文・合計の見出しと差・ボタンの有効化）を
+  // 表示中の資産に合わせる。下書きの合計・小計・差はその場で
+  // 導出する（サーバへは上書き保存まで送らない）。
+  function updateChrome() {
+    document.getElementById('asset-total-label').textContent =
+      '資産合計（' + selectedStateName + '）';
+    overwriteBtn.disabled = isCurrent();
+    deleteStateBtn.disabled = isCurrent();
+    const diffEl = document.getElementById('asset-total-diff');
+    if (isCurrent()) {
+      bannerEl.hidden = true;
+      bannerEl.textContent = '';
+      diffEl.hidden = true;
+      diffEl.textContent = '';
+      return;
+    }
+    const items = collectItems();
+    if (items !== null) {
+      const subtotals = {investing: 0, cash: 0, pension: 0};
+      items.forEach(item => {
+        if (item.kind !== 'public_pension') {
+          subtotals[item.category] += item.amount_yen;
+        }
+      });
+      const total = subtotals.investing + subtotals.cash
+        + subtotals.pension;
+      document.getElementById('asset-total').textContent =
+        formatYen(total);
+      Object.keys(subtotals).forEach(key => {
+        const el = document.querySelector(
+          '[data-subtotal-for="' + key + '"]');
+        if (el) el.textContent = formatYen(subtotals[key]);
+      });
+      const diff = total - currentTotalYen;
+      diffEl.hidden = false;
+      diffEl.textContent =
+        '現在の資産との差 ' + formatSignedYen(diff);
+      diffEl.className = 'asset-total-diff '
+        + (diff > 0 ? 'pos' : diff < 0 ? 'neg' : '');
+      const stock = items.find(item => item.kind === 'stock');
+      const trust = items.find(
+        item => item.kind === 'investment_trust');
+      const stockDiffEl = document.getElementById('asset-stock-diff');
+      if (stockDiffEl && stock) {
+        stockDiffEl.textContent =
+          formatSignedYen(stockValueYen - stock.amount_yen);
+      }
+      const trustDiffEl = document.getElementById('asset-trust-diff');
+      if (trustDiffEl && trust) {
+        trustDiffEl.textContent =
+          formatSignedYen(trustValueYen - trust.amount_yen);
+      }
+    }
+    bannerEl.hidden = false;
+    if (isDirty()) {
+      bannerEl.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = '未保存の変更があります。';
+      bannerEl.append(strong, document.createTextNode(
+        '「' + selectedStateName + '」を表示しています。'
+        + '「上書き保存」を押すまで、保存済みの状態も現在の資産も'
+        + '変わりません。'));
+    } else {
+      bannerEl.textContent = '「' + selectedStateName
+        + '」を表示しています。編集は下書きで、「上書き保存」を'
+        + '押すまで保存済みの状態も現在の資産も変わりません。';
+    }
+  }
 
   // 即時保存（設定画面方式）：入力が完了した時点で保存し、成功は
-  // トースト、失敗は理由を残して値を保存前に戻す。
+  // トースト、失敗は理由を残して値を保存前に戻す。現在の資産の
+  // 表示中だけ使う。
   let saveChain = Promise.resolve();
   async function saveRow(row) {
     const payload = {monthly_contribution_yen: null};
@@ -222,6 +322,38 @@
     errorEl.textContent = '';
     showToast('保存しました');
   }
+
+  // 下書きの編集（保存済み表示中）：サーバへ送らず、合計と案内文
+  // だけをその場で更新する。株・投資信託の金額を手で直したら
+  // 取り込み時点の表示を消す（現在の資産と同じ決まり）。
+  function editDraftRow(row) {
+    let invalid = false;
+    rowInputs(row).forEach(el => {
+      if (el.value.trim() === '' || !el.checkValidity()) invalid = true;
+    });
+    if (invalid) {
+      errorEl.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
+      return;
+    }
+    const name = row.querySelector('.asset-name').value.trim();
+    const amount = row.querySelector('.asset-amount');
+    if ((row.dataset.kind === 'stock'
+         || row.dataset.kind === 'investment_trust')
+        && amount.value !== amount.dataset.prev) {
+      draftImportedAt[row.dataset.kind] = null;
+      const atEl = document.getElementById(
+        row.dataset.kind === 'stock'
+          ? 'asset-stock-imported-at' : 'asset-trust-imported-at');
+      if (atEl) atEl.textContent = '―';
+    }
+    applyRowLabels(row, name);
+    remember(row);
+    errorEl.textContent = '';
+    updateChrome();
+  }
+
   // 縞と空状態は、行の増減のたびにその節だけ付け直す。
   function refreshSection(section) {
     const rows = section.querySelectorAll('.asset-row[data-item-id]');
@@ -229,30 +361,69 @@
     const note = section.querySelector('[data-empty-note]');
     if (note) note.hidden = rows.length > 0;
   }
-  function wireRow(row) {
-    remember(row);
-    row.addEventListener('change', () => {
+
+  // 行の操作は document への委譲で受ける（表示する資産の
+  // 切り替えで分類節を差し替えても配線が残るため、#846）。
+  document.addEventListener('change', event => {
+    if (!event.target.closest('#asset-categories')) return;
+    const row = event.target.closest('.asset-row[data-item-id]');
+    if (!row) return;
+    if (isCurrent()) {
       const run = () => saveRow(row);
       saveChain = saveChain.then(run, run);
-    });
-    const del = row.querySelector('[data-delete-id]');
-    if (del) del.addEventListener('click', () => deleteRow(row, del));
-  }
-  document.querySelectorAll('.asset-row[data-item-id]').forEach(wireRow);
+    } else {
+      editDraftRow(row);
+    }
+  });
+  document.addEventListener('click', async event => {
+    if (!event.target.closest('#asset-categories')) return;
+    const addBtn = event.target.closest('[data-add-category]');
+    if (addBtn) {
+      await addRow(addBtn);
+      return;
+    }
+    const delBtn = event.target.closest('[data-delete-id]');
+    if (delBtn) {
+      const row = delBtn.closest('.asset-row');
+      if (isCurrent()) {
+        await deleteRow(row, delBtn);
+      } else {
+        // 下書きの削除は上書き保存まで確定しないため、確認なしで
+        // 行だけ外す（切り替えで破棄すれば戻る）。
+        const section = row.closest('.asset-section');
+        row.remove();
+        refreshSection(section);
+        section.querySelector('[data-add-category]').focus();
+        updateChrome();
+      }
+      return;
+    }
+    if (event.target.closest('#asset-import-stock')) {
+      await importStockValue(event.target.closest('#asset-import-stock'));
+    }
+  });
 
   // 追加：その属性の最後に項目を作り、再読み込みせずその場へ行を
-  // 挿入して名前を編集できる状態で開く（#828。ページ全体の
-  // 再読み込みは画面切り替えのクロスフェードとスクロールの跳びで
-  // ブレて見えるため）。追加項目は0円なので合計は変わらない。
-  document.querySelectorAll('[data-add-category]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+  // 挿入して名前を編集できる状態で開く（#828）。保存済み表示中は
+  // 下書きへ足すだけにする（#846）。
+  async function addRow(btn) {
+    if (isCurrent()) {
       await withBusy(btn, async () => {
         const item = await apiJson('POST', '/api/v1/asset-items',
           {category: btn.dataset.addCategory}, '追加できませんでした');
         insertRow(btn, item);
       });
-    });
-  });
+    } else {
+      draftRowSeq += 1;
+      insertRow(btn, {
+        id: 'draft-' + draftRowSeq,
+        name: '新しい項目',
+        amount_yen: 0,
+        monthly_contribution_yen: 0,
+      });
+      updateChrome();
+    }
+  }
   function insertRow(btn, item) {
     const section = btn.closest('.asset-section');
     const tpl = section.querySelector('[data-row-template]');
@@ -277,7 +448,7 @@
       del.setAttribute('aria-label', item.name + 'を削除する');
     }
     btn.closest('tr').before(row);
-    wireRow(row);
+    remember(row);
     refreshSection(section);
     name.focus();
     name.select();
@@ -328,30 +499,284 @@
     }
   }
 
-  // 保有評価額の取り込み：株と投資信託の金額と取り込み時点を更新する。
-  // 再読み込みせず、応答の表示全体をその場で反映する（#832）。
-  const importBtn = document.getElementById('asset-import-stock');
-  importBtn.addEventListener('click', async () => {
-    await withBusy(importBtn, async () => {
-      const view = await apiJson(
-        'POST', '/api/v1/asset-items/import-stock-value',
-        undefined, '取り込めませんでした');
-      // 金額欄は取り込み値に合わせ、即時保存の保存前値も追随させる
-      // （古い値を保存前として戻さないため）。
-      view.categories.forEach(cat => {
-        cat.items.forEach(item => {
-          const row = document.querySelector(
-            '.asset-row[data-item-id="' + item.id + '"]');
-          if (!row) return;
-          const amount = row.querySelector('.asset-amount');
-          if (amount) amount.value = item.amount_yen;
-          remember(row);
+  // 保有評価額の取り込み：現在の資産では株と投資信託の金額と
+  // 取り込み時点を更新する（#832）。保存済み表示中は現在の資産を
+  // 変えず、評価額だけを下書きへ取り込む（#846）。
+  async function importStockValue(importBtn) {
+    if (isCurrent()) {
+      await withBusy(importBtn, async () => {
+        const view = await apiJson(
+          'POST', '/api/v1/asset-items/import-stock-value',
+          undefined, '取り込めませんでした');
+        // 金額欄は取り込み値に合わせ、即時保存の保存前値も
+        // 追随させる（古い値を保存前として戻さないため）。
+        view.categories.forEach(cat => {
+          cat.items.forEach(item => {
+            const row = document.querySelector(
+              '.asset-row[data-item-id="' + item.id + '"]');
+            if (!row) return;
+            const amount = row.querySelector('.asset-amount');
+            if (amount) amount.value = item.amount_yen;
+            remember(row);
+          });
         });
+        applyTotals(view);
+        applyItemLabels(view);
       });
-      applyTotals(view);
-      applyItemLabels(view);
+      return;
+    }
+    await withBusy(importBtn, async () => {
+      const values = await apiJson(
+        'GET', '/api/v1/asset-items/stock-values',
+        undefined, '取り込めませんでした');
+      stockValueYen = values.stock_value_yen;
+      trustValueYen = values.investment_trust_value_yen;
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = now.getFullYear() + '-' + pad(now.getMonth() + 1)
+        + '-' + pad(now.getDate()) + ' ' + pad(now.getHours())
+        + ':' + pad(now.getMinutes());
+      [['stock', values.stock_value_yen, 'asset-stock-imported-at'],
+       ['investment_trust', values.investment_trust_value_yen,
+        'asset-trust-imported-at']].forEach(([kind, value, atId]) => {
+        const row = categoriesEl().querySelector(
+          '.asset-row[data-kind="' + kind + '"]');
+        if (row) {
+          row.querySelector('.asset-amount').value = value;
+          remember(row);
+        }
+        draftImportedAt[kind] = stamp;
+        const atEl = document.getElementById(atId);
+        if (atEl) atEl.textContent = stamp;
+      });
+      updateChrome();
     });
+  }
+
+  // 保存済み状態には取り込み時点を持ち込まないため、保存が
+  // 確定したら下書きの取り込み時点表示も消す。
+  function clearDraftImportedAt() {
+    draftImportedAt = {stock: null, investment_trust: null};
+    ['asset-stock-imported-at', 'asset-trust-imported-at']
+      .forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = '―';
+      });
+  }
+
+  // 表示する資産の切り替え：分類節だけを部分描画で差し替える。
+  // 未保存の変更があるまま切り替えようとしたら破棄を確認する。
+  async function switchState(targetId) {
+    const url = '/assets/categories' + (targetId
+      ? '?saved_state_id=' + encodeURIComponent(targetId) : '');
+    const r = await fetch(url);
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(apiFailureMessage(
+        d, r.status, '表示を切り替えられませんでした'));
+    }
+    const html = await r.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const next = doc.getElementById('asset-categories');
+    categoriesEl().replaceWith(document.importNode(next, true));
+    selectedStateId = targetId;
+    const el = categoriesEl();
+    selectedStateName = el.dataset.stateName;
+    currentTotalYen = Number(el.dataset.currentTotalYen);
+    stockValueYen = Number(el.dataset.stockValueYen);
+    trustValueYen = Number(el.dataset.investmentTrustValueYen);
+    draftImportedAt = {stock: null, investment_trust: null};
+    rememberAllRows();
+    baselineItems = isCurrent() ? null : collectItems();
+    document.getElementById('asset-total').textContent =
+      formatYen(Number(el.dataset.totalYen));
+    errorEl.textContent = '';
+    updateChrome();
+  }
+  selectEl.addEventListener('change', async () => {
+    const targetId = selectEl.value;
+    if (targetId === selectedStateId) return;
+    if (isDirty()) {
+      const ok = await showDialog({
+        title: '未保存の変更を破棄しますか？',
+        message: '「' + selectedStateName
+          + '」への変更はまだ保存されていません。'
+          + '切り替えると、この変更は破棄されます。',
+        okText: '破棄して切り替える', cancelText: 'キャンセル'});
+      if (!ok) {
+        selectEl.value = selectedStateId;
+        return;
+      }
+    }
+    try {
+      await switchState(targetId);
+    } catch (err) {
+      selectEl.value = selectedStateId;
+      errorEl.textContent = err.message;
+    }
   });
+
+  // 名前をつけて保存：表示中の状態（現在の資産でも下書きでも）を
+  // 新しい名前で保存する。同じ名前では保存できず、理由を
+  // ダイアログの中に残して直せるようにする。
+  saveAsBtn.addEventListener('click', async () => {
+    await saveChain;
+    if (collectItems() === null) {
+      errorEl.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      return;
+    }
+    saveAsName.value = '';
+    saveAsError.textContent = '';
+    openFormDialog(saveAsDialog);
+    saveAsName.focus();
+  });
+  document.getElementById('saved-asset-save-as-cancel')
+    .addEventListener('click', () => closeFormDialog(saveAsDialog));
+  async function submitSaveAs() {
+    const name = saveAsName.value.trim();
+    if (!name) {
+      saveAsError.textContent = '名前を入力してください。';
+      saveAsName.focus();
+      return;
+    }
+    const items = collectItems();
+    if (items === null) {
+      saveAsError.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      return;
+    }
+    await withBusy(saveAsBtn, async () => {
+      let r;
+      try {
+        r = await fetch('/api/v1/saved-asset-states', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name, items}),
+        });
+      } catch (err) {
+        saveAsError.textContent =
+          '保存できませんでした。通信状態を確認してください。';
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        saveAsError.textContent = apiFailureMessage(
+          d, r.status, '保存できませんでした');
+        return;
+      }
+      const option = document.createElement('option');
+      option.value = String(d.id);
+      option.textContent = d.name;
+      selectEl.appendChild(option);
+      selectEl.value = String(d.id);
+      selectedStateId = String(d.id);
+      selectedStateName = d.name;
+      currentTotalYen = d.current_total_yen;
+      baselineItems = items;
+      clearDraftImportedAt();
+      closeFormDialog(saveAsDialog);
+      updateChrome();
+      showToast('「' + d.name + '」を保存しました');
+    });
+  }
+  document.getElementById('saved-asset-save-as-submit')
+    .addEventListener('click', submitSaveAs);
+  document.getElementById('saved-asset-save-as-form')
+    .addEventListener('submit', event => {
+      event.preventDefault();
+      submitSaveAs();
+    });
+
+  // 上書き保存：下書きの内容で保存済み状態だけを置き換える。
+  overwriteBtn.addEventListener('click', async () => {
+    if (isCurrent()) return;
+    const items = collectItems();
+    if (items === null) {
+      errorEl.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      return;
+    }
+    await withBusy(overwriteBtn, async () => {
+      let r;
+      try {
+        r = await fetch(
+          '/api/v1/saved-asset-states/'
+            + encodeURIComponent(selectedStateId), {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({items}),
+          });
+      } catch (err) {
+        errorEl.textContent =
+          '保存できませんでした。通信状態を確認してください。';
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        errorEl.textContent = apiFailureMessage(
+          d, r.status, '保存できませんでした');
+        return;
+      }
+      baselineItems = items;
+      currentTotalYen = d.current_total_yen;
+      clearDraftImportedAt();
+      errorEl.textContent = '';
+      updateChrome();
+      showToast('「' + selectedStateName + '」を上書き保存しました');
+    });
+    updateChrome();
+  });
+
+  // 保存済み資産の削除：確認→実行→結果の共通フロー。削除したら
+  // 現在の資産表示へ戻す。
+  deleteStateBtn.addEventListener('click', async () => {
+    if (isCurrent()) return;
+    const stateId = selectedStateId;
+    const name = selectedStateName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '保存した資産を削除しますか？',
+        message: '「' + name + '」を削除します。'
+          + 'この操作は戻せません。現在の資産には影響しません。',
+        okText: '削除する', cancelText: 'キャンセル', danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/saved-asset-states/' + encodeURIComponent(stateId),
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(d, r.status,
+                                       '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: '「' + name + '」を削除しました。',
+    });
+    if (!done) return;
+    const option = selectEl.querySelector(
+      'option[value="' + stateId + '"]');
+    if (option) option.remove();
+    selectEl.value = '';
+    try {
+      await switchState('');
+    } catch (err) {
+      errorEl.textContent = err.message;
+    }
+  });
+
+  // 初期状態（現在の資産）：分類節のデータ属性から現在値を読む。
+  const initialEl = categoriesEl();
+  currentTotalYen = Number(initialEl.dataset.currentTotalYen);
+  stockValueYen = Number(initialEl.dataset.stockValueYen);
+  trustValueYen = Number(initialEl.dataset.investmentTrustValueYen);
+  rememberAllRows();
+  updateChrome();
 })();
 </script>
 {% endblock %}

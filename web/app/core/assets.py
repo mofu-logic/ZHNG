@@ -63,7 +63,7 @@ class AssetItemProtectedError(Exception):
     """削除できない種別の項目を削除しようとした。"""
 
 
-def _has_contribution(category, kind):
+def has_contribution(category, kind):
     """掛け金（円／月）を持つ項目か。
 
     年金資産は毎月積み立てる形が一般的なため、年金資産の項目は
@@ -109,21 +109,29 @@ def _item_out(row):
         "monthly_contribution_yen": row["monthly_contribution_yen"],
         "imported_at": row["imported_at"],
         "deletable": row["kind"] not in PROTECTED_KINDS,
-        "has_contribution": _has_contribution(
+        "has_contribution": has_contribution(
             row["category"], row["kind"]),
     }
 
 
-def asset_view(conn):
-    """属性ごとの項目・小計・合計と保有評価額との差を返す。
+def stock_values(conn):
+    """保有評価額と投資信託評価額の現在値を返す（取り込まない）。
 
-    画面とAPIで共通。差は現在の評価額合計から資産項目の金額を
-    引いたもので、項目が無い場合はNone（Issue #589・#90）。
+    保存済み資産の下書きへ取り込むときは、現在の資産を変えずに
+    この値だけを使う（Issue #846）。
     """
-    ensure_defaults(conn)
-    rows = conn.execute(
-        "SELECT * FROM asset_items ORDER BY sort_order, id"
-    ).fetchall()
+    return {"stock_value_yen": holdings_value_yen(conn),
+            "investment_trust_value_yen":
+                investment_trusts_value_yen(conn)}
+
+
+def view_from_rows(conn, rows):
+    """項目行から属性ごとの項目・小計・合計と評価額との差を返す。
+
+    現在の資産と保存済み資産で共通。差は現在の評価額合計から
+    項目の金額を引いたもので、項目が無い場合はNone
+    （Issue #589・#90・#846）。
+    """
     categories = []
     total = 0
     for cat in CATEGORIES:
@@ -134,17 +142,27 @@ def asset_view(conn):
         )
         total += subtotal
         categories.append({**cat, "items": items, "subtotal_yen": subtotal})
+    values = stock_values(conn)
     stock = next((r for r in rows if r["kind"] == "stock"), None)
     diff = (None if stock is None
-            else holdings_value_yen(conn) - stock["amount_yen"])
+            else values["stock_value_yen"] - stock["amount_yen"])
     trust = next((r for r in rows
                   if r["kind"] == "investment_trust"), None)
     trust_diff = (
         None if trust is None
-        else investment_trusts_value_yen(conn) - trust["amount_yen"])
+        else values["investment_trust_value_yen"] - trust["amount_yen"])
     return {"categories": categories, "total_yen": total,
             "stock_value_diff_yen": diff,
-            "investment_trust_value_diff_yen": trust_diff}
+            "investment_trust_value_diff_yen": trust_diff, **values}
+
+
+def asset_view(conn):
+    """現在の資産の属性ごとの項目・小計・合計を返す（画面とAPI共通）。"""
+    ensure_defaults(conn)
+    rows = conn.execute(
+        "SELECT * FROM asset_items ORDER BY sort_order, id"
+    ).fetchall()
+    return view_from_rows(conn, rows)
 
 
 def create_item(conn, category):
@@ -172,7 +190,7 @@ def update_item(conn, item_id, *, name, amount_yen,
     if row is None:
         raise AssetItemNotFound(item_id)
     if (monthly_contribution_yen is not None
-            and not _has_contribution(row["category"],
+            and not has_contribution(row["category"],
                                       row["kind"])):
         raise AssetValidationError(
             "掛け金は年金資産の項目（公的年金を除く）だけに"

@@ -1,0 +1,73 @@
+{# 資産の分類節（現在の資産と保存済み資産で共通、#846）。
+   表示する資産の切り替えでは、この部分だけを差し替える。 #}
+<div id="asset-categories" data-state-name="{{ state_name }}" data-total-yen="{{ total_yen }}" data-current-total-yen="{{ current_total_yen }}" data-stock-value-yen="{{ stock_value_yen }}" data-investment-trust-value-yen="{{ investment_trust_value_yen }}">
+{# 項目行の描画はここだけに置く。表示中の行と、追加時にその場へ
+   挿入する雛形（template要素）の両方をこのマクロで描く（#828）。 #}
+{% macro asset_row(cat, item, alt) %}
+      <tr class="asset-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}" data-category="{{ cat.key }}" data-kind="{{ item.kind }}">
+        <td class="item-name-cell"><input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
+               maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
+        {% if item.kind == "public_pension" %}
+        <td colspan="3"><div class="cell-flex"><label class="asset-field">65歳時点の受給見込額
+          <input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
+                 min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／年）">
+        </label>
+        <span class="asset-unit">円／年（小計に含めません）</span></div></td>
+        {% else %}
+        <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
+               min="0" step="1" required aria-label="{{ item.name }}の金額（円）">
+        <span class="asset-unit">円</span></div></td>
+        {% if cat.key == "pension" %}
+        <td class="item-contrib-cell"><div class="cell-flex">{% if item.has_contribution %}<input type="number" class="contrib-amount" data-field="monthly_contribution_yen"
+                 value="{{ item.monthly_contribution_yen if item.monthly_contribution_yen is not none else 0 }}"
+                 min="0" step="1" required aria-label="{{ item.name }}の掛け金（円／月）">
+        <span class="asset-unit">円／月</span>{% endif %}</div></td>
+        {% endif %}
+        <td class="item-op-cell nowrap">{% if item.deletable %}<button type="button" class="delbtn" data-delete-id="{{ item.id }}"
+                data-delete-name="{{ item.name }}"
+                aria-label="{{ item.name }}を削除する">削除</button>{% endif %}</td>
+        {% endif %}
+      </tr>
+{% endmacro %}
+
+{% for cat in categories %}
+<section class="asset-section">
+  <div class="asset-section-head">
+    <h2>{{ cat.label }}</h2>
+    <span class="note">{{ cat.description }}</span>
+  </div>
+  <div class="section-body">
+    {% if cat.key == "investing" %}
+    {% set stock_item = cat["items"]|selectattr("kind", "equalto", "stock")|list|first %}
+    {% set trust_item = cat["items"]|selectattr("kind", "equalto", "investment_trust")|list|first %}
+    <div class="asset-import-button-row">
+      <button type="button" id="asset-import-stock">保有評価額から取り込む</button>
+    </div>
+    <div class="asset-import-lines note">
+      <span>株へ取り込んだ時点：</span><span class="date" id="asset-stock-imported-at">{{ stock_item.imported_at.strftime("%Y-%m-%d %H:%M") if stock_item and stock_item.imported_at else "―" }}</span>
+      <span>現在の保有評価額との差：</span><span id="asset-stock-diff">{{ (stock_value_diff_yen|signed ~ "円") if stock_value_diff_yen is not none else "―" }}</span>
+      <span>投資信託へ取り込んだ時点：</span><span class="date" id="asset-trust-imported-at">{{ trust_item.imported_at.strftime("%Y-%m-%d %H:%M") if trust_item and trust_item.imported_at else "―" }}</span>
+      <span>現在の投資信託評価額との差：</span><span id="asset-trust-diff">{{ (investment_trust_value_diff_yen|signed ~ "円") if investment_trust_value_diff_yen is not none else "―" }}</span>
+    </div>
+    {% endif %}
+    <p class="note" data-empty-note{% if cat["items"] %} hidden{% endif %}>項目はまだありません。</p>
+    <div class="category-item-block">
+    <div class="tblwrap category-item-table"><table>
+      <thead><tr><th scope="col">項目名</th><th scope="col">金額</th>{% if cat.key == "pension" %}<th scope="col">掛け金</th>{% endif %}<th scope="col">操作</th></tr></thead>
+      <tbody>
+      {% for item in cat["items"] %}
+      {{ asset_row(cat, item, loop.index is even) }}
+      {% endfor %}
+      <tr class="add-row"><td colspan="{{ 4 if cat.key == "pension" else 3 }}"><button type="button" class="rowbtn asset-add" data-add-category="{{ cat.key }}"
+                aria-label="{{ cat.label }}の項目を追加する"
+                title="{{ cat.label }}の項目を追加する">＋</button></td></tr>
+      </tbody>
+    </table></div>
+    <div class="category-subtotal-row"><span class="asset-subtotal">小計 <strong data-subtotal-for="{{ cat.key }}">{{ cat.subtotal_yen|yen }}円</strong></span></div>
+    </div>
+    <template data-row-template>{{ asset_row(cat, {'id': '', 'kind': 'custom', 'name': '新しい項目', 'amount_yen': 0, 'monthly_contribution_yen': 0, 'has_contribution': cat.key == 'pension', 'deletable': true}, false) }}</template>
+  </div>
+</section>
+{% endfor %}
+
+</div>

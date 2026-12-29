@@ -36,6 +36,8 @@ TEST_DB_NAME = "stock_test_e2e"
 
 
 TABLES = [
+    "saved_asset_state_items",
+    "saved_asset_states",
     "asset_items",
     "expense_items",
     "ai_connections",
