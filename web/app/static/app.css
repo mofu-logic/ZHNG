@@ -268,6 +268,12 @@
      白地のセル。表の最大幅800px、項目名欄220px・金額欄180pxは
      既存クラス（asset-name 等）が持つ。掛け金欄は140px。 */
   .category-item-table { max-width: 800px; margin-bottom: 14px; }
+  /* 表形式の小計（#824）: 表と小計を同じ最大幅の塊に入れ、小計を
+     表の下で表の右端に合わせる。表と小計の間は6px、小計の後は
+     節の区切りとして14px。 */
+  .category-item-block { max-width: 800px; margin-bottom: 14px; }
+  .category-item-block .category-item-table { margin-bottom: 6px; }
+  .category-subtotal-row { display: flex; justify-content: flex-end; }
   .item-name-cell { width: 232px; }
   .item-amount-cell { width: 236px; }
   .item-contrib-cell { width: 264px; }
