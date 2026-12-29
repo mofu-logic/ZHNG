@@ -6,11 +6,12 @@
   − 資産項目「株」の金額。
 - asset_view の戻り値に stock_value_diff_yen として含め、画面と
   API（GET・更新・取り込みの応答）で共通に使う。
-- 表示は運用資産節の取り込み行（「保有評価額から取り込む」ボタンと
-  取り込み時点の近く、株の行より上）に符号付き円で出す。文言は
+- 表示は運用資産節の取り込み2行表示（「保有評価額から取り込む」
+  ボタンの下、株の行より上）に符号付き円で出す。文言は
   「現在の保有評価額との差：+X円」の形（負は -X円、0は 0円）。
   金額は3桁区切り。
-- 株項目が無い場合は差なし（None）で、画面にも表示しない。
+- 株項目が無い場合は差なし（None）で、画面では「―」と表示する
+  （Issue #825。2行の形を保つ）。
 - 株価未取得の保有が除かれる点は既存定義どおりで、新しい注記は
   足さない。
 """
@@ -58,10 +59,10 @@ def test_positive_diff_excludes_unpriced_holdings(client, db):
     assert _view(client)["stock_value_diff_yen"] == 50_000
 
     html = client.get("/assets").text
-    assert "現在の保有評価額との差：+50,000円" in html
+    assert 'id="asset-stock-diff">+50,000円<' in html
     # 運用資産節の取り込み行（ボタンの近く、株の行より上）に出す
     assert (html.index("保有評価額から取り込む")
-            < html.index("現在の保有評価額との差：+50,000円")
+            < html.index("現在の保有評価額との差：")
             < html.index('value="株"'))
 
 
@@ -72,7 +73,7 @@ def test_negative_diff(client, db):
 
     assert _view(client)["stock_value_diff_yen"] == -23_456
     html = client.get("/assets").text
-    assert "現在の保有評価額との差：-23,456円" in html
+    assert 'id="asset-stock-diff">-23,456円<' in html
 
 
 def test_zero_diff_after_import(client, db):
@@ -86,12 +87,12 @@ def test_zero_diff_after_import(client, db):
     assert _view(client)["stock_value_diff_yen"] == 0
 
     html = client.get("/assets").text
-    assert "現在の保有評価額との差：0円" in html
-    assert "現在の保有評価額との差：+0円" not in html
-    assert "現在の保有評価額との差：-0円" not in html
+    assert 'id="asset-stock-diff">0円<' in html
+    assert 'id="asset-stock-diff">+0円<' not in html
+    assert 'id="asset-stock-diff">-0円<' not in html
     # 取り込み時点の近く（取り込み行）に出る
     assert (html.index("保有評価額から取り込む")
-            < html.index("現在の保有評価額との差：0円")
+            < html.index("現在の保有評価額との差：")
             < html.index('value="株"'))
 
 
@@ -103,7 +104,7 @@ def test_diff_rounds_holdings_value_like_holdings_value_yen(client, db):
 
     assert _view(client)["stock_value_diff_yen"] == 2
     html = client.get("/assets").text
-    assert "現在の保有評価額との差：+2円" in html
+    assert 'id="asset-stock-diff">+2円<' in html
 
 
 def test_no_holdings_diff_is_negative_stock_amount(client, db):
@@ -112,7 +113,7 @@ def test_no_holdings_diff_is_negative_stock_amount(client, db):
 
     assert _view(client)["stock_value_diff_yen"] == -10_000
     html = client.get("/assets").text
-    assert "現在の保有評価額との差：-10,000円" in html
+    assert 'id="asset-stock-diff">-10,000円<' in html
 
 
 def test_missing_stock_item_has_no_diff(client, db):
@@ -127,7 +128,9 @@ def test_missing_stock_item_has_no_diff(client, db):
     assert _view(client)["stock_value_diff_yen"] is None
 
     html = client.get("/assets").text
-    assert "現在の保有評価額との差" not in html
+    # 項目が無くても行は消えず、差は「―」になる（Issue #825）
+    assert "現在の保有評価額との差：" in html
+    assert 'id="asset-stock-diff">―<' in html
 
 
 def test_update_response_carries_updated_diff(client, db):
