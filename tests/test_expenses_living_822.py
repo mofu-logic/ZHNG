@@ -163,7 +163,7 @@ def test_unknown_category_is_still_rejected(client):
 
 def test_migration_allows_living_expenses(scratch_db):
     # 0058 時点では生活費分類を入れられない（CHECK 制約）
-    url = scratch_db_url("stock_test_822_mig_scratch")
+    url = scratch_db_url(scratch_db.info.dbname)
     run_alembic(url, "upgrade", "0058_ir_dividend_periods")
     scratch_db.execute(
         "INSERT INTO expense_items(category, kind, name, period)"
