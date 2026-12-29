@@ -34,7 +34,7 @@
   </tbody>
 </table>
 </div>
-{% if not trust_rows %}<div class="note mt-10">投資信託はまだありません。「投資信託の追加」か「投資信託のインポート」で登録してください。</div>{% endif %}
+<div class="note mt-10" id="trust-none-note"{% if trust_rows %} hidden{% endif %}>投資信託はまだありません。「投資信託の追加」か「投資信託のインポート」で登録してください。</div>
 
 <dialog class="dlg" id="trust-edit-dialog" aria-labelledby="trust-edit-title" closedby="any">
   <div class="dlg-title" id="trust-edit-title">投資信託の追加</div>
@@ -96,7 +96,7 @@
 </dialog>
 
 <script>
-  const TRUSTS = {{ editor|tojson }};
+  let TRUSTS = {{ editor|tojson }};
 
   // Server-side sorting (ADR-008): clicking a sortable header
   // fetches only the re-ordered rows from /investment-trusts/rows
@@ -130,8 +130,10 @@
     }
     if (seq !== trustRefreshSeq) return;
     trustTbody.innerHTML = html;
-    trustCount.textContent =
-      'データ数：' + trustTbody.querySelectorAll('tr').length + '件';
+    const trustRowCount = trustTbody.querySelectorAll('tr').length;
+    trustCount.textContent = 'データ数：' + trustRowCount + '件';
+    document.getElementById('trust-none-note').hidden =
+      trustRowCount > 0;
     Array.from(trustTbody.querySelectorAll('tr')).forEach((r, i) => {
       r.classList.toggle('alt', i % 2 === 1);
     });
@@ -205,10 +207,17 @@
       const url = editingId
         ? '/api/v1/investment-trusts/' + editingId
         : '/api/v1/investment-trusts';
-      await apiJson(editingId ? 'PUT' : 'POST', url, payload,
-                    editingId ? '保存できませんでした'
-                              : '追加できませんでした');
-      location.reload();
+      const saved = await apiJson(
+        editingId ? 'PUT' : 'POST', url, payload,
+        editingId ? '保存できませんでした' : '追加できませんでした');
+      // 再読み込みせず、行とKPIカード節をその場で差し替える（#832）。
+      if (saved && saved.id != null) {
+        const idx = TRUSTS.findIndex(t => t.id === saved.id);
+        if (idx >= 0) TRUSTS[idx] = saved; else TRUSTS.push(saved);
+      }
+      closeFormDialog(editDialog);
+      await refreshTrustRows();
+      await refreshHoldingsKpis();
     });
   });
 
@@ -223,7 +232,7 @@
     const delBtn = e.target.closest('[data-delete-trust]');
     if (!delBtn) return;
     const name = delBtn.dataset.deleteName;
-    const done = await runDeleteFlow({
+    const done = await withBusy(delBtn, () => runDeleteFlow({
       enabled: true,
       confirm: () => showDialog({
         title: '投資信託を削除しますか？',
@@ -245,8 +254,12 @@
       },
       resultTitle: '削除しました',
       resultMessage: name + ' を削除しました。',
-    });
-    if (done) location.reload();
+    }));
+    if (!done) return;
+    TRUSTS = TRUSTS.filter(
+      t => t.id !== Number(delBtn.dataset.deleteTrust));
+    await refreshTrustRows();
+    await refreshHoldingsKpis();
   });
 
   const trustImportDialog = document.getElementById('trust-import-dialog');
@@ -287,7 +300,12 @@
       }
       closeFormDialog(trustImportDialog);
       await showDialog({title: 'インポート結果', message});
-      location.reload();
+      trustImportForm.reset();
+      // 編集ダイアログの初期値は一覧を取り直して追随させる。
+      const listRes = await fetch('/api/v1/investment-trusts');
+      if (listRes.ok) TRUSTS = await listRes.json();
+      await refreshTrustRows();
+      await refreshHoldingsKpis();
     });
   });
 </script>

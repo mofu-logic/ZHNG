@@ -103,7 +103,8 @@ def test_holding_add_success_dialog(client, db):
     assert ".code" in js
     assert ".name" in js
     assert "showDialog({" in js
-    assert js.index("を追加しました。") < js.index("location.reload()")
+    assert "location.reload()" not in js
+    assert js.index("を追加しました。") < js.index("refreshRows()")
 
 
 # ------------------------------------------------------ history (/orders-and-stock-events)
