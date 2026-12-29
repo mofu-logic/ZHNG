@@ -242,7 +242,8 @@ def test_template_source_sections_wrapped_in_section_body(template_name):
     for heading in headings:
         pattern = (
             r"<h2[^>]*>\s*" + re.escape(heading) + r"\s*</h2>\s*"
-            r'<div class="section-body">'
+            # 節の差し替え用 id が付く場合がある（#832）。
+            r'<div class="section-body"(?: id="[^"]+")?>'
         )
         assert re.search(pattern, text), (
             f"{template_name} の節「{heading}」の h2 直後が"

@@ -225,7 +225,7 @@ def _settings_save_region(text):
 def _broker_add_region(text):
     return _region(
         text,
-        "getElementById('broker-form')",
+        "e.target.id !== 'broker-form'",
         "// Rename dialog",
     )
 
@@ -233,13 +233,13 @@ def _broker_add_region(text):
 def _broker_rename_region(text):
     return _region(
         text,
-        "querySelectorAll('[data-rename-broker]')",
-        "querySelectorAll('[data-del-broker]')",
+        "closest('[data-rename-broker]')",
+        "closest('[data-del-broker]')",
     )
 
 
 def _broker_delete_region(text):
-    return _region(text, "querySelectorAll('[data-del-broker]')")
+    return _region(text, "closest('[data-del-broker]')")
 
 
 # withBusy の使用だけを見るハンドラ（削除・取消と候補登録は

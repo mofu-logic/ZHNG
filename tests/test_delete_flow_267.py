@@ -109,7 +109,8 @@ def _candidate_delete_region(text):
 
 
 def _broker_delete_region(text):
-    return _region(text, "querySelectorAll('[data-del-broker]')")
+    # 節差し替えに追随するため委譲配線になった（#832）。
+    return _region(text, "closest('[data-del-broker]')")
 
 
 HANDLERS = [

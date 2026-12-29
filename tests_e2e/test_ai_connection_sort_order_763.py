@@ -40,7 +40,7 @@ def test_ai_connection_reorder_up_down(page, app_server, db_url):
 
     page.goto(app_server + "/settings?tab=ai")
     expect(page.locator("#ai-connections tbody tr")).to_have_count(3)
-    assert _row_names(page) == ["接続A", "接続B", "接続C"]
+    expect(page.locator("#ai-connections tbody tr td:first-child")).to_have_text(["接続A", "接続B", "接続C"])
     # 操作列のボタンは右端に寄り、編集／削除／↑／↓の順に並ぶ
     buttons = page.locator("#ai-connections tbody tr").first.locator("button")
     assert buttons.all_inner_texts() == ["編集", "削除", "↑", "↓"]
@@ -58,7 +58,7 @@ def test_ai_connection_reorder_up_down(page, app_server, db_url):
             lambda r: "/move" in r.url and r.request.method == "POST"):
         page.get_by_label("接続Cを上へ").click()
     expect(page.locator("#ai-connections tbody tr")).to_have_count(3)
-    assert _row_names(page) == ["接続A", "接続C", "接続B"]
+    expect(page.locator("#ai-connections tbody tr td:first-child")).to_have_text(["接続A", "接続C", "接続B"])
     # フォーカスは移動した行の同じ向きのボタンに残る
     expect(page.get_by_label("接続Cを上へ")).to_be_focused()
 
@@ -66,14 +66,14 @@ def test_ai_connection_reorder_up_down(page, app_server, db_url):
             lambda r: "/move" in r.url and r.request.method == "POST"):
         page.get_by_label("接続Cを上へ").click()
     expect(page.locator("#ai-connections tbody tr")).to_have_count(3)
-    assert _row_names(page) == ["接続C", "接続A", "接続B"]
+    expect(page.locator("#ai-connections tbody tr td:first-child")).to_have_text(["接続C", "接続A", "接続B"])
     expect(page.get_by_label("接続Cを上へ")).to_be_disabled()
     # 端で押せなくなったら反対向きのボタンへフォーカスが移る
     expect(page.get_by_label("接続Cを下へ")).to_be_focused()
 
     page.reload()
     expect(page.locator("#ai-connections tbody tr")).to_have_count(3)
-    assert _row_names(page) == ["接続C", "接続A", "接続B"]
+    expect(page.locator("#ai-connections tbody tr td:first-child")).to_have_text(["接続C", "接続A", "接続B"])
     expect(page.get_by_label("接続Bを下へ")).to_be_disabled()
 
     # AIスクリーニングの選択肢順と初期選択（先頭）へ反映される
