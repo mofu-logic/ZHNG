@@ -185,6 +185,16 @@
   // restored when it settles, whether it succeeded or failed.
   async function withBusy(btn, fn, busyLabel) {
     const label = btn.textContent;
+    // 処理中ラベルでボタンが縮むと隣の要素が寄ってブレるため、
+    // 元の幅を最小幅として保つ（#832）。長いラベルでは元の幅、
+    // 狭いボタンでは処理中ラベルの幅まで横に伸び、高さは
+    // button の white-space: nowrap で1行のまま変わらない。
+    const minWidth = btn.style.minWidth;
+    const height = btn.style.height;
+    if (btn.offsetWidth) btn.style.minWidth = btn.offsetWidth + 'px';
+    // 「↑」のような字形だけのラベルは行の高さが小さく、処理中
+    // ラベルでボタン自体が数px伸びるため、高さも元のまま保つ。
+    if (btn.offsetHeight) btn.style.height = btn.offsetHeight + 'px';
     btn.disabled = true;
     btn.textContent = busyLabel || '処理中…';
     try {
@@ -192,6 +202,8 @@
     } finally {
       btn.disabled = false;
       btn.textContent = label;
+      btn.style.minWidth = minWidth;
+      btn.style.height = height;
     }
   }
 

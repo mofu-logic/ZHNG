@@ -81,6 +81,11 @@
   .broker-usage { margin-right: auto; padding-right: 14px; font-size: 13px; }
   .attention { color: var(--color-attention); font-weight: 700; }
   button:disabled { opacity: .5; cursor: not-allowed; }
+  /* 処理中表示（#832）: ラベルが「処理中…」に差し替わっても
+     折り返してボタン・行の高さが変わらないよう、ボタンの
+     ラベルは常に1行にする（資産・費用の「＋」#828 の一般化）。
+     幅は横に伸びる形で、高さは変えない。 */
+  button { white-space: nowrap; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
   /* 保有銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
      既定3項目・最大5項目）で基準幅を決める。設定値は最大として
