@@ -138,10 +138,11 @@
 
 <h2>ボタン</h2>
 <div class="section-body">
-  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.subbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
+  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.subbtn／ページの副アクション（危険）=.subdangerbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
   <p>
     <button type="button" id="catalog-show-dialog">主アクション（ダイアログを開く）</button>
     <button type="button" class="subbtn">副アクション</button>
+    <button type="button" class="subdangerbtn">副アクション（危険）</button>
     <button type="button" class="rowbtn">行内ボタン</button>
     <button type="button" class="delbtn">行内ボタン（危険）</button>
     <button type="button" class="cancelbtn">取消ボタン（危険）</button>
