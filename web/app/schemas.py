@@ -657,7 +657,8 @@ class AssetMutationOut(AssetViewOut):
 
 
 class ExpenseItemCreateIn(BaseModel):
-    category: str = Field(pattern=r"^(tax_social_insurance)$")
+    category: str = Field(
+        pattern=r"^(living_expenses|tax_social_insurance)$")
 
 
 class ExpenseItemUpdateIn(BaseModel):

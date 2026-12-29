@@ -4,12 +4,16 @@
 FIREケースごとに分けない。ケース側では上昇率や年次上書きを
 持つ前提で、ここでは現在の基礎値だけを持つ。
 
-分類ごとに枠を分ける形とし、今回は税・社会保険だけを持つ
-（将来、生活費などの分類を並べる）。合計は年額換算
-（月額項目は12倍）で出す。年金保険料の区分は持たず金額だけ。
+分類ごとに枠を分ける形とし、生活費と税・社会保険を持つ
+（Issue #822。住居費は生活費に含めず、別分類を後で足す）。
+合計は年額換算（月額項目は12倍）で出す。年金保険料の区分は
+持たず金額だけ。生活費は固定項目を持たず、空から任意項目を
+足す形とし、全行が削除でき全行で単位を選べる。
 """
 
 CATEGORIES = (
+    {"key": "living_expenses", "label": "生活費",
+     "description": "日常生活にかかる費用の基礎値"},
     {"key": "tax_social_insurance", "label": "税・社会保険",
      "description": "税金と社会保険料の基礎値"},
 )
@@ -29,8 +33,12 @@ DEFAULT_ITEMS = (
 
 _INITIALIZED_KEY = "expense_items_initialized"
 _NEW_ITEM_NAME = "新しい項目"
-# 追加項目の単位の初期値。追加後に年額・月額を選べる。
-_NEW_ITEM_PERIOD = "annual"
+# 追加項目の単位の初期値は分類ごと（生活費は円／月、税・社会保険は
+# 円／年。Issue #822）。追加後に年額・月額を選べる。
+_NEW_ITEM_PERIODS = {
+    "living_expenses": "monthly",
+    "tax_social_insurance": "annual",
+}
 
 
 class ExpenseItemNotFound(Exception):
@@ -118,7 +126,8 @@ def create_item(conn, category):
         "INSERT INTO expense_items"
         "(category, kind, name, period, sort_order)"
         " VALUES (%s, 'custom', %s, %s, %s) RETURNING *",
-        (category, _NEW_ITEM_NAME, _NEW_ITEM_PERIOD, row["m"] + 1),
+        (category, _NEW_ITEM_NAME, _NEW_ITEM_PERIODS[category],
+         row["m"] + 1),
     ).fetchone()
     conn.commit()
     return _item_out(created)
