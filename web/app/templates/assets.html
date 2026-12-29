@@ -329,12 +329,27 @@
   }
 
   // 保有評価額の取り込み：株と投資信託の金額と取り込み時点を更新する。
+  // 再読み込みせず、応答の表示全体をその場で反映する（#832）。
   const importBtn = document.getElementById('asset-import-stock');
   importBtn.addEventListener('click', async () => {
     await withBusy(importBtn, async () => {
-      await apiJson('POST', '/api/v1/asset-items/import-stock-value',
+      const view = await apiJson(
+        'POST', '/api/v1/asset-items/import-stock-value',
         undefined, '取り込めませんでした');
-      location.reload();
+      // 金額欄は取り込み値に合わせ、即時保存の保存前値も追随させる
+      // （古い値を保存前として戻さないため）。
+      view.categories.forEach(cat => {
+        cat.items.forEach(item => {
+          const row = document.querySelector(
+            '.asset-row[data-item-id="' + item.id + '"]');
+          if (!row) return;
+          const amount = row.querySelector('.asset-amount');
+          if (amount) amount.value = item.amount_yen;
+          remember(row);
+        });
+      });
+      applyTotals(view);
+      applyItemLabels(view);
     });
   });
 })();

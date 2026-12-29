@@ -21,8 +21,8 @@ def test_expenses_add_delete_without_reload(client):
 def test_assets_add_delete_without_reload(client):
     html = client.get("/assets").text
     assert "?added=" not in html
-    # 残る再読み込みは保有評価額の取り込みだけ
-    assert html.count("location.reload") == 1
+    # 保有評価額の取り込みもその場更新になった（#832）
+    assert "location.reload" not in html
     assert "location.href" not in html
     # 分類ごとに挿入用の行雛形がある（運用・現金・年金）
     assert html.count("<template data-row-template>") == 3
