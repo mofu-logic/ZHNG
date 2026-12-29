@@ -527,9 +527,13 @@ def _detail_script(page):
 
 
 def _script_after_op_forms(page):
-    """操作フォームの submit ハンドラ以降のスクリプト断片。"""
+    """操作の実行ハンドラ以降のスクリプト断片。
+
+    節差し替えに追随するため委譲配線になり（#832）、実行は
+    postOp 経由で handleCorrectionForm 以降に置かれる。
+    """
     script = _detail_script(page)
-    idx = script.index("stock-op-form")
+    idx = script.index("async function postOp")
     return script[idx:]
 
 
@@ -624,9 +628,9 @@ def test_correction_success_is_reported_by_result_dialog(client, db):
     script = _detail_script(page)
     assert "showDialog" in script, (
         "訂正の結果を伝える結果ダイアログ（showDialog）の配線が無い")
-    assert "reloadAfterToast('保有状態を訂正しました')" not in script, (
+    assert "showToast('保有状態を訂正しました')" not in script, (
         "訂正の成功がトーストで伝えられている")
-    assert "reloadAfterToast('実績に合わせました')" in script, (
+    assert "showToast('実績に合わせました')" in script, (
         "実績に合わせるの成功通知（トースト）が変わっている")
 
 

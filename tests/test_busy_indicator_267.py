@@ -31,7 +31,7 @@
 - dashboard.html: 保有の追加（holding-add-save）,
   インポート（holding-import-run） ※ 実績に合わせると判断の
   保存は 2026-12-08 の操作整理で銘柄詳細画面へ集約された
-- stock_detail.html: 保有状態の訂正の適用（wireCorrectionForm.
+- stock_detail.html: 保有状態の訂正の適用（handleCorrectionForm.
   Issue #75 の導線移設で訂正は銘柄詳細画面の画面内フォームへ
   移った. プレビュー取得は対象外）
 - candidates.html: 候補の登録（candidate-form. 現行の手動の
@@ -173,8 +173,8 @@ def _import_region(text):
 def _stock_detail_correction_region(text):
     return _region(
         text,
-        "function wireCorrectionForm",
-        "function wireAlignForm",
+        "async function handleCorrectionForm",
+        "async function handleAlignForm",
     )
 
 
