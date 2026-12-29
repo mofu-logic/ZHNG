@@ -691,8 +691,10 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 `saved_asset_states(id)` ON DELETE CASCADE）と、`asset_items`
 と同じ `category`／`kind`／`name`／`amount_yen`／
 `monthly_contribution_yen`／`sort_order` を持つ（`imported_at`
-は持たない）。削除不可の種別（株・投資信託・公的年金・確定
-拠出年金・iDeCo）は保存済み状態でも欠かせない。
+は持たない）。種類（`kind`）は項目名やIDから推測せず、保存時点
+の値を複製して持つ（グラフ描画で種類を使うため。改名しても
+種類は変わらない）。必須項目の縛りは無く、現在の資産に無い
+項目がある状態でも保存できる（#850）。
 
 ### investment_trusts（投資信託）
 

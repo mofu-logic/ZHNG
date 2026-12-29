@@ -53,20 +53,17 @@ def _duplicate_message(name):
 def _validate_items(items):
     """保存する項目一覧を検証し、正規化した一覧を返す。
 
-    削除不可の種別は保存済み状態でも欠かせない（消すと種別を
-    復活できないため）。掛け金は年金資産の項目（公的年金を除く）
-    だけに設定でき、未設定は0円として持つ。
+    必須項目の縛りは入れない（Issue #850）。現在の資産に無い
+    項目（移行済みの確定拠出年金等）がある状態や、項目が1つも
+    無い状態でも保存できる。同じ削除不可の種別が複数ある状態は
+    整合性として拒否する。掛け金は年金資産の項目（公的年金を
+    除く）だけに設定でき、未設定は0円として持つ。
     """
     counts = {}
     for item in items:
         counts[item["kind"]] = counts.get(item["kind"], 0) + 1
     for kind in PROTECTED_KINDS:
-        if counts.get(kind, 0) == 0:
-            raise AssetValidationError(
-                f"「{_PROTECTED_LABELS[kind]}」がありません。"
-                "削除できない項目は保存済み状態にも必要です。"
-                "画面を再読み込みして、もう一度保存してください")
-        if counts[kind] > 1:
+        if counts.get(kind, 0) > 1:
             raise AssetValidationError(
                 f"「{_PROTECTED_LABELS[kind]}」が複数あります。"
                 "画面を再読み込みして、もう一度保存してください")
