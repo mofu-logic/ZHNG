@@ -621,4 +621,4 @@ def test_application_deadline_drives_alerts(client, db):
         "benefit_deadline_alert_days": 7})
     assert r.status_code == 200, r.text
     page = client.get("/benefit-memos").text
-    assert "優待期限アラート" not in page
+    assert 'id="benefit-deadline-alerts" hidden' in page

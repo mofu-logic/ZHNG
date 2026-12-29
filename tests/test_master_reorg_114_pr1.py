@@ -956,5 +956,7 @@ def test_deadline_no_alert_for_nashi_status(client, db):
     page = client.get("/summary").text
     assert "優待期限アラート" in page
     assert "期限が近い優待はまだありません。" in page
-    # /benefit-memos 側は従来どおり、アラートが無ければ見出しなし。
-    assert "優待期限アラート" not in client.get("/benefit-memos").text
+    # /benefit-memos 側はアラート節を常設するが、アラートが
+    # 無ければ hidden で表示されない（#832）。
+    assert 'id="benefit-deadline-alerts" hidden' in \
+        client.get("/benefit-memos").text

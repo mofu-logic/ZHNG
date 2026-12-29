@@ -231,8 +231,10 @@ def test_non_targets_do_not_alert(client, db):
     assert ALERT_HEADING in page
     assert "期限が近い優待はまだありません。" in page
     assert _in(5) not in page
-    # /benefit-memos 側は従来どおり、アラートが無ければ見出しなし。
-    assert ALERT_HEADING not in client.get("/benefit-memos").text
+    # /benefit-memos 側はアラート節を常設するが、アラートが
+    # 無ければ hidden で表示されない（#832）。
+    assert 'id="benefit-deadline-alerts" hidden' in \
+        client.get("/benefit-memos").text
 
 
 # --- Alert list on /benefit-memos ---------------------------------------
@@ -251,7 +253,8 @@ def test_benefit_memos_alert_shown_on_top(client, db):
 def test_benefit_memos_no_alert_when_none_due(client, db):
     _seed_target(db)
     _set_memo(client, "1001", application_deadline=_in(40))
-    assert ALERT_HEADING not in client.get("/benefit-memos").text
+    assert 'id="benefit-deadline-alerts" hidden' in \
+        client.get("/benefit-memos").text
 
 
 def test_benefit_memos_alerts_sorted_by_deadline(client, db):
@@ -278,13 +281,14 @@ def test_setting_change_reflects_in_alerts(client, db):
     assert ALERT_HEADING in client.get("/benefit-memos").text
     # Narrowing the threshold to 7 days clears the alert: /summary
     # keeps the (always-shown) section with its empty note, while
-    # /benefit-memos drops the heading as before.
+    # /benefit-memos hides the (always-present) section (#832).
     _set_alert_days(client, 7)
     page = client.get("/summary").text
     assert ALERT_HEADING in page
     assert "期限が近い優待はまだありません。" in page
     assert _in(10) not in page
-    assert ALERT_HEADING not in client.get("/benefit-memos").text
+    assert 'id="benefit-deadline-alerts" hidden' in \
+        client.get("/benefit-memos").text
     # At exactly the remaining days it alerts again.
     _set_alert_days(client, 10)
     page = client.get("/summary").text
