@@ -39,7 +39,7 @@
   </tbody>
 </table>
 </div>
-{% if not rows %}<div class="note mt-10">配当・優待マスタはまだありません。</div>{% endif %}
+<div class="note mt-10" id="mf-none-note"{% if rows %} hidden{% endif %}>配当・優待マスタはまだありません。</div>
 <div class="note mt-10 is-hidden" id="mf-empty">選択した条件に合う銘柄はありません。</div>
 <script>
   // Server-side filtering and sorting (Issue #262 unit E): changing
@@ -50,7 +50,7 @@
   const mfTbody = document.getElementById('master-tbody');
   const mfCount = document.getElementById('mf-count');
   const mfEmpty = document.getElementById('mf-empty');
-  const TOTAL_MASTER = {{ rows|length }};
+  let totalMaster = {{ rows|length }};
   const masterHeaders = Array.from(
     masterTable.querySelectorAll('thead th'));
   let currentSort = null;
@@ -92,7 +92,8 @@
     mfTbody.innerHTML = html;
     const count = mfTbody.querySelectorAll('tr').length;
     mfCount.textContent = 'データ数：' + count + '件';
-    mfEmpty.style.display = (TOTAL_MASTER && count === 0) ? 'block' : 'none';
+    mfEmpty.style.display = (totalMaster && count === 0) ? 'block' : 'none';
+    document.getElementById('mf-none-note').hidden = totalMaster > 0;
     mfStripe();
   }
   ['mf-dividend', 'mf-benefit', 'mf-held', 'mf-benefit-status'].forEach(id =>
@@ -276,6 +277,7 @@
 
   masterAddForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    let added = false;
     await withBusy(e.submitter, async () => {
     const f = new FormData(e.target);
     const r = await fetch('/api/v1/dividend-benefits', {
@@ -289,7 +291,22 @@
         title: '追加しました',
         message: (d.code || (f.get('code') || '').trim()) + ' ' + (d.name || '') + ' を追加しました。',
       });
-      location.reload();
+      // 再読み込みせずその場で行を差し替える（#832）。編集
+      // ダイアログの初期値・総件数・フォームも追随させる。
+      const addedCode = d.code || (f.get('code') || '').trim();
+      if (!(addedCode in EDITOR)) totalMaster += 1;
+      EDITOR[addedCode] = {
+        benefit_value: d.benefit_value != null ? d.benefit_value : null,
+        benefit_desc: d.benefit_desc || null,
+        benefit_status: d.benefit_status || '未設定',
+        benefit_record_months: d.benefit_record_months || [],
+        benefit_official_url: d.benefit_official_url || null,
+      };
+      masterAddCode.value = '';
+      masterAddPreview.textContent = '';
+      masterAddForm.elements.benefit_status.value = '未設定';
+      added = true;
+      await refreshRows();
       return;
     }
     const d = await r.json().catch(() => ({}));
@@ -298,6 +315,7 @@
       message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
     });
     });
+    if (added) masterAddSubmit.disabled = true;
   });
 
   document.addEventListener('click', async (e) => {
@@ -314,7 +332,11 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(values),
       });
-      if (r.ok) { location.reload(); return; }
+      if (r.ok) {
+        EDITOR[code] = values;
+        await refreshRows();
+        return;
+      }
       const d = await r.json().catch(() => ({}));
       // Only a string detail is shown as-is: a 422 from the API carries
       // an array of validation errors, which would otherwise reach the

@@ -57,7 +57,9 @@ def test_master_filtered_empty_message(client, db):
     page = client.get("/master?benefit_only=1").text
     assert "銘柄8888" in page
     assert "条件に合う銘柄がありません。" not in page
-    assert "配当・優待マスタはまだありません。" not in page
+    # 空状態注記はその場更新のため常設するが、行があるときは
+    # hidden で表示されない（#832）。
+    assert 'id="mf-none-note" hidden' in page
 
 
 def test_master_truly_empty_message(client, db):
