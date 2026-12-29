@@ -7,7 +7,8 @@
   更新する。起点は押した時点のまま連続させる。
 - 開始失敗（応答エラー・通信失敗）では実行中表示を取り除き、
   既存のエラー表示で知らせ、ボタンとAI選択を戻す。
-- 完了したら現行どおり再読み込みする。再読み込み・別タブで開いた
+- 完了したら再読み込みせず結果の節だけを差し替える（#832）。
+  再読み込み・別タブで開いた
   実行中表示はサーバの開始時刻が起点（現行どおり）。
 
 振る舞いの実測は tests_e2e/test_ir_elapsed_origin_819.py が担い、
@@ -51,12 +52,14 @@ def test_running_status_shown_at_press_before_response(client, db):
 def test_success_keeps_display_and_polls_without_reload(client, db):
     script = _ir_script(_summary_page(client, db))
     handler = script[script.index("irBtn.addEventListener"):]
-    # 成功後は再読み込みせずポーリングへ移る（再読み込みは完了時だけ）
+    # 成功後は再読み込みせずポーリングへ移り、完了時も結果の
+    # 節だけを差し替える（#832）。
     assert "pollIrCheck()" in handler
     assert "location.reload()" not in handler
     poll = script[script.index("async function pollIrCheck"):]
     poll = poll[:poll.index("irBtn.addEventListener")]
-    assert "location.reload()" in poll
+    assert "location.reload()" not in poll
+    assert "refreshPageRegions(['ir-check-results'])" in poll
     # 進捗はポーリングで更新する
     assert "ir-check-progress" in poll
 
