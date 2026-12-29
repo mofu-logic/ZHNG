@@ -24,7 +24,7 @@
 </div>
 
 <h2>保有の状態</h2>
-<div class="section-body">
+<div class="section-body" id="stock-holdings-section">
 {% if holdings %}
 <div class="tblwrap">
 <table id="stock-holdings">
@@ -60,7 +60,7 @@
 </div>
 
 <h2>判断</h2>
-<div class="section-body">
+<div class="section-body" id="stock-judgment-section">
 {% if not holdings %}
 <div class="note">保有していないため、判断メモと売却候補は編集できません。方針は銘柄に対して1つで、保有・購入候補のどちらでも編集できます。</div>
 {% endif %}
@@ -99,7 +99,7 @@
 </div>
 
 <h2>配当・優待の事実</h2>
-<div class="section-body">
+<div class="section-body" id="stock-benefit-section">
 <form id="benefit-facts-form" data-code="{{ code }}">
 <div class="tblwrap">
 <table>
@@ -142,7 +142,7 @@
 </div>
 
 <h2>履歴</h2>
-<div class="section-body">
+<div class="section-body" id="stock-history-section">
 <h3>買い注文</h3>
 {% if buys %}
 <div class="tblwrap">
@@ -226,6 +226,7 @@
 {% endif %}
 </div>
 
+<div id="stock-operations-section">
 {% if holdings %}
 <h2>操作</h2>
 <div class="section-body">
@@ -272,6 +273,7 @@
 <div class="inline-error is-hidden" id="align-save-error"></div>
 </div>
 {% endif %}
+</div>
 
 <h2>AI相談</h2>
 <div class="section-body">
@@ -645,10 +647,16 @@
         return (policy || '').split('・').indexOf(p) >= 0;
       }).join('・');
     }
-    var judgmentForm = document.getElementById('judgment-form');
-    if (judgmentForm) {
-      judgmentForm.addEventListener('submit', function (e) { e.preventDefault(); });
-      judgmentForm.addEventListener('change', async function () {
+    document.addEventListener('submit', function (e) {
+      if (e.target.id === 'judgment-form'
+          || e.target.id === 'benefit-facts-form') {
+        e.preventDefault();
+      }
+    });
+    document.addEventListener('change', async function (e) {
+      var judgmentForm = e.target.closest('#judgment-form');
+      if (!judgmentForm) return;
+      {
         var checkedPolicy = policyFromChecks(judgmentForm.querySelectorAll('[name="policy_part"]'));
         var payload = {
           policy: checkedPolicy,
@@ -679,14 +687,14 @@
             document.getElementById('candidate-judgment-updated-on').textContent = candidateView.judgment_updated_on;
           }
         }
-      });
-    }
+      }
+    });
     // 配当・優待の事実（Issue #608）: 判断節と同じ即時保存。
     // 優待の5項目を既存 API へまとめて送り、失敗は節内に残す。
-    var benefitForm = document.getElementById('benefit-facts-form');
-    if (benefitForm) {
-      benefitForm.addEventListener('submit', function (e) { e.preventDefault(); });
-      benefitForm.addEventListener('change', async function () {
+    document.addEventListener('change', async function (e) {
+      var benefitForm = e.target.closest('#benefit-facts-form');
+      if (!benefitForm) return;
+      {
         var payload = {
           benefit_status: benefitForm.querySelector('[name="benefit_status"]').value,
           benefit_record_months: Array.from(
@@ -697,9 +705,8 @@
           benefit_value: numOrNull(benefitForm.querySelector('[name="benefit_value"]').value),
         };
         await saveByApi('/api/v1/dividend-benefits/' + encodeURIComponent(code), payload, 'benefit-save-error');
-      });
-    }
-    var opForms = document.querySelectorAll('.stock-op-form');
+      }
+    });
     function opField(form, name) {
       return document.querySelector('[form="' + form.id + '"][name="' + name + '"]');
     }
@@ -730,28 +737,36 @@
       showSaveError(errorId, '');
       return r;
     }
-    function reloadAfterToast(message) {
-      showToast(message);
-      setTimeout(function () { location.reload(); }, 1000);
+    // 訂正・実績合わせの結果は、影響する節だけを差し替えて
+    // その場で見せる（#832。再読み込みは画面がブレて見えるため）。
+    // 判断節は保有の有無で編集可否が変わり、優待節は実績合わせの
+    // 優待選択が反映されるため、どちらも差し替え対象に含める。
+    async function refreshStockSections() {
+      await refreshPageRegions([
+        'stock-holdings-section', 'stock-judgment-section',
+        'stock-benefit-section', 'stock-history-section',
+        'stock-operations-section']);
     }
-    function wireCorrectionForm(f) {
+    var correctionPending = {};
+    document.addEventListener('change', function (e) {
+      var field = e.target.closest(
+        '#stock-corrections input[name="event_date"],'
+        + ' #stock-corrections input[name="shares"],'
+        + ' #stock-corrections input[name="avg_price"]');
+      if (!field) return;
+      delete correctionPending[field.getAttribute('form')];
+      var previewEl = document.getElementById('correction-preview');
+      if (previewEl) previewEl.style.display = 'none';
+    });
+    async function handleCorrectionForm(f) {
       // 既存の訂正フローと同じく、まず correction-preview で影響
       // （前後値）を確認し、同じ内容でもう一度送信されたときに
       // corrections へ適用する。確認はダイアログではなく表の下の
       // プレビュー表示で完結させ、適用後の結果だけを結果ダイアログ
       // で伝える（DESIGN.md「結果表示」の型）。
-      var pendingKey = null;
       var errorId = 'correction-save-error';
       var previewEl = document.getElementById('correction-preview');
-      ['event_date', 'shares', 'avg_price'].forEach(function (name) {
-        var field = opField(f, name);
-        if (field) field.addEventListener('change', function () {
-          pendingKey = null;
-          if (previewEl) previewEl.style.display = 'none';
-        });
-      });
-      f.addEventListener('submit', async function (e) {
-        e.preventDefault();
+      {
         // 処理中表示の型（withBusy）: 処理中はボタンを無効化して
         // 再送信を防ぐ（適用POSTの重複送信で baseline_correction が
         // 重複記録されるのを防ぐ）。
@@ -767,7 +782,7 @@
             abs_avg_price: numOrNull(opField(f, 'avg_price').value),
           };
           var key = JSON.stringify(payload);
-          if (pendingKey !== key) {
+          if (correctionPending[f.id] !== key) {
             var pr = await postOp('/api/v1/holding-events/' + eventId + '/correction-preview', payload, errorId);
             if (!pr) return;
             var pv = await pr.json();
@@ -782,23 +797,23 @@
               previewEl.textContent = text;
               previewEl.style.display = 'block';
             }
-            pendingKey = key;
+            correctionPending[f.id] = key;
             return;
           }
           var ar = await postOp('/api/v1/holding-events/' + eventId + '/corrections', payload, errorId);
           if (!ar) return;
+          delete correctionPending[f.id];
           // 影響プレビューを伴う訂正の結果は、DESIGN.md「結果表示」の
-          // 型により結果ダイアログで伝える（閉じたら画面を再表示する）。
+          // 型により結果ダイアログで伝える（閉じたら節を差し替える）。
           await showDialog({title: '訂正しました', message: '保有状態を訂正しました。'});
-          location.reload();
+          await refreshStockSections();
         });
-      });
+      }
     }
-    function wireAlignForm(f) {
+    async function handleAlignForm(f) {
       // 実績合わせは既存 API（holdings/{id}/align）へ送信し、
       // 成功はトースト、失敗はサーバの理由を表示する。
-      f.addEventListener('submit', async function (e) {
-        e.preventDefault();
+      {
         await withBusy(opSubmitButton(f), async function () {
           var shares = intOrNull(opField(f, 'shares').value);
           var payload = {
@@ -808,13 +823,21 @@
           };
           var r = await postOp('/api/v1/holdings/' + f.dataset.holdingId + '/align', payload, 'align-save-error');
           if (!r) return;
-          reloadAfterToast('実績に合わせました');
+          await refreshStockSections();
+          showToast('実績に合わせました');
         });
-      });
+      }
     }
-    opForms.forEach(function (f) {
-      if (f.classList.contains('stock-correction-form')) wireCorrectionForm(f);
-      if (f.classList.contains('stock-align-form')) wireAlignForm(f);
+    document.addEventListener('submit', function (e) {
+      var f = e.target.closest('.stock-op-form');
+      if (!f) return;
+      e.preventDefault();
+      if (f.classList.contains('stock-correction-form')) {
+        handleCorrectionForm(f);
+      }
+      if (f.classList.contains('stock-align-form')) {
+        handleAlignForm(f);
+      }
     });
   });
 </script>
