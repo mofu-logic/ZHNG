@@ -80,15 +80,17 @@ def test_assets_empty_category_keeps_add_row(client):
 def test_expenses_page_table_form(client):
     soup = _soup(client, "/expenses")
     tables = _tables(soup)
-    assert len(tables) == 1
-    table = tables[0]
-    assert _headers(table) == ["項目名", "金額", "年額換算", "操作"]
-    wrap = table.parent
-    assert "category-item-table" in wrap.get("class", [])
-    assert table.select("th input") == []
-    last = table.select("tbody tr")[-1]
-    assert "add-row" in last.get("class", [])
-    assert last.select_one("button.expense-add") is not None
+    # 分類ごとに表がある（生活費・税・社会保険。Issue #822）
+    assert len(tables) == 2
+    for table in tables:
+        assert _headers(table) == ["項目名", "金額", "年額換算", "操作"]
+        wrap = table.parent
+        assert "category-item-table" in wrap.get("class", [])
+        assert table.select("th input") == []
+        last = table.select("tbody tr")[-1]
+        assert "add-row" in last.get("class", [])
+        assert last.select_one("button.expense-add") is not None
+    table = tables[1]  # 税・社会保険（初期項目がある側）
     rows = table.select("tbody tr[data-item-id]")
     assert "alt" in rows[1].get("class", [])
     # 行内の「年額換算」文言は列名と重複するため出さず、額だけ出す

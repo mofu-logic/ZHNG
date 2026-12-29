@@ -50,7 +50,8 @@ def _put(client, item, **overrides):
 
 def test_defaults_are_seeded_once(client):
     view = _view(client)
-    assert [c["label"] for c in view["categories"]] == ["税・社会保険"]
+    assert [c["label"] for c in view["categories"]] == [
+        "生活費", "税・社会保険"]
     items = _items(client)
     assert [(i["name"], i["period"]) for i in items] == [
         ("年金保険料", "monthly"),
@@ -83,7 +84,8 @@ def test_total_is_annualized(client):
     view = _view(client)
     # 月額は12倍して年額換算する
     assert view["total_annual_yen"] == 10_000 * 12 + 300_000
-    cat = view["categories"][0]
+    cat = [c for c in view["categories"]
+           if c["key"] == "tax_social_insurance"][0]
     assert cat["subtotal_annual_yen"] == view["total_annual_yen"]
     pension = _by_name(client, "年金保険料")
     assert pension["annual_amount_yen"] == 120_000

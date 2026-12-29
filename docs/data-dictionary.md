@@ -707,7 +707,8 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 
 年間のコストの基礎値を分類ごとに持つ（Issue #117、ADR 019）。
 費用の基礎値は資産と同様に共通に持ち、ケースごとに分けない。
-分類は税・社会保険だけ（将来、生活費などの分類を並べる）。
+分類は生活費と税・社会保険（Issue #822。住居費は生活費に
+含めず別分類を後で足す）。生活費は初期項目を持たず空から足す。
 初期項目はアプリが初回だけ用意し、削除しても再表示しない
 （`settings` の `expense_items_initialized` で判定）。合計は
 年額換算（月額は12倍）で出す。
@@ -715,11 +716,11 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `id` | serial | PK | 項目ID |
-| `category` | text | NN、CHECK | 分類（`tax_social_insurance` 税・社会保険） |
+| `category` | text | NN、CHECK | 分類（`living_expenses` 生活費／`tax_social_insurance` 税・社会保険） |
 | `kind` | text | NN、既定 `custom` | 種別（`pension_premium` 年金保険料／`additional_pension` 付加年金／`health_insurance` 健康保険／`resident_tax` 住民税／`income_tax` 所得税／`custom` 任意追加） |
 | `name` | text | NN | 項目名（編集可能） |
 | `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。単位は `period` による |
-| `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる |
+| `period` | text | NN、既定 `annual`、CHECK | 単位（`monthly` 円／月／`annual` 円／年）。初期項目は固定、追加項目は選べる。追加直後は生活費が `monthly`、税・社会保険が `annual` |
 | `sort_order` | integer | NN、既定 0 | 分類内の並び順 |
 
 ### quotation_imports（株式相場表の取り込み記録）
