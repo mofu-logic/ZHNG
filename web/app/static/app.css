@@ -190,7 +190,7 @@
      ヒントは「？」に寄せ、ボタン群は右寄せにしない（折り返した
      ときは項目列の左端から左寄せ）。 */
   .attr-row { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: stretch; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
-  .attr-head { display: flex; align-items: center; justify-content: center; text-align: center; background: var(--color-surface-active); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 700; color: var(--color-navy); padding: 6px 4px; line-height: 1.4; }
+  .attr-head { display: flex; align-items: center; justify-content: center; text-align: center; background: var(--color-surface-active); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 700; color: var(--color-navy); padding: 6px 2px; line-height: 1.4; }
   .attr-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
   .attr-fields .lg-field { flex-direction: row; align-items: center; gap: 6px; }
   .attr-fields .lg-field > label { white-space: nowrap; }
