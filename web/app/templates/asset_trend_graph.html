@@ -558,6 +558,10 @@
             {source_combination_id: view.editing_combination_id}));
         } catch (e) { await reload(); }
       });
+      // withBusy がラベルと disabled を処理前の状態へ戻すため、
+      // 最大5つ到達時の無効表示など、表示中の組み合わせ数に
+      // 合わせて再適用する（#869）。
+      if (view) renderControls();
     });
   document.getElementById('delete-combo')
     .addEventListener('click', async function () {
