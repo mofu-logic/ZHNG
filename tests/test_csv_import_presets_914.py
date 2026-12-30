@@ -64,7 +64,8 @@ def test_initial_presets_empty(client, db):
 
 
 def test_holdings_import_with_name_saves_preset(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     r = _import_holdings(client, save_preset_name="いつもの設定")
     assert r.status_code == 200, r.text
     assert r.json()["saved_preset"]["name"] == "いつもの設定"
@@ -80,7 +81,8 @@ def test_holdings_import_with_name_saves_preset(client, db):
 
 
 def test_trust_import_with_same_name_as_holdings_ok(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     assert _import_holdings(
         client, save_preset_name="共通名").status_code == 200
     r = _import_trusts(client, save_preset_name="共通名")
@@ -89,7 +91,8 @@ def test_trust_import_with_same_name_as_holdings_ok(client, db):
 
 
 def test_duplicate_name_within_kind_rejected_before_import(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     assert _import_holdings(
         client, save_preset_name="設定1").status_code == 200
     r = _import_holdings(client, save_preset_name="設定1")
@@ -98,7 +101,8 @@ def test_duplicate_name_within_kind_rejected_before_import(client, db):
 
 
 def test_file_level_failure_does_not_save(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     r = _import_holdings(client, csv_text="別の見出し,口座\n7203,特定\n",
                          save_preset_name="保存されない")
     assert r.status_code == 422, r.text
@@ -106,7 +110,8 @@ def test_file_level_failure_does_not_save(client, db):
 
 
 def test_row_failure_still_saves(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     csv_text = ("コード,口座,平均取得単価,株数\n"
                 "7203,特定,1000,100\n7203,不正な口座,1000,100\n")
     r = _import_holdings(client, csv_text=csv_text,
@@ -117,7 +122,8 @@ def test_row_failure_still_saves(client, db):
 
 
 def test_mismatch_stops_before_import_with_guidance(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     r = _import_holdings(
         client, csv_text="コード,口座\n7203,特定\n")
     assert r.status_code == 422, r.text
@@ -129,7 +135,8 @@ def test_mismatch_stops_before_import_with_guidance(client, db):
 
 
 def test_column_number_out_of_range_listed(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     r = client.post(
         "/api/v1/holdings/import",
         data={"code_col": "1", "shares_col": "9",
@@ -142,7 +149,8 @@ def test_column_number_out_of_range_listed(client, db):
 
 
 def test_preset_crud_overwrite_rename_delete(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     _import_holdings(client, save_preset_name="設定A")
     _import_holdings(client, save_preset_name="設定B")
     a, b = _presets(client, "holdings")
@@ -186,7 +194,8 @@ def test_save_as_via_post_and_duplicate(client, db):
 
 
 def test_broker_rename_follows_preset(client, db):
-    _broker(db); _stock(db)
+    _broker(db)
+    _stock(db)
     _import_holdings(client, save_preset_name="追随設定")
     r = client.put("/api/v1/brokers/証券A", json={"name": "証券B"})
     assert r.status_code == 200, r.text
