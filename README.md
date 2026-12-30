@@ -140,3 +140,23 @@ curl http://localhost:8080/healthz   # {"ok": true}（DB疎通を含む）
 | スキーマそのもの | `web/migrations/`（Alembic） |
 | 作業の指針と手順（PR・レビュー・テスト） | [AGENTS.md](AGENTS.md) と `.agents/skills/` |
 | Web API の仕様 | 起動中のアプリの `/openapi.json` |
+| ライセンスと同梱物の表示 | [LICENSE](LICENSE) と [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) |
+
+## ライセンス
+
+本プロジェクトは GNU Affero General Public License v3 or later
+（SPDX: AGPL-3.0-or-later）で公開します。本文は
+[LICENSE](LICENSE) にあります。改変版を配布する場合や、
+ネットワーク越しに利用者へ提供する場合は、AGPL の条件に従って
+対応するソースコードの開示が必要です（商用利用自体は
+禁止されません）。
+
+リポジトリに同梱する第三者物（Chart.js、KaTeX、KaTeX フォント）と
+依存ライブラリは、それぞれ元のライセンスのままです。同梱物の
+表示は [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に
+まとめています。
+
+コントリビューション（Pull Request 等での投稿）は、別途明示
+しない限り AGPL-3.0-or-later で提供されるものとして受け付けます。
+投稿者は、投稿内容をそのライセンスで提供する権利を持っている
+ことを前提とします。
