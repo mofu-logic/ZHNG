@@ -379,7 +379,7 @@ def test_extraction_stores_segment_sales(analysis_db, financial_env):
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 9  # #941で版9へ（#942で版8）
+    assert version == 10  # #943で版10へ（#942で版8、#941で版9）
 
 
 def test_extraction_without_segment_stores_empty(

@@ -121,8 +121,8 @@ def _base_japanese_rows():
 def test_new_item_keys_registered_and_version_bumped():
     for key in NEW_KEYS:
         assert key in ITEM_KEYS, key
-    assert len(ITEM_KEYS) == 56
-    assert EXTRACTION_MAPPING_VERSION == 9
+    assert len(ITEM_KEYS) == 58  # #943で特別損益2項目を追加
+    assert EXTRACTION_MAPPING_VERSION == 10  # #943で版10へ
 
 
 def test_japanese_single_line_items_current_and_prior():
