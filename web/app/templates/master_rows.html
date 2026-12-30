@@ -3,7 +3,7 @@
     <tr{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="code">{{ code_link(r.code) }}</td>
       <td class="date">{{ r.created_on or '―' }}</td>
-      <td>{{ name_link(r.code, r.name) }}</td>
+      <td class="name-col">{{ name_link(r.code, r.name) }}</td>
       <td{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="num" data-v="{{ r.dividend_forecast or 0 }}">{{ r.dividend_forecast if r.dividend_forecast is not none else '―' }}</td>
       <td class="date">{{ r.dividend_disc_date or '―' }}</td>

@@ -2,7 +2,7 @@
   {% for r in rows %}
     <tr>
       <td class="code">{{ code_link(r.code) }}</td>
-      <td>{{ name_link(r.code, r.name) }}</td>
+      <td class="name-col">{{ name_link(r.code, r.name) }}</td>
       <td class="num" data-v="{{ r.price }}">{{ r.price }}</td>
       <td>{{ r.policy }}</td>
       <td>{{ memo_tip(r.memo) }}</td>

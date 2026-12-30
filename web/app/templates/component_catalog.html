@@ -85,13 +85,13 @@
 
 <h2>表の仕様（クラス）</h2>
 <div class="section-body">
-  {{ spec("表とその付属物は共通の仕様（クラス）として定義し、表まわりの仕様の正はこの項とする。絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。銘柄名列・ファンド名列の名前列の最小幅は280pxとし、折り返しなしにはせず、収まらない場合は表全体の横スクロールで対応する", "件数表示=「データ数：〇〇件」（.fcount、ツールバー行の左端）／ソート=クエリ sort・dir、列は data-sort のキー／絞り込みは「フィルタ」の節の検索欄（クエリ q）と連動") }}
+  {{ spec("表とその付属物は共通の仕様（クラス）として定義し、表まわりの仕様の正はこの項とする。絞り込みと並べ替えはサーバ側で行い、結果は部分更新で差し替える。銘柄名列・ファンド名列の名前列の最小幅は280pxとし、折り返しなしにはせず、収まらない場合は表全体の横スクロールで対応する", "件数表示=「データ数：〇〇件」（.fcount、ツールバー行の左端）／ソート=クエリ sort・dir、列は data-sort のキー／絞り込みは「フィルタ」の節の検索欄（クエリ q）と連動／名前列=.name-col（最小幅280px、実物はこの節の表の銘柄名列）") }}
   <div class="tbltoolbar"><span class="fcount" id="catalog-count">データ数：{{ rows|length }}件</span></div>
   <div class="tblwrap">
   <table id="catalog-table" data-sort-mode="server">
     <thead><tr>
       <th class="sortable" data-type="str" data-sort="code">銘柄コード</th>
-      <th class="sortable" data-type="str" data-sort="name">銘柄名</th>
+      <th class="name-col sortable" data-type="str" data-sort="name">銘柄名</th>
       <th class="sortable num" data-type="num" data-sort="price">現在値</th>
       <th class="sortable" data-type="str" data-sort="policy">方針</th>
       <th class="sortable" data-type="str" data-sort="memo">メモ</th>
@@ -125,13 +125,13 @@
   <table id="catalog-column-toggle-table" data-column-toggle>
     <thead><tr>
       <th data-column-fixed>銘柄コード</th>
-      <th data-column-fixed>銘柄名</th>
+      <th class="name-col" data-column-fixed>銘柄名</th>
       <th class="num">現在値</th>
       <th>方針</th>
     </tr></thead>
     <tbody>
-      <tr><td class="code">9999</td><td>{{ name_link("9999", "見本フーズ") }}</td><td class="num">1,234</td><td>配当・優待</td></tr>
-      <tr><td class="code">8888</td><td>{{ name_link("8888", "見本リテール") }}</td><td class="num">2,345</td><td>配当・優待</td></tr>
+      <tr><td class="code">9999</td><td class="name-col">{{ name_link("9999", "見本フーズ") }}</td><td class="num">1,234</td><td>配当・優待</td></tr>
+      <tr><td class="code">8888</td><td class="name-col">{{ name_link("8888", "見本リテール") }}</td><td class="num">2,345</td><td>配当・優待</td></tr>
     </tbody>
   </table>
   </div>
@@ -452,18 +452,18 @@
   {{ spec("注意が必要な事項を一覧で知らせる（基準はサマリー画面の優待期限アラート）", "見出し＋.section-body＋表（.tblwrap）で一覧し、要点の強調は .attention（残り日数など要点に限る）") }}
   <div class="tblwrap">
   <table>
-    <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
+    <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
     <tbody>
       <tr>
         <td class="code">9999</td>
-        <td>{{ name_link("9999", "見本フーズ") }}</td>
+        <td class="name-col">{{ name_link("9999", "見本フーズ") }}</td>
         <td>優待券</td>
         <td class="date">2026-12-31</td>
         <td class="num attention">あと10日</td>
       </tr>
       <tr>
         <td class="code">8888</td>
-        <td>{{ name_link("8888", "見本リテール") }}</td>
+        <td class="name-col">{{ name_link("8888", "見本リテール") }}</td>
         <td>カタログ</td>
         <td class="date">2027-01-15</td>
         <td class="num attention">あと25日</td>
