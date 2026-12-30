@@ -29,6 +29,8 @@ def _assert_help_popup(html):
     assert help_tip is not None
     assert help_tip.get_text(strip=True) == "?"
     assert help_tip.get("aria-describedby") == "tooltip-popover"
+    # カードは「？」の左端揃えで右側へ出す（#903）
+    assert help_tip.get("class") == ["help", "tip-right"]
     tip = help_tip.get("data-tip") or ""
     assert tip.startswith("65歳時点の受給見込額：年額換算 ")
     assert tip.endswith("円／年（小計に含めません）")

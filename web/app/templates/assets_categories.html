@@ -12,10 +12,12 @@
         {# 公的年金の入力行は他の行と同じ形式（#865、#901）。
            単位は円／月だけとし、掛け金・操作のセルは空にする。
            年額換算の補助文は行を作らず「？」ポップアップに入れる
-           （万円表記は付けない。金額は入力に追随させる）。 #}
+           （万円表記は付けない。金額は入力に追随させる）。
+           「？」は単位の右隣に置き、カードはその左端揃えで
+           右側へ出す（tip_right、#903）。 #}
         <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
                min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／月）">
-        <span class="asset-unit">円／月</span>{{ help_tip("65歳時点の受給見込額：年額換算 " ~ ((item.amount_yen * 12)|yen) ~ "円／年（小計に含めません）") }}</div></td>
+        <span class="asset-unit">円／月</span>{{ help_tip("65歳時点の受給見込額：年額換算 " ~ ((item.amount_yen * 12)|yen) ~ "円／年（小計に含めません）", tip_right=true) }}</div></td>
         <td class="item-contrib-cell"></td>
         <td class="item-op-cell nowrap"></td>
         {% else %}

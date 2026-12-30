@@ -354,6 +354,11 @@
   .expense-years { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
   .once-note { display: flex; justify-content: flex-end; }
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+  /* セル内の「？」は直前の文言（単位など）の右隣に置く（#903）。
+     .help の margin-left:auto はカード見出し等の右端寄せ用で、
+     ここでは gap の分だけ空けて並べる（.pagehead／.attr-fields
+     と同じ打ち消し）。 */
+  .cell-flex .help { margin-left: 0; }
   .contrib-amount { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }
   /* 名前付き保存の保存バー（#846、費用は分類ごと #856）:
