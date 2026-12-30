@@ -364,8 +364,8 @@ def build_cards(items, trust_view, settings, config):
             f"月あたり {_yen(monthly_distribution)}", "", None, None),
         "monthly_distribution": (
             _yen(monthly_distribution),
-            f"分配金があるのが {distribution_count}／"
-            f"{len(trust_view['items'])} ある", "", None, None),
+            f"分配金あり {distribution_count}／"
+            f"{len(trust_view['items'])} ファンド", "", None, None),
         "annual_income": (
             _yen(annual_income),
             f"配当（税引き後） {_yen(annual_after)}＋"
