@@ -315,9 +315,11 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods,
              period["source"]["submit_datetime"]))
     for snapshot in qualitative_snapshots:
         for item_key, item in snapshot["items"].items():
+            # 構造化値は大株主（list）・従業員・所有者別状況・
+            # 研究開発費（dict）で、文面だけの項目は None（#943）。
             structured = (
-                Jsonb(item["shareholders"])
-                if item_key == "major_shareholders" else None)
+                Jsonb(item["structured"])
+                if item.get("structured") is not None else None)
             conn.execute(
                 "INSERT INTO edinet_qualitative_history"
                 "(stock_code, item_key, source_doc_id,"

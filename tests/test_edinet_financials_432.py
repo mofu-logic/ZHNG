@@ -526,6 +526,10 @@ CURRENT_VALUES = {
     "income_taxes_paid": None,
     "treasury_stock_purchase": None,
     "proceeds_from_share_issuance": None,
+    # Issue #943の特別損益。このフィクスチャでは行を出さない
+    # ため行なし（None）。
+    "extraordinary_income": None,
+    "extraordinary_loss": None,
 }
 PRIOR_VALUES = {
     key: (None if value is None else value - 1_000_000_000)
@@ -569,6 +573,8 @@ NEW_ITEM_KEYS = [
     "income_taxes_paid",
     "treasury_stock_purchase",
     "proceeds_from_share_issuance",
+    # Issue #943の特別損益（このフィクスチャでは行なし）。
+    "extraordinary_income", "extraordinary_loss",
 ]
 
 

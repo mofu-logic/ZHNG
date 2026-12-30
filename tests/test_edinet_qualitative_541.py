@@ -205,6 +205,16 @@ ITEM_KEYS = [
     "dividend_policy", "business_description", "major_shareholders",
     "shareholding_by_category", "business_policy",
 ]
+# Issue #943で蓄積対象に加えた項目（AI文脈へは供給しない）。
+NEW_ITEM_KEYS = [
+    "business_risks", "management_analysis", "sustainability",
+    "corporate_governance", "affiliated_entities",
+    "capital_expenditures_overview",
+    "research_and_development_activities", "critical_contracts",
+    "subsequent_events", "subsequent_events_nonconsolidated",
+    "employees", "research_and_development_expenses",
+]
+ALL_ITEM_KEYS = ITEM_KEYS + NEW_ITEM_KEYS
 TEXT_ELEMENTS = {
     "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
     "business_description":
@@ -432,7 +442,8 @@ def test_parse_qualitative_text_blocks_normalized():
     assert qualitative["business_policy"] == \
         "中期計画で売上高の成長を目指します。"
     assert qualitative["major_shareholders_text"] == "大株主の状況です。"
-    assert qualitative["absent_items"] == []
+    assert sorted(qualitative["absent_items"]) == \
+        sorted(NEW_ITEM_KEYS)
     # 財務項目の抽出は従来どおり（定性情報で汚さない）。
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
@@ -453,7 +464,8 @@ def test_parse_qualitative_absent_and_empty_blocks():
     """ブロックが無い書類は全項目absent、空文面は行ありのNone。"""
     result = _parse(_annual_rows(CURRENT_VALUES, PRIOR_VALUES))
     qualitative = result["qualitative"]
-    assert sorted(qualitative["absent_items"]) == sorted(ITEM_KEYS)
+    assert sorted(qualitative["absent_items"]) == \
+        sorted(ALL_ITEM_KEYS)
     for key in ("dividend_policy", "business_description",
                 "major_shareholders_text",
                 "shareholding_by_category", "business_policy"):
@@ -469,7 +481,8 @@ def test_parse_qualitative_absent_and_empty_blocks():
     assert "dividend_policy" not in qualitative["absent_items"]
     assert sorted(qualitative["absent_items"]) == sorted(
         ["business_description", "major_shareholders",
-         "shareholding_by_category", "business_policy"])
+         "shareholding_by_category", "business_policy"]
+        + NEW_ITEM_KEYS)
 
 
 def test_parse_qualitative_ignores_prior_segment_extension_rows():
@@ -517,7 +530,8 @@ def test_parse_qualitative_interim_document_has_none():
     rows = _interim_rows(CURRENT_VALUES, PRIOR_VALUES)
     rows += _qualitative_rows()
     qualitative = _parse(rows)["qualitative"]
-    assert sorted(qualitative["absent_items"]) == sorted(ITEM_KEYS)
+    assert sorted(qualitative["absent_items"]) == \
+        sorted(ALL_ITEM_KEYS)
     assert qualitative["dividend_policy"] is None
     assert qualitative["major_shareholders"] == []
 
@@ -531,7 +545,8 @@ def test_parse_qualitative_ifrs_document():
     qualitative = result["qualitative"]
     assert "配当政策です" in qualitative["dividend_policy"]
     assert "経営方針です" in qualitative["business_policy"]
-    assert qualitative["absent_items"] == []
+    assert sorted(qualitative["absent_items"]) == \
+        sorted(NEW_ITEM_KEYS)
 
 
 # ------------------------------------------------- 抽出: 大株主の構造化行
@@ -639,7 +654,7 @@ def test_history_stored_per_document_and_idempotent(
     _request_and_process(module, financial_env, analysis_db)
 
     rows = _history_rows(analysis_db)
-    assert len(rows) == 2 * len(ITEM_KEYS)
+    assert len(rows) == 2 * len(ALL_ITEM_KEYS)
     by_doc_item = {(r["source_doc_id"], r["item_key"]): r
                    for r in rows}
     assert "旧配当政策です" in \
@@ -669,7 +684,7 @@ def test_history_stored_per_document_and_idempotent(
 
     # 同じ書類を再取り込みしても重複しない。
     _request_and_process(module, financial_env, analysis_db)
-    assert len(_history_rows(analysis_db)) == 2 * len(ITEM_KEYS)
+    assert len(_history_rows(analysis_db)) == 2 * len(ALL_ITEM_KEYS)
 
 
 def test_history_keeps_old_document_after_newer_extraction(
@@ -683,13 +698,13 @@ def test_history_keeps_old_document_after_newer_extraction(
         submit_datetime=datetime(2025, 6, 25, 15, 0),
         doc_description="有価証券報告書－第99期(2024/04/01－2025/03/31)")
     _request_and_process(module, financial_env, analysis_db)
-    assert len(_history_rows(analysis_db)) == len(ITEM_KEYS)
+    assert len(_history_rows(analysis_db)) == len(ALL_ITEM_KEYS)
 
     _seed_csv(financial_env, analysis_db, "S100NEW",
               _annual_with_qualitative("新"))
     _request_and_process(module, financial_env, analysis_db)
     rows = _history_rows(analysis_db)
-    assert len(rows) == 2 * len(ITEM_KEYS)
+    assert len(rows) == 2 * len(ALL_ITEM_KEYS)
     assert {r["source_doc_id"] for r in rows} == \
         {"S100OLD", "S100NEW"}
 
@@ -789,7 +804,7 @@ def test_history_absent_items_stored_as_null(
     summary = _request_and_process(module, financial_env, analysis_db)
     assert summary["failed"] == 0
     rows = _history_rows(analysis_db)
-    assert len(rows) == len(ITEM_KEYS)
+    assert len(rows) == len(ALL_ITEM_KEYS)
     assert all(r["text_value"] is None for r in rows)
     result = _cached_history(module, analysis_db)
     assert result["status"] == "ok"
@@ -832,7 +847,7 @@ def test_mapping_version_bump_makes_old_cache_stale(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 9  # #941で版9へ（#942で版8）
+    assert version == 10  # #943で版10へ（#942で版8、#941で版9）
 
 
 def test_us_gaap_qualitative_still_supplied(
@@ -845,7 +860,7 @@ def test_us_gaap_qualitative_still_supplied(
     _seed_csv(financial_env, analysis_db, "S100TEST1", rows)
     _request_and_process(module, financial_env, analysis_db)
 
-    assert len(_history_rows(analysis_db)) == len(ITEM_KEYS)
+    assert len(_history_rows(analysis_db)) == len(ALL_ITEM_KEYS)
     tool = _require_tool_module()
     result = tool.fetch_financial_series(
         "9999", db=_db_factory, timeout_seconds=0,
