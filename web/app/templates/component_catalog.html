@@ -283,7 +283,7 @@
 
 <h2>削除・取消</h2>
 <div class="section-body">
-  {{ spec("削除・取消のフローの型。確認ダイアログは常時表示し、実行後は結果ダイアログで伝える", "骨格は共通スクリプトの runDeleteFlow。見本はダミーの処理で動く") }}
+  {{ spec("削除・取消のフローの型。確認ダイアログは常時表示し、実行後は結果ダイアログで伝える。設定「操作結果のダイアログを表示しない」がONのときは結果ダイアログを省略して、対象名入りのトーストに置き換える", "骨格は共通スクリプトの runDeleteFlow。見本はダミーの処理で動く") }}
   <p>
     <button type="button" class="subbtn" id="catalog-delete-flow">削除フローの見本</button>
   </p>
@@ -291,8 +291,8 @@
 
 <h2>結果表示</h2>
 <div class="section-body">
-  {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す", "成功=showDialog で結果ダイアログ／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
-  <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログと、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
+  {{ spec("処理の結果とエラーを共通スクリプト（showDialog 等）の実物で伝える。失敗時はサーバの理由（detail）を理由として示す。設定「操作結果のダイアログを表示しない」がONのときは成功結果ダイアログを省略してトーストに置き換え、確認・エラー・インポート結果は常時表示する", "成功=showDialog（種類=結果）で結果ダイアログ、設定ONでは対象名入りのトースト／失敗=apiFailureMessage（サーバの理由 detail）＋showDialog でエラーダイアログ") }}
+  <p class="note">失敗したときは、サーバの理由を示します。下の見本ボタンで、成功の結果ダイアログ（設定ONではトースト）と、失敗（エラー）時にサーバの理由を示すダイアログを確認できます。</p>
   <p>
     <button type="button" class="subbtn" id="catalog-result-success">成功の結果ダイアログの見本</button>
     <button type="button" class="subbtn" id="catalog-result-failure">失敗（エラー）の見本</button>
