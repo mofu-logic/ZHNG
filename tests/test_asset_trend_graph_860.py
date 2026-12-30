@@ -382,7 +382,8 @@ def test_page_menu_notes_and_no_mock_text(client):
             "住居費・個別費用の一度だけの費用にも",
             "「維持する現金枠」は運用利回りの対象外で",
             "公的年金は資産に含めず、受給開始年齢から、",
-            "月額の12倍を年間収入として"):
+            "繰上げは1か月あたり0.4%減額",
+            "繰下げは1か月あたり0.7%増額"):
         assert note in html
     # 「試算の前提」見出しは残し、横の説明文は無い（Issue #878）。
     assert "<h3>試算の前提</h3>" in html
@@ -394,8 +395,9 @@ def test_page_menu_notes_and_no_mock_text(client):
 
 
 def test_current_public_pension_monthly_times_twelve(client):
-    # 現在の資産の公的年金（円／月）は12倍して年間収入にする
-    # （Issue #865）。年次表は年額表示のまま。
+    # 現在の資産の公的年金（円／月）は、65歳開始では調整なしで
+    # 12倍して年間収入にする（Issue #865・#887）。
+    # 年次表は年額表示のまま。
     view = client.get("/api/v1/asset-items").json()
     pension = next(c for c in view["categories"]
                    if c["key"] == "pension")

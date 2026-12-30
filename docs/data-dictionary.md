@@ -669,7 +669,7 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 | `category` | text | NN、CHECK | 属性（`investing` 運用資産／`cash` 現金資産／`pension` 年金資産） |
 | `kind` | text | NN、既定 `custom` | 種別（`stock` 株／`investment_trust` 投資信託／`bank_deposit` 銀行預金／`broker_cash` 証券会社預入金／`dc` 確定拠出年金／`ideco` iDeCo／`public_pension` 公的年金／`custom` 任意追加） |
 | `name` | text | NN | 項目名（編集可能） |
-| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／月）で、小計・合計に含めない（#865） |
+| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／月）で、小計・合計に含めない（#865）。資産画面の年額換算は65歳時点の額（月額×12）で、繰上げ・繰下げ調整は資産推移グラフの試算側で掛ける（#887） |
 | `monthly_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／月）。年金資産の項目（公的年金を除く。追加した任意項目を含む）だけが持つ |
 | `imported_at` | timestamptz | | 株・投資信託へ評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
@@ -804,7 +804,7 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `cash_reserve_yen` | bigint | NN、CHECK >= 0 | 維持する現金枠（円。画面では万円） |
 | `inflation_living_housing_percent` | double precision | NN、CHECK -5〜20 | 生活費・住居費・個別費用の上昇率（年率%） |
 | `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 税・社会保険の上昇率（年率%） |
-| `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢 |
+| `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢。試算の年間収入は、65歳時点の受給見込額（円／月）に繰上げ・繰下げ調整（月当たり。繰上げ1か月あたり0.4%減、繰下げ1か月あたり0.7%増。65歳との差を月数に換算）を掛けて月額×12×調整係数とし、円未満は四捨五入する（#887） |
 | `contribution_end_age` | integer | NN、CHECK 20〜100 | 確定拠出年金・iDeCoの掛け金の終了年齢 |
 | `sort_order` | integer | NN、既定 0 | 組み合わせの並び順（線の色・線種の割り当て順） |
 

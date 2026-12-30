@@ -21,7 +21,7 @@ def test_public_pension_monthly_edit_updates_annual(page, app_server):
     amount.fill("150000")
     # 入力の時点で年額換算が追随する
     expect(row.locator("[data-pension-annual]")).to_have_text(
-        "年額換算 1,800,000円／年（180万円／年）")
+        "65歳時点の年額換算 1,800,000円／年（180万円／年）")
     amount.blur()
     expect(page.locator(".toast")).to_have_text("保存しました")
 
@@ -31,7 +31,7 @@ def test_public_pension_monthly_edit_updates_annual(page, app_server):
     ).to_have_value("150000")
     row = page.locator("tr[data-kind='public_pension']")
     expect(row.locator("[data-pension-annual]")).to_have_text(
-        "年額換算 1,800,000円／年（180万円／年）")
+        "65歳時点の年額換算 1,800,000円／年（180万円／年）")
     # 年額換算は金額セル（2列目）の中に収まる
     conv_box = row.locator("[data-pension-annual]").bounding_box()
     cell_box = row.locator("td").nth(1).bounding_box()
