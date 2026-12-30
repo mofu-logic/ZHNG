@@ -171,14 +171,22 @@
      ファンド名列は280pxを下回らず、収まらない場合は表全体の
      横スクロールで受ける。折り返しなしにはしない。 */
   .name-col { min-width: 280px; }
+  /* フィルタのサイズ統一（DESIGN.md フィルタの型、#929/#930）:
+     チップの外形は1行・2行とも56px（spacing.filter-height）、
+     1行項目の入力欄・selectは32px（filter-input-height）、
+     2行項目の数値入力は22px（filter-range-input-height）、
+     チェック・ラジオは16px（filter-choice-size）。 */
   .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; align-items: flex-start; }
   .filters input, .filters select { font-size: 14px; font-weight: 400; padding: 6px 8px; border: 1px solid var(--color-border-input); border-radius: var(--radius-md); background: var(--color-surface); }
-  .filters > label, .filters > .filter-item { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid var(--color-border-input); border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 2px 8px 2px 10px; display: flex; align-items: center; gap: 6px; }
-  .filters > .filter-item { flex-direction: column; align-items: stretch; gap: 6px; }
+  .filters input[type="text"], .filters input[type="number"], .filters input[type="date"], .filters select { height: 32px; }
+  .filters > label, .filters > .filter-item { font-size: 14px; font-weight: 700; color: var(--color-navy); background: var(--color-surface); border: 1px solid var(--color-border-input); border-left: 4px solid var(--color-navy-mid); border-radius: var(--radius-md); padding: 2px 8px 2px 10px; display: flex; align-items: center; gap: 6px; height: 56px; }
+  .filters > .filter-item { flex-direction: column; align-items: stretch; justify-content: center; gap: 6px; }
+  .filters > button { height: 56px; }
+  .filters input[type="checkbox"]:not(.switch), .filters input[type="radio"] { width: 16px; height: 16px; padding: 0; margin: 0; flex: none; }
   .filters .filter-row { display: flex; align-items: center; gap: 10px; }
   .filters .filter-row label { display: inline-flex; align-items: center; gap: 2px; font-weight: 400; }
   .filters .filter-row-end { justify-content: flex-end; }
-  .filters .filter-range input[type="number"] { width: 80px; }
+  .filters .filter-range input[type="number"] { width: 80px; height: 22px; padding: 2px 6px; }
   /* フィルタの改行位置（項目群の区切り。#788） */
   .filters .filter-break { flex-basis: 100%; height: 0; }
   .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 2px 14px; margin-right: 10px; white-space: nowrap; }
