@@ -59,7 +59,7 @@ def _catalog_section(page, heading):
 
 def test_component_catalog_shows_row_reorder_sample(client):
     page = client.get("/component-catalog").text
-    assert "部品目録の49項目" in page  # #788 でインラインエラーが増えた
+    assert "部品目録の50項目" in page  # #788 でインラインエラーが増えた
 
     soup, body = _catalog_section(page, ITEM)
     headings = [h.get_text(strip=True) for h in soup.find_all("h2")]
