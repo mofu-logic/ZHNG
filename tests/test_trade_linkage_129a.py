@@ -543,7 +543,7 @@ def test_history_page_shows_derived_status_for_partial_buy(client, db):
     r = client.post("/api/v1/buys", json=_buy_payload(executed_shares=30))
     assert r.status_code == 201
     html = client.get("/orders-and-stock-events").text
-    assert '<span class="tag">一部約定</span>' in html
+    assert '<span class="tag status-partial">一部約定</span>' in html
 
 
 def test_api_legacy_buy_row_status_is_returned_as_stored(client, db):
