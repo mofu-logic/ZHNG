@@ -16,7 +16,7 @@ def _row_names(page):
 
 def test_kpi_card_toggle_move_and_columns(page, app_server):
     page.goto(app_server + "/settings")
-    expect(page.locator("#kpi-cards tbody tr")).to_have_count(14)
+    expect(page.locator("#kpi-cards tbody tr")).to_have_count(17)
     names = _row_names(page)
     assert names[0] == "評価額合計"
     # 追加カードは初期OFF、先頭の↑と末尾の↓は押せない。
@@ -32,7 +32,7 @@ def test_kpi_card_toggle_move_and_columns(page, app_server):
         switch.click()
     expect(switch).to_be_checked()
     expect(page.locator("#kpi-card-count")).to_contain_text(
-        "14 枚中 10 枚")
+        "17 枚中 13 枚")
 
     with page.expect_response(
             lambda r: "/settings/kpi-cards" in r.url
@@ -46,7 +46,7 @@ def test_kpi_card_toggle_move_and_columns(page, app_server):
         page.locator("#kpi-columns").select_option("5")
 
     page.reload()
-    expect(page.locator("#kpi-cards tbody tr")).to_have_count(14)
+    expect(page.locator("#kpi-cards tbody tr")).to_have_count(17)
     assert _row_names(page)[:2] == ["保有株 評価額合計", "評価額合計"]
     expect(page.get_by_label("評価額合計を表示", exact=True)).to_be_checked()
     expect(page.locator("#kpi-columns")).to_have_value("5")

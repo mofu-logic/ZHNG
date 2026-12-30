@@ -1,6 +1,6 @@
 """保有銘柄一覧のKPIカード（Issue #780）。
 
-カードの品ぞろえ（全14枚）・表示／非表示・並び順・1行の表示
+カードの品ぞろえ（全17枚）・表示／非表示・並び順・1行の表示
 項目数の保存と、保有・投資信託・設定から各カードの値と補足を
 組み立てる計算をここに集約する。保有銘柄一覧と設定画面の
 KPIカード表は、同じ組み立て結果を使う（補足の出所を1つにする）。
@@ -8,7 +8,7 @@ KPIカード表は、同じ組み立て結果を使う（補足の出所を1つ�
 保存は settings テーブルの1行（key = kpi_card_settings）にJSONで
 持つ。保存に無いカード（後から追加されたカード）は末尾へ非表示で
 足し、保存にあるが廃止されたカードは読み飛ばす。壊れた保存値は
-既定（現行9枚を表示、追加5枚を非表示、1行3項目）に倒す。
+既定（初期表示12枚、残り5枚を非表示、1行3項目）に倒す。
 
 配当額の目標は年間配当予想（税引き前）だけを保存し、税引き後・
 月あたりは換算で出す（1つの目標の3つの表し方）。
@@ -23,9 +23,10 @@ DEFAULT_COLUMNS = 3
 MIN_COLUMNS = 1
 MAX_COLUMNS = 5
 
-# 並びは合意したモックの順（資産・損益 → 配当・分配金 → 利回り →
-# 優待）。default_visible は保存が無いときの初期表示で、追加5枚は
-# 非表示から始める。
+# 並びは合意したモックの順（資産・損益 → 配当・分配金・収入予想
+# → 利回り → 優待）。default_visible は保存が無いときの初期表示。
+# 保存済み設定がある場合は、保存に無いカードが末尾へ非表示で足る
+# （merge_config）。
 CARD_DEFINITIONS = (
     dict(
         id="evaluation_total", name="評価額合計", default_visible=False,
@@ -75,10 +76,32 @@ CARD_DEFINITIONS = (
              "投資信託の分配金は含みません。税率は設定のKPI節で"
              "変更できます。"),
     dict(
-        id="annual_distribution", name="分配金1年分期待値",
+        id="annual_distribution", name="年間分配金予想",
         default_visible=True,
         help="投資信託の表の分配金（毎月分配される額）の合計 × 12 "
-             "です。分配金の増減は見込んでいません。"),
+             "です。受取・再投資のどちらも含みます。分配金の増減は"
+             "見込んでいません。"),
+    dict(
+        id="monthly_distribution", name="月あたり分配金",
+        default_visible=True,
+        help="投資信託の表の分配金（毎月分配される額）の合計です。"
+             "受取・再投資のどちらも含みます。分配金の増減は"
+             "見込んでいません。"),
+    dict(
+        id="annual_income", name="年間収入予想",
+        default_visible=True,
+        help="年間配当予想（税引き後）と年間分配金予想を合わせた、"
+             "1年分の収入の見込みです。配当は税引き後で足して"
+             "います。分配金は受取・再投資のどちらも含みます。"
+             "計算：年間配当予想（税引き後）＋年間分配金予想。"),
+    dict(
+        id="monthly_income", name="月あたり収入予想",
+        default_visible=True,
+        help="月あたり配当（税引き後）と月あたり分配金を合わせた、"
+             "1か月あたりの収入の見込みです。配当は税引き後で"
+             "足しています。分配金は受取・再投資のどちらも"
+             "含みます。計算：月あたり配当（税引き後）＋"
+             "月あたり分配金。"),
     dict(
         id="stock_dividend_yield", name="保有株 配当利回り",
         default_visible=True,
@@ -175,7 +198,7 @@ def load_config(conn):
 def save_config(conn, columns, cards):
     """全カード分の表示／非表示と並び順、1行の項目数を保存する。
 
-    カードは全14枚をちょうど1回ずつ含むこと。欠け・重複・未知の
+    カードは全17枚をちょうど1回ずつ含むこと。欠け・重複・未知の
     カードは ValueError（呼び出し側が422にする）。
     """
     ids = [c["id"] for c in cards]
@@ -260,6 +283,16 @@ def build_cards(items, trust_view, settings, config):
     annual_after = annual_div * (1 - tax)
     monthly_div = annual_after / 12
     annual_distribution = trust_view["annual_distribution_yen"]
+    # 月あたり分配金は分配金欄の合計（空は0円、受取／再投資を
+    # 区別しない）。補足の件数は分配金があるファンドの数。
+    monthly_distribution = sum(
+        i.get("monthly_distribution_yen") or 0
+        for i in trust_view["items"])
+    distribution_count = sum(
+        1 for i in trust_view["items"]
+        if (i.get("monthly_distribution_yen") or 0) > 0)
+    annual_income = annual_after + annual_distribution
+    monthly_income = monthly_div + monthly_distribution
     avg_y_now, avg_y_now_excluded = _average_and_excluded(
         i["y_now"] for i in items)
     avg_y_buy, avg_y_buy_excluded = _average_and_excluded(
@@ -327,7 +360,19 @@ def build_cards(items, trust_view, settings, config):
             monthly_div, "yen"),
         "annual_distribution": (
             _yen(annual_distribution),
-            f"月あたり {_yen(annual_distribution / 12)}", "", None, None),
+            f"月あたり {_yen(monthly_distribution)}", "", None, None),
+        "monthly_distribution": (
+            _yen(monthly_distribution),
+            f"分配金があるのが {distribution_count}／"
+            f"{len(trust_view['items'])} ある", "", None, None),
+        "annual_income": (
+            _yen(annual_income),
+            f"配当（税引き後） {_yen(annual_after)}＋"
+            f"分配金 {_yen(annual_distribution)}", "", None, None),
+        "monthly_income": (
+            _yen(monthly_income),
+            f"配当（税引き後） {_yen(monthly_div)}＋"
+            f"分配金 {_yen(monthly_distribution)}", "", None, None),
         "stock_dividend_yield": (
             fmt_pct(div_yield), pct_target(div_yield, target_yield), "",
             div_yield, "pct"),
