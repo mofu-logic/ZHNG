@@ -365,6 +365,17 @@ def test_page_menu_notes_and_no_mock_text(client):
     assert "保存した資産と費用の組み合わせから、100歳までの" \
         "総資産の推移を描きます。" in html
     assert "グラフに表示：" in html
+    # 前提ラベル3件（#871）。旧文言のラベルが残っていないこと。
+    for label in (
+            "生活費・住居費・個別費用の上昇率",
+            "税・社会保険の上昇率",
+            "確定拠出年金・iDeCoの掛け金の終了年齢"):
+        assert f">{label}</label>" in html
+    for label in (
+            "上昇率（生活費・住居費・個別費用）",
+            "上昇率（税・社会保険）",
+            "掛け金の終了年齢"):
+        assert f">{label}</label>" not in html
     for note in (
             "試算は100歳まで固定で、資産がマイナスになっても"
             "止めずに計算を続けます。",
