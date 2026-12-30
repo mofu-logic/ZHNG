@@ -1,5 +1,5 @@
 ---
-version: 1.2
+version: 1.3
 updated: 2026-12-31
 colors:
   ink: "#1c2330"
@@ -23,6 +23,9 @@ colors:
   impact-high-bg: "#fbe9eb"
   impact-medium-bg: "#fdf0d3"
   impact-low-bg: "#e3ecf7"
+  status-pending-bg: "#fdf0d3"
+  status-partial-bg: "#e3ecf7"
+  status-executed-bg: "#e2f0e7"
   overlay: "rgba(20, 28, 45, 0.45)"
   hover-on-dark: "rgba(255, 255, 255, .14)"
   toast-bg: "#595959"
@@ -153,6 +156,9 @@ motion:
 | impact-high-bg | インパクト高のタグ背景（文字・枠は danger） |
 | impact-medium-bg | インパクト中のタグ背景（文字は ink、枠は attention） |
 | impact-low-bg | インパクト低のタグ背景（文字・枠は navy-mid） |
+| status-pending-bg | 約定状態「注文中」のタグ背景（文字は ink、枠は attention） |
+| status-partial-bg | 約定状態「一部約定」のタグ背景（文字・枠は navy-mid） |
+| status-executed-bg | 約定状態「約定済」のタグ背景（文字・枠は positive） |
 | overlay | ダイアログの背面 |
 | hover-on-dark | 濃色面（ヘッダ）の要素のホバー |
 | toast-bg | トーストの背景（文字は surface） |
@@ -160,7 +166,11 @@ motion:
 
 色の役割は「紺＝構造と操作、緑／赤＝数値の符号だけ」に限定する。
 例外はインパクトのタグ（高＝赤系・中＝黄系・低＝青系、部品目録「タグ」参照）で、
-発表の強さの段階表示に限る。もう1つの例外は、グラフの系列と対応する
+発表の強さの段階表示に限る。もう1つの例外は約定状態のタグ
+（注文中＝黄系・一部約定＝青系・約定済＝緑系・取消済み＝灰色、
+部品目録「タグ」参照）で、約定状態の状態表示に限る。約定済の緑は
+数値の符号ではなく状態表示としての使用であり、文字を併記する。
+さらにもう1つの例外は、グラフの系列と対応する
 表の列の強調（表の仕様「系列色の列強調」）で、系列色は
 `chart-palette` の定義から選び、グラフ線・線見本・凡例・カード内併記・
 表の列で共通にする。符号の表示は従来どおり文字色で示し、列の地色と混ぜない。
@@ -469,6 +479,15 @@ motion:
   （impact-medium-bg 背景、ink の文字、attention の枠）、低は
   青系（impact-low-bg 背景、navy-mid の文字・枠）で、いずれも
   太字。文字（高／中／低）を併記し、色だけで伝えない。
+  約定状態のバリエーション（.tag.status-pending／.status-partial／
+  .status-executed／.status-cancelled）: 注文の約定状態の状態表示に
+  使う。注文中は黄系（status-pending-bg 背景、ink の文字、
+  attention の枠）、一部約定は青系（status-partial-bg 背景、
+  navy-mid の文字・枠）、約定済は緑系（status-executed-bg 背景、
+  positive の文字・枠）で、いずれも太字。取消済みは灰色
+  （surface-hover 背景、ink-sub の文字、border-input の枠）で
+  通常の太さとし、終わった状態として弱める。文字（注文中／
+  一部約定／約定済／取消済み）を併記し、色だけで伝えない。
 - **タブ**：pill 形の並び。選択中は navy 背景に白文字。
 - **ダイアログ**：ネイティブの dialog 要素を showModal() で開き、背面
   （::backdrop）の上に白面・角丸 `rounded.dialog`・影 `shadows.dialog`。

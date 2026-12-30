@@ -26,6 +26,9 @@
     --color-impact-high-bg: #fbe9eb;
     --color-impact-medium-bg: #fdf0d3;
     --color-impact-low-bg: #e3ecf7;
+    --color-status-pending-bg: #fdf0d3;
+    --color-status-partial-bg: #e3ecf7;
+    --color-status-executed-bg: #e2f0e7;
     --color-overlay: rgba(20, 28, 45, 0.45);
     --color-hover-on-dark: rgba(255,255,255,.14);
     --color-toast-bg: #595959;
@@ -185,6 +188,10 @@
   .tag.impact-high { color: var(--color-danger); border-color: var(--color-danger); background: var(--color-impact-high-bg); font-weight: 700; }
   .tag.impact-medium { color: var(--color-ink); border-color: var(--color-attention); background: var(--color-impact-medium-bg); font-weight: 700; }
   .tag.impact-low { color: var(--color-navy-mid); border-color: var(--color-navy-mid); background: var(--color-impact-low-bg); font-weight: 700; }
+  .tag.status-pending { color: var(--color-ink); border-color: var(--color-attention); background: var(--color-status-pending-bg); font-weight: 700; }
+  .tag.status-partial { color: var(--color-navy-mid); border-color: var(--color-navy-mid); background: var(--color-status-partial-bg); font-weight: 700; }
+  .tag.status-executed { color: var(--color-positive); border-color: var(--color-positive); background: var(--color-status-executed-bg); font-weight: 700; }
+  .tag.status-cancelled { color: var(--color-ink-sub); border-color: var(--color-border-input); background: var(--color-surface-hover); }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
   .tab { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
