@@ -141,6 +141,7 @@
   .series-line-sample { display: inline-block; flex: none; width: 24px; border-top: 3px solid var(--series-color, var(--color-navy-mid)); align-self: center; vertical-align: middle; }
   th .series-line-sample { margin-right: 6px; }
   th.series-col-head { background: color-mix(in srgb, var(--series-color) 76%, black); }
+  th.series-col-head .series-line-sample { border-top-color: color-mix(in srgb, var(--series-color) 45%, white); }
   td.series-col { background: color-mix(in srgb, var(--series-color) 11%, white); }
   tr.row-strong td.series-col { background: color-mix(in srgb, var(--series-color) 17%, white); }
   tbody tr:hover td.series-col { background: color-mix(in srgb, var(--series-color) 17%, white); }
