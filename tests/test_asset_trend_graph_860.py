@@ -365,17 +365,27 @@ def test_page_menu_notes_and_no_mock_text(client):
     assert "保存した資産と費用の組み合わせから、100歳までの" \
         "総資産の推移を描きます。" in html
     assert "グラフに表示：" in html
-    # 前提ラベル3件（#871）。旧文言のラベルが残っていないこと。
+    # 短縮ラベル（#893、属性行）。旧文言のラベルが残っていないこと。
     for label in (
-            "生活費・住居費・個別費用の上昇率",
+            "編集対象",
+            "利回り（運用・現金）",
+            "利回り（年金）",
+            "生活・住居・個別費用の上昇率",
             "税・社会保険の上昇率",
-            "確定拠出年金・iDeCoの掛け金の終了年齢"):
+            "公的年金の受給開始",
+            "確定拠出・iDeCo終了年齢"):
         assert f">{label}</label>" in html
     for label in (
-            "上昇率（生活費・住居費・個別費用）",
-            "上昇率（税・社会保険）",
-            "掛け金の終了年齢"):
+            "編集する組み合わせ",
+            "運用利回り（運用資産・現金資産）",
+            "運用利回り（年金資産）",
+            "生活費・住居費・個別費用の上昇率",
+            "公的年金の受給開始年齢",
+            "確定拠出年金・iDeCoの掛け金の終了年齢"):
         assert f">{label}</label>" not in html
+    # 属性見出し5件（#893）。
+    for head in ("組み合わせ", "使う保存", "運用", "費用", "年金"):
+        assert f'class="attr-head">{head}</div>' in html
     for note in (
             "試算は100歳まで固定で、資産がマイナスになっても"
             "止めずに計算を続けます。",
@@ -385,8 +395,9 @@ def test_page_menu_notes_and_no_mock_text(client):
             "繰上げは1か月あたり0.4%減額",
             "繰下げは1か月あたり0.7%増額"):
         assert note in html
-    # 「試算の前提」見出しは残し、横の説明文は無い（Issue #878）。
-    assert "<h3>試算の前提</h3>" in html
+    # 属性行（#893）では「試算の前提」見出しは置かず、
+    # 属性見出し（運用／費用／年金）で分ける。
+    assert "<h3>試算の前提</h3>" not in html
     assert "編集中の組み合わせだけの前提です" not in html
     assert "モック" not in html
     assert "確認点" not in html

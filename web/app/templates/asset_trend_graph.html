@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import help_tip %}
 {% block title_suffix %} - 資産推移グラフ{% endblock %}
 {% block content %}
 <h1>資産推移グラフ</h1>
@@ -8,83 +9,100 @@
 <div id="trend-error" class="inline-error" role="alert"></div>
 
 <section aria-labelledby="combo-title">
-  <div class="trend-section-head">
-    <h2 id="combo-title">組み合わせ</h2>
-    <span class="note">リストボックスで切り替えて1つずつ編集します。組み合わせを増やしても、この入力欄は縦に伸びません。</span>
-  </div>
+  <h2 id="combo-title" class="visually-hidden">組み合わせ</h2>
   <div class="section-body">
     <p class="note" id="trend-unsaved" role="status" hidden></p>
-    <div class="trend-combo-toolbar">
-      <div class="lg-field lg-field-row">
-        <label for="combo-switch">編集する組み合わせ</label>
-        <select id="combo-switch" aria-describedby="editing-note"></select>
+    <div class="attr-row">
+      <div class="attr-head">組み合わせ</div>
+      <div class="attr-fields">
+        <div class="lg-field attr-grow">
+          <label for="combo-switch">編集対象</label>
+          <select id="combo-switch" class="input-w220" aria-describedby="editing-note"></select>
+        </div>
+        <span class="trend-dirty" id="combo-dirty" hidden>● 未保存</span>
+        <div class="lg-field attr-grow">
+          <label for="combo-name">組み合わせ名</label>
+          <input type="text" id="combo-name" class="input-w200" maxlength="30">
+        </div>
+        <div class="attr-btns">
+          <button type="button" id="add-combo">名前をつけて追加</button>
+          <button type="button" class="subbtn" id="overwrite-combo" disabled>上書き保存</button>
+          <button type="button" class="subdangerbtn" id="delete-combo">削除</button>
+        </div>
       </div>
-      <span class="trend-dirty" id="combo-dirty" hidden>● 未保存</span>
-      <div class="lg-field lg-field-row">
-        <label for="combo-name">組み合わせ名</label>
-        <input type="text" id="combo-name" maxlength="30">
-      </div>
-      <button type="button" id="add-combo">名前をつけて追加</button>
-      <button type="button" class="subbtn" id="overwrite-combo" disabled>上書き保存</button>
-      <button type="button" class="subdangerbtn" id="delete-combo">削除</button>
     </div>
     <p class="note" id="editing-note"></p>
-    <div class="trend-select-grid">
-      <div class="lg-field lg-field-row">
-        <label for="edit-asset">資産と収入</label>
-        <select id="edit-asset"></select>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-living">生活費</label>
-        <select id="edit-living"></select>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-housing">住居費・個別費用</label>
-        <select id="edit-housing"></select>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-tax">税・社会保険</label>
-        <select id="edit-tax"></select>
+    <div class="attr-row">
+      <div class="attr-head">使う保存</div>
+      <div class="attr-fields">
+        <div class="lg-field attr-grow">
+          <label for="edit-asset">資産と収入</label>
+          <select id="edit-asset" class="input-w190"></select>
+        </div>
+        <div class="lg-field attr-grow">
+          <label for="edit-living">生活費</label>
+          <select id="edit-living" class="input-w190"></select>
+        </div>
+        <div class="lg-field attr-grow">
+          <label for="edit-housing">住居費・個別費用</label>
+          <select id="edit-housing" class="input-w190"></select>
+        </div>
+        <div class="lg-field attr-grow">
+          <label for="edit-tax">税・社会保険</label>
+          <select id="edit-tax" class="input-w190"></select>
+        </div>
       </div>
     </div>
-    <div class="trend-assump-head">
-      <h3>試算の前提</h3>
+    <div class="attr-row">
+      <div class="attr-head">運用</div>
+      <div class="attr-fields">
+        <div class="lg-field">
+          <label for="edit-start-age">1年目の年齢</label>
+          <div class="lg-unit"><input type="number" id="edit-start-age" class="input-w80" min="20" max="99" step="1"><span>歳</span></div>
+        </div>
+        <div class="lg-field">
+          <label for="edit-yield-main">利回り（運用・現金）</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
+          {{ help_tip("「維持する現金枠」を除いた分に掛けます。") }}
+        </div>
+        <div class="lg-field">
+          <label for="edit-yield-pension">利回り（年金）</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
+          {{ help_tip("確定拠出年金・iDeCoに掛けます。") }}
+        </div>
+        <div class="lg-field">
+          <label for="edit-cash-reserve">維持する現金枠</label>
+          <div class="lg-unit"><input type="number" id="edit-cash-reserve" class="input-w130" min="0" step="10"><span>万円</span></div>
+          {{ help_tip("緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。") }}
+        </div>
+      </div>
     </div>
-    <div class="trend-assump-grid">
-      <div class="lg-field lg-field-row">
-        <label for="edit-start-age">1年目の年齢</label>
-        <div class="lg-unit"><input type="number" id="edit-start-age" min="20" max="99" step="1"><span>歳</span></div>
+    <div class="attr-row">
+      <div class="attr-head">費用</div>
+      <div class="attr-fields">
+        <div class="lg-field">
+          <label for="edit-inflation-living-housing">生活・住居・個別費用の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+        </div>
+        <div class="lg-field">
+          <label for="edit-inflation-tax">税・社会保険の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-tax" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+        </div>
       </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-yield-main">運用利回り（運用資産・現金資産）</label>
-        <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" min="-10" max="20" step="0.1"><span>%</span></div>
-        <div class="hint">「維持する現金枠」を除いた分に掛けます。</div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-yield-pension">運用利回り（年金資産）</label>
-        <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" min="-10" max="20" step="0.1"><span>%</span></div>
-        <div class="hint">確定拠出年金・iDeCoに掛けます。</div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-cash-reserve">維持する現金枠</label>
-        <div class="lg-unit"><input type="number" id="edit-cash-reserve" min="0" step="10"><span>万円</span></div>
-        <div class="hint">緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。</div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-inflation-living-housing">生活費・住居費・個別費用の上昇率</label>
-        <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" min="-5" max="20" step="0.1"><span>%</span></div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-inflation-tax">税・社会保険の上昇率</label>
-        <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-tax" min="-5" max="20" step="0.1"><span>%</span></div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-pension-age">公的年金の受給開始年齢</label>
-        <div class="lg-unit"><input type="number" id="edit-pension-age" min="60" max="75" step="1"><span>歳</span></div>
-      </div>
-      <div class="lg-field lg-field-row">
-        <label for="edit-contrib-age">確定拠出年金・iDeCoの掛け金の終了年齢</label>
-        <div class="lg-unit"><input type="number" id="edit-contrib-age" min="20" max="100" step="1"><span>歳まで</span></div>
+    </div>
+    <div class="attr-row">
+      <div class="attr-head">年金</div>
+      <div class="attr-fields">
+        <div class="lg-field">
+          <label for="edit-pension-age">公的年金の受給開始</label>
+          <div class="lg-unit"><input type="number" id="edit-pension-age" class="input-w80" min="60" max="75" step="1"><span>歳</span></div>
+          {{ help_tip("65歳を基準に、繰上げ・繰下げの増減を計算します。") }}
+        </div>
+        <div class="lg-field">
+          <label for="edit-contrib-age">確定拠出・iDeCo終了年齢</label>
+          <div class="lg-unit"><input type="number" id="edit-contrib-age" class="input-w80" min="20" max="100" step="1"><span>歳まで</span></div>
+          {{ help_tip("この年齢まで掛け金を払い続けます。") }}
+        </div>
       </div>
     </div>
   </div>

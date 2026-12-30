@@ -1,9 +1,9 @@
-"""Issue #872: 資産推移グラフの組み合わせまわりの見え方（案B）。
+"""Issue #872: 資産推移グラフの組み合わせまわりの見え方。
 
-1280px で、組み合わせツールバーがラベル横並びのまま1行に収まる
-こと、選択欄・前提入力欄が拡大されていること、前提入力欄が2列で
-同じ行の入力欄の位置がそろうこと（#881でラベル横並び化）、「資産推移」見出しが
-グラフ枠の上にあること、拡大後も切り替え・名前変更・前提変更が
+#893 で属性行（属性ごとに1行）へ変わったため、1280px で
+組み合わせ行がラベル横並び・短い固定幅で収まること、同じ
+属性行の入力欄の位置がそろうこと、「資産推移」見出しが
+グラフ枠の上にあること、切り替え・名前変更・前提変更が
 操作できることを実ブラウザで確認する。
 """
 from playwright.sync_api import expect
@@ -32,12 +32,12 @@ MEASURE = """
     nameInput: cs('#combo-name'),
     addButton: cs('#add-combo'),
     deleteButton: cs('#delete-combo'),
-    toolbar: cs('.trend-combo-toolbar'),
+    toolbar: cs('.attr-row'),
     selectLabel: cs('label[for="edit-asset"]'),
     selectInput: cs('#edit-asset'),
     assumpLabel: cs('label[for="edit-contrib-age"]'),
     assumpInput: cs('#edit-contrib-age'),
-    hint: cs('.trend-assump-grid .hint'),
+    hint: cs('.attr-fields .help'),
     unit: cs('.lg-unit span'),
     row1Tops: ['#edit-start-age', '#edit-yield-main']
       .map((sel) => cs(sel).top),
@@ -74,16 +74,16 @@ def test_combo_toolbar_large_inputs_at_1280(page, app_server):
         assert control["paddingTop"] == "6px"
         assert control["paddingLeft"] == "8px"
 
-    # ツールバーは1行（ボタンは現行14.5pxのまま）。
+    # 組み合わせ行は属性行で、ボタンは現行14.5pxのまま。
+    # 1280pxではボタンが2行目へ折り返し、項目列の左端から
+    # 左寄せになる（#893）。
     assert m["addButton"]["fontSize"] == "14.5px"
-    centers = [
-        (m[k]["top"] + m[k]["bottom"]) / 2
-        for k in ("comboSelect", "nameInput", "addButton", "deleteButton")
-    ]
-    assert max(centers) - min(centers) < 4
-    assert m["toolbar"]["height"] < 60
+    assert m["toolbar"]["height"] < 140
+    if m["addButton"]["top"] > m["comboSelect"]["bottom"]:
+        assert abs(m["addButton"]["left"]
+                   - m["comboLabel"]["left"]) < 2
 
-    # 選択欄・前提入力欄もラベル14px・入力16px、ヒント・単位14px。
+    # 選択欄・前提入力欄もラベル14px・入力16px、「？」・単位14px。
     assert m["selectLabel"]["fontSize"] == "14px"
     assert m["selectInput"]["fontSize"] == "16px"
     assert m["selectInput"]["paddingTop"] == "6px"
@@ -93,7 +93,7 @@ def test_combo_toolbar_large_inputs_at_1280(page, app_server):
     assert m["hint"]["fontSize"] == "14px"
     assert m["unit"]["fontSize"] == "14px"
 
-    # 同じ行の入力欄の上端がそろう（2列・ラベル横並び）。
+    # 同じ属性行の入力欄の上端がそろう（ラベル横並び）。
     for tops in (m["row1Tops"], m["row2Tops"]):
         assert max(tops) - min(tops) < 2
 
@@ -104,23 +104,28 @@ def test_combo_toolbar_large_inputs_at_1280(page, app_server):
     assert m["heading"]["bottom"] <= m["wrapTop"]
     assert m["visibleInsideWrap"]
 
-    # 拡大後の操作：長い名前でも1行を保ち、切り替えと前提変更が効く。
+    # 操作：長い名前でも行が崩れず、下書き→上書き保存で確定する。
     name = page.locator("#combo-name")
     name.fill("あ" * 30)
     name.press("Tab")
-    expect(switch.locator("option").first).to_have_text("あ" * 30)
+    expect(page.locator("#combo-dirty")).to_be_visible()
     m2 = page.evaluate(MEASURE)
-    assert m2["toolbar"]["height"] < 60
+    assert m2["toolbar"]["height"] < 140
+    page.get_by_role("button", name="上書き保存").click()
+    expect(page.locator("#combo-dirty")).to_be_hidden()
+    expect(switch.locator("option").first).to_have_text("あ" * 30)
 
     switch.select_option(index=1)
     expect(name).to_have_value("組み合わせ2")
     yield_main = page.locator("#edit-yield-main")
     yield_main.fill("5")
     with page.expect_response(
-            lambda r: "/asset-trend-combinations/" in r.url
-            and r.request.method == "PUT"):
+            lambda r: "/api/v1/asset-trend-graph/preview" in r.url
+            and r.request.method == "POST"):
         yield_main.blur()
     expect(page.locator("#legend")).to_contain_text("運用利回り 年率5.0%")
+    page.get_by_role("button", name="上書き保存").click()
+    expect(page.locator("#combo-dirty")).to_be_hidden()
     page.reload()
     expect(page.locator("#combo-switch")).to_have_value(
         page.locator("#combo-switch option").nth(1)
