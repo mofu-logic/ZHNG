@@ -55,6 +55,9 @@ from app.routes.asset_trend import router as _asset_trend_router
 from app.routes.investment_trusts import (
     router as _investment_trusts_router,
 )
+from app.routes.csv_import_presets import (
+    router as _csv_import_presets_router,
+)
 
 __all__ = ["app", "fetch_all"]
 
@@ -171,5 +174,6 @@ app.include_router(_assets_router)
 app.include_router(_expenses_router)
 app.include_router(_asset_trend_router)
 app.include_router(_investment_trusts_router)
+app.include_router(_csv_import_presets_router)
 
 install_request_logging(app, tracer)

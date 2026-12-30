@@ -127,7 +127,27 @@
 <dialog class="dlg" id="holding-import-dialog" aria-labelledby="holding-import-title" closedby="any">
   <div class="dlg-title" id="holding-import-title">保有銘柄のインポート</div>
   <form class="addform stack-form" id="holding-import-form">
+    <label>保存したカラム設定
+      <select id="holding-preset-select" aria-label="保存したカラム設定を選ぶ">
+        <option value="">新規に設定する</option>
+      </select>
+    </label>
+    <div>
+      <button type="button" class="subbtn" id="holding-preset-rename" hidden>名前変更</button>
+      <button type="button" class="subdangerbtn" id="holding-preset-delete" hidden>削除</button>
+    </div>
+    <div id="holding-preset-rename-area" hidden>
+      <label>新しい名前 <input type="text" id="holding-preset-rename-name" maxlength="100"></label>
+      <div class="inline-error" id="holding-preset-rename-error" role="alert"></div>
+      <button type="button" id="holding-preset-rename-save">名前を変更する</button>
+      <button type="button" class="subbtn" id="holding-preset-rename-cancel">キャンセル</button>
+    </div>
+    <div class="note" id="holding-preset-summary" hidden></div>
+    <div class="inline-error" id="holding-preset-broker-error" role="alert"></div>
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <details class="collapsible" id="holding-preset-details" open>
+    <summary>カラム設定を確認・変更する</summary>
+    <div class="collapsible-body">
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
     <div class="note">証券会社のCSVを取り込むときに、各項目がCSVのどの列にあるかを指定します。列番号は左から数えた列の位置（1から）、ヘッダ名はCSV先頭行の見出しをそのまま書きます（例：3、または「銘柄コード」）。「先頭行はヘッダ行（見出し）」がオンの場合、先頭行は取り込まず2行目から取り込みます（ヘッダ名で指定した場合は、チェックの有無にかかわらず先頭行がヘッダ行になります）。</div>
     <label>銘柄コードの列 <input type="text" name="code_col" required placeholder="例：銘柄コード"></label>
@@ -142,6 +162,27 @@
     {% if not brokers %}
     <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
     {% endif %}
+      <label id="holding-preset-save-name-wrap">この設定を保存する名前（任意）
+        <input type="text" id="holding-preset-save-name" maxlength="100" placeholder="例：いつもの証券会社のCSV">
+        <span class="hint">名前を入れると、インポートが実行できたときにこのカラム設定を保存し、次回は名前を選ぶだけでインポートできます。</span>
+      </label>
+      <div class="note" id="holding-preset-unsaved" hidden>未保存の変更があります。保存せず、この回だけ変更した内容でインポートすることもできます。</div>
+      <div>
+        <button type="button" class="subbtn" id="holding-preset-overwrite" hidden>上書き保存</button>
+        <button type="button" class="subbtn" id="holding-preset-save-as" hidden>名前をつけて保存</button>
+      </div>
+      <div id="holding-preset-save-as-area" hidden>
+        <label>新しい名前 <input type="text" id="holding-preset-save-as-name" maxlength="100"></label>
+        <button type="button" id="holding-preset-save-as-save">保存する</button>
+        <button type="button" class="subbtn" id="holding-preset-save-as-cancel">キャンセル</button>
+      </div>
+      <div class="inline-error" id="holding-preset-save-error" role="alert"></div>
+      <div>
+        <button type="button" class="subbtn" id="holding-preset-preview">先頭データ行の対応付けを確認する</button>
+        <div class="note" id="holding-preset-preview-result"></div>
+      </div>
+    </div>
+    </details>
     <div>
       <div>このCSVデータはいつの時点のものですか</div>
       <div class="note">このCSVがいつ時点のものかで、今日の売買の数え方が変わります。CSVを作った時点に合うものを選んでください</div>
@@ -392,7 +433,22 @@
 
   const holdingImportDialog = document.getElementById('holding-import-dialog');
   const holdingImportForm = document.getElementById('holding-import-form');
-  const openImport = () => { openFormDialog(holdingImportDialog); };
+  let holdingPresets = null;
+  document.addEventListener('DOMContentLoaded', () => {
+    holdingPresets = initCsvImportPresets({
+    prefix: 'holding', kind: 'holdings', dataLabel: '保有銘柄',
+    fields: [
+      {name: 'code', label: '銘柄コード', input: 'code_col'},
+      {name: 'account_type', label: '口座', input: 'account_type_col'},
+      {name: 'avg_price', label: '平均取得単価', input: 'avg_price_col'},
+      {name: 'shares', label: '株数', input: 'shares_col'},
+    ],
+    });
+  });
+  const openImport = () => {
+    if (holdingPresets) holdingPresets.onOpen();
+    openFormDialog(holdingImportDialog);
+  };
   const closeImport = () => { closeFormDialog(holdingImportDialog); };
   document.getElementById('holding-import-open').addEventListener('click', openImport);
   document.getElementById('holding-import-cancel').addEventListener('click', closeImport);
@@ -407,17 +463,23 @@
       ['account_type_col', 'avg_price_col', 'shares_col'].forEach(name => {
         if (!(fd.get(name) || '').trim()) fd.delete(name);
       });
+      if (holdingPresets) holdingPresets.addSaveName(fd);
       const r = await fetch('/api/v1/holdings/import', {method: 'POST', body: fd});
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
+        const detail = apiFailureMessage(d, r.status, 'エラーが発生しました');
+        if (holdingPresets && holdingPresets.handleImportFailure(r.status, detail)) return;
         await showDialog({
           title: 'インポートできませんでした',
-          message: apiFailureMessage(d, r.status, 'エラーが発生しました'),
+          message: detail,
         });
         return;
       }
       const s = await r.json().catch(() => ({}));
       let message = '取り込み ' + (s.baselines ?? 0) + ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
+      if (s.saved_preset) {
+        message += '\nカラム設定「' + s.saved_preset.name + '」を保存しました';
+      }
       if (s.header_skipped) {
         message += '\n先頭行をヘッダ行として読み飛ばしました';
       }
@@ -429,7 +491,9 @@
       }
       closeImport();
       await showDialog({title: 'インポート結果', message});
+      if (holdingPresets) await holdingPresets.onImported(s.saved_preset);
       holdingImportForm.reset();
+      if (holdingPresets) holdingPresets.onOpen();
       await refreshRows();
       await refreshHoldingsKpis();
     });

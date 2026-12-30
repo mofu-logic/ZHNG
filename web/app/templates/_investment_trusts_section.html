@@ -72,7 +72,27 @@
 <dialog class="dlg" id="trust-import-dialog" aria-labelledby="trust-import-title" closedby="any">
   <div class="dlg-title" id="trust-import-title">投資信託のインポート</div>
   <form class="addform stack-form" id="trust-import-form">
+    <label>保存したカラム設定
+      <select id="trust-preset-select" aria-label="保存したカラム設定を選ぶ">
+        <option value="">新規に設定する</option>
+      </select>
+    </label>
+    <div>
+      <button type="button" class="subbtn" id="trust-preset-rename" hidden>名前変更</button>
+      <button type="button" class="subdangerbtn" id="trust-preset-delete" hidden>削除</button>
+    </div>
+    <div id="trust-preset-rename-area" hidden>
+      <label>新しい名前 <input type="text" id="trust-preset-rename-name" maxlength="100"></label>
+      <div class="inline-error" id="trust-preset-rename-error" role="alert"></div>
+      <button type="button" id="trust-preset-rename-save">名前を変更する</button>
+      <button type="button" class="subbtn" id="trust-preset-rename-cancel">キャンセル</button>
+    </div>
+    <div class="note" id="trust-preset-summary" hidden></div>
+    <div class="inline-error" id="trust-preset-broker-error" role="alert"></div>
     <label>CSVファイル <input type="file" name="file" accept=".csv,text/csv" required></label>
+    <details class="collapsible" id="trust-preset-details" open>
+    <summary>カラム設定を確認・変更する</summary>
+    <div class="collapsible-body">
     <label><input type="checkbox" name="has_header" value="true" checked> 先頭行はヘッダ行（見出し）</label>
     <div class="note">証券会社のCSVで投資信託をまとめて登録・更新するときに使います。各項目がCSVのどの列にあるかを、列番号（左から1）かヘッダ名で指定してください。同じファンド・証券会社・口座区分の既存行を上書き更新し、分配金の取扱い・分配金は変えません。列を指定しなかった項目は既存の値を保ちます。</div>
     <label>ファンド名の列 <input type="text" name="fund_name_col" required placeholder="例：銘柄名"></label>
@@ -88,6 +108,27 @@
     {% if not brokers %}
     <div class="note">設定画面で証券会社を登録してください。<a href="/settings">設定画面を開く</a></div>
     {% endif %}
+      <label id="trust-preset-save-name-wrap">この設定を保存する名前（任意）
+        <input type="text" id="trust-preset-save-name" maxlength="100" placeholder="例：いつもの証券会社のCSV">
+        <span class="hint">名前を入れると、インポートが実行できたときにこのカラム設定を保存し、次回は名前を選ぶだけでインポートできます。</span>
+      </label>
+      <div class="note" id="trust-preset-unsaved" hidden>未保存の変更があります。保存せず、この回だけ変更した内容でインポートすることもできます。</div>
+      <div>
+        <button type="button" class="subbtn" id="trust-preset-overwrite" hidden>上書き保存</button>
+        <button type="button" class="subbtn" id="trust-preset-save-as" hidden>名前をつけて保存</button>
+      </div>
+      <div id="trust-preset-save-as-area" hidden>
+        <label>新しい名前 <input type="text" id="trust-preset-save-as-name" maxlength="100"></label>
+        <button type="button" id="trust-preset-save-as-save">保存する</button>
+        <button type="button" class="subbtn" id="trust-preset-save-as-cancel">キャンセル</button>
+      </div>
+      <div class="inline-error" id="trust-preset-save-error" role="alert"></div>
+      <div>
+        <button type="button" class="subbtn" id="trust-preset-preview">先頭データ行の対応付けを確認する</button>
+        <div class="note" id="trust-preset-preview-result"></div>
+      </div>
+    </div>
+    </details>
   </form>
   <div class="dlg-btns">
     <button type="button" class="dlg-cancel" id="trust-import-cancel">キャンセル</button>
@@ -264,8 +305,26 @@
 
   const trustImportDialog = document.getElementById('trust-import-dialog');
   const trustImportForm = document.getElementById('trust-import-form');
+  let trustPresets = null;
+  document.addEventListener('DOMContentLoaded', () => {
+    trustPresets = initCsvImportPresets({
+    prefix: 'trust', kind: 'investment_trusts',
+    dataLabel: '投資信託',
+    fields: [
+      {name: 'fund_name', label: 'ファンド名', input: 'fund_name_col'},
+      {name: 'account_type', label: '口座区分', input: 'account_type_col'},
+      {name: 'units', label: '保有口数', input: 'units_col'},
+      {name: 'base_price_yen', label: '基準価額', input: 'base_price_col'},
+      {name: 'avg_acquisition_amount_yen', label: '平均取得額',
+       input: 'avg_acquisition_amount_col'},
+    ],
+    });
+  });
   document.getElementById('trust-import-open').addEventListener(
-    'click', () => openFormDialog(trustImportDialog));
+    'click', () => {
+      if (trustPresets) trustPresets.onOpen();
+      openFormDialog(trustImportDialog);
+    });
   document.getElementById('trust-import-cancel').addEventListener(
     'click', () => closeFormDialog(trustImportDialog));
   const trustImportRunBtn = document.getElementById('trust-import-run');
@@ -277,20 +336,27 @@
       ].forEach(name => {
         if (!(fd.get(name) || '').trim()) fd.delete(name);
       });
+      if (trustPresets) trustPresets.addSaveName(fd);
       const r = await fetch('/api/v1/investment-trusts/import',
                             {method: 'POST', body: fd});
       if (!r.ok) {
         const d = await r.json().catch(() => ({}));
+        const detail = apiFailureMessage(d, r.status,
+                                         'エラーが発生しました');
+        if (trustPresets && trustPresets.handleImportFailure(r.status, detail)) return;
         await showDialog({
           title: 'インポートできませんでした',
-          message: apiFailureMessage(d, r.status,
-                                     'エラーが発生しました'),
+          message: detail,
         });
         return;
       }
       const s = await r.json().catch(() => ({}));
       let message = '取り込み ' + (s.imported ?? 0) +
         ' 件／失敗 ' + (s.failed ?? 0) + ' 件';
+      if (s.saved_preset) {
+        message += '\nカラム設定「' + s.saved_preset.name
+          + '」を保存しました';
+      }
       if (s.header_skipped) {
         message += '\n先頭行をヘッダ行として読み飛ばしました';
       }
@@ -300,7 +366,9 @@
       }
       closeFormDialog(trustImportDialog);
       await showDialog({title: 'インポート結果', message});
+      if (trustPresets) await trustPresets.onImported(s.saved_preset);
       trustImportForm.reset();
+      if (trustPresets) trustPresets.onOpen();
       // 編集ダイアログの初期値は一覧を取り直して追随させる。
       const listRes = await fetch('/api/v1/investment-trusts');
       if (listRes.ok) TRUSTS = await listRes.json();

@@ -64,7 +64,9 @@ def test_dashboard_labels_say_kouza(client, db):
     # （Issue #90 の決定、Issue #659 でラベルを統一）。
     # CSVのプレースホルダはマネックスCSVの見出し名「口座区分」を
     # 例示する。それ以外の画面文言は「口座」で統一する。
-    assert page.count("口座区分") == 5
+    # カラム設定の要約表示の項目名（Issue #914）も投資信託側の
+    # 「口座区分」で1件増える。
+    assert page.count("口座区分") == 6
     assert 'data-sort="account_type">口座区分</th>' in page
     assert 'placeholder="例：口座区分"' in page
     # The holding-add dialog labels the account select 口座.

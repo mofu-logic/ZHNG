@@ -444,6 +444,33 @@ class HoldingImportDiscrepancyOut(BaseModel):
     csv_shares: int
 
 
+class CsvImportPresetOut(BaseModel):
+    id: int
+    kind: str
+    name: str
+    mapping: dict[str, str]
+    has_header: bool
+    broker: str
+
+
+class CsvImportPresetIn(BaseModel):
+    kind: str
+    name: str
+    mapping: dict[str, str]
+    has_header: bool = True
+    broker: str
+
+
+class CsvImportPresetUpdateIn(BaseModel):
+    mapping: dict[str, str]
+    has_header: bool = True
+    broker: str
+
+
+class CsvImportPresetRenameIn(BaseModel):
+    name: str
+
+
 class HoldingImportOut(BaseModel):
     baselines: int
     failed: int
@@ -452,6 +479,9 @@ class HoldingImportOut(BaseModel):
     # 先頭行をヘッダ行として読み飛ばしたか（Issue #529）。
     # 結果表示で黙って落とさないために返す。
     header_skipped: bool
+    # 名前を入れてインポートが実行できたときに自動保存した
+    # カラム設定（Issue #914）。保存しなかった場合は None。
+    saved_preset: CsvImportPresetOut | None = None
 
 
 class HoldingAlignIn(BaseModel):
@@ -1014,3 +1044,4 @@ class InvestmentTrustImportOut(BaseModel):
     failed: int
     failures: list[InvestmentTrustImportFailureOut]
     header_skipped: bool
+    saved_preset: CsvImportPresetOut | None = None
