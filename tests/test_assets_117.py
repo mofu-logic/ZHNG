@@ -344,7 +344,7 @@ def test_sidebar_has_divider_and_assets_below_candidates(client):
     assets = html.index('href="/assets"')
     settings = html.index('href="/settings"')
     assert candidates < divider < assets < settings
-    assert ">資産<" in html
+    assert ">資産と収入<" in html
 
 
 def test_pension_custom_item_has_monthly_contribution(client):

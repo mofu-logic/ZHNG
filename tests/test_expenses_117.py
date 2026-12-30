@@ -187,7 +187,7 @@ def test_sidebar_has_expenses_below_assets(client):
     expenses = html.index('href="/expenses"')
     settings = html.index('href="/settings"')
     assert candidates < divider < assets < expenses < settings
-    assert ">費用<" in html
+    assert ">費用と税金<" in html
 
 
 def test_concurrent_delete_second_raises_not_found():
