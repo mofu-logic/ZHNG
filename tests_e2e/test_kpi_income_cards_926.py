@@ -3,7 +3,7 @@
 設定画面で新規カード「月あたり収入予想」の表示スイッチを実際に
 操作し、保存されて再表示後も保たれること、保有銘柄一覧への
 反映が切り替わることを実ブラウザで固定する。あわせて改名後の
-「年間分配金予想」と全17枚の並びを確認する。
+「年間分配金予想」と全21枚の並びを確認する。
 """
 
 from playwright.sync_api import expect
@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 
 def test_income_card_toggle_reflects_on_dashboard(page, app_server):
     page.goto(app_server + "/settings")
-    expect(page.locator("#kpi-cards tbody tr")).to_have_count(17)
+    expect(page.locator("#kpi-cards tbody tr")).to_have_count(21)
     names = page.locator(
         "#kpi-cards tbody tr td:first-child").all_inner_texts()
     assert "分配金1年分期待値" not in names

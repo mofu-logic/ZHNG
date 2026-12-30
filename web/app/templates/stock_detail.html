@@ -28,7 +28,7 @@
 {% if holdings %}
 <div class="tblwrap">
 <table id="stock-holdings">
-  <thead><tr><th>口座区分</th><th>証券会社</th><th class="num">保有株数</th><th class="num">平均取得単価</th><th class="num">評価額</th><th class="num">損益</th><th class="num">損益率</th></tr></thead>
+  <thead><tr><th>口座区分</th><th>証券会社</th><th class="num">保有株数</th><th class="num">平均取得単価</th><th class="num">評価額</th><th class="num">損益額</th><th class="num">損益率</th></tr></thead>
   <tbody>
   {% for h in holdings %}
     <tr>
@@ -176,7 +176,7 @@
 {% if sales %}
 <div class="tblwrap">
 <table id="stock-sales">
-  <thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th class="num">売り単価</th><th class="num">約定株数</th><th class="num">注文株数</th><th class="num">損益</th><th>メモ</th></tr></thead>
+  <thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th class="num">売り単価</th><th class="num">約定株数</th><th class="num">注文株数</th><th class="num">損益額</th><th>メモ</th></tr></thead>
   <tbody>
   {% for s in sales %}
     <tr>
@@ -197,7 +197,7 @@
 </div>
 {% else %}
 <div class="note">売り注文の記録はまだありません。</div>
-<table class="is-hidden" id="stock-sales"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>売り単価</th><th>約定株数</th><th>注文株数</th><th>損益</th><th>メモ</th></tr></thead></table>
+<table class="is-hidden" id="stock-sales"><thead><tr><th>注文日</th><th>約定日</th><th>約定状態</th><th>口座</th><th>証券会社</th><th>売り単価</th><th>約定株数</th><th>注文株数</th><th>損益額</th><th>メモ</th></tr></thead></table>
 {% endif %}
 
 <h3>イベント列</h3>

@@ -1,6 +1,6 @@
 """Issue #937 KPIカードの「？」文案の句点改行。
 
-- 全17枚の「？」文案（CARD_DEFINITIONS の help）は、句点「。」の
+- 全21枚（#939で損益4枚追加）の「？」文案（CARD_DEFINITIONS の help）は、句点「。」の
   後ろで改行する。読点「、」では改行しない（#934 の読点改行の
   訂正）。文案の意味・語句は変えない。
 - 末尾の句点の後ろに余分な改行は作らず、二重改行も作らない。
@@ -13,8 +13,8 @@ import re
 from app.core.kpi_cards import CARD_DEFINITIONS
 
 
-def test_all_17_card_helps_break_after_every_period():
-    assert len(CARD_DEFINITIONS) == 17
+def test_all_21_card_helps_break_after_every_period():
+    assert len(CARD_DEFINITIONS) == 21
     for card in CARD_DEFINITIONS:
         help_text = card["help"]
         assert help_text.endswith("。"), (card["id"], help_text)
@@ -41,4 +41,3 @@ def test_existing_newline_and_wording_are_preserved():
         "直近の修正開示は未反映の可能性があります）。")
     # 1文だけの文案には改行を足さない
     assert "\n" not in by_id["stock_evaluation_total"]
-    assert "\n" not in by_id["profit_total"]

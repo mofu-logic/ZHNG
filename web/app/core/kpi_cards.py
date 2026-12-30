@@ -1,6 +1,6 @@
 """保有銘柄一覧のKPIカード（Issue #780）。
 
-カードの品ぞろえ（全17枚）・表示／非表示・並び順・1行の表示
+カードの品ぞろえ（全21枚）・表示／非表示・並び順・1行の表示
 項目数の保存と、保有・投資信託・設定から各カードの値と補足を
 組み立てる計算をここに集約する。保有銘柄一覧と設定画面の
 KPIカード表は、同じ組み立て結果を使う（補足の出所を1つにする）。
@@ -8,7 +8,7 @@ KPIカード表は、同じ組み立て結果を使う（補足の出所を1つ�
 保存は settings テーブルの1行（key = kpi_card_settings）にJSONで
 持つ。保存に無いカード（後から追加されたカード）は末尾へ非表示で
 足し、保存にあるが廃止されたカードは読み飛ばす。壊れた保存値は
-既定（初期表示12枚、残り5枚を非表示、1行3項目）に倒す。
+既定（初期表示16枚、残り5枚を非表示、1行3項目）に倒す。
 
 配当額の目標は年間配当予想（税引き前）だけを保存し、税引き後・
 月あたりは換算で出す（1つの目標の3つの表し方）。
@@ -46,15 +46,44 @@ CARD_DEFINITIONS = (
              "あたり）÷ 10,000）の合計です。\n基準価額は手入力か"
              "CSV取り込みで更新します。"),
     dict(
-        id="profit_total", name="損益合計", default_visible=True,
-        help="保有株の損益（現在値が取得できている銘柄）と投資信託の"
-             "損益（評価額 − 保有口数×平均取得額÷10,000）の合計です。"),
+        id="profit_total", name="損益合計額", default_visible=True,
+        help="保有株の損益額（現在値が取得できている銘柄）と投資信託"
+             "の損益額の合計です。\n投資信託の損益額は、評価額 − "
+             "保有口数×平均取得額÷10,000です。\n現在値が取得できて"
+             "いない保有株は含まれません。"),
     dict(
-        id="profit_rate_total", name="損益率合計", default_visible=False,
-        help="保有株と投資信託を合わせた損益合計を、取得額合計で"
-             "割った割合です。\n計算：損益合計 ÷ 取得額合計。\n現在値が"
-             "取得できていない保有株は、損益と取得額のどちらにも"
-             "含めません。"),
+        id="profit_rate_total", name="損益合計率", default_visible=False,
+        help="保有株と投資信託を合わせた損益合計額を、取得額合計で"
+             "割った割合です。\n計算：損益合計額 ÷ 取得額合計。\n"
+             "現在値が取得できていない保有株は、損益額と取得額の"
+             "どちらにも含めません。"),
+    dict(
+        id="stock_profit_amount", name="保有株 損益額",
+        default_visible=True,
+        help="保有株の損益額の合計です。\n計算：保有株 評価額合計 − "
+             "保有株 取得額合計。\n現在値が取得できていない保有株は"
+             "含まれません。\n投資信託は含みません。"),
+    dict(
+        id="stock_profit_rate", name="保有株 損益率",
+        default_visible=True,
+        help="保有株の損益額を、保有株の取得額合計で割った割合"
+             "です。\n計算：保有株 損益額 ÷ 保有株 取得額合計。\n"
+             "現在値が取得できていない保有株は、損益額と取得額の"
+             "どちらにも含めません。\n投資信託は含みません。"),
+    dict(
+        id="trust_profit_amount", name="投資信託 損益額",
+        default_visible=True,
+        help="投資信託の損益額の合計です。\n計算：投資信託 評価額"
+             "合計 − 投資信託 取得額合計。\n取得額は、保有口数×平均"
+             "取得額÷10,000をファンドごとに四捨五入した合計です。\n"
+             "保有株は含みません。"),
+    dict(
+        id="trust_profit_rate", name="投資信託 損益率",
+        default_visible=True,
+        help="投資信託の損益額を、投資信託の取得額合計で割った割合"
+             "です。\n計算：投資信託 損益額 ÷ 投資信託 取得額合計。\n"
+             "取得額は、保有口数×平均取得額÷10,000をファンドごとに"
+             "四捨五入した合計です。\n保有株は含みません。"),
     dict(
         id="annual_dividend_before_tax",
         name="年間配当予想（税引き前）", default_visible=True,
@@ -200,7 +229,7 @@ def load_config(conn):
 def save_config(conn, columns, cards):
     """全カード分の表示／非表示と並び順、1行の項目数を保存する。
 
-    カードは全17枚をちょうど1回ずつ含むこと。欠け・重複・未知の
+    カードは全21枚をちょうど1回ずつ含むこと。欠け・重複・未知の
     カードは ValueError（呼び出し側が422にする）。
     """
     ids = [c["id"] for c in cards]
@@ -247,6 +276,15 @@ def _yen(value):
     return "¥" + fmt_yen(rounded)
 
 
+def _signed_yen(value):
+    rounded = int(value + 0.5) if value >= 0 else -int(-value + 0.5)
+    return "¥" + fmt_signed(rounded)
+
+
+def _profit_rate(profit, acquisition):
+    return profit / acquisition if acquisition else None
+
+
 def _signed_pct1(rate):
     if rate is None:
         return "―"
@@ -276,11 +314,13 @@ def build_cards(items, trust_view, settings, config):
     # 取得額は損益と同じ対象範囲にそろえる（現在値が無い保有は
     # 損益にも取得額にも含めない）。投資信託の取得額は
     # 評価額 − 損益で、損益の丸めとそろえる。
-    acquisition_total = (
-        sum(float(i["avg_price"]) * i["shares"] for i in priced)
-        + (trust_value - trust_pnl))
-    profit_rate = (
-        profit_total / acquisition_total if acquisition_total else None)
+    stock_acquisition = sum(
+        float(i["avg_price"]) * i["shares"] for i in priced)
+    trust_acquisition = trust_value - trust_pnl
+    acquisition_total = stock_acquisition + trust_acquisition
+    profit_rate = _profit_rate(profit_total, acquisition_total)
+    stock_profit_rate = _profit_rate(stock_pnl, stock_acquisition)
+    trust_profit_rate = _profit_rate(trust_pnl, trust_acquisition)
     annual_div = sum(i["div_amt"] for i in items)
     annual_after = annual_div * (1 - tax)
     monthly_div = annual_after / 12
@@ -339,9 +379,7 @@ def build_cards(items, trust_view, settings, config):
             _yen(trust_value),
             f"{len(trust_view['items'])}ファンド", "", None, None),
         "profit_total": (
-            "¥" + fmt_signed(
-                int(profit_total + 0.5) if profit_total >= 0
-                else -int(-profit_total + 0.5)),
+            _signed_yen(profit_total),
             "保有株＋投資信託" + excluded_note,
             "pos" if profit_total >= 0 else "neg", None, None),
         "profit_rate_total": (
@@ -349,6 +387,26 @@ def build_cards(items, trust_view, settings, config):
             f"取得額合計 {_yen(acquisition_total)}" + excluded_note,
             "" if profit_rate is None
             else ("pos" if profit_rate >= 0 else "neg"), None, None),
+        "stock_profit_amount": (
+            _signed_yen(stock_pnl),
+            f"保有 {len(items)}件" + excluded_note,
+            "pos" if stock_pnl >= 0 else "neg", None, None),
+        "stock_profit_rate": (
+            _signed_pct1(stock_profit_rate),
+            f"取得額 {_yen(stock_acquisition)}" + excluded_note,
+            "" if stock_profit_rate is None
+            else ("pos" if stock_profit_rate >= 0 else "neg"),
+            None, None),
+        "trust_profit_amount": (
+            _signed_yen(trust_pnl),
+            f"{len(trust_view['items'])}ファンド",
+            "pos" if trust_pnl >= 0 else "neg", None, None),
+        "trust_profit_rate": (
+            _signed_pct1(trust_profit_rate),
+            f"取得額 {_yen(trust_acquisition)}",
+            "" if trust_profit_rate is None
+            else ("pos" if trust_profit_rate >= 0 else "neg"),
+            None, None),
         "annual_dividend_before_tax": (
             _yen(annual_div), yen_target(annual_div, target_div), "",
             annual_div, "yen"),

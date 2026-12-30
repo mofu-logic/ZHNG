@@ -40,7 +40,7 @@
     <select id="f-broker"><option value="">すべて</option>{% for b in brokers %}<option value="{{ b.name }}"{% if b.name == filter_state.broker %} selected{% endif %}>{{ b.name }}</option>{% endfor %}</select>
   </label>
   <label><input type="checkbox" id="f-funding"{% if filter_state.funding %} checked{% endif %}> 売却候補のみ</label>
-  <label>損益
+  <label>損益額
     <select id="f-pnl"><option value="">すべて</option><option value="pos"{% if filter_state.pnl == 'pos' %} selected{% endif %}>含み益</option><option value="neg"{% if filter_state.pnl == 'neg' %} selected{% endif %}>含み損</option></select>
   </label>
   <div class="filter-break" aria-hidden="true"></div>
@@ -73,7 +73,7 @@
       <th class="sortable num" data-type="num" data-sort="avg_price">平均取得単価</th>
       <th class="sortable num" data-type="num" data-sort="shares">株数</th>
       <th class="sortable num" data-type="num" data-sort="value">評価額</th>
-      <th class="sortable num" data-type="num" data-sort="pnl">損益</th>
+      <th class="sortable num" data-type="num" data-sort="pnl">損益額</th>
       <th class="sortable num" data-type="num" data-sort="pnl_ratio">損益率</th>
       <th class="sortable num" data-type="num" data-sort="y_buy">取得利回り</th>
       <th class="sortable num" data-type="num" data-sort="y_now">配当利回り</th>

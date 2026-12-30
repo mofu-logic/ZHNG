@@ -3,7 +3,7 @@
 - 「分配金1年分期待値」は「年間分配金予想」に改名し、内部IDは
   annual_distribution のまま。
 - 新規「月あたり分配金」「年間収入予想」「月あたり収入予想」を
-  加えて全17枚。定義上の並びは年間分配金予想 → 月あたり分配金 →
+  加えて全21枚（#939で損益4枚追加）。定義上の並びは年間分配金予想 → 月あたり分配金 →
   年間収入予想 → 月あたり収入予想で、初期表示はモックの並び。
 - 年間収入予想＝年間配当予想（税引き後）＋年間分配金予想、
   月あたり収入予想＝月あたり配当（税引き後）＋月あたり分配金。
@@ -98,12 +98,12 @@ def test_default_cards_include_income_in_mock_order(client, db):
     assert "税引き後" in by_name["月あたり収入予想"]
 
 
-def test_settings_lists_17_cards_with_new_visible(client, db):
+def test_settings_lists_21_cards_with_new_visible(client, db):
     _seed_all(db)
     page = client.get("/settings").text
     rows = re.findall(
         r'data-kpi-card-id="([^"]+)"[^>]*>\s*<td>([^<]+)</td>', page)
-    assert len(rows) == 17
+    assert len(rows) == 21
     ids = [cid for cid, _name in rows]
     assert ids[ids.index("annual_distribution"):] == [
         "annual_distribution", "monthly_distribution",
@@ -117,7 +117,7 @@ def test_settings_lists_17_cards_with_new_visible(client, db):
         r'data-kpi-card-visible="([^"]+)"( checked)?', page))
     for cid in NEW_IDS:
         assert switches[cid] == " checked"
-    assert "現在 17 枚中 12 枚を表示しています。" in page
+    assert "現在 21 枚中 16 枚を表示しています。" in page
 
 
 
@@ -133,13 +133,19 @@ def test_stored_old_config_appends_new_hidden_at_end(client, db):
     )
     db.commit()
     names = _card_names(_kpi_region(client.get("/").text))
-    # 改名は保存済み設定でも効き、新規3枚は表示されない。
+    # 改名は保存済み設定でも効き、新規カードは表示されない
+    # （#939の損益4枚も末尾へ非表示で足る）。
     assert "年間分配金予想" in names
-    for name in ("月あたり分配金", "年間収入予想", "月あたり収入予想"):
+    for name in ("月あたり分配金", "年間収入予想", "月あたり収入予想",
+                 "保有株 損益額", "保有株 損益率",
+                 "投資信託 損益額", "投資信託 損益率"):
         assert name not in names
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
-    assert rows == OLD_IDS + NEW_IDS
+    assert rows == OLD_IDS + [
+        "stock_profit_amount", "stock_profit_rate",
+        "trust_profit_amount", "trust_profit_rate",
+    ] + NEW_IDS
     switches = dict(re.findall(
         r'data-kpi-card-visible="([^"]+)"( checked)?', page))
     for cid in NEW_IDS:
