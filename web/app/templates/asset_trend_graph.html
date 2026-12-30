@@ -14,11 +14,11 @@
   </div>
   <div class="section-body">
     <div class="trend-combo-toolbar">
-      <div class="trend-field">
+      <div class="lg-field lg-field-row">
         <label for="combo-switch">編集する組み合わせ</label>
         <select id="combo-switch" aria-describedby="editing-note"></select>
       </div>
-      <div class="trend-field">
+      <div class="lg-field lg-field-row">
         <label for="combo-name">組み合わせ名</label>
         <input type="text" id="combo-name" maxlength="30">
       </div>
@@ -27,19 +27,19 @@
     </div>
     <p class="note" id="editing-note"></p>
     <div class="trend-select-grid">
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-asset">資産</label>
         <select id="edit-asset"></select>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-living">生活費</label>
         <select id="edit-living"></select>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-housing">住居費・個別費用</label>
         <select id="edit-housing"></select>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-tax">税・社会保険</label>
         <select id="edit-tax"></select>
       </div>
@@ -49,40 +49,40 @@
       <span class="note">編集中の組み合わせだけの前提です。切り替えても、他の組み合わせの入力はそのまま残ります。</span>
     </div>
     <div class="trend-assump-grid">
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-start-age">1年目の年齢</label>
-        <div class="trend-unit"><input type="number" id="edit-start-age" min="20" max="99" step="1"><span>歳</span></div>
+        <div class="lg-unit"><input type="number" id="edit-start-age" min="20" max="99" step="1"><span>歳</span></div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-yield-main">運用利回り（運用資産・現金資産）</label>
-        <div class="trend-unit"><span>年率</span><input type="number" id="edit-yield-main" min="-10" max="20" step="0.1"><span>%</span></div>
+        <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" min="-10" max="20" step="0.1"><span>%</span></div>
         <div class="hint">「維持する現金枠」を除いた分に掛けます。</div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-yield-pension">運用利回り（年金資産）</label>
-        <div class="trend-unit"><span>年率</span><input type="number" id="edit-yield-pension" min="-10" max="20" step="0.1"><span>%</span></div>
+        <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" min="-10" max="20" step="0.1"><span>%</span></div>
         <div class="hint">確定拠出年金・iDeCoに掛けます。</div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-cash-reserve">維持する現金枠</label>
-        <div class="trend-unit"><input type="number" id="edit-cash-reserve" min="0" step="10"><span>万円</span></div>
+        <div class="lg-unit"><input type="number" id="edit-cash-reserve" min="0" step="10"><span>万円</span></div>
         <div class="hint">緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。</div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-inflation-living-housing">生活費・住居費・個別費用の上昇率</label>
-        <div class="trend-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" min="-5" max="20" step="0.1"><span>%</span></div>
+        <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" min="-5" max="20" step="0.1"><span>%</span></div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-inflation-tax">税・社会保険の上昇率</label>
-        <div class="trend-unit"><span>年率</span><input type="number" id="edit-inflation-tax" min="-5" max="20" step="0.1"><span>%</span></div>
+        <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-tax" min="-5" max="20" step="0.1"><span>%</span></div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-pension-age">公的年金の受給開始年齢</label>
-        <div class="trend-unit"><input type="number" id="edit-pension-age" min="60" max="75" step="1"><span>歳</span></div>
+        <div class="lg-unit"><input type="number" id="edit-pension-age" min="60" max="75" step="1"><span>歳</span></div>
       </div>
-      <div class="trend-field">
+      <div class="lg-field">
         <label for="edit-contrib-age">確定拠出年金・iDeCoの掛け金の終了年齢</label>
-        <div class="trend-unit"><input type="number" id="edit-contrib-age" min="20" max="100" step="1"><span>歳まで</span></div>
+        <div class="lg-unit"><input type="number" id="edit-contrib-age" min="20" max="100" step="1"><span>歳まで</span></div>
       </div>
     </div>
   </div>
@@ -90,24 +90,29 @@
 
 <div id="kpi-area"></div>
 
-<div class="trend-chart-wrap">
-  <div class="trend-visible-row">
-    <span class="trend-visible-label" id="visible-label">グラフに表示：</span>
-    <span id="visible-list" role="group" aria-labelledby="visible-label"></span>
+<section aria-labelledby="chart-title">
+  <div class="trend-section-head">
+    <h2 id="chart-title">資産推移</h2>
   </div>
-  <div class="trend-legend" id="legend"></div>
-  <div class="chart-scroll">
-    <div class="chart-box trend-chart-box">
-      <canvas id="trend-chart" role="img" aria-label="年齢ごとの総資産の推移を表す折れ線グラフ。数値は下の年次推移表にもあります。"></canvas>
+  <div class="trend-chart-wrap">
+    <div class="trend-visible-row">
+      <span class="trend-visible-label" id="visible-label">グラフに表示：</span>
+      <span id="visible-list" role="group" aria-labelledby="visible-label"></span>
     </div>
+    <div class="trend-legend" id="legend"></div>
+    <div class="chart-scroll">
+      <div class="chart-box trend-chart-box">
+        <canvas id="trend-chart" role="img" aria-label="年齢ごとの総資産の推移を表す折れ線グラフ。数値は下の年次推移表にもあります。"></canvas>
+      </div>
+    </div>
+    <ul class="trend-notes">
+      <li>試算は100歳まで固定で、資産がマイナスになっても止めずに計算を続けます。</li>
+      <li>費用の上昇率は、「生活費・住居費・個別費用」と「税・社会保険」の2区分でそれぞれ掛けます。住居費・個別費用の一度だけの費用にも、生活費・住居費・個別費用側の上昇率を掛けます。</li>
+      <li>運用利回りは、「運用資産＋現金資産－維持する現金枠」と「年金資産」の2区分でそれぞれ掛けます。「維持する現金枠」は運用利回りの対象外で、資産がその枠以下になった分には運用益を付けません。</li>
+      <li>確定拠出年金・iDeCoは年金資産として年金資産側の利回りを掛け、65歳で運用資産・現金資産側へ組み入れてからはそちらの利回りを掛けます。公的年金は資産に含めず、受給開始年齢から、65歳時点の受給見込額（円／月）の月額の12倍を年間収入として年間出費に充てます。確定拠出年金・iDeCoの掛け金は資産に保存された月額を、終了年齢まで積みます。</li>
+    </ul>
   </div>
-  <ul class="trend-notes">
-    <li>試算は100歳まで固定で、資産がマイナスになっても止めずに計算を続けます。</li>
-    <li>費用の上昇率は、「生活費・住居費・個別費用」と「税・社会保険」の2区分でそれぞれ掛けます。住居費・個別費用の一度だけの費用にも、生活費・住居費・個別費用側の上昇率を掛けます。</li>
-    <li>運用利回りは、「運用資産＋現金資産－維持する現金枠」と「年金資産」の2区分でそれぞれ掛けます。「維持する現金枠」は運用利回りの対象外で、資産がその枠以下になった分には運用益を付けません。</li>
-    <li>確定拠出年金・iDeCoは年金資産として年金資産側の利回りを掛け、65歳で運用資産・現金資産側へ組み入れてからはそちらの利回りを掛けます。公的年金は資産に含めず、受給開始年齢から、65歳時点の受給見込額（円／月）の月額の12倍を年間収入として年間出費に充てます。確定拠出年金・iDeCoの掛け金は資産に保存された月額を、終了年齢まで積みます。</li>
-  </ul>
-</div>
+</section>
 
 <section aria-labelledby="table-title">
   <div class="trend-section-head">
