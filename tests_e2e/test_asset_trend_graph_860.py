@@ -66,6 +66,27 @@ def test_asset_trend_graph_flow(page, app_server):
     expect(page.locator("#legend")).to_contain_text(
         "運用利回り 年率5.0%")
 
+    # 前提ラベル3件（#871）はラベル名で引けて、入力が保存される。
+    for label, value in (
+            ("生活費・住居費・個別費用の上昇率", "2"),
+            ("税・社会保険の上昇率", "1"),
+            ("確定拠出年金・iDeCoの掛け金の終了年齢", "62")):
+        field = page.get_by_label(label, exact=True)
+        field.fill(value)
+        with page.expect_response(
+                lambda r: "/api/v1/asset-trend-combinations/"
+                in r.url and r.request.method == "PUT"):
+            field.blur()
+    page.reload()
+    expect(page.get_by_label(
+        "生活費・住居費・個別費用の上昇率", exact=True)
+    ).to_have_value("2")
+    expect(page.get_by_label(
+        "税・社会保険の上昇率", exact=True)).to_have_value("1")
+    expect(page.get_by_label(
+        "確定拠出年金・iDeCoの掛け金の終了年齢", exact=True)
+    ).to_have_value("62")
+
     # 保存済み資産を選ぶと開始時総資産に反映される。
     page.locator("#edit-asset").select_option(label="退職時")
     expect(page.locator("#kpi-area")).to_contain_text("4,000万円")

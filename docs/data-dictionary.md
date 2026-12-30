@@ -802,10 +802,10 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `yield_main_percent` | double precision | NN、CHECK -10〜20 | 運用利回り（運用資産・現金資産、年率%） |
 | `yield_pension_percent` | double precision | NN、CHECK -10〜20 | 運用利回り（年金資産、年率%） |
 | `cash_reserve_yen` | bigint | NN、CHECK >= 0 | 維持する現金枠（円。画面では万円） |
-| `inflation_living_housing_percent` | double precision | NN、CHECK -5〜20 | 上昇率（生活費・住居費・個別費用、年率%） |
-| `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 上昇率（税・社会保険、年率%） |
+| `inflation_living_housing_percent` | double precision | NN、CHECK -5〜20 | 生活費・住居費・個別費用の上昇率（年率%） |
+| `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 税・社会保険の上昇率（年率%） |
 | `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢 |
-| `contribution_end_age` | integer | NN、CHECK 20〜100 | 掛け金の終了年齢 |
+| `contribution_end_age` | integer | NN、CHECK 20〜100 | 確定拠出年金・iDeCoの掛け金の終了年齢 |
 | `sort_order` | integer | NN、既定 0 | 組み合わせの並び順（線の色・線種の割り当て順） |
 
 ### quotation_imports（株式相場表の取り込み記録）
