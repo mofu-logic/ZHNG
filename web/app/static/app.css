@@ -88,11 +88,19 @@
   button { white-space: nowrap; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
   /* 保有銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
-     既定3項目・最大5項目）で基準幅を決める。設定値は最大として
-     効き、狭い画面では最小幅180px（DESIGN.md
-     spacing.kpi-columns-min-width）を下回らないよう折り返す。
-     資産と収入・費用と税金画面の合計カードは対象外で従来のまま。 */
-  .kpis-configured .kpi { flex: 1 1 calc((100% - (var(--kpi-columns, 3) - 1) * 10px) / var(--kpi-columns, 3)); min-width: 180px; }
+     既定3項目・最大5項目）を列数にしたグリッド等分割で並べる
+     （#905 の型）。上下段ともに列幅をそろえ、最終段が列数に
+     満たない場合も上段と同じ幅に合わせる。狭い画面では最小幅
+     180px（DESIGN.md spacing.kpi-columns-min-width）を下回らない
+     よう列数を減らすが、残った列同士は等幅に保つ。auto-fill で
+     空き列を残すため、表示枚数が列数より少なくても幅は伸びない。
+     資産と収入・費用と税金画面の合計カードと資産推移グラフの
+     カードは対象外で従来のまま。 */
+  .kpis-configured { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(180px, calc((100% - (var(--kpi-columns, 3) - 1) * 10px) / var(--kpi-columns, 3))), 1fr)); }
+  .kpis-configured .kpi { min-width: 0; }
+  .kpis-configured .kpi .help { margin-left: 0; }
+  /* 部品見本で設定4項目の実物を示すための列数指定。 */
+  .kpis-columns-4 { --kpi-columns: 4; }
   .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
   .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
   td.kpi-card-display { width: 1%; padding-right: 0; }
