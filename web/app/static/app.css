@@ -91,7 +91,7 @@
      既定3項目・最大5項目）で基準幅を決める。設定値は最大として
      効き、狭い画面では最小幅180px（DESIGN.md
      spacing.kpi-columns-min-width）を下回らないよう折り返す。
-     資産・費用画面の合計カードは対象外で従来のまま。 */
+     資産と収入・費用と税金画面の合計カードは対象外で従来のまま。 */
   .kpis-configured .kpi { flex: 1 1 calc((100% - (var(--kpi-columns, 3) - 1) * 10px) / var(--kpi-columns, 3)); min-width: 180px; }
   .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
   .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
@@ -269,7 +269,7 @@
   dialog.dlg { transform: none; transition: opacity var(--motion-fast), overlay var(--motion-fast) allow-discrete, display var(--motion-fast) allow-discrete; }
 }
 
-/* 資産画面（/assets）と費用画面（/expenses、Issue #117）:
+/* 資産と収入画面（/assets）と費用と税金画面（/expenses、Issue #117）:
    属性・分類ごとの節と項目行。行の型は両画面で共有する。 */
   .expense-section { margin-bottom: 14px; }
   .asset-section-head, .expense-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }

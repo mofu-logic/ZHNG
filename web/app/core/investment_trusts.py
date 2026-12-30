@@ -128,7 +128,7 @@ def list_investment_trusts(conn, sort_key=None, sort_dir=None):
 
 
 def investment_trusts_value_yen(conn):
-    """評価額合計（資産画面への取り込み用）。"""
+    """評価額合計（資産と収入画面への取り込み用）。"""
     return list_investment_trusts(conn)["evaluation_total_yen"]
 
 

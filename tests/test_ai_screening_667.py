@@ -550,9 +550,9 @@ def test_readme_screen_list_has_ai_screening():
     row = "| AIスクリーニング | /ai-screening |" \
         " [ai-screening.md](ai-screening.md) |"
     assert row in screens
-    # 購入候補と資産の間（メニューと同じ並び）
+    # 購入候補と資産と収入の間（メニューと同じ並び）
     assert (screens.index("| 購入候補 |") < screens.index(row)
-            < screens.index("| 資産 |"))
+            < screens.index("| 資産と収入 |"))
 
 
 def test_page_reconnects_to_running_run(client, db):

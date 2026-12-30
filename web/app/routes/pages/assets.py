@@ -1,4 +1,4 @@
-"""資産画面（/assets、Issue #117・#846）。"""
+"""資産と収入画面（/assets、Issue #117・#846）。"""
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 

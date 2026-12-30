@@ -55,8 +55,8 @@ Issue 番号は決定の経緯への参照として添える。
 | 優待メモ | /benefit-memos | [benefit-memos.md](benefit-memos.md) |
 | 購入候補 | /candidates | [candidates.md](candidates.md) |
 | AIスクリーニング | /ai-screening | [ai-screening.md](ai-screening.md) |
-| 資産 | /assets | [assets.md](assets.md) |
-| 費用 | /expenses | [expenses.md](expenses.md) |
+| 資産と収入 | /assets | [assets.md](assets.md) |
+| 費用と税金 | /expenses | [expenses.md](expenses.md) |
 | 資産推移グラフ | /asset-trend-graph | [asset-trend-graph.md](asset-trend-graph.md) |
 | 設定 | /settings | [settings.md](settings.md) |
 | データ更新 | /data | [data-update.md](data-update.md) |

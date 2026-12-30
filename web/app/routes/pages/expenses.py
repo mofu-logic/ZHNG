@@ -1,4 +1,4 @@
-"""費用画面（/expenses、Issue #117・#856）。"""
+"""費用と税金画面（/expenses、Issue #117・#856）。"""
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
