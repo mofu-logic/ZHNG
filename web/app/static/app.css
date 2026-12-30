@@ -137,6 +137,8 @@
   tbody tr:hover { background: var(--color-surface-row-hover); }
   /* 系列色の列強調（DESIGN.md 表の仕様のパラメータ、#889）:
      系列色は --series-color で渡し、chart-palette の定義から選ぶ。 */
+  .series-navy { --series-color: var(--color-navy); }
+  .series-amber { --series-color: var(--color-attention); }
   .series-label { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--series-color); background: color-mix(in srgb, var(--series-color) 10%, white); border-radius: var(--radius-pill); padding: 2px 12px; font-size: 14px; font-weight: 700; white-space: nowrap; }
   .series-line-sample { display: inline-block; flex: none; width: 24px; border-top: 3px solid var(--series-color, var(--color-navy-mid)); align-self: center; vertical-align: middle; }
   th .series-line-sample { margin-right: 6px; }
@@ -147,7 +149,6 @@
   tbody tr:hover td.series-col { background: color-mix(in srgb, var(--series-color) 17%, white); }
   tbody tr.row-strong:hover td.series-col { background: color-mix(in srgb, var(--series-color) 23%, white); }
   td.series-col-frame, th.series-col-frame { border-left: 2.5px solid var(--series-color); border-right: 2.5px solid var(--series-color); }
-  th.series-col-frame { box-shadow: inset 0 4px 0 var(--series-color); }
   .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .pos { color: var(--color-positive); } .neg { color: var(--color-negative); }
   .code { color: var(--color-ink-faint); font-size: 13px; }
