@@ -86,7 +86,7 @@ def test_status_cells_do_not_wrap(client, db):
     _seed_buy_and_sale(client)
     page = client.get("/orders-and-stock-events").text
     cells = re.findall(
-        r'<td([^>]*)><span class="tag">約定済</span></td>', page
+        r'<td([^>]*)><span class="tag status-executed">約定済</span></td>', page
     )
     # One status cell in the buy table and one in the sell table.
     assert len(cells) == 2

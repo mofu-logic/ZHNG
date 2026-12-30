@@ -25,6 +25,13 @@
 {# Benefit status cell: 「廃止」 is grayed with a tag, anything else
    renders as-is (「未設定」 when unset). Shared by the master,
    candidates and benefit-memos tables (#252). #}
+{# Order status tag (#913): colour-coded badge per DESIGN.md
+   「タグ」約定状態のバリエーション (注文中=黄系 / 一部約定=青系 /
+   約定済=緑系 / 取消済み=灰色). The label text always stays, so
+   colour is never the only signal. Shared by the buy and sell
+   rows of the orders screen. #}
+{% macro order_status_tag(status, cancelled_at) %}{% set cls = {'注文中': 'status-pending', '一部約定': 'status-partial', '約定済': 'status-executed'}.get(status, '') %}<span class="tag{% if cls %} {{ cls }}{% endif %}">{{ status }}</span>{% if cancelled_at %} <span class="tag status-cancelled">取消済み</span>{% endif %}{% endmacro %}
+
 {% macro benefit_cell(status) %}{% if status == '廃止' %}<span class="tag">廃止</span>{% else %}{{ status or '未設定' }}{% endif %}{% endmacro %}
 
 {# Running status: spinner + status label + elapsed clock that

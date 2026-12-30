@@ -404,7 +404,7 @@ def _row_for(html, code):
 
 def _status_text(row):
     """行の状態表示（tag 群）のテキスト。"""
-    tags = re.findall(r'<span class="tag">(.*?)</span>', row, re.S)
+    tags = re.findall(r'<span class="tag[^"]*">(.*?)</span>', row, re.S)
     return "".join(tags)
 
 

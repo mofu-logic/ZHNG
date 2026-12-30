@@ -1,11 +1,11 @@
-{% from "_macros.html" import code_link, memo_tip, name_link %}
+{% from "_macros.html" import code_link, memo_tip, name_link, order_status_tag %}
   {% for b in buys %}
     <tr>
       <td class="date">{{ b.order_start_date or '―' }}</td>
       <td class="date">{{ b.executed_date or '―' }}</td>
       <td class="code">{{ code_link(b.code) }}</td>
       <td>{{ name_link(b.code, b.name) }}</td>
-      <td class="nowrap"><span class="tag">{{ b.status }}</span>{% if b.cancelled_at %} <span class="tag">取消済み</span>{% endif %}</td>
+      <td class="nowrap">{{ order_status_tag(b.status, b.cancelled_at) }}</td>
       <td>{{ b.account_type or '' }}</td>
       <td>{{ b.broker or '' }}</td>
       <td class="num" data-v="{{ b.avg_price or 0 }}">{{ b.avg_price|price }}</td>
