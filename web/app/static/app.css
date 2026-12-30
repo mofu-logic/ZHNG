@@ -319,20 +319,22 @@
   .asset-import-button-row { margin: 2px 0 6px; }
   .asset-import-lines { display: grid; grid-template-columns: max-content max-content max-content max-content; column-gap: 12px; row-gap: 2px; margin: 0 0 8px; justify-content: start; }
   div.asset-row, div.expense-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
-  .asset-name, .expense-name { width: 220px; }
-  .asset-amount, .expense-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
+  .asset-name, .expense-name { width: 170px; }
+  .asset-amount, .expense-amount { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
-  /* 公的年金の行（#865）: 項目名の下の補助文と、金額カラム内の
-     年額換算。どちらも1行でカラム内に収める。 */
-  .asset-item-sub { display: block; font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; white-space: nowrap; }
-  .asset-annual-conv { display: block; font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* 公的年金の行（#865、#899で案B）: 金額カラム内の補助文
+     「65歳時点の受給見込額：年額換算 …（小計に含めません）」。
+     金額列を押し広げないよう折り返しを許す。 */
+  .asset-annual-conv { display: block; font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; font-variant-numeric: tabular-nums; }
   /* 「＋」ボタン（#828）: 処理中表示でラベルが「処理中…」に
      差し替わっても折り返して行の高さが変わらないよう、幅は
      最小34pxで横に伸びる形にする（表の幅・高さは変えない）。 */
   .asset-add, .expense-add { min-width: 34px; white-space: nowrap; text-align: center; font-size: 16px; line-height: 1.2; }
-  /* 分類節と項目行の表形式（#810、案C）: 見出し行だけ紺で入力欄は
-     白地のセル。表の最大幅800px、項目名欄220px・金額欄180pxは
-     既存クラス（asset-name 等）が持つ。掛け金欄は140px。 */
+  /* 分類節と項目行の表形式（#810、案C。入力欄幅は#899で案B）:
+     見出し行だけ紺で入力欄は白地のセル。表の最大幅800px、
+     項目名欄170px・金額欄110pxは既存クラス（asset-name 等。
+     費用画面と共有）が持つ。掛け金欄は90px。列幅は入力欄＋
+     単位＋余白に合わせ、全分類でそろえる。 */
   .category-item-table { max-width: 800px; margin-bottom: 14px; }
   /* 表形式の小計（#824）: 表と小計を同じ最大幅の塊に入れ、小計を
      表の下で表の右端に合わせる。表と小計の間は6px、小計の後は
@@ -340,9 +342,9 @@
   .category-item-block { max-width: 800px; margin-bottom: 14px; }
   .category-item-block .category-item-table { margin-bottom: 6px; }
   .category-subtotal-row { display: flex; justify-content: flex-end; }
-  .item-name-cell { width: 232px; }
-  .item-amount-cell { width: 236px; }
-  .item-contrib-cell { width: 264px; }
+  .item-name-cell { width: 182px; }
+  .item-amount-cell { width: 170px; }
+  .item-contrib-cell { width: 150px; }
   .item-annual-cell { width: 176px; }
   .item-op-cell { width: 64px; text-align: right; }
   /* 住居費・個別費用（#854）: 項目名・タイプは固定列、内容は
@@ -356,7 +358,7 @@
   .expense-years { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
   .once-note { display: flex; justify-content: flex-end; }
   .cell-flex { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
-  .contrib-amount { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+  .contrib-amount { width: 90px; text-align: right; font-variant-numeric: tabular-nums; }
   tbody tr.add-row, tbody tr.add-row:hover { background: var(--color-surface); }
   /* 名前付き保存の保存バー（#846、費用は分類ごと #856）:
      主アクション行の並びに、保存した資産・費用の選択（入力欄）を
