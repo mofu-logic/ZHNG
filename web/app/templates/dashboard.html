@@ -364,6 +364,7 @@
       await showDialog({
         title: '追加しました',
         message: (d.code || values.code) + ' ' + (d.name || '') + ' を追加しました。',
+        kind: 'result',
       });
       // 再読み込みせず、行とKPIカード節をその場で差し替える（#832）。
       closeAdd();

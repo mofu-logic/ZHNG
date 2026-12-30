@@ -694,6 +694,7 @@
     await showDialog({
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の買い注文を追加しました。',
+      kind: 'result',
     });
     // 方針・優待の初期表示連動も保存結果に追随させる。
     const addedCode = (f.get('code') || '').trim().toUpperCase();
@@ -733,6 +734,7 @@
     await showDialog({
       title: '追加しました',
       message: (d.code || f.get('code') || '') + ' ' + (d.name || '') + ' の売り注文を追加しました。',
+      kind: 'result',
     });
     closeFormDialog(document.getElementById('sell-add-dialog'));
     sellFormEl.reset();
@@ -822,6 +824,7 @@
     await showDialog({
       title: '追加しました',
       message: (d.code || '') + ' ' + (d.name || '') + ' に約定を追加しました。',
+      kind: 'result',
     });
     closeExecDialog();
     execForm.reset();
@@ -845,7 +848,7 @@
   document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-correct]');
     if (!btn) return;
-      correctTarget = { kind: btn.dataset.correct, id: btn.dataset.id };
+      correctTarget = { kind: btn.dataset.correct, id: btn.dataset.id, code: btn.dataset.code || '', name: btn.dataset.name || '' };
       correctPayload = null;
       correctForm.elements['executed_date'].value = btn.dataset.date || '';
       correctForm.elements['executed_shares'].value = btn.dataset.shares || '';
@@ -888,7 +891,8 @@
       const label = correctTarget.kind === 'buys' ? '買い注文' : '売り注文';
       await showDialog({
         title: '訂正しました',
-        message: label + 'を訂正しました。',
+        message: (correctTarget.code + ' ' + correctTarget.name + ' の' + label + 'を訂正しました。').trim(),
+        kind: 'result',
       });
       closeCorrectDialog();
       await refreshOrders(
@@ -1006,6 +1010,8 @@
     await showDialog({
       title: '追加しました',
       message: message,
+      kind: 'result',
+      toastMessage: (d.code || payload.code || '') + ' の株式イベントを追加しました。',
     });
     closeFormDialog(document.getElementById('stock-event-add-dialog'));
     seFormEl.reset();

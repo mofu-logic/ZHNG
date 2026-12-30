@@ -289,6 +289,7 @@ class SettingsIn(BaseModel):
     otel_enabled: bool = False
     otel_endpoint: str | None = None
     swagger_enabled: bool = False
+    hide_result_dialog: bool = False
     benefit_deadline_alert_days: int = Field(
         default=DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS, ge=0,
         le=MAX_BENEFIT_DEADLINE_ALERT_DAYS
@@ -372,6 +373,7 @@ class SettingsOut(BaseModel):
     otel_enabled: bool
     otel_endpoint: str
     swagger_enabled: bool
+    hide_result_dialog: bool
     benefit_deadline_alert_days: int
 
 

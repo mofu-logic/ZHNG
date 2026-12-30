@@ -31,6 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = REPO_ROOT / "web" / "app" / "templates"
 
 SETTINGS_SECTIONS = [
+    "操作",
     "KPI",
     "KPIカード",
     "優待",
@@ -46,7 +47,7 @@ SETTINGS_SECTIONS = [
 # タブ分割（#419、#567）後の各タブの節。
 AI_SECTIONS = ["AIモデル接続", "AIスキル", "要望テンプレート"]
 SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
-GENERAL_SECTIONS = ["KPI", "KPIカード", "優待", "証券会社"]
+GENERAL_SECTIONS = ["操作", "KPI", "KPIカード", "優待", "証券会社"]
 
 DATA_SECTIONS = [
     "データ取得結果",

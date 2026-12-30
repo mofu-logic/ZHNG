@@ -701,7 +701,7 @@
   });
 
   document.getElementById('catalog-result-success').addEventListener('click', async () => {
-    await showDialog({title: '完了しました', message: '見本の処理が成功しました。実データには触れていません。', okText: '閉じる'});
+    await showDialog({title: '完了しました', message: '見本の処理が成功しました。実データには触れていません。', okText: '閉じる', kind: 'result', toastMessage: '見本の処理が成功しました。'});
   });
   document.getElementById('catalog-result-failure').addEventListener('click', async () => {
     const body = {detail: '見本のサーバの理由：指定された条件では保存できませんでした。'};

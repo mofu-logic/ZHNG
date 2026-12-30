@@ -300,6 +300,7 @@
       await showDialog({
         title: '追加しました',
         message: (d.code || (f.get('code') || '').trim()) + ' ' + (d.name || '') + ' を追加しました。',
+        kind: 'result',
       });
       // 再読み込みせずその場で行を差し替える（#832）。編集
       // ダイアログの初期値・総件数・フォームも追随させる。

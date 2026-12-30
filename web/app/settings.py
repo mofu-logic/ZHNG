@@ -59,6 +59,7 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
                     log_retention_days=DEFAULT_LOG_RETENTION_DAYS,
                     otel_enabled=False, otel_endpoint=None,
                     swagger_enabled=False,
+                    hide_result_dialog=False,
                     benefit_deadline_alert_days=(
                         DEFAULT_BENEFIT_DEADLINE_ALERT_DAYS)):
     # The dividend target is stored only as the annual before-tax
@@ -86,6 +87,8 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
         ("otel_enabled", "true" if otel_enabled else "false"),
         ("otel_endpoint", otel_endpoint or ""),
         ("swagger_enabled", "true" if swagger_enabled else "false"),
+        ("hide_result_dialog",
+         "true" if hide_result_dialog else "false"),
     ):
         conn.execute(
             "INSERT INTO settings(key, value) VALUES (%s, %s)"
@@ -94,6 +97,7 @@ def update_settings(conn, *, tax_rate_pct, target_dividend_total,
         )
     values["otel_enabled"] = bool(otel_enabled)
     values["swagger_enabled"] = bool(swagger_enabled)
+    values["hide_result_dialog"] = bool(hide_result_dialog)
     return values
 
 
@@ -102,6 +106,12 @@ def _raw_setting(conn, key):
         "SELECT value FROM settings WHERE key = %s", (key,)
     ).fetchone()
     return row["value"] if row else None
+
+
+def hide_result_dialog_enabled(conn):
+    """操作結果ダイアログを表示しない設定（#920）。全画面描画の
+    たびに読むため、app_config 全体ではなくこのキーだけを読む。"""
+    return _raw_setting(conn, "hide_result_dialog") == "true"
 
 
 def app_config(conn):
@@ -130,6 +140,8 @@ def app_config(conn):
         otel_enabled=_raw_setting(conn, "otel_enabled") == "true",
         otel_endpoint=_raw_setting(conn, "otel_endpoint") or "",
         swagger_enabled=_raw_setting(conn, "swagger_enabled") == "true",
+        hide_result_dialog=(
+            _raw_setting(conn, "hide_result_dialog") == "true"),
         benefit_deadline_alert_days=alert_days,
     )
 
@@ -154,6 +166,7 @@ def settings_log_values(conn):
     values = {key: st.get(key) for key in _LOG_NUMERIC_KEYS}
     values["otel_enabled"] = config["otel_enabled"]
     values["swagger_enabled"] = config["swagger_enabled"]
+    values["hide_result_dialog"] = config["hide_result_dialog"]
     return values
 
 
