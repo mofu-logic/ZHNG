@@ -27,6 +27,20 @@ def fmt_yen(v):
     return f"{v:,.1f}"
 
 
+def fmt_yen_as_man(v):
+    """円を万円の数値表示にする（小数1桁、四捨五入）。
+
+    公的年金の年額換算の添え書き（180万円／年）用。末尾の
+    「.0」は落とす。
+    """
+    if v is None:
+        return "―"
+    man = int(float(v) / 1000 + 0.5) / 10
+    if man == int(man):
+        return f"{int(man):,}"
+    return f"{man:,.1f}"
+
+
 def fmt_signed(v):
     if v is None:
         return "―"
@@ -110,6 +124,7 @@ def register_jinja_filters(env):
     )
     env.filters["price"] = fmt_price
     env.filters["yen"] = fmt_yen
+    env.filters["man"] = fmt_yen_as_man
     env.filters["signed"] = fmt_signed
     env.filters["pct"] = fmt_pct
     env.filters["sentence_breaks"] = break_sentences

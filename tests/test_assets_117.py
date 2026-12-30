@@ -16,7 +16,8 @@
   削除不可の項目は画面に削除ボタンを出さず（deletable=false）、
   DELETE APIでも理由と対処が分かるエラー（409）で拒否する。
 - 銀行預金・証券会社預入金・任意追加の項目は削除できる。
-- 公的年金の受給見込額（円／年）は小計・合計に含めない。
+- 公的年金の受給見込額（円／月）は小計・合計に含めない。
+  行は金額カラム内に収まる形で、年額換算を添える（Issue #865）。
 - 「保有評価額から取り込む」は保有株の評価額合計（最新株価×株数、
   株価未取得は除く）を株へ取り込み、取り込み時点を記録する。
   手で金額を直すと取り込み時点は消える。
@@ -201,13 +202,13 @@ def test_update_amounts_and_totals_exclude_public_pension(client):
              monthly_contribution_yen=20_000)
     assert r.status_code == 200, r.text
     public = _by_name(client, "pension", "公的年金")
-    assert _put(client, public, amount_yen=1_200_000).status_code == 200
+    assert _put(client, public, amount_yen=100_000).status_code == 200
 
     view = _view(client)
     subtotals = {c["key"]: c["subtotal_yen"] for c in view["categories"]}
     assert subtotals == {
         "investing": 1_000_000, "cash": 500_000, "pension": 300_000}
-    # 公的年金の見込額 1,200,000 は合計に入らない
+    # 公的年金の見込額 100,000円／月 は合計に入らない
     assert view["total_yen"] == 1_800_000
     dc = _by_name(client, "pension", "確定拠出年金")
     assert dc["monthly_contribution_yen"] == 20_000
@@ -298,7 +299,7 @@ def test_assets_page(client):
     stock = _by_name(client, "investing", "株")
     _put(client, stock, amount_yen=1_234_567)
     public = _by_name(client, "pension", "公的年金")
-    _put(client, public, amount_yen=1_200_000)
+    _put(client, public, amount_yen=150_000)
 
     r = client.get("/assets")
     assert r.status_code == 200
@@ -311,6 +312,16 @@ def test_assets_page(client):
     assert "1,234,567" in html
     assert "合計に含めません" in html
     assert "65歳時点の受給見込額" in html
+    # 公的年金は円／月で入力し、年額換算を添える（Issue #865）
+    assert ('aria-label="公的年金の65歳時点の受給見込額（円／月）"'
+            in html)
+    assert "円／月（小計に含めません）" in html
+    assert "年額換算" in html
+    assert "1,800,000" in html
+    assert ">180</span>万円／年" in html
+    # 金額・掛け金・操作の列をまたがず、金額カラム内に収める
+    assert 'colspan="3"><div class="cell-flex">' \
+        '<label class="asset-field">65歳' not in html
     # 即時保存の説明文は置かない（費用画面とそろえる）
     assert "入力が完了した時点で即時に保存されます" not in html
     assert "掛け金" in html
