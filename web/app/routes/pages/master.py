@@ -10,7 +10,7 @@ from app.core.dividend_forecast import (
 from app.core.yield_change import benefit_yield, dividend_yield
 from app.db import db
 from app.formatting import fnum
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import initial_filter, saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -118,13 +118,42 @@ def _editor(rows):
     }
 
 
+# 保存対象のフィルタキー（#910。全フィルタ値保持）。
+_FILTER_KEYS = ("dividend", "benefit", "benefit_status", "held")
+_BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
+
+
+def _filters_from_query(qp):
+    """クエリ／保存済みフィルタを _filter_sql 用の dict にする。
+
+    選択肢に無い優待の状態は条件なしへ落とす（無効な保存値で
+    画面を壊さない）。
+    """
+    status = qp.get("benefit_status") or None
+    return dict(
+        dividend=qp.get("dividend") in ("1", "true"),
+        benefit=qp.get("benefit") in ("1", "true"),
+        benefit_status=status if status in _BENEFIT_STATUSES else None,
+        held=qp.get("held") in ("1", "true"),
+    )
+
+
 @router.get("/master", response_class=HTMLResponse)
 def master(request: Request):
+    qp = initial_filter(request, "master", _FILTER_KEYS)
+    filters = _filters_from_query(qp)
     with db() as conn:
-        rows = _load_rows(conn, {}, *saved_sort(request, "master"))
+        # 編集ダイアログの初期値は全件分が要る（クリア後に
+        # 現れる行も編集できるよう、editor は絞り込み前から作る）。
+        all_rows = _load_rows(conn, {}, *saved_sort(request, "master"))
+        active = any(filters.values())
+        rows = (_load_rows(conn, filters,
+                           *saved_sort(request, "master"))
+                if active else all_rows)
     return templates.TemplateResponse(
         request, "master.html",
-        dict(rows=rows, editor=_editor(rows)),
+        dict(rows=rows, editor=_editor(all_rows),
+             total_rows=len(all_rows), filter_state=filters),
     )
 
 
@@ -136,12 +165,7 @@ def master_rows(request: Request):
     HTML だけを返す。条件の意味は従来のクライアント側フィルタと同じ。
     """
     qp = request.query_params
-    filters = dict(
-        dividend=qp.get("dividend") in ("1", "true"),
-        benefit=qp.get("benefit") in ("1", "true"),
-        benefit_status=qp.get("benefit_status") or None,
-        held=qp.get("held") in ("1", "true"),
-    )
+    filters = _filters_from_query(qp)
     with db() as conn:
         rows = _load_rows(
             conn, filters, qp.get("sort") or "", qp.get("dir") or "")

@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import JST
 from app.db import db
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import initial_filter, saved_sort
 from app.routes.serializers import _benefit_memo_out
 from app.services import (
     BENEFIT_MEMO_FIELDS,
@@ -41,18 +41,28 @@ def _load_rows(conn, sort_key=None, sort_dir=None, waiting=False,
 
 @router.get("/benefit-memos", response_class=HTMLResponse)
 def benefit_memos_page(request: Request):
+    # 保存済みフィルタ「配達待ちのみ」（#910）。URL明示指定が
+    # 保存値より優先し、waiting=1 以外は絞り込みなし。
+    qp = initial_filter(request, "benefit-memos", ("waiting",))
+    waiting = qp.get("waiting") == "1"
     with db() as conn:
         alert_days = app_config(conn)["benefit_deadline_alert_days"]
-        rows = _load_rows(conn, *saved_sort(request, "benefit-memos"),
-                          alert_days=alert_days)
+        # 編集ダイアログの初期値は全件分が要る（クリア後に
+        # 現れる行も編集できるよう、editor は絞り込み前から作る）。
+        all_rows = _load_rows(conn, *saved_sort(request, "benefit-memos"),
+                              alert_days=alert_days)
+        rows = (_load_rows(conn, *saved_sort(request, "benefit-memos"),
+                           waiting=True, alert_days=alert_days)
+                if waiting else all_rows)
         deadline_alerts = benefit_deadline_alerts(conn, alert_days)
     editor = {
         r["code"]: {field: r[field] for field in BENEFIT_MEMO_FIELDS}
-        for r in rows
+        for r in all_rows
     }
     return templates.TemplateResponse(
         request, "benefit_memos.html",
-        dict(rows=rows, editor=editor, deadline_alerts=deadline_alerts),
+        dict(rows=rows, editor=editor, deadline_alerts=deadline_alerts,
+             waiting_filter=waiting),
     )
 
 

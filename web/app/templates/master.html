@@ -18,14 +18,15 @@
   <button type="submit" disabled>配当・優待マスタに追加</button>
 </form>
 <div class="filters mt-10">
-  <label><input type="checkbox" id="mf-dividend"> 配当あり</label>
-  <label><input type="checkbox" id="mf-benefit"> 優待あり</label>
+  <label><input type="checkbox" id="mf-dividend"{% if filter_state.dividend %} checked{% endif %}> 配当あり</label>
+  <label><input type="checkbox" id="mf-benefit"{% if filter_state.benefit %} checked{% endif %}> 優待あり</label>
   <label>優待の状態
     <select id="mf-benefit-status">
-      <option value=""></option><option>未設定</option><option>なし</option><option>あり</option><option>廃止</option>
+      <option value=""></option>{% for s in ["未設定", "なし", "あり", "廃止"] %}<option{% if filter_state.benefit_status == s %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select>
   </label>
-  <label><input type="checkbox" id="mf-held"> 保有中のみ</label>
+  <label><input type="checkbox" id="mf-held"{% if filter_state.held %} checked{% endif %}> 保有中のみ</label>
+  <button type="button" id="mf-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="mf-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap mt-10">
@@ -39,8 +40,8 @@
   </tbody>
 </table>
 </div>
-<div class="note mt-10" id="mf-none-note"{% if rows %} hidden{% endif %}>配当・優待マスタはまだありません。</div>
-<div class="note mt-10 is-hidden" id="mf-empty">選択した条件に合う銘柄はありません。</div>
+<div class="note mt-10" id="mf-none-note"{% if total_rows %} hidden{% endif %}>配当・優待マスタはまだありません。</div>
+<div class="note mt-10{% if not (total_rows and not rows) %} is-hidden{% endif %}" id="mf-empty">選択した条件に合う銘柄はありません。</div>
 <script>
   // Server-side filtering and sorting (Issue #262 unit E): changing
   // a filter or clicking a sortable header fetches only the matching
@@ -50,7 +51,7 @@
   const mfTbody = document.getElementById('master-tbody');
   const mfCount = document.getElementById('mf-count');
   const mfEmpty = document.getElementById('mf-empty');
-  let totalMaster = {{ rows|length }};
+  let totalMaster = {{ total_rows }};
   const masterHeaders = Array.from(
     masterTable.querySelectorAll('thead th'));
   let currentSort = null;
@@ -73,6 +74,8 @@
     if (document.getElementById('mf-held').checked) params.set('held', '1');
     const benefitStatus = document.getElementById('mf-benefit-status').value;
     if (benefitStatus) params.set('benefit_status', benefitStatus);
+    // フィルタ条件は保存し、再表示で復元する（#910）。
+    saveFilterCookie('master', params);
     if (currentSort) {
       params.set('sort', currentSort.key);
       params.set('dir', currentSort.dir);
@@ -98,6 +101,13 @@
   }
   ['mf-dividend', 'mf-benefit', 'mf-held', 'mf-benefit-status'].forEach(id =>
     document.getElementById(id).addEventListener('change', refreshRows));
+  document.getElementById('mf-clear').addEventListener('click', () => {
+    ['mf-dividend', 'mf-benefit', 'mf-held'].forEach(id => {
+      document.getElementById(id).checked = false;
+    });
+    document.getElementById('mf-benefit-status').value = '';
+    refreshRows();
+  });
   // Header clicks, the clear button and the saved-sort restore are
   // wired by the shared script in base.html; for this server-sorted
   // table it only records the state and notifies this page through

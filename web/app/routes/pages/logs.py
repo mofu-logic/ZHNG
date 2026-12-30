@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.db import db
+from app.routes.pages.common import initial_filter
 from app.settings import app_config
 from app.templating import templates
 
@@ -46,8 +47,19 @@ def _log_rows(conn, severity, q):
     return out
 
 
+# 保存対象のフィルタキー（#910。全フィルタ値保持）。
+_FILTER_KEYS = ("severity", "q")
+
+
 @router.get("/logs", response_class=HTMLResponse)
-def logs_page(request: Request, severity: str = "", q: str = ""):
+def logs_page(request: Request):
+    # URLクエリの明示指定を保存値より優先する（#910）。
+    # 選択肢に無いレベルは条件なしへ落とす。
+    qp = initial_filter(request, "logs", _FILTER_KEYS)
+    severity = qp.get("severity") or ""
+    if severity not in _SEVERITY_NUMBERS:
+        severity = ""
+    q = qp.get("q") or ""
     with db() as conn:
         out = _log_rows(conn, severity, q)
         log_retention_days = app_config(conn)["log_retention_days"]

@@ -47,7 +47,9 @@ def test_catalog_shows_numeric_range_example_in_two_rows():
     assert "数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます" in section
     # 実物: 配当利回り（%）の上限・下限が1つの枠に2行で並ぶ
     chip = re.search(
-        r'<div class="filter-item filter-range">(.*?)</div>\s*</form>',
+        r'<div class="filter-item filter-range">(.*?)</div>\s*'
+        r'<button type="button" id="catalog-filter-clear">'
+        r'フィルタをクリア</button>\s*</form>',
         section, re.DOTALL)
     assert chip, "数値範囲フィルタの実物が部品見本にない"
     rows = re.findall(r'<div class="filter-row[^"]*">', chip.group(1))

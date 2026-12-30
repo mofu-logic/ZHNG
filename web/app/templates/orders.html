@@ -20,6 +20,7 @@
       {% for s in trade_statuses %}<option value="{{ s }}"{% if s == buys_status_filter %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select>
   </label>
+  <button type="button" id="buys-filter-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="buys-count">データ数：{{ buys|length }}件</span></div>
 <div class="tblwrap mt-10">
@@ -47,6 +48,7 @@
       {% for s in trade_statuses %}<option value="{{ s }}"{% if s == sales_status_filter %} selected{% endif %}>{{ s }}</option>{% endfor %}
     </select>
   </label>
+  <button type="button" id="sales-filter-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="sales-count">データ数：{{ sales|length }}件</span></div>
 <div class="tblwrap mt-10">
@@ -325,7 +327,8 @@
   // the latest request per table may update it (sequence number
   // + AbortController, same approach as unit F).
   function wireServerSort(tableId, tbodyId, countId, endpoint,
-                          statusFilterId, noneNoteId) {
+                          statusFilterId, noneNoteId,
+                          filterClearId) {
     const table = document.getElementById(tableId);
     if (!table) return;
     const tbody = document.getElementById(tbodyId);
@@ -352,6 +355,9 @@
       if (statusFilter && statusFilter.value) {
         params.set('status', statusFilter.value);
       }
+      // 約定状態フィルタは表ごとに保存する（#910）。クリア時は
+      // 条件が空になり、保存も消える。
+      if (statusFilter) saveFilterCookie(tableId, params);
       const controller = new AbortController();
       abort = controller;
       let html;
@@ -401,15 +407,22 @@
     if (statusFilter) {
       statusFilter.addEventListener('change', refresh);
     }
+    if (filterClearId) {
+      document.getElementById(filterClearId)
+        .addEventListener('click', () => {
+          statusFilter.value = '';
+          refresh();
+        });
+    }
     return refresh;
   }
   const refreshOrderTables = [
     wireServerSort('buys', 'buys-tbody', 'buys-count',
       '/orders-and-stock-events/buys/rows', 'buys-status-filter',
-      'buys-none-note'),
+      'buys-none-note', 'buys-filter-clear'),
     wireServerSort('sales', 'sales-tbody', 'sales-count',
       '/orders-and-stock-events/sales/rows', 'sales-status-filter',
-      'sales-none-note'),
+      'sales-none-note', 'sales-filter-clear'),
     wireServerSort('stock-events', 'stock-events-tbody',
       'stock-events-count', '/orders-and-stock-events/stock-events/rows',
       null, 'stock-events-none-note'),
