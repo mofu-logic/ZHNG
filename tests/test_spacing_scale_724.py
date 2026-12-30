@@ -56,7 +56,9 @@ def test_scale_and_named_tokens_are_on_scale():
         if key in ("scale", "header-height", "sidebar-width",
                    "sidebar-collapsed-width", "sidebar-breakpoint",
                    "kpi-min-width", "kpi-columns-min-width",
-                   "name-column-min-width"):
+                   "name-column-min-width",
+                   "filter-height", "filter-input-height",
+                   "filter-range-input-height", "filter-choice-size"):
             continue  # layout dimensions, not spacing steps
         for value in re.findall(r"(-?\d+)px", line):
             assert int(value) in SCALE, line
