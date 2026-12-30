@@ -270,8 +270,11 @@
   div.asset-row, div.expense-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 2px 0; }
   .asset-name, .expense-name { width: 220px; }
   .asset-amount, .expense-amount { width: 180px; text-align: right; font-variant-numeric: tabular-nums; }
-  .asset-field { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--color-ink-sub); }
   .asset-unit, .expense-unit, .expense-annual { font-size: 13px; color: var(--color-ink-sub); white-space: nowrap; }
+  /* 公的年金の行（#865）: 項目名の下の補助文と、金額カラム内の
+     年額換算。どちらも1行でカラム内に収める。 */
+  .asset-item-sub { display: block; font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; white-space: nowrap; }
+  .asset-annual-conv { display: block; font-size: 13px; color: var(--color-ink-sub); margin-top: 2px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   /* 「＋」ボタン（#828）: 処理中表示でラベルが「処理中…」に
      差し替わっても折り返して行の高さが変わらないよう、幅は
      最小34pxで横に伸びる形にする（表の幅・高さは変えない）。 */

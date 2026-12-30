@@ -161,6 +161,25 @@
       del.setAttribute('aria-label', name + 'を削除する');
     }
   }
+  // 公的年金の年額換算（#865）：月額入力の下に、月額×12の
+  // 年額と万円換算をその場で出す。入力中も追随させ、保存失敗で
+  // 値を戻したときも呼び直して表示を合わせる。
+  function updatePensionAnnual(row) {
+    if (!row || row.dataset.kind !== 'public_pension') return;
+    const amount = row.querySelector('.asset-amount');
+    const annualYen = row.querySelector(
+      '[data-pension-annual-yen]');
+    const annualMan = row.querySelector(
+      '[data-pension-annual-man]');
+    if (!amount || !annualYen || !annualMan) return;
+    const monthly = Number(amount.value);
+    const annual = (Number.isFinite(monthly) && monthly > 0
+      ? monthly : 0) * 12;
+    annualYen.textContent = annual.toLocaleString('ja-JP');
+    const man = Math.round(annual / 1000) / 10;
+    annualMan.textContent = man.toLocaleString('ja-JP',
+      {maximumFractionDigits: 1});
+  }
   function rowInputs(row) {
     return row.querySelectorAll('input[data-field]');
   }
@@ -286,6 +305,7 @@
       errorEl.textContent =
         '入力内容が正しくありません。値を確認して再度入力してください。';
       rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
+      updatePensionAnnual(row);
       return;
     }
     rowInputs(row).forEach(el => {
@@ -303,6 +323,7 @@
       errorEl.textContent =
         '保存できませんでした。通信状態を確認してください。';
       rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
+      updatePensionAnnual(row);
       return;
     }
     if (!r.ok) {
@@ -313,6 +334,7 @@
           ? '入力内容が正しくありません。値を確認して再度入力してください。'
           : ('保存できませんでした（' + r.status + '）');
       rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
+      updatePensionAnnual(row);
       return;
     }
     const view = await r.json();
@@ -335,6 +357,7 @@
       errorEl.textContent =
         '入力内容が正しくありません。値を確認して再度入力してください。';
       rowInputs(row).forEach(el => { el.value = el.dataset.prev; });
+      updatePensionAnnual(row);
       return;
     }
     const name = row.querySelector('.asset-name').value.trim();
@@ -364,6 +387,11 @@
 
   // 行の操作は document への委譲で受ける（表示する資産の
   // 切り替えで分類節を差し替えても配線が残るため、#846）。
+  document.addEventListener('input', event => {
+    if (!event.target.closest('#asset-categories')) return;
+    updatePensionAnnual(
+      event.target.closest('.asset-row[data-item-id]'));
+  });
   document.addEventListener('change', event => {
     if (!event.target.closest('#asset-categories')) return;
     const row = event.target.closest('.asset-row[data-item-id]');

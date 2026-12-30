@@ -28,7 +28,7 @@ def _asset(**over):
         "cash_yen": 2_000_000,
         "pension_assets_yen": 2_000_000,
         "monthly_contribution_yen": 10_000,
-        "public_pension_annual_yen": 1_200_000,
+        "public_pension_monthly_yen": 100_000,
     }
     return {**base, **over}
 
@@ -69,7 +69,7 @@ def test_simulate_no_yield_at_or_below_cash_reserve():
     rows = simulate(
         _asset(operating_yen=2_000_000, cash_yen=0,
                pension_assets_yen=0, monthly_contribution_yen=0,
-               public_pension_annual_yen=0),
+               public_pension_monthly_yen=0),
         0, [], 0,
         _assumptions(start_age=55, contribution_end_age=55))
     # 維持する現金枠300万円以下では運用益を付けない（不足分にも
@@ -82,7 +82,7 @@ def test_simulate_continues_below_zero_until_100():
     rows = simulate(
         _asset(operating_yen=1_000_000, cash_yen=0,
                pension_assets_yen=0, monthly_contribution_yen=0,
-               public_pension_annual_yen=0),
+               public_pension_monthly_yen=0),
         1_000_000, [], 0,
         _assumptions(start_age=98, yield_main_percent=0.0,
                      yield_pension_percent=0.0, cash_reserve_yen=0,
@@ -281,7 +281,7 @@ def _saved_asset(client, name="退職時", operating=40_000_000):
              "amount_yen": operating,
              "monthly_contribution_yen": None},
             {"category": "pension", "kind": "public_pension",
-             "name": "公的年金", "amount_yen": 1_900_000,
+             "name": "公的年金", "amount_yen": 150_000,
              "monthly_contribution_yen": None},
             {"category": "pension", "kind": "ideco", "name": "iDeCo",
              "amount_yen": 7_000_000,
@@ -370,12 +370,32 @@ def test_page_menu_notes_and_no_mock_text(client):
             "止めずに計算を続けます。",
             "住居費・個別費用の一度だけの費用にも",
             "「維持する現金枠」は運用利回りの対象外で",
-            "公的年金は資産に含めず、受給開始年齢から収入として"):
+            "公的年金は資産に含めず、受給開始年齢から、",
+            "月額の12倍を年間収入として"):
         assert note in html
     assert "モック" not in html
     assert "確認点" not in html
     assert "（グラフに表示中）" not in html
     assert "（編集中）" not in html
+
+
+def test_current_public_pension_monthly_times_twelve(client):
+    # 現在の資産の公的年金（円／月）は12倍して年間収入にする
+    # （Issue #865）。年次表は年額表示のまま。
+    view = client.get("/api/v1/asset-items").json()
+    pension = next(c for c in view["categories"]
+                   if c["key"] == "pension")
+    public = next(i for i in pension["items"]
+                  if i["kind"] == "public_pension")
+    r = client.put(f"/api/v1/asset-items/{public['id']}", json={
+        "name": public["name"], "amount_yen": 150_000,
+        "monthly_contribution_yen": None})
+    assert r.status_code == 200, r.text
+    rows = {row["age"]: row
+            for row in _view(client)["table_rows"]}
+    assert rows[60]["pension_income_yen"] == 0
+    assert rows[65]["pension_income_yen"] == \
+        pytest.approx(1_800_000)
 
 
 @pytest.mark.property

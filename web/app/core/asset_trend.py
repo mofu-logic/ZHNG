@@ -7,8 +7,8 @@
 「年金資産」の2区分で、維持する現金枠以下の分には運用益を
 付けない。確定拠出年金・iDeCoを含む年金資産は65歳で運用資産・
 現金資産側へ組み入れる。公的年金は資産に含めず、受給開始年齢
-から65歳時点の受給見込額をそのまま年間収入とする。掛け金は
-終了年齢まで積む。住居費・個別費用はタイプと年数で年ごとに
+から65歳時点の受給見込額（円／月）の12倍を年間収入とする
+（Issue #865）。掛け金は終了年齢まで積む。住居費・個別費用はタイプと年数で年ごとに
 展開し、未完成行は計算に含めない。
 
 組み合わせの保存と表示の組み立ては asset_trend_combinations が
@@ -66,7 +66,7 @@ def simulate(asset, living_annual_yen, housing_items,
     """1組み合わせ分の年次推移（開始年齢から100歳まで）を返す。
 
     asset は operating_yen／cash_yen／pension_assets_yen／
-    monthly_contribution_yen／public_pension_annual_yen を持つ。
+    monthly_contribution_yen／public_pension_monthly_yen を持つ。
     総資産はその年齢の初めの値、年間出費はその1年分とする。
     """
     main = float(asset["operating_yen"] + asset["cash_yen"])
@@ -89,7 +89,7 @@ def simulate(asset, living_annual_yen, housing_items,
             ** (year_index - 1)
         )
         pension_income = (
-            float(asset["public_pension_annual_yen"])
+            float(asset["public_pension_monthly_yen"] * 12)
             if age >= assumptions["pension_start_age"] else 0.0)
         rows.append({
             "age": age,

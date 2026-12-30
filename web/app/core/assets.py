@@ -4,7 +4,9 @@
 に時点の値を取り込んで固定する前提で、ここでは現在の資産だけを持つ。
 
 属性は運用資産／現金資産／年金資産の3つ。公的年金の金額は残高では
-なく65歳時点の受給見込額（円／年）なので、小計・合計に含めない。
+なく65歳時点の受給見込額（円／月）なので、小計・合計に含めない。
+年金定期便・ねんきんネットの月額をそのまま入れられる形にする
+（Issue #865）。
 年金資産の項目は公的年金を除き、残高に加えて掛け金（円／月。
 iDeCoが月額のため月額で持つ）を持つ。年金資産で追加した
 任意項目も含み、公的年金だけは受給見込額の形で例外とする。
@@ -25,8 +27,8 @@ CATEGORIES = (
 )
 CATEGORY_KEYS = tuple(c["key"] for c in CATEGORIES)
 
-# 金額が残高ではなく年額の見込額で、小計・合計に含めない種別。
-ANNUAL_ESTIMATE_KINDS = ("public_pension",)
+# 金額が残高ではなく月額の見込額で、小計・合計に含めない種別。
+MONTHLY_ESTIMATE_KINDS = ("public_pension",)
 # 削除できない種別。株と投資信託は評価額の取り込み先
 # （Issue #532・#90）。公的年金は国民の義務のため基礎値として
 # 必須（無い場合は0円）。確定拠出年金・iDeCoは、消すと種別を
@@ -138,7 +140,7 @@ def view_from_rows(conn, rows):
         items = [_item_out(r) for r in rows if r["category"] == cat["key"]]
         subtotal = sum(
             i["amount_yen"] for i in items
-            if i["kind"] not in ANNUAL_ESTIMATE_KINDS
+            if i["kind"] not in MONTHLY_ESTIMATE_KINDS
         )
         total += subtotal
         categories.append({**cat, "items": items, "subtotal_yen": subtotal})

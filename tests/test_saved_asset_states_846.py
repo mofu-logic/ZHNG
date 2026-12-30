@@ -46,13 +46,13 @@ def _create(client, name="2026年末の想定", items=None):
 
 def test_create_list_and_get_saved_state(client):
     items = _set_amount(_current_items(client), "銀行預金", 2500000)
-    items = _set_amount(items, "公的年金", 1800000)
+    items = _set_amount(items, "公的年金", 150000)
     r = _create(client, items=items)
     assert r.status_code == 201, r.text
     created = r.json()
     assert created["name"] == "2026年末の想定"
     assert created["saved_at"]
-    # 公的年金の受給見込額は合計に含めない
+    # 公的年金の受給見込額（円／月）は合計に含めない
     assert created["total_yen"] == 2500000
     assert created["current_total_yen"] == 0
     pension = next(c for c in created["categories"]

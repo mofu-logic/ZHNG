@@ -669,7 +669,7 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 | `category` | text | NN、CHECK | 属性（`investing` 運用資産／`cash` 現金資産／`pension` 年金資産） |
 | `kind` | text | NN、既定 `custom` | 種別（`stock` 株／`investment_trust` 投資信託／`bank_deposit` 銀行預金／`broker_cash` 証券会社預入金／`dc` 確定拠出年金／`ideco` iDeCo／`public_pension` 公的年金／`custom` 任意追加） |
 | `name` | text | NN | 項目名（編集可能） |
-| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／年）で、小計・合計に含めない |
+| `amount_yen` | bigint | NN、既定 0、CHECK >= 0 | 金額（円）。公的年金だけは残高ではなく65歳時点の受給見込額（円／月）で、小計・合計に含めない（#865） |
 | `monthly_contribution_yen` | bigint | CHECK >= 0 | 掛け金（円／月）。年金資産の項目（公的年金を除く。追加した任意項目を含む）だけが持つ |
 | `imported_at` | timestamptz | | 株・投資信託へ評価額を取り込んだ時点。金額を手で直すと消える |
 | `sort_order` | integer | NN、既定 0 | 属性内の並び順 |
@@ -693,7 +693,9 @@ iDeCo・投資信託は削除できず、公的年金は年金資産の先頭に
 `monthly_contribution_yen`／`sort_order` を持つ（`imported_at`
 は持たない）。種類（`kind`）は項目名やIDから推測せず、保存時点
 の値を複製して持つ（グラフ描画で種類を使うため。改名しても
-種類は変わらない）。必須項目の縛りは無く、現在の資産に無い
+種類は変わらない）。`amount_yen` の意味は `asset_items` と
+同じで、公的年金だけは受給見込額（円／月）とする。必須項目の
+縛りは無く、現在の資産に無い
 項目がある状態でも保存できる（#850）。
 
 ### investment_trusts（投資信託）
