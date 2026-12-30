@@ -29,10 +29,11 @@ TEMPLATES = (
     / "web" / "app" / "templates"
 )
 
-# 現行の直書き箇所の棚卸し（ファイル別件数、合計12件）。
+# 現行の直書き箇所の棚卸し（ファイル別件数）。
 # うち data.html と orders.html は data-tip が複数行。
 EXPECTED_CALLS = {
     "_investment_trusts_section.html": 1,  # tip-right（#838）
+    "asset_trend_graph.html": 5,  # 属性行のヒント（#893）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
     "component_catalog.html": 2,
