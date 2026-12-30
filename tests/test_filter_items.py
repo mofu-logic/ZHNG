@@ -401,7 +401,7 @@ def test_other_filter_items_preserved_rendered(client, db):
     filters = _rendered_filters(client.get("/").text)
     for element_id in OTHER_FILTER_IDS:
         assert f'id="{element_id}"' in filters, element_id
-    for caption in ("検索", "口座", "損益", "利回り", "下限", "上限"):
+    for caption in ("検索", "口座", "損益額", "利回り", "下限", "上限"):
         assert caption in filters, caption
 
 

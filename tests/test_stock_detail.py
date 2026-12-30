@@ -58,7 +58,7 @@ BUY_HEADERS = ["注文日", "約定日", "約定状態", "口座", "証券会社
                "買い単価", "約定株数", "注文株数", "方針", "買い契機",
                "メモ"]
 SALE_HEADERS = ["注文日", "約定日", "約定状態", "口座", "証券会社",
-                "売り単価", "約定株数", "注文株数", "損益", "メモ"]
+                "売り単価", "約定株数", "注文株数", "損益額", "メモ"]
 EVENT_HEADERS = ["発生日", "証券会社", "口座区分", "種別", "発生源",
                  "内容", "適用後の保有"]
 SECTION_ORDER = ["保有の状態", "判断",
@@ -387,7 +387,7 @@ def test_holdings_single_key_row_values(client, db):
     assert len(tables) == 1, tables
     headers, rows = tables[0]
     assert headers == ["口座区分", "証券会社", "保有株数", "平均取得単価",
-                       "評価額", "損益", "損益率"], headers
+                       "評価額", "損益額", "損益率"], headers
     assert len(rows) == 1, rows
     row = rows[0]
     assert row[0] == "特定"
@@ -430,7 +430,7 @@ def test_holdings_multiple_keys_total_row(client, db):
     joined = " ".join(total)
     assert "150" in joined  # 合計株数
     assert "150,000" in joined  # 評価額合計
-    assert "10,000" in joined  # 損益合計（+10,000）
+    assert "10,000" in joined  # 損益額の合計（+10,000）
     # 加重平均の平均取得単価: (800*100 + 1200*50) / 150 = 933.33
     assert "933.33" in joined
     # 合計ベースの損益率: 10,000 / 140,000 = 7.14%

@@ -58,7 +58,7 @@ def api_settings_update(payload: SettingsIn):
 def api_kpi_cards_update(payload: KpiCardsIn):
     """KPIカードの表示／非表示・並び順・1行の表示項目数を保存する。
 
-    カードは全17枚をちょうど1回ずつ含むこと（欠け・重複・未知は
+    カードは全21枚をちょうど1回ずつ含むこと（欠け・重複・未知は
     422）。保存は settings テーブルの1行で、再読み込み・別タブ・
     再起動をまたいで保持する（Issue #780）。
     """

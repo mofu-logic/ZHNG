@@ -215,7 +215,7 @@ def _event_content(event):
         if event.get("fraction_shares"):
             text += f"（端数 {event['fraction_shares']}株"
             if event.get("fraction_profit") is not None:
-                text += f"、損益 {event['fraction_profit']}円"
+                text += f"、損益額 {event['fraction_profit']}円"
             text += "）"
         return text
     if kind == "transfer":

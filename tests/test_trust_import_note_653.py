@@ -31,7 +31,7 @@
   「データ更新日」に統一する（内部名 base_date は不変）。
 
 補足6（ろじさん指摘）:
-- 投資信託の損益とカードの損益合計に、株の損益と同じ
+- 投資信託の損益額とカードの損益合計額に、株の損益額と同じ
   pos / neg クラス（DESIGN.md の positive / negative
   トークン）で文字色を付ける。
 
@@ -437,7 +437,7 @@ def test_trust_table_data_updated_date_column_last(client, db):
     headers = re.findall(r"<th[^>]*>([^<]*)</th>", table.group(0))
     assert headers == [
         "ファンド", "証券会社", "口座区分", "分配金の取扱い",
-        "保有口数", "基準価額", "評価額", "平均取得額", "損益",
+        "保有口数", "基準価額", "評価額", "平均取得額", "損益額",
         "分配金", "データ更新日", ""]  # 最後は操作列
     assert ">基準日<" not in page
     # 表の表示列は残るが、個別入力・CSV取り込みの入力項目は
@@ -463,8 +463,8 @@ def test_trust_profit_and_kpi_are_colored(client, db):
     # 株の損益と同じ pos / neg クラスで色付けする
     assert "class=\"num pos\">+46,913</td>" in page
     assert "class=\"num neg\">-" in page
-    # カードの損益合計にも同じ色付けをする
-    assert re.search(r"損益合計.*?class=\"v (pos|neg)\"", page, re.S)
+    # カードの損益合計額にも同じ色付けをする
+    assert re.search(r"損益合計額.*?class=\"v (pos|neg)\"", page, re.S)
 
 
 # --------------------------------------- レビュー要対応（PR #654）

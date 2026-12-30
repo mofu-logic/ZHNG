@@ -378,7 +378,7 @@ def test_sale_correction_preview_shows_profit_and_apply_label(
     preview = page.locator("#correct-preview")
     expect(preview).to_be_visible()
     # 損益の前後（20000 → 10000）が出る。
-    expect(preview).to_contain_text("損益")
+    expect(preview).to_contain_text("損益額：")
     expect(preview).to_contain_text(re.compile(r"20,?000"))
     expect(preview).to_contain_text(re.compile(r"10,?000"))
 

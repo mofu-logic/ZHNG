@@ -152,7 +152,7 @@ def test_table_still_shows_distribution_and_base_date_columns(
     headers = re.findall(r"<th[^>]*>([^<]*)</th>", table.group(0))
     assert headers == [
         "ファンド", "証券会社", "口座区分", "分配金の取扱い",
-        "保有口数", "基準価額", "評価額", "平均取得額", "損益",
+        "保有口数", "基準価額", "評価額", "平均取得額", "損益額",
         "分配金", "データ更新日", ""]  # 最後は操作列
 
 

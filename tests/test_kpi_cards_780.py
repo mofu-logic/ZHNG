@@ -2,8 +2,9 @@
 1行表示項目数と、連動する配当目標の自動入力。
 
 合意形（モックとIssueコメント）:
-- 全17枚（#926で分配金・収入予想の3枚を追加し、分配金カードを
-  改名）。#780の追加5枚は初期非表示。
+- 全21枚（#926で分配金・収入予想の3枚、#939で損益額／損益率の
+  4枚を追加し、損益合計・損益率合計を改名）。#780の追加5枚は
+  初期非表示。
 - 設定画面は「KPI」と「KPIカード」に分け、KPI節に説明文は置かない。
 - 配当額の3表示（年間・税引き前／年間・税引き後／月あたり）は
   1つの目標の換算で、どれを入力しても残りが埋まる。
@@ -20,8 +21,12 @@ CARD_ORDER = [
     "評価額合計",
     "保有株 評価額合計",
     "投資信託 評価額合計",
-    "損益合計",
-    "損益率合計",
+    "損益合計額",
+    "損益合計率",
+    "保有株 損益額",
+    "保有株 損益率",
+    "投資信託 損益額",
+    "投資信託 損益率",
     "年間配当予想（税引き前）",
     "年間配当予想（税引き後）",
     "月あたり配当（税引き後）",
@@ -36,12 +41,14 @@ CARD_ORDER = [
     "保有株 優待込み利回り",
 ]
 NEW_CARDS = {
-    "評価額合計", "損益率合計", "年間配当予想（税引き後）",
+    "評価額合計", "損益合計率", "年間配当予想（税引き後）",
     "優待体感額合計", "保有株 優待込み利回り",
 }
 CARD_IDS = [
     "evaluation_total", "stock_evaluation_total",
     "trust_evaluation_total", "profit_total", "profit_rate_total",
+    "stock_profit_amount", "stock_profit_rate",
+    "trust_profit_amount", "trust_profit_rate",
     "annual_dividend_before_tax", "annual_dividend_after_tax",
     "monthly_dividend_after_tax", "annual_distribution",
     "monthly_distribution", "annual_income", "monthly_income",
@@ -118,7 +125,7 @@ def test_settings_page_kpi_and_kpi_card_sections(client, db):
     monthly = re.search(
         r'<input[^>]*name="target_monthly_dividend"[^>]*>', page)
     assert monthly and "readonly" not in monthly.group(0)
-    # KPIカード表：ヘッダーと17行、#780の追加5枚は初期OFF。
+    # KPIカード表：ヘッダーと21行、#780の追加5枚は初期OFF。
     assert "<th>カード名</th><th>補足</th>" in page
     assert "<th class=\"kpi-card-display-head\">表示</th><th></th>" in page
     rows = re.findall(
@@ -127,7 +134,7 @@ def test_settings_page_kpi_and_kpi_card_sections(client, db):
     assert [cid for cid, _name in rows] == CARD_IDS
     switches = re.findall(
         r'data-kpi-card-visible="([^"]+)"( checked)?', page)
-    assert len(switches) == 17
+    assert len(switches) == 21
     checked = {cid for cid, mark in switches if mark}
     assert checked == {
         cid for cid, name in zip(CARD_IDS, CARD_ORDER)
@@ -135,7 +142,7 @@ def test_settings_page_kpi_and_kpi_card_sections(client, db):
     }
     assert 'id="kpi-columns"' in page
     assert re.search(r'<option value="3" selected>3項目</option>', page)
-    assert "現在 17 枚中 12 枚を表示しています。" in page
+    assert "現在 21 枚中 16 枚を表示しています。" in page
 
 
 def test_kpi_cards_api_persists_order_visibility_columns(client, db):
@@ -152,7 +159,7 @@ def test_kpi_cards_api_persists_order_visibility_columns(client, db):
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
     assert rows == order
-    assert "現在 17 枚中 2 枚を表示しています。" in page
+    assert "現在 21 枚中 2 枚を表示しています。" in page
 
 
 def test_kpi_cards_api_rejects_invalid(client, db):
@@ -192,7 +199,7 @@ def test_stored_cards_merge_missing_and_unknown(client, db):
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
     assert rows[:2] == ["benefit_value_total", "stock_evaluation_total"]
-    assert len(rows) == 17
+    assert len(rows) == 21
     assert set(rows) == set(CARD_IDS)
 
 

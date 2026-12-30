@@ -55,7 +55,7 @@
 <table id="sales" data-sort-mode="server">
   <thead><tr>
     <th class="sortable" data-type="str" data-sort="order_start_date">注文日</th><th class="sortable" data-type="str" data-sort="executed_date">約定日</th><th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="name-col sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="status">約定状態</th><th class="sortable" data-type="str" data-sort="account_type">口座</th><th class="sortable" data-type="str" data-sort="broker">証券会社</th><th class="sortable num" data-type="num" data-sort="sell_price">売り単価</th>
-    <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
+    <th class="sortable num" data-type="num" data-sort="executed_shares">約定株数／注文株数</th><th class="sortable num" data-type="num" data-sort="profit">損益額</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="sales-tbody">
 {% include "orders_sales_rows.html" %}
@@ -135,7 +135,7 @@
     <label>注文株数<input type="number" name="sell_shares" min="0">
       <span class="hint">注文した株数です</span></label>
     <label>約定株数<input type="number" name="executed_shares" min="0">
-      <span class="hint">実際に約定した株数。取得単価は保有の平均取得単価から自動で入り、損益は自動計算します</span></label>
+      <span class="hint">実際に約定した株数。取得単価は保有の平均取得単価から自動で入り、損益額は自動計算します</span></label>
     <label>注文日<input type="date" name="order_start_date" value="{{ today }}">
       <span class="hint">注文を出した日です</span></label>
     <label>約定日<input type="date" name="executed_date">
@@ -874,7 +874,7 @@
       + '／平均取得単価：' + fmtAvg(p.avg_before) + ' → ' + fmtAvg(p.avg_after);
     if (correctTarget.kind === 'sales') {
       const fmtProfit = (v) => v === null || v === undefined ? '―' : Number(v).toLocaleString('ja-JP');
-      text += '／損益：' + fmtProfit(p.profit_before) + ' → ' + fmtProfit(p.profit_after);
+      text += '／損益額：' + fmtProfit(p.profit_before) + ' → ' + fmtProfit(p.profit_after);
     }
     if (p.crosses_baseline_on) {
       text += '（' + p.crosses_baseline_on + ' の保有状態を跨ぎます）';
