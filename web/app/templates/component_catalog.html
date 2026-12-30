@@ -347,7 +347,7 @@
 
 <h2>大きめ入力欄</h2>
 <div class="section-body">
-  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（1行に収める場合）と上置き（グリッドに並べる場合）のパラメータ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
+  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（1行に収める場合）と上置き（グリッドに並べる場合）のパラメータ。並べ方として属性行（下の見本）も持つ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
   <div class="lg-field lg-field-row">
     <label for="catalog-lg-switch">編集する対象</label>
     <select id="catalog-lg-switch"><option>見本の対象1</option><option>見本の対象2</option></select>
@@ -358,6 +358,47 @@
     <label for="catalog-lg-age">見本の年齢</label>
     <div class="lg-unit"><input type="number" id="catalog-lg-age" value="55"><span>歳</span></div>
     <div class="hint">上置きラベルの見本です。ヒントと単位は14pxです。</div>
+  </div>
+  {{ spec("属性行：左端に属性見出し列（84px）を置き、属性ごとに1行へ項目を横に詰める。入力欄は内容に合わせた固定幅を上限とし（短い数値80px・率90px・金額130px・選択欄190px・切り替え220px・名前200px）、ヒントは「？」に寄せ、ボタン群は右寄せにしない", ".attr-row／.attr-head／.attr-fields／幅は .input-w80・w90・w130・w190・w200・w220") }}
+  <div class="attr-row">
+    <div class="attr-head">組み合わせ</div>
+    <div class="attr-fields">
+      <div class="lg-field attr-grow">
+        <label for="catalog-attr-switch">編集対象</label>
+        <select id="catalog-attr-switch" class="input-w220"><option>見本の組み合わせ1</option><option>見本の組み合わせ2</option></select>
+      </div>
+      <div class="lg-field attr-grow">
+        <label for="catalog-attr-name">組み合わせ名</label>
+        <input type="text" id="catalog-attr-name" class="input-w200" placeholder="例：見本の名前">
+      </div>
+      <div class="attr-btns">
+        <button type="button">名前をつけて追加</button>
+        <button type="button" class="subbtn">上書き保存</button>
+        <button type="button" class="subdangerbtn">削除</button>
+      </div>
+    </div>
+  </div>
+  <div class="attr-row">
+    <div class="attr-head">運用</div>
+    <div class="attr-fields">
+      <div class="lg-field">
+        <label for="catalog-attr-age">1年目の年齢</label>
+        <div class="lg-unit"><input type="number" id="catalog-attr-age" class="input-w80" value="55"><span>歳</span></div>
+      </div>
+      <div class="lg-field">
+        <label for="catalog-attr-yield">利回り（運用・現金）</label>
+        <div class="lg-unit"><span>年率</span><input type="number" id="catalog-attr-yield" class="input-w90" value="4.0" step="0.1"><span>%</span></div>
+        {{ help_tip("ヒントは入力欄の下ではなく「？」に寄せます。") }}
+      </div>
+      <div class="lg-field">
+        <label for="catalog-attr-cash">維持する現金枠</label>
+        <div class="lg-unit"><input type="number" id="catalog-attr-cash" class="input-w130" value="300"><span>万円</span></div>
+      </div>
+      <div class="lg-field attr-grow">
+        <label for="catalog-attr-select">使う保存</label>
+        <select id="catalog-attr-select" class="input-w190"><option>見本の保存1</option><option>見本の保存2</option></select>
+      </div>
+    </div>
   </div>
 </div>
 

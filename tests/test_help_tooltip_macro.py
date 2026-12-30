@@ -35,7 +35,7 @@ EXPECTED_CALLS = {
     "_investment_trusts_section.html": 1,  # tip-right（#838）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
-    "component_catalog.html": 1,
+    "component_catalog.html": 2,
     "dashboard.html": 1,  # KPIカードのループ内（#780）
     "data.html": 1,             # tip-right、複数行 data-tip
     "master.html": 1,           # tip-right

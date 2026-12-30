@@ -198,6 +198,30 @@
   .lg-unit { display: flex; align-items: center; gap: 6px; }
   .lg-unit input { flex: 1; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
   .lg-unit span { white-space: nowrap; color: var(--color-ink-sub); font-size: 14px; }
+  /* 属性行（#892）: 大きめ入力欄の並べ方パラメータ。左端の属性
+     見出し列（84px）＋項目列で、項目を横に詰めて折り返す。
+     入力欄は内容に合わせた固定幅を上限とし、狭い場合は縮める。
+     ヒントは「？」に寄せ、ボタン群は右寄せにしない（折り返した
+     ときは項目列の左端から左寄せ）。 */
+  .attr-row { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: stretch; padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+  .attr-head { display: flex; align-items: center; justify-content: center; text-align: center; background: var(--color-surface-active); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 14px; font-weight: 700; color: var(--color-navy); padding: 6px 2px; line-height: 1.4; }
+  .attr-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
+  .attr-fields .lg-field { flex-direction: row; align-items: center; gap: 6px; }
+  .attr-fields .lg-field > label { white-space: nowrap; }
+  .attr-fields .help { margin-left: 0; }
+  .attr-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+  .input-w80 { width: 80px; flex: 0 1 80px; }
+  .input-w90 { width: 90px; flex: 0 1 90px; }
+  .input-w130 { width: 130px; flex: 0 1 130px; }
+  .input-w190 { width: 190px; flex: 0 1 190px; }
+  .input-w200 { width: 200px; flex: 0 1 200px; }
+  .input-w220 { width: 220px; flex: 0 1 220px; }
+  @media (max-width: 760px) {
+    .attr-row { grid-template-columns: 1fr; gap: 6px; }
+    .attr-head { justify-content: flex-start; padding: 6px 8px; }
+    .attr-fields .lg-field.attr-grow { flex: 1 1 100%; }
+    .attr-fields .lg-field.attr-grow select, .attr-fields .lg-field.attr-grow input { flex: 1 1 auto; width: auto; }
+  }
   .delbtn, .cancelbtn { font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
   .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .running-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
