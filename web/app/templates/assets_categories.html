@@ -6,14 +6,15 @@
 {% macro asset_row(cat, item, alt) %}
       <tr class="asset-row{% if alt %} alt{% endif %}" data-item-id="{{ item.id }}" data-category="{{ cat.key }}" data-kind="{{ item.kind }}">
         <td class="item-name-cell"><input type="text" class="asset-name" data-field="name" value="{{ item.name }}"
-               maxlength="100" required aria-label="{{ cat.label }}の項目名">{% if item.kind == "public_pension" %}<span class="asset-item-sub">65歳時点の受給見込額</span>{% endif %}</td>
+               maxlength="100" required aria-label="{{ cat.label }}の項目名"></td>
         {% if item.kind == "public_pension" %}
-        {# 公的年金は金額カラム内に収める（#865）。月額入力の下に
-           年額換算を添え、掛け金・操作のセルは空にする。 #}
+        {# 公的年金は金額カラム内に収める（#865）。単位は円／月だけ
+           とし、月額入力の下に補助文を1行（#899）で添え、
+           掛け金・操作のセルは空にする。 #}
         <td class="item-amount-cell"><div class="cell-flex"><input type="number" class="asset-amount" data-field="amount_yen" value="{{ item.amount_yen }}"
                min="0" step="1" required aria-label="公的年金の65歳時点の受給見込額（円／月）">
-        <span class="asset-unit">円／月（小計に含めません）</span></div>
-        <span class="asset-annual-conv" data-pension-annual><span class="tag">65歳時点の年額換算</span> <span data-pension-annual-yen>{{ (item.amount_yen * 12)|yen }}</span>円／年（<span data-pension-annual-man>{{ (item.amount_yen * 12)|man }}</span>万円／年）</span></td>
+        <span class="asset-unit">円／月</span></div>
+        <span class="asset-annual-conv" data-pension-annual>65歳時点の受給見込額：年額換算 <span data-pension-annual-yen>{{ (item.amount_yen * 12)|yen }}</span>円／年（<span data-pension-annual-man>{{ (item.amount_yen * 12)|man }}</span>万円／年）（小計に含めません）</span></td>
         <td class="item-contrib-cell"></td>
         <td class="item-op-cell nowrap"></td>
         {% else %}

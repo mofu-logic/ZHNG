@@ -170,5 +170,5 @@ def test_assets_page_annual_conversion_is_at_65(client):
     r = client.get("/assets")
     assert r.status_code == 200, r.text
     # 年額換算は65歳時点の額であることが分かる表示にする。
-    assert "65歳時点の年額換算" in r.text
+    assert "65歳時点の受給見込額：年額換算" in r.text
     assert "1,800,000" in r.text

@@ -315,7 +315,8 @@ def test_assets_page(client):
     # 公的年金は円／月で入力し、年額換算を添える（Issue #865）
     assert ('aria-label="公的年金の65歳時点の受給見込額（円／月）"'
             in html)
-    assert "円／月（小計に含めません）" in html
+    assert "65歳時点の受給見込額：年額換算" in html
+    assert "（小計に含めません）" in html
     assert "年額換算" in html
     assert "1,800,000" in html
     assert ">180</span>万円／年" in html

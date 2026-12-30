@@ -53,7 +53,8 @@ def test_assets_page_table_form(client):
     # 公的年金は金額カラム内に収め、列をまたがない（#865）
     public_row = pension.select("tbody tr[data-item-id]")[0]
     assert "65歳時点の受給見込額" in public_row.get_text()
-    assert "円／月（小計に含めません）" in public_row.get_text()
+    assert "65歳時点の受給見込額：年額換算" in public_row.get_text()
+    assert "（小計に含めません）" in public_row.get_text()
     assert "年額換算" in public_row.get_text()
     assert public_row.select_one("td[colspan]") is None
     assert len(public_row.select("td")) == 4
