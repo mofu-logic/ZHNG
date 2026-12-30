@@ -1,5 +1,5 @@
 ---
-version: 0.9
+version: 1.0
 updated: 2026-12-30
 colors:
   ink: "#1c2330"
