@@ -191,7 +191,7 @@ def _asset_input(conn, state_id):
         "monthly_contribution_yen": sum(
             r["monthly_contribution_yen"] or 0 for r in pension),
         # 公的年金は月額（円／月）で保存する（Issue #865）。
-        # 年間収入への換算（12倍）は試算側で行う。
+        # 年間収入への換算（繰上げ・繰下げ調整込み）は試算側で行う。
         "public_pension_monthly_yen": sum(
             r["amount_yen"] for r in rows
             if r["kind"] == "public_pension"),
