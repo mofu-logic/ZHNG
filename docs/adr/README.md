@@ -59,3 +59,4 @@
 | 044 | [AI相談の共通指示は system に置き、ツール往復の上限は通常フェーズ分だけ伝える](044-ai-common-instruction.md) | Accepted | 2026-12-29 |  |
 | 045 | [資産推移の組み合わせは保存済みへの参照と前提を持ち、内容は複製しない](045-asset-trend-combinations.md) | Accepted | 2026-12-29 | ADR 043 の「決定しないこと」のグラフ側の選び方と保存済みを直したときの扱いを決定 |
 | 046 | [公的年金の受給見込額は円／月で持ち、試算では12倍して年間収入とする](046-public-pension-monthly.md) | Accepted | 2026-12-30 | ADR 018 の Decision 項 3 の単位を置き換え（部分） |
+| 047 | [ライセンスは AGPL-3.0-or-later とし、同梱第三者物は元のライセンスのまま表示する](047-license-agpl.md) | Accepted | 2026-12-30 |  |
