@@ -3,7 +3,8 @@
 実ブラウザで、資産と収入画面の全分類の表に横スクロールバーが
 出ないこと（はみ出し0px）、入力欄幅が案B（項目名170px・金額
 110px・掛け金90px）で全分類そろうこと、公的年金の補助文が
-行を作らず「？」ポップアップに出ること（#901）、
+行を作らず「？」ポップアップに出ること（#901）、「？」が
+単位「円／月」の右隣にあり、カードがその左端に合うこと（#903）、
 費用と税金画面でも共有クラスの幅が同じではみ出しが無いことを
 確認する。あわせて公的年金の月額を直すと年額換算が追随して
 即時保存されることも通す。
@@ -46,8 +47,19 @@ def test_pension_row_plan_b_no_overflow(page, app_server):
         "data-tip",
         "65歳時点の受給見込額：年額換算 "
         "1,800,000円／年（小計に含めません）")
+    # 「？」は単位「円／月」の右隣（セルの右端へ寄らない、#903）
+    unit_box = row.locator(".asset-unit").bounding_box()
+    help_box = help_tip.bounding_box()
+    assert unit_box is not None and help_box is not None
+    gap = help_box["x"] - (unit_box["x"] + unit_box["width"])
+    assert abs(gap - 8) <= 1, gap
     # ホバーで共有popoverに同じ文言が出る
     help_tip.hover()
+    # カードは「？」の左端に合わせて右側へ出る（#903）
+    popover_box = page.locator("#tooltip-popover").bounding_box()
+    assert popover_box is not None
+    assert abs(popover_box["x"] - help_box["x"]) <= 1, popover_box
+    assert popover_box["x"] + popover_box["width"] <= 1280
     expect(page.locator("#tooltip-popover")).to_have_text(
         "65歳時点の受給見込額：年額換算 "
         "1,800,000円／年（小計に含めません）")
