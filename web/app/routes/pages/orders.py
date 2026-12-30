@@ -6,7 +6,7 @@ from fastapi.responses import HTMLResponse
 
 from app.config import ACCOUNT_TYPES, JST, TRADE_STATUSES
 from app.db import db
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import saved_filter, saved_sort
 from app.services import (
     correction_dialog_defaults,
     derive_trade_status,
@@ -245,19 +245,26 @@ def _sort_stock_events(rows, sort_key, sort_dir):
 
 # -------------------------------------------------------------- 画面
 
+def _initial_status(request, table_id, url_key):
+    """初期表示の約定状態フィルタ（#773、#910）。
+
+    URLクエリ（buys_status／sales_status）の明示指定を保存値
+    （filter_<表id> の status）より優先する。不正な値は
+    絞り込みなし（行フラグメントの status と同じ扱い）。
+    """
+    qp = request.query_params
+    if url_key in qp:
+        value = qp.get(url_key) or ""
+    else:
+        value = saved_filter(request, table_id,
+                             ("status",)).get("status") or ""
+    return value if value in TRADE_STATUSES else ""
+
+
 @router.get("/orders-and-stock-events", response_class=HTMLResponse)
 def orders(request: Request):
-    # 更新操作後の再読み込みで引き継ぐ約定状態フィルタ
-    # （Issue #773）。保存はせず、クエリで明示された場合だけ
-    # 初期描画に反映する。不正な値は絞り込みなし（行
-    # フラグメントの status と同じ扱い）。
-    qp = request.query_params
-    buys_status = qp.get("buys_status") or ""
-    if buys_status not in TRADE_STATUSES:
-        buys_status = ""
-    sales_status = qp.get("sales_status") or ""
-    if sales_status not in TRADE_STATUSES:
-        sales_status = ""
+    buys_status = _initial_status(request, "buys", "buys_status")
+    sales_status = _initial_status(request, "sales", "sales_status")
     with db() as conn:
         buys = _load_buys(conn, *saved_sort(request, "buys"),
                           buys_status)

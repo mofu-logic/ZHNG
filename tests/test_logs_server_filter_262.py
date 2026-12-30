@@ -154,9 +154,12 @@ def test_logs_filter_has_no_filter_button():
         "フィルタの型では「絞り込む」ボタンは無く、条件変更で"
         f"その場で差し替えるはずですが、ボタンが残っています: {form}"
     )
-    assert "<button" not in body, (
-        f"#logs-filter-form 内にボタンが残っています: {form}"
+    # ボタンは「フィルタをクリア」（#910）だけを置く。
+    assert body.count("<button") == 1, (
+        f"#logs-filter-form 内のボタンはクリアだけのはずです: {form}"
     )
+    assert 'id="logs-filter-clear"' in body, body
+    assert "フィルタをクリア" in body, body
     assert 'type="submit"' not in form, (
         f"#logs-filter-form に submit が残っています: {form}"
     )

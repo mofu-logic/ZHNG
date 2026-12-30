@@ -29,7 +29,8 @@
 </div>
 
 <div class="filters mt-10">
-  <label><input type="checkbox" id="memo-waiting"> 配達待ちのみ</label>
+  <label><input type="checkbox" id="memo-waiting"{% if waiting_filter %} checked{% endif %}> 配達待ちのみ</label>
+  <button type="button" id="memo-filter-clear">フィルタをクリア</button>
 </div>
 <div class="tbltoolbar"><span class="fcount" id="memo-count">データ数：{{ rows|length }}件</span></div>
 <div class="tblwrap mt-10">
@@ -42,7 +43,7 @@
   </tbody>
 </table>
 </div>
-<div class="note mt-10" id="memo-none-note"{% if rows %} hidden{% endif %}>対象の銘柄がありません。</div>
+<div class="note mt-10" id="memo-none-note"{% if rows or waiting_filter %} hidden{% endif %}>対象の銘柄がありません。</div>
 <script>
   // Updates go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
@@ -79,6 +80,8 @@
     if (memoWaiting.checked) {
       params.set('waiting', '1');
     }
+    // フィルタ条件は保存し、再表示で復元する（#910）。
+    saveFilterCookie('benefit-memos', params);
     const controller = new AbortController();
     memoRefreshAbort = controller;
     let html;
@@ -101,6 +104,11 @@
   memoWaiting.addEventListener('change', () => {
     refreshMemoRows();
   });
+  document.getElementById('memo-filter-clear')
+    .addEventListener('click', () => {
+      memoWaiting.checked = false;
+      refreshMemoRows();
+    });
   memoTable.addEventListener('server-sort-change', (e) => {
     const th = memoHeaders[e.detail.idx];
     if (!th || !th.dataset.sort) return;

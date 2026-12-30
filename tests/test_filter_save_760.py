@@ -1,9 +1,9 @@
 """フィルタ条件の保存・復元（#760）のテスト。
 
-「フィルタをクリア」がある画面（保有銘柄一覧・購入候補・
-AIスクリーニング）だけ、フィルタ入力一式を表ごとに Cookie
-（filter_<表id>）へ保存し、サーバが初期描画時点で絞り込んで描く。
-クリアボタンの無い画面では保存しない（DESIGN.md 第6節）。
+フィルタ入力一式を表ごとに Cookie（filter_<表id>）へ保存し、
+サーバが初期描画時点で絞り込んで描く。#910 で全フィルタへ
+拡大し、未保存だった画面の分は test_filter_save_all_910.py
+が受け持つ（DESIGN.md 第6節）。
 """
 from types import SimpleNamespace
 from urllib.parse import quote, urlencode
@@ -117,19 +117,16 @@ def test_ai_screening_initial_render_uses_saved_filter(client, db):
     assert "データ数：1件" in page
 
 
-def test_filter_cookie_wiring_only_on_clear_button_screens():
-    """保存の配線はクリアボタンがある3画面だけ（他画面は保存しない）。"""
+def test_filter_cookie_wiring_on_all_filter_screens():
+    """保存の配線とクリアボタンはフィルタのある全画面にある（#910）。"""
     from pathlib import Path
 
     templates = (Path(__file__).resolve().parent.parent
                  / "web" / "app" / "templates")
     for name in ("dashboard.html", "candidates.html",
-                 "ai_screening.html"):
+                 "ai_screening.html", "master.html",
+                 "benefit_memos.html", "orders.html", "logs.html",
+                 "component_catalog.html"):
         text = (templates / name).read_text()
         assert "saveFilterCookie" in text, name
         assert "フィルタをクリア" in text, name
-    for name in ("master.html", "benefit_memos.html", "orders.html",
-                 "logs.html", "component_catalog.html"):
-        text = (templates / name).read_text()
-        assert "saveFilterCookie" not in text, name
-        assert "filter_" not in text or "filter-item" in text, name

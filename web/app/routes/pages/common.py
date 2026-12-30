@@ -42,8 +42,8 @@ def saved_sort(request, table_id):
     return key, direction
 
 
-# 保存済みフィルタ（Issue #760）: 「フィルタをクリア」がある画面
-# だけ、フィルタ入力一式を Cookie（filter_<表id>、値は条件の
+# 保存済みフィルタ（Issue #760、#910 で全フィルタへ拡大）:
+# フィルタ入力一式を Cookie（filter_<表id>、値は条件の
 # クエリ文字列を encodeURIComponent したもの）に保存し、サーバが
 # 初期描画の時点で絞り込んで描く（ソート保存 #721 と同じ方式。
 # DESIGN.md 第6節）。書き込みは base.html の共通スクリプト

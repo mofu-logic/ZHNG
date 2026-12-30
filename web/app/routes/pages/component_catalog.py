@@ -7,7 +7,7 @@ CSS・base.html の共通スクリプトで描画して確認する画面。実�
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
-from app.routes.pages.common import saved_sort
+from app.routes.pages.common import initial_filter, saved_sort
 from app.templating import templates
 
 router = APIRouter()
@@ -48,10 +48,16 @@ def _sample_rows(q="", sort_key="", sort_dir=""):
 
 @router.get("/component-catalog", response_class=HTMLResponse)
 def component_catalog_page(request: Request):
+    # 保存済みフィルタ（検索文字列、#910）。URL明示指定が
+    # 保存値より優先する。数値チップは見本表示のみで
+    # 絞り込みに未配線のため保存対象外。
+    qp = initial_filter(request, "catalog-table", ("q",))
+    q = qp.get("q") or ""
     sort_key, sort_dir = saved_sort(request, "catalog-table")
-    rows = _sample_rows("", sort_key or "", sort_dir or "")
+    rows = _sample_rows(q, sort_key or "", sort_dir or "")
     return templates.TemplateResponse(
-        request, "component_catalog.html", dict(rows=rows),
+        request, "component_catalog.html",
+        dict(rows=rows, filter_q=q),
     )
 
 

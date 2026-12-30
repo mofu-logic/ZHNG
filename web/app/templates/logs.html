@@ -17,10 +17,11 @@
   <label>検索
     <input type="text" name="q" id="logs-q" value="{{ q }}" placeholder="イベント名・属性">
   </label>
+  <button type="button" id="logs-filter-clear">フィルタをクリア</button>
 </form>
 
 <div class="tblwrap">
-<table>
+<table id="logs">
   <thead>
     <tr><th>ID</th><th>日時</th><th>レベル</th><th>イベント</th><th>詳細</th></tr>
   </thead>
@@ -58,6 +59,9 @@
       severity: logsSeverity.value,
       q: logsQ.value,
     });
+    // フィルタ条件は保存し、再表示で復元する（#910）。空の値は
+    // 保存されず、クリア時は保存も消える。
+    saveFilterCookie('logs', params);
     const controller = new AbortController();
     logsAbortController = controller;
     let html;
@@ -76,5 +80,11 @@
   logsForm.addEventListener('submit', applyLogsFilter);
   logsSeverity.addEventListener('change', applyLogsFilter);
   logsQ.addEventListener('change', applyLogsFilter);
+  document.getElementById('logs-filter-clear')
+    .addEventListener('click', () => {
+      logsSeverity.value = '';
+      logsQ.value = '';
+      applyLogsFilter();
+    });
 </script>
 {% endblock %}
