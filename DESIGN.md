@@ -78,6 +78,8 @@ spacing:
   name-column-min-width: 280px
   filter-height: 56px
   filter-input-height: 32px
+  filter-range-input-height: 22px
+  filter-choice-size: 16px
 shadows:
   dialog: "0 12px 40px rgba(0,0,0,.3)"
   tooltip: "0 4px 16px rgba(0,0,0,.25)"
@@ -380,11 +382,15 @@ motion:
   件数表示はフィルタには置かず、表の仕様（クラス）に従う。
   項目（チップ）の外形の高さは `spacing.filter-height`（56px）とし、
   1行の項目も2行の項目（数値の上限・下限、複合項目）も同じ高さに
-  統一する（種類ごとに縦がばらつかない形）。フィルタ内の入力欄・
+  統一する（種類ごとに縦がばらつかない形）。1行の項目の入力欄・
   select の高さは `spacing.filter-input-height`（32px）とし、
-  「フィルタをクリア」ボタンの高さも `spacing.filter-height`（56px）
-  としてチップと縦をそろえる。フィルタ内のチェックボックス・
-  ラジオボタンは16pxにそろえる。横幅は内容に合わせる。
+  2行の項目（数値の上限・下限）の入力欄の高さは
+  `spacing.filter-range-input-height`（22px）として、2行で
+  チップの高さに収める。「フィルタをクリア」ボタンの高さも
+  `spacing.filter-height`（56px）としてチップと縦をそろえる。
+  フィルタ内のチェックボックス・ラジオボタンの大きさは
+  `spacing.filter-choice-size`（16px）にそろえる。
+  チップの横幅は内容に合わせる。
   数値フィルタの上限・下限は、2行で1つの枠（チップ）に収める
   （`.filter-item.filter-range` の中に `.filter-row` を2行置く）。
   1行目は「項目名（単位）　上限：[数値入力]」、

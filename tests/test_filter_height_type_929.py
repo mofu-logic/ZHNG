@@ -19,12 +19,16 @@ def test_design_defines_filter_height():
     assert "version: 1.6" in front
     assert "filter-height: 56px" in front
     assert "filter-input-height: 32px" in front
+    assert "filter-range-input-height: 22px" in front
+    assert "filter-choice-size: 16px" in front
     for phrase in (
         "`spacing.filter-height`（56px）",
         "1行の項目も2行の項目",
+        "1行の項目の入力欄・",
         "`spacing.filter-input-height`（32px）",
+        "`spacing.filter-range-input-height`（22px）",
+        "`spacing.filter-choice-size`（16px）",
         "「フィルタをクリア」ボタンの高さも",
-        "ラジオボタンは16pxにそろえる",
     ):
         assert phrase in design, phrase
 
@@ -33,3 +37,6 @@ def test_catalog_spec_follows_filter_height():
     catalog = _read("web", "app", "templates", "component_catalog.html")
     assert "56px" in catalog
     assert "32px" in catalog
+    assert "22px" in catalog
+    assert "16px" in catalog
+    assert "「フィルタをクリア」も56px" in catalog
