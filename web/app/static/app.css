@@ -394,15 +394,17 @@
   .trend-combo-toolbar .lg-field:first-child { flex: 1 1 360px; }
   .trend-combo-toolbar .lg-field:nth-child(2) { flex: 0 1 320px; }
   .trend-combo-toolbar select, .trend-combo-toolbar input[type="text"] { flex: 1; min-width: 100px; width: auto; }
-  .trend-select-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 14px; margin-top: 14px; }
+  /* 選択欄・試算の前提もラベル横並び（#881）。長いラベルが
+     1行に収まるよう2列にし、ラベル幅をそろえて同じ列の
+     入力欄の左端を合わせる。ヒントは入力欄の下に置く。 */
+  .trend-select-grid { display: grid; align-items: start; grid-template-columns: repeat(2, 1fr); gap: 12px 14px; margin-top: 14px; --trend-label-width: 120px; }
   .trend-select-grid select { width: 100%; min-width: 0; }
+  .trend-select-grid .lg-field, .trend-assump-grid .lg-field { display: grid; min-width: 0; grid-template-columns: var(--trend-label-width) 1fr; align-items: center; column-gap: 8px; row-gap: 2px; }
+  .trend-assump-grid .hint { grid-column: 2; }
+  .trend-assump-grid .lg-unit { min-width: 0; }
   .trend-assump-head { margin: 14px 0 10px; padding-top: 14px; border-top: 1px solid var(--color-border-light); display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .trend-assump-head h3 { margin: 0; }
-  /* 前提グリッドはラベル・入力欄・ヒントの行を subgrid でそろえ、
-     最長ラベルが折り返しても同じ行の入力欄の位置をそろえる
-     （#872）。 */
-  .trend-assump-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 14px; }
-  .trend-assump-grid .lg-field { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 2px; align-content: start; }
+  .trend-assump-grid { display: grid; align-items: start; grid-template-columns: repeat(2, 1fr); gap: 12px 14px; --trend-label-width: 264px; }
   .trend-kpis .kpi { flex: 1 1 calc((100% - 30px) / 4); min-width: 180px; }
   .trend-kpi-label { font-size: 14px; font-weight: 700; color: var(--color-navy); }
   .trend-kpi-lines { margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -424,13 +426,11 @@
   .trend-chart-wrap .trend-notes { margin: 2px 12px 10px; padding-top: 10px; border-top: 1px solid var(--color-border-light); }
   .trend-notes li { margin: 2px 0; }
   @media (max-width: 1020px) {
-    .trend-assump-grid { grid-template-columns: repeat(3, 1fr); }
+    .trend-assump-grid { grid-template-columns: 1fr; }
     .trend-combo-toolbar { flex-wrap: wrap; }
-    .trend-select-grid { grid-template-columns: repeat(2, 1fr); }
   }
-  @media (max-width: 760px) {
-    .trend-assump-grid { grid-template-columns: repeat(2, 1fr); }
-  }
-  @media (max-width: 420px) {
+  @media (max-width: 560px) {
     .trend-select-grid { grid-template-columns: 1fr; }
+    .trend-assump-grid { --trend-label-width: 180px; }
+    .trend-assump-grid .lg-field-row > label { white-space: normal; }
   }
