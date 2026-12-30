@@ -30,7 +30,7 @@
 | 015 | [AI相談のフェーズ分離を廃止し、単一フローに統一する](015-remove-ai-phase-separation.md) | Accepted | 2026-12-15 |  |
 | 016 | [J-Quants予想は解析コンテナに蓄積し、コンテナを analysis-index に改名する](016-jquants-forecast-accumulation.md) | Accepted | 2026-12-16 | Decision 項 2 の配当予想部分は ADR 021 で置き換え（部分）。配当予想の正の切替時期は ADR 021 で決定 |
 | 017 | [動的表示ページの描画取得は専用サイドカーに分離し、web_fetchのフォールバックにする](017-page-renderer-sidecar.md) | Accepted | 2026-12-16 |  |
-| 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 |  |
+| 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 | Decision 項 3 の公的年金の単位は ADR 046 で置き換え（部分） |
 | 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |  |
 | 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 | 取得元の整理は ADR 021・023 で決定（PER を除く）。夜間バッチ廃止時期は ADR 021・023 で実質解消 |
 | 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 1 の保存先の一部は ADR 029、項 2 の銘柄名の正は ADR 033、項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
@@ -58,3 +58,4 @@
 | 043 | [費用は分類ごとに名前付きの複製として保存し、現在の費用の正は1つに保つ](043-saved-expense-states.md) | Accepted | 2026-12-29 | 「決定しないこと」のグラフ側の扱いは ADR 045 で決定 |
 | 044 | [AI相談の共通指示は system に置き、ツール往復の上限は通常フェーズ分だけ伝える](044-ai-common-instruction.md) | Accepted | 2026-12-29 |  |
 | 045 | [資産推移の組み合わせは保存済みへの参照と前提を持ち、内容は複製しない](045-asset-trend-combinations.md) | Accepted | 2026-12-29 | ADR 043 の「決定しないこと」のグラフ側の選び方と保存済みを直したときの扱いを決定 |
+| 046 | [公的年金の受給見込額は円／月で持ち、試算では12倍して年間収入とする](046-public-pension-monthly.md) | Accepted | 2026-12-30 | ADR 018 の Decision 項 3 の単位を置き換え（部分） |
