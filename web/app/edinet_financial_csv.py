@@ -17,6 +17,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from app.edinet_financial_items import (
+    AGGREGATE_ELEMENTS,
     DEFAULT_ITEM_UNIT,
     DIVIDEND_ITEM_KEYS,
     IFRS_ELEMENTS,
@@ -41,6 +42,30 @@ def _candidate_index(elements_by_item):
 _JAPANESE_CANDIDATES = _candidate_index(
     {item: (element,) for item, element in ITEM_ELEMENTS.items()})
 _IFRS_CANDIDATES = _candidate_index(IFRS_ELEMENTS)
+
+# 合算項目の要素ID→（項目キー, 会計基準, 順位）。順位は単一行
+# 候補と衝突しない大きな値にし、項目値の解決は要素値から
+# _aggregate_value で行う（#941）。
+_AGGREGATE_RANK_BASE = 1000
+
+
+def _aggregate_index():
+    index = {}
+    for item, by_standard in AGGREGATE_ELEMENTS.items():
+        for standard, representations in by_standard.items():
+            elements = []
+            for required, groups in representations:
+                for element in (*required,
+                                *(e for group in groups for e in group)):
+                    if element not in elements:
+                        elements.append(element)
+            for offset, element in enumerate(elements):
+                index[element] = (item, standard,
+                                  _AGGREGATE_RANK_BASE + offset)
+    return index
+
+
+_AGGREGATE_CANDIDATES = _aggregate_index()
 
 # DEI行の要素ID→結果キー。期間の正はインデックスの対象期間
 # （半期報告書では通期範囲）ではなくDEIの実期間（Issue #437）。
@@ -122,6 +147,12 @@ def parse_financial_csv(content):
     拾う（所有者別行はメンバー付きのため除かれる、#585）。
     セグメント別外部顧客向け売上高は segment_sales に当期・前期分
     を併せて返す（#942。形と種別の定義は edinet_segment_csv）。
+    損益・貸借・キャッシュフローの内訳（#941）のうち合計行が
+    無い書類が多い項目（日本基準の棚卸資産・売上債権・仕入
+    債務、法人税支払額、株式発行収入、IFRSの利息・配当の
+    受取額・利息支払額）は、対応表（AGGREGATE_ELEMENTS）の
+    表現に従って内訳行を合算する。自己株式取得額・株式発行
+    収入の行なしは0で埋めず absent_items に入れる。
     """
     rows = _read_rows(content)
     dei_standard, dei_dates = _read_dei(rows)
@@ -129,12 +160,13 @@ def parse_financial_csv(content):
     standard = dei_standard or _fallback_standard(japanese, ifrs)
     candidates = {"japanese": japanese, "ifrs": ifrs}.get(standard, [])
     family = _document_family(candidates)
-    found = _extract_values(candidates, family)
-    basis = _basis_of(standard, found)
+    found, found_elements = _extract_values(candidates, family)
+    basis = _basis_of(standard, found, found_elements)
     result = {"accounting_standard": standard, "basis": basis,
               **dei_dates}
     for period in ("current", "prior"):
-        values, absent = _period_values(found, basis, period)
+        values, absent = _period_values(
+            found, found_elements, basis, period, standard)
         result[period] = values
         result["absent_items" if period == "current"
                else "prior_absent_items"] = absent
@@ -254,6 +286,12 @@ def _collect_candidates(rows):
                 continue
             target.append((element, item, rank, basis, base, value))
             matched = True
+        if element in _AGGREGATE_CANDIDATES \
+                and unit == DEFAULT_ITEM_UNIT:
+            item, standard, rank = _AGGREGATE_CANDIDATES[element]
+            target = japanese if standard == "japanese" else ifrs
+            target.append((element, item, rank, basis, base, value))
+            matched = True
         if not matched and basis == "consolidated" \
                 and unit == DEFAULT_ITEM_UNIT:
             candidate = _extension_candidate(element)
@@ -310,15 +348,19 @@ def _fallback_standard(japanese, ifrs):
 
 
 def _extract_values(candidates, family):
-    """(連結・単体, 当期・前期, 項目) -> 値を候補の優先順で選ぶ。
+    """(連結・単体, 当期・前期, 項目) -> 値と要素値を返す。
 
     同一候補内の重複行は排除し、値が食い違う重複は失敗させる
     （発行済株式総数も例外にしない。提出会社の表は1つだけ
     なので、同一コンテキストで値が食い違う重複は書類側の
     不整合として抽出を失敗させる）。
     候補同士の値の食い違いは優先順の高い候補を採用する。
+    合算項目（順位が _AGGREGATE_RANK_BASE 以上）の要素は項目値
+    へ直接入れず、要素値（連結・単体, 当期・前期, 要素ID）として
+    返し、_aggregate_value で合算する（#941）。
     """
     by_candidate = {}
+    found_elements = {}
     for element, item, rank, basis, base, value in candidates:
         if base not in _CONTEXT_FAMILY \
                 or _CONTEXT_FAMILY[base] != family:
@@ -333,29 +375,46 @@ def _extract_values(candidates, family):
                     f"（{element}）")
             continue
         by_candidate[key] = parsed
+        if rank >= _AGGREGATE_RANK_BASE:
+            found_elements[(basis, period, element)] = parsed
     found = {}
     for (basis, period, item, rank), parsed in by_candidate.items():
+        if rank >= _AGGREGATE_RANK_BASE:
+            continue
         key = (basis, period, item)
         if key not in found or rank < found[key][0]:
             found[key] = (rank, parsed)
-    return {key: parsed for key, (_, parsed) in found.items()}
+    return ({key: parsed for key, (_, parsed) in found.items()},
+            found_elements)
 
 
-def _basis_of(standard, found):
+def _basis_of(standard, found, found_elements):
     # 例外項目（発行済株式総数・自己株式数・配当）の接尾辞なし行は、書類の
     # 連結・単体の別を決める材料にしない（単体書類で配当の
     # 接尾辞なし行だけがある場合に連結と誤判定しないため）。
+    # 合算項目の内訳行だけの書類でも連結・単体を決められるよう
+    # 要素値も材料にする（#941）。
     if any(basis == "consolidated" and item not in _SHARED_ITEMS
-           for basis, _, item in found):
+           for basis, _, item in found) or any(
+               basis == "consolidated"
+               for basis, _, _ in found_elements):
         return "consolidated"
-    if standard == "japanese" and found:
+    if standard == "japanese" and (found or found_elements):
         return "non_consolidated"
     return None
 
 
-def _period_values(found, basis, period):
+def _period_values(found, found_elements, basis, period, standard):
     values, absent = {}, []
     for item in ITEM_KEYS:
+        representations = AGGREGATE_ELEMENTS.get(item, {}).get(standard)
+        if representations is not None and basis is not None:
+            present, value = _aggregate_value(
+                representations, found_elements, basis, period)
+            values[item] = value
+            if not present:
+                absent.append(item)
+            continue
         key = _value_key(found, basis, period, item)
         if key is not None:
             values[item] = found[key]
@@ -363,6 +422,33 @@ def _period_values(found, basis, period):
             values[item] = None
             absent.append(item)
     return values, absent
+
+
+def _aggregate_value(representations, found_elements, basis, period):
+    """合算項目の（行ありか, 値）を対応表の表現で解決する（#941）。
+
+    必須要素の行がある最初の表現を採用し、グループごとに候補の
+    最初の行を合算する。「－」のグループは0として合算し、採用
+    した表現の行がすべて「－」なら値なし（行あり）。どの表現も
+    採用できなければ行なし。
+    """
+    for required, groups in representations:
+        if not any((basis, period, element) in found_elements
+                   for element in required):
+            continue
+        total = 0
+        has_value = False
+        for group in groups:
+            for element in group:
+                key = (basis, period, element)
+                if key not in found_elements:
+                    continue
+                if found_elements[key] is not None:
+                    total += found_elements[key]
+                    has_value = True
+                break
+        return True, total if has_value else None
+    return False, None
 
 
 def _value_key(found, basis, period, item):

@@ -42,6 +42,33 @@ ITEM_KEYS = (
     "interim_dividend_per_share",
     "valuation_and_translation_adjustments",
     "treasury_shares",
+    # 損益・貸借・キャッシュフローの内訳（#941）。営業債権及び
+    # その他の債権・営業債務及びその他の債務はIFRSの表示で、
+    # 日本基準の売上債権・仕入債務と意味が違うため別キー。
+    "gross_profit",
+    "selling_general_administrative_expenses",
+    "ordinary_income",
+    "profit_before_tax",
+    "income_taxes",
+    "profit_attributable_to_noncontrolling_interests",
+    "comprehensive_income",
+    "current_assets",
+    "current_liabilities",
+    "inventories",
+    "trade_receivables",
+    "trade_payables",
+    "trade_and_other_receivables",
+    "trade_and_other_payables",
+    "property_plant_and_equipment",
+    "investment_securities",
+    "noncontrolling_interests",
+    "retained_earnings",
+    "retirement_benefit_liability",
+    "interest_and_dividends_received",
+    "interest_paid",
+    "income_taxes_paid",
+    "treasury_stock_purchase",
+    "proceeds_from_share_issuance",
 )
 
 # 1株配当の項目キー（#523）。有報の経営指標等の表に当期＋過去
@@ -117,6 +144,36 @@ ITEM_ELEMENTS = {
         "jppfs_cor:ValuationAndTranslationAdjustments",
     "treasury_shares":
         "jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc",
+    # 損益・貸借・キャッシュフローの内訳（#941、2026-12-31に
+    # 最新有報の標本で実物確認）。合算で組み立てる項目
+    # （棚卸資産・売上債権・仕入債務・法人税支払額・株式発行
+    # 収入）は AGGREGATE_ELEMENTS 側に置く。自己株式取得額は
+    # 財務CFの行が正で、行なしは初期値0で埋めず absent_items
+    # に入れる（財務CF合計行が取れている期間では実施なし、
+    # 取れていない期間では欠損と解釈できる）。
+    "gross_profit": "jppfs_cor:GrossProfit",
+    "selling_general_administrative_expenses":
+        "jppfs_cor:SellingGeneralAndAdministrativeExpenses",
+    "ordinary_income": "jppfs_cor:OrdinaryIncome",
+    "profit_before_tax": "jppfs_cor:IncomeBeforeIncomeTaxes",
+    "income_taxes": "jppfs_cor:IncomeTaxes",
+    "profit_attributable_to_noncontrolling_interests":
+        "jppfs_cor:ProfitLossAttributableToNonControllingInterests",
+    "comprehensive_income": "jppfs_cor:ComprehensiveIncome",
+    "current_assets": "jppfs_cor:CurrentAssets",
+    "current_liabilities": "jppfs_cor:CurrentLiabilities",
+    "property_plant_and_equipment":
+        "jppfs_cor:PropertyPlantAndEquipment",
+    "investment_securities": "jppfs_cor:InvestmentSecurities",
+    "noncontrolling_interests": "jppfs_cor:NonControllingInterests",
+    "retained_earnings": "jppfs_cor:RetainedEarnings",
+    "retirement_benefit_liability":
+        "jppfs_cor:NetDefinedBenefitLiability",
+    "interest_and_dividends_received":
+        "jppfs_cor:InterestAndDividendsIncomeReceivedOpeCFInvCF",
+    "interest_paid": "jppfs_cor:InterestExpensesPaidOpeCFFinCF",
+    "treasury_stock_purchase":
+        "jppfs_cor:PurchaseOfTreasuryStockFinCF",
 }
 
 # IFRSの項目キー→候補要素ID（優先順、Issue #437着手前検証）。
@@ -201,6 +258,201 @@ IFRS_ELEMENTS = {
     # 資本の構成要素が既に含まれるため、足すと二重計上になる。
     "treasury_shares": (
         "jpcrp_cor:TotalNumberOfSharesHeldTreasurySharesEtc",),
+    # 損益・貸借・キャッシュフローの内訳（#941）。経常利益は
+    # IFRSに無く行なし。税引前利益は継続事業からの税引前利益
+    # （非継続事業がある書類では日本基準と範囲が違う。基準は
+    # 期間ごとに保持する）。売上総利益・販管費は費用の性質別
+    # 表示の書類では行が無い。投資有価証券は表示がほぼ無く、
+    # その他の金融資産（非流動）で補わない。営業債権及び
+    # その他の債権・営業債務及びその他の債務は売上債権・
+    # 仕入債務と意味が違うため別キーで受け、純粋な営業債権・
+    # 営業債務の行だけを売上債権・仕入債務側に入れる。
+    # 合算項目（利息・配当の受取額・利息支払額・法人税支払額）
+    # は AGGREGATE_ELEMENTS 側に置く。
+    "gross_profit": ("jpigp_cor:GrossProfitIFRS",),
+    "selling_general_administrative_expenses": (
+        "jpigp_cor:SellingGeneralAndAdministrativeExpensesIFRS",),
+    "profit_before_tax": ("jpigp_cor:ProfitLossBeforeTaxIFRS",),
+    "income_taxes": ("jpigp_cor:IncomeTaxExpenseIFRS",),
+    "profit_attributable_to_noncontrolling_interests": (
+        "jpigp_cor:ProfitLossAttributableTo"
+        "NonControllingInterestsIFRS",),
+    "comprehensive_income": ("jpigp_cor:ComprehensiveIncomeIFRS",),
+    "current_assets": ("jpigp_cor:CurrentAssetsIFRS",),
+    "current_liabilities": ("jpigp_cor:TotalCurrentLiabilitiesIFRS",),
+    "inventories": ("jpigp_cor:InventoriesCAIFRS",),
+    "trade_receivables": ("jpigp_cor:TradeReceivablesCAIFRS",),
+    "trade_payables": ("jpigp_cor:TradePayablesCLIFRS",),
+    "trade_and_other_receivables": (
+        "jpigp_cor:TradeAndOtherReceivablesCAIFRS",),
+    "trade_and_other_payables": (
+        "jpigp_cor:TradeAndOtherPayablesCLIFRS",),
+    "property_plant_and_equipment": (
+        "jpigp_cor:PropertyPlantAndEquipmentIFRS",),
+    "investment_securities": (
+        "jpigp_cor:InvestmentSecuritiesNCAIFRS",),
+    "noncontrolling_interests": (
+        "jpigp_cor:NonControllingInterestsIFRS",),
+    "retained_earnings": ("jpigp_cor:RetainedEarningsIFRS",),
+    "retirement_benefit_liability": (
+        "jpigp_cor:RetirementBenefitLiabilityNCLIFRS",),
+    "treasury_stock_purchase": (
+        "jpigp_cor:PaymentsForPurchaseOfTreasurySharesFinCFIFRS",),
+    "proceeds_from_share_issuance": (
+        "jpigp_cor:ProceedsFromIssuanceOfSharesFinCFIFRS",),
+}
+
+# 合算で組み立てる項目（#941）。項目キー→会計基準→表現の列
+# （優先順）。表現は（必須要素, グループ列）で、必須要素の
+# どれか1つでも行があればその表現を採用し、グループごとに
+# 候補（優先順）の最初の行を取って合算する。内訳行が「－」の
+# グループは0として合算し、採用した表現の行がすべて「－」
+# なら値なし（行あり）。どの表現も採用できなければ行なし。
+# 合計行と内訳行が併記される書類で二重計上しないよう、合計行
+# の表現を内訳合算より優先するか、内訳の必須要素で表現を
+# 切り替える。
+AGGREGATE_ELEMENTS = {
+    # 棚卸資産（日本基準）: 合計行があればそれが正。無ければ
+    # 商品及び製品（商品／製品）＋仕掛品＋原材料及び貯蔵品
+    # （原材料／貯蔵品）＋販売用不動産（仕掛販売用不動産・
+    # 建設業表示を含む。不動産事業の棚卸資産に相当するため）。
+    "inventories": {
+        "japanese": (
+            (("jppfs_cor:Inventories",),
+             (("jppfs_cor:Inventories",),)),
+            (("jppfs_cor:MerchandiseAndFinishedGoods",
+              "jppfs_cor:Merchandise", "jppfs_cor:FinishedGoods",
+              "jppfs_cor:WorkInProcess",
+              "jppfs_cor:RawMaterialsAndSupplies",
+              "jppfs_cor:RawMaterials", "jppfs_cor:Supplies",
+              "jppfs_cor:RealEstateForSale",
+              "jppfs_cor:RealEstateForSaleInProcess",
+              "jppfs_cor:RealEstateForSaleCNS"),
+             (("jppfs_cor:MerchandiseAndFinishedGoods",
+               "jppfs_cor:Merchandise", "jppfs_cor:FinishedGoods"),
+              ("jppfs_cor:WorkInProcess",),
+              ("jppfs_cor:RawMaterialsAndSupplies",
+               "jppfs_cor:RawMaterials", "jppfs_cor:Supplies"),
+              ("jppfs_cor:RealEstateForSale",),
+              ("jppfs_cor:RealEstateForSaleInProcess",),
+              ("jppfs_cor:RealEstateForSaleCNS",))),
+        ),
+    },
+    # 売上債権（日本基準）: 受取手形＋売掛金＋電子記録債権
+    # （営業）。契約資産は含めない。内訳が無ければ合計行＋
+    # 電子記録債権。受取手形・売掛金及び契約資産の合計行しか
+    # 無い書類では契約資産込みの合計行を使う。建設業の
+    # 受取手形・完成工事未収入金等は合計行として使う。
+    "trade_receivables": {
+        "japanese": (
+            (("jppfs_cor:NotesReceivableTrade",
+              "jppfs_cor:AccountsReceivableTrade"),
+             (("jppfs_cor:NotesReceivableTrade",),
+              ("jppfs_cor:AccountsReceivableTrade",),
+              ("jppfs_cor:AccountsReceivableFromCompleted"
+               "ConstructionContractsCNS",),
+              ("jppfs_cor:ElectronicallyRecordedMonetaryClaims"
+               "OperatingCA",))),
+            (("jppfs_cor:NotesAndAccountsReceivableTrade",),
+             (("jppfs_cor:NotesAndAccountsReceivableTrade",),
+              ("jppfs_cor:ElectronicallyRecordedMonetaryClaims"
+               "OperatingCA",))),
+            (("jppfs_cor:NotesAndAccountsReceivableTradeAnd"
+              "ContractAssets",),
+             (("jppfs_cor:NotesAndAccountsReceivableTradeAnd"
+               "ContractAssets",),
+              ("jppfs_cor:ElectronicallyRecordedMonetaryClaims"
+               "OperatingCA",))),
+            (("jppfs_cor:NotesReceivableAccountsReceivableFrom"
+              "CompletedConstructionContractsAndOtherCNS",),
+             (("jppfs_cor:NotesReceivableAccountsReceivableFrom"
+               "CompletedConstructionContractsAndOtherCNS",),
+              ("jppfs_cor:ElectronicallyRecordedMonetaryClaims"
+               "OperatingCA",))),
+        ),
+    },
+    # 仕入債務（日本基準）: 支払手形＋買掛金＋電子記録債務
+    # （営業）。内訳が無ければ合計行＋電子記録債務。建設業の
+    # 支払手形・工事未払金等は合計行として使う。
+    "trade_payables": {
+        "japanese": (
+            (("jppfs_cor:NotesPayableTrade",
+              "jppfs_cor:AccountsPayableTrade"),
+             (("jppfs_cor:NotesPayableTrade",),
+              ("jppfs_cor:AccountsPayableTrade",),
+              ("jppfs_cor:ElectronicallyRecordedObligations"
+               "OperatingCL",))),
+            (("jppfs_cor:NotesAndAccountsPayableTrade",),
+             (("jppfs_cor:NotesAndAccountsPayableTrade",),
+              ("jppfs_cor:ElectronicallyRecordedObligations"
+               "OperatingCL",))),
+            (("jppfs_cor:NotesPayableAccountsPayableForConstruction"
+              "ContractsAndOtherCNS",
+              "jppfs_cor:NotesPayableAccountsPayableForConstruction"
+              "ContractsCNS"),
+             (("jppfs_cor:NotesPayableAccountsPayableForConstruction"
+               "ContractsAndOtherCNS",
+               "jppfs_cor:NotesPayableAccountsPayableForConstruction"
+               "ContractsCNS"),
+              ("jppfs_cor:ElectronicallyRecordedObligations"
+               "OperatingCL",))),
+        ),
+    },
+    # 法人税支払額: 支払行（「支払額又は還付額（△は支払）」も
+    # 同じ符号）と還付行が別にある書類は純額にする。
+    "income_taxes_paid": {
+        "japanese": (
+            (("jppfs_cor:IncomeTaxesPaidOpeCF",
+              "jppfs_cor:IncomeTaxesPaidRefundOpeCF",
+              "jppfs_cor:IncomeTaxesRefundOpeCF"),
+             (("jppfs_cor:IncomeTaxesPaidOpeCF",
+               "jppfs_cor:IncomeTaxesPaidRefundOpeCF"),
+              ("jppfs_cor:IncomeTaxesRefundOpeCF",))),
+        ),
+        "ifrs": (
+            (("jpigp_cor:IncomeTaxesPaidOpeCFIFRS",
+              "jpigp_cor:IncomeTaxesRefundPaidOpeCFIFRS",
+              "jpigp_cor:IncomeTaxesRefundOpeCFIFRS"),
+             (("jpigp_cor:IncomeTaxesPaidOpeCFIFRS",
+               "jpigp_cor:IncomeTaxesRefundPaidOpeCFIFRS"),
+              ("jpigp_cor:IncomeTaxesRefundOpeCFIFRS",))),
+        ),
+    },
+    # 株式発行収入（日本基準）: 通常の発行と新株予約権の行使に
+    # よる発行が別行のため合算する。非支配株主からの払込みは
+    # 子会社の発行のため含めない。
+    "proceeds_from_share_issuance": {
+        "japanese": (
+            (("jppfs_cor:ProceedsFromIssuanceOfCommonStockFinCF",
+              "jppfs_cor:ProceedsFromIssuanceOfStockResultingFrom"
+              "ExerciseOfSubscriptionRightsToSharesFinCF"),
+             (("jppfs_cor:ProceedsFromIssuanceOfCommonStockFinCF",),
+              ("jppfs_cor:ProceedsFromIssuanceOfStockResultingFrom"
+               "ExerciseOfSubscriptionRightsToSharesFinCF",))),
+        ),
+    },
+    # 利息・配当の受取額（IFRS）: 合算行があればそれが正。
+    # 無ければ利息と配当の分離表示を合算する。
+    "interest_and_dividends_received": {
+        "ifrs": (
+            (("jpigp_cor:InterestAndDividendsReceivedOpeCFIFRS",),
+             (("jpigp_cor:InterestAndDividendsReceivedOpeCFIFRS",),)),
+            (("jpigp_cor:InterestReceivedOpeCFIFRS",
+              "jpigp_cor:DividendsReceivedOpeCFIFRS"),
+             (("jpigp_cor:InterestReceivedOpeCFIFRS",),
+              ("jpigp_cor:DividendsReceivedOpeCFIFRS",))),
+        ),
+    },
+    # 利息支払額（IFRS）: 営業・財務のどちらに表示しても合算
+    # する（表示区分の選択で項目の意味を変えない）。
+    "interest_paid": {
+        "ifrs": (
+            (("jpigp_cor:InterestPaidOpeCFIFRS",
+              "jpigp_cor:InterestPaidFinCFIFRS"),
+             (("jpigp_cor:InterestPaidOpeCFIFRS",),
+              ("jpigp_cor:InterestPaidFinCFIFRS",))),
+        ),
+    },
 }
 
 # 会社拡張タグのみで表示する企業向け。接頭辞は書類ごとに変わる
@@ -287,6 +539,7 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # 古いキャッシュは基準によらず stale にして再抽出する。
 # 版7（#585）の評価・換算差額等・自己株式数も両基準に及ぶ
 # （IFRSは自己株式数のみ）ため、同じく基準によらず stale。
-# 版8（#942）のセグメント別外部顧客向け売上高も両基準に及ぶ
-# ため、同じく基準によらず stale にして過去分を再抽出する。
-EXTRACTION_MAPPING_VERSION = 8
+# 版8（#942）のセグメント別外部顧客向け売上高、版9（#941）の
+# 損益・貸借・キャッシュフローの内訳も両基準に及ぶため、
+# 同じく基準によらず stale にして過去分を再抽出する。
+EXTRACTION_MAPPING_VERSION = 9
