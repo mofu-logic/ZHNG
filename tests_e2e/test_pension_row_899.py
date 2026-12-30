@@ -2,10 +2,11 @@
 
 実ブラウザで、資産と収入画面の全分類の表に横スクロールバーが
 出ないこと（はみ出し0px）、入力欄幅が案B（項目名170px・金額
-110px・掛け金90px）で全分類そろうこと、公的年金の文言が1行に
-整理されていること、費用と税金画面でも共有クラスの幅が同じで
-はみ出しが無いことを確認する。あわせて公的年金の月額を直すと
-年額換算が追随して即時保存されることも通す。
+110px・掛け金90px）で全分類そろうこと、公的年金の補助文が
+行を作らず「？」ポップアップに出ること（#901）、
+費用と税金画面でも共有クラスの幅が同じではみ出しが無いことを
+確認する。あわせて公的年金の月額を直すと年額換算が追随して
+即時保存されることも通す。
 """
 from playwright.sync_api import expect
 
@@ -31,12 +32,26 @@ def test_pension_row_plan_b_no_overflow(page, app_server):
 
     row = page.locator("tr[data-kind='public_pension']")
     expect(row.locator(".asset-unit")).to_have_text("円／月")
+    # 入力行は4セルで列をまたがない（列幅を崩さない、#901）
+    expect(row.locator("td")).to_have_count(4)
+    expect(row.locator("td[colspan]")).to_have_count(0)
     amount = page.get_by_label(
         "公的年金の65歳時点の受給見込額（円／月）")
     amount.fill("150000")
-    expect(row.locator("[data-pension-annual]")).to_have_text(
+    # 補助文の行は無く、「？」の data-tip が入力に追随する
+    expect(page.locator("tr.pension-note-row")).to_have_count(0)
+    help_tip = row.locator(".item-amount-cell .help")
+    expect(help_tip).to_have_text("?")
+    expect(help_tip).to_have_attribute(
+        "data-tip",
         "65歳時点の受給見込額：年額換算 "
-        "1,800,000円／年（180万円／年）（小計に含めません）")
+        "1,800,000円／年（小計に含めません）")
+    # ホバーで共有popoverに同じ文言が出る
+    help_tip.hover()
+    expect(page.locator("#tooltip-popover")).to_have_text(
+        "65歳時点の受給見込額：年額換算 "
+        "1,800,000円／年（小計に含めません）")
+    page.mouse.move(0, 0)
     amount.blur()
     expect(page.locator(".toast")).to_have_text("保存しました")
     # 保存後もはみ出しが無い

@@ -21,10 +21,12 @@ def test_pension_start_age_changes_table_income(page, app_server):
     amount.fill("150000")
     amount.blur()
     expect(page.locator(".toast")).to_have_text("保存しました")
-    row = page.locator("tr[data-kind='public_pension']")
-    expect(row.locator("[data-pension-annual]")).to_have_text(
+    expect(page.locator(
+        "tr[data-kind='public_pension'] .help")
+    ).to_have_attribute(
+        "data-tip",
         "65歳時点の受給見込額：年額換算 "
-        "1,800,000円／年（180万円／年）（小計に含めません）")
+        "1,800,000円／年（小計に含めません）")
 
     page.goto(app_server + "/asset-trend-graph")
     expect(page.locator("body")).to_contain_text(

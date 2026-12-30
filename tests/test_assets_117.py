@@ -319,10 +319,10 @@ def test_assets_page(client):
     assert "（小計に含めません）" in html
     assert "年額換算" in html
     assert "1,800,000" in html
-    assert ">180</span>万円／年" in html
-    # 金額・掛け金・操作の列をまたがず、金額カラム内に収める
-    assert 'colspan="3"><div class="cell-flex">' \
-        '<label class="asset-field">65歳' not in html
+    # 万円表記は付けない（#901）
+    assert "万円／年" not in html
+    # 入力行は列をまたがず、補助文は「？」ポップアップに入る（#901）
+    assert 'data-tip="65歳時点の受給見込額：年額換算 ' in html
     # 即時保存の説明文は置かない（費用画面とそろえる）
     assert "入力が完了した時点で即時に保存されます" not in html
     assert "掛け金" in html

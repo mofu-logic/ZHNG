@@ -4,9 +4,10 @@
   入力欄クラス。全分類で同じ幅）。
 - 公的年金の単位は「円／月」だけ。
 - 補助文は「65歳時点の受給見込額：年額換算 ○○円／年
-  （○○万円／年）（小計に含めません）」の1行にまとめ、項目名の
-  下の補助文と「65歳時点の年額換算」の重複をなくす。年額換算の
-  金額表示は残し、この行は折り返しを許す（nowrapにしない）。
+  （小計に含めません）」とし（#901で万円表記を外し、行を作らず
+  「？」ポップアップに入れる形にした。形の固定は
+  test_pension_note_901.py）、項目名の下の補助文と
+  「65歳時点の年額換算」の重複はない。年額換算の金額表示は残す。
 """
 import re
 from pathlib import Path
@@ -30,9 +31,6 @@ def test_input_widths_plan_b():
     assert "width: 90px" in _rule(".contrib-amount")
 
 
-def test_annual_conv_line_may_wrap():
-    rule = _rule(".asset-annual-conv")
-    assert "nowrap" not in rule
 
 
 def test_public_pension_wording_one_line(client):
@@ -46,13 +44,13 @@ def test_public_pension_wording_one_line(client):
     # 単位は「円／月」だけ
     units = [s.get_text(strip=True) for s in row.select(".asset-unit")]
     assert units == ["円／月"]
-    # 補助文は1行にまとめ、重複する「65歳時点」は1回だけ
-    annual = row.select_one("[data-pension-annual]")
-    assert annual is not None
-    text = " ".join(annual.get_text().split())
+    # 補助文は「？」ポップアップにあり、重複する「65歳時点」は1回だけ
+    help_tip = row.select_one(".help")
+    assert help_tip is not None
+    text = help_tip.get("data-tip") or ""
     assert text.startswith("65歳時点の受給見込額：年額換算 ")
-    assert text.endswith("円／年（0万円／年）（小計に含めません）") \
-        or "円／年（" in text
+    assert text.endswith("円／年（小計に含めません）")
+    assert "万円" not in text
     assert text.count("65歳時点") == 1
     assert text.count("（小計に含めません）") == 1
     assert "65歳時点の年額換算" not in row.get_text()
