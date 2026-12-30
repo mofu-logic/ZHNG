@@ -165,9 +165,23 @@ def _merged_qualitative_item(docs, parsed, item):
             # しない、#541）。文面だけある場合に限って残す。
             text = (None if shareholders else
                     qualitative.get("major_shareholders_text"))
-            return {"text": text, "shareholders": shareholders}
-        return {"text": qualitative.get(item), "shareholders": []}
-    return {"text": None, "shareholders": []}
+            return {"text": text, "shareholders": shareholders,
+                    "structured": shareholders or None}
+        if item == "employees":
+            return {"text": qualitative.get("employees_text"),
+                    "shareholders": [],
+                    "structured": qualitative.get("employees")}
+        if item == "shareholding_by_category":
+            return {"text": qualitative.get(item),
+                    "shareholders": [],
+                    "structured": qualitative.get(
+                        "shareholding_by_category_structured")}
+        if item == "research_and_development_expenses":
+            return {"text": None, "shareholders": [],
+                    "structured": qualitative.get(item)}
+        return {"text": qualitative.get(item), "shareholders": [],
+                "structured": None}
+    return {"text": None, "shareholders": [], "structured": None}
 
 
 def _merged_segment_sales(entry, parsed, standard, period):

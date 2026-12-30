@@ -7,7 +7,10 @@
 
 import psycopg
 
-from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
+from app.edinet_financial_items import (
+    EXTRACTION_MAPPING_VERSION,
+    SUPPLIED_QUALITATIVE_ITEM_KEYS,
+)
 from app.edinet_financial_selection import (
     ANNUAL_DOC_TYPES,
     INTERIM_DOC_TYPES,
@@ -239,17 +242,25 @@ def _qualitative_history(conn, code, doc_ids):
     """
     if not doc_ids:
         return []
+    # 供給は明示リストの項目だけに限る。蓄積対象を広げても
+    # 文脈の文字数を圧迫しないため、新項目の文面はここで
+    # 読み出さない（#943）。
     rows = conn.execute(
         "SELECT item_key, period_start, period_end, text_value,"
         " structured_value, source_doc_id, source_doc_description,"
         " source_submit_datetime FROM edinet_qualitative_history"
         " WHERE stock_code = %s AND source_doc_id = ANY(%s)"
+        " AND item_key = ANY(%s)"
         " ORDER BY period_end, source_submit_datetime, item_key",
-        (code, doc_ids)).fetchall()
+        (code, doc_ids, list(SUPPLIED_QUALITATIVE_ITEM_KEYS))
+    ).fetchall()
     return [{
         "item_key": row["item_key"],
         "text": row["text_value"],
-        "shareholders": row["structured_value"] or [],
+        "structured": row["structured_value"],
+        "shareholders": (
+            row["structured_value"] or []
+            if row["item_key"] == "major_shareholders" else []),
         "period_start": row["period_start"],
         "period_end": row["period_end"],
         "source": {
@@ -323,8 +334,9 @@ def _is_outdated_mapping(extraction):
     版4（#523）の新項目、版5（#523修正）の配当の単体行抽出等、
     版6（#541）の定性情報、版7（#585）の評価・換算差額等・
     自己株式数、版8（#942）のセグメント別売上高、版9（#941）の
-    損益・貸借・キャッシュフローの内訳の抽出は日本基準・IFRSの
-    両方に及ぶため、版が古いものは基準によらず再抽出が必要。
+    損益・貸借・キャッシュフローの内訳、版10（#943）の文章
+    ブロック等の抽出は日本基準・IFRSの両方に及ぶため、
+    版が古いものは基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION

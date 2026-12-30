@@ -1,18 +1,21 @@
-"""EDINET書類CSVからの定性情報4件の抽出（Issue #541）。
+"""EDINET書類CSVからの定性情報の抽出（Issue #541、#943）。
 
-財務系列抽出が取得する同じ有報CSVから、標準タグ（jpcrp_cor）の
-テキストブロック（配当政策・事業の内容・大株主・所有者別状況・
-経営方針）と大株主の構造化行（名称・所有株式数・割合）を取り出す
-純粋関数のみを置く。会社拡張タグには依存しない。住所
-（AddressMajorShareholders）は文脈に不要なため抽出しない。
+財務系列抽出が取得する同じ有報CSVから、標準タグのテキスト
+ブロック（配当政策・事業の内容・大株主・所有者別状況・経営
+方針に加え、事業等のリスク、MD&A、サステナビリティ、
+コーポレート・ガバナンス、関係会社、設備投資等の概要、
+研究開発活動、重要な契約、後発事象、従業員の状況）と
+構造化行（大株主、従業員、所有者別状況、研究開発費）を
+取り出す純粋関数のみを置く。会社拡張タグには依存しない。
+住所（AddressMajorShareholders）は抽出しない。
 
-要素IDとコンテキストは2026-12-19に7595・9432・8306・7203の
-最新有報CSVで実物確認した。テキストブロックのコンテキストは
-FilingDateInstant、大株主の構造化行は
-CurrentYearInstant_No{順位}MajorShareholdersMember で、株式数と
-割合の要素IDは NumberOfSharesHeld（単位 shares）と
-ShareholdingRatio（単位 pure の小数）。同じ要素IDの接尾辞なし
-行は自己株式の行のため、メンバー接尾辞の行だけを拾う。
+要素IDとコンテキストは #541 分を2026-12-19に4社の最新有報
+CSVで、#943 分を2026-12-31に最新有報の標本60件で実物確認
+した。テキストブロックのコンテキストは FilingDateInstant
+（後発事象の注記だけ CurrentYearDuration）、大株主の構造化
+行は CurrentYearInstant_No{順位}MajorShareholdersMember。
+同じ要素IDの接尾辞なし行は自己株式の行のため、大株主は
+メンバー接尾辞の行だけを拾う。
 """
 
 import re
@@ -21,17 +24,55 @@ from decimal import Decimal, InvalidOperation
 from bs4 import BeautifulSoup, NavigableString
 
 from app.edinet_financial_items import (
+    EMPLOYEE_ELEMENTS,
     MAJOR_SHAREHOLDER_ELEMENTS,
     QUALITATIVE_ITEM_KEYS,
     QUALITATIVE_TEXT_ELEMENTS,
+    RESEARCH_AND_DEVELOPMENT_ELEMENTS,
+    SHAREHOLDING_CATEGORIES,
+    SHAREHOLDING_CATEGORY_CONTEXT,
+    SHAREHOLDING_UNIT_ELEMENTS,
+    SUBSEQUENT_EVENTS_IFRS_ELEMENT,
 )
 
 _TEXT_ELEMENT_TO_ITEM = {
     element: item for item, element in QUALITATIVE_TEXT_ELEMENTS.items()}
+_TEXT_ELEMENT_TO_ITEM[SUBSEQUENT_EVENTS_IFRS_ELEMENT] = \
+    "subsequent_events"
 _HOLDER_ELEMENT_TO_FIELD = {
     element: field
     for field, element in MAJOR_SHAREHOLDER_ELEMENTS.items()}
 _HOLDER_UNITS = {"shares": "shares", "shareholding_ratio": "pure"}
+
+# 従業員の構造化行（要素ID, コンテキスト）→（項目キー, 単位）。
+_EMPLOYEE_BY_ROW = {
+    (element, context): (field, unit)
+    for field, (element, context, unit) in EMPLOYEE_ELEMENTS.items()}
+_EMPLOYEE_INT_FIELDS = {
+    "consolidated_number_of_employees",
+    "nonconsolidated_number_of_employees",
+    "average_annual_salary",
+}
+
+# 所有者別状況の構造化行の要素ID→（区分, 列）。割合の合計は
+# 書類に無いため区分 total は単元だけを持つ。
+_SHAREHOLDING_BY_ELEMENT = {}
+for _category, _units, _percentage in SHAREHOLDING_CATEGORIES:
+    _SHAREHOLDING_BY_ELEMENT[f"jpcrp_cor:{_units}"] = \
+        (_category, "units")
+    if _percentage is not None:
+        _SHAREHOLDING_BY_ELEMENT[f"jpcrp_cor:{_percentage}"] = \
+            (_category, "percentage")
+_SHAREHOLDING_UNIT_BY_ELEMENT = {
+    element: (field, unit)
+    for field, (element, unit) in SHAREHOLDING_UNIT_ELEMENTS.items()}
+
+# 研究開発費の候補要素ID→（優先順位, 出所）。当期の連結行
+# （メンバーなし）だけを拾い、セグメント別行は除く。
+_RD_BY_ELEMENT = {
+    element: (rank, source)
+    for rank, (source, element)
+    in enumerate(RESEARCH_AND_DEVELOPMENT_ELEMENTS)}
 
 # テキストブロックを受け付けるコンテキスト。当期と提出日時点
 # だけとし、前期・セグメント別の行は拾わない。
@@ -49,60 +90,88 @@ _BLOCK_TAGS = {
 }
 
 
+def _empty_result():
+    result = {item: None for item in QUALITATIVE_ITEM_KEYS}
+    result["major_shareholders_text"] = None
+    result["major_shareholders"] = []
+    result["employees_text"] = None
+    result["employees"] = None
+    result["shareholding_by_category_structured"] = None
+    result["absent_items"] = list(QUALITATIVE_ITEM_KEYS)
+    return result
+
+
 def parse_qualitative(rows, family):
-    """書類CSVの行列から定性情報4件を抽出する純粋関数。
+    """書類CSVの行列から定性情報を抽出する純粋関数。
 
     半期報告書（family が interim）では全項目を行なしにする。
     会計基準によらず（日本基準・IFRS・米国基準とも）有報からは
     抽出する。行があって正規化後に空の文面は None とし、
-    absent_items には入れない（行なしと区別する）。大株主は
-    文面・構造化行のどちらか一方でもあれば行ありとする。
-    同一項目・同一順位で値の食い違う重複は失敗させる。
+    absent_items には入れない（行なしと区別する）。大株主・
+    従業員・所有者別状況は文面・構造化行のどちらか一方でも
+    あれば行ありとする。同一項目で値の食い違う重複は失敗
+    させる（従業員数の経営指標等の表と従業員の状況の同値
+    重複は排除する）。
     """
-    result = {
-        "dividend_policy": None,
-        "business_description": None,
-        "major_shareholders_text": None,
-        "major_shareholders": [],
-        "shareholding_by_category": None,
-        "business_policy": None,
-        "absent_items": list(QUALITATIVE_ITEM_KEYS),
-    }
+    result = _empty_result()
     if family == "interim":
         return result
     texts = {}
     holders = {}
+    employees = {}
+    shareholding = {}
+    shareholding_units = {}
+    research = {}
     for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
         if element in _TEXT_ELEMENT_TO_ITEM \
                 and context in _TEXT_CONTEXTS:
             item = _TEXT_ELEMENT_TO_ITEM[element]
-            parsed = _normalize_text(value)
-            _put_unique(texts, item, parsed, element)
+            _put_unique(texts, item, _normalize_text(value), element)
         elif element in _HOLDER_ELEMENT_TO_FIELD:
-            match = _HOLDER_CONTEXT_RE.match(context)
-            if match is None:
-                continue
-            field = _HOLDER_ELEMENT_TO_FIELD[element]
-            if field in _HOLDER_UNITS and unit != _HOLDER_UNITS[field]:
-                continue
-            rank = int(match.group(1))
-            holder = holders.setdefault(rank, {
-                "rank": rank, "name": None, "shares": None,
-                "shareholding_ratio": None})
-            parsed = _parse_holder_value(field, value)
-            if field in holder.get("_seen", ()):
-                if holder[field] != parsed:
-                    raise ValueError(
-                        "書類CSVに値の食い違う重複行があります"
-                        f"（{element}）")
-                continue
-            holder.setdefault("_seen", set()).add(field)
-            holder[field] = parsed
+            _collect_holder(holders, element, context, unit, value)
+        elif (element, context) in _EMPLOYEE_BY_ROW:
+            field, expected_unit = _EMPLOYEE_BY_ROW[(element, context)]
+            if unit == expected_unit:
+                _put_unique(
+                    employees, field,
+                    _parse_number(value, integer=(
+                        field in _EMPLOYEE_INT_FIELDS)),
+                    element)
+        elif context == SHAREHOLDING_CATEGORY_CONTEXT and \
+                element in _SHAREHOLDING_BY_ELEMENT:
+            if unit == "pure":
+                category, column = _SHAREHOLDING_BY_ELEMENT[element]
+                _put_unique(
+                    shareholding, (category, column),
+                    _parse_number(
+                        value, integer=(column == "units")),
+                    element)
+        elif context == SHAREHOLDING_CATEGORY_CONTEXT and \
+                element in _SHAREHOLDING_UNIT_BY_ELEMENT:
+            field, expected_unit = \
+                _SHAREHOLDING_UNIT_BY_ELEMENT[element]
+            if unit == expected_unit:
+                _put_unique(
+                    shareholding_units, field,
+                    _parse_number(value, integer=True), element)
+        elif element in _RD_BY_ELEMENT and unit == "JPY" and \
+                context in ("CurrentYearDuration",
+                            "CurrentYearDuration"
+                            "_NonConsolidatedMember"):
+            rank, source = _RD_BY_ELEMENT[element]
+            # 単体行は連結行より後順位にする（単体書類の補完用）。
+            if context.endswith("_NonConsolidatedMember"):
+                rank += len(_RD_BY_ELEMENT)
+            _put_unique(
+                research, rank,
+                {"amount": _parse_number(value, integer=True),
+                 "source": source},
+                element)
     present = set(texts)
     for item, text in texts.items():
-        key = ("major_shareholders_text"
-               if item == "major_shareholders" else item)
+        key = {"major_shareholders": "major_shareholders_text",
+               "employees": "employees_text"}.get(item, item)
         result[key] = text
     if holders:
         present.add("major_shareholders")
@@ -110,9 +179,79 @@ def parse_qualitative(rows, family):
             {key: holders[rank][key] for key in (
                 "rank", "name", "shares", "shareholding_ratio")}
             for rank in sorted(holders)]
+    if employees:
+        present.add("employees")
+        result["employees"] = {
+            field: employees.get(field) for field in EMPLOYEE_ELEMENTS}
+    if shareholding or shareholding_units:
+        present.add("shareholding_by_category")
+        result["shareholding_by_category_structured"] = \
+            _shareholding_structured(shareholding, shareholding_units)
+    if research:
+        present.add("research_and_development_expenses")
+        result["research_and_development_expenses"] = \
+            research[min(research)]
     result["absent_items"] = [
         item for item in QUALITATIVE_ITEM_KEYS if item not in present]
     return result
+
+
+def _collect_holder(holders, element, context, unit, value):
+    match = _HOLDER_CONTEXT_RE.match(context)
+    if match is None:
+        return
+    field = _HOLDER_ELEMENT_TO_FIELD[element]
+    if field in _HOLDER_UNITS and unit != _HOLDER_UNITS[field]:
+        return
+    rank = int(match.group(1))
+    holder = holders.setdefault(rank, {
+        "rank": rank, "name": None, "shares": None,
+        "shareholding_ratio": None})
+    parsed = _parse_holder_value(field, value)
+    if field in holder.get("_seen", ()):
+        if holder[field] != parsed:
+            raise ValueError(
+                "書類CSVに値の食い違う重複行があります"
+                f"（{element}）")
+        return
+    holder.setdefault("_seen", set()).add(field)
+    holder[field] = parsed
+
+
+def _shareholding_structured(shareholding, units):
+    categories = []
+    for category, _units, _percentage in SHAREHOLDING_CATEGORIES:
+        if (category, "units") not in shareholding and \
+                (category, "percentage") not in shareholding:
+            continue
+        categories.append({
+            "category": category,
+            "units": shareholding.get((category, "units")),
+            "percentage": shareholding.get(
+                (category, "percentage")),
+        })
+    return {
+        "unit_shares": units.get("unit_shares"),
+        "shares_less_than_one_unit":
+            units.get("shares_less_than_one_unit"),
+        "categories": categories,
+    }
+
+
+def _parse_number(value, *, integer):
+    """構造化行の数値。「－」は行ありの None として残す。"""
+    text = value.strip()
+    if text in ("－", "-", ""):
+        return None
+    try:
+        number = Decimal(text.replace(",", ""))
+    except InvalidOperation as e:
+        raise ValueError("書類CSVの値が数値ではありません") from e
+    if not number.is_finite():
+        raise ValueError("書類CSVの値が数値ではありません")
+    if integer and number == number.to_integral_value():
+        return int(number)
+    return float(number)
 
 
 def _put_unique(found, key, parsed, element):

@@ -148,6 +148,9 @@ NEW_ITEM_KEYS = [
     "income_taxes_paid",
     "treasury_stock_purchase",
     "proceeds_from_share_issuance",
+    # Issue #943の特別損益（IFRSでは行なし）。
+    "extraordinary_income",
+    "extraordinary_loss",
 ]
 # Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）と
 # Issue #523の配当2項目（会計基準によらず同じタグ）。
@@ -284,6 +287,9 @@ IFRS_ABSENT_KEYS = (["cash_and_deposits"] + JAPANESE_DEBT_KEYS
                         "income_taxes_paid",
                         "treasury_stock_purchase",
                         "proceeds_from_share_issuance",
+                        # Issue #943の特別損益（IFRSでは行なし）。
+                        "extraordinary_income",
+                        "extraordinary_loss",
                     ])
 
 

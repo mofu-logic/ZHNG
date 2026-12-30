@@ -69,6 +69,8 @@ ITEM_KEYS = (
     "income_taxes_paid",
     "treasury_stock_purchase",
     "proceeds_from_share_issuance",
+    "extraordinary_income",
+    "extraordinary_loss",
 )
 
 # 1株配当の項目キー（#523）。有報の経営指標等の表に当期＋過去
@@ -174,6 +176,10 @@ ITEM_ELEMENTS = {
     "interest_paid": "jppfs_cor:InterestExpensesPaidOpeCFFinCF",
     "treasury_stock_purchase":
         "jppfs_cor:PurchaseOfTreasuryStockFinCF",
+    # 特別損益（#943）。日本基準の損益計算書の区分で、IFRSに
+    # 対応する区分は無いためIFRSでは行なしにする。
+    "extraordinary_income": "jppfs_cor:ExtraordinaryIncome",
+    "extraordinary_loss": "jppfs_cor:ExtraordinaryLoss",
 }
 
 # IFRSの項目キー→候補要素ID（優先順、Issue #437着手前検証）。
@@ -482,9 +488,34 @@ IFRS_EXTENSION_LOCAL_NAMES = {
     ),
 }
 
-# 定性情報4件の項目キー（#541）。大株主は文面と構造化行を
-# 1項目として数えるため、項目は5つになる。
+# 定性情報の項目キー（#541、#943で文章ブロックまで拡張）。
+# 大株主・従業員・所有者別状況は文面と構造化行を1項目として
+# 数える。AI文脈へ供給するのは従来の5項目だけで、新項目は
+# 蓄積のみ（供給は SUPPLIED_QUALITATIVE_ITEM_KEYS で分ける）。
 QUALITATIVE_ITEM_KEYS = (
+    "dividend_policy",
+    "business_description",
+    "major_shareholders",
+    "shareholding_by_category",
+    "business_policy",
+    "business_risks",
+    "management_analysis",
+    "sustainability",
+    "corporate_governance",
+    "affiliated_entities",
+    "capital_expenditures_overview",
+    "research_and_development_activities",
+    "critical_contracts",
+    "subsequent_events",
+    "subsequent_events_nonconsolidated",
+    "employees",
+    "research_and_development_expenses",
+)
+
+# AI文脈へ供給する定性情報の項目キー（#541の5項目）。
+# 蓄積対象を広げても文脈の文字数を圧迫しないよう、供給は
+# この明示リストに限る（#943）。
+SUPPLIED_QUALITATIVE_ITEM_KEYS = (
     "dividend_policy",
     "business_description",
     "major_shareholders",
@@ -492,10 +523,15 @@ QUALITATIVE_ITEM_KEYS = (
     "business_policy",
 )
 
-# 定性情報の項目キー→テキストブロックの要素ID（jpcrp_cor 標準
-# タグ。会社拡張タグには依存しない）。2026-12-19に7595・9432・
-# 8306・7203の最新有報CSVで実物確認済み（コンテキストは
-# FilingDateInstant）。
+# 定性情報の項目キー→テキストブロックの要素ID（標準タグ。
+# 会社拡張タグには依存しない）。#541の5項目は2026-12-19に
+# 4社の最新有報CSVで、#943の文章ブロックは2026-12-31に
+# 最新有報の標本60件（日本基準51件・IFRS9件）で実物確認済み。
+# コンテキストは FilingDateInstant（後発事象の注記だけ
+# CurrentYearDuration）。後発事象は連結注記・単体注記で
+# 文面が違う書類が多いため別項目キーで持ち、IFRSの連結注記
+# タグは連結分（subsequent_events）に入れる。従業員の状況の
+# 文面は employees 項目の text として持つ。
 QUALITATIVE_TEXT_ELEMENTS = {
     "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
     "business_description":
@@ -506,6 +542,29 @@ QUALITATIVE_TEXT_ELEMENTS = {
     "business_policy": (
         "jpcrp_cor:BusinessPolicyBusinessEnvironmentIssues"
         "ToAddressEtcTextBlock"),
+    "business_risks": "jpcrp_cor:BusinessRisksTextBlock",
+    "management_analysis": (
+        "jpcrp_cor:ManagementAnalysisOfFinancialPosition"
+        "OperatingResultsAndCashFlowsTextBlock"),
+    "sustainability": (
+        "jpcrp_cor:DisclosureOfSustainabilityRelated"
+        "FinancialInformationTextBlock"),
+    "corporate_governance":
+        "jpcrp_cor:OverviewOfCorporateGovernanceTextBlock",
+    "affiliated_entities":
+        "jpcrp_cor:OverviewOfAffiliatedEntitiesTextBlock",
+    "capital_expenditures_overview":
+        "jpcrp_cor:OverviewOfCapitalExpendituresEtcTextBlock",
+    "research_and_development_activities":
+        "jpcrp_cor:ResearchAndDevelopmentActivitiesTextBlock",
+    "critical_contracts": "jpcrp_cor:CriticalContractsTextBlock",
+    "subsequent_events": (
+        "jpcrp_cor:NotesSignificantEventsAfterReportingPeriod"
+        "ConsolidatedFinancialStatementsTextBlock"),
+    "subsequent_events_nonconsolidated": (
+        "jpcrp_cor:NotesSignificantEventsAfterReportingPeriod"
+        "FinancialStatementsTextBlock"),
+    "employees": "jpcrp_cor:InformationAboutEmployeesTextBlock",
 }
 
 # セグメント別外部顧客向け売上高の要素ID（#942）。会計基準
@@ -518,6 +577,120 @@ SEGMENT_EXTERNAL_SALES_ELEMENTS = {
         "jpigp_cor:SalesToExternalCustomersIFRS",
     ),
 }
+
+# 後発事象のIFRS連結注記タグ（#943、標本のIFRS9件すべてに
+# あり）。連結分として subsequent_events に入れる。
+SUBSEQUENT_EVENTS_IFRS_ELEMENT = (
+    "jpigp_cor:NotesSubsequentEventsConsolidated"
+    "FinancialStatementsIFRSTextBlock")
+
+# 従業員の構造化行の項目キー→（要素ID, コンテキスト, 単位）
+# （#943、実物確認済み）。従業員数は連結（メンバーなし）と
+# 単体（NonConsolidatedMember）の両方を持ち、セグメント別行
+# は拾わない。平均年齢・平均勤続年数・平均年間給与と人的
+# 資本の指標は提出会社（単体）の行。年・月の両タグがある
+# 場合は年を正とし、月も保持する。割合は pure の小数
+# （0.12 = 12%）。
+EMPLOYEE_ELEMENTS = {
+    "consolidated_number_of_employees": (
+        "jpcrp_cor:NumberOfEmployees",
+        "CurrentYearInstant", "pure"),
+    "nonconsolidated_number_of_employees": (
+        "jpcrp_cor:NumberOfEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "average_age_years": (
+        "jpcrp_cor:AverageAgeYearsInformationAboutReportingCompany"
+        "InformationAboutEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "average_age_months": (
+        "jpcrp_cor:AverageAgeMonthsInformationAboutReportingCompany"
+        "InformationAboutEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "average_length_of_service_years": (
+        "jpcrp_cor:AverageLengthOfServiceYearsInformationAbout"
+        "ReportingCompanyInformationAboutEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "average_length_of_service_months": (
+        "jpcrp_cor:AverageLengthOfServiceMonthsInformationAbout"
+        "ReportingCompanyInformationAboutEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "average_annual_salary": (
+        "jpcrp_cor:AverageAnnualSalaryInformationAbout"
+        "ReportingCompanyInformationAboutEmployees",
+        "CurrentYearInstant_NonConsolidatedMember", "JPY"),
+    "female_manager_ratio": (
+        "jpcrp_cor:RatioOfFemaleEmployeesInManagerialPositions"
+        "MetricsOfReportingCompany",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "wage_gap_all_employees": (
+        "jpcrp_cor:AllEmployeesDifferencesInWagesBetweenMaleAnd"
+        "FemaleEmployeesMetricsOfReportingCompany",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "wage_gap_regular_employees": (
+        "jpcrp_cor:RegularEmployeesDifferencesInWagesBetween"
+        "MaleAndFemaleEmployeesMetricsOfReportingCompany",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+    "wage_gap_nonregular_employees": (
+        "jpcrp_cor:NonRegularEmployeesDifferencesInWagesBetween"
+        "MaleAndFemaleEmployeesMetricsOfReportingCompany",
+        "CurrentYearInstant_NonConsolidatedMember", "pure"),
+}
+
+# 所有者別状況の構造化行（#943、実物確認済み）。コンテキスト
+# は普通株式メンバー（CurrentYearInstant_OrdinaryShareMember）。
+# 区分ごとの所有株式数（単元、単位 pure）と割合（単位 pure
+# の小数。0.25 = 25%）を持ち、合計は単元だけがある。
+SHAREHOLDING_CATEGORY_CONTEXT = \
+    "CurrentYearInstant_OrdinaryShareMember"
+SHAREHOLDING_CATEGORIES = (
+    ("national_and_local_governments",
+     "NumberOfSharesHeldNumberOfUnits"
+     "NationalAndLocalGovernments",
+     "PercentageOfShareholdingsNationalAndLocalGovernments"),
+    ("financial_institutions",
+     "NumberOfSharesHeldNumberOfUnitsFinancialInstitutions",
+     "PercentageOfShareholdingsFinancialInstitutions"),
+    ("financial_service_providers",
+     "NumberOfSharesHeldNumberOfUnitsFinancialServiceProviders",
+     "PercentageOfShareholdingsFinancialServiceProviders"),
+    ("other_corporations",
+     "NumberOfSharesHeldNumberOfUnitsOtherCorporations",
+     "PercentageOfShareholdingsOtherCorporations"),
+    ("foreign_non_individuals",
+     "NumberOfSharesHeldNumberOfUnits"
+     "ForeignInvestorsOtherThanIndividuals",
+     "PercentageOfShareholdingsForeignersOtherThanIndividuals"),
+    ("foreign_individuals",
+     "NumberOfSharesHeldNumberOfUnitsForeignIndividualInvestors",
+     "PercentageOfShareholdingsForeignIndividuals"),
+    ("individuals_and_others",
+     "NumberOfSharesHeldNumberOfUnitsIndividualsAndOthers",
+     "PercentageOfShareholdingsIndividualsAndOthers"),
+    ("total", "NumberOfSharesHeldNumberOfUnitsTotal", None),
+)
+SHAREHOLDING_UNIT_ELEMENTS = {
+    "unit_shares": (
+        "jpcrp_cor:NumberOfSharesConstitutingOneUnit", "shares"),
+    "shares_less_than_one_unit": (
+        "jpcrp_cor:NumberOfSharesHeldSharesLessThanOneUnit",
+        "shares"),
+}
+
+# 研究開発費の候補（優先順、#943、実物確認済み）。研究開発
+# 活動の行が連結総額で、IFRS書類にも同じ標準タグがある。
+# 無い書類では一般管理費及び当期製造費用に含まれる研究
+# 開発費の行で補う。販管費内の研究開発費
+# （ResearchAndDevelopmentExpensesSGA）は範囲が違うため
+# 使わない。出所は source として併せて保持する。
+RESEARCH_AND_DEVELOPMENT_ELEMENTS = (
+    ("activities",
+     "jpcrp_cor:ResearchAndDevelopmentExpenses"
+     "ResearchAndDevelopmentActivities"),
+    ("included_in_general_and_administrative_and_manufacturing",
+     "jpcrp_cor:ResearchAndDevelopmentExpensesIncludedIn"
+     "GeneralAndAdministrativeExpensesAndManufacturingCost"
+     "ForCurrentPeriod"),
+)
 
 # 大株主の構造化行の列→要素ID（#541、実物確認済み）。
 # コンテキストは CurrentYearInstant_No{順位}MajorShareholdersMember。
@@ -540,6 +713,8 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # 版7（#585）の評価・換算差額等・自己株式数も両基準に及ぶ
 # （IFRSは自己株式数のみ）ため、同じく基準によらず stale。
 # 版8（#942）のセグメント別外部顧客向け売上高、版9（#941）の
-# 損益・貸借・キャッシュフローの内訳も両基準に及ぶため、
-# 同じく基準によらず stale にして過去分を再抽出する。
-EXTRACTION_MAPPING_VERSION = 9
+# 損益・貸借・キャッシュフローの内訳、版10（#943）の文章
+# ブロック・従業員・所有者別構造化・研究開発費・特別損益も
+# 両基準に及ぶため、同じく基準によらず stale にして
+# 過去分を再抽出する。
+EXTRACTION_MAPPING_VERSION = 10
