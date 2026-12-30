@@ -68,9 +68,15 @@
 
 <h2>KPI カード</h2>
 <div class="section-body">
-  {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段") }}
+  {{ spec("全体の状態を表す数値を示す", "ラベル（.k、20px太字）／値（.v、23px太字）／補足（.t、13px）の3段。説明の「？」はラベルの右隣") }}
   <div class="kpis">
-    <div class="kpi"><div class="k">見本の指標</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
+    <div class="kpi"><div class="k">見本の指標{{ help_tip("説明は「？」ツールチップに寄せます。") }}</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
+  </div>
+  {{ spec("保有銘柄一覧では1行の表示項目数の設定値を列数にしたグリッド等分割で並べ、上下段ともに幅をそろえる", "設定4項目の見本（上段4枚・下段3枚でも下段は上段と同じ列幅）。狭い画面では最小幅180pxを下回らないよう列数を減らす") }}
+  <div class="kpis kpis-configured kpis-columns-4">
+    {% for n in range(1, 8) %}
+    <div class="kpi"><div class="k">見本の指標{{ n }}{{ help_tip("説明は「？」ツールチップに寄せます。") }}</div><div class="v">¥1,234,567</div><div class="t">補足の見本です</div></div>
+    {% endfor %}
   </div>
 </div>
 
