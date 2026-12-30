@@ -8,8 +8,8 @@
 """
 from playwright.sync_api import expect
 
-# chart-palette 1番目（紺 #20304d）と8番目（錆 #b0562f）の rgb 表記。
-NAVY = "rgb(32, 48, 77)"
+# chart-palette 6番目（緑 #66a03c、案B #897）と8番目（錆 #b0562f）の rgb 表記。
+GREEN = "rgb(102, 160, 60)"
 RUST = "rgb(176, 86, 47)"
 
 
@@ -27,7 +27,7 @@ def test_annual_table_label_and_column_color(page, app_server):
     # 「編集中」の表示は付けない。
     assert "編集中" not in label.inner_text()
     assert _border_colors(
-        page, "#table-series-label .series-line-sample") == [NAVY]
+        page, "#table-series-label .series-line-sample") == [GREEN]
     # 年間出費・公的年金収入・対象の総資産の見出しが色付きで、
     # 総資産の列には枠線が付く。
     expect(page.locator(
@@ -40,11 +40,20 @@ def test_annual_table_label_and_column_color(page, app_server):
     # 線見本は地色に対して見えるよう白で薄めた色になる（#889）。
     assert _border_colors(
         page, "#yearly-head .series-line-sample") == [
-            "color(srgb 0.606471 0.634706 0.685882)", RUST]
+            "color(srgb 0.73 0.832353 0.655882)", RUST]
     expect(page.locator("#table-sub")).to_contain_text(
         "色の付いた列（年間出費・公的年金収入・総資産）は"
         "「組み合わせ1」の値です")
     expect(page.locator("#table-dirty")).to_be_hidden()
+    # 1つ目の緑は「グラフに表示」チェック・凡例・カード内併記・
+    # 見出し横ラベルで共通（#897。表の列は上の見出し色で確認）。
+    assert _border_colors(
+        page, "#visible-list .trend-line-sample")[0] == GREEN
+    assert _border_colors(
+        page, "#legend .trend-line-sample")[0] == GREEN
+    assert _border_colors(
+        page,
+        "#kpi-area .kpi:first-child .trend-line-sample")[0] == GREEN
 
     # 組み合わせを切り替えるとラベルと色が追随する。
     page.locator("#combo-switch").select_option(index=1)

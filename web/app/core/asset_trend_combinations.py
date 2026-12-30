@@ -18,16 +18,18 @@ from app.core.saved_expense_states import current_name
 MAX_COMBINATIONS = 5
 # 線の破線パターンはモックの5本分。色は DESIGN.md の
 # chart-palette（config.INDUSTRY_PALETTE が追随する実装）の
-# 中から色相の離れた5色（1・8・5・9・7番目、紺／錆／青緑／
+# 中から色相の離れた5色（6・8・5・9・7番目、緑／錆／青緑／
 # 紫／琥珀）を組み合わせの並び順に割り当てる（Issue #866、
-# 案A「既存パレットの間引き」）。先頭は当初3番目の青だったが、
-# 年次推移表の列の地色が表の縞とほぼ同じで見分けにくいため
-# 1番目の紺へ変えた（Issue #890）。琥珀は attention トークンと
-# 同値だが、ここでは chart-palette の定義として選ぶ。色は
-# グラフ線・線見本・凡例・カード内併記・年次推移表の列で共通。
+# 案A「既存パレットの間引き」）。先頭は当初3番目の青、次に
+# 1番目の紺だったが、紺だけが他の系列色より暗く浮いて見えた
+# ため案Bの6番目の緑へ変えた（Issue #897）。この画面では＋の
+# 数値に色を付けないため、緑でも符号の意味とは混ざらない。
+# 琥珀は attention トークンと同値だが、ここでは chart-palette
+# の定義として選ぶ。色はグラフ線・線見本・凡例・カード内併記・
+# 年次推移表の列・見出し横ラベルで共通。
 _COLORS = tuple(
     INDUSTRY_PALETTE[position - 1]
-    for position in (1, 8, 5, 9, 7))
+    for position in (6, 8, 5, 9, 7))
 _DASHES = ("", "8 6", "14 5 3 5", "2 5", "18 6")
 _EDITING_KEY = "asset_trend_editing_combination_id"
 
