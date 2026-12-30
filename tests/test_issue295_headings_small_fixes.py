@@ -479,7 +479,7 @@ def test_base_js_uses_subbtn_class():
 
 def test_component_catalog_uses_subbtn():
     text = _tpl("component_catalog.html")
-    assert text.count('class="subbtn"') == 9
+    assert text.count('class="subbtn"') == 10
     assert 'class="sub"' not in text
 
 
