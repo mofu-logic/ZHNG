@@ -11,9 +11,10 @@ from app.config import INDUSTRY_PALETTE
 API = "/api/v1/asset-trend-graph"
 COMBOS = "/api/v1/asset-trend-combinations"
 
-# chart-palette の3・8・5・9・7番目（1始まり）。
+# chart-palette の1・8・5・9・7番目（1始まり）。先頭は年次
+# 推移表の列の地色が表の縞と見分けにくい青から紺へ変えた（#890）。
 EXPECTED_COLORS = [
-    "#4a7fb5", "#b0562f", "#2e8b8b", "#7a5fa0", "#d99a2b"]
+    "#20304d", "#b0562f", "#2e8b8b", "#7a5fa0", "#d99a2b"]
 EXPECTED_DASHES = ["", "8 6", "14 5 3 5", "2 5", "18 6"]
 
 

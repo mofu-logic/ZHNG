@@ -2,14 +2,15 @@
 
 組み合わせを最大5つまで増やし、「グラフに表示」チェックの
 線見本・凡例・カード内併記の色が、chart-palette の間引き5色
-（青／錆／青緑／紫／琥珀）の並び順で描画されることを
+（紺／錆／青緑／紫／琥珀。先頭は #890 で青から紺へ変更）の
+並び順で描画されることを
 実ブラウザで確認する。
 """
 from playwright.sync_api import expect
 
-# #4a7fb5／#b0562f／#2e8b8b／#7a5fa0／#d99a2b の描画後の rgb 表記。
+# #20304d／#b0562f／#2e8b8b／#7a5fa0／#d99a2b の描画後の rgb 表記。
 EXPECTED_RGB = [
-    "rgb(74, 127, 181)",
+    "rgb(32, 48, 77)",
     "rgb(176, 86, 47)",
     "rgb(46, 139, 139)",
     "rgb(122, 95, 160)",
@@ -27,10 +28,11 @@ def test_asset_trend_line_colors_rendered(page, app_server):
     switch = page.locator("#combo-switch")
     expect(switch.locator("option")).to_have_count(2)
 
-    # 組み合わせを最大5つまで増やす。
-    add = page.get_by_role("button", name="＋ 組み合わせを追加")
+    # 組み合わせを最大5つまで増やす（名前入力ダイアログ経由、#880）。
+    add = page.get_by_role("button", name="名前をつけて追加")
     for count in (3, 4, 5):
         add.click()
+        page.get_by_role("button", name="追加", exact=True).click()
         expect(switch.locator("option")).to_have_count(count)
     expect(page.locator(
         "#visible-list .trend-line-sample")).to_have_count(5)

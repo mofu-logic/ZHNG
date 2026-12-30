@@ -1,0 +1,59 @@
+"""Issue #890: 年次推移表のラベルと列の色の操作スモーク。
+
+見出し横のラベル（線見本＋組み合わせ名、「編集中」なし）と、
+対象の列の色付け・枠線が描画されること、組み合わせを切り替え
+るとラベルと色が追随すること、下書き編集で表の近くに
+「● 未保存（下書きでプレビュー中）」が出ることを実ブラウザで
+確認する。
+"""
+from playwright.sync_api import expect
+
+# chart-palette 1番目（紺 #20304d）と8番目（錆 #b0562f）の rgb 表記。
+NAVY = "rgb(32, 48, 77)"
+RUST = "rgb(176, 86, 47)"
+
+
+def _border_colors(page, selector):
+    return page.locator(selector).evaluate_all(
+        "els => els.map(el => getComputedStyle(el).borderTopColor)")
+
+
+def test_annual_table_label_and_column_color(page, app_server):
+    page.goto(app_server + "/asset-trend-graph")
+    label = page.locator("#table-series-label")
+    expect(label).to_be_visible()
+    expect(page.locator("#table-series-name")).to_have_text(
+        "「組み合わせ1」")
+    # 「編集中」の表示は付けない。
+    assert "編集中" not in label.inner_text()
+    assert _border_colors(
+        page, "#table-series-label .series-line-sample") == [NAVY]
+    # 年間出費・公的年金収入・対象の総資産の見出しが色付きで、
+    # 総資産の列には枠線が付く。
+    expect(page.locator(
+        "#yearly-head th.series-col-head")).to_have_count(3)
+    expect(page.locator(
+        "#yearly-head th.series-col-frame")).to_have_count(1)
+    expect(page.locator(
+        "#yearly-body td.series-col-frame").first).to_be_visible()
+    # 他の総資産の見出しには線見本だけが付く。
+    assert _border_colors(
+        page, "#yearly-head .series-line-sample") == [NAVY, RUST]
+    expect(page.locator("#table-sub")).to_contain_text(
+        "色の付いた列（年間出費・公的年金収入・総資産）は"
+        "「組み合わせ1」の値です")
+    expect(page.locator("#table-dirty")).to_be_hidden()
+
+    # 組み合わせを切り替えるとラベルと色が追随する。
+    page.locator("#combo-switch").select_option(index=1)
+    expect(page.locator("#table-series-name")).to_have_text(
+        "「組み合わせ2」")
+    assert _border_colors(
+        page, "#table-series-label .series-line-sample") == [RUST]
+
+    # 下書き編集で未保存表示が表の近くにも出る。
+    page.locator("#edit-yield-main").fill("1.5")
+    page.locator("#edit-yield-main").blur()
+    expect(page.locator("#table-dirty")).to_be_visible()
+    expect(page.locator("#table-dirty")).to_have_text(
+        "● 未保存（下書きでプレビュー中）")

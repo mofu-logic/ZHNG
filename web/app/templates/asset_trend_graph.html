@@ -117,11 +117,13 @@
 </section>
 
 <section aria-labelledby="table-title">
-  <div class="trend-section-head">
+  <div class="trend-section-head trend-table-head">
     <h2 id="table-title">年次推移表</h2>
-    <span class="note" id="table-sub"></span>
+    <span class="series-label" id="table-series-label" hidden><span class="series-line-sample" id="table-series-sample" aria-hidden="true"></span><span id="table-series-name"></span></span>
+    <span class="trend-dirty" id="table-dirty" hidden>● 未保存（下書きでプレビュー中）</span>
   </div>
   <div class="section-body">
+    <p class="note" id="table-sub"></p>
     <div class="tblwrap">
       <table id="yearly-table">
         <thead><tr id="yearly-head"></tr></thead>
@@ -572,17 +574,48 @@
   }
 
   function renderTable() {
+    // 案C（#890）: 見出し横のラベル（線見本＋名前。
+    // 「編集中」は付けない）と、対象の組み合わせの列だけの
+    // 系列色の列強調（DESIGN.md 表の仕様、#889）。
     const editing = effectiveCombo();
+    const style = styleOf(editing.id);
+    const label = document.getElementById('table-series-label');
+    label.hidden = false;
+    label.style.setProperty('--series-color', style.color);
+    const sample = document.getElementById('table-series-sample');
+    sample.style.borderTopStyle = style.dash ? 'dashed' : 'solid';
+    document.getElementById('table-series-name').textContent =
+      '「' + editing.name + '」';
+    document.getElementById('table-dirty').hidden = !isDirty();
+    const editingShown = view.series.some(
+      s => s.combination_id === editing.id);
     document.getElementById('table-sub').textContent =
-      '5年ごとと100歳。年間出費・公的年金収入は編集中の「' +
-      editing.name + '」の値、総資産はグラフに表示中の組み合わせです。';
+      editingShown
+        ? '5年ごとと100歳。色の付いた列（年間出費・公的年金収入・' +
+          '総資産）は「' + editing.name + '」の値です。' +
+          '他の総資産はグラフに表示中の組み合わせです。'
+        : '5年ごとと100歳。色の付いた列（年間出費・公的年金収入）' +
+          'は「' + editing.name + '」の値です。' +
+          '総資産はグラフに表示中の組み合わせです（「' +
+          editing.name + '」はグラフに表示されていないため、' +
+          '総資産の列はありません）。';
+    const colStyle = ' style="--series-color:' + style.color + '"';
+    const headSample = s =>
+      '<span class="series-line-sample" aria-hidden="true"' +
+      ' style="--series-color:' + s.color +
+      (s.dash ? ';border-top-style:dashed' : '') + '"></span>';
     const head = document.getElementById('yearly-head');
     head.innerHTML = '<th>年齢（年目）</th>' +
-      '<th class="num">年間出費</th>' +
-      '<th class="num">公的年金収入</th>' +
+      '<th class="num series-col-head"' + colStyle + '>年間出費</th>' +
+      '<th class="num series-col-head"' + colStyle +
+      '>公的年金収入</th>' +
       view.series.map(s =>
-        '<th class="num">総資産（' + escapeHtml(s.name) +
-        '）</th>').join('');
+        s.combination_id === editing.id
+          ? '<th class="num series-col-head series-col-frame"' +
+            colStyle + '>' + headSample(s) + '総資産（' +
+            escapeHtml(s.name) + '）</th>'
+          : '<th class="num">' + headSample(s) + '総資産（' +
+            escapeHtml(s.name) + '）</th>').join('');
     const body = document.getElementById('yearly-body');
     body.innerHTML = view.table_rows.map((row, index) => {
       const classes = [];
@@ -594,13 +627,21 @@
           ? ' class="' + classes.join(' ') + '"' : '') + '>' +
         '<td class="nowrap">' + row.age + '歳（' + row.year_index +
         '年目）</td>' +
-        '<td class="num">' + fmtYenAsMan(row.expense_yen) + '</td>' +
-        '<td class="num">' + (row.pension_income_yen > 0
+        '<td class="num series-col"' + colStyle + '>' +
+        fmtYenAsMan(row.expense_yen) + '</td>' +
+        '<td class="num series-col"' + colStyle + '>' +
+        (row.pension_income_yen > 0
           ? fmtYenAsMan(row.pension_income_yen) : '—') + '</td>' +
-        row.totals.map(t => t.total_yen === null
-          ? '<td class="num">—</td>'
-          : '<td class="num' + (t.total_yen < 0 ? ' neg' : '') +
-            '">' + fmtYenAsMan(t.total_yen) + '</td>').join('') +
+        row.totals.map(t => {
+          const isEditing = t.combination_id === editing.id;
+          const cls = 'num' +
+            (isEditing ? ' series-col series-col-frame' : '') +
+            (t.total_yen !== null && t.total_yen < 0 ? ' neg' : '');
+          const attrs = isEditing ? colStyle : '';
+          return '<td class="' + cls + '"' + attrs + '>' +
+            (t.total_yen === null
+              ? '—' : fmtYenAsMan(t.total_yen)) + '</td>';
+        }).join('') +
         '</tr>';
     }).join('');
   }
