@@ -36,7 +36,7 @@ EXPECTED_CALLS = {
     "asset_trend_graph.html": 5,  # 属性行のヒント（#893）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
-    "component_catalog.html": 2,
+    "component_catalog.html": 4,
     "dashboard.html": 1,  # KPIカードのループ内（#780）
     "data.html": 1,             # tip-right、複数行 data-tip
     "master.html": 1,           # tip-right
