@@ -326,7 +326,7 @@
   .asset-save-bar, .expense-save-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
   .asset-save-bar label, .expense-save-bar label { font-size: 14px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
   .asset-save-bar select, .expense-save-bar select { min-width: 240px; max-width: 100%; }
-  .expense-dirty { font-size: 13px; color: #9a5b00; font-weight: 700; }
+  .expense-dirty, .trend-dirty { font-size: 13px; color: #9a5b00; font-weight: 700; white-space: nowrap; }
   /* 未完成行（#856）: 行の背景色だけを変えて示す。セルの背景に
      指定し、交互行（縞）の色より優先する。色はモック合意値。 */
   tbody tr.incomplete td { background: #fbd9dc; }
@@ -392,7 +392,8 @@
      （長い組み合わせ名は省略表示）。ボタンは現行のまま。 */
   .trend-combo-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px 14px; }
   .trend-combo-toolbar .lg-field:first-child { flex: 1 1 360px; }
-  .trend-combo-toolbar .lg-field:nth-child(2) { flex: 0 1 320px; }
+  .trend-combo-toolbar .lg-field:nth-of-type(2) { flex: 0 1 320px; }
+  #trend-unsaved { margin: 0 0 10px; }
   .trend-combo-toolbar select, .trend-combo-toolbar input[type="text"] { flex: 1; min-width: 100px; width: auto; }
   /* 選択欄・試算の前提もラベル横並び（#881）。長いラベルが
      1行に収まるよう2列にし、ラベル幅をそろえて同じ列の
