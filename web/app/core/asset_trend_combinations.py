@@ -18,7 +18,13 @@ from app.core.saved_expense_states import current_name
 MAX_COMBINATIONS = 5
 # 線の破線パターンはモックの5本分。色は DESIGN.md の
 # chart-palette（config.INDUSTRY_PALETTE が追随する実装）の
-# 先頭5色を組み合わせの並び順に割り当てる。
+# 中から色相の離れた5色（3・8・5・9・7番目、青／錆／青緑／
+# 紫／琥珀）を組み合わせの並び順に割り当てる（Issue #866、
+# 案A「既存パレットの間引き」）。琥珀は attention トークンと
+# 同値だが、ここでは chart-palette の定義として選ぶ。
+_COLORS = tuple(
+    INDUSTRY_PALETTE[position - 1]
+    for position in (3, 8, 5, 9, 7))
 _DASHES = ("", "8 6", "14 5 3 5", "2 5", "18 6")
 _EDITING_KEY = "asset_trend_editing_combination_id"
 
@@ -255,7 +261,7 @@ def _selection_label(combo, options):
 
 
 def _style(index):
-    return {"color": INDUSTRY_PALETTE[index % len(INDUSTRY_PALETTE)],
+    return {"color": _COLORS[index % len(_COLORS)],
             "dash": _DASHES[index % len(_DASHES)]}
 
 
