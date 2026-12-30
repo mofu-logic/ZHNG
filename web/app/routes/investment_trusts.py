@@ -8,6 +8,12 @@ import json
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from app.core.brokers import broker_exists
+from app.core.csv_import_presets import (
+    PresetDuplicateError,
+    PresetValidationError,
+    check_name_available,
+    create_preset,
+)
 from app.core.import_parsing import ImportFormatError
 from app.core.investment_trusts import (
     IMPORT_FIELDS,
@@ -138,6 +144,7 @@ def api_investment_trusts_import(
     avg_acquisition_amount_col: str | None = Form(None),
     broker: str | None = Form(None),
     has_header: bool | None = Form(None),
+    save_preset_name: str | None = Form(None),
 ):
     # 分配金の取扱い・分配金・データ更新日の列対応付けは無い
     # （#655）。旧クライアントが送っても受け付けず無視する。
@@ -158,15 +165,35 @@ def api_investment_trusts_import(
         raise HTTPException(
             status_code=422,
             detail="ファンド名の列（fund_name_col）が必要です")
+    preset_name = (save_preset_name or "").strip()
     file.file.seek(0)
     raw = file.file.read()
     with db() as conn:
         broker = _require_registered_broker(conn, broker)
+        if preset_name:
+            try:
+                preset_name = check_name_available(
+                    conn, "investment_trusts", preset_name)
+            except PresetDuplicateError as e:
+                raise HTTPException(
+                    status_code=409, detail=str(e)) from e
+            except PresetValidationError as e:
+                raise HTTPException(
+                    status_code=422, detail=str(e)) from e
         try:
             result = import_investment_trusts_csv(
                 conn, raw, mapping, broker, has_header=has_header)
         except ImportFormatError as e:
             raise HTTPException(status_code=422, detail=str(e)) from e
+        # 名前を入れてインポートが実行できたときだけ自動保存
+        # （Issue #914 判断点2。ファイル単位の失敗では保存しない）。
+        result["saved_preset"] = (
+            create_preset(
+                conn, kind="investment_trusts", name=preset_name,
+                mapping=mapping,
+                has_header=bool(result["header_skipped"]),
+                broker=broker)
+            if preset_name else None)
     emit_event(
         "investment_trust.imported",
         severity="WARNING" if result["failures"] else "INFO",

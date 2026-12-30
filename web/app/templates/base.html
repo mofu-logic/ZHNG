@@ -867,6 +867,304 @@
     } catch (e) {}
   });
 
+
+  // CSVインポートのカラム設定の名前付き保存（Issue #914）。
+  // 株式・投資信託のインポートダイアログで共通に使う。保存済み
+  // 選択時はカラム欄を折りたたんで要約を表示し（案A）、
+  // 「カラム設定を確認・変更する」で開く。変更すると未保存の
+  // 変更として上書き保存／名前をつけて保存を出し、保存せず
+  // その回だけ変更した内容でインポートもできる。
+  function initCsvImportPresets(cfg) {
+    const $ = (suffix) => document.getElementById(cfg.prefix + suffix);
+    const form = $( '-import-form');
+    const select = $('-preset-select');
+    const summary = $('-preset-summary');
+    const details = $('-preset-details');
+    const renameBtn = $('-preset-rename');
+    const deleteBtn = $('-preset-delete');
+    const renameArea = $('-preset-rename-area');
+    const renameInput = $('-preset-rename-name');
+    const renameError = $('-preset-rename-error');
+    const brokerError = $('-preset-broker-error');
+    const saveNameWrap = $('-preset-save-name-wrap');
+    const saveNameInput = $('-preset-save-name');
+    const saveError = $('-preset-save-error');
+    const unsaved = $('-preset-unsaved');
+    const overwriteBtn = $('-preset-overwrite');
+    const saveAsBtn = $('-preset-save-as');
+    const saveAsArea = $('-preset-save-as-area');
+    const saveAsInput = $('-preset-save-as-name');
+    const previewBtn = $('-preset-preview');
+    const previewResult = $('-preset-preview-result');
+    let presets = [];
+    let selectedId = '';
+
+    const brokerSelect = () => form.elements.broker;
+    function currentMapping() {
+      const mapping = {};
+      for (const f of cfg.fields) {
+        const v = form.elements[f.input].value.trim();
+        if (v) mapping[f.name] = v;
+      }
+      return mapping;
+    }
+    function selected() {
+      return presets.find(p => String(p.id) === selectedId) || null;
+    }
+    function isDirty() {
+      const p = selected();
+      if (!p) return false;
+      return JSON.stringify(currentMapping())
+          !== JSON.stringify(p.mapping)
+        || form.elements.has_header.checked !== p.has_header
+        || brokerSelect().value !== p.broker;
+    }
+    function summaryText(p) {
+      const parts = cfg.fields
+        .filter(f => p.mapping[f.name])
+        .map(f => f.label + '→「' + p.mapping[f.name] + '」');
+      return '証券会社：' + p.broker
+        + '／先頭行はヘッダ行：' + (p.has_header ? 'あり' : 'なし')
+        + (parts.length ? '／' + parts.join('、') : '');
+    }
+    function refreshState() {
+      const p = selected();
+      summary.hidden = !p;
+      if (p) summary.textContent = summaryText(p);
+      renameBtn.hidden = !p;
+      deleteBtn.hidden = !p;
+      saveNameWrap.hidden = !!p;
+      const dirty = isDirty();
+      unsaved.hidden = !dirty;
+      overwriteBtn.hidden = !dirty;
+      saveAsBtn.hidden = !dirty;
+      if (!dirty) saveAsArea.hidden = true;
+      // 削除済み・未登録の証券会社を指す設定は選び直しを促す。
+      const brokerMissing = p && !Array.from(brokerSelect().options)
+        .some(o => o.value === brokerSelect().value);
+      brokerError.textContent = brokerMissing
+        ? 'この設定の証券会社「' + p.broker + '」は登録されて'
+          + 'いません。カラム設定を確認・変更するを開いて、'
+          + '証券会社を選び直してください。'
+        : '';
+      if (brokerMissing) details.open = true;
+    }
+    function applyPreset(p) {
+      for (const f of cfg.fields) {
+        form.elements[f.input].value = p.mapping[f.name] || '';
+      }
+      form.elements.has_header.checked = p.has_header;
+      brokerSelect().value = p.broker;
+      details.open = false;
+      renameArea.hidden = true;
+      saveError.textContent = '';
+      previewResult.textContent = '';
+      refreshState();
+    }
+    function applyNew() {
+      details.open = true;
+      renameArea.hidden = true;
+      saveError.textContent = '';
+      previewResult.textContent = '';
+      refreshState();
+    }
+    async function loadPresets(keepId) {
+      const r = await fetch(
+        '/api/v1/csv-import-presets?kind=' + cfg.kind);
+      presets = r.ok ? await r.json() : [];
+      select.innerHTML = '';
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '新規に設定する';
+      select.appendChild(opt);
+      for (const p of presets) {
+        const o = document.createElement('option');
+        o.value = String(p.id);
+        o.textContent = p.name;
+        select.appendChild(o);
+      }
+      selectedId = keepId && presets.some(
+        p => String(p.id) === String(keepId))
+        ? String(keepId) : '';
+      select.value = selectedId;
+      const p = selected();
+      if (p) applyPreset(p); else applyNew();
+    }
+    select.addEventListener('change', () => {
+      selectedId = select.value;
+      const p = selected();
+      if (p) applyPreset(p); else applyNew();
+    });
+    form.addEventListener('input', refreshState);
+    form.addEventListener('change', refreshState);
+
+    renameBtn.addEventListener('click', () => {
+      const p = selected();
+      if (!p) return;
+      renameInput.value = p.name;
+      renameError.textContent = '';
+      renameArea.hidden = false;
+      renameInput.focus();
+    });
+    $('-preset-rename-cancel').addEventListener('click', () => {
+      renameArea.hidden = true;
+    });
+    $('-preset-rename-save').addEventListener('click', async (e) => {
+      const p = selected();
+      if (!p) return;
+      await withBusy(e.currentTarget, async () => {
+        const r = await fetch('/api/v1/csv-import-presets/' + p.id, {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: renameInput.value.trim()}),
+        });
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          renameError.textContent = apiFailureMessage(
+            d, r.status, '名前を変更できませんでした');
+          return;
+        }
+        renameArea.hidden = true;
+        showToast('カラム設定の名前を変更しました');
+        await loadPresets(p.id);
+      });
+    });
+    deleteBtn.addEventListener('click', async () => {
+      const p = selected();
+      if (!p) return;
+      const done = await runDeleteFlow({
+        enabled: true,
+        confirm: () => showDialog({
+          title: 'カラム設定を削除しますか？',
+          message: '「' + p.name + '」のカラム設定だけを削除'
+            + 'します。' + cfg.dataLabel
+            + 'のデータは削除されません。元に戻せません。',
+          okText: '削除する', cancelText: 'キャンセル',
+          danger: true}),
+        action: async () => {
+          const r = await fetch(
+            '/api/v1/csv-import-presets/' + p.id,
+            {method: 'DELETE'});
+          if (r.status !== 204) {
+            const d = await r.json().catch(() => ({}));
+            await showDialog({
+              title: 'エラー',
+              message: apiFailureMessage(
+                d, r.status, '削除できませんでした')});
+            return false;
+          }
+          return true;
+        },
+        resultTitle: '削除しました',
+        resultMessage: '「' + p.name + '」を削除しました。',
+      });
+      if (done) await loadPresets('');
+    });
+
+    async function savePreset(url, method, payload, okMessage) {
+      const r = await fetch(url, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        saveError.textContent = apiFailureMessage(
+          d, r.status, '保存できませんでした');
+        return null;
+      }
+      saveError.textContent = '';
+      showToast(okMessage);
+      return await r.json();
+    }
+    overwriteBtn.addEventListener('click', async (e) => {
+      const p = selected();
+      if (!p) return;
+      await withBusy(e.currentTarget, async () => {
+        const saved = await savePreset(
+          '/api/v1/csv-import-presets/' + p.id, 'PUT', {
+            mapping: currentMapping(),
+            has_header: form.elements.has_header.checked,
+            broker: brokerSelect().value,
+          }, '「' + p.name + '」を上書き保存しました');
+        if (saved) await loadPresets(p.id);
+      });
+    });
+    saveAsBtn.addEventListener('click', () => {
+      saveAsInput.value = '';
+      saveAsArea.hidden = false;
+      saveAsInput.focus();
+    });
+    $('-preset-save-as-cancel').addEventListener('click', () => {
+      saveAsArea.hidden = true;
+    });
+    $('-preset-save-as-save').addEventListener('click', async (e) => {
+      await withBusy(e.currentTarget, async () => {
+        const saved = await savePreset(
+          '/api/v1/csv-import-presets', 'POST', {
+            kind: cfg.kind, name: saveAsInput.value.trim(),
+            mapping: currentMapping(),
+            has_header: form.elements.has_header.checked,
+            broker: brokerSelect().value,
+          }, '保存しました');
+        if (saved) await loadPresets(saved.id);
+      });
+    });
+
+    previewBtn.addEventListener('click', async () => {
+      const fileInput = form.elements.file;
+      if (!fileInput.files.length) {
+        previewResult.textContent =
+          '先にCSVファイルを選んでください。';
+        return;
+      }
+      await withBusy(previewBtn, async () => {
+        const fd = new FormData();
+        fd.append('file', fileInput.files[0]);
+        fd.append('kind', cfg.kind);
+        fd.append('mapping', JSON.stringify(currentMapping()));
+        fd.append('has_header',
+                  form.elements.has_header.checked
+                    ? 'true' : 'false');
+        const r = await fetch('/api/v1/csv-import-presets/preview',
+                              {method: 'POST', body: fd});
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          previewResult.textContent = apiFailureMessage(
+            d, r.status, '確認できませんでした');
+          return;
+        }
+        previewResult.textContent = '先頭データ行：'
+          + d.items.map(i => i.label + '＝「'
+            + (i.value ?? '') + '」').join('、');
+      });
+    });
+
+    return {
+      // ダイアログを開くたびに保存済み一覧を取り直す。
+      onOpen() { loadPresets(selectedId); },
+      // 新規設定で名前を入れた場合だけ自動保存を依頼する。
+      addSaveName(fd) {
+        const name = saveNameInput.value.trim();
+        if (!selected() && name) fd.append('save_preset_name', name);
+        saveError.textContent = '';
+      },
+      // 名前の重複（409）は名前欄の近くにインラインで出す。
+      handleImportFailure(status, detail) {
+        if (status === 409 && !selected()) {
+          saveError.textContent = detail;
+          details.open = true;
+          return true;
+        }
+        return false;
+      },
+      async onImported(savedPreset) {
+        saveNameInput.value = '';
+        if (savedPreset) await loadPresets(savedPreset.id);
+      },
+    };
+  }
+
   // Visible-row striping for static tables (dashboard does its own after filter/sort)
   document.querySelectorAll('tbody').forEach(tb => {
     if (tb.closest('#holdings')) return;

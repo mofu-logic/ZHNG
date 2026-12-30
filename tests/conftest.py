@@ -127,6 +127,7 @@ def freeze_investment_trust_time(monkeypatch,
 TABLES = [
     "quotation_master",
     "quotation_imports",
+    "csv_import_presets",
     "investment_trusts",
     "saved_asset_state_items",
     "saved_asset_states",

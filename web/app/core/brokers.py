@@ -134,6 +134,13 @@ def rename_broker(conn, old_name, new_name):
             f"UPDATE {table} SET broker = %s WHERE broker = %s",
             (new_name, old_name),
         )
+    # カラム設定の証券会社も名称変更に追随する（Issue #914）。
+    # ただし削除を止める参照にはしない: 削除済みの証券会社を
+    # 指す設定は残し、選択時に選び直しを促す。
+    conn.execute(
+        "UPDATE csv_import_presets SET broker = %s WHERE broker = %s",
+        (new_name, old_name),
+    )
     return True
 
 

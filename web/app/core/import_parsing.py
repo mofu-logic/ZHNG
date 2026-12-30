@@ -95,25 +95,52 @@ def resolve_import_rows(text, mapping, has_header=None):
         data_rows = rows[1:]
     width = len(rows[0][1])
     index = {}
+    problems = []
     for field, spec in mapping.items():
         if spec.isdigit():
             column = int(spec)
             if column < 1 or column > width:
-                raise ImportFormatError(
+                problems.append(
                     f"{field} の列番号 {column} が範囲外です"
-                )
-            index[field] = column - 1
-        elif spec in header:
+                    f"（このCSVは{width}列です）")
+            else:
+                index[field] = column - 1
+        elif header is not None and spec in header:
             index[field] = header.index(spec)
         else:
-            raise ImportFormatError(
-                f"ヘッダに「{spec}」という列がありません"
-            )
+            problems.append(
+                f"ヘッダに「{spec}」という列がありません")
+    if problems:
+        # カラムが合わないCSVはインポート前に止めて何も取り込ま
+        # ない（Issue #914 判断点4）。不足をすべて示し、別の設定を
+        # 選ぶかカラム設定を確認・変更するよう案内する。
+        raise ImportFormatError(
+            "カラム設定がこのCSVに合いません。何も取り込んで"
+            "いません。\n" + "\n".join(problems)
+            + "\n別の設定を選ぶか、カラム設定を確認・変更して"
+            "ください")
     return [
         (number, {field: (row[i] if i < len(row) else None)
                    for field, i in index.items()})
         for number, row in data_rows
     ], header_skipped
+
+
+def preview_import_first_row(text, mapping, has_header=None):
+    """先頭データ行の対応付けプレビュー（Issue #914 判断点4）。
+
+    列番号指定では位置ずれまでは判別できないため、先頭データ行に
+    対応付けた値を任意で見られるようにする。取り込みはしない。
+    カラムが合わない場合は resolve_import_rows と同じく
+    ImportFormatError。データ行が無い場合も同じ。
+    """
+    rows, header_skipped = resolve_import_rows(
+        text, mapping, has_header=has_header)
+    if not rows:
+        raise ImportFormatError(
+            "プレビューできるデータ行がありません。"
+            "ヘッダ行だけのCSVではないか確認してください")
+    return rows[0][1], header_skipped
 
 
 def parse_import_row(cells):

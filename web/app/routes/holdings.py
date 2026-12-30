@@ -56,6 +56,12 @@ from app.services import (
     resolve_import_rows,
     upsert_stock_info,
 )
+from app.core.csv_import_presets import (
+    PresetDuplicateError,
+    PresetValidationError,
+    check_name_available,
+    create_preset,
+)
 from app.fetch_store import save_resolved_snapshot
 from app import stock_resolve
 from app.stock_resolve import stock_info_incomplete
@@ -214,6 +220,7 @@ def api_holdings_import(
     has_header: bool | None = Form(None),
     as_of_kind: str | None = Form(None),
     as_of_date: str | None = Form(None),
+    save_preset_name: str | None = Form(None),
 ):
     broker = _require_registered_broker(broker)
     baseline_date = _import_baseline_date(as_of_kind, as_of_date)
@@ -232,6 +239,20 @@ def api_holdings_import(
         raise HTTPException(
             status_code=422, detail="銘柄コードの列（code_col）が必要です"
         )
+    # 名前を入れた場合は、取り込んだ後で重複に気づかないよう
+    # 実行前に名前が使えるか確かめる（Issue #914）。
+    preset_name = (save_preset_name or "").strip()
+    if preset_name:
+        with db() as conn:
+            try:
+                preset_name = check_name_available(
+                    conn, "holdings", preset_name)
+            except PresetDuplicateError as e:
+                raise HTTPException(
+                    status_code=409, detail=str(e)) from e
+            except PresetValidationError as e:
+                raise HTTPException(
+                    status_code=422, detail=str(e)) from e
     file.file.seek(0)
     text = decode_import_text(file.file.read())
     if text is None:
@@ -307,10 +328,21 @@ def api_holdings_import(
                 code=code, account_type=account_type,
                 before_shares=before_shares,
                 csv_shares=values["shares"]))
+    # 名前を入れてインポートが実行できたときだけ自動保存する
+    # （Issue #914 判断点2）。ファイル単位の失敗はここへ来る前に
+    # 422で止まるため保存されず、行単位の失敗があっても保存する。
+    saved_preset = None
+    if preset_name:
+        with db() as conn:
+            saved_preset = create_preset(
+                conn, kind="holdings", name=preset_name,
+                mapping=mapping,
+                has_header=bool(header_skipped), broker=broker)
     result = HoldingImportOut(
         baselines=baselines, failed=len(failures),
         failures=failures, discrepancies=discrepancies,
         header_skipped=header_skipped,
+        saved_preset=saved_preset,
     )
     # 失敗行と理由はダイアログを閉じた後もログ画面で確認できる
     # よう holding.imported に残す（Issue #529、ログ方針:
