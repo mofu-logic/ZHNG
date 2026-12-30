@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の49項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の50項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -326,6 +326,22 @@
     <label>見本の項目1<input type="text" placeholder="例：見本の文字"></label>
     <label>見本の項目2<input type="text" placeholder="例：見本の文字"></label>
   </form>
+</div>
+
+<h2>大きめ入力欄</h2>
+<div class="section-body">
+  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（1行に収める場合）と上置き（グリッドに並べる場合）のパラメータ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産・費用画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
+  <div class="lg-field lg-field-row">
+    <label for="catalog-lg-switch">編集する対象</label>
+    <select id="catalog-lg-switch"><option>見本の対象1</option><option>見本の対象2</option></select>
+    <label for="catalog-lg-name">対象名</label>
+    <input type="text" id="catalog-lg-name" placeholder="例：見本の名前">
+  </div>
+  <div class="lg-field maxw-640">
+    <label for="catalog-lg-age">見本の年齢</label>
+    <div class="lg-unit"><input type="number" id="catalog-lg-age" value="55"><span>歳</span></div>
+    <div class="hint">上置きラベルの見本です。ヒントと単位は14pxです。</div>
+  </div>
 </div>
 
 <h2>フォームのヒント</h2>

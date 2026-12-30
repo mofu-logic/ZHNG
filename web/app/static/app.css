@@ -171,6 +171,19 @@
   .addform label:has(input[type="radio"]), .addform label:has(input[type="checkbox"]) { flex-direction: row; align-items: center; }
   .addform .hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; }
   .addform input, .addform select { font-size: 14px; padding: 2px 6px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: var(--color-surface); }
+  /* 大きめ入力欄（#872）: 画面の主入力（切り替え・名前編集・
+     試算の前提など）用。ラベル note 太字・紺、入力 base・余白
+     6px 8px、ヒント・単位 note。ラベルの置き方はパラメータで、
+     横並び（.lg-field-row）と上置き（既定）を使い分ける。 */
+  .lg-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .lg-field > label { font-size: 14px; font-weight: 700; color: var(--color-navy); }
+  .lg-field select, .lg-field input[type="text"], .lg-field input[type="number"] { font-size: 16px; padding: 6px 8px; }
+  .lg-field .hint { font-size: 14px; color: var(--color-ink-sub); }
+  .lg-field-row { flex-direction: row; align-items: center; gap: 8px; }
+  .lg-field-row > label { white-space: nowrap; }
+  .lg-unit { display: flex; align-items: center; gap: 6px; }
+  .lg-unit input { flex: 1; min-width: 0; text-align: right; font-variant-numeric: tabular-nums; }
+  .lg-unit span { white-space: nowrap; color: var(--color-ink-sub); font-size: 14px; }
   .delbtn, .cancelbtn { font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
   .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .running-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
