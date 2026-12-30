@@ -2,7 +2,9 @@
 
 2段組み。コードは末尾0付き5文字で、通常の4文字へ正規化する。
 四本値＋前日比＋売買高（千株、§は1株単位）。売買なしは最終気配
-だけが載る（ｹ付き、価格単独、または売買高欄に§だけが残る形）。
+だけが載る（ｹ／ｳ／ｶ付き、価格単独、価格＋§、記号＋価格＋§）。
+最終気配の記号はｹ（気配）・ｳ（売り気配）・ｶ（買い気配）の
+3種で、東証・福証・札証側の扱いにそろえる（Issue #862）。
 見出しの状態が列をまたぐため、ページごとに左列→右列の順で
 処理する。
 """
@@ -26,6 +28,8 @@ _NSE_ITEM_RE = re.compile(
 # 右列の開始位置（表示幅）。実ファイルと合成形式の両方で左列の
 # 項目はこれより左、右列の項目はこれより右に始まる
 _NSE_RIGHT_COL = 63
+# 最終気配の記号（ｹ＝気配、ｳ＝売り気配、ｶ＝買い気配）
+_FINAL_QUOTE_MARKS = ("ｹ", "ｳ", "ｶ")
 
 
 def _disp_width(text):
@@ -41,7 +45,7 @@ def _nse_tail(segment):
             tokens = tokens[:i]
             break
     for i, token in enumerate(tokens):
-        if _NUMBER_RE.match(token) or token in ("ｹ", "§"):
+        if _NUMBER_RE.match(token) or token in _FINAL_QUOTE_MARKS + ("§",):
             return tokens[i:]
     return []
 
@@ -50,7 +54,7 @@ def _nse_name(segment):
     name = []
     for token in segment.split():
         if token.startswith(("＜", "【")) or _NUMBER_RE.match(token) \
-                or token in ("ｹ", "§"):
+                or token in _FINAL_QUOTE_MARKS + ("§",):
             break
         name.append(token)
     # 売買単位記号（Ａ＝1株等）と貸借・信用の記号（●○）を除く
@@ -62,14 +66,19 @@ def _nse_row(code5, segment):
     tail = _nse_tail(segment)
     # 末尾の注記（監理銘柄など）は価格ではないため落とす
     while tail and not (
-        _NUMBER_RE.match(tail[-1]) or tail[-1] in ("ｹ", "§")
+        _NUMBER_RE.match(tail[-1])
+        or tail[-1] in _FINAL_QUOTE_MARKS + ("§",)
     ):
         tail = tail[:-1]
-    if len(tail) == 1 or (len(tail) == 2 and tail[0] == "ｹ") \
+    if len(tail) == 1 \
+            or (len(tail) == 2 and tail[0] in _FINAL_QUOTE_MARKS) \
             or (len(tail) == 2 and tail[1] == "§"
-                and _NUMBER_RE.match(tail[0])):
+                and _NUMBER_RE.match(tail[0])) \
+            or (len(tail) == 3 and tail[0] in _FINAL_QUOTE_MARKS
+                and _NUMBER_RE.match(tail[1]) and tail[2] == "§"):
         # 最終気配だけ＝売買なし（売買高欄に§だけが残り数量が空欄の
-        # 形を含む。§は1株単位の記号で保持しない）。気配値は終値にしない
+        # 形と、記号＋価格＋§の形を含む。§は1株単位の記号で
+        # 保持しない）。気配値は終値にしない
         return QuotationRow(code, None, None, None, None, None, 0, False)
     if len(tail) not in (5, 6, 7, 8):
         raise ValueError(f"名証の相場表の行形式が想定外です: {code5} {tail}")
@@ -79,7 +88,7 @@ def _nse_row(code5, segment):
     if rest and re.match(r"^[+-][\d,]+(?:\.\d+)?$", rest[0]):
         net = _num(rest[0])
         rest = rest[1:]
-    if rest[:1] == ["ｹ"]:
+    if rest[:1] and rest[0] in _FINAL_QUOTE_MARKS:
         rest = rest[2:]  # 最終気配は使わない
     shares = False
     if rest[:1] == ["§"]:

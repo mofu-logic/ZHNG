@@ -157,6 +157,65 @@ def test_parse_nagoya_no_trade_with_section_mark_528():
     assert r.category == "証券投資信託受益証券"
 
 
+@pytest.mark.parametrize("mark", ["ｳ", "ｶ"])
+def test_parse_nagoya_final_quote_sell_buy_marks_862(mark):
+    # Issue #862: 名証2026-12-29分で最終気配欄に「ｳ」（売り気配）が
+    # 現れ、記号として「ｹ」しか想定していなかったためファイル全体が
+    # 取り込めなかった。「ｶ」（買い気配）も含め「ｹ」と同扱いにする
+    # （東証・福証・札証側の扱いにそろえる）。約定行では最終気配を
+    # 終値にせず売買高まで読み、売買なし行（記号＋価格だけ）は
+    # 売買なしとして読む。記号と価格がくっついた形は名証では
+    # 未実証のため対象外。
+    text = (
+        "立会取引 株券 名古屋証券取引所日報 2026年12月29日 （火曜日）\n"
+        "コード 銘 柄 名 始 値 高 値 安 値 終 値 前日比 最終気配 売買高\n"
+        f"11110 ●テスト甲 312 316 312 316 +18 {mark} 312 0.5\n"
+        f"22220 ●テスト乙 {mark} 450\n"
+        "株券1/1ページ\n"
+    )
+    snap_date, rows = qparse.parse_quotations("名証", text)
+    assert snap_date == date(2026, 12, 29)
+    by = _by_code(rows)
+    assert set(by) == {"1111", "2222"}
+    r = by["1111"]
+    assert (r.open, r.high, r.low, r.close) == (312, 316, 312, 316)
+    assert r.prev_close == 298
+    assert r.volume == 500  # 千株 -> 株
+    assert r.traded is True
+    assert r.short_name == "テスト甲"
+    r = by["2222"]
+    assert r.traded is False
+    assert (r.open, r.high, r.low, r.close, r.prev_close) == (
+        None, None, None, None, None)
+    assert r.volume == 0
+    assert r.short_name == "テスト乙"
+
+
+@pytest.mark.parametrize("mark", ["ｹ", "ｳ", "ｶ"])
+def test_parse_nagoya_no_trade_final_quote_mark_with_section_862(mark):
+    # Issue #862 追加範囲: 売買なし行で最終気配記号＋価格＋§ が
+    # 両方付く形。§はETF等の1株単位銘柄の売買高欄に残る記号で
+    # （#528）、記号と重なると現行は行形式エラーでファイル全体が
+    # 落ちる。§も最終気配も保持せず、売買なしとして読む。
+    text = (
+        "立会取引 株券 名古屋証券取引所日報 2026年12月29日 （火曜日）\n"
+        "コード 銘 柄 名 始 値 高 値 安 値 終 値 前日比 最終気配 売買高\n"
+        "【証券投資信託受益証券】\n"
+        f"33330 B●テスト丙 {mark} 5261 §\n"
+        "株券1/1ページ\n"
+    )
+    snap_date, rows = qparse.parse_quotations("名証", text)
+    assert snap_date == date(2026, 12, 29)
+    assert [r.code for r in rows] == ["3333"]
+    r = rows[0]
+    assert r.traded is False
+    assert (r.open, r.high, r.low, r.close, r.prev_close) == (
+        None, None, None, None, None)
+    assert r.volume == 0
+    assert r.short_name == "テスト丙"
+    assert r.category == "証券投資信託受益証券"
+
+
 def test_parse_tse_layout_text_indented_and_section_header():
     # pdftotext -layout の実形式: 行頭空白、ページ番号「2- 1」
     text = (
