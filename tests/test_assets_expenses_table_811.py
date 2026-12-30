@@ -50,14 +50,14 @@ def test_assets_page_table_form(client):
     assert "掛け金" not in pension.select("tbody")[0].get_text()
     assert pension.select_one(
         'input[aria-label="iDeCoの掛け金（円／月）"]') is not None
-    # 公的年金は金額カラム内に収め、列をまたがない（#865）
+    # 公的年金の入力行は列をまたがず、補助文は「？」ポップアップに
+    # 入る（#865、#901）
     public_row = pension.select("tbody tr[data-item-id]")[0]
-    assert "65歳時点の受給見込額" in public_row.get_text()
-    assert "65歳時点の受給見込額：年額換算" in public_row.get_text()
-    assert "（小計に含めません）" in public_row.get_text()
-    assert "年額換算" in public_row.get_text()
     assert public_row.select_one("td[colspan]") is None
     assert len(public_row.select("td")) == 4
+    tip = public_row.select_one(".help").get("data-tip") or ""
+    assert "65歳時点の受給見込額：年額換算" in tip
+    assert "（小計に含めません）" in tip
     # 削除不可の項目（株）には削除ボタンが無く、削除可（銀行預金）にはある
     assert soup.select_one('button[aria-label="株を削除する"]') is None
     assert soup.select_one(

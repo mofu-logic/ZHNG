@@ -1,8 +1,9 @@
 """Issue #865: 公的年金の円／月表示の操作スモーク。
 
-実ブラウザで、公的年金の行が金額カラム内に収まる形（列を
-またがない）で出ること、月額を直すと年額換算がその場で変わり、
-即時保存されて再読み込みしても残ることを確認する。
+実ブラウザで、公的年金の入力行が列をまたがない形で出ること、
+補助文が「？」ポップアップに出ること（#901）、月額を直すと
+年額換算がその場で変わり、即時保存されて再読み込みしても
+残ることを確認する。
 """
 from playwright.sync_api import expect
 
@@ -15,14 +16,18 @@ def test_public_pension_monthly_edit_updates_annual(page, app_server):
     # 項目名／金額／掛け金／操作の4セルで、列をまたがない
     expect(row.locator("td")).to_have_count(4)
     expect(row.locator("td[colspan]")).to_have_count(0)
-    expect(row).to_contain_text("65歳時点の受給見込額")
-    expect(row).to_contain_text("（小計に含めません）")
+    help_tip = row.locator(".item-amount-cell .help")
+    expect(help_tip).to_have_attribute(
+        "data-tip",
+        "65歳時点の受給見込額：年額換算 "
+        "0円／年（小計に含めません）")
 
     amount.fill("150000")
     # 入力の時点で年額換算が追随する
-    expect(row.locator("[data-pension-annual]")).to_have_text(
+    expect(help_tip).to_have_attribute(
+        "data-tip",
         "65歳時点の受給見込額：年額換算 "
-        "1,800,000円／年（180万円／年）（小計に含めません）")
+        "1,800,000円／年（小計に含めません）")
     amount.blur()
     expect(page.locator(".toast")).to_have_text("保存しました")
 
@@ -31,11 +36,13 @@ def test_public_pension_monthly_edit_updates_annual(page, app_server):
         "公的年金の65歳時点の受給見込額（円／月）")
     ).to_have_value("150000")
     row = page.locator("tr[data-kind='public_pension']")
-    expect(row.locator("[data-pension-annual]")).to_have_text(
+    help_tip = row.locator(".item-amount-cell .help")
+    expect(help_tip).to_have_attribute(
+        "data-tip",
         "65歳時点の受給見込額：年額換算 "
-        "1,800,000円／年（180万円／年）（小計に含めません）")
-    # 年額換算は金額セル（2列目）の中に収まる
-    conv_box = row.locator("[data-pension-annual]").bounding_box()
+        "1,800,000円／年（小計に含めません）")
+    # 「？」は金額セルの中に収まる
+    conv_box = help_tip.bounding_box()
     cell_box = row.locator("td").nth(1).bounding_box()
     assert conv_box["x"] >= cell_box["x"]
     assert (conv_box["x"] + conv_box["width"]

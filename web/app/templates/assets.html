@@ -161,24 +161,24 @@
       del.setAttribute('aria-label', name + 'を削除する');
     }
   }
-  // 公的年金の年額換算（#865）：月額入力の下に、月額×12の
-  // 年額と万円換算をその場で出す。入力中も追随させ、保存失敗で
-  // 値を戻したときも呼び直して表示を合わせる。
+  // 公的年金の年額換算（#865、#901）：金額セルの「？」
+  // ポップアップの文言（data-tip）に、月額×12の年額をその場で
+  // 出す。入力中も追随させ、保存失敗で値を戻したときも呼び直して
+  // 表示を合わせる。Popover未対応時のtitleフォールバックが
+  // 付いていれば、そちらも合わせる。
   function updatePensionAnnual(row) {
     if (!row || row.dataset.kind !== 'public_pension') return;
     const amount = row.querySelector('.asset-amount');
-    const annualYen = row.querySelector(
-      '[data-pension-annual-yen]');
-    const annualMan = row.querySelector(
-      '[data-pension-annual-man]');
-    if (!amount || !annualYen || !annualMan) return;
+    const help = row.querySelector('.item-amount-cell .help');
+    if (!amount || !help) return;
     const monthly = Number(amount.value);
     const annual = (Number.isFinite(monthly) && monthly > 0
       ? monthly : 0) * 12;
-    annualYen.textContent = annual.toLocaleString('ja-JP');
-    const man = Math.round(annual / 1000) / 10;
-    annualMan.textContent = man.toLocaleString('ja-JP',
-      {maximumFractionDigits: 1});
+    const tip = '65歳時点の受給見込額：年額換算 '
+      + annual.toLocaleString('ja-JP')
+      + '円／年（小計に含めません）';
+    help.dataset.tip = tip;
+    if (help.title) help.title = tip;
   }
   function rowInputs(row) {
     return row.querySelectorAll('input[data-field]');
