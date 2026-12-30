@@ -691,7 +691,7 @@ def test_reextraction_fills_dividend_and_window(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 7  # #585で版7へ
+    assert version == 8  # #942で版8へ
 
 
 # ------------------------------------------------- 発行済株式総数の小数表記

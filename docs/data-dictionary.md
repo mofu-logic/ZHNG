@@ -949,6 +949,7 @@ EDINET であり、本表はその抽出結果の保存である。
 | `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
 | `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、32項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数・自己株式数は株で、小数表記の書類では端数を保持する）。評価・換算差額等は日本基準だけ抽出し、IFRSでは行なし（親会社帰属持分へ足さない）。自己株式数はメンバーなし合計行だけ |
 | `dividend_window` | jsonb | | 有報の提出会社（単体）の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
+| `segment_sales` | jsonb | | セグメント別外部顧客向け売上高。`total_external_sales`（合計、円）と `segments`（メンバーキー・種別 `reportable`／`other`／`reconciling`・外部顧客向け売上高（円、値が「－」の行はNULL）の列、書類の行順）。小計メンバーは保持しない。セグメント開示が無い期間は空の列と合計NULL。旧キャッシュ行はNULLで、再抽出で埋まる（#942） |
 | `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
 | `source_doc_id` | text | | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |

@@ -170,6 +170,23 @@ def _merged_qualitative_item(docs, parsed, item):
     return {"text": None, "shareholders": []}
 
 
+def _merged_segment_sales(entry, parsed, standard, period):
+    """セグメント別売上高を一覧全体を1単位として補う（#942）。
+
+    訂正書類にセグメント行が無ければ同じ会計基準の親書類の分を
+    使う（値の補完と同じ規則）。どの書類にも無ければ空
+    （単一セグメント等の開示なし）として返す。
+    """
+    for doc in _entry_documents(entry):
+        doc_parsed = parsed[doc["doc_id"]]
+        if doc_parsed["accounting_standard"] != standard:
+            continue
+        segment = (doc_parsed.get("segment_sales") or {}).get(period)
+        if segment and segment.get("segments"):
+            return segment
+    return {"total_external_sales": None, "segments": []}
+
+
 def _build_period(entry, parsed, period):
     doc = entry["document"]
     values, absent, basis, standard = _merged_values(
@@ -187,6 +204,8 @@ def _build_period(entry, parsed, period):
         "dividend_window": (
             _merged_dividend_window(entry, parsed, standard)
             if period == "current" else []),
+        "segment_sales": _merged_segment_sales(
+            entry, parsed, standard, period),
         "source": {
             "doc_id": doc["doc_id"],
             "doc_description": doc.get("doc_description"),
@@ -253,4 +272,14 @@ def _merge_periods(candidates, preferred_standard=None):
     if merged["basis"] is None:
         merged["basis"] = next(
             (c["basis"] for c in same_standard if c["basis"]), None)
+    # セグメントは当期を前期より優先する候補順（candidates の
+    # 並び）のまま、一覧全体を1単位として最初の行ありを取る
+    # （#942）。当期分が開示なしで前期列だけにある期間は、
+    # 前期列の組み替え分で補う。
+    if not (merged.get("segment_sales") or {}).get("segments"):
+        for candidate in same_standard:
+            segment = candidate.get("segment_sales") or {}
+            if segment.get("segments"):
+                merged["segment_sales"] = segment
+                break
     return merged

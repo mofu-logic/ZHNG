@@ -256,6 +256,17 @@ QUALITATIVE_TEXT_ELEMENTS = {
         "ToAddressEtcTextBlock"),
 }
 
+# セグメント別外部顧客向け売上高の要素ID（#942）。会計基準
+# ごとに候補を優先順で持つ。IFRSは売上収益表示と売上高表示で
+# 要素が分かれる。抽出は edinet_segment_csv が担う。
+SEGMENT_EXTERNAL_SALES_ELEMENTS = {
+    "japanese": ("jpcrp_cor:RevenuesFromExternalCustomers",),
+    "ifrs": (
+        "jpigp_cor:RevenueFromExternalCustomersIFRS",
+        "jpigp_cor:SalesToExternalCustomersIFRS",
+    ),
+}
+
 # 大株主の構造化行の列→要素ID（#541、実物確認済み）。
 # コンテキストは CurrentYearInstant_No{順位}MajorShareholdersMember。
 # 株式数（単位 shares）と割合（単位 pure の小数。0.1234 =
@@ -276,4 +287,6 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # 古いキャッシュは基準によらず stale にして再抽出する。
 # 版7（#585）の評価・換算差額等・自己株式数も両基準に及ぶ
 # （IFRSは自己株式数のみ）ため、同じく基準によらず stale。
-EXTRACTION_MAPPING_VERSION = 7
+# 版8（#942）のセグメント別外部顧客向け売上高も両基準に及ぶ
+# ため、同じく基準によらず stale にして過去分を再抽出する。
+EXTRACTION_MAPPING_VERSION = 8
