@@ -36,9 +36,11 @@ def test_annual_table_label_and_column_color(page, app_server):
         "#yearly-head th.series-col-frame")).to_have_count(1)
     expect(page.locator(
         "#yearly-body td.series-col-frame").first).to_be_visible()
-    # 他の総資産の見出しには線見本だけが付く。
+    # 他の総資産の見出しには線見本だけが付く。対象の見出し内の
+    # 線見本は地色に対して見えるよう白で薄めた色になる（#889）。
     assert _border_colors(
-        page, "#yearly-head .series-line-sample") == [NAVY, RUST]
+        page, "#yearly-head .series-line-sample") == [
+            "color(srgb 0.606471 0.634706 0.685882)", RUST]
     expect(page.locator("#table-sub")).to_contain_text(
         "色の付いた列（年間出費・公的年金収入・総資産）は"
         "「組み合わせ1」の値です")

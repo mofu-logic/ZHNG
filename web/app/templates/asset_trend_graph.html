@@ -599,23 +599,32 @@
           '総資産はグラフに表示中の組み合わせです（「' +
           editing.name + '」はグラフに表示されていないため、' +
           '総資産の列はありません）。';
-    const colStyle = ' style="--series-color:' + style.color + '"';
+    // 対象の系列色は表全体のカスタムプロパティで渡し、列の
+    // セルは継承する（インラインスタイルは置かない、#788）。
+    document.getElementById('yearly-table').style.setProperty(
+      '--series-color', style.color);
     const headSample = s =>
       '<span class="series-line-sample" aria-hidden="true"' +
-      ' style="--series-color:' + s.color +
-      (s.dash ? ';border-top-style:dashed' : '') + '"></span>';
+      ' data-series-color="' + s.color + '"' +
+      (s.dash ? ' data-series-dash="1"' : '') + '></span>';
     const head = document.getElementById('yearly-head');
     head.innerHTML = '<th>年齢（年目）</th>' +
-      '<th class="num series-col-head"' + colStyle + '>年間出費</th>' +
-      '<th class="num series-col-head"' + colStyle +
-      '>公的年金収入</th>' +
+      '<th class="num series-col-head">年間出費</th>' +
+      '<th class="num series-col-head">公的年金収入</th>' +
       view.series.map(s =>
         s.combination_id === editing.id
-          ? '<th class="num series-col-head series-col-frame"' +
-            colStyle + '>' + headSample(s) + '総資産（' +
+          ? '<th class="num series-col-head series-col-frame">' +
+            headSample(s) + '総資産（' +
             escapeHtml(s.name) + '）</th>'
           : '<th class="num">' + headSample(s) + '総資産（' +
             escapeHtml(s.name) + '）</th>').join('');
+    head.querySelectorAll('.series-line-sample').forEach(el => {
+      el.style.setProperty(
+        '--series-color', el.dataset.seriesColor);
+      if (el.dataset.seriesDash) {
+        el.style.borderTopStyle = 'dashed';
+      }
+    });
     const body = document.getElementById('yearly-body');
     body.innerHTML = view.table_rows.map((row, index) => {
       const classes = [];
@@ -627,9 +636,9 @@
           ? ' class="' + classes.join(' ') + '"' : '') + '>' +
         '<td class="nowrap">' + row.age + '歳（' + row.year_index +
         '年目）</td>' +
-        '<td class="num series-col"' + colStyle + '>' +
+        '<td class="num series-col">' +
         fmtYenAsMan(row.expense_yen) + '</td>' +
-        '<td class="num series-col"' + colStyle + '>' +
+        '<td class="num series-col">' +
         (row.pension_income_yen > 0
           ? fmtYenAsMan(row.pension_income_yen) : '—') + '</td>' +
         row.totals.map(t => {
@@ -637,8 +646,7 @@
           const cls = 'num' +
             (isEditing ? ' series-col series-col-frame' : '') +
             (t.total_yen !== null && t.total_yen < 0 ? ' neg' : '');
-          const attrs = isEditing ? colStyle : '';
-          return '<td class="' + cls + '"' + attrs + '>' +
+          return '<td class="' + cls + '">' +
             (t.total_yen === null
               ? '—' : fmtYenAsMan(t.total_yen)) + '</td>';
         }).join('') +
