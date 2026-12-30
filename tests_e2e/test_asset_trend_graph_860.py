@@ -33,6 +33,11 @@ def test_asset_trend_graph_flow(page, app_server):
     expect(page.locator("#kpi-area")).to_contain_text("資産が尽きる年齢")
     expect(page.locator("#yearly-table tbody tr")).to_have_count(10)
     expect(page.locator("#legend")).to_contain_text("組み合わせ2")
+    # 「試算の前提」見出しは残り、横の説明文は無い（Issue #878）。
+    expect(page.get_by_role(
+        "heading", name="試算の前提", exact=True)).to_be_visible()
+    expect(page.locator("body")).not_to_contain_text(
+        "編集中の組み合わせだけの前提です")
 
     # 追加は編集中の複製で、追加したものが編集中になる。
     page.get_by_role("button", name="＋ 組み合わせを追加").click()

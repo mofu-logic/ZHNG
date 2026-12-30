@@ -384,6 +384,9 @@ def test_page_menu_notes_and_no_mock_text(client):
             "公的年金は資産に含めず、受給開始年齢から、",
             "月額の12倍を年間収入として"):
         assert note in html
+    # 「試算の前提」見出しは残し、横の説明文は無い（Issue #878）。
+    assert "<h3>試算の前提</h3>" in html
+    assert "編集中の組み合わせだけの前提です" not in html
     assert "モック" not in html
     assert "確認点" not in html
     assert "（グラフに表示中）" not in html
