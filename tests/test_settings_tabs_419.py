@@ -35,6 +35,7 @@ import pytest
 from conftest import seed_settings, seed_stock_holding
 
 GENERAL_SECTIONS = [
+    "操作",
     "KPI",
     "KPIカード",
     "優待",

@@ -493,7 +493,7 @@
           pressedAt,
           skillOpt ? (skillOpt.dataset.skillName || '') : '',
           connOpt ? (connOpt.dataset.model || '') : '');
-        showDialog({title: 'AI相談', message: 'AI相談を開始しました。データの準備をしています。回答ができたら履歴から見られます。'});
+        showDialog({title: 'AI相談', message: 'AI相談を開始しました。データの準備をしています。回答ができたら履歴から見られます。', kind: 'result', toastMessage: 'AI相談を開始しました。'});
         var submitBtn = form.querySelector('button[type="submit"]');
         await withBusy(submitBtn, async function () {
           var r;
@@ -805,7 +805,7 @@
           delete correctionPending[f.id];
           // 影響プレビューを伴う訂正の結果は、DESIGN.md「結果表示」の
           // 型により結果ダイアログで伝える（閉じたら節を差し替える）。
-          await showDialog({title: '訂正しました', message: '保有状態を訂正しました。'});
+          await showDialog({title: '訂正しました', message: {{ (code ~ ' ' ~ (stock.name if stock else '') ~ ' の保有状態を訂正しました。')|tojson }}, kind: 'result'});
           await refreshStockSections();
         });
       }

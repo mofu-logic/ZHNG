@@ -242,6 +242,8 @@
         await showDialog({
           title: '登録しました',
           message: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
+          kind: 'result',
+          toastMessage: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。',
         });
         // 再読み込みせずその場で行を差し替える（#832。再読み込みは
         // 画面切り替えのクロスフェードとスクロールの跳びでブレて

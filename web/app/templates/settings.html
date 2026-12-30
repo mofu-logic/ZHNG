@@ -11,6 +11,21 @@
 <div class="note">項目を変更すると、その時点で保存され即座に反映されます。</div>
 <div id="settings-save-error-general" class="inline-error is-hidden" role="alert"></div>
 <form id="settings-form">
+  <h2>操作</h2>
+  <div class="section-body">
+  <div class="tblwrap maxw-640">
+  <table>
+    <tbody>
+      <tr>
+        <th scope="row" class="kv-head"><label for="settings-hide_result_dialog">操作結果のダイアログを表示しない</label></th>
+        <td class="switch-cell"><input type="checkbox" class="switch" id="settings-hide_result_dialog" name="hide_result_dialog" {% if hide_result_dialog %}checked{% endif %}></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note maxw-640">追加・削除などの成功を知らせるダイアログを省略してトーストを表示します。確認とエラーのダイアログは表示されます。</div>
+  </div>
+
   <h2>KPI</h2>
   <div class="section-body">
   <div class="tblwrap maxw-640">
@@ -647,6 +662,7 @@
     'otel_enabled': otel_enabled,
     'otel_endpoint': otel_endpoint if otel_endpoint else none,
     'swagger_enabled': swagger_enabled,
+    'hide_result_dialog': hide_result_dialog,
     'benefit_deadline_alert_days': benefit_deadline_alert_days,
   }|tojson }};
   const FIELD_LABELS = {
@@ -750,6 +766,7 @@
         ? strOrNull(otelEndpoint.value)
         : currentSettings.otel_endpoint,
       swagger_enabled: bool(settingsForm.querySelector('[name="swagger_enabled"]'), 'swagger_enabled'),
+      hide_result_dialog: bool(settingsForm.querySelector('[name="hide_result_dialog"]'), 'hide_result_dialog'),
       benefit_deadline_alert_days: num(settingsForm.querySelector('[name="benefit_deadline_alert_days"]'), 'benefit_deadline_alert_days'),
     };
   }
@@ -836,6 +853,9 @@
     }
     const view = await r.json();
     applySavedView(view);
+    // 切り替えた直後の操作にも効くよう、共通スクリプトの
+    // フラグ（base.html）も保存値に追随させる（#920）。
+    hideResultDialog = Boolean(view.hide_result_dialog);
     clearSettingsError();
     showToast('保存しました');
   }
@@ -1012,6 +1032,7 @@
       await showDialog({
         title: '追加しました',
         message: name + ' を追加しました。',
+        kind: 'result',
       });
       await refreshPageRegions(['brokers-section']);
       return;
