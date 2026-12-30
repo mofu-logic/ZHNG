@@ -1,8 +1,8 @@
 """Issue #872: 資産推移グラフの組み合わせまわりの見え方（案B）。
 
 1280px で、組み合わせツールバーがラベル横並びのまま1行に収まる
-こと、選択欄・前提入力欄が拡大されていること、最長ラベルが
-折り返しても入力欄の位置がそろうこと、「資産推移」見出しが
+こと、選択欄・前提入力欄が拡大されていること、前提入力欄が2列で
+同じ行の入力欄の位置がそろうこと（#881でラベル横並び化）、「資産推移」見出しが
 グラフ枠の上にあること、拡大後も切り替え・名前変更・前提変更が
 操作できることを実ブラウザで確認する。
 """
@@ -39,11 +39,9 @@ MEASURE = """
     assumpInput: cs('#edit-contrib-age'),
     hint: cs('.trend-assump-grid .hint'),
     unit: cs('.lg-unit span'),
-    row1Tops: ['#edit-start-age', '#edit-yield-main',
-               '#edit-yield-pension', '#edit-cash-reserve']
+    row1Tops: ['#edit-start-age', '#edit-yield-main']
       .map((sel) => cs(sel).top),
-    row2Tops: ['#edit-inflation-living-housing', '#edit-inflation-tax',
-               '#edit-pension-age', '#edit-contrib-age']
+    row2Tops: ['#edit-inflation-living-housing', '#edit-inflation-tax']
       .map((sel) => cs(sel).top),
     heading: heading ? {
       fontSize: getComputedStyle(heading).fontSize,
@@ -95,7 +93,7 @@ def test_combo_toolbar_large_inputs_at_1280(page, app_server):
     assert m["hint"]["fontSize"] == "14px"
     assert m["unit"]["fontSize"] == "14px"
 
-    # 最長ラベルが折り返しても、同じ行の入力欄の上端がそろう。
+    # 同じ行の入力欄の上端がそろう（2列・ラベル横並び）。
     for tops in (m["row1Tops"], m["row2Tops"]):
         assert max(tops) - min(tops) < 2
 

@@ -27,19 +27,19 @@
     </div>
     <p class="note" id="editing-note"></p>
     <div class="trend-select-grid">
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-asset">資産と収入</label>
         <select id="edit-asset"></select>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-living">生活費</label>
         <select id="edit-living"></select>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-housing">住居費・個別費用</label>
         <select id="edit-housing"></select>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-tax">税・社会保険</label>
         <select id="edit-tax"></select>
       </div>
@@ -48,38 +48,38 @@
       <h3>試算の前提</h3>
     </div>
     <div class="trend-assump-grid">
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-start-age">1年目の年齢</label>
         <div class="lg-unit"><input type="number" id="edit-start-age" min="20" max="99" step="1"><span>歳</span></div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-yield-main">運用利回り（運用資産・現金資産）</label>
         <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" min="-10" max="20" step="0.1"><span>%</span></div>
         <div class="hint">「維持する現金枠」を除いた分に掛けます。</div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-yield-pension">運用利回り（年金資産）</label>
         <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" min="-10" max="20" step="0.1"><span>%</span></div>
         <div class="hint">確定拠出年金・iDeCoに掛けます。</div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-cash-reserve">維持する現金枠</label>
         <div class="lg-unit"><input type="number" id="edit-cash-reserve" min="0" step="10"><span>万円</span></div>
         <div class="hint">緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。</div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-inflation-living-housing">生活費・住居費・個別費用の上昇率</label>
         <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-living-housing" min="-5" max="20" step="0.1"><span>%</span></div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-inflation-tax">税・社会保険の上昇率</label>
         <div class="lg-unit"><span>年率</span><input type="number" id="edit-inflation-tax" min="-5" max="20" step="0.1"><span>%</span></div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-pension-age">公的年金の受給開始年齢</label>
         <div class="lg-unit"><input type="number" id="edit-pension-age" min="60" max="75" step="1"><span>歳</span></div>
       </div>
-      <div class="lg-field">
+      <div class="lg-field lg-field-row">
         <label for="edit-contrib-age">確定拠出年金・iDeCoの掛け金の終了年齢</label>
         <div class="lg-unit"><input type="number" id="edit-contrib-age" min="20" max="100" step="1"><span>歳まで</span></div>
       </div>
