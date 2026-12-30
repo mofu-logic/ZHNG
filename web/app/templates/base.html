@@ -114,6 +114,11 @@
     }, 1000);
   }
 
+  // 操作結果ダイアログを表示しない設定（#920、既定OFF）。
+  // 設定画面で切り替えた直後にも効くよう let にし、保存成功時に
+  // 設定画面側が更新する。
+  let hideResultDialog = {{ 'true' if hide_result_dialog else 'false' }};
+
   // Modern modal dialog (replaces alert/confirm). Native <dialog>
   // opened with showModal(): the browser provides the top layer,
   // inert background, focus trap, Esc and focus return. Resolves
@@ -123,7 +128,18 @@
   // closedby support (a click outside the dialog box, so clicks
   // on the dialog padding do not close it, as before).
   let showDialogSeq = 0;
-  function showDialog({title, message, okText = 'OK', cancelText = null, danger = false}) {
+  // kind: 'result' は成功結果ダイアログ（追加・登録・削除・取消・
+  // 訂正・完了、AI相談の開始）。設定「操作結果のダイアログを
+  // 表示しない」がONのときは、ダイアログを省略して操作した対象を
+  // 含む文面のトーストに置き換える（DESIGN.md「結果表示」の
+  // 例外）。確認・エラー・インポート結果には kind を付けず、
+  // 設定によらず表示する。toastMessage は、ダイアログ本文が
+  // 長い場合にトースト用の短い文面（対象名入り）を渡すためのもの。
+  function showDialog({title, message, okText = 'OK', cancelText = null, danger = false, kind = null, toastMessage = null}) {
+    if (kind === 'result' && hideResultDialog) {
+      showToast(toastMessage || message);
+      return Promise.resolve(true);
+    }
     return new Promise(resolve => {
       const dlg = document.createElement('dialog');
       dlg.className = 'dlg';
@@ -280,6 +296,7 @@
     await showDialog({
       title: typeof resultTitle === 'function' ? resultTitle(result) : resultTitle,
       message: typeof resultMessage === 'function' ? resultMessage(result) : resultMessage,
+      kind: 'result',
     });
     return true;
   }
