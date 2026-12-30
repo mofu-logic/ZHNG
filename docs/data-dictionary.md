@@ -1009,7 +1009,11 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 保持する（定性情報は会計基準によらないため）。
 
 項目キー（正は `web/app/edinet_financial_items.py` の
-`QUALITATIVE_ITEM_KEYS`、17項目）：従来の5項目に加え、
+`QUALITATIVE_ITEM_KEYS`、17項目）：`dividend_policy`
+（配当政策）、`business_description`（事業の内容）、
+`major_shareholders`（大株主）、
+`shareholding_by_category`（所有者別状況）、
+`business_policy`（経営方針）に加え、
 `business_risks`（事業等のリスク）、
 `management_analysis`（MD&A）、
 `sustainability`（サステナビリティの考え方・取組）、
