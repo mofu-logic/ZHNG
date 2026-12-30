@@ -13,17 +13,20 @@
     <span class="note">リストボックスで切り替えて1つずつ編集します。組み合わせを増やしても、この入力欄は縦に伸びません。</span>
   </div>
   <div class="section-body">
+    <p class="note" id="trend-unsaved" role="status" hidden></p>
     <div class="trend-combo-toolbar">
       <div class="lg-field lg-field-row">
         <label for="combo-switch">編集する組み合わせ</label>
         <select id="combo-switch" aria-describedby="editing-note"></select>
       </div>
+      <span class="trend-dirty" id="combo-dirty" hidden>● 未保存</span>
       <div class="lg-field lg-field-row">
         <label for="combo-name">組み合わせ名</label>
         <input type="text" id="combo-name" maxlength="30">
       </div>
-      <button type="button" id="add-combo">＋ 組み合わせを追加</button>
-      <button type="button" class="subdangerbtn" id="delete-combo">この組み合わせを削除</button>
+      <button type="button" id="add-combo">名前をつけて追加</button>
+      <button type="button" class="subbtn" id="overwrite-combo" disabled>上書き保存</button>
+      <button type="button" class="subdangerbtn" id="delete-combo">削除</button>
     </div>
     <p class="note" id="editing-note"></p>
     <div class="trend-select-grid">
@@ -132,12 +135,38 @@
   </div>
 </section>
 
+<dialog class="dlg" id="add-combo-dialog" aria-labelledby="add-combo-title" closedby="any">
+  <div class="dlg-title" id="add-combo-title">名前をつけて追加</div>
+  <p class="dlg-msg">編集中の組み合わせを複製して、新しい組み合わせを追加します。</p>
+  <form class="addform stack-form" id="add-combo-form">
+    <div class="inline-error" id="add-combo-error" role="alert"></div>
+    <label>名前
+      <input type="text" id="add-combo-name" maxlength="30" required autocomplete="off" autofocus>
+      <span class="hint">同じ名前では保存できません。</span>
+    </label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="add-combo-cancel">キャンセル</button>
+    <button type="button" id="add-combo-submit">追加</button>
+  </div>
+</dialog>
+
 <script src="/static/chart.umd.min.js"></script>
 <script>
 (function () {
   'use strict';
   const MAX_COMBOS = 5;
+  const COMBO_FIELDS = ['name', 'is_visible', 'asset_state_id',
+    'living_expense_state_id', 'housing_expense_state_id',
+    'tax_expense_state_id', 'start_age', 'yield_main_percent',
+    'yield_pension_percent', 'cash_reserve_yen',
+    'inflation_living_housing_percent', 'inflation_tax_percent',
+    'pension_start_age', 'contribution_end_age'];
   let view = null;
+  // 編集中の組み合わせの下書き（#880）。保存済みは view.combinations
+  // が持ち、編集は下書きだけを変えてプレビューで描き直す。
+  let draft = null;
+  let previewSeq = 0;
   let chart = null;
   const errorEl = document.getElementById('trend-error');
 
@@ -162,27 +191,61 @@
   }
   function comboPayload(combo, over) {
     const payload = {};
-    ['name', 'is_visible', 'asset_state_id',
-     'living_expense_state_id', 'housing_expense_state_id',
-     'tax_expense_state_id', 'start_age', 'yield_main_percent',
-     'yield_pension_percent', 'cash_reserve_yen',
-     'inflation_living_housing_percent', 'inflation_tax_percent',
-     'pension_start_age', 'contribution_end_age',
-    ].forEach(k => { payload[k] = combo[k]; });
+    COMBO_FIELDS.forEach(k => { payload[k] = combo[k]; });
     return Object.assign(payload, over || {});
+  }
+  function effectiveCombo() {
+    return Object.assign({}, editingCombo(), draft);
+  }
+  function isDirty() {
+    if (!draft) return false;
+    const saved = editingCombo();
+    return COMBO_FIELDS.some(k => draft[k] !== saved[k]);
+  }
+  // 失敗を画面内エラーで示す経路用。apiJson はダイアログを出す
+  // ため、下書きを残す操作ではこちらを使う（資産・費用と同じ）。
+  async function apiInline(method, url, obj, failMsg) {
+    let r;
+    try {
+      r = await fetch(url, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: obj === undefined ? undefined : JSON.stringify(obj),
+      });
+    } catch (err) {
+      throw new Error('通信状態を確認してください。');
+    }
+    const body = await r.json().catch(() => null);
+    if (!r.ok) {
+      throw new Error(apiFailureMessage(body, r.status, failMsg));
+    }
+    return body;
   }
   async function reload() {
     render(await apiJson('GET', '/api/v1/asset-trend-graph',
                          undefined, '表示できませんでした'));
   }
-  async function saveCombo(combo, over) {
+  // 下書きを変えてサーバの試算でプレビューを描き直す。失敗したら
+  // 下書きを変える前に戻し、理由を画面内エラーで示す。
+  async function updateDraft(over) {
+    const prev = draft;
+    draft = Object.assign({}, draft, over);
+    renderControls();
+    const seq = ++previewSeq;
     try {
-      render(await apiJson(
-        'PUT', '/api/v1/asset-trend-combinations/' + combo.id,
-        comboPayload(combo, over)));
+      const next = await apiInline(
+        'POST', '/api/v1/asset-trend-graph/preview',
+        Object.assign(
+          {combination_id: view.editing_combination_id}, draft),
+        '表示できませんでした');
+      if (seq !== previewSeq) return;
       errorEl.textContent = '';
+      render(next, true);
     } catch (e) {
-      await reload();
+      if (seq !== previewSeq) return;
+      draft = prev;
+      errorEl.textContent = e.message;
+      render(view, true);
     }
   }
 
@@ -200,18 +263,34 @@
   }
 
   function renderControls() {
-    const editing = editingCombo();
+    const saved = editingCombo();
+    const editing = effectiveCombo();
+    const dirty = isDirty();
     const switchEl = document.getElementById('combo-switch');
     switchEl.innerHTML = view.combinations.map(c =>
       '<option value="' + c.id + '"' +
-      (c.id === editing.id ? ' selected' : '') + '>' +
+      (c.id === saved.id ? ' selected' : '') + '>' +
       escapeHtml(c.name) + '</option>').join('');
+    document.getElementById('combo-dirty').hidden = !dirty;
+    const banner = document.getElementById('trend-unsaved');
+    banner.hidden = !dirty;
+    if (dirty) {
+      banner.innerHTML = '';
+      const strong = document.createElement('strong');
+      strong.textContent = '「' + saved.name
+        + '」に未保存の変更があります。';
+      banner.append(strong, document.createTextNode(
+        '編集は下書きで、「上書き保存」を押すまで保存済みの'
+        + '組み合わせは変わりません。グラフは編集中の前提で'
+        + '表示しています。'));
+    }
     document.getElementById('combo-name').value = editing.name;
     const addBtn = document.getElementById('add-combo');
     addBtn.disabled = view.combinations.length >= MAX_COMBOS;
     addBtn.textContent = view.combinations.length >= MAX_COMBOS
-      ? '＋ 組み合わせを追加（最大' + MAX_COMBOS + 'つ）'
-      : '＋ 組み合わせを追加';
+      ? '名前をつけて追加（最大' + MAX_COMBOS + 'つ）'
+      : '名前をつけて追加';
+    document.getElementById('overwrite-combo').disabled = !dirty;
     document.getElementById('delete-combo').disabled =
       view.combinations.length <= 1;
     document.getElementById('editing-note').textContent =
@@ -223,19 +302,20 @@
     visibleList.innerHTML = '';
     view.combinations.forEach(combo => {
       const style = styleOf(combo.id);
+      const effective = combo.id === saved.id ? editing : combo;
       const label = document.createElement('label');
       label.className = 'trend-visible-chip' +
-        (combo.id === editing.id ? ' editing' : '');
+        (combo.id === saved.id ? ' editing' : '');
       const box = document.createElement('input');
       box.type = 'checkbox';
-      box.checked = combo.is_visible;
+      box.checked = effective.is_visible;
       box.setAttribute('aria-label',
-                       combo.name + 'をグラフに表示');
+                       effective.name + 'をグラフに表示');
       box.addEventListener('change', () => {
-        saveCombo(combo, {is_visible: box.checked});
+        toggleVisible(combo, box.checked);
       });
       label.append(box, lineSample(style.color, style.dash),
-                   document.createTextNode(combo.name));
+                   document.createTextNode(effective.name));
       visibleList.appendChild(label);
     });
 
@@ -275,6 +355,41 @@
       editing.pension_start_age;
     document.getElementById('edit-contrib-age').value =
       editing.contribution_end_age;
+  }
+
+  // 「グラフに表示」の切り替え。編集中は下書きに含め、編集中で
+  // ない組み合わせはその組み合わせだけ即時保存する。全部非表示の
+  // 判定は下書き込みの実効表示で行う（#880）。
+  async function toggleVisible(combo, checked) {
+    const saved = editingCombo();
+    const effectiveVisible = view.combinations.map(c =>
+      c.id === combo.id ? checked
+        : c.id === saved.id ? draft.is_visible : c.is_visible);
+    if (!effectiveVisible.some(Boolean)) {
+      errorEl.textContent =
+        'すべての組み合わせを非表示にはできません。';
+      renderControls();
+      return;
+    }
+    if (combo.id === saved.id) {
+      await updateDraft({is_visible: checked});
+      return;
+    }
+    previewSeq++;
+    try {
+      const next = await apiInline(
+        'PUT', '/api/v1/asset-trend-combinations/' + combo.id
+          + '/visibility',
+        {is_visible: checked,
+         draft: isDirty() ? Object.assign(
+           {combination_id: saved.id}, draft) : null},
+        '保存できませんでした');
+      errorEl.textContent = '';
+      render(next, true);
+    } catch (e) {
+      errorEl.textContent = e.message;
+      render(view, true);
+    }
   }
 
   function renderKpis() {
@@ -457,7 +572,7 @@
   }
 
   function renderTable() {
-    const editing = editingCombo();
+    const editing = effectiveCombo();
     document.getElementById('table-sub').textContent =
       '5年ごとと100歳。年間出費・公的年金収入は編集中の「' +
       editing.name + '」の値、総資産はグラフに表示中の組み合わせです。';
@@ -490,8 +605,11 @@
     }).join('');
   }
 
-  function render(next) {
+  function render(next, keepDraft) {
     view = next;
+    if (!keepDraft || !draft) {
+      draft = comboPayload(editingCombo());
+    }
     const notices = document.getElementById('trend-notices');
     notices.innerHTML = view.notices.map(n =>
       '<p class="note">' + escapeHtml(n) + '</p>').join('');
@@ -504,15 +622,51 @@
 
   document.getElementById('combo-switch')
     .addEventListener('change', async function () {
+      const targetId = Number(this.value);
+      if (targetId === view.editing_combination_id) return;
+      if (isDirty()) {
+        const ok = await showDialog({
+          title: '未保存の変更があります',
+          message: '「' + editingCombo().name
+            + '」の未保存の変更を破棄して切り替えますか？',
+          okText: '破棄して切り替える',
+          cancelText: 'キャンセル',
+        });
+        if (!ok) {
+          this.value = String(view.editing_combination_id);
+          return;
+        }
+      }
+      previewSeq++;
       try {
-        render(await apiJson(
+        const next = await apiInline(
           'PUT', '/api/v1/asset-trend-graph/editing',
-          {combination_id: Number(this.value)}));
-      } catch (e) { await reload(); }
+          {combination_id: targetId}, '切り替えられませんでした');
+        errorEl.textContent = '';
+        render(next);
+      } catch (e) {
+        errorEl.textContent = e.message;
+        render(view, true);
+      }
     });
   document.getElementById('combo-name')
     .addEventListener('change', function () {
-      saveCombo(editingCombo(), {name: this.value});
+      const name = this.value.trim();
+      if (!name) {
+        errorEl.textContent = '組み合わせ名を入力してください。';
+        renderControls();
+        return;
+      }
+      if (view.combinations.some(c =>
+          c.id !== view.editing_combination_id
+          && c.name === name)) {
+        errorEl.textContent = '「' + name
+          + '」はすでに使われています。'
+          + '別の名前を入力してください。';
+        renderControls();
+        return;
+      }
+      updateDraft({name: name});
     });
   [['edit-asset', 'asset_state_id'],
    ['edit-living', 'living_expense_state_id'],
@@ -523,60 +677,150 @@
       .addEventListener('change', function () {
         const over = {};
         over[key] = this.value === '' ? null : Number(this.value);
-        saveCombo(editingCombo(), over);
+        updateDraft(over);
       });
   });
-  [['edit-start-age', 'start_age', v => Math.round(v)],
-   ['edit-yield-main', 'yield_main_percent', v => v],
-   ['edit-yield-pension', 'yield_pension_percent', v => v],
+  // 範囲はサーバの検証（schemas.py）とそろえ、範囲外は下書きを
+  // 壊さず入力前の値に戻す。
+  [['edit-start-age', 'start_age', v => Math.round(v), 20, 99],
+   ['edit-yield-main', 'yield_main_percent', v => v, -10, 20],
+   ['edit-yield-pension', 'yield_pension_percent', v => v, -10, 20],
    ['edit-cash-reserve', 'cash_reserve_yen',
-    v => Math.round(v * 10000)],
+    v => Math.round(v * 10000), 0, 10000000000],
    ['edit-inflation-living-housing',
-    'inflation_living_housing_percent', v => v],
-   ['edit-inflation-tax', 'inflation_tax_percent', v => v],
-   ['edit-pension-age', 'pension_start_age', v => Math.round(v)],
+    'inflation_living_housing_percent', v => v, -5, 20],
+   ['edit-inflation-tax', 'inflation_tax_percent', v => v, -5, 20],
+   ['edit-pension-age', 'pension_start_age',
+    v => Math.round(v), 60, 75],
    ['edit-contrib-age', 'contribution_end_age',
-    v => Math.round(v)],
-  ].forEach(([id, key, convert]) => {
+    v => Math.round(v), 20, 100],
+  ].forEach(([id, key, convert, min, max]) => {
     document.getElementById(id)
       .addEventListener('change', function () {
         const value = parseFloat(this.value);
         if (!isFinite(value)) {
           errorEl.textContent =
             '数値を入力してください。入力前の値に戻しました。';
-          render(view);
+          renderControls();
+          return;
+        }
+        const converted = convert(value);
+        if (converted < min || converted > max) {
+          errorEl.textContent = '入力内容が正しくありません。'
+            + '入力前の値に戻しました。';
+          renderControls();
           return;
         }
         const over = {};
-        over[key] = convert(value);
-        saveCombo(editingCombo(), over);
+        over[key] = converted;
+        updateDraft(over);
       });
   });
-  document.getElementById('add-combo')
+
+  // 上書き保存：下書きで保存済みを置き換える。失敗は画面内
+  // エラーで下書きを残す。
+  document.getElementById('overwrite-combo')
     .addEventListener('click', async function () {
       const btn = this;
+      previewSeq++;
+      const saved = editingCombo();
       await withBusy(btn, async () => {
         try {
-          render(await apiJson(
-            'POST', '/api/v1/asset-trend-combinations',
-            {source_combination_id: view.editing_combination_id}));
-        } catch (e) { await reload(); }
+          const next = await apiInline(
+            'PUT', '/api/v1/asset-trend-combinations/' + saved.id,
+            draft, '上書き保存できませんでした');
+          errorEl.textContent = '';
+          const savedName = draft.name;
+          render(next);
+          showToast('「' + savedName + '」を上書き保存しました');
+        } catch (e) {
+          errorEl.textContent = '「' + saved.name
+            + '」を上書き保存できませんでした。' + e.message
+            + '下書きはそのまま残しています。';
+        }
       });
-      // withBusy がラベルと disabled を処理前の状態へ戻すため、
-      // 最大5つ到達時の無効表示など、表示中の組み合わせ数に
-      // 合わせて再適用する（#869）。
+      // withBusy が disabled を戻すため、未保存の有無に合わせる。
       if (view) renderControls();
     });
+
+  // 名前をつけて追加：編集中（下書きがあれば下書き）を複製する。
+  const addDialog = document.getElementById('add-combo-dialog');
+  const addName = document.getElementById('add-combo-name');
+  const addError = document.getElementById('add-combo-error');
+  function autoComboName() {
+    const taken = new Set(view.combinations.map(c => c.name));
+    let number = 1;
+    while (taken.has('組み合わせ' + number)) number++;
+    return '組み合わせ' + number;
+  }
+  document.getElementById('add-combo')
+    .addEventListener('click', () => {
+      addName.value = autoComboName();
+      addError.textContent = '';
+      openFormDialog(addDialog);
+      addName.focus();
+      addName.select();
+    });
+  document.getElementById('add-combo-cancel')
+    .addEventListener('click', () => closeFormDialog(addDialog));
+  async function submitAddCombo() {
+    const name = addName.value.trim();
+    if (!name) {
+      addError.textContent = '名前を入力してください。';
+      addName.focus();
+      return;
+    }
+    if (view.combinations.some(c => c.name === name)) {
+      addError.textContent = '「' + name
+        + '」はすでに使われています。'
+        + '別の名前を入力してください。';
+      addName.focus();
+      addName.select();
+      return;
+    }
+    const submitBtn = document.getElementById('add-combo-submit');
+    previewSeq++;
+    await withBusy(submitBtn, async () => {
+      try {
+        const next = await apiInline(
+          'POST', '/api/v1/asset-trend-combinations',
+          {source_combination_id: view.editing_combination_id,
+           name: name, draft: draft},
+          '追加できませんでした');
+        errorEl.textContent = '';
+        closeFormDialog(addDialog);
+        render(next);
+        showToast('「' + name + '」を追加しました');
+        const nameEl = document.getElementById('combo-name');
+        nameEl.focus();
+        nameEl.select();
+      } catch (e) {
+        addError.textContent = e.message;
+        addName.focus();
+        addName.select();
+      }
+    });
+  }
+  document.getElementById('add-combo-submit')
+    .addEventListener('click', submitAddCombo);
+  document.getElementById('add-combo-form')
+    .addEventListener('submit', event => {
+      event.preventDefault();
+      submitAddCombo();
+    });
+
   document.getElementById('delete-combo')
     .addEventListener('click', async function () {
       const combo = editingCombo();
-      await runDeleteFlow({
+      previewSeq++;
+      const done = await runDeleteFlow({
         enabled: true,
         confirm: () => showDialog({
-          title: '組み合わせを削除しますか？',
-          message: '「' + combo.name + '」を削除します。' +
-            'よろしいですか？',
-          okText: '削除する',
+          title: '組み合わせの削除',
+          message: '「' + combo.name + '」を削除します。'
+            + '削除すると戻せません。グラフと年次推移表からも'
+            + '消えます。よろしいですか？',
+          okText: '削除',
           cancelText: 'キャンセル',
           danger: true,
         }),
@@ -589,6 +833,9 @@
         resultTitle: '削除しました',
         resultMessage: '「' + combo.name + '」を削除しました。',
       });
+      if (done) {
+        document.getElementById('combo-switch').focus();
+      }
     });
 
   // 共通スクリプト（apiJson 等）は base.html の末尾で読み込まれる

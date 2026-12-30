@@ -330,17 +330,30 @@ def _table_rows(editing_rows, visible):
     return rows
 
 
-def trend_view(conn):
-    """画面とAPI共通の表示（組み合わせ・系列・カード・表）を返す。"""
+def trend_view(conn, draft=None):
+    """画面とAPI共通の表示（組み合わせ・系列・カード・表）を返す。
+
+    draft（{"combination_id": ..., 値...}、Issue #880）がある
+    ときは、その組み合わせだけ下書きの値で系列・カード・年次表を
+    組み立てる（プレビュー）。組み合わせ一覧は保存済みのまま返し、
+    下書きは保存しない。
+    """
     _ensure_combinations(conn)
     combos = _combinations(conn)
     options = _saved_options(conn)
     notices = _resolve_fallbacks(conn, combos, options)
     editing_id = _editing_id(conn, combos)
+    effective = combos
+    if draft is not None:
+        effective = [
+            {**combo, **{key: draft[key] for key in _COMBO_COLUMNS}}
+            if combo["id"] == draft["combination_id"] else combo
+            for combo in combos
+        ]
     simulated = {}
     visible = []
     cache = {}
-    for index, combo in enumerate(combos):
+    for index, combo in enumerate(effective):
         rows = _simulate_combo(conn, combo, cache)
         simulated[combo["id"]] = rows
         if combo["is_visible"]:
@@ -382,6 +395,70 @@ def _validate_selections(conn, values):
                 f"「{current}」か、保存済みの中から選び直してください。")
 
 
+def _validate_name_unique(combos, name, exclude_id=None):
+    """名前の重複をアプリ側で止める（Issue #880）。
+
+    既存データに重複があっても移行で壊さないため、DB制約は
+    付けず、保存・追加のときにだけ検証する。
+    """
+    if any(c["name"] == name and c["id"] != exclude_id
+           for c in combos):
+        raise CombinationValidationError(
+            f"「{name}」はすでに使われています。"
+            "別の名前を入力してください。")
+
+
+def _validate_some_visible(combos, overrides):
+    """実効表示（下書き込み）で1つ以上表示が残るか確かめる。"""
+    if not any(overrides.get(c["id"], c["is_visible"])
+               for c in combos):
+        raise CombinationValidationError(
+            "グラフに表示する組み合わせが1つも無くなります。"
+            "表示する組み合わせを1つ以上残してください。")
+
+
+def preview_combination(conn, draft):
+    """下書きの前提で表示を組み立てる（保存しない、Issue #880）。"""
+    _ensure_combinations(conn)
+    combos = _combinations(conn)
+    if not any(c["id"] == draft["combination_id"] for c in combos):
+        raise CombinationNotFound(draft["combination_id"])
+    _validate_selections(conn, draft)
+    _validate_some_visible(
+        combos, {draft["combination_id"]: draft["is_visible"]})
+    return trend_view(conn, draft=draft)
+
+
+def set_visibility(conn, combination_id, is_visible, draft=None):
+    """編集中でない組み合わせの表示フラグだけ即時保存する。
+
+    全部非表示の判定は下書き込みの実効表示で行い、返る表示も
+    下書きのプレビューを保つ（Issue #880）。
+    """
+    _ensure_combinations(conn)
+    combos = _combinations(conn)
+    if not any(c["id"] == combination_id for c in combos):
+        raise CombinationNotFound(combination_id)
+    if draft is not None:
+        if not any(c["id"] == draft["combination_id"]
+                   for c in combos):
+            raise CombinationNotFound(draft["combination_id"])
+        _validate_selections(conn, draft)
+    overrides = {combination_id: is_visible}
+    if draft is not None:
+        # 下書きの表示が実効表示。対象が下書きの組み合わせでも
+        # プレビューでは下書きが勝つ。
+        overrides[draft["combination_id"]] = draft["is_visible"]
+    _validate_some_visible(combos, overrides)
+    conn.execute(
+        "UPDATE asset_trend_combinations SET is_visible = %s"
+        " WHERE id = %s",
+        (is_visible, combination_id),
+    )
+    conn.commit()
+    return trend_view(conn, draft=draft)
+
+
 def update_combination(conn, combination_id, values):
     """組み合わせの名前・選択・前提・表示フラグを更新する。"""
     _ensure_combinations(conn)
@@ -389,12 +466,10 @@ def update_combination(conn, combination_id, values):
     if not any(c["id"] == combination_id for c in combos):
         raise CombinationNotFound(combination_id)
     _validate_selections(conn, values)
-    if not values["is_visible"] and not any(
-            c["is_visible"] for c in combos
-            if c["id"] != combination_id):
-        raise CombinationValidationError(
-            "グラフに表示する組み合わせが1つも無くなります。"
-            "表示する組み合わせを1つ以上残してください。")
+    _validate_name_unique(combos, values["name"],
+                          exclude_id=combination_id)
+    _validate_some_visible(
+        combos, {combination_id: values["is_visible"]})
     assignments = ", ".join(f"{key} = %s" for key in _COMBO_COLUMNS)
     conn.execute(
         f"UPDATE asset_trend_combinations SET {assignments}"
@@ -405,8 +480,13 @@ def update_combination(conn, combination_id, values):
     return trend_view(conn)
 
 
-def duplicate_combination(conn, source_id):
-    """編集中などの組み合わせを複製し、複製を編集中にする。"""
+def duplicate_combination(conn, source_id, name=None, draft=None):
+    """編集中などの組み合わせを複製し、複製を編集中にする。
+
+    name を指定したらその名前で追加し、重複は止める。draft が
+    あれば下書きの内容を複製し、元の保存済みは変えない
+    （Issue #880）。複製はグラフに表示する状態で作る。
+    """
     _ensure_combinations(conn)
     combos = _combinations(conn)
     source = next((c for c in combos if c["id"] == source_id), None)
@@ -416,8 +496,19 @@ def duplicate_combination(conn, source_id):
         raise CombinationConflictError(
             f"組み合わせは最大{MAX_COMBINATIONS}つまでです。"
             "不要な組み合わせを削除してから追加してください。")
-    values = {key: source[key] for key in _COMBO_COLUMNS}
-    values["name"] = f"組み合わせ{len(combos) + 1}"
+    if draft is not None:
+        _validate_selections(conn, draft)
+        values = {key: draft[key] for key in _COMBO_COLUMNS}
+    else:
+        values = {key: source[key] for key in _COMBO_COLUMNS}
+    if name is None:
+        taken = {c["name"] for c in combos}
+        number = 1
+        while f"組み合わせ{number}" in taken:
+            number += 1
+        name = f"組み合わせ{number}"
+    _validate_name_unique(combos, name)
+    values["name"] = name
     values["is_visible"] = True
     values["sort_order"] = max(c["sort_order"] for c in combos) + 1
     columns = ", ".join(values)
@@ -459,7 +550,10 @@ def delete_combination(conn, combination_id):
         "SELECT value FROM settings WHERE key = %s", (_EDITING_KEY,)
     ).fetchone()
     if row is not None and row["value"] == str(combination_id):
-        return set_editing(conn, remaining[0]["id"])
+        # 削除後は隣の組み合わせへ移る（次が無ければ前、#880）。
+        index = combos.index(target)
+        neighbor = remaining[min(index, len(remaining) - 1)]
+        return set_editing(conn, neighbor["id"])
     return trend_view(conn)
 
 

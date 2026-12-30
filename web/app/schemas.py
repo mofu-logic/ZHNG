@@ -912,8 +912,23 @@ class AssetTrendCombinationUpdateIn(BaseModel):
     contribution_end_age: int = Field(ge=20, le=100)
 
 
+class AssetTrendCombinationDraftIn(AssetTrendCombinationUpdateIn):
+    combination_id: int
+
+
 class AssetTrendCombinationDuplicateIn(BaseModel):
     source_combination_id: int
+    # 名前をつけて追加（Issue #880）。未指定なら重ならない
+    # 自動名。draft があれば下書きの内容を複製する。
+    name: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1,
+        max_length=30)] | None = None
+    draft: AssetTrendCombinationUpdateIn | None = None
+
+
+class AssetTrendVisibilityIn(BaseModel):
+    is_visible: bool
+    draft: AssetTrendCombinationDraftIn | None = None
 
 
 class AssetTrendEditingIn(BaseModel):
