@@ -3,7 +3,7 @@
     <tr data-code="{{ r.code }}"{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="nowrap">{{ r.category }}</td>
       <td class="code">{{ code_link(r.code) }}</td>
-      <td>{{ name_link(r.code, r.name) }}</td>
+      <td class="name-col">{{ name_link(r.code, r.name) }}</td>
       <td class="nowrap">{{ r.policy or '' }}</td>
       <td class="nowrap">{{ r.industry or '―' }}</td>
       <td class="num">{{ r.close_price|price }}</td>

@@ -1,7 +1,7 @@
 {% from "_macros.html" import code_link, memo_tip, name_link %}
   {% for r in rows %}
     <tr>
-      <td class="nowrap">{{ code_link(r.code) }} {{ name_link(r.code, r.name) }}</td>
+      <td class="name-col">{{ code_link(r.code) }} {{ name_link(r.code, r.name) }}</td>
       <td>{{ r.shareholder_no or '' }}</td>
       <td>{{ r.benefit_type or '' }}</td>
       <td class="date">{{ r.form_arrival_dates|join('、') }}</td>

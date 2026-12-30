@@ -35,12 +35,12 @@
 <div class="section-body">
 <div class="tblwrap">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">前日終値</th><th class="num">現在値</th><th class="num">騰落率</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th class="num">前日終値</th><th class="num">現在値</th><th class="num">騰落率</th></tr></thead>
   <tbody>
   {% for m in movers %}
     <tr>
       <td class="code">{{ code_link(m.code) }}</td>
-      <td>{{ name_link(m.code, m.name) }}</td>
+      <td class="name-col">{{ name_link(m.code, m.name) }}</td>
       <td class="num">{{ m.prev_price|price }}</td>
       <td class="num">{{ m.price|price }}</td>
       <td class="num {{ 'pos' if m.pct >= 0 else 'neg' }}">{{ m.pct|pcts }}</td>
@@ -60,12 +60,12 @@
 {% if changes %}
 <div class="tblwrap mt-8">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th class="num">1株配当（会社予想）</th><th class="num">配当利回り</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th class="num">1株配当（会社予想）</th><th class="num">配当利回り</th></tr></thead>
   <tbody>
   {% for c in changes %}
     <tr>
       <td class="code">{{ code_link(c.code) }}</td>
-      <td>{{ name_link(c.code, c.name) }}</td>
+      <td class="name-col">{{ name_link(c.code, c.name) }}</td>
       <td class="num">{{ c.old_div|price }} → {{ c.new_div|price }}</td>
       <td class="num">{{ c.old_yield|pctv }} → {{ c.new_yield|pctv }}</td>
     </tr>
@@ -101,12 +101,12 @@
 {% if ir_check["items"] %}
 <div class="tblwrap mt-8">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>インパクト</th><th>サマリ</th><th>内容</th><th>開示PDF</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>インパクト</th><th>サマリ</th><th>内容</th><th>開示PDF</th></tr></thead>
   <tbody>
   {% for item in ir_check["items"] %}
     <tr>
       <td class="code">{{ code_link(item.code) }}</td>
-      <td>{{ name_link(item.code, item.name) }}</td>
+      <td class="name-col">{{ name_link(item.code, item.name) }}</td>
       <td>{% set impact_class = {'高': 'impact-high', '中': 'impact-medium', '低': 'impact-low'}.get(item.impact, '') %}<span class="tag{% if impact_class %} {{ impact_class }}{% endif %}">{{ item.impact }}</span></td>
       <td>{{ item.summary }}</td>
       <td>{{ item.content or '―' }}</td>
@@ -133,12 +133,12 @@
 {% if target_hits %}
 <div class="tblwrap">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>優先度</th><th class="num">現在値</th><th class="num">希望購入価格</th><th class="num">差額</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>優先度</th><th class="num">現在値</th><th class="num">希望購入価格</th><th class="num">差額</th></tr></thead>
   <tbody>
   {% for t in target_hits %}
     <tr>
       <td class="code">{{ code_link(t.code) }}</td>
-      <td>{{ name_link(t.code, t.name) }}</td>
+      <td class="name-col">{{ name_link(t.code, t.name) }}</td>
       <td>{{ t.priority or '未設定' }}</td>
       <td class="num">{{ t.close_price|price }}</td>
       <td class="num">{{ t.target_price|price }}</td>
@@ -158,12 +158,12 @@
 {% if deadline_alerts %}
 <div class="tblwrap">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
   <tbody>
   {% for a in deadline_alerts %}
     <tr>
       <td class="code">{{ code_link(a.code) }}</td>
-      <td>{{ name_link(a.code, a.name) }}</td>
+      <td class="name-col">{{ name_link(a.code, a.name) }}</td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
       <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>

@@ -4,7 +4,7 @@
       <td class="date">{{ b.order_start_date or '―' }}</td>
       <td class="date">{{ b.executed_date or '―' }}</td>
       <td class="code">{{ code_link(b.code) }}</td>
-      <td>{{ name_link(b.code, b.name) }}</td>
+      <td class="name-col">{{ name_link(b.code, b.name) }}</td>
       <td class="nowrap">{{ order_status_tag(b.status, b.cancelled_at) }}</td>
       <td>{{ b.account_type or '' }}</td>
       <td>{{ b.broker or '' }}</td>

@@ -2,7 +2,7 @@
   {% for i in items %}
     <tr>
       <td class="code">{{ code_link(i.code) }}</td>
-      <td>{{ name_link(i.code, i.name) }}</td>
+      <td class="name-col">{{ name_link(i.code, i.name) }}</td>
       <td>{{ i.account_type or '' }}</td>
       <td>{{ i.broker or '' }}</td>
       <td class="num" data-v="{{ i.cur_price or 0 }}">{{ i.cur_price|price }}</td>

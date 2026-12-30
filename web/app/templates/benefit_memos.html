@@ -11,12 +11,12 @@
 <div class="section-body">
 <div class="tblwrap">
 <table>
-  <thead><tr><th>銘柄コード</th><th>銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>対象</th><th>期限</th><th class="num">残り日数</th></tr></thead>
   <tbody>
   {% for a in deadline_alerts %}
     <tr>
       <td class="code">{{ code_link(a.code) }}</td>
-      <td>{{ name_link(a.code, a.name) }}</td>
+      <td class="name-col">{{ name_link(a.code, a.name) }}</td>
       <td>{{ a.which }}</td>
       <td class="date">{{ a.deadline }}</td>
       <td class="num attention">{% if a.remaining_days > 0 %}あと{{ a.remaining_days }}日{% elif a.remaining_days == 0 %}本日が期限{% else %}期限切れ（{{ -a.remaining_days }}日経過）{% endif %}</td>
@@ -36,7 +36,7 @@
 <div class="tblwrap mt-10">
 <table id="benefit-memos">
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="benefit_type">型</th><th class="sortable" data-type="str" data-sort="form_arrival_dates">申込書が届いた日</th><th class="sortable" data-type="str" data-sort="application_deadline">申込期限</th><th class="sortable" data-type="str" data-sort="item_arrival_dates">優待品が届いた日</th><th class="sortable" data-type="str" data-sort="application_status">申込状態</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
+    <th class="name-col sortable" data-type="str" data-sort="code">銘柄</th><th class="sortable" data-type="str" data-sort="shareholder_no">株主番号</th><th class="sortable" data-type="str" data-sort="benefit_type">型</th><th class="sortable" data-type="str" data-sort="form_arrival_dates">申込書が届いた日</th><th class="sortable" data-type="str" data-sort="application_deadline">申込期限</th><th class="sortable" data-type="str" data-sort="item_arrival_dates">優待品が届いた日</th><th class="sortable" data-type="str" data-sort="application_status">申込状態</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th></th>
   </tr></thead>
   <tbody id="benefit-memos-tbody">
 {% include "benefit_memos_rows.html" %}
