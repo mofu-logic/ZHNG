@@ -44,9 +44,11 @@ def test_asset_trend_graph_flow(page, app_server):
     expect(page.locator("#legend")).to_contain_text("組み合わせ2")
     expect(page.get_by_role(
         "button", name="上書き保存")).to_be_disabled()
-    # 「試算の前提」見出しは残り、横の説明文は無い（#878）。
+    # 属性行（#893）では「試算の前提」見出しは無く、
+    # 属性見出しで分ける。横の説明文も無い（#878）。
     expect(page.get_by_role(
-        "heading", name="試算の前提", exact=True)).to_be_visible()
+        "heading", name="試算の前提", exact=True)).to_have_count(0)
+    expect(page.locator(".attr-head")).to_have_count(5)
     expect(page.locator("body")).not_to_contain_text(
         "編集中の組み合わせだけの前提です")
 
@@ -134,11 +136,11 @@ def test_asset_trend_graph_flow(page, app_server):
     expect(page.locator("#legend")).to_contain_text(
         "運用利回り 年率5.0%")
 
-    # 前提ラベル3件（#871）はラベル名で引けて、下書きになる。
+    # 前提ラベル3件（#871、#893で短縮）はラベル名で引けて、下書きになる。
     for label, value in (
-            ("生活費・住居費・個別費用の上昇率", "2"),
+            ("生活・住居・個別費用の上昇率", "2"),
             ("税・社会保険の上昇率", "1"),
-            ("確定拠出年金・iDeCoの掛け金の終了年齢", "62")):
+            ("確定拠出・iDeCo終了年齢", "62")):
         field = page.get_by_label(label, exact=True)
         field.fill(value)
         with page.expect_response(
@@ -148,12 +150,12 @@ def test_asset_trend_graph_flow(page, app_server):
     _overwrite(page)
     page.reload()
     expect(page.get_by_label(
-        "生活費・住居費・個別費用の上昇率", exact=True)
+        "生活・住居・個別費用の上昇率", exact=True)
     ).to_have_value("2")
     expect(page.get_by_label(
         "税・社会保険の上昇率", exact=True)).to_have_value("1")
     expect(page.get_by_label(
-        "確定拠出年金・iDeCoの掛け金の終了年齢", exact=True)
+        "確定拠出・iDeCo終了年齢", exact=True)
     ).to_have_value("62")
 
     # 範囲外の数値は画面内エラーで入力前に戻り、下書きは壊れない。

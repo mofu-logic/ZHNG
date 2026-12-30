@@ -1,9 +1,9 @@
 """Issue #881: 資産推移グラフの選択欄・前提もラベル横並び。
 
-1280px で、選択欄4つと試算の前提8欄のラベルが入力欄の横に
-1行で収まり、同じ列の入力欄の左端がそろい、ページが横に
-はみ出さないこと、前提変更が操作できることを実ブラウザで
-確認する。
+#893 で属性行（属性ごとに1行）へ変わったため、1280px で
+選択欄4つと前提8欄のラベルが入力欄の横に1行で収まり、
+属性見出し列の左端がそろい、ページが横にはみ出さないこと、
+前提変更が操作できることを実ブラウザで確認する。
 """
 from playwright.sync_api import expect
 
@@ -24,25 +24,14 @@ MEASURE = """
     label: rect('label[for="' + id + '"]'),
     control: rect("#" + id),
   }));
-  const unitOf = (id) => {
-    const el = document.getElementById(id).closest(".lg-unit");
-    const r = el.getBoundingClientRect();
-    return {left: r.left, right: r.right, top: r.top};
-  };
   return {
     pairs,
-    selectLefts: ["edit-asset", "edit-living", "edit-housing",
-                  "edit-tax"].map((id) => rect("#" + id).left),
-    assumpUnitLefts: [
-      "edit-start-age", "edit-yield-main", "edit-yield-pension",
-      "edit-cash-reserve", "edit-inflation-living-housing",
-      "edit-inflation-tax", "edit-pension-age", "edit-contrib-age",
-    ].map((id) => unitOf(id).left),
-    hintLefts: [...document.querySelectorAll(
-      ".trend-assump-grid .hint")].map(
-        (el) => el.getBoundingClientRect().left),
-    hintUnitLefts: ["edit-yield-main", "edit-yield-pension",
-                    "edit-cash-reserve"].map((id) => unitOf(id).left),
+    headLefts: [...document.querySelectorAll(".attr-head")].map(
+      (el) => el.getBoundingClientRect().left),
+    helpCount: document.querySelectorAll(
+      ".attr-fields .help").length,
+    hintCount: document.querySelectorAll(
+      ".attr-fields .hint").length,
     scrollWidth: document.documentElement.scrollWidth,
     innerWidth: window.innerWidth,
   };
@@ -67,28 +56,25 @@ def test_select_and_assumption_labels_beside_inputs_at_1280(
         assert label["height"] < 24, pair["id"]
         assert control["width"] >= 80, pair["id"]
 
-    # 同じ列の入力欄の左端がそろう（選択欄2列・前提2列）。
-    s = m["selectLefts"]
-    assert abs(s[0] - s[2]) < 2
-    assert abs(s[1] - s[3]) < 2
-    a = m["assumpUnitLefts"]
-    for col in (a[0::2], a[1::2]):
-        assert max(col) - min(col) < 2
+    # 属性見出し列の左端がそろう（属性行5行）。
+    assert len(m["headLefts"]) == 5
+    assert max(m["headLefts"]) - min(m["headLefts"]) < 2
 
-    # ヒントは入力欄（単位つき）の左端にそろう。
-    for hint_left, unit_left in zip(m["hintLefts"],
-                                    m["hintUnitLefts"]):
-        assert abs(hint_left - unit_left) < 2
+    # ヒントは入力欄の下ではなく「？」に寄せる（#893）。
+    assert m["helpCount"] == 5
+    assert m["hintCount"] == 0
 
     # ページが横にはみ出さない。
     assert m["scrollWidth"] <= m["innerWidth"]
 
-    # 前提変更が効いて再読み込み後も残る。
+    # 前提変更は下書きプレビュー、上書き保存で確定して残る。
     contrib = page.locator("#edit-contrib-age")
     contrib.fill("62")
     with page.expect_response(
-            lambda r: "/asset-trend-combinations/" in r.url
-            and r.request.method == "PUT"):
+            lambda r: "/api/v1/asset-trend-graph/preview" in r.url
+            and r.request.method == "POST"):
         contrib.blur()
+    page.get_by_role("button", name="上書き保存").click()
+    expect(page.locator("#combo-dirty")).to_be_hidden()
     page.reload()
     expect(page.locator("#edit-contrib-age")).to_have_value("62")
