@@ -31,6 +31,7 @@ _SCHEMA_STATEMENTS = (
         " accounting_standard text,"
         " values jsonb NOT NULL,"
         " dividend_window jsonb,"
+        " segment_sales jsonb,"
         " absent_items jsonb NOT NULL,"
         " source_doc_id text,"
         " source_doc_description text,"
@@ -107,22 +108,27 @@ def ensure_financial_schema(conn):
             "  AND (table_name, column_name) IN"
             "  (('edinet_financial_series', 'accounting_standard'),"
             "   ('edinet_financial_series', 'dividend_window'),"
+            "   ('edinet_financial_series', 'segment_sales'),"
             "   ('edinet_financial_extractions',"
             "    'mapping_version'))").fetchall()
     }
-    if len(existing) == 4 and len(columns) == 3:
+    if len(existing) == 4 and len(columns) == 4:
         return
     for statement in _SCHEMA_STATEMENTS:
         conn.execute(statement)
     # 旧スキーマへ会計基準と対応表の版の列を足す（Issue #437）。
     # 旧行はNULLのまま残し、旧キャッシュの判別に使う。配当の
-    # 5年窓の列（#523）も同じく、旧行はNULLのまま残す。
+    # 5年窓の列（#523）とセグメント別売上高の列（#942）も
+    # 同じく、旧行はNULLのまま残す。
     conn.execute(
         "ALTER TABLE edinet_financial_series"
         " ADD COLUMN IF NOT EXISTS accounting_standard text")
     conn.execute(
         "ALTER TABLE edinet_financial_series"
         " ADD COLUMN IF NOT EXISTS dividend_window jsonb")
+    conn.execute(
+        "ALTER TABLE edinet_financial_series"
+        " ADD COLUMN IF NOT EXISTS segment_sales jsonb")
     conn.execute(
         "ALTER TABLE edinet_financial_extractions"
         " ADD COLUMN IF NOT EXISTS mapping_version integer")
@@ -195,7 +201,8 @@ def get_cached_series(conn, stock_code):
     rows = conn.execute(
         "SELECT period_kind, period_start, period_end, basis,"
         " accounting_standard, values, dividend_window,"
-        " absent_items, source_doc_id, source_doc_description,"
+        " segment_sales, absent_items, source_doc_id,"
+        " source_doc_description,"
         " source_submit_datetime FROM edinet_financial_series"
         " WHERE stock_code = %s ORDER BY period_end",
         (code,)).fetchall()
@@ -271,6 +278,10 @@ def _period_dict(row):
     # 「窓が無い＝不足」と「行なし＝対象外」を区別するため（#523）。
     if row.get("dividend_window") is not None:
         period["dividend_window"] = row["dividend_window"]
+    # セグメントも同じく、旧キャッシュ（NULL）はキーを持たせず
+    # 「未抽出」と「開示なし（空）」を区別する（#942）。
+    if row.get("segment_sales") is not None:
+        period["segment_sales"] = row["segment_sales"]
     return period
 
 
@@ -310,8 +321,9 @@ def _is_outdated_mapping(extraction):
 
     版を持たない旧キャッシュは版1として扱う。版3（#472）・
     版4（#523）の新項目、版5（#523修正）の配当の単体行抽出等、
-    版6（#541）の定性情報の抽出は日本基準・IFRSの両方に及ぶ
-    ため、版が古いものは基準によらず再抽出が必要。
+    版6（#541）の定性情報、版8（#942）のセグメント別売上高の
+    抽出は日本基準・IFRSの両方に及ぶため、版が古いものは
+    基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION

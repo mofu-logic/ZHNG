@@ -26,6 +26,7 @@ from app.edinet_financial_items import (
     ITEM_UNITS,
 )
 from app.edinet_qualitative_csv import parse_qualitative
+from app.edinet_segment_csv import parse_segment_sales
 
 
 def _candidate_index(elements_by_item):
@@ -119,6 +120,8 @@ def parse_financial_csv(content):
     行なしにする（親会社帰属持分へ足さない、#585）。自己株式数は
     両基準で同じタグのメンバーなし合計行だけを拾い、連結期間でも
     拾う（所有者別行はメンバー付きのため除かれる、#585）。
+    セグメント別外部顧客向け売上高は segment_sales に当期・前期分
+    を併せて返す（#942。形と種別の定義は edinet_segment_csv）。
     """
     rows = _read_rows(content)
     dei_standard, dei_dates = _read_dei(rows)
@@ -138,6 +141,8 @@ def parse_financial_csv(content):
     result["dividend_window"] = _dividend_window(
         candidates, family, basis)
     result["qualitative"] = parse_qualitative(rows, family)
+    result["segment_sales"] = parse_segment_sales(
+        rows, family, standard, basis)
     return result
 
 

@@ -832,7 +832,7 @@ def test_mapping_version_bump_makes_old_cache_stale(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 7  # #585で版7へ
+    assert version == 8  # #942で版8へ
 
 
 def test_us_gaap_qualitative_still_supplied(
