@@ -123,6 +123,31 @@ NEW_ITEM_KEYS = [
     # Issue #585の新項目（このフィクスチャでは行なし）。
     "valuation_and_translation_adjustments",
     "treasury_shares",
+    # Issue #941の内訳項目（このフィクスチャでは行なし）。
+    "gross_profit",
+    "selling_general_administrative_expenses",
+    "ordinary_income",
+    "profit_before_tax",
+    "income_taxes",
+    "profit_attributable_to_noncontrolling_interests",
+    "comprehensive_income",
+    "current_assets",
+    "current_liabilities",
+    "inventories",
+    "trade_receivables",
+    "trade_payables",
+    "trade_and_other_receivables",
+    "trade_and_other_payables",
+    "property_plant_and_equipment",
+    "investment_securities",
+    "noncontrolling_interests",
+    "retained_earnings",
+    "retirement_benefit_liability",
+    "interest_and_dividends_received",
+    "interest_paid",
+    "income_taxes_paid",
+    "treasury_stock_purchase",
+    "proceeds_from_share_issuance",
 ]
 # Issue #472の新項目（総資産はEXPECTED_ELEMENTS側）と
 # Issue #523の配当2項目（会計基準によらず同じタグ）。
@@ -232,7 +257,34 @@ IFRS_PRIOR_VALUES.update({
 # このフィクスチャでは行を出さないため行なし（#585）。
 IFRS_ABSENT_KEYS = (["cash_and_deposits"] + JAPANESE_DEBT_KEYS
                     + ["valuation_and_translation_adjustments",
-                       "treasury_shares"])
+                       "treasury_shares"]
+                    # Issue #941の内訳項目（行なし）。
+                    + [
+                        "gross_profit",
+                        "selling_general_administrative_expenses",
+                        "ordinary_income",
+                        "profit_before_tax",
+                        "income_taxes",
+                        "profit_attributable_to_noncontrolling_interests",
+                        "comprehensive_income",
+                        "current_assets",
+                        "current_liabilities",
+                        "inventories",
+                        "trade_receivables",
+                        "trade_payables",
+                        "trade_and_other_receivables",
+                        "trade_and_other_payables",
+                        "property_plant_and_equipment",
+                        "investment_securities",
+                        "noncontrolling_interests",
+                        "retained_earnings",
+                        "retirement_benefit_liability",
+                        "interest_and_dividends_received",
+                        "interest_paid",
+                        "income_taxes_paid",
+                        "treasury_stock_purchase",
+                        "proceeds_from_share_issuance",
+                    ])
 
 
 def _expected_ifrs_values(values):

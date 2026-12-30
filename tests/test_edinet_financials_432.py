@@ -500,6 +500,32 @@ CURRENT_VALUES = {
     # 行なし（None）。
     "valuation_and_translation_adjustments": None,
     "treasury_shares": None,
+    # Issue #941の内訳項目。このフィクスチャでは行を出さないため
+    # 行なし（None）。抽出の振る舞いは test_edinet_items_941.py。
+    "gross_profit": None,
+    "selling_general_administrative_expenses": None,
+    "ordinary_income": None,
+    "profit_before_tax": None,
+    "income_taxes": None,
+    "profit_attributable_to_noncontrolling_interests": None,
+    "comprehensive_income": None,
+    "current_assets": None,
+    "current_liabilities": None,
+    "inventories": None,
+    "trade_receivables": None,
+    "trade_payables": None,
+    "trade_and_other_receivables": None,
+    "trade_and_other_payables": None,
+    "property_plant_and_equipment": None,
+    "investment_securities": None,
+    "noncontrolling_interests": None,
+    "retained_earnings": None,
+    "retirement_benefit_liability": None,
+    "interest_and_dividends_received": None,
+    "interest_paid": None,
+    "income_taxes_paid": None,
+    "treasury_stock_purchase": None,
+    "proceeds_from_share_issuance": None,
 }
 PRIOR_VALUES = {
     key: (None if value is None else value - 1_000_000_000)
@@ -518,6 +544,31 @@ NEW_ITEM_KEYS = [
     "lease_liabilities_current", "lease_liabilities_noncurrent",
     # Issue #585の新項目（このフィクスチャでは行なし）。
     "valuation_and_translation_adjustments", "treasury_shares",
+    # Issue #941の内訳項目（このフィクスチャでは行なし）。
+    "gross_profit",
+    "selling_general_administrative_expenses",
+    "ordinary_income",
+    "profit_before_tax",
+    "income_taxes",
+    "profit_attributable_to_noncontrolling_interests",
+    "comprehensive_income",
+    "current_assets",
+    "current_liabilities",
+    "inventories",
+    "trade_receivables",
+    "trade_payables",
+    "trade_and_other_receivables",
+    "trade_and_other_payables",
+    "property_plant_and_equipment",
+    "investment_securities",
+    "noncontrolling_interests",
+    "retained_earnings",
+    "retirement_benefit_liability",
+    "interest_and_dividends_received",
+    "interest_paid",
+    "income_taxes_paid",
+    "treasury_stock_purchase",
+    "proceeds_from_share_issuance",
 ]
 
 
