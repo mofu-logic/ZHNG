@@ -44,6 +44,9 @@ def _load_holidays(conn):
 
 
 def is_trading_day(conn, d):
+    # 本番の呼び出し元は無い（本番経路は祝日集合を一度読んで
+    # _is_trading_day を繰り返す）。単日判定の仕様をテストで
+    # 固定する入口として残す薄いラッパー（#971）。
     return _is_trading_day(d, _load_holidays(conn))
 
 

@@ -105,7 +105,7 @@
   /* 部品見本で設定4項目の実物を示すための列数指定。 */
   .kpis-columns-4 { --kpi-columns: 4; }
   .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
-  .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
+  .kpi-card-display-head { width: 1%; }
   td.kpi-card-display { width: 1%; padding-right: 0; }
   td.kpi-card-move { width: 1%; padding-left: 6px; white-space: nowrap; }
   td.kpi-card-move .rowbtn + .rowbtn { margin-left: 6px; }

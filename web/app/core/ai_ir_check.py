@@ -230,6 +230,9 @@ def parse_stage1(answer):
 
     「特筆なし」は後ろに説明が付いても判定できるよう、インパクト行が
     無く「特筆なし」を含む回答は特筆なしとして扱う。
+
+    本番の呼び出し元は無い（本番経路は parse_stage1_full を使う）。
+    解釈の仕様をテストで固定する入口として残す薄いラッパー（#971）。
     """
     return parse_stage1_full(answer)["item"]
 
@@ -467,6 +470,10 @@ def check_one_stock(connection, code, name, today, *, run_stage1=None,
     _check_one_with_saved_url。1段目の失敗は例外として呼び出し側へ
     返す（銘柄単位で記録する）。run_id を渡したときだけ配当候補の
     記録（#538）も行う。
+
+    本番の呼び出し元は無い。run_stage1／fetch_text／post_chat の
+    差し替え境界で1銘柄確認の振る舞いをテストする入口として残す
+    （#971）。
     """
     run_stage1 = run_stage1 or _run_stage1
     fetch_text = fetch_text or web_fetch
