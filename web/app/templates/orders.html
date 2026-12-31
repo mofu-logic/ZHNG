@@ -907,7 +907,11 @@
     document.getElementById('panel-sell').style.display = tab === 'sell' ? 'block' : 'none';
     document.getElementById('panel-stock-events').style.display = tab === 'stock-events' ? 'block' : 'none';
   }
-  tabs.forEach(t => t.addEventListener('click', () => activateTab(t.dataset.tab)));
+  // タブのパネル切り替えは画面内の大きな表示切り替えとして
+  // View Transitions にする（DESIGN.md 第8節、Issue #966）。
+  // 初期表示のハッシュ指定は遷移させない。
+  tabs.forEach(t => t.addEventListener('click', () =>
+    withViewTransition(() => activateTab(t.dataset.tab))));
   if (location.hash === '#sell') activateTab('sell');
   if (location.hash === '#stock-events') activateTab('stock-events');
 
