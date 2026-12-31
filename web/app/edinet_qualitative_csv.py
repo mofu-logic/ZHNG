@@ -1,4 +1,4 @@
-"""EDINET書類CSVからの定性情報の抽出（Issue #541、#943）。
+"""EDINET書類CSVからの定性情報の抽出（Issue #541、#943、#973）。
 
 財務系列抽出が取得する同じ有報CSVから、標準タグのテキスト
 ブロック（配当政策・事業の内容・大株主・所有者別状況・経営
@@ -23,8 +23,10 @@ from decimal import Decimal, InvalidOperation
 
 from bs4 import BeautifulSoup, NavigableString
 
+from app.edinet_detail_csv import parse_detail_tables
 from app.edinet_financial_items import (
     EMPLOYEE_ELEMENTS,
+    MAJOR_CUSTOMER_ELEMENTS,
     MAJOR_SHAREHOLDER_ELEMENTS,
     QUALITATIVE_ITEM_KEYS,
     QUALITATIVE_TEXT_ELEMENTS,
@@ -97,6 +99,13 @@ def _empty_result():
     result["employees_text"] = None
     result["employees"] = None
     result["shareholding_by_category_structured"] = None
+    # 明細表（#973）。構造化行は edinet_detail_csv が担う。
+    result["policy_shareholdings"] = None
+    result["directors_remuneration_text"] = None
+    result["directors_remuneration"] = None
+    result["audit_fees"] = None
+    result["major_customers_structured"] = None
+    result["ghg_emissions"] = None
     result["absent_items"] = list(QUALITATIVE_ITEM_KEYS)
     return result
 
@@ -122,12 +131,16 @@ def parse_qualitative(rows, family):
     shareholding = {}
     shareholding_units = {}
     research = {}
+    major_customers = {}
     for row in rows:
         element, context, unit, value = row[0], row[2], row[6], row[8]
         if element in _TEXT_ELEMENT_TO_ITEM \
                 and context in _TEXT_CONTEXTS:
             item = _TEXT_ELEMENT_TO_ITEM[element]
             _put_unique(texts, item, _normalize_text(value), element)
+        elif element in MAJOR_CUSTOMER_ELEMENTS:
+            _collect_major_customer(
+                major_customers, element, context, value)
         elif element in _HOLDER_ELEMENT_TO_FIELD:
             _collect_holder(holders, element, context, unit, value)
         elif (element, context) in _EMPLOYEE_BY_ROW:
@@ -171,8 +184,23 @@ def parse_qualitative(rows, family):
     present = set(texts)
     for item, text in texts.items():
         key = {"major_shareholders": "major_shareholders_text",
-               "employees": "employees_text"}.get(item, item)
+               "employees": "employees_text",
+               "directors_remuneration":
+                   "directors_remuneration_text"}.get(item, item)
         result[key] = text
+    if major_customers:
+        present.add("major_customers")
+        result["major_customers"] = _major_customer_text(
+            major_customers, "current")
+        prior_text = _major_customer_text(major_customers, "prior")
+        if prior_text is not None or "prior" in major_customers:
+            result["major_customers_structured"] = {
+                "prior_text": prior_text}
+    detail = parse_detail_tables(rows, _normalize_text)
+    for item, structured in detail.items():
+        if structured is not None:
+            present.add(item)
+            result[item] = structured
     if holders:
         present.add("major_shareholders")
         result["major_shareholders"] = [
@@ -194,6 +222,32 @@ def parse_qualitative(rows, family):
     result["absent_items"] = [
         item for item in QUALITATIVE_ITEM_KEYS if item not in present]
     return result
+
+
+# 主要顧客情報のコンテキスト→（当期・前期, 連結・単体の順位）。
+# 当期の連結文面を正とし、無ければ単体文面を使う（#973）。
+_MAJOR_CUSTOMER_CONTEXTS = {
+    "CurrentYearDuration": ("current", 0),
+    "CurrentYearDuration_NonConsolidatedMember": ("current", 1),
+    "Prior1YearDuration": ("prior", 0),
+    "Prior1YearDuration_NonConsolidatedMember": ("prior", 1),
+}
+
+
+def _collect_major_customer(found, element, context, value):
+    slot = _MAJOR_CUSTOMER_CONTEXTS.get(context)
+    if slot is None:
+        return
+    period, rank = slot
+    _put_unique(found.setdefault(period, {}), rank,
+                _normalize_text(value), element)
+
+
+def _major_customer_text(found, period):
+    texts = found.get(period) or {}
+    for rank in sorted(texts):
+        return texts[rank]
+    return None
 
 
 def _collect_holder(holders, element, context, unit, value):

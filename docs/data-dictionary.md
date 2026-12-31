@@ -994,12 +994,12 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 
 有報の定性情報を、財務系列抽出が取得する同じ書類CSVから
 抽出して書類ごとに履歴で保持する（#541、#943で文章
-ブロックまで拡張）。財務系列の置き換えでは消さず、変化を
-後から読み取れる形にする。AI相談文脈へ渡すのは従来の
-5項目（配当政策・事業の内容・大株主・所有者別状況・
-経営方針）の最新有報の分だけで、#943で加えた項目は
-蓄積のみで供給しない（供給は
-`SUPPLIED_QUALITATIVE_ITEM_KEYS` の明示リストに限る）。
+ブロックまで、#973で明細表まで拡張）。財務系列の
+置き換えでは消さず、変化を後から読み取れる形にする。
+AI相談文脈へ渡すのは
+`SUPPLIED_QUALITATIVE_ITEM_KEYS` の明示リストの項目の
+最新有報の分だけで、それ以外の項目は蓄積のみで
+供給しない。
 供給は現在の選定書類（取り下げ等で選定から外れた書類を
 含まない）かつ抽出に使った書類の行に限り、選定から
 外れた書類の行も履歴としては残す。
@@ -1011,7 +1011,7 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 保持する（定性情報は会計基準によらないため）。
 
 項目キー（正は `web/app/edinet_financial_items.py` の
-`QUALITATIVE_ITEM_KEYS`、17項目）：`dividend_policy`
+`QUALITATIVE_ITEM_KEYS`、27項目）：`dividend_policy`
 （配当政策）、`business_description`（事業の内容）、
 `major_shareholders`（大株主）、
 `shareholding_by_category`（所有者別状況）、
@@ -1028,7 +1028,18 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 含む）、`subsequent_events_nonconsolidated`（重要な後発
 事象、単体注記。連結と文面が違うため分ける）、
 `employees`（従業員の状況の文面と構造化行）、
-`research_and_development_expenses`（研究開発費）。
+`research_and_development_expenses`（研究開発費）に加え、
+明細表（#973）として `policy_shareholdings`（政策保有
+株式）、`directors_remuneration`（役員報酬の文面と区分別
+構造化行）、`audit_fees`（監査報酬）、`outside_directors`
+（社外役員。社外取締役比率の構造化行は無いため文面のみ）、
+`borrowings_schedule`／
+`borrowings_schedule_nonconsolidated`（借入金等明細表、
+連結／単体の文面）、`corporate_bonds_schedule`／
+`corporate_bonds_schedule_nonconsolidated`（社債明細表、
+連結／単体の文面）、`major_customers`（主要顧客情報。
+受注高・受注残高の標準タグは無いため文面のみ）、
+`ghg_emissions`（GHG排出量）。
 
 構造化行の形：大株主は順位・名称・所有株式数・割合の
 配列。従業員は連結・単体の従業員数、平均年齢・平均勤続
@@ -1041,18 +1052,33 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 `included_in_general_and_administrative_and_manufacturing`
 ＝一般管理費及び当期製造費用に含まれる研究開発費の行）
 を持ち、販管費内の研究開発費は範囲が違うため使わない。
+明細表の構造化行の形：政策保有株式は提出会社とグループ内
+最大保有会社（会社名付き）ごとに、非上場／その他別の
+銘柄数・貸借対照表計上額・増加／減少の銘柄数と取得／
+売却価額・増加理由の要約、特定投資株式の明細（順位・
+銘柄名・株式数と前期株式数・計上額と前期計上額・保有
+目的・相手方保有の有無・注記）の配列、純投資目的の
+銘柄数・計上額（前期分を含む）・配当・売却損益・評価
+損益を持つ。役員報酬は区分メンバーキーごとの人数・
+総額（円）と、要素のローカル名をキーにした内訳金額
+（円）の配列。監査報酬は監査／非監査×提出会社／連結
+子会社／合計とネットワークファーム分の同じ組み合わせを
+当期・前期で持つ（円）。主要顧客情報は当期文面を
+`text_value` に、前期文面を構造化値に持つ。GHG排出量は
+Scope1・Scope2・Scope1+2合計・Scope3・Scope1+2+3合計を
+定義分けして当期・前期で持つ（tCO2e）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `stock_code` | text | PK | 銘柄コード |
-| `item_key` | text | PK | 定性情報の項目キー（上記17項目） |
+| `item_key` | text | PK | 定性情報の項目キー（上記27項目） |
 | `source_doc_id` | text | PK | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |
 | `source_submit_datetime` | timestamptz | | 抽出元書類の提出日時 |
 | `period_start` | date | | 対象期間の開始日 |
 | `period_end` | date | | 対象期間の終了日 |
 | `text_value` | text | | テキストブロックの文面（HTML除去・空白正規化済み）。行なし・空はNULL。大株主は構造化行がある場合、文面が住所の列を含むためNULLとし構造化行を正とする |
-| `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
+| `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費・明細表、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
 | `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
 
 ### jquants_fins_summary（J-Quants財務サマリー）
