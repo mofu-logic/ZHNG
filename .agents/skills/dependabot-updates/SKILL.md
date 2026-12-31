@@ -15,7 +15,7 @@ description: Dependabot の PR（pip と Docker）を1件ずつ、デプロイ�
    `docker compose up -d --build pdf-converter`、
    docker-compose の更新は影響するサービス）。次へ進む前に
    確認する：`/healthz` が `{"ok": true}` を返し、`/`、
-   `/summary`、`/orders-and-stock-events`、`/master`、
+   `/summary`、`/orders-and-stock-events`、`/candidates`、
    `/settings`、`/data` がすべて 200 を返すこと。
 3. 兄弟 PR が `requirements.txt` の隣接行を触って競合した場合は、
    PR ブランチに `main` をマージし、両方の更新が残る形に解消して
