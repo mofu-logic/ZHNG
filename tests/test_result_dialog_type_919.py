@@ -16,7 +16,7 @@ def _read(*parts):
 
 def test_design_defines_result_dialog_exception():
     design = _read("DESIGN.md")
-    assert "version: 1.8" in design.split("---")[1]
+    assert "version: 1.9" in design.split("---")[1]
     for phrase in (
         "操作結果のダイアログを表示しない",
         "ダイアログを省略してトースト",
