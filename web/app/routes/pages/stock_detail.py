@@ -8,8 +8,8 @@
 実効基点イベントを特定して既存の基点訂正 API へ、実績合わせは
 既存の holdings/{id}/align へ、それぞれ画面側 JS から接続する。
 """
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.core.ai_consultation import load_ai_section
 from app.core.annual_trend_load import load_annual_trend
@@ -17,6 +17,11 @@ from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
 from app.core.yield_change import benefit_yield, dividend_yield, price_change
 from app.core.derivation_trace import derive_trace
+from app.core.price_history import (
+    DEFAULT_PERIOD,
+    PERIODS,
+    load_price_history,
+)
 from app.db import db
 from app.formatting import fmt_price, fnum
 from app.routes.serializers import _buy_out, _sale_out
@@ -296,6 +301,7 @@ def _load_detail(conn, code):
         "SELECT * FROM sales WHERE code = %s"
         " ORDER BY order_start_date, id", (code,)).fetchall()]
     events = _event_rows(conn, code)
+    price_history = load_price_history(conn, code, DEFAULT_PERIOD)
     return dict(
         stock=dict(stock) if stock else None, price=price,
         holdings=holdings,
@@ -305,6 +311,7 @@ def _load_detail(conn, code):
         facts=facts, indicators=indicators,
         annual_trend=annual_trend,
         buys=buys, sales=sales, events=events,
+        price_history=price_history, price_periods=PERIODS,
         exists=bool(stock or candidate or holdings or has_benefit),
     )
 
@@ -321,3 +328,26 @@ def stock_detail(request: Request, code: str):
             request, "stock_detail.html", context, status_code=404)
     return templates.TemplateResponse(
         request, "stock_detail.html", context)
+
+
+@router.get("/api/v1/stocks/{code}/price-history")
+def price_history_api(code: str, period: str = DEFAULT_PERIOD):
+    """株価推移グラフの期間切り替え（サーバ側で絞り込む、ADR 008）。"""
+    if period not in {key for key, _label, _months in PERIODS}:
+        raise HTTPException(
+            status_code=400,
+            detail="期間の指定が不正です。期間タブから選び直してください。")
+    code = code.strip().upper()
+    with db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM stocks WHERE code = %s"
+            " UNION ALL SELECT 1 FROM holdings WHERE code = %s"
+            " UNION ALL SELECT 1 FROM candidates WHERE code = %s"
+            " UNION ALL SELECT 1 FROM benefits WHERE code = %s"
+            " LIMIT 1", (code, code, code, code)).fetchone()
+        if not exists:
+            raise HTTPException(
+                status_code=404,
+                detail="銘柄が見つかりませんでした。"
+                       "銘柄コードを確認してください。")
+        return JSONResponse(load_price_history(conn, code, period))
