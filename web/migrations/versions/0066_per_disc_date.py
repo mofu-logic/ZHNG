@@ -188,7 +188,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(_PREVIOUS_VIEW_SQL)
+    # 列を減らすため CREATE OR REPLACE では置き換えられない。
+    op.execute("DROP VIEW IF EXISTS current_indicators")
+    op.execute(_PREVIOUS_VIEW_SQL.replace(
+        "CREATE OR REPLACE VIEW", "CREATE VIEW", 1))
     op.execute("DROP INDEX IF EXISTS daily_snapshots_per_disc_idx")
     op.execute(
         "ALTER TABLE daily_snapshots DROP COLUMN IF EXISTS per_disc_date")
