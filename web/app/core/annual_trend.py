@@ -15,8 +15,8 @@ EDINET財務系列の年次（最大10年）と会社予想1年分から、グ�
   として0円、取れていなければ欠損とする。
 - 総還元性向は純利益が正の年だけ出し、負の年は空欄にする。
 - PBR・時価総額は期末株価が取れる年だけ出す。
-- セグメントの日本語名は蓄積データに含まれないため推測で
-  作らず、汎用名（セグメント1…／その他）で出す。調整額は
+- セグメント名は蓄積した日本語名（#976）を出し、無い場合は
+  推測で作らず汎用名（セグメント1…／その他）で出す。調整額は
   構成に入れない。
 """
 from app.config import INDUSTRY_PALETTE
@@ -257,7 +257,7 @@ def _segment(periods):
                 color = INDUSTRY_PALETTE[-1]
             else:
                 reportable += 1
-                name = f"セグメント{reportable}"
+                name = row.get("name") or f"セグメント{reportable}"
                 color = INDUSTRY_PALETTE[
                     (reportable - 1) % (len(INDUSTRY_PALETTE) - 1)]
             share = row["external_sales"] / total * 100 if total else None

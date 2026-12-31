@@ -975,5 +975,6 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # 版11（#973）の明細表（政策保有株式・役員報酬・監査報酬・
 # 社外役員・借入金／社債明細表・主要顧客情報・GHG排出量）も
 # 両基準に及ぶため、同じく基準によらず stale にして
-# 過去分を再抽出する。
-EXTRACTION_MAPPING_VERSION = 11
+# 過去分を再抽出する。版12（#976）のセグメント日本語名
+# （ラベルファイルから引く）も同じく両基準に及ぶ。
+EXTRACTION_MAPPING_VERSION = 12

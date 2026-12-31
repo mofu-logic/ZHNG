@@ -1,7 +1,8 @@
 """セグメント別外部売上の文脈小節の整形（Issue #950）。
 
-蓄積（#942）はメンバーキー（英字）と外部売上だけを持ち、日本語の
-セグメント名は含まれない。その旨を明示したうえで、直近年度と
+蓄積（#942、#976）はメンバーキー（英字）・日本語名（取れた
+場合）・外部売上を持つ。名前が無いセグメントはメンバーキーの
+まま示す旨を明示したうえで、直近年度と
 前年度の構成（金額と、合計に対する構成比をプログラムで計算）を
 出す。開示が無い期間は単一セグメントと断定せず、旧形式で未抽出の
 場合は不足として明示する。推測で補わない。
@@ -21,8 +22,8 @@ def format_segment_composition(annual):
             "推測で補わないでください。")
         return lines
     lines.append(
-        "セグメント名は蓄積データに日本語名が含まれないため、"
-        "開示書類のメンバーキー（英字）のまま示します。"
+        "セグメント名は開示書類の日本語名です。名前が取れない"
+        "セグメントはメンバーキー（英字）のまま示します。"
         "「その他」「調整額」は区分の呼称です。構成比は外部売上"
         "合計に対する割合をプログラムで計算しています。")
     for period in periods:
@@ -63,7 +64,8 @@ def _name(entry):
     label = _KIND_LABELS.get(entry.get("kind"))
     if label:
         return label
-    return str(entry.get("member_key") or "－").replace("|", "｜")
+    name = entry.get("name") or entry.get("member_key") or "－"
+    return str(name).replace("|", "｜")
 
 
 def _amount(entry):

@@ -85,7 +85,7 @@ def test_new_keys_registered_not_supplied_and_version():
         assert key in QUALITATIVE_ITEM_KEYS
         assert key not in SUPPLIED_QUALITATIVE_ITEM_KEYS
     assert len(QUALITATIVE_ITEM_KEYS) == 27
-    assert EXTRACTION_MAPPING_VERSION == 11
+    assert EXTRACTION_MAPPING_VERSION == 12  # #976で版12へ
 
 
 def test_detail_items_absent_when_no_rows():
