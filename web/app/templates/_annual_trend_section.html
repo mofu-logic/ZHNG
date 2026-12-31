@@ -60,7 +60,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>営業利益（右軸・{{ annual_trend.units.sales.label }}）</span>
             <span class="annual-legend-item"><span class="annual-sw-bar-forecast" data-swatch-border="{{ annual_trend.palette[2] }}"></span>会社予想</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="売上高（棒）と営業利益（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-sales" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="売上高（棒）と営業利益（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-sales"</canvas></div>
         </section>
 
         <section class="annual-panel" aria-labelledby="annual-segment-title">
@@ -73,7 +73,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
           </div>
           {% if annual_trend.segment %}
           <div class="annual-segment-body">
-            <div class="annual-segment-donut" role="img" aria-label="セグメント構成の円グラフ。数値は右の表にもあります。"><canvas id="annual-chart-segment" aria-hidden="true"></canvas></div>
+            <div class="annual-segment-donut" role="img" aria-label="セグメント構成の円グラフ。数値は右の表にもあります。"><canvas id="annual-chart-segment"</canvas></div>
             <div class="annual-segment-table">
               <div class="tblwrap"><table>
                 <thead><tr><th>セグメント</th><th class="num">売上高</th><th class="num">構成比</th></tr></thead>
@@ -108,7 +108,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>営業利益率（%）</span>
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[6] }}"></span>純利益率（%）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="粗利率、営業利益率、純利益率の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-margin" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="粗利率、営業利益率、純利益率の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-margin"</canvas></div>
         </section>
 
         <section class="annual-panel" aria-labelledby="annual-cf-title">
@@ -126,7 +126,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-bar" data-swatch-bg="{{ annual_trend.palette[9] }}" data-swatch-border="{{ annual_trend.palette[9] }}"></span>財務CF（{{ annual_trend.units.cashflow.label }}）</span>
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>FCF（{{ annual_trend.units.cashflow.label }}）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="営業・投資・財務キャッシュフロー（棒）とフリーキャッシュフロー（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-cf" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="営業・投資・財務キャッシュフロー（棒）とフリーキャッシュフロー（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-cf"</canvas></div>
         </section>
 
         <div class="annual-group">株主還元 <span class="annual-group-note">― 1株あたりと、還元の総額・割合</span></div>
@@ -144,7 +144,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>EPS（右軸・円）</span>
             <span class="annual-legend-item"><span class="annual-sw-bar-forecast" data-swatch-border="{{ annual_trend.palette[2] }}"></span>会社予想</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="1株配当（棒）とEPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-div" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="1株配当（棒）とEPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-div"</canvas></div>
         </section>
 
         <section class="annual-panel" aria-labelledby="annual-return-title">
@@ -162,7 +162,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-bar" data-swatch-bg="{{ annual_trend.palette[6] }}" data-swatch-border="{{ annual_trend.palette[6] }}"></span>自己株式取得額（左軸・{{ annual_trend.units.total_return.label }}）</span>
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>総還元性向（右軸・%）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="配当支払額と自己株式取得額（積み上げ棒）と総還元性向（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-return" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="配当支払額と自己株式取得額（積み上げ棒）と総還元性向（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-return"</canvas></div>
         </section>
 
         <div class="annual-group">資本効率と蓄積 <span class="annual-group-note">― 資本の使い方と、手元に残ったもの</span></div>
@@ -181,7 +181,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-dot" data-swatch-bg="{{ annual_trend.palette[0] }}"></span>ROE（%）</span>
             <span class="annual-legend-item"><span class="annual-sw-dot" data-swatch-bg="{{ annual_trend.palette[6] }}"></span>DOE（%）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="ROA、ROE、DOEの年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-ratio" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="ROA、ROE、DOEの年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-ratio"</canvas></div>
         </section>
 
         <section class="annual-panel" aria-labelledby="annual-cash-title">
@@ -197,7 +197,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-bar" data-swatch-bg="{{ annual_trend.palette[3] }}" data-swatch-border="{{ annual_trend.palette[2] }}"></span>現金・現金同等物（左軸・{{ annual_trend.units.cash.label }}）</span>
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>BPS（右軸・円）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="現金・現金同等物（棒）とBPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-cash" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="現金・現金同等物（棒）とBPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-cash"</canvas></div>
         </section>
 
         <div class="annual-group">安全性と市場評価 <span class="annual-group-note">― 財務の余裕と、市場からの評価</span></div>
@@ -218,7 +218,7 @@ PBR・時価総額も最新終値で計算するため、下のグラフの期�
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>自己資本比率（左軸・%）</span>
             {% if annual_trend.series.current_ratio | select('ne', none) | list %}<span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[4] }}"></span>流動比率（右軸・%）</span>{% endif %}
           </div>
-          <div class="annual-canvas" role="img" aria-label="自己資本比率と流動比率の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-safety" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="自己資本比率と流動比率の年次推移。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-safety"</canvas></div>
         </section>
 
         <section class="annual-panel" aria-labelledby="annual-pbr-title">
@@ -236,7 +236,7 @@ PERの年次系列はこのグラフには入れていません。
             <span class="annual-legend-item"><span class="annual-sw-bar" data-swatch-bg="{{ annual_trend.palette[3] }}" data-swatch-border="{{ annual_trend.palette[2] }}"></span>時価総額（左軸・{{ annual_trend.units.market.label }}）</span>
             <span class="annual-legend-item"><span class="annual-sw-line" data-swatch-border="{{ annual_trend.palette[0] }}"></span>PBR（右軸・倍）</span>
           </div>
-          <div class="annual-canvas" role="img" aria-label="PBRと時価総額の推移。期末株価が取れる年だけに値があります。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-pbr" aria-hidden="true"></canvas></div>
+          <div class="annual-canvas" role="img" aria-label="PBRと時価総額の推移。期末株価が取れる年だけに値があります。数値は下の年次推移の数値表にもあります。"><canvas id="annual-chart-pbr"</canvas></div>
         </section>
       </div>
 
