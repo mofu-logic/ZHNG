@@ -80,17 +80,27 @@ def test_stock_list_view_unions_and_hides_created_on(client, db):
     rows = {r["code"]: r for r in db.execute(
         "SELECT * FROM stock_list_view").fetchall()}
     assert set(rows) == {"9999", "8888", "7777"}
-    assert rows["9999"]["is_holding"] and not rows["9999"]["is_candidate"]
-    assert rows["8888"]["is_candidate"] and not rows["8888"]["is_holding"]
-    assert not rows["7777"]["is_holding"]
+    # 保有かどうかは保有合計株数で分かり、専用列は持たない
+    # （Issue #962。保有画面は holdings との結合で絞る）。
+    assert "is_holding" not in rows["9999"]
+    assert rows["9999"]["total_shares"] == 100
+    assert not rows["9999"]["is_candidate"]
+    assert rows["8888"]["is_candidate"]
+    assert rows["8888"]["total_shares"] is None
     assert not rows["7777"]["is_candidate"]
+    assert rows["7777"]["total_shares"] is None
     assert rows["8888"]["benefit_record_months"] == [6, 12]
     assert rows["8888"]["benefit_official_url"]
     assert "created_on" not in rows["7777"]
     assert rows["7777"]["benefit_updated_on"] is None
+    # 保有は保有銘柄一覧に、候補は購入候補に出る。
     # 優待だけの銘柄はどちらの一覧にも出ない（割り切り）。
-    assert "優待だけ銘柄" not in client.get("/").text
-    assert "優待だけ銘柄" not in client.get("/candidates").text
+    holdings_page = client.get("/").text
+    candidates_page = client.get("/candidates").text
+    assert "テスト銘柄" in holdings_page
+    assert "候補銘柄" in candidates_page
+    assert "優待だけ銘柄" not in holdings_page
+    assert "優待だけ銘柄" not in candidates_page
 
 
 def test_list_queries_use_view_and_lateral_fence(db):
