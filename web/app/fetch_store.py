@@ -9,6 +9,7 @@ daily_snapshots の直近の終値から導出する）。夜間バッチの
 import asyncio
 import logging
 
+from app.core.current_indicators import NO_FORECAST_PER_DISC_DATE
 from app.core.dividend_forecast import latest_dividend
 from app.db import db as _default_db
 
@@ -71,12 +72,18 @@ def save_resolved_snapshot(conn, code, fields):
         if current is not None and current["price"]:
             yield_pct = dividend / float(current["price"]) * 100
     values = dict(indicators, **indicator_dates)
+    # PERは配当予想の有無と切り離して更新し、計算できない
+    # 最新予想では古い値を残さない。予想自体が無い場合は印の
+    # 日付で空欄を確定させる（Issue #948）。
+    values.update(
+        per=fields.get("PER（会社予想）"),
+        per_disc_date=fields.get("PER開示日")
+        or NO_FORECAST_PER_DISC_DATE)
     if dividend is not None:
         values.update(
             dividend_forecast=dividend,
             dividend_disc_date=disc_date,
-            dividend_yield=yield_pct,
-            per=fields.get("PER（会社予想）"))
+            dividend_yield=yield_pct)
     columns = list(values)
     if latest is not None:
         sets = ", ".join(f"{column} = %s" for column in columns)
@@ -85,7 +92,8 @@ def save_resolved_snapshot(conn, code, fields):
             " WHERE code = %s AND snap_date = %s",
             (*values.values(), code, latest["snap_date"]))
         return
-    discs = [d for d in [disc_date, *indicator_dates.values()]
+    discs = [d for d in [disc_date, fields.get("PER開示日"),
+                         *indicator_dates.values()]
              if d is not None]
     snap_date = max(discs) if discs else None
     conn.execute(

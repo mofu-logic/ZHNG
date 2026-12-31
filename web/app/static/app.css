@@ -484,3 +484,35 @@
   #table-sub { margin: 0 0 10px; }
   .trend-chart-wrap .trend-notes { margin: 2px 12px 10px; padding-top: 10px; border-top: 1px solid var(--color-border-light); }
   .trend-notes li { margin: 2px 0; }
+
+  /* 年次推移（銘柄詳細、Issue #948）。グラフ容器は .chart-box
+     （最小1280px）の型に従い、2列に束ねて並べる。直近の指標
+     5枚は等分割で、KPIカードの最小幅は適用しない（画面仕様
+     docs/screens/stock-detail.md に明記）。 */
+  .annual-latest-head { margin-top: 0; }
+  .annual-latest-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 8px 0 2px; }
+  .annual-latest-card { min-width: 0; }
+  .annual-latest-card .v { color: var(--color-navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .annual-unit { font-size: 14px; }
+  .annual-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .annual-group { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--color-navy); margin: 8px 0 0; }
+  .annual-group:first-child { margin-top: 0; }
+  .annual-group-note { font-weight: 400; color: var(--color-ink-sub); }
+  .annual-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
+  .annual-panel-head { display: flex; align-items: center; gap: 10px; }
+  .annual-panel-head h3 { margin: 0; }
+  .annual-panel-head .help { margin-left: 0; }
+  .annual-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .annual-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .annual-sw-bar { display: inline-block; width: 14px; height: 14px; border: 1px solid; border-radius: 2px; }
+  .annual-sw-bar-forecast { display: inline-block; width: 14px; height: 14px; background: var(--color-surface); border: 1.5px dashed; border-radius: 2px; }
+  .annual-sw-line { display: inline-block; width: 24px; border-top: 3px solid; vertical-align: middle; }
+  .annual-sw-dot { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-circle); vertical-align: middle; }
+  .annual-canvas { position: relative; height: 260px; }
+  .annual-segment-body { display: flex; gap: 20px; align-items: center; }
+  .annual-segment-donut { position: relative; width: 190px; height: 190px; flex: none; }
+  .annual-segment-table { flex: 1; min-width: 0; }
+  .annual-seg-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 8px; }
+  details.annual-table { margin-top: 14px; }
+  details.annual-table summary { cursor: pointer; font-size: 14.5px; font-weight: 700; color: var(--color-navy); padding: 6px 0; }
+  .annual-forecast-row td { color: var(--color-ink-sub); }

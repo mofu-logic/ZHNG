@@ -31,7 +31,12 @@
   （移行で入れた新しい開示の値や開示日未記録の表示値を、
   12週間遅延の古い開示で消さないため。指標の反映は行う）。
 - 日次スナップショット: 対象銘柄の最新行に配当予想・配当
-  利回り・PER（直近終値÷予想EPS）・開示日を反映する。価格
+  利回りと、PER（直近終値÷予想EPS）・予想EPSの開示日
+  （per_disc_date）を反映する。PERの更新は配当予想の有無と
+  切り離し、最新予想で計算できない場合（予想EPSが未開示・
+  無い・0以下）は古い値を残さずNULLにする（Issue #948）。
+  会社予想自体が無い銘柄は開示日に印の日付を入れて空欄を
+  確定させる。価格
   入力は current_prices（終値のある直近行、Issue #581）。スナップ
   ショット行が無い銘柄は開示日の行を作って配当予想を残す。
   PBR・自己資本比率・時価総額・ROEは、配当予想の有無にかかわらず
@@ -41,6 +46,7 @@
   できない項目はNULLへ上書きし、古い値を引き継がない。
 """
 from app.config import INDUSTRY_ALIASES
+from app.core.current_indicators import NO_FORECAST_PER_DISC_DATE
 from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.edinet_indicators import latest_indicators
@@ -154,31 +160,37 @@ def _record_change(main_conn, run_id, code, old, new):
 
 
 def _apply_snapshot(main_conn, analysis_conn, code, dividend,
-                    disc_date, eps):
-    """最新行へ配当予想（ある場合）と指標を反映する。
+                    disc_date, eps, per_disc_date):
+    """最新行へ配当予想（ある場合）と指標・PERを反映する。
 
-    指標は配当予想の有無にかかわらず毎回反映し、計算できない
-    項目はNULLへ上書きする。価格入力は current_prices（終値の
-    ある直近行）で、最新行の終値がNULLでも直近終値で計算する
-    （#581）。配当予想が無い場合は配当まわりの
-    列には触らない（既存値を消さない）。スナップショット行が
-    無い銘柄は、配当予想がある場合だけ開示日の行を作って残す
-    （終値が無いため現在値には影響しない）。
+    指標とPERは配当予想の有無にかかわらず毎回反映し、計算
+    できない項目はNULLへ上書きする。PERの根拠開示日は予想EPS
+    の開示日（per_disc_date）で、配当予想の開示日とは別に
+    保持する。価格入力は current_prices（終値のある直近行）
+    で、最新行の終値がNULLでも直近終値で計算する（#581）。
+    配当予想が無い場合は配当まわりの列には触らない（既存値を
+    消さない）。スナップショット行が無い銘柄は、配当予想か
+    PERの開示日がある場合だけ開示日の行を作って残す（終値が
+    無いため現在値には影響しない）。
     """
     snap = main_conn.execute(
         "SELECT snap_date"
         " FROM daily_snapshots WHERE code = %s"
         " ORDER BY snap_date DESC LIMIT 1", (code,)).fetchone()
     if snap is None:
-        if dividend is not None:
+        if dividend is not None or per_disc_date is not None:
             main_conn.execute(
                 "INSERT INTO daily_snapshots(code, snap_date,"
-                " dividend_forecast, dividend_disc_date)"
-                " VALUES (%s, COALESCE(%s, CURRENT_DATE), %s, %s)"
+                " dividend_forecast, dividend_disc_date,"
+                " per_disc_date)"
+                " VALUES (%s, COALESCE(%s, %s, CURRENT_DATE),"
+                " %s, %s, %s)"
                 " ON CONFLICT (code, snap_date) DO UPDATE SET"
                 " dividend_forecast = EXCLUDED.dividend_forecast,"
-                " dividend_disc_date = EXCLUDED.dividend_disc_date",
-                (code, disc_date, dividend, disc_date))
+                " dividend_disc_date = EXCLUDED.dividend_disc_date,"
+                " per_disc_date = EXCLUDED.per_disc_date",
+                (code, disc_date, per_disc_date, dividend, disc_date,
+                 per_disc_date))
         return
     current = main_conn.execute(
         "SELECT price FROM current_prices WHERE code = %s",
@@ -195,13 +207,15 @@ def _apply_snapshot(main_conn, analysis_conn, code, dividend,
               indicators["market_cap_m"],
               indicators["market_cap_disc_date"],
               indicators["roe"], indicators["roe_disc_date"]]
+    close = float(price) if price else None
+    per = close / eps if close and eps and eps > 0 else None
+    sets += ", per = %s, per_disc_date = %s"
+    params += [per, per_disc_date or NO_FORECAST_PER_DISC_DATE]
     if dividend is not None:
-        close = float(price) if price else None
         yield_pct = dividend / close * 100 if close else None
-        per = close / eps if close and eps and eps > 0 else None
         sets += (", dividend_forecast = %s, dividend_yield = %s,"
-                 " per = %s, dividend_disc_date = %s")
-        params += [dividend, yield_pct, per, disc_date]
+                 " dividend_disc_date = %s")
+        params += [dividend, yield_pct, disc_date]
     main_conn.execute(
         f"UPDATE daily_snapshots SET {sets}"
         " WHERE code = %s AND snap_date = %s",
@@ -229,12 +243,16 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
             row = latest_forecast(analysis_conn, code)
             inputs = forecast_inputs(row) if row is not None else None
             dividend = inputs["dividend_annual"] if inputs else None
-            disc_date = eps = None
+            disc_date = eps = per_disc_date = None
+            if inputs is not None:
+                # PERは配当予想の有無と切り離し、予想EPSとその
+                # 開示日（業績予想の開示日）で更新する（#948）。
+                per_disc_date = inputs["disc_date"]
+                eps = inputs["eps"]
+                eps = float(eps) if eps is not None else None
             if dividend is not None:
                 dividend = float(dividend)
                 disc_date = inputs["dividend_disc_date"]
-                eps = inputs["eps"]
-                eps = float(eps) if eps is not None else None
                 # 配当変化は反映前の最新開示の配当予想と比べる。
                 # 最新行の配当列が空でも取りこぼさない。反映する
                 # 開示より新しい実効日の値が既にある場合は、古い
@@ -250,7 +268,7 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
                         dividend)
             _apply_snapshot(
                 main_conn, analysis_conn, code, dividend, disc_date,
-                eps)
+                eps, per_disc_date)
             ok += 1
         except Exception as e:
             ng += 1

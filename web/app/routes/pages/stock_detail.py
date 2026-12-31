@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 from app.core.ai_consultation import load_ai_section
+from app.core.annual_trend_load import load_annual_trend
 from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
 from app.core.yield_change import benefit_yield, dividend_yield, price_change
@@ -247,7 +248,7 @@ def _benefit_facts(conn, code, holdings, price):
 
 
 def _indicator_facts(conn, code):
-    """指標（PBR・自己資本比率・時価総額・ROE）を読み口から引く。
+    """直近の指標（時価総額・自己資本比率・PBR・PER・ROE）を引く。
 
     値はEDINET財務系列の直近年度と最新終値から計算して反映された
     もので（#585）、項目ごとに値のある直近行の値と根拠開示日を返す
@@ -259,8 +260,9 @@ def _indicator_facts(conn, code):
         return dict(pbr=None, pbr_disc_date=None, equity_ratio=None,
                     equity_ratio_disc_date=None, market_cap_m=None,
                     market_cap_disc_date=None, roe=None,
-                    roe_disc_date=None)
+                    roe_disc_date=None, per=None, per_disc_date=None)
     return dict(
+        per=fnum(row["per"]), per_disc_date=row["per_disc_date"],
         pbr=fnum(row["pbr"]), pbr_disc_date=row["pbr_disc_date"],
         equity_ratio=fnum(row["equity_ratio"]),
         equity_ratio_disc_date=row["equity_ratio_disc_date"],
@@ -280,6 +282,7 @@ def _load_detail(conn, code):
         "SELECT * FROM candidates WHERE code = %s", (code,)).fetchone()
     facts = _benefit_facts(conn, code, holdings, price["price"])
     indicators = _indicator_facts(conn, code)
+    annual_trend = load_annual_trend(conn, code)
     has_benefit = conn.execute(
         "SELECT 1 FROM benefits WHERE code = %s LIMIT 1",
         (code,)).fetchone()
@@ -300,6 +303,7 @@ def _load_detail(conn, code):
         judgment=dict(judgment) if judgment else None,
         candidate=dict(candidate) if candidate else None,
         facts=facts, indicators=indicators,
+        annual_trend=annual_trend,
         buys=buys, sales=sales, events=events,
         exists=bool(stock or candidate or holdings or has_benefit),
     )

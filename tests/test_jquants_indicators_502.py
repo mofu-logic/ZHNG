@@ -377,5 +377,6 @@ def test_stock_detail_shows_indicators_and_disc_dates(client, db):
     assert re.search(r"時価総額[^0-9]{0,40}8,800\s*百万円", text), text
     assert re.search(r"ROE[^0-9]{0,40}5\.40%", text), text
     assert "2026-09-24" in text
-    assert "EDINET" in text
-    assert "評価・換算差額等" in text
+    # 出典依存の説明は出さない（#948）。定義は「？」に残る。
+    assert "EDINET" not in text
+    assert "評価・換算差額等" in page.text
