@@ -54,6 +54,21 @@
 </div>
 <div id="tooltip-popover" popover="manual" role="tooltip"></div>
 <script>
+  // 画面内の大きな表示切り替え（DESIGN.md 第8節、Issue #966）:
+  // タブ・表示モードの切り替えを画面遷移と同じ View Transitions
+  // （長さは app.css の ::view-transition-old/new(root) が持つ
+  // motion.page）にする共通ヘルパー。prefers-reduced-motion の
+  // 利用者と未対応ブラウザでは即時切り替えに落とす。
+  function withViewTransition(update) {
+    if (!document.startViewTransition
+        || window.matchMedia(
+             '(prefers-reduced-motion: reduce)').matches) {
+      update();
+      return;
+    }
+    document.startViewTransition(update);
+  }
+
   // Sidebar: hamburger toggles icon+label / icon-only (persisted),
   // and the current page is highlighted.
   const sbToggle = document.getElementById('sidebar-toggle');
@@ -922,9 +937,11 @@
           btn.addEventListener('click', () => {
             const next = btn.dataset.displayMode;
             if (next === mode) return;
-            mode = next;
-            writeCookieValue('mode_' + table.id, mode);
-            applyColumnVisibility();
+            withViewTransition(() => {
+              mode = next;
+              writeCookieValue('mode_' + table.id, mode);
+              applyColumnVisibility();
+            });
           });
         });
       applyColumnVisibility();

@@ -244,6 +244,10 @@ PR レビューの確認観点。レビュー担当は変更の種類に応じ�
 - **View Transitions：** ページ遷移の動きは cross-document の
   `@view-transition { navigation: auto; }` を
   `prefers-reduced-motion: no-preference` で囲って入れる。
+  タブ等による画面内の大きな表示切り替え（表示モードの切り替え、
+  タブのパネル切り替え）も same-document の View Transitions で
+  同じ遷移にし、`prefers-reduced-motion` の利用者と未対応
+  ブラウザでは即時切り替えに落とす（DESIGN.md 第8節）。
   動かすプロパティは `opacity`／`transform` などコンポジタで
   処理できるものに限る。
 - **`prefers-reduced-motion` の扱い：** 動きを一律に潰さない。
