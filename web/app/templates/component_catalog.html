@@ -358,7 +358,7 @@
 
 <h2>大きめ入力欄</h2>
 <div class="section-body">
-  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（1行に収める場合）と上置き（グリッドに並べる場合）のパラメータ。並べ方として属性行（下の見本）も持つ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
+  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（ラベルと入力欄が1行に収まる場合。主アクションと並べる場合と属性行を含む）と上置き（ラベルが長い場合やヒントを入力欄の下に置く場合）のパラメータ。上置き見本は変種として残す。並べ方として属性行（下の見本）も持つ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
   <div class="lg-field lg-field-row">
     <label for="catalog-lg-switch">編集する対象</label>
     <select id="catalog-lg-switch"><option>見本の対象1</option><option>見本の対象2</option></select>
@@ -368,9 +368,9 @@
   <div class="lg-field maxw-640">
     <label for="catalog-lg-age">見本の年齢</label>
     <div class="lg-unit"><input type="number" id="catalog-lg-age" value="55"><span>歳</span></div>
-    <div class="hint">上置きラベルの見本です。ヒントと単位は14pxです。</div>
+    <div class="hint">上置き（変種）の見本です。ラベルが長い場合やヒントを入力欄の下に置く場合に使います。ヒントと単位は14pxです。</div>
   </div>
-  {{ spec("属性行：左端に属性見出し列（84px）を置き、属性ごとに1行へ項目を横に詰める。入力欄は内容に合わせた固定幅を上限とし（短い数値80px・率90px・金額130px・選択欄190px・切り替え220px・名前200px）、ヒントは「？」に寄せ、ボタン群は右寄せにしない", ".attr-row／.attr-head／.attr-fields／幅は .input-w80・w90・w130・w190・w200・w220") }}
+  {{ spec("属性行：左端に属性見出し列（84px）を置き、属性ごとに1行へ項目を横に詰める。各項目はラベル横並び（折り返さない）。入力欄は内容に合わせた固定幅を上限とし（短い数値80px・率90px・金額130px・選択欄190px・切り替え220px・名前200px）、ヒントは「？」に寄せ、ボタン群は右寄せにしない", ".attr-row／.attr-head／.attr-fields／幅は .input-w80・w90・w130・w190・w200・w220") }}
   <div class="attr-row">
     <div class="attr-head">組み合わせ</div>
     <div class="attr-fields">

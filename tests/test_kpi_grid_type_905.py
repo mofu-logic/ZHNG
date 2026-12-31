@@ -16,7 +16,7 @@ def _read(*parts):
 
 def test_design_defines_kpi_grid_equal_division():
     design = _read("DESIGN.md")
-    assert "version: 1.6" in design.split("---")[1]
+    assert "version: 1.7" in design.split("---")[1]
     assert "グリッド等分割" in design
     assert "設定値を列数" in design
     assert "上下段" in design
