@@ -1,0 +1,460 @@
+{% from "_macros.html" import help_tip %}
+{# 年次推移（Issue #948）。旧「指標」の節の位置に置く。説明は
+   本文に置かず「？」へ寄せ、データがない場合の見え方を説明する。 #}
+<div class="pagehead">
+  <h2>年次推移</h2>
+  {{ help_tip("実績の年次推移と、翌期の会社予想です。
+白抜き・破線は会社予想です。
+会社予想がない項目は予想の年を空欄にし、年の位置はグラフ同士でそろえています。
+データがない年は棒や点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。", tip_right=true) }}
+</div>
+<div class="section-body" id="stock-annual-trend-section">
+  <div class="pagehead annual-latest-head">
+    <h3>直近の指標</h3>
+    {{ help_tip("時価総額・自己資本比率・PBR・PER（会社予想）・ROEの直近値です。
+PER（会社予想）は最新終値÷予想EPSです。
+PBR・時価総額も最新終値で計算するため、下のグラフの期末時点の値とは異なります。
+自己資本比率・ROEは直近年度の値で、グラフの最後の点と同じです。
+自己資本は日本基準では株主資本＋評価・換算差額等、IFRSでは親会社帰属持分です。
+開示日は項目ごとに異なる場合があります。
+予想EPSが未開示・無い・0以下の場合はPERを「―」とします。
+計算に使う値がない項目は「―」とします。", tip_right=true) }}
+  </div>
+  <div class="annual-latest-grid">
+    <div class="kpi annual-latest-card"><div class="k">時価総額</div>
+      <div class="v">{% if indicators.market_cap_m is not none %}{{ indicators.market_cap_m|yen }}<span class="annual-unit"> 百万円</span>{% else %}―{% endif %}</div>
+      <div class="t">開示日 {{ indicators.market_cap_disc_date or '―' }}</div></div>
+    <div class="kpi annual-latest-card"><div class="k">自己資本比率</div>
+      <div class="v">{{ indicators.equity_ratio|pctv }}</div>
+      <div class="t">開示日 {{ indicators.equity_ratio_disc_date or '―' }}</div></div>
+    <div class="kpi annual-latest-card"><div class="k">PBR</div>
+      <div class="v">{{ indicators.pbr|price }}</div>
+      <div class="t">開示日 {{ indicators.pbr_disc_date or '―' }}</div></div>
+    <div class="kpi annual-latest-card"><div class="k">PER（会社予想）</div>
+      <div class="v">{{ indicators.per|price }}</div>
+      <div class="t">開示日 {% if indicators.per_disc_date and indicators.per_disc_date.year > 1900 %}{{ indicators.per_disc_date }}{% else %}―{% endif %}</div></div>
+    <div class="kpi annual-latest-card"><div class="k">ROE</div>
+      <div class="v">{{ indicators.roe|pctv }}</div>
+      <div class="t">開示日 {{ indicators.roe_disc_date or '―' }}</div></div>
+  </div>
+
+  {% if not annual_trend.labels %}
+  <div class="note">年次推移のデータがありません。</div>
+  {% else %}
+  <div class="chart-scroll">
+    <div class="chart-box">
+      <div class="annual-grid">
+        <div class="annual-group">事業 <span class="annual-group-note">― 規模と、その中身</span></div>
+
+        <section class="annual-panel" aria-labelledby="annual-sales-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-sales-title">売上高・営業利益</h3>
+            {{ help_tip("売上高は事業の規模、営業利益は本業のもうけです。
+会社予想は白抜き・破線で示します。
+会社予想がない場合は予想の年を空欄にします。
+データがない年は棒や点を出さず、数値表では「―」とします。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[3] }};border-color:{{ annual_trend.palette[2] }}"></span>売上高（左軸・{{ annual_trend.units.sales.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>営業利益（右軸・{{ annual_trend.units.sales.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-bar-forecast" style="border-color:{{ annual_trend.palette[2] }}"></span>会社予想</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-sales" role="img" aria-label="売上高（棒）と営業利益（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <section class="annual-panel" aria-labelledby="annual-segment-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-segment-title">セグメント構成</h3>
+            {{ help_tip("最新年度の外部顧客向け売上高の構成です。
+連結売上高に占める割合を示します。
+セグメントの名前は表示していません。
+データがない銘柄では、その旨を表示します。", tip_right=true) }}
+          </div>
+          {% if annual_trend.segment %}
+          <div class="annual-segment-body">
+            <div class="annual-segment-donut"><canvas id="annual-chart-segment" role="img" aria-label="セグメント構成の円グラフ。数値は右の表にもあります。"></canvas></div>
+            <div class="annual-segment-table">
+              <div class="tblwrap"><table>
+                <thead><tr><th>セグメント</th><th class="num">売上高</th><th class="num">構成比</th></tr></thead>
+                <tbody>
+                {% for row in annual_trend.segment.rows %}
+                  <tr><td><span class="annual-seg-swatch" style="background:{{ row.color }}"></span>{{ row.name }}</td><td class="num">{{ row.value_text }}</td><td class="num">{{ row.share_text }}</td></tr>
+                {% endfor %}
+                </tbody>
+              </table></div>
+              <div class="note">{{ annual_trend.segment.period_label }}</div>
+            </div>
+          </div>
+          {% else %}
+          <div class="note">セグメント構成のデータがありません。</div>
+          {% endif %}
+        </section>
+
+        <div class="annual-group">収益性と現金化 <span class="annual-group-note">― 利益率と、利益が現金になっているか</span></div>
+
+        <section class="annual-panel" aria-labelledby="annual-margin-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-margin-title">利益率</h3>
+            {{ help_tip("粗利率・営業利益率・純利益率の推移です。
+どこで利益が削れているかを見られます。
+経常利益率は、IFRSに経常利益の区分がないため入れていません。
+データがない年は点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[4] }}"></span>粗利率（%）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>営業利益率（%）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[6] }}"></span>純利益率（%）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-margin" role="img" aria-label="粗利率、営業利益率、純利益率の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <section class="annual-panel" aria-labelledby="annual-cf-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-cf-title">キャッシュフロー</h3>
+            {{ help_tip("営業・投資・財務キャッシュフローと、フリーキャッシュフローの推移です。
+フリーキャッシュフローは営業キャッシュフロー＋投資キャッシュフローです。
+データがない年は棒や点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[4] }};border-color:{{ annual_trend.palette[4] }}"></span>営業CF（{{ annual_trend.units.cashflow.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[7] }};border-color:{{ annual_trend.palette[7] }}"></span>投資CF（{{ annual_trend.units.cashflow.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[9] }};border-color:{{ annual_trend.palette[9] }}"></span>財務CF（{{ annual_trend.units.cashflow.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>FCF（{{ annual_trend.units.cashflow.label }}）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-cf" role="img" aria-label="営業・投資・財務キャッシュフロー（棒）とフリーキャッシュフロー（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <div class="annual-group">株主還元 <span class="annual-group-note">― 1株あたりと、還元の総額・割合</span></div>
+
+        <section class="annual-panel" aria-labelledby="annual-div-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-div-title">1株配当・EPS</h3>
+            {{ help_tip("1株配当とEPS（1株利益）の推移です。
+会社予想は白抜き・破線で示します。
+会社予想がない場合は予想の年を空欄にします。
+データがない年は棒や点を出さず、数値表では「―」とします。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[3] }};border-color:{{ annual_trend.palette[2] }}"></span>1株配当（左軸・円）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>EPS（右軸・円）</span>
+            <span class="annual-legend-item"><span class="annual-sw-bar-forecast" style="border-color:{{ annual_trend.palette[2] }}"></span>会社予想</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-div" role="img" aria-label="1株配当（棒）とEPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <section class="annual-panel" aria-labelledby="annual-return-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-return-title">総還元</h3>
+            {{ help_tip("配当支払額と自己株式取得額の合計と、総還元性向の推移です。
+総還元性向は（配当支払額＋自己株式取得額）÷純利益です。
+自己株式取得の行がない年は、実施なしとして0円で扱います。
+純利益がマイナスの年は総還元性向を空欄にし、折れ線はそこで切ります。
+データがない年は棒や点を出さず、数値表では「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[2] }};border-color:{{ annual_trend.palette[2] }}"></span>配当支払額（左軸・{{ annual_trend.units.total_return.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[6] }};border-color:{{ annual_trend.palette[6] }}"></span>自己株式取得額（左軸・{{ annual_trend.units.total_return.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>総還元性向（右軸・%）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-return" role="img" aria-label="配当支払額と自己株式取得額（積み上げ棒）と総還元性向（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <div class="annual-group">資本効率と蓄積 <span class="annual-group-note">― 資本の使い方と、手元に残ったもの</span></div>
+
+        <section class="annual-panel" aria-labelledby="annual-ratio-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-ratio-title">ROA・ROE・DOE</h3>
+            {{ help_tip("ROAは総資産利益率、ROEは株主資本利益率、DOEは株主資本配当率です。
+いずれも期末の残高で計算します。
+データがない年は点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-dot" style="background:{{ annual_trend.palette[4] }}"></span>ROA（%）</span>
+            <span class="annual-legend-item"><span class="annual-sw-dot" style="background:{{ annual_trend.palette[0] }}"></span>ROE（%）</span>
+            <span class="annual-legend-item"><span class="annual-sw-dot" style="background:{{ annual_trend.palette[6] }}"></span>DOE（%）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-ratio" role="img" aria-label="ROA、ROE、DOEの年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <section class="annual-panel" aria-labelledby="annual-cash-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-cash-title">現金・現金同等物・BPS</h3>
+            {{ help_tip("現金・現金同等物とBPS（1株純資産）の推移です。
+自己株式数が取れていない年はBPSを表示しません。
+データがない年は棒や点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[3] }};border-color:{{ annual_trend.palette[2] }}"></span>現金・現金同等物（左軸・{{ annual_trend.units.cash.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>BPS（右軸・円）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-cash" role="img" aria-label="現金・現金同等物（棒）とBPS（折れ線）の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <div class="annual-group">安全性と市場評価 <span class="annual-group-note">― 財務の余裕と、市場からの評価</span></div>
+
+        <section class="annual-panel" aria-labelledby="annual-safety-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-safety-title">安全性</h3>
+            {{ help_tip("自己資本比率と流動比率の推移です。
+自己資本比率は自己資本÷総資産で、自己資本は日本基準では株主資本＋評価・換算差額等、IFRSでは親会社帰属持分です。
+冒頭の直近の指標と同じ定義です。
+流動比率は流動資産÷流動負債です。
+銀行・保険のように貸借対照表に流動区分がない業種では流動比率が出せず、その場合は自己資本比率だけを表示します。
+データがない年は点を出さず、折れ線はそこで切ります。
+数値表ではその年を「―」とします。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>自己資本比率（左軸・%）</span>
+            {% if annual_trend.series.current_ratio | select('ne', none) | list %}<span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[4] }}"></span>流動比率（右軸・%）</span>{% endif %}
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-safety" role="img" aria-label="自己資本比率と流動比率の年次推移。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+
+        <section class="annual-panel" aria-labelledby="annual-pbr-title">
+          <div class="annual-panel-head">
+            <h3 id="annual-pbr-title">PBR・時価総額</h3>
+            {{ help_tip("PBRと時価総額は期末株価が要ります。
+期末株価が取れる年だけに点が出ます。
+株価が取れない年は空欄にし、折れ線はつなぎません。
+数値表ではその年を「―」とします。
+冒頭の直近のPER（会社予想）・PBR・時価総額は最新終値ベースのため、期末時点のグラフの値とは異なります。
+PERの年次系列はこのグラフには入れていません。
+会社予想がないため、予想の年は空欄です。", tip_right=true) }}
+          </div>
+          <div class="annual-legend">
+            <span class="annual-legend-item"><span class="annual-sw-bar" style="background:{{ annual_trend.palette[3] }};border-color:{{ annual_trend.palette[2] }}"></span>時価総額（左軸・{{ annual_trend.units.market.label }}）</span>
+            <span class="annual-legend-item"><span class="annual-sw-line" style="border-top-color:{{ annual_trend.palette[0] }}"></span>PBR（右軸・倍）</span>
+          </div>
+          <div class="annual-canvas"><canvas id="annual-chart-pbr" role="img" aria-label="PBRと時価総額の推移。期末株価が取れる年だけに値があります。数値は下の年次推移の数値表にもあります。"></canvas></div>
+        </section>
+      </div>
+
+      <details class="annual-table">
+        <summary>年次推移の数値表</summary>
+        <div class="tblwrap"><table>
+          <thead><tr><th>期</th>{% for column in annual_trend.table.columns %}<th class="num">{{ column.label }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for row in annual_trend.table.rows %}
+            <tr{% if row.forecast %} class="annual-forecast-row"{% endif %}><td class="nowrap">{{ row.label }}{% if row.forecast %}（会社予想）{% endif %}</td>{% for cell in row.cells %}<td class="num">{{ cell }}</td>{% endfor %}</tr>
+          {% endfor %}
+          </tbody>
+        </table></div>
+      </details>
+    </div>
+  </div>
+  <script src="/static/chart.umd.min.js"></script>
+  <script>
+  (function () {
+    var data = {{ annual_trend | tojson }};
+    var palette = data.palette;
+    var NAVY = palette[0], BAR = palette[3], BAR_EDGE = palette[2];
+    var TEAL = palette[4], AMBER = palette[6], RUST = palette[7], GREY = palette[9];
+    var forecastIndex = data.forecast_index;
+    var labels = data.labels.map(function (label, i) {
+      var short = label.slice(2, 4) + '年';
+      return i === forecastIndex ? short + '予' : short;
+    });
+    function scaled(key, group) {
+      var divisor = data.units[group].divisor;
+      return data.series[key].map(function (v) {
+        return v === null ? null : v / divisor;
+      });
+    }
+    function barDataset(label, values, axis, unit, opts) {
+      opts = opts || {};
+      return {
+        type: 'bar', label: label, data: values, yAxisID: axis,
+        unit: unit, order: 2, stack: opts.stack,
+        backgroundColor: function (ctx) {
+          return opts.forecast && ctx.dataIndex === forecastIndex
+            ? '#ffffff' : (opts.color || BAR);
+        },
+        borderColor: opts.color || BAR_EDGE,
+        borderWidth: function (ctx) {
+          return opts.forecast && ctx.dataIndex === forecastIndex ? 1.5 : 1;
+        },
+        borderDash: function (ctx) {
+          return opts.forecast && ctx.dataIndex === forecastIndex ? [5, 4] : [];
+        },
+        maxBarThickness: 36
+      };
+    }
+    function lineDataset(label, values, axis, unit, color, opts) {
+      opts = opts || {};
+      return {
+        type: 'line', label: label, data: values, yAxisID: axis,
+        unit: unit, order: 1,
+        borderColor: color, backgroundColor: color, borderWidth: 2.5,
+        tension: 0, spanGaps: false, pointRadius: 3.5,
+        pointBackgroundColor: function (ctx) {
+          return opts.forecast && ctx.dataIndex === forecastIndex
+            ? '#ffffff' : color;
+        },
+        pointBorderColor: color, pointBorderWidth: 1.8,
+        segment: {
+          borderDash: function (ctx) {
+            return opts.forecast && ctx.p1DataIndex === forecastIndex
+              ? [6, 4] : undefined;
+          }
+        }
+      };
+    }
+    function axis(title, position, grid, min) {
+      return {
+        type: 'linear', position: position, min: min,
+        title: { display: !!title, text: title },
+        grid: { drawOnChartArea: !!grid },
+        ticks: { maxTicksLimit: 6 }
+      };
+    }
+    function options(leftTitle, rightTitle, rightMin, stacked) {
+      return {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              title: function (items) {
+                return data.labels[items[0].dataIndex]
+                  + (items[0].dataIndex === forecastIndex ? '（会社予想）' : '');
+              },
+              label: function (ctx) {
+                return ctx.parsed.y === null ? null
+                  : ctx.dataset.label + '：'
+                    + ctx.parsed.y.toLocaleString('ja-JP', {
+                        maximumFractionDigits: 2 })
+                    + ctx.dataset.unit;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            stacked: !!stacked, grid: { display: false },
+            ticks: {
+              autoSkip: false, maxRotation: 0,
+              font: function (ctx) {
+                return ctx.index === forecastIndex
+                  ? { weight: 'bold' } : {};
+              }
+            }
+          },
+          y: Object.assign(axis(leftTitle, 'left', true),
+                           { stacked: !!stacked }),
+          y1: Object.assign(axis(rightTitle, 'right', false, rightMin),
+                            { display: !!rightTitle })
+        }
+      };
+    }
+    function chart(id, datasets, opts) {
+      new Chart(document.getElementById(id), {
+        data: { labels: labels, datasets: datasets }, options: opts
+      });
+    }
+    var salesUnit = data.units.sales.label;
+    chart('annual-chart-sales', [
+      barDataset('売上高', scaled('sales', 'sales'), 'y', salesUnit,
+                 { forecast: true }),
+      lineDataset('営業利益', scaled('operating_income', 'sales'),
+                  'y1', salesUnit, NAVY, { forecast: true })
+    ], options('売上高（' + salesUnit + '）',
+               '営業利益（' + salesUnit + '）'));
+    chart('annual-chart-margin', [
+      lineDataset('粗利率', data.series.gross_margin, 'y', '%', TEAL),
+      lineDataset('営業利益率', data.series.operating_margin, 'y', '%', NAVY),
+      lineDataset('純利益率', data.series.net_margin, 'y', '%', AMBER)
+    ], options('利益率（%）', ''));
+    var cfUnit = data.units.cashflow.label;
+    chart('annual-chart-cf', [
+      barDataset('営業CF', scaled('operating_cf', 'cashflow'), 'y',
+                 cfUnit, { color: TEAL }),
+      barDataset('投資CF', scaled('investing_cf', 'cashflow'), 'y',
+                 cfUnit, { color: RUST }),
+      barDataset('財務CF', scaled('financing_cf', 'cashflow'), 'y',
+                 cfUnit, { color: GREY }),
+      lineDataset('FCF', scaled('fcf', 'cashflow'), 'y', cfUnit, NAVY)
+    ], options('キャッシュフロー（' + cfUnit + '）', ''));
+    chart('annual-chart-div', [
+      barDataset('1株配当', data.series.dividend_per_share, 'y', '円',
+                 { forecast: true }),
+      lineDataset('EPS', data.series.eps, 'y1', '円', NAVY,
+                  { forecast: true })
+    ], options('1株配当（円）', 'EPS（円）'));
+    var returnUnit = data.units.total_return.label;
+    chart('annual-chart-return', [
+      barDataset('配当支払額', scaled('dividends_paid', 'total_return'),
+                 'y', returnUnit, { color: BAR_EDGE, stack: 'return' }),
+      barDataset('自己株式取得額',
+                 scaled('treasury_purchase', 'total_return'),
+                 'y', returnUnit, { color: AMBER, stack: 'return' }),
+      lineDataset('総還元性向', data.series.total_return_ratio,
+                  'y1', '%', NAVY)
+    ], options('総還元額（' + returnUnit + '）', '総還元性向（%）', 0, true));
+    chart('annual-chart-ratio', [
+      lineDataset('ROA', data.series.roa, 'y', '%', TEAL),
+      lineDataset('ROE', data.series.roe, 'y', '%', NAVY),
+      lineDataset('DOE', data.series.doe, 'y', '%', AMBER)
+    ], options('%', ''));
+    var cashUnit = data.units.cash.label;
+    chart('annual-chart-cash', [
+      barDataset('現金・現金同等物', scaled('cash', 'cash'), 'y', cashUnit),
+      lineDataset('BPS', data.series.bps, 'y1', '円', NAVY)
+    ], options('現金・現金同等物（' + cashUnit + '）', 'BPS（円）', 0));
+    chart('annual-chart-safety', [
+      lineDataset('自己資本比率', data.series.equity_ratio, 'y', '%', NAVY),
+      lineDataset('流動比率', data.series.current_ratio, 'y1', '%', TEAL)
+    ], options('自己資本比率（%）', '流動比率（%）'));
+    var marketUnit = data.units.market.label;
+    chart('annual-chart-pbr', [
+      barDataset('時価総額', scaled('market_cap', 'market'), 'y', marketUnit),
+      lineDataset('PBR', data.series.pbr, 'y1', '倍', NAVY)
+    ], options('時価総額（' + marketUnit + '）', 'PBR（倍）', 0));
+    if (data.segment) {
+      var segUnit = data.segment.unit;
+      new Chart(document.getElementById('annual-chart-segment'), {
+        type: 'doughnut',
+        data: {
+          labels: data.segment.rows.map(function (r) { return r.name; }),
+          datasets: [{
+            data: data.segment.rows.map(function (r) {
+              return r.value / segUnit.divisor;
+            }),
+            backgroundColor: data.segment.rows.map(function (r) {
+              return r.color;
+            }),
+            borderColor: '#ffffff', borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '55%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function (ctx) {
+                  return ctx.label + '：'
+                    + ctx.parsed.toLocaleString('ja-JP')
+                    + segUnit.label;
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+  })();
+  </script>
+  {% endif %}
+</div>

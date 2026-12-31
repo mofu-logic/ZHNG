@@ -764,16 +764,13 @@ def test_stock_detail_indicator_note_edinet_with_ifrs_definition(
     _seed_page_stock(db)
     page = client.get("/stocks/9999")
     assert page.status_code == 200, page.text[:400]
-    text = re.sub(r"<[^>]+>", " ", page.text)
-    # 指標の補足（銘柄詳細だけ）に定義とIFRS分岐がある。
-    note = text[text.index("PBR・自己資本比率・時価総額"):]
-    note = note[:600]
-    assert "EDINET" in note, note
-    assert "評価・換算差額等" in note, note
-    assert "IFRS" in note and "親会社" in note, note
-    assert "自己株式を除く" in note, note
-    assert "J-Quants財務サマリー" not in note, note
-    assert "12週間遅延" not in note, note
+    # Issue #948: 説明は「？」へ移り、自己資本の定義とIFRS
+    # 分岐は安全性グラフの「？」に残る。出典依存の説明は
+    # 画面に出さない。
+    assert "評価・換算差額等" in page.text
+    assert "IFRS" in page.text and "親会社" in page.text
+    assert "J-Quants" not in page.text
+    assert "12週間" not in page.text
 
 
 @pytest.mark.parametrize("path", ["/candidates", "/data"])

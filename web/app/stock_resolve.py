@@ -232,6 +232,10 @@ def _forecast_fields(analysis_conn, code, price):
         fields["配当予想開示日"] = inputs["dividend_disc_date"]
         if price:
             fields["配当利回り（会社予想）"] = dividend / price * 100
+    # PERの根拠開示日は予想EPSの開示日で、配当予想の開示日と
+    # は別に持つ。計算できない場合も開示日だけ渡し、保存側で
+    # 古いPERを空欄へ戻す（Issue #948）。
+    fields["PER開示日"] = inputs["disc_date"]
     eps = inputs["eps"]
     if price and eps is not None and float(eps) > 0:
         fields["PER（会社予想）"] = price / float(eps)

@@ -137,11 +137,16 @@ def test_candidates_csv_has_no_indicator_disc_date_columns(client, db):
 
 
 def test_stock_detail_still_shows_indicator_disc_dates(client, db):
-    """ガード: 開示日は銘柄詳細で見られる形を残す。"""
+    """ガード: 開示日は銘柄詳細で見られる形を残す。
+
+    Issue #948 で旧「指標」の表は「年次推移」冒頭の直近の
+    指標カードになり、項目ごとの開示日はカードに残る。
+    """
     _seed_candidate(db)
     page = client.get("/stocks/9999")
     assert page.status_code == 200, page.text[:400]
-    for header in REMOVED_HEADERS:
-        assert header in page.text, header
+    for label in ("時価総額", "自己資本比率", "PBR",
+                  "PER（会社予想）", "ROE"):
+        assert label in page.text, label
     for disc in REMOVED_DISC_DATES:
         assert disc in page.text, disc
