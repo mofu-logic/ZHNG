@@ -477,3 +477,111 @@ def test_snapshot_merges_detail_items_from_parent():
     # 親書類自身の分も履歴として残る。
     assert snapshots[1]["items"]["policy_shareholdings"][
         "structured"] is not None
+
+
+def test_detail_rows_with_wrong_context_or_unit_ignored():
+    p = "jpcrp_cor:"
+    rows = [
+        # 単位・コンテキストの合わない行は拾わない。
+        _row(f"{p}AuditFeesTotal", "CurrentYearDuration", 100,
+             unit="pure"),
+        _row(f"{p}AuditFeesTotal", "FilingDateInstant", 100),
+        _row(f"{p}GrossScope3GreenhouseGasEmissions",
+             "CurrentYearDuration", 100, unit="JPY"),
+        _row(f"{p}NumberOfIssuesSharesNotListedInvestment"
+             "SharesHeldForPurposesOtherThanPureInvestment"
+             "ReportingCompany", "CurrentYearInstant", 3,
+             unit="JPY"),
+        _row(f"{p}NumberOfIssuesSharesNotListedInvestment"
+             "SharesHeldForPureInvestmentReportingCompany",
+             "FilingDateInstant", 3, unit="pure"),
+        _row(f"{p}NameOfSecuritiesDetailsOfSpecifiedInvestment"
+             "EquitySecuritiesHeldForPurposesOtherThanPure"
+             "InvestmentReportingCompany", "CurrentYearInstant",
+             "架空商事株式会社", unit="-"),
+        _row(f"{p}BookValueDetailsOfSpecifiedInvestmentEquity"
+             "SecuritiesHeldForPurposesOtherThanPureInvestment"
+             "ReportingCompany", "CurrentYearInstant_Row1Member",
+             100, unit="pure"),
+        # 前期行しか無い明細項目（名称）は拾わない。
+        _row(f"{p}NameOfSecuritiesDetailsOfSpecifiedInvestment"
+             "EquitySecuritiesHeldForPurposesOtherThanPure"
+             "InvestmentReportingCompany",
+             "Prior1YearInstant_Row1Member", "架空商事株式会社",
+             unit="-"),
+        # 役員報酬の対象外行（メンバーなし・単位違い・接尾辞なし）。
+        _row(f"{p}TotalAmountOfRemunerationEtcRemunerationEtc"
+             "ByCategoryOfDirectorsAndOtherOfficers",
+             "CurrentYearDuration", 100),
+        _row(f"{p}BaseRemunerationRemunerationEtcByCategoryOf"
+             "DirectorsAndOtherOfficers",
+             "CurrentYearDuration_DirectorsMember", 100,
+             unit="pure"),
+        _row(f"{p}RemunerationEtcByCategoryOfDirectorsAnd"
+             "OtherOfficers",
+             "CurrentYearDuration_DirectorsMember", 100),
+    ]
+    qualitative = _parse(_annual(rows))
+    for key in ("policy_shareholdings", "directors_remuneration",
+                "audit_fees", "ghg_emissions"):
+        assert key in qualitative["absent_items"]
+
+
+def test_detail_duplicate_same_value_deduped_conflict_fails():
+    rows = _remuneration_rows()
+    qualitative = _parse(_annual(rows + rows[:3]))
+    assert qualitative["directors_remuneration"][
+        "categories"][0]["total_amount"] == 100_000_000
+
+    conflict = _row(
+        "jpcrp_cor:BaseRemunerationRemunerationEtcByCategoryOf"
+        "DirectorsAndOtherOfficers",
+        "CurrentYearDuration_DirectorsExcludingOutside"
+        "DirectorsMember", 1)
+    with pytest.raises(ValueError):
+        _parse(_annual(rows + [conflict]))
+
+    audit = _row("jpcrp_cor:AuditFeesTotal",
+                 "CurrentYearDuration", 100)
+    assert _parse(_annual([audit, audit]))["audit_fees"][
+        "current"]["audit"]["total"] == 100
+    with pytest.raises(ValueError):
+        _parse(_annual([audit, _row(
+            "jpcrp_cor:AuditFeesTotal", "CurrentYearDuration",
+            200)]))
+
+
+def test_detail_non_numeric_value_fails():
+    with pytest.raises(ValueError):
+        _parse(_annual([_row(
+            "jpcrp_cor:AuditFeesTotal", "CurrentYearDuration",
+            "abc")]))
+    with pytest.raises(ValueError):
+        _parse(_annual([_row(
+            "jpcrp_cor:GrossScope3GreenhouseGasEmissions",
+            "CurrentYearDuration", "Infinity", unit="tCO2e")]))
+
+
+def test_ghg_consolidated_member_preferred_over_plain():
+    p = "jpcrp_cor:GrossScope1GreenhouseGasEmissionsScope1And2" \
+        "GreenhouseGasEmissions"
+    rows = [
+        _row(p, "CurrentYearDuration", 999, unit="tCO2e"),
+        _row(p, "CurrentYearDuration"
+             "_ConsolidatedAccountingGroupMember", 100,
+             unit="tCO2e"),
+    ]
+    ghg = _parse(_annual(rows))["ghg_emissions"]
+    assert ghg["current"]["scope1"] == 100
+
+
+def test_policy_second_largest_company_name_only():
+    rows = [_row(
+        "jpcrp_cor:NameOfGroupCompanyHoldingSecondLargest"
+        "AmountOfInvestmentSharesInGroup", "CurrentYearInstant",
+        "架空第二株式会社", unit="-")]
+    policy = _parse(_annual(rows))["policy_shareholdings"]
+    assert policy["reporting_company"] is None
+    assert policy["largest_holding_company"] is None
+    assert policy["second_largest_holding_company_name"] == \
+        "架空第二株式会社"

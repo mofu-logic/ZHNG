@@ -456,7 +456,7 @@ def test_parse_qualitative_text_blocks_normalized():
         "中期計画で売上高の成長を目指します。"
     assert qualitative["major_shareholders_text"] == "大株主の状況です。"
     assert sorted(qualitative["absent_items"]) == \
-        sorted(NEW_ITEM_KEYS)
+        sorted(NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
     # 財務項目の抽出は従来どおり（定性情報で汚さない）。
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
@@ -559,7 +559,7 @@ def test_parse_qualitative_ifrs_document():
     assert "配当政策です" in qualitative["dividend_policy"]
     assert "経営方針です" in qualitative["business_policy"]
     assert sorted(qualitative["absent_items"]) == \
-        sorted(NEW_ITEM_KEYS)
+        sorted(NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
 
 
 # ------------------------------------------------- 抽出: 大株主の構造化行
