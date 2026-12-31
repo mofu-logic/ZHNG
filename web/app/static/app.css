@@ -490,12 +490,12 @@
      5枚は等分割で、KPIカードの最小幅は適用しない（画面仕様
      docs/screens/stock-detail.md に明記）。 */
   .annual-latest-head { margin-top: 0; }
-  .annual-latest-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 8px 0 4px; }
+  .annual-latest-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin: 8px 0 2px; }
   .annual-latest-card { min-width: 0; }
   .annual-latest-card .v { color: var(--color-navy); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .annual-unit { font-size: 14px; }
   .annual-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-  .annual-group { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--color-navy); margin: 6px 0 -6px; }
+  .annual-group { grid-column: 1 / -1; font-size: 14px; font-weight: 700; color: var(--color-navy); margin: 8px 0 0; }
   .annual-group:first-child { margin-top: 0; }
   .annual-group-note { font-weight: 400; color: var(--color-ink-sub); }
   .annual-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 10px 14px; }
