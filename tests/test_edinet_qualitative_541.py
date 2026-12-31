@@ -205,7 +205,10 @@ ITEM_KEYS = [
     "dividend_policy", "business_description", "major_shareholders",
     "shareholding_by_category", "business_policy",
 ]
-# Issue #943で蓄積対象に加えた項目（AI文脈へは供給しない）。
+# AI文脈へ供給する項目（#541の5項目＋#951でリスク・MD&A）。
+SUPPLIED_ITEM_KEYS = ITEM_KEYS + [
+    "business_risks", "management_analysis"]
+# Issue #943で蓄積対象に加えた項目（うち供給は上記2件のみ）。
 NEW_ITEM_KEYS = [
     "business_risks", "management_analysis", "sustainability",
     "corporate_governance", "affiliated_entities",
@@ -234,7 +237,8 @@ TEXT_CONTEXTS = {
     "business_policy": "CurrentYearDuration",
 }
 HEADINGS = ["## 配当政策", "## 事業の内容", "## 大株主・所有者別状況",
-            "## 経営方針・中期計画"]
+            "## 経営方針・中期計画", "## 事業等のリスク",
+            "## 経営者による分析（MD&A）"]
 
 
 def _csv_bytes(rows):
@@ -670,7 +674,7 @@ def test_history_stored_per_document_and_idempotent(
     result = _cached_history(module, analysis_db)
     assert result["status"] == "ok"
     history = result["qualitative_history"]
-    assert len(history) == 2 * len(ITEM_KEYS)
+    assert len(history) == 2 * len(SUPPLIED_ITEM_KEYS)
     assert history[0]["period_end"] == date(2025, 3, 31)
     assert history[-1]["period_end"] == date(2026, 3, 31)
     latest_major = [e for e in history
@@ -808,7 +812,7 @@ def test_history_absent_items_stored_as_null(
     assert all(r["text_value"] is None for r in rows)
     result = _cached_history(module, analysis_db)
     assert result["status"] == "ok"
-    assert len(result["qualitative_history"]) == len(ITEM_KEYS)
+    assert len(result["qualitative_history"]) == len(SUPPLIED_ITEM_KEYS)
 
 
 def test_mapping_version_bump_makes_old_cache_stale(
@@ -843,7 +847,7 @@ def test_mapping_version_bump_makes_old_cache_stale(
     _request_and_process(module, financial_env, analysis_db)
     result = _cached_history(module, analysis_db)
     assert result["status"] == "ok"
-    assert len(result["qualitative_history"]) == len(ITEM_KEYS)
+    assert len(result["qualitative_history"]) == len(SUPPLIED_ITEM_KEYS)
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
@@ -904,13 +908,15 @@ def _full_history(marker, *, year=2026, submit=None, doc_id=None):
         "major_shareholders": f"{marker}大株主の文面です。",
         "shareholding_by_category": f"{marker}所有者別状況です。",
         "business_policy": f"{marker}経営方針です。",
+        "business_risks": f"{marker}事業等のリスクです。",
+        "management_analysis": f"{marker}経営者による分析です。",
     }
     return [
         _history_entry(
             key, texts[key], year=year, submit=submit, doc_id=doc_id,
             shareholders=holders if key == "major_shareholders"
             else None)
-        for key in ITEM_KEYS]
+        for key in SUPPLIED_ITEM_KEYS]
 
 
 def _format(history):
@@ -1077,7 +1083,7 @@ def test_format_qualitative_absent_item_out_of_scope():
 def test_format_qualitative_all_absent_out_of_scope():
     """ブロックが無い銘柄（REIT等）は対象外を明示し落ちない。"""
     history = [
-        _history_entry(key, None) for key in ITEM_KEYS]
+        _history_entry(key, None) for key in SUPPLIED_ITEM_KEYS]
     text = _format(history)
     for heading in HEADINGS:
         section = _section(text, heading)

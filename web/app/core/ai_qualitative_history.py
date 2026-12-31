@@ -1,22 +1,34 @@
-"""有報の定性情報4件の文脈小節の整形（Issue #541）。
+"""有報の定性情報の文脈小節の整形（Issue #541、#951）。
 
 履歴（edinet_qualitative_history の get_cached_series 形）から、
 項目ごとに最新有報（対象期間が最も新しく、同一期間では提出
 日時が最も新しい書類）の分だけを「配当政策」「事業の内容」
-「大株主・所有者別状況」「経営方針・中期計画」の小節として
-出典付きで出す純粋関数のみを置く。最新有報に無い項目は古い
-書類で補わず対象外と明示し、履歴自体が無い場合は対象外と
-断定せず不足として明示する。どちらも推測で補わない旨を含む。
+「大株主・所有者別状況」「経営方針・中期計画」「事業等の
+リスク」「経営者による分析（MD&A）」の小節として出典付きで
+出す純粋関数のみを置く。最新有報に無い項目は古い書類で補わず
+対象外と明示し、履歴自体が無い場合は対象外と断定せず不足と
+して明示する。どちらも推測で補わない旨を含む。
 """
 
 from datetime import date, datetime
 from decimal import Decimal
 
-# 経営方針の長さ上限（字）。検証4社の経営方針は1,716〜5,719字
+# 長い文面の長さ上限（字）。経営方針は検証4社で1,716〜5,719字
 # で、4,000字なら大半をそのまま渡しつつ最長級の膨らみだけを
-# 抑えられる。他の文面は最長でも事業の内容2,160字程度で、
-# 定性情報全体でも文脈を圧迫しないため上限で切らない。
+# 抑えられる。事業等のリスク（最新有報分で平均約5,400字）と
+# MD&A（同平均約7,600字）も同じ上限にそろえる（#951。切り捨て
+# た場合はその旨を明示する）。他の文面は上限で切らない。
 BUSINESS_POLICY_MAX_CHARS = 4000
+_TEXT_MAX_CHARS = {
+    "business_policy": BUSINESS_POLICY_MAX_CHARS,
+    "business_risks": BUSINESS_POLICY_MAX_CHARS,
+    "management_analysis": BUSINESS_POLICY_MAX_CHARS,
+}
+_TEXT_LABELS = {
+    "business_policy": "経営方針",
+    "business_risks": "事業等のリスク",
+    "management_analysis": "MD&A",
+}
 
 _SECTIONS = (
     ("## 配当政策", ("dividend_policy",)),
@@ -24,6 +36,8 @@ _SECTIONS = (
     ("## 大株主・所有者別状況",
      ("major_shareholders", "shareholding_by_category")),
     ("## 経営方針・中期計画", ("business_policy",)),
+    ("## 事業等のリスク", ("business_risks",)),
+    ("## 経営者による分析（MD&A）", ("management_analysis",)),
 )
 
 _MISSING_LINE = (
@@ -91,11 +105,11 @@ def _text_section(history, item_key):
         return [_absent_line("この項目"), "", _source_line(entry)]
     text = entry["text"]
     lines = []
-    if item_key == "business_policy" \
-            and len(text) > BUSINESS_POLICY_MAX_CHARS:
-        lines.append(text[:BUSINESS_POLICY_MAX_CHARS])
+    limit = _TEXT_MAX_CHARS.get(item_key)
+    if limit is not None and len(text) > limit:
+        lines.append(text[:limit])
         lines.append(
-            f"（経営方針は長いため先頭{BUSINESS_POLICY_MAX_CHARS:,}字"
+            f"（{_TEXT_LABELS[item_key]}は長いため先頭{limit:,}字"
             "までで切り捨てています。）")
     else:
         lines.append(text)
