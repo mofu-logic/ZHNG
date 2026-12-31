@@ -11,6 +11,7 @@ from app.core.dividend_forecast import (
     dividend_value_sql,
 )
 from app.core.investment_trusts import list_investment_trusts
+from app.core.list_columns import HOLDING_COLUMNS, list_view_context
 from app.core.yield_change import (
     benefit_yield,
     benefit_yield_sql,
@@ -32,20 +33,20 @@ router = APIRouter()
 
 # 方針は銘柄に対して1つで、正は stock_judgments.policy
 # （Issue #582）。買い履歴からの合成はしない。
-_POLICY_SQL = "j.policy"
+_POLICY_SQL = "v.policy"
 
 # 年間配当予想額は配当予想が無い銘柄を0として扱うが、利回りは
 # 配当予想が無い銘柄を空欄（NULL）とし平均・フィルタから外す
 # （Issue #586）。利回りの式は core.yield_change に集約する。
 # 優待込みの前提株数は行ごとの株数ではなく保有合計株数。
 _DIV_SQL = dividend_value_sql()
-_BENEFIT_SQL = "COALESCE(bn.benefit_value, 0)"
+_BENEFIT_SQL = "COALESCE(v.benefit_value, 0)"
 _PNL_SQL = "((l.price - h.avg_price) * h.shares)"
 _Y_BUY_SQL = dividend_yield_sql("div.dividend_forecast", "h.avg_price")
 _Y_NOW_SQL = dividend_yield_sql("div.dividend_forecast", "l.price")
 _YB_NOW_SQL = benefit_yield_sql(
-    "div.dividend_forecast", "bn.benefit_value", "l.price",
-    premise_shares_sql("tot.total_shares"))
+    "div.dividend_forecast", "v.benefit_value", "l.price",
+    premise_shares_sql("v.total_shares"))
 # 利回りフィルタは種別ごとに上限・下限を持つ（Issue #788 束4）。
 # 並びは表の列順（取得／配当／優待込み）。
 _YIELD_SQL = {"ybuy": _Y_BUY_SQL, "ynow": _Y_NOW_SQL, "ybnow": _YB_NOW_SQL}
@@ -57,7 +58,7 @@ _YIELD_KEYS = tuple(
 # 文字列列はクライアント側ソートのコードポイント順に合わせ C 照合。
 _SORT_SQL = {
     "code": 'h.code COLLATE "C"',
-    "name": 's.name COLLATE "C"',
+    "name": 'COALESCE(v.name, \'\') COLLATE "C"',
     "account": 'h.account_type COLLATE "C"',
     "broker": 'COALESCE(h.broker, \'\') COLLATE "C"',
     "cur_price": "COALESCE(l.price, 0)",
@@ -75,28 +76,33 @@ _SORT_SQL = {
     "benefit": _BENEFIT_SQL,
     "yb_now": f"COALESCE({_YB_NOW_SQL}, 0)",
     "policy": f'COALESCE({_POLICY_SQL}, \'\') COLLATE "C"',
-    "judgment_on": 'COALESCE(j.judgment_on::text, \'\') COLLATE "C"',
-    "funding": "(CASE WHEN j.funding_target THEN '候補' ELSE '―' END)"
+    "judgment_on": 'COALESCE(v.judgment_on::text, \'\') COLLATE "C"',
+    "funding": "(CASE WHEN v.funding_target THEN '候補' ELSE '―' END)"
                ' COLLATE "C"',
+    "benefit_status": 'v.benefit_status COLLATE "C"',
+    "benefit_months": "v.benefit_record_months",
+    "benefit_desc": 'COALESCE(v.benefit_desc, \'\') COLLATE "C"',
+    "benefit_updated_on": "v.benefit_updated_on",
 }
 
+# 取り出しは共通View stock_list_view から（Issue #956）。保有の
+# 行（口座・証券会社・平均取得単価・株数）は holdings が持ち、
+# 銘柄の事実（優待・判断・保有合計株数）は View が持つ。現在値・
+# 配当の読み口は LATERAL＋OFFSET 0 で銘柄ごとに引く。
 _SELECT_SQL = f"""
     SELECT h.id, h.code, h.account_type, h.broker, h.avg_price, h.shares,
-           s.name, s.market,
+           v.name, v.market,
            div.dividend_forecast,
-           bn.benefit_value, bn.benefit_status,
-           j.judgment_on, j.judgment_note, j.funding_target,
+           v.benefit_value, v.benefit_status, v.benefit_desc,
+           v.benefit_record_months, v.benefit_official_url,
+           v.benefit_updated_on,
+           v.judgment_on, v.judgment_note, v.funding_target,
            l.price AS cur_price, l.captured_at AS price_at,
-           tot.total_shares,
+           v.total_shares,
            {_POLICY_SQL} AS policy
     FROM holdings h
-    JOIN stocks s ON s.code = h.code
-    LEFT JOIN benefits bn ON bn.code = h.code
-    LEFT JOIN stock_judgments j ON j.code = h.code
-""" + prices_join_sql("h.code", "l") + """
-    LEFT JOIN (SELECT code, SUM(shares) AS total_shares
-               FROM holdings GROUP BY code) tot ON tot.code = h.code
-""" + dividend_join_sql("h.code")
+    JOIN stock_list_view v ON v.code = h.code
+""" + prices_join_sql("h.code", "l") + dividend_join_sql("h.code")
 
 
 def _float_or_none(value):
@@ -118,7 +124,7 @@ def _filter_sql(filters):
         escaped = (q.replace("\\", "\\\\").replace("%", "\\%")
                    .replace("_", "\\_"))
         clauses.append(
-            "LOWER(s.name || ' ' || h.code) LIKE %s ESCAPE '\\'")
+            "LOWER(COALESCE(v.name, '') || ' ' || h.code) LIKE %s ESCAPE '\\'")
         params.append(f"%{escaped}%")
     policies = [p for p in filters.get("policy") or [] if p]
     if policies:
@@ -135,7 +141,10 @@ def _filter_sql(filters):
         clauses.append("h.broker = %s")
         params.append(filters["broker"])
     if filters.get("funding") == "only":
-        clauses.append("j.funding_target IS TRUE")
+        clauses.append("v.funding_target IS TRUE")
+    if filters.get("benefit_status"):
+        clauses.append("v.benefit_status = %s")
+        params.append(filters["benefit_status"])
     if filters.get("pnl") == "pos":
         clauses.append(f"COALESCE({_PNL_SQL}, 0) >= 0")
     elif filters.get("pnl") == "neg":
@@ -162,7 +171,12 @@ def _order_sql(sort_key, sort_dir):
     if expr is None:
         return " ORDER BY h.code, h.account_type"
     direction = "DESC" if sort_dir == "desc" else "ASC"
-    return (f" ORDER BY {expr} {direction},"
+    # 優待更新日が空（いつ確認したか分からない）行は、古い順
+    # （昇順）で先頭に出す（Issue #956）。
+    nulls = ""
+    if sort_key == "benefit_updated_on":
+        nulls = " NULLS FIRST" if direction == "ASC" else " NULLS LAST"
+    return (f" ORDER BY {expr} {direction}{nulls},"
             " h.code, h.account_type, h.id")
 
 
@@ -210,12 +224,13 @@ def load_holding_items(conn, filters, sort_key, sort_dir):
 
 # 保存対象のフィルタキー（#760。「フィルタをクリア」がある画面）。
 _FILTER_KEYS = ("q", "policy", "policy_match", "account", "broker",
-                "funding", "pnl") + _YIELD_KEYS
+                "funding", "pnl", "benefit_status") + _YIELD_KEYS
 # 旧形式（利回り種別＋下限・上限）の入力キー。保存済みフィルタと
 # URL指定の読み替えだけに使い、新しい形では保存しない（#788）。
 _LEGACY_YIELD_KEYS = ("yield_type", "yield_min", "yield_max")
 _INPUT_KEYS = _FILTER_KEYS + _LEGACY_YIELD_KEYS
 _POLICY_PARTS = ("値上がり", "配当", "優待")
+_BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 
 
 def _yield_values(qp):
@@ -269,13 +284,17 @@ def _filters_from_query(qp, broker_names=None):
         broker=broker,
         funding="only" if qp.get("funding") == "only" else "",
         pnl=qp.get("pnl") if qp.get("pnl") in ("pos", "neg") else "",
+        benefit_status=(qp.get("benefit_status")
+                        if qp.get("benefit_status") in _BENEFIT_STATUSES
+                        else ""),
         **_yield_values(qp),
     )
 
 
 def _filter_active(filters):
     return any(filters[k] for k in
-               ("q", "policy", "account", "broker", "funding", "pnl")
+               ("q", "policy", "account", "broker", "funding", "pnl",
+                "benefit_status")
                + _YIELD_KEYS)
 
 
@@ -322,6 +341,17 @@ def dashboard(request: Request):
              nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
              account_types=ACCOUNT_TYPES,
              distribution_courses=DISTRIBUTION_COURSES,
+             benefit_editor={
+                 item["code"]: dict(
+                     benefit_value=fnum(item["benefit_value"]),
+                     benefit_desc=item["benefit_desc"],
+                     benefit_status=item["benefit_status"] or "未設定",
+                     benefit_record_months=list(
+                         item["benefit_record_months"] or []),
+                     benefit_official_url=item["benefit_official_url"],
+                 ) for item in all_items
+             },
+             **list_view_context(request, "holdings", HOLDING_COLUMNS),
              ),
     )
 

@@ -76,7 +76,7 @@ def test_default_cards_include_new_four_after_totals(client, db):
         "+25.0%", "取得額 ¥16,000")
     # 列名・フィルタ名は「損益額」。
     assert '<label>損益額' in page
-    assert 'data-sort="pnl">損益額</th>' in page
+    assert 'data-sort="pnl"' in page and 'data-column-label="損益額"' in page
     assert 'data-sort="profit_yen">損益額</th>' in page
     assert ">損益</th>" not in page
 

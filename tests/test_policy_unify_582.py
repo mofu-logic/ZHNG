@@ -81,7 +81,9 @@ def test_migration_priority_and_column_drop(scratch_db):
             " FROM information_schema.columns"
             " WHERE column_name = 'policy'").fetchall()
     }
-    assert cols == {("stock_judgments", "policy")}
+    # 共通View（#956）は読み取り用に方針を出す。実体は判断だけ。
+    assert cols == {("stock_judgments", "policy"),
+                    ("stock_list_view", "policy")}
 
 
 # ------------------------------------------------- 候補経由の反映

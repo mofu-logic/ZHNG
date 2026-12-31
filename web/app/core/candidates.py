@@ -23,7 +23,12 @@ from app.config import JST
 from app.core.current_indicators import indicators_join_sql
 from app.core.current_prices import prices_join_sql
 from app.core.judgments import get_stock_judgment
-from app.core.yield_change import dividend_yield_sql, price_change_pct_sql
+from app.core.yield_change import (
+    benefit_yield_sql,
+    dividend_yield_sql,
+    premise_shares_sql,
+    price_change_pct_sql,
+)
 
 
 # ------------------------------------------------------------- candidates
@@ -47,9 +52,15 @@ _DIV_YIELD_SQL = dividend_yield_sql(
 # 優先度ランクの並び順（A > B > C > 未設定）。ソート列と
 # サマリーの到達候補の並びで同じ式を使う。
 _PRIORITY_ORDER_SQL = (
-    "CASE c.priority WHEN 'A' THEN 0 WHEN 'B' THEN 1"
+    "CASE v.candidate_priority WHEN 'A' THEN 0 WHEN 'B' THEN 1"
     " WHEN 'C' THEN 2 ELSE 3 END"
 )
+
+# 優待込み利回り（優待モードの列）。前提株数は保有合計株数
+# （無ければ100株）で、式は core.yield_change の共通式。
+_BENEFIT_YIELD_SQL = benefit_yield_sql(
+    "snap.dividend_forecast", "v.benefit_value", _CLOSE_SQL,
+    premise_shares_sql("v.total_shares"))
 
 # ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補画面の
 # サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
@@ -59,34 +70,42 @@ _PRIORITY_ORDER_SQL = (
 # 合わせ C 照合とし、優待は benefits 行が無い銘柄を表示どおり
 # 「未設定」、判断更新日が無い行は表示どおり「―」として並べる。
 _SORT_SQL = {
-    "code": 'c.code COLLATE "C"',
-    "name": 'COALESCE(s.name, \'\') COLLATE "C"',
-    "benefit": 'COALESCE(ben.benefit_status, \'未設定\') COLLATE "C"',
+    "code": 'v.code COLLATE "C"',
+    "name": 'COALESCE(v.name, \'\') COLLATE "C"',
+    "benefit": 'v.benefit_status COLLATE "C"',
     "close_price": f"COALESCE({_CLOSE_SQL}, 0)",
     "change": (
         f"COALESCE({price_change_pct_sql(_CLOSE_SQL, 'snap.prev_close')}, 0)"
     ),
-    "dividend": "COALESCE(snap.dividend_forecast, 0)",
-    "dividend_disc_date": "snap.dividend_disc_date",
     "dividend_yield": f"COALESCE({_DIV_YIELD_SQL}, 0)",
     "per": "COALESCE(snap.per, 0)",
     "pbr": "COALESCE(snap.pbr, 0)",
     "equity_ratio": "COALESCE(snap.equity_ratio, 0)",
     "roe": "COALESCE(snap.roe, 0)",
-    "policy": 'COALESCE(j.policy, \'\') COLLATE "C"',
+    "policy": 'COALESCE(v.policy, \'\') COLLATE "C"',
     "priority": _PRIORITY_ORDER_SQL,
-    "memo": 'COALESCE(j.memo, \'\') COLLATE "C"',
-    "target_price": "COALESCE(j.target_price, 0)",
-    "judgment": 'COALESCE(j.judgment_updated_on::text, \'―\') COLLATE "C"',
+    "memo": 'COALESCE(v.memo, \'\') COLLATE "C"',
+    "target_price": "COALESCE(v.target_price, 0)",
+    "judgment": 'COALESCE(v.judgment_updated_on::text, \'―\') COLLATE "C"',
+    "benefit_months": "v.benefit_record_months",
+    "benefit_desc": 'COALESCE(v.benefit_desc, \'\') COLLATE "C"',
+    "benefit_value": "COALESCE(v.benefit_value, 0)",
+    "benefit_yield": f"COALESCE({_BENEFIT_YIELD_SQL}, 0)",
+    "benefit_updated_on": "v.benefit_updated_on",
 }
 
 
 def _order_sql(sort_key, sort_dir):
     expr = _SORT_SQL.get(sort_key or "")
     if expr is None:
-        return " ORDER BY c.added_at, c.code"
+        return " ORDER BY v.candidate_added_at, v.code"
     direction = "DESC" if sort_dir == "desc" else "ASC"
-    return f" ORDER BY {expr} {direction}, c.code"
+    # 優待更新日が空（いつ確認したか分からない）行は、古い順
+    # （昇順）で先頭に出す（Issue #956）。
+    nulls = ""
+    if sort_key == "benefit_updated_on":
+        nulls = " NULLS FIRST" if direction == "ASC" else " NULLS LAST"
+    return f" ORDER BY {expr} {direction}{nulls}, v.code"
 
 
 # 指標フィルタのキー -> スナップショットの列（購入候補画面の
@@ -108,16 +127,17 @@ def _filter_sql(filters):
         return "", ()
     if filters.get("reached"):
         clauses.append(
-            f"{_CLOSE_SQL} IS NOT NULL AND j.target_price IS NOT NULL"
-            f" AND {_CLOSE_SQL} <= j.target_price"
+            f"{_CLOSE_SQL} IS NOT NULL AND v.target_price IS NOT NULL"
+            f" AND {_CLOSE_SQL} <= v.target_price"
         )
-    if filters.get("benefit"):
-        clauses.append("ben.benefit_status = 'あり'")
+    if filters.get("benefit_status"):
+        clauses.append("v.benefit_status = %s")
+        params.append(filters["benefit_status"])
     if filters.get("policy"):
-        clauses.append("j.policy = %s")
+        clauses.append("v.policy = %s")
         params.append(filters["policy"])
     if filters.get("priority"):
-        clauses.append("c.priority = %s")
+        clauses.append("v.candidate_priority = %s")
         params.append(filters["priority"])
     for key, column in _METRIC_COLUMNS.items():
         low = filters.get(f"{key}_min")
@@ -149,11 +169,17 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
     the candidates page) narrows the rows server-side in the DB.
     """
     where, params = _filter_sql(filters)
+    # 取り出しは共通View stock_list_view から（Issue #956）。
+    # 現在値・指標の読み口は LATERAL＋OFFSET 0 で銘柄ごとに引く。
     return conn.execute(
         f"""
-        SELECT c.code, c.added_at, j.policy, j.memo, j.target_price,
-               c.priority,
-               j.judgment_updated_on, s.name, ben.benefit_status,
+        SELECT v.code, v.candidate_added_at AS added_at, v.policy,
+               v.memo, v.target_price,
+               v.candidate_priority AS priority,
+               v.judgment_updated_on, v.name, v.benefit_status,
+               v.benefit_value, v.benefit_desc,
+               v.benefit_record_months, v.benefit_official_url,
+               v.benefit_updated_on, v.total_shares,
                snap.snap_date,
                {_CLOSE_SQL} AS close_price,
                cp.price AS current_price,
@@ -163,13 +189,11 @@ def list_candidate_rows(conn, sort_key=None, sort_dir=None, filters=None):
                snap.dividend_disc_date, snap.pbr_disc_date,
                snap.equity_ratio, snap.equity_ratio_disc_date,
                snap.roe, snap.roe_disc_date
-        FROM candidates c
-        LEFT JOIN stocks s ON s.code = c.code
-        LEFT JOIN benefits ben ON ben.code = c.code
-        LEFT JOIN stock_judgments j ON j.code = c.code
-        """ + prices_join_sql("c.code", "cp")
-        + indicators_join_sql("c.code", "snap")
-        + where
+        FROM stock_list_view v
+        """ + prices_join_sql("v.code", "cp")
+        + indicators_join_sql("v.code", "snap")
+        + " WHERE v.is_candidate"
+        + (where.replace(" WHERE ", " AND ", 1) if where else "")
         + _order_sql(sort_key, sort_dir),
         params,
     ).fetchall()
@@ -294,17 +318,16 @@ def candidates_at_target(conn):
     """Candidates whose latest close has reached their target price."""
     return conn.execute(
         f"""
-        SELECT c.code, s.name, j.target_price, c.priority,
+        SELECT v.code, v.name, v.target_price,
+               v.candidate_priority AS priority,
                {_CLOSE_SQL} AS close_price
-        FROM candidates c
-        LEFT JOIN stocks s ON s.code = c.code
-        LEFT JOIN stock_judgments j ON j.code = c.code
-        """ + prices_join_sql("c.code", "cp")
-        + indicators_join_sql("c.code", "snap") + f"""
-        WHERE j.target_price IS NOT NULL
+        FROM stock_list_view v
+        """ + prices_join_sql("v.code", "cp")
+        + indicators_join_sql("v.code", "snap") + f"""
+        WHERE v.is_candidate
+          AND v.target_price IS NOT NULL
           AND {_CLOSE_SQL} IS NOT NULL
-          AND {_CLOSE_SQL} <= j.target_price
-        ORDER BY {_PRIORITY_ORDER_SQL}, c.code
+          AND {_CLOSE_SQL} <= v.target_price
+        ORDER BY {_PRIORITY_ORDER_SQL}, v.code
         """
     ).fetchall()
-

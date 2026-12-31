@@ -253,16 +253,6 @@ class BenefitIn(BaseModel):
         return _validate_benefit_official_url(v)
 
 
-class BenefitCreateIn(BaseModel):
-    code: str = Field(min_length=4, max_length=5, pattern=r"^[0-9A-Za-z]+$")
-    benefit_status: str | None = None
-
-    @field_validator("benefit_status")
-    @classmethod
-    def _benefit_status_allowed(cls, v):
-        return _validate_benefit_status(v)
-
-
 class StockJudgmentIn(BaseModel):
     judgment_note: str | None = None
     policy: str | None = None
@@ -357,7 +347,7 @@ class BenefitOut(BaseModel):
     benefit_status: str | None
     benefit_record_months: list[int] = Field(default_factory=list)
     benefit_official_url: str | None = None
-    created_on: date | None
+    benefit_updated_on: date | None = None
 
 
 class SettingsOut(BaseModel):
@@ -593,6 +583,12 @@ class CandidateOut(BaseModel):
     code: str
     name: str | None
     benefit_status: str | None = None
+    benefit_value: float | None = None
+    benefit_desc: str | None = None
+    benefit_record_months: list[int] = Field(default_factory=list)
+    benefit_official_url: str | None = None
+    benefit_updated_on: date | None = None
+    benefit_yield: float | None = None
     priority: str | None = None
     price_is_prev_close: bool = False
     added_at: str | None

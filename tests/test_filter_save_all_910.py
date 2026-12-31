@@ -88,48 +88,6 @@ def _seed_master(db):
     db.commit()
 
 
-def test_master_initial_render_uses_saved_filter(client, db):
-    _seed_master(db)
-    client.cookies.set("filter_master", _cookie([("held", "1")]))
-    page = client.get("/master").text
-    assert _codes(page, "master-tbody") == ["3001", "3002"]
-    assert 'id="mf-count">データ数：2件' in page
-    # 入力欄にも復元され、編集ダイアログの初期値は全件分ある
-    # （クリア後に現れる行も編集できる）。
-    assert 'id="mf-held" checked' in page
-    assert '"3003"' in page.split("const EDITOR =")[1].split(";")[0]
-
-
-def test_master_saved_filter_zero_rows_shows_empty_note(client, db):
-    _seed_master(db)
-    client.cookies.set("filter_master",
-                       _cookie([("benefit_status", "なし")]))
-    page = client.get("/master").text
-    assert _codes(page, "master-tbody") == []
-    assert 'id="mf-count">データ数：0件' in page
-    # 母集団はあるので「まだありません」ではなく空状態を出す。
-    assert 'id="mf-none-note" hidden' in page
-    empty = re.search(r'<div class="note[^"]*" id="mf-empty">', page)
-    assert empty and "is-hidden" not in empty.group(0)
-
-
-def test_master_invalid_saved_benefit_status_falls_back(client, db):
-    _seed_master(db)
-    client.cookies.set("filter_master",
-                       _cookie([("benefit_status", "bogus"),
-                                ("dividend", "0")]))
-    page = client.get("/master").text
-    assert _codes(page, "master-tbody") == ["3001", "3002", "3003"]
-    assert 'id="mf-dividend" checked' not in page
-
-
-def test_master_url_query_takes_priority_over_saved(client, db):
-    _seed_master(db)
-    client.cookies.set("filter_master", _cookie([("held", "1")]))
-    page = client.get("/master", params={"dividend": "1"}).text
-    assert _codes(page, "master-tbody") == ["3001", "3003"]
-
-
 # ---------------------------------------------------------- 優待メモ
 
 def _seed_memos(db):
@@ -235,7 +193,7 @@ def test_catalog_url_query_takes_priority_over_saved(client, db):
 def test_all_filter_screens_have_save_wiring_and_clear_button():
     """フィルタのある全画面に保存配線とクリアボタンがある。"""
     for name in ("dashboard.html", "candidates.html",
-                 "ai_screening.html", "orders.html", "master.html",
+                 "ai_screening.html", "orders.html",
                  "benefit_memos.html", "logs.html",
                  "component_catalog.html"):
         text = (TEMPLATES / name).read_text()

@@ -86,7 +86,7 @@ def test_show_dialog_replaces_only_result_kind_with_toast():
 
 def test_success_dialogs_are_tagged_result():
     # 直接 showDialog する成功結果はすべて種類=結果を持つ。
-    for name in ("candidates.html", "dashboard.html", "master.html",
+    for name in ("candidates.html", "dashboard.html", "_benefit_editor.html",
                  "orders.html", "settings.html", "stock_detail.html",
                  "component_catalog.html"):
         text = _template(name)

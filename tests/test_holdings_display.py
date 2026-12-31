@@ -37,7 +37,6 @@ DASHBOARD_PY = (
     REPO_ROOT / "web" / "app" / "routes" / "pages" / "dashboard.py"
 )
 BASE = REPO_ROOT / "web" / "app" / "templates" / "base.html"
-MASTER = REPO_ROOT / "web" / "app" / "templates" / "master.html"
 APP_CSS = REPO_ROOT / "web" / "app" / "static" / "app.css"
 
 
@@ -49,13 +48,6 @@ def test_sidebar_uses_new_screen_name(client, db):
     assert 'title="保有銘柄一覧"' in page
     assert '<span class="side-label">保有銘柄一覧</span>' in page
     assert "保有株一覧" not in page
-
-
-def test_master_help_uses_new_screen_name(client, db):
-    seed_settings(db)
-    page = client.get("/master").text
-    assert "保有株一覧" not in page
-    assert page.count("保有銘柄一覧") >= 2  # サイドバー + ヘルプ文言
 
 
 def test_dashboard_docstring_uses_new_screen_name():

@@ -153,7 +153,7 @@ CARD_DEFINITIONS = (
     dict(
         id="benefit_value_total", name="優待体感額合計",
         default_visible=False,
-        help="保有銘柄の優待について、配当・優待マスタに入力した"
+        help="保有銘柄の優待について、入力した"
              "体感額を銘柄ごとに合計した金額です。\n同じ銘柄を複数"
              "口座で持っていても1回だけ数えます。\n体感額が未入力の"
              "優待は含まれません。"),

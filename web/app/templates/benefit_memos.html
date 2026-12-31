@@ -264,7 +264,8 @@
       const values = await openMemoEditor(code, btn.dataset.name);
       if (!values) return;
       await withBusy(btn, async () => {
-      // 優待の変更は配当・優待マスタ側に一本化し、この画面では
+      // 優待の変更は保有銘柄一覧・購入候補の優待モードに一本化し、
+      // この画面では
       // 優待は表示のみとする（#252）。
       const r = await fetch('/api/v1/benefit-memos/' + encodeURIComponent(code), {
         method: 'PUT',

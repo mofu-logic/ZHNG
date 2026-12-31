@@ -21,7 +21,6 @@ def test_openapi_document(client):
         "/api/v1/buys/{lot_id}",
         "/api/v1/sales",
         "/api/v1/sales/{sale_id}",
-        "/api/v1/dividend-benefits",
         "/api/v1/dividend-benefits/{code}",
         "/api/v1/settings",
         "/api/v1/candidates",
@@ -56,11 +55,8 @@ def test_api_reads(client, db):
 
     assert client.get("/api/v1/sales").json() == []
 
-    benefits = client.get("/api/v1/dividend-benefits").json()
-    assert len(benefits) == 1
-    assert benefits[0]["code"] == "9999"
-    assert benefits[0]["name"] == "テスト銘柄"
-    assert benefits[0]["dividend_forecast"] == 40.0
+    # 一覧取得は #956 で廃止（単体取得のみ）。
+    assert client.get("/api/v1/dividend-benefits").status_code in (404, 405)
 
     one = client.get("/api/v1/dividend-benefits/9999")
     assert one.status_code == 200

@@ -147,82 +147,7 @@ def _has_gray_marker(text):
 # ------------------------------------------ 1. /master は常に全行を返す
 
 
-@pytest.mark.parametrize("query", [
-    "dividend_only=1",
-    "benefit_only=1",
-    "held_only=1",
-    "dividend_only=1&held_only=1",
-    "benefit_only=1&held_only=1",
-    "dividend_only=1&benefit_only=1&held_only=1",
-])
-def test_master_ignores_server_filter_params(client, db, query):
-    # ページ本体は旧クエリパラメタでは絞り込まない: パラメタが
-    # 付いていても全行が返る（絞り込みは /master/rows で行う）。
-    codes = _seed_filter_matrix(db)
-    page = client.get(f"/master?{query}").text
-    assert _page_codes(page) == codes
-
-
-def test_master_unfiltered_returns_all_rows(client, db):
-    codes = _seed_filter_matrix(db)
-    page = client.get("/master").text
-    assert _page_codes(page) == codes
-
-
-def test_master_filter_is_server_side_structure(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master").text
-    # フィルタのチェックボックス自体は残る。
-    for label in ("配当あり", "優待あり", "保有中のみ"):
-        assert label in page, f"フィルタ「{label}」がありません"
-    # サーバへ再送信する絞り込みフォームではない（再読み込みで
-    # 絞る形ではない）。
-    assert '<form method="get" action="/master"' not in page
-    assert "絞り込む" not in page
-    # 件数表示は標準文言で、表のツールバー行の左端に置く前提の場所
-    # （フィルタ行の外）にある。
-    assert "fcount" in page
-    assert "データ数：2件" in page
-    # 絞り込みはサーバ側（/master/rows）で行い、行にクライアント側
-    # 判定用の data 属性は埋め込まない。
-    assert "/master/rows" in page
-    for code in ("3001", "3003"):
-        tr_tag, _body, _cells = _row_for(page, "master", code)
-        assert "data-dividend" not in tr_tag, tr_tag
-        assert "data-held" not in tr_tag, tr_tag
-
-
 # ------------------------------------------ 2. 「優待」カラムと文言
-
-
-def test_master_page_has_benefit_column(client, db):
-    _seed_master(db, code="1001", name="銘柄1001", status="あり")
-    _seed_master(db, code="1002", name="銘柄1002", status="なし")
-    _seed_master(db, code="1003", name="銘柄1003", status=None)
-    _seed_master(db, code="1004", name="銘柄1004", status="廃止")
-    page = client.get("/master").text
-    headers = _headers(page, "master")
-    assert "優待" in headers, f"「優待」カラムがありません: {headers}"
-    col = headers.index("優待")
-    name_col = headers.index("銘柄名")
-    # 一覧は優待「あり」だけ（#614）。他は行自体が出ない。
-    _tag, _body, cells = _row_for(page, "master", "1001")
-    assert cells[col] == "あり", cells
-    assert "あり" not in cells[name_col], cells
-    assert "優待" not in cells[name_col], cells
-    for code in ("1002", "1003", "1004"):
-        assert f'data-edit-benefit="{code}"' not in page
-
-
-def test_master_page_haishi_row_not_listed(client, db):
-    # 「廃止」はマスタ一覧に出ない（#614）。廃止タグ・グレー表示は
-    # 購入候補など他画面で担保する。
-    _seed_master(db, code="1001", name="銘柄1001", status="あり")
-    _seed_master(db, code="1002", name="銘柄1002", status="廃止")
-    page = client.get("/master").text
-    assert 'data-edit-benefit="1002"' not in page
-    _t2, body1, _c1 = _row_for(page, "master", "1001")
-    assert "廃止" not in body1
 
 
 def test_candidates_page_has_benefit_column(client, db):
@@ -254,7 +179,7 @@ def test_candidates_page_haishi_row_gray_and_tag(client, db):
 
 
 @pytest.mark.parametrize("path", [
-    "/master", "/candidates", "/benefit-memos", "/orders-and-stock-events", "/",
+    "/candidates", "/benefit-memos", "/orders-and-stock-events", "/",
 ])
 def test_no_benefit_status_word_on_pages(client, db, path):
     # 「優待ステータス」は内部名: 入力ラベル・ヒント・ヘルプ文を

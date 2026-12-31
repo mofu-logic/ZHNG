@@ -482,18 +482,6 @@ def test_candidate_create_registers_2928_with_empty_dividend(
         "ＲＩＺＡＰ Ｇ", "札証（アンビシャス）", "小売業")
 
 
-def test_master_create_registers_6076_with_empty_dividend(
-        client, db, monkeypatch):
-    _clean_edinet(db)
-    _seed_known(db, "6076")
-    _wire(db, monkeypatch)
-    r = client.post("/api/v1/dividend-benefits", json={"code": "6076"})
-    assert r.status_code == 201, r.text
-    assert r.json()["dividend_forecast"] is None
-    assert tuple(_stock(db, "6076").values()) == (
-        "アメイズ", "福証（本則）", "サービス業")
-
-
 def test_buy_and_sale_resolve_unknown_regional_stock(
         client, db, monkeypatch):
     _clean_edinet(db)
@@ -582,19 +570,6 @@ def test_candidate_create_existing_stock_without_any_master(
         "既存銘柄", "名証（メイン）", "卸売業")
 
 
-def test_master_create_does_not_overwrite_existing_stock(
-        client, db, monkeypatch):
-    # 既存の正式名・市場・業種を相場表の略称等で上書きしない
-    _seed_stock(db, "8228", "(株)マルイチ産商", "名証（メイン）",
-                "卸売業")
-    _seed_known(db, "8228")
-    _wire(db, monkeypatch)
-    r = client.post("/api/v1/dividend-benefits", json={"code": "8228"})
-    assert r.status_code == 201, r.text
-    assert tuple(_stock(db, "8228").values()) == (
-        "(株)マルイチ産商", "名証（メイン）", "卸売業")
-
-
 def test_register_unknown_code_502_with_date_and_nothing_stored(
         client, db, monkeypatch):
     _seed_broker(db)
@@ -606,7 +581,6 @@ def test_register_unknown_code_502_with_date_and_nothing_stored(
             "account_type": "特定",
             "avg_price": 900, "shares": 100}),
         client.post("/api/v1/candidates", json={"code": "0000"}),
-        client.post("/api/v1/dividend-benefits", json={"code": "0000"}),
         client.post("/api/v1/buys", json={
             "code": "0000", "avg_price": 900, "shares": 100,
             "status": "約定済", "account_type": "特定"}),

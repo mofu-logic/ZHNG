@@ -9,7 +9,7 @@
 
 def test_master_and_benefit_memos_name_link_opens_detail(
         page, app_server):
-    for path in ("/master", "/benefit-memos"):
+    for path in ("/", "/benefit-memos"):
         page.goto(app_server + path)
         # .name はすべて銘柄詳細への別タブリンクの中にある。
         orphans = page.evaluate(

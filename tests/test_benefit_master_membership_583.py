@@ -9,7 +9,7 @@
 
 このファイルが固定する振る舞い:
 1. 買い注文追加で優待「あり」を付けた銘柄が
-   GET /api/v1/dividend-benefits（一覧・単体）と /master 画面に出る。
+   GET /api/v1/dividend-benefits/{code} と保有銘柄一覧に出る（#956）。
 2. 実績に合わせる（align）で「あり」を付けた銘柄も同様に出る。
    （この経路は現行でもマスタに出ることを確認済みで、回帰防止
    として固定する。赤になるのは買い注文追加の経路。）
@@ -24,7 +24,7 @@
    後も「あり」のまま残る。
 """
 import pytest
-from conftest import run_alembic, scratch_db_url, seed_stock_holding
+from conftest import run_alembic, scratch_db_url
 
 from app.services import (
     apply_benefit_status_always,
@@ -53,12 +53,6 @@ def _buy(client, code="9999", **extra):
     return client.post("/api/v1/buys", json=payload)
 
 
-def _master_codes(client):
-    r = client.get("/api/v1/dividend-benefits")
-    assert r.status_code == 200, r.text
-    return {row["code"]: row for row in r.json()}
-
-
 def _master_row_exists(db, code):
     # マスタ一覧に載る = benefits の優待「あり」（#614）。
     return db.execute(
@@ -70,59 +64,7 @@ def _master_row_exists(db, code):
 # ------------------------------------------------- 1. 買い注文追加で出る
 
 
-def test_buy_with_benefit_ari_appears_in_master_list(client, db):
-    _seed_stock_only(db, code="9999")
-    r = _buy(client, benefit_status="あり")
-    assert r.status_code == 201, r.text
-
-    rows = _master_codes(client)
-    assert "9999" in rows, (
-        "買い注文で優待「あり」を付けた銘柄が"
-        "配当・優待マスタ一覧に出ていません"
-    )
-    assert rows["9999"]["benefit_status"] == "あり"
-
-    single = client.get("/api/v1/dividend-benefits/9999")
-    assert single.status_code == 200, single.text
-    assert single.json()["benefit_status"] == "あり"
-
-
-def test_buy_with_benefit_ari_appears_on_master_page(client, db):
-    _seed_stock_only(db, code="9999")
-    r = _buy(client, benefit_status="あり")
-    assert r.status_code == 201, r.text
-
-    page = client.get("/master")
-    assert page.status_code == 200, page.text
-    assert "9999" in page.text, (
-        "買い注文で優待「あり」を付けた銘柄が /master 画面に出ていません"
-    )
-
-
 # --------------------------------------------- 2. 実績に合わせるで出る
-
-
-def test_align_with_benefit_ari_appears_in_master_list(client, db):
-    # benefits 行が無い保有銘柄。
-    seed_stock_holding(db, code="9999", dividend=None, benefit=None)
-    db.commit()
-    assert not _master_row_exists(db, "9999")
-    holding_id = db.execute(
-        "SELECT id FROM holdings WHERE code = '9999'"
-    ).fetchone()["id"]
-
-    r = client.post(
-        f"/api/v1/holdings/{holding_id}/align",
-        json={"shares": 100, "avg_price": 800, "benefit_status": "あり"},
-    )
-    assert r.status_code == 204, r.text
-
-    rows = _master_codes(client)
-    assert "9999" in rows, (
-        "実績に合わせるで優待「あり」を付けた銘柄が"
-        "配当・優待マスタ一覧に出ていません"
-    )
-    assert rows["9999"]["benefit_status"] == "あり"
 
 
 # ------------------------------------------------------- 3. 編集できる
@@ -174,24 +116,13 @@ def test_buy_without_benefit_does_not_create_master_row(
     _seed_stock_only(db, code="9999")
     r = _buy(client, benefit_status=status)
     assert r.status_code == 201, r.text
-    assert "9999" not in _master_codes(client)
+    single = client.get("/api/v1/dividend-benefits/9999")
+    assert single.status_code == 200, single.text
+    assert single.json()["benefit_status"] != "あり"
     assert not _master_row_exists(db, "9999")
 
 
 # --------------------------------- 6. 「廃止」で一覧から外れ記録は残る
-
-
-def test_buy_ari_then_haishi_leaves_master_list(client, db):
-    _seed_stock_only(db, code="9999")
-    r = _buy(client, benefit_status="あり")
-    assert r.status_code == 201, r.text
-    r = _buy(client, benefit_status="廃止")
-    assert r.status_code == 201, r.text
-
-    rows = _master_codes(client)
-    assert "9999" not in rows
-    single = client.get("/api/v1/dividend-benefits/9999")
-    assert single.json()["benefit_status"] == "廃止"
 
 
 # ------------------------------------------------- 7. マイグレーション補填

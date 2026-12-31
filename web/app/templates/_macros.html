@@ -23,7 +23,7 @@
 {% macro memo_tip(text, wide=false, sentence_breaks=false) %}{% if text %}{% if text|length > 20 %}<span class="memo-tip{% if wide %} memo-tip-wide{% endif %}" tabindex="0" data-tip="{{ text|sentence_breaks if sentence_breaks else text }}" aria-describedby="tooltip-popover">{{ text[:20] }}…</span>{% else %}{{ text }}{% endif %}{% endif %}{% endmacro %}
 
 {# Benefit status cell: 「廃止」 is grayed with a tag, anything else
-   renders as-is (「未設定」 when unset). Shared by the master,
+   renders as-is (「未設定」 when unset). Shared by the holdings,
    candidates and benefit-memos tables (#252). #}
 {# Order status tag (#913): colour-coded badge per DESIGN.md
    「タグ」約定状態のバリエーション (注文中=黄系 / 一部約定=青系 /
@@ -54,3 +54,9 @@
    checkbox first); the page script only collects the inputs.
    Order is POLICY_PARTS in base.html. #}
 {% macro policy_checks(selected=()) %}{% for part in ['値上がり', '配当', '優待'] %}<label class="choice-label"><input type="checkbox" value="{{ part }}"{% if part in selected %} checked{% endif %}>{{ part }}</label>{% endfor %}{% endmacro %}
+{# Benefit record months cell: 「3月・9月」、未入力は「―」
+   (Issue #956). Shared by holdings / candidates benefit mode. #}
+{% macro benefit_months_cell(months) %}{% if months %}{{ months|map("string")|join("月・") }}月{% else %}―{% endif %}{% endmacro %}
+{# Benefit description cell with the official benefit page link
+   beside it (Issue #956: 公式URLは列にせず優待内容の横リンク). #}
+{% macro benefit_desc_cell(desc, url) %}{{ memo_tip(desc) }}{% if url %} <a href="{{ url }}" target="_blank" rel="noopener noreferrer">公式</a>{% endif %}{% endmacro %}

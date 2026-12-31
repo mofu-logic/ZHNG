@@ -4,7 +4,7 @@ A-1（候補の配当変化を _store_quote で記録する経路）は、
 配当変化の記録が jquants_apply へ移り _store_quote 自体が
 デッドコードとして除去されたため、テストも除去した。
 """
-from conftest import seed_settings, seed_dividend
+from conftest import seed_settings
 
 
 def _seed_stock(db, code, name):
@@ -43,26 +43,3 @@ def test_judgment_editor_initial_values_are_stock_judgments_only(client, db):
     assert "const JUDGMENTS" not in page
 
 
-def test_master_filtered_empty_message(client, db):
-    # B-2 の前提だったサーバ側フィルタは #252 で廃止された:
-    # benefit_only=1 を付けてもサーバは絞り込まず、全行とともに
-    # 返すため、絞り込み結果用の空文言も「まだありません」も
-    # 出ない（クライアント側で絞った結果の表示は JS 側の責務）。
-    _seed_stock(db, "8888", "銘柄8888")
-    seed_dividend(db, "8888", 40)
-    db.execute(
-        "INSERT INTO benefits(code, benefit_status)"
-        " VALUES ('8888', 'あり')")
-    db.commit()
-    page = client.get("/master?benefit_only=1").text
-    assert "銘柄8888" in page
-    assert "条件に合う銘柄がありません。" not in page
-    # 空状態注記はその場更新のため常設するが、行があるときは
-    # hidden で表示されない（#832）。
-    assert 'id="mf-none-note" hidden' in page
-
-
-def test_master_truly_empty_message(client, db):
-    # B-2: マスタ自体が空のときは従来の文言のまま。
-    page = client.get("/master").text
-    assert "配当・優待マスタはまだありません。" in page

@@ -67,7 +67,7 @@ MIGRATED_TEMPLATES = [
     "dashboard.html",
     "orders.html",
     "candidates.html",
-    "master.html",
+    "_benefit_editor.html",
     "benefit_memos.html",
     "settings.html",
 ]
@@ -247,7 +247,7 @@ MIGRATED_REGION_ANCHORS = {
 # 動的生成の移行対象 (関数名 -> その関数の定義域が対象範囲).
 DYNAMIC_EDITOR_FUNCS = {
     "candidates.html": ["openCandidateEditor"],
-    "master.html": ["openBenefitEditor"],
+    "_benefit_editor.html": ["openBenefitEditor"],
     "benefit_memos.html": ["openMemoEditor"],
     "settings.html": ["openBrokerRenameDialog"],
 }
@@ -345,7 +345,7 @@ def test_history_static_form_dialogs_kept_and_use_shell():
 
 @pytest.mark.parametrize("template_name,func_name", [
     ("candidates.html", "openCandidateEditor"),
-    ("master.html", "openBenefitEditor"),
+    ("_benefit_editor.html", "openBenefitEditor"),
     ("benefit_memos.html", "openMemoEditor"),
     ("settings.html", "openBrokerRenameDialog"),
 ])

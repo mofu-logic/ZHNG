@@ -473,13 +473,6 @@ def test_master_empty_update_keeps_all_fields(client, db):
     ).status_code == 404
 
 
-def test_master_page_renders(client, db):
-    seed_stock_holding(db)
-    r = client.get("/master")
-    assert r.status_code == 200
-    assert "テスト銘柄" in r.text
-
-
 def _insert_run(db, **kw):
     cols = {
         "started_at": datetime(2026, 11, 26, 1, 0, tzinfo=timezone.utc),

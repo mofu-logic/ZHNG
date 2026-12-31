@@ -98,8 +98,8 @@ def test_menu_navigation_fires_view_transition(page, app_server):
     page.goto(app_server + "/summary")
     page.evaluate("localStorage.setItem('vt-count', '0');"
                   "localStorage.setItem('vt-fired', '0')")
-    for href in ("/candidates", "/master", "/summary",
-                 "/candidates", "/master", "/summary"):
+    for href in ("/candidates", "/benefit-memos", "/summary",
+                 "/candidates", "/benefit-memos", "/summary"):
         page.locator(f"#sidebar a[href='{href}']").click()
         page.wait_for_load_state("load")
         page.wait_for_timeout(450)

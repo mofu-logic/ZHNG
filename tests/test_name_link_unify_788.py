@@ -61,7 +61,7 @@ def test_master_and_benefit_memos_name_links(client, db):
     seed_stock_holding(db, code="1001", name="優待あり銘柄",
                        benefit=5000)
     db.commit()
-    for url in ("/master", "/benefit-memos"):
+    for url in ("/", "/benefit-memos"):
         page = client.get(url).text
         assert LINK.format(code="1001") in page, url
         assert '<span class="name">優待あり銘柄</span>' in page, url

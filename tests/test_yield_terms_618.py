@@ -39,9 +39,12 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
     seed_stock_holding(db)
     page = client.get("/").text
     # 保有銘柄一覧の見出し
-    assert 'data-sort="y_buy">取得利回り</th>' in page
-    assert 'data-sort="y_now">配当利回り</th>' in page
-    assert 'data-sort="yb_now">優待込み利回り</th>' in page
+    assert 'data-sort="y_buy"' in page
+    assert 'data-column-label="取得利回り"' in page
+    assert 'data-sort="y_now"' in page
+    assert 'data-column-label="配当利回り"' in page
+    assert 'data-sort="yb_now"' in page
+    assert 'data-column-label="優待込み利回り"' in page
     # 利回りフィルタは種別ごとの2行1枠（#788）
     assert "<span>優待込み利回り（%）</span>" in page
     # KPIラベル（並び順も含めて固定する）
@@ -70,9 +73,9 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
 def test_master_yield_headers(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/master").text
-    assert ">配当利回り</th>" in page
-    assert ">優待込み利回り</th>" in page
+    page = client.get("/").text
+    assert 'data-column-label="配当利回り"' in page
+    assert 'data-column-label="優待込み利回り"' in page
     _assert_no_old_terms(page)
 
 

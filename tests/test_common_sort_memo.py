@@ -54,7 +54,6 @@ SORTABLE_PAGES = [
     "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
-    "/master",
 ]
 TABLE_IDS = [
     "holdings",
@@ -62,13 +61,12 @@ TABLE_IDS = [
     "sales",
     "candidates",
     "benefit-memos",
-    "master",
 ]
 MEMO_TEMPLATES = [
-    "candidates.html",
+    "candidates_rows.html",
     "orders.html",
-    "master.html",
-    "benefit_memos.html",
+    "dashboard_rows.html",
+    "benefit_memos_rows.html",
 ]
 
 # (header label, data-type); a data-type of None is a plain header
@@ -89,12 +87,17 @@ HOLDINGS_HEADERS = [
     ("取得利回り", "num"),
     ("配当利回り", "num"),
     ("年間配当予想", "num"),
+    ("優待", "str"),
+    ("権利確定月", "str"),
+    ("優待内容", "str"),
     ("優待体感額", "num"),
     ("優待込み利回り", "num"),
     ("方針", "str"),
     ("判断日", "str"),
     ("判断メモ", None),
     ("売却候補", "str"),
+    ("優待更新日", "str"),
+    ("操作", None),
 ]
 
 CANDIDATES_HEADERS = [
@@ -103,19 +106,22 @@ CANDIDATES_HEADERS = [
     ("優待", "str"),
     ("現在値", "num"),
     ("前日比", "num"),
-    ("1株配当（会社予想）", "num"),
-    ("配当予想の開示日", "str"),
     ("配当利回り", "num"),
     ("PER（会社予想）", "num"),
     ("PBR", "num"),
     ("自己資本比率", "num"),
     ("ROE", "num"),
+    ("権利確定月", "str"),
+    ("優待内容", "str"),
+    ("優待体感額", "num"),
+    ("優待込み利回り", "num"),
     ("方針", "str"),
     ("優先度", "str"),
     ("メモ", "str"),
     ("希望購入価格", "num"),
     ("判断更新日", "str"),
-    (None, None),
+    ("優待更新日", "str"),
+    ("操作", None),
 ]
 
 # 単一レコード化（Issue #625）後の列構成。
@@ -131,19 +137,6 @@ BENEFIT_MEMO_HEADERS = [
     (None, None),
 ]
 
-MASTER_HEADERS = [
-    ("銘柄コード", "str"),
-    ("登録日", "str"),
-    ("銘柄名", "str"),
-    ("優待", "str"),
-    ("1株配当（会社予想）", "num"),
-    ("配当予想の開示日", "str"),
-    ("優待体感額", "num"),
-    ("優待内容", "str"),
-    ("配当利回り", None),
-    ("優待込み利回り", None),
-    (None, None),
-]
 
 
 def _assert_headers(table, spec):
@@ -224,16 +217,6 @@ def test_benefit_memos_table_markup_unchanged(client, db):
     page = client.get("/benefit-memos").text
     table = _table_by_id(page, "benefit-memos")
     _assert_headers(table, BENEFIT_MEMO_HEADERS)
-
-
-def test_master_table_markup_unchanged(client, db):
-    seed_stock_holding(db)
-    page = client.get("/master").text
-    table = _table_by_id(page, "master")
-    _assert_headers(table, MASTER_HEADERS)
-    row = table["rows"][0]
-    assert float(row[4]["attrs"]["data-v"]) == 40  # dividend per share
-    assert float(row[6]["attrs"]["data-v"]) == 5000  # benefit value
 
 
 def test_memo_snippet_lives_in_one_shared_macro():

@@ -135,6 +135,10 @@
   .column-toggle-panel { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
   .column-toggle-panel label { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
   .column-toggle-panel button { margin-left: 0; }
+  /* 表示モードのある表（保有・購入候補、#956）は列数が多いため
+     パネルを3列並びにする。 */
+  .column-toggle-panel.columns-3 { display: grid; grid-template-columns: repeat(3, minmax(150px, auto)); gap: 6px 12px; max-width: 92vw; }
+  .column-toggle-panel.columns-3 button { grid-column: 1 / -1; justify-self: start; }
   .tbltoolbar button { margin-left: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 14.5px; background: var(--color-surface); }
   th { text-align: left; background: var(--color-navy-mid); color: var(--color-surface); font-size: 13px; padding: 6px 6px; border-bottom: 1px solid var(--color-navy-mid-hover); white-space: nowrap; }
@@ -206,7 +210,8 @@
   .tag.status-partial { color: var(--color-navy-mid); border-color: var(--color-navy-mid); background: var(--color-status-partial-bg); font-weight: 700; }
   .tag.status-executed { color: var(--color-positive); border-color: var(--color-positive); background: var(--color-status-executed-bg); font-weight: 700; }
   .tag.status-cancelled { color: var(--color-ink-sub); border-color: var(--color-border-input); background: var(--color-surface-hover); }
-  .tabs { display: flex; gap: 6px; margin: 12px 0 10px; }
+  .tabs { display: flex; gap: 6px; margin: 12px 0 10px; align-items: center; }
+  .tabs-label { font-weight: 700; color: var(--color-navy); }
   .tab { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
   .addform { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 6px 0 12px; }

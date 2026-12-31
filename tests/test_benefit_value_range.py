@@ -147,7 +147,7 @@ def test_master_save_error_dialog_uses_only_string_detail(client, db):
     # ときだけ使い、422 では具体的な案内文を出すこと。
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/master").text
+    page = client.get("/").text
     assert "typeof d.detail" in page and "'string'" in page, page
     assert "d.detail ||" not in page, page
     assert MASTER_422_MESSAGE in page
@@ -163,7 +163,7 @@ def test_master_negative_value_422_detail_is_list_and_guidance_exists(client, db
     )
     assert r.status_code == 422
     assert isinstance(r.json().get("detail"), list)
-    page = client.get("/master").text
+    page = client.get("/").text
     assert "保存できませんでした" in page
     assert MASTER_422_MESSAGE in page
     assert "d.detail ||" not in page, page

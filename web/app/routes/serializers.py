@@ -7,7 +7,7 @@ routes/pages.py に、他が main.py にあった。定義はこの1か所だけ
 利用側はここから import する（このモジュールから main.py を
 import する方向は作らない）。
 """
-from app.core.yield_change import price_change
+from app.core.yield_change import benefit_yield, price_change
 from app.formatting import fnum
 from app.services import derive_trade_status
 
@@ -61,7 +61,7 @@ def _benefit_out(r):
         benefit_status=r.get("benefit_status") or "未設定",
         benefit_record_months=list(r.get("benefit_record_months") or []),
         benefit_official_url=r.get("benefit_official_url"),
-        created_on=_date_out(r["created_on"]),
+        benefit_updated_on=_date_out(r.get("benefit_updated_on")),
     )
 
 def _stock_judgment_out(r):
@@ -123,9 +123,19 @@ def _candidate_out(r):
     prev = fnum(r["prev_close"])
     change, change_pct = price_change(close, prev)
     target = fnum(r["target_price"])
+    # 優待込み利回りは配当利回りと同じ % 単位で出す（画面表示用）。
+    yb = benefit_yield(
+        fnum(r["dividend_forecast"]), fnum(r.get("benefit_value")),
+        close, r.get("total_shares"))
     return dict(
         code=r["code"], name=r["name"],
         benefit_status=r.get("benefit_status") or "未設定",
+        benefit_value=fnum(r.get("benefit_value")),
+        benefit_desc=r.get("benefit_desc"),
+        benefit_record_months=list(r.get("benefit_record_months") or []),
+        benefit_official_url=r.get("benefit_official_url"),
+        benefit_updated_on=_date_out(r.get("benefit_updated_on")),
+        benefit_yield=None if yb is None else yb * 100,
         added_at=r["added_at"].isoformat() if r["added_at"] else None,
         snap_date=_date_out(r["snap_date"]),
         close_price=close, prev_close=prev,

@@ -88,7 +88,6 @@ SORTABLE_PAGES = [
     "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
-    "/master",
 ]
 PLAIN_PAGE = "/summary"
 

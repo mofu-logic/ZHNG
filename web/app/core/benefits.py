@@ -1,4 +1,4 @@
-"""配当・優待マスタの優待状態のサービス層と、分割先への入口。
+"""優待状態のサービス層と、分割先への入口。
 
 関心事ごとの実体は分割先モジュールに置く（Issue #441）。
 - 優待状態（遷移制約・反映・優待レコードの更新）: このモジュール
@@ -11,6 +11,10 @@
 コミットする。
 """
 
+from datetime import datetime
+from decimal import Decimal
+
+from app.config import JST
 from app.core.benefit_memos import (
     BENEFIT_MEMO_FIELDS as BENEFIT_MEMO_FIELDS,
     benefit_deadline_alerts as benefit_deadline_alerts,
@@ -63,27 +67,37 @@ def validate_benefit_status_transition(current, new):
         )
 
 
+def _today():
+    return datetime.now(JST).date()
+
+
 def _upsert_benefit_status(conn, code, new_status):
     """benefits へステータスを書き込む（行が無ければ作る）。
 
-    配当・優待マスタの一覧は benefits の優待「あり」で絞る
-    （Issue #614）ため、状態を書くことがそのまま一覧への
-    出入りになる。「あり」になったとき登録日が空ならその日を
-    入れる（従来マスタ行を作った日の表示を保つ）。新規行でも
+    「あり」になったとき登録日が空ならその日を入れる。新規行でも
     「あり」のときだけ登録日を入れ、それ以外は空のままにする
-    （created_on に既定値は無い）。
+    （created_on に既定値は無い。登録日はデータだけ残し、画面・
+    View には出さない。Issue #956）。
+    優待更新日（benefit_updated_on）は、状態が実際に変わった
+    ときだけ当日（JST）へ進める。行が無い銘柄の現在状態は
+    「未設定」として比べ、同じ値での保存では進めない。
     """
+    current = current_benefit_status(conn, code)
+    updated_on = _today() if new_status != current else None
     conn.execute(
-        "INSERT INTO benefits(code, benefit_status, created_on)"
+        "INSERT INTO benefits(code, benefit_status, created_on,"
+        " benefit_updated_on)"
         " VALUES (%s, %s,"
-        " CASE WHEN %s = 'あり' THEN CURRENT_DATE END)"
+        " CASE WHEN %s = 'あり' THEN CURRENT_DATE END, %s)"
         " ON CONFLICT(code) DO UPDATE SET"
         " benefit_status = EXCLUDED.benefit_status,"
         " created_on = CASE"
         " WHEN EXCLUDED.benefit_status = 'あり'"
         " THEN COALESCE(benefits.created_on, CURRENT_DATE)"
-        " ELSE benefits.created_on END",
-        (code, new_status, new_status),
+        " ELSE benefits.created_on END,"
+        " benefit_updated_on = COALESCE("
+        " EXCLUDED.benefit_updated_on, benefits.benefit_updated_on)",
+        (code, new_status, new_status, updated_on),
     )
 
 
@@ -161,6 +175,20 @@ def update_benefit(conn, code, **fields):
             fields["benefit_status"] = new_status
     if not fields:
         return True
+    # 優待更新日は優待の事実が実際に変わったときだけ進める
+    # （Issue #956）。保存前の値と比べ、同じ値での保存では
+    # 進めない。状態が「あり」への変更では中央入口
+    # （_upsert_benefit_status）も同じ日を書く。
+    current_row = conn.execute(
+        "SELECT benefit_value, benefit_desc, benefit_record_months,"
+        " benefit_official_url FROM benefits WHERE code = %s",
+        (code,),
+    ).fetchone()
+    status_changed = (
+        "benefit_status" in fields
+        and fields["benefit_status"] != current_benefit_status(conn, code))
+    if status_changed or _benefit_facts_changed(current_row, fields):
+        fields["benefit_updated_on"] = _today()
     if fields.get("benefit_status") == "あり":
         # 登録日の補填は中央入口に寄せる。benefits への他項目の
         # 保存は下の upsert がまとめて行う。
@@ -174,3 +202,30 @@ def update_benefit(conn, code, **fields):
         (code, *fields.values()),
     )
     return True
+
+
+def _benefit_facts_changed(current_row, fields):
+    """状態以外の優待の事実が保存前と実際に異なるか（#956）。
+
+    行が無い銘柄は全項目が未入力として比べる。体感額は数値の
+    型違いだけの同値（5000.0 と 5000）を「変わらない」とし、
+    権利確定月は空と未入力を同じものとして比べる。
+    """
+    current = dict(current_row) if current_row else {}
+    for key in ("benefit_value", "benefit_desc",
+                "benefit_record_months", "benefit_official_url"):
+        if key not in fields:
+            continue
+        new = fields[key]
+        old = current.get(key)
+        if key == "benefit_value":
+            if (old is None) != (new is None):
+                return True
+            if old is not None and Decimal(str(old)) != Decimal(str(new)):
+                return True
+        elif key == "benefit_record_months":
+            if list(old or []) != list(new or []):
+                return True
+        elif (old or None) != (new or None):
+            return True
+    return False

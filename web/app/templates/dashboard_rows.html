@@ -1,6 +1,6 @@
-{% from "_macros.html" import code_link, memo_tip, name_link %}
+{% from "_macros.html" import benefit_cell, benefit_desc_cell, benefit_months_cell, code_link, memo_tip, name_link %}
   {% for i in items %}
-    <tr>
+    <tr{% if i.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="code">{{ code_link(i.code) }}</td>
       <td class="name-col">{{ name_link(i.code, i.name) }}</td>
       <td>{{ i.account_type or '' }}</td>
@@ -14,11 +14,16 @@
       <td class="num" data-v="{{ i.y_buy or 0 }}">{{ i.y_buy|pct }}</td>
       <td class="num" data-v="{{ i.y_now or 0 }}">{{ i.y_now|pct }}</td>
       <td class="num" data-v="{{ i.div_amt }}">{{ i.div_amt|yen }}</td>
-      <td class="num" data-v="{{ i.benefit_value or 0 }}">{{ (i.benefit_value or 0)|yen }}</td>
+      <td{% if i.benefit_status == '廃止' %} class="muted-gray"{% endif %}>{{ benefit_cell(i.benefit_status) }}</td>
+      <td class="nowrap">{{ benefit_months_cell(i.benefit_record_months) }}</td>
+      <td>{{ benefit_desc_cell(i.benefit_desc, i.benefit_official_url) }}</td>
+      <td class="num" data-v="{{ i.benefit_value or 0 }}">{% if i.benefit_value is not none %}{{ i.benefit_value|yen }}{% else %}―{% endif %}</td>
       <td class="num" data-v="{{ i.yb_now or 0 }}">{{ i.yb_now|pct }}</td>
       <td class="nowrap">{{ i.policy or '' }}</td>
       <td class="date">{{ i.judgment_on or '' }}</td>
       <td>{{ memo_tip(i.judgment_note) }}</td>
       <td>{{ '候補' if i.funding_target else '―' }}</td>
+      <td class="date">{{ i.benefit_updated_on or '―' }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ i.code }}" data-name="{{ i.name or '' }}">優待を編集</button></td>
     </tr>
   {% endfor %}

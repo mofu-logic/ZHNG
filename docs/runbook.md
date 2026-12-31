@@ -60,7 +60,7 @@ SonarQube 解析・障害時の確認手順を置く場所。設計の全体像�
      起動していること。
    - `/healthz` が `{"ok": true}` を返すこと（DB疎通を含む）。
    - 主要画面（`/`、`/summary`、`/orders-and-stock-events`、
-     `/master`、`/settings`、`/data`）が200を返すこと。
+     `/settings`、`/data`）が200を返すこと。
    - `docker compose logs web` に起動直後のエラーが無いこと。
 
 ### 内部チューニング値の変更

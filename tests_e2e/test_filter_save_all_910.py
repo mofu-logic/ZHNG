@@ -30,22 +30,22 @@ def test_orders_filter_saved_restored_and_cleared(page, app_server):
 
 
 def test_master_filter_saved_restored_and_cleared(page, app_server):
-    page.goto(app_server + "/master")
-    expect(page.locator("#master tbody tr")).to_have_count(1)
+    # 優待の状態フィルタは保有銘柄一覧にある（#956）。
+    page.goto(app_server + "/")
+    expect(page.locator("#holdings tbody tr")).to_have_count(3)
 
-    page.locator("#mf-benefit-status").select_option("なし")
-    expect(page.locator("#master tbody tr")).to_have_count(0)
-    expect(page.locator("#mf-empty")).to_be_visible()
+    page.locator("#f-benefit-status").select_option("あり")
+    expect(page.locator("#holdings tbody tr")).to_have_count(1)
 
     page.reload()
-    expect(page.locator("#mf-benefit-status")).to_have_value("なし")
-    expect(page.locator("#master tbody tr")).to_have_count(0)
+    expect(page.locator("#f-benefit-status")).to_have_value("あり")
+    expect(page.locator("#holdings tbody tr")).to_have_count(1)
 
-    page.locator("#mf-clear").click()
-    expect(page.locator("#master tbody tr")).to_have_count(1)
+    page.locator("#f-clear").click()
+    expect(page.locator("#holdings tbody tr")).to_have_count(3)
     page.reload()
-    expect(page.locator("#mf-benefit-status")).to_have_value("")
-    expect(page.locator("#master tbody tr")).to_have_count(1)
+    expect(page.locator("#f-benefit-status")).to_have_value("")
+    expect(page.locator("#holdings tbody tr")).to_have_count(3)
 
 
 def test_benefit_memos_filter_saved_restored_and_cleared(

@@ -2,7 +2,7 @@
 stock-judgments / benefit-memos / settings / candidates / brokers）。
 
 関心事ごとの実体は分割先モジュールに置く（Issue #441）。
-- 配当・優待マスタ: master_benefits.py
+- 優待の事実: master_benefits.py
 - 銘柄判断: master_judgments.py
 - 優待メモ: master_benefit_memos.py
 - 設定: master_settings.py

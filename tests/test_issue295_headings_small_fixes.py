@@ -139,7 +139,6 @@ def test_orders_has_hidden_h1():
 
 @pytest.mark.parametrize("template_name,title", [
     ("candidates.html", "購入候補"),
-    ("master.html", "配当・優待マスタ"),
     ("benefit_memos.html", "優待メモ"),
     ("logs.html", "動作ログ"),
 ])
@@ -214,7 +213,6 @@ def test_component_catalog_headings_promoted():
     ("/", "保有銘柄一覧"),
     ("/orders-and-stock-events", "注文と株式イベント"),
     ("/candidates", "購入候補"),
-    ("/master", "配当・優待マスタ"),
     ("/benefit-memos", "優待メモ"),
     ("/logs", "動作ログ"),
     ("/data", "データ更新"),
@@ -294,7 +292,7 @@ def test_update_settings_signature_has_no_confirm_arg():
 
 
 @pytest.mark.parametrize("template_name", [
-    "dashboard.html", "master.html", "candidates.html", "orders.html",
+    "dashboard.html", "candidates.html", "orders.html",
     "settings.html",
 ])
 def test_confirm_calls_always_enabled(template_name):

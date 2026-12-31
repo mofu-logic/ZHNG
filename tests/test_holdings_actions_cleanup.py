@@ -113,8 +113,9 @@ def test_holdings_row_has_no_action_buttons_or_links(client, db):
     for fragment in (client.get("/holdings/rows").text, client.get("/").text):
         row = _row_for(fragment, HELD_CODE)
         buttons = row.find_all("button")
-        assert buttons == [], (
-            "行に操作ボタンが残っています: "
+        # #956: 優待モードの「優待を編集」だけは行に置く。
+        assert [b.get_text(strip=True) for b in buttons] == ["優待を編集"], (
+            "行の操作ボタンが優待を編集以外にあります: "
             f"{[b.get_text(strip=True) for b in buttons]}"
         )
         assert "data-edit-judgment" not in str(row), "行に判断の編集ボタンが残っています"
@@ -151,7 +152,7 @@ def test_holdings_row_name_link_uses_own_code(client, db):
 def test_dashboard_rows_template_has_no_action_markup():
     src = (TEMPLATES / "dashboard_rows.html").read_text(encoding="utf-8")
     for marker in ("data-edit-judgment", "data-holding-align", "判断の編集",
-                   "実績に合わせる", "銘柄詳細", "<button"):
+                   "実績に合わせる", "銘柄詳細"):
         assert marker not in src, f"dashboard_rows.html に {marker} が残っています"
 
 

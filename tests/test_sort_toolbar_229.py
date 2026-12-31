@@ -100,7 +100,6 @@ SORTABLE_PAGES = [
     "/orders-and-stock-events",
     "/candidates",
     "/benefit-memos",
-    "/master",
 ]
 PLAIN_PAGE = "/summary"
 
@@ -291,7 +290,6 @@ def test_no_page_template_keeps_its_own_toolbar():
             "base.html",
             "candidates.html",
             "dashboard.html",
-            "master.html",
             "benefit_memos.html",
             "orders.html",
             "_investment_trusts_section.html",

@@ -168,8 +168,18 @@ def _seed(db, codes=None):
     db.commit()
 
 
+# CSVの列は従来どおり。表から外した1株配当（会社予想）と
+# 配当予想の開示日はCSVに残す（#956）。優待の詳細列は表だけ。
+CSV_HEADERS = [
+    "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
+    "1株配当（会社予想）", "配当予想の開示日", "配当利回り",
+    "PER（会社予想）", "PBR", "自己資本比率", "ROE",
+    "方針", "優先度", "メモ", "希望購入価格", "判断更新日",
+]
+
+
 def _table_headers(client):
-    """サーバ描画された購入候補の表の見出し（空の操作列は除く）。"""
+    """サーバ描画された購入候補の表の見出し。"""
     page = client.get("/candidates")
     assert page.status_code == 200, page.text[:400]
     soup = BeautifulSoup(page.text, "html.parser")
@@ -271,7 +281,8 @@ def test_export_headers_match_table_columns(client, db):
     r = _export(client)
     rows = _parse(r)
     assert rows, "CSV が空です"
-    assert rows[0] == _table_headers(client)
+    assert rows[0] == CSV_HEADERS
+    assert "1株配当（会社予想）" not in _table_headers(client)
 
 
 # ------------------------------------------------------------ 行と絞り込み
@@ -323,7 +334,7 @@ def test_export_applies_policy_and_priority_filters(client, db):
     assert list(by_code) == ["4003"]
     # 条件に合う行が無ければヘッダーのみ。
     rows = _parse(_export(client, policy="配当", priority="B"))
-    assert rows == [_table_headers(client)]
+    assert rows == [CSV_HEADERS]
 
 
 def test_export_applies_reached_benefit_and_metric_filters(client, db):
@@ -362,7 +373,7 @@ def test_export_applies_sort(client, db):
 
 def test_export_empty_returns_only_header(client, db):
     r = _export(client)
-    header = _table_headers(client)
+    header = CSV_HEADERS
     assert _parse(r) == [header]
     expected = b"\xef\xbb\xbf" + (",".join(header) + "\r\n").encode("utf-8")
     assert r.content == expected

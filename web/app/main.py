@@ -144,7 +144,7 @@ app = FastAPI(
     title="FIRE資産管理 API",
     version="1.0.0",
     description=(
-        "注文と株式イベント・配当・優待マスタ・設定の登録／更新／参照を行う "
+        "注文と株式イベント・優待・設定の登録／更新／参照を行う "
         "JSON API（/api/v1）。画面と外部連携で同一の IF を使う。"
         "このドキュメントは OpenAPI 仕様として /openapi.json でも取得できる。"
     ),
@@ -154,8 +154,8 @@ app = FastAPI(
 mount_static(app)
 install_validation_error_handler(app)
 
-# /api/v1 is the single interface for trades, the dividend/benefit
-# master and the settings: the web UI uses it, and future external
+# /api/v1 is the single interface for trades, benefits
+# and the settings: the web UI uses it, and future external
 # integrations use the same paths and shapes. Writes go through the
 # service layer, so derivations and log events are identical
 # no matter which client calls.

@@ -41,7 +41,7 @@ TABLE = "#holdings"
 ROWS = "#holdings tbody tr"
 TOGGLE_BTN = ".tbltoolbar:has(#f-count) button[data-column-toggle-btn]"
 PANEL = ".tbltoolbar:has(#f-count) [data-column-toggle-panel]"
-RESET_BTN_TEXT = "すべて表示に戻す"
+RESET_BTN_TEXT = "モードの初期表示に戻す"
 
 BROKER = "証券会社"
 FIXED_COLUMNS = ["銘柄コード", "銘柄名"]
@@ -131,7 +131,7 @@ def test_identity_columns_cannot_be_unchecked(page, app_server):
 
 
 def test_reset_button_restores_all_columns(page, app_server):
-    """「すべて表示に戻す」で隠した列が戻る。"""
+    """「モードの初期表示に戻す」で隠した列が戻る。"""
     _open_panel(page, app_server)
     _checkbox(page, BROKER).uncheck()
     expect(_header(page, BROKER)).to_be_hidden()
@@ -146,20 +146,21 @@ def test_reset_button_restores_all_columns(page, app_server):
 
 
 def test_reload_restores_all_columns(page, app_server):
-    """状態は保存されない: リロードすると全列表示に戻る。"""
+    """状態は画面×モードごとに保存される（#956）: リロードしても
+    隠した列は隠れたまま。"""
     _open_panel(page, app_server)
     _checkbox(page, BROKER).uncheck()
     expect(_header(page, BROKER)).to_be_hidden()
 
     page.reload()
     expect(page.locator(ROWS)).to_have_count(3)
-    expect(_header(page, BROKER)).to_be_visible()
-    expect(_first_row_cell(page, BROKER)).to_be_visible()
+    expect(_header(page, BROKER)).to_be_hidden()
+    expect(_first_row_cell(page, BROKER)).to_be_hidden()
 
-    # パネル側のチェックも初期状態（すべてオン）に戻っていること。
+    # パネル側のチェックも保存どおり外れていること。
     page.click(TOGGLE_BTN)
     expect(page.locator(PANEL)).to_be_visible()
-    expect(_checkbox(page, BROKER)).to_be_checked()
+    expect(_checkbox(page, BROKER)).not_to_be_checked()
 
 
 def test_hidden_column_stays_hidden_after_row_rerender(page, app_server):

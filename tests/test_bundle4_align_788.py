@@ -46,7 +46,7 @@ def test_existing_error_displays_use_inline_error():
     # 保存失敗・操作失敗の表示先はすべて .inline-error（案B）。
     for name in ("ai_screening.html", "assets.html", "expenses.html",
                  "settings.html", "stock_detail.html", "summary.html",
-                 "candidates.html", "dashboard.html", "master.html",
+                 "candidates.html", "dashboard.html", "_benefit_editor.html",
                  "orders.html"):
         text = _template(name)
         assert "preview-err" not in text, name
@@ -64,8 +64,7 @@ def test_existing_error_displays_use_inline_error():
             rf'<div[^>]*id="{element_id}"[^>]*>', text).group(0)
         assert "inline-error" in tag, (name, tag)
     # 銘柄名解決の失敗表示（JS生成）も同じ型。
-    for name in ("candidates.html", "dashboard.html", "master.html",
-                 "orders.html"):
+    for name in ("candidates.html", "dashboard.html", "orders.html"):
         assert "errSpan.className = 'inline-error'" in _template(name), name
     # 設定画面の赤文字インラインスタイルは残らない。
     assert "color:var(--color-danger)" not in _template("settings.html")

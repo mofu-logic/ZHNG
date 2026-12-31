@@ -75,7 +75,7 @@ def test_restore_does_not_refetch_when_initial():
 
     templates = (Path(__file__).resolve().parent.parent
                  / "web" / "app" / "templates")
-    for name in ("dashboard.html", "candidates.html", "master.html",
+    for name in ("dashboard.html", "candidates.html",
                  "benefit_memos.html", "ai_screening.html",
                  "_investment_trusts_section.html", "orders.html",
                  "component_catalog.html"):

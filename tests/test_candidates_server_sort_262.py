@@ -147,8 +147,6 @@ def test_rows_sort_change_uses_change_pct(client, db):
 
 def test_rows_sort_numeric_snapshot_columns(client, db):
     _seed(db)
-    assert _rows(client, sort="dividend", dir="asc") == [
-        "4002", "4004", "4005", "4001", "4003"]
     assert _rows(client, sort="dividend_yield", dir="asc") == [
         "4002", "4004", "4005", "4003", "4001"]
     assert _rows(client, sort="per", dir="asc") == [
@@ -220,7 +218,7 @@ def test_page_table_marks_server_sort_with_column_keys(client, db):
     page = client.get("/candidates").text
     assert 'data-sort-mode="server"' in page
     for key in ("code", "name", "benefit", "close_price", "change",
-                "dividend", "dividend_yield", "per", "pbr",
+                "dividend_yield", "per", "pbr",
                 "equity_ratio", "policy", "memo", "target_price",
                 "judgment"):
         assert f'data-sort="{key}"' in page, key

@@ -36,7 +36,10 @@ def test_every_name_header_has_name_col():
             found += 1
             if "name-col" not in m.group(1):
                 offenders.append(f"{path.name}: {m.group(0)}")
-    assert found >= 18, found
+    # 保有・購入候補の見出しは列定義から描く（#956）。
+    assert found >= 15, found
+    cols = _read("web", "app", "core", "list_columns.py")
+    assert cols.count('css="name-col"') == 2
     assert not offenders, offenders
 
 
@@ -47,7 +50,6 @@ def test_name_cells_have_name_col():
         "investment_trusts_rows.html": 1,
         "candidates_rows.html": 1,
         "ai_screening_rows.html": 1,
-        "master_rows.html": 1,
         "orders_buys_rows.html": 1,
         "orders_sales_rows.html": 1,
         "orders_stock_events_rows.html": 1,

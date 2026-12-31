@@ -51,7 +51,7 @@ def test_hidden_elements_show_with_explicit_display():
     # 初期非表示は .is-hidden（クラス）で持ち、JSで出すときは
     # style.display='' ではクラスが残って出ないため、明示値で出す。
     for name in ["settings.html", "ai_screening.html", "stock_detail.html",
-                 "master.html", "orders.html", "dashboard.html"]:
+                 "_benefit_editor.html", "orders.html", "dashboard.html"]:
         text = (TEMPLATES / name).read_text(encoding="utf-8")
         assert "style.display = ''" not in text, name
         assert not re.search(r"style\.display\s*=[^;]*\?\s*''", text), name

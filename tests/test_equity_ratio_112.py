@@ -45,20 +45,23 @@ def _num_cells(page, code="7777"):
 def test_candidates_page_shows_equity_ratio_column_after_pbr(client, db):
     _seed_candidate(db)
     page = client.get("/candidates").text
-    assert 'class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率' in page
-    assert page.index(">PBR<") < page.index(">自己資本比率<")
-    assert page.index(">自己資本比率<") < page.index(">方針<")
+    assert 'data-sort="equity_ratio"' in page
+    assert 'data-column-label="自己資本比率"' in page
+    assert page.index('data-column-label="PBR"') < page.index(
+        'data-column-label="自己資本比率"')
+    assert page.index('data-column-label="自己資本比率"') < page.index(
+        'data-column-label="方針"')
     cells = _num_cells(page)
-    assert len(cells) == 9
-    assert cells[6] == ("42.5", "42.50%")
+    assert len(cells) == 10
+    assert cells[5] == ("42.5", "42.50%")
 
 
 def test_candidates_page_missing_equity_ratio_shows_dash(client, db):
     _seed_candidate(db, equity_ratio=None)
     page = client.get("/candidates").text
     cells = _num_cells(page)
-    assert len(cells) == 9
-    assert cells[6] == ("0", "―")
+    assert len(cells) == 10
+    assert cells[5] == ("0", "―")
 
 
 def test_other_pages_do_not_show_equity_ratio(client, db):

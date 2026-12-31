@@ -31,7 +31,6 @@ PAGEHEAD_TEMPLATES = [
     "benefit_memos.html",
     "candidates.html",
     "data.html",
-    "master.html",
 ]
 
 
@@ -84,7 +83,7 @@ def test_rendered_pages_use_pagehead(client, db):
     from conftest import seed_settings
 
     seed_settings(db)
-    for path in ("/benefit-memos", "/candidates", "/data", "/master"):
+    for path in ("/benefit-memos", "/candidates", "/data"):
         r = client.get(path)
         assert r.status_code == 200, (path, r.status_code)
         assert 'class="pagehead"' in r.text, (

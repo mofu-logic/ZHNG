@@ -39,7 +39,6 @@ EXPECTED_CALLS = {
     "component_catalog.html": 4,
     "dashboard.html": 1,  # KPIカードのループ内（#780）
     "data.html": 1,             # tip-right、複数行 data-tip
-    "master.html": 1,           # tip-right
     "orders.html": 1,           # 複数行 data-tip
 }
 
@@ -107,12 +106,6 @@ TRUST_TIP = (
     "基準価額は自動取得せず、手入力かCSV取り込みで更新します。\n"
     "基準価額と平均取得額は1万口あたりの金額、"
     "分配金は毎月分配される額です。"
-)
-MASTER_TIP = (
-    "優待は自身で更新が必要です。更新すると、保有銘柄一覧の"
-    "優待体感額にも反映されます。判断は保有銘柄一覧で更新します。"
-    "優待もこの画面の編集で更新します。\n"
-    "1株配当は会社予想です。直近の修正開示がまだ反映されていない場合は、開示日が古いままになります。"
 )
 CANDIDATES_TIP = (
     "リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、"
@@ -339,13 +332,6 @@ def test_dashboard_renders_all_help_tips(client, db):
         [("help", tip) for tip in DASHBOARD_TIPS]
         + [("help tip-right", TRUST_TIP)]
     ), spans
-
-
-def test_master_renders_tip_right_help(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    spans = _help_spans(client.get("/master").text)
-    assert ("help tip-right", MASTER_TIP) in spans, spans
 
 
 def test_candidates_renders_tip_right_help(client, db):
