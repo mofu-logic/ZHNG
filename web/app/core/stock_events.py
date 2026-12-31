@@ -44,8 +44,7 @@ _STOCK_EVENT_KINDS = ("ratio", "transfer", "other_acquisition")
 
 def _derived_state_before_event(conn, key, target):
     """The derived (shares, avg_price) just before `target` is
-    processed, in the derivation's processing order (the shares
-    counterpart of _derived_avg_before_event): earlier dates in
+    processed, in the derivation's processing order: earlier dates in
     full, and on the target's own date the baseline / ratio events
     recorded before it plus the deltas recorded before it. The
     target itself is excluded; corrections count when their target

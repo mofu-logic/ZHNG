@@ -267,7 +267,12 @@ def _row_to_key(row):
 
 def rebuild_holdings(conn):
     """新モデルイベント（event_date が NULL でないもの）を持つキーだけ
-    holdings を導出結果に合わせて再構築する。"""
+    holdings を導出結果に合わせて再構築する。
+
+    本番の呼び出し元は無い（本番経路はキー単位の
+    linkage._rebuild_key）。holdings が導出結果とずれたときの
+    全キー一括の手動修復口として、テストとともに残す（#971）。
+    """
     key_rows = conn.execute(
         "SELECT DISTINCT code, account_type, broker FROM holding_events"
         " WHERE event_date IS NOT NULL"

@@ -23,26 +23,6 @@ from app.core.linkage import (
 )
 
 
-def _derived_avg_before_event(conn, key, target):
-    """The derived average acquisition price just before `target`
-    is processed, in the derivation's processing order (spec 3.1:
-    by date, and within one date by recording order -- derive_state
-    groups by event_date and applies each day in id order, with a
-    day's baseline / ratio ahead of its deltas). Only events the
-    derivation would process before the target count: earlier
-    dates in full, and on the target's own date the baseline /
-    ratio events plus the deltas recorded before it. A later buy
-    recorded on the same day therefore does not enter the average
-    of an earlier sale that day. Corrections are included when
-    their target event is included (the derivation merges them
-    into that event, wherever the correction itself is dated);
-    the target's own correction is not, as the target is excluded.
-    A sale delta never moves the average (moving-average method),
-    so excluding the target itself does not change the result."""
-    return derive_state(_derived_prefix_before_event(
-        _key_events(conn, *key), target))[1]
-
-
 def _sale_profit_totals(key_events, sale_events, sale_row):
     """(profit, |delta|-weighted average sum, counted |delta|)
     over a sale's effective delta events: each event contributes
