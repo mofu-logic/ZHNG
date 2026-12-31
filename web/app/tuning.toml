@@ -89,6 +89,12 @@ timeout_seconds = 25
 [edinet_financial_jobs]
 timeout_seconds = 60
 
+# EDINET発行者提出書類の蓄積（analysis-index）。一時失敗した
+# 書類を再試行するまでの間隔。取得間隔は利用条件に合わせた
+# 値のためここへ入れない。
+[edinet_issuer_documents]
+failure_retry_seconds = 86400
+
 # J-Quants蓄積（analysis-index）。取得間隔は利用条件に合わせた
 # 値のためここへ入れない。
 [jquants]

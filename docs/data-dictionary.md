@@ -1081,6 +1081,74 @@ Scope1・Scope2・Scope1+2合計・Scope3・Scope1+2+3合計を
 | `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費・明細表、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
 | `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
 
+### edinet_issuer_document_targets（発行者提出書類の蓄積対象）
+
+発行者提出の別書類種別（下記）の蓄積対象の銘柄。夜間反映が
+登録銘柄（stocks）と同期し、新規登録銘柄は翌日の同期から
+対象になる。対象から外れた銘柄の蓄積済み行は消さない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `updated_at` | timestamptz | NN、既定 now() | 同期日時 |
+
+### edinet_issuer_documents（発行者提出書類の蓄積状態）
+
+臨時報告書・自己株券買付状況報告書・内部統制報告書・
+四半期報告書・有価証券届出書・発行登録書とその訂正・追補
+（13種別、正は `web/app/edinet_issuer_store.py` の
+`ISSUER_DOC_TYPES`）を、登録銘柄分について書類単位で
+蓄積した状態。訂正書類は親書類との関係を保って別書類として
+持ち、訂正前の書類も消さない。取得できない書類、書類CSVが
+無い書類（発行登録書の訂正は全件CSV・XBRLとも無い）、
+取下げ等も状態として記録し、充足の分母から落とさない。
+画面表示・AI文脈への供給はせず、蓄積のみ（ADR 050）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `doc_id` | text | PK | 書類管理番号（docID） |
+| `stock_code` | text | NN | 銘柄コード |
+| `doc_type_code` | text | NN | 書類種別コード |
+| `parent_doc_id` | text | | 親書類の docID（訂正報告書など） |
+| `period_start` | date | | 対象期間の開始日 |
+| `period_end` | date | | 対象期間の終了日 |
+| `submit_datetime` | timestamptz | | 提出日時 |
+| `status` | text | NN | 状態（`ok`＝蓄積済み／`unavailable`＝閲覧期間切れ等で恒常的に取得不可／`failed`＝一時失敗、間隔を空けて再試行／`no_csv`＝書類CSVなし／`withdrawn`＝取下げ等） |
+| `reason` | text | | 状態の理由（取得できなかった場合など） |
+| `row_count` | integer | NN、既定 0 | 蓄積した行数（住所系の要素の除外後） |
+| `mapping_version` | integer | | 抽出形式の版（`ISSUER_MAPPING_VERSION`）。版が上がると再取得対象になる |
+| `attempts` | integer | NN、既定 0 | 取得を試みた回数 |
+| `last_attempt_at` | timestamptz | | 最終試行日時 |
+| `extracted_at` | timestamptz | | 蓄積日時（`ok` のときだけ） |
+
+インデックス：`edinet_issuer_documents_stock_idx`
+（`stock_code`, `doc_type_code`）。
+
+### edinet_issuer_document_rows（発行者提出書類の全行）
+
+書類CSV（type=5）のZIPに含まれる全CSV（本体と監査報告書）
+の全行。要素ID・項目名・コンテキスト・単位・値をそのまま
+保持し、項目の選別はしない。住所系の要素だけ抽出・保存
+しない。将来の項目抽出はこの行から行い、再取得を伴わない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `doc_id` | text | PK | 書類管理番号（docID） |
+| `row_no` | integer | PK | 行番号（ファイル名順・行順、住所系の除外後の通し番号） |
+| `csv_file_name` | text | NN | ZIP内のCSVファイル名 |
+| `element_id` | text | NN | 要素ID |
+| `item_name` | text | | 項目名 |
+| `context_id` | text | | コンテキストID |
+| `relative_year` | text | | 相対年度 |
+| `consolidated_individual` | text | | 連結・個別 |
+| `period_instant` | text | | 期間・時点 |
+| `unit_id` | text | | ユニットID |
+| `unit` | text | | 単位 |
+| `value_text` | text | | 値（生の文字列。数値への変換は供給の段階で行う） |
+
+インデックス：`edinet_issuer_document_rows_element_idx`
+（`element_id`）。
+
 ### jquants_fins_summary（J-Quants財務サマリー）
 
 J-Quants API v2 `/fins/summary` を開示単位で全銘柄分

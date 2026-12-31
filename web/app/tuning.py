@@ -55,6 +55,9 @@ _SPEC = {
     "trading_calendar": {"timeout_seconds": "seconds"},
     "edinet_index": {"timeout_seconds": "seconds"},
     "edinet_financial_jobs": {"timeout_seconds": "seconds"},
+    "edinet_issuer_documents": {
+        "failure_retry_seconds": "delay_seconds",
+    },
     "jquants": {
         "summary_timeout_seconds": "seconds",
         "daily_bars_timeout_seconds": "seconds",
@@ -95,6 +98,7 @@ class Tuning:
     trading_calendar: _Section
     edinet_index: _Section
     edinet_financial_jobs: _Section
+    edinet_issuer_documents: _Section
     jquants: _Section
     fetch_scheduler: _Section
     analysis_index: _Section

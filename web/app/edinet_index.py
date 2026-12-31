@@ -83,12 +83,13 @@ async def sync_edinet_index_daily(*, db=None, api_key=None, today=None,
 
 
 async def _job_loop(*, db, api_key, interval_seconds, sleep,
-                    job_poll_seconds, job_sleep):
-    """財務系列の抽出ジョブを常駐ループと並行して処理する。"""
+                    job_poll_seconds, job_sleep, issuer_process=None):
+    """財務抽出ジョブと発行者提出書類の蓄積を並行して処理する。"""
     return await _job_loop_impl(
         db=db, api_key=api_key, interval_seconds=interval_seconds,
         sleep=sleep, job_poll_seconds=job_poll_seconds,
-        job_sleep=job_sleep, emit_event=emit_event)
+        job_sleep=job_sleep, emit_event=emit_event,
+        issuer_process=issuer_process)
 
 
 async def serve(*, db=None, api_key=None,
