@@ -2,7 +2,8 @@
 
 - Web:S6843: グラフ canvas（対話要素）に非対話ロール role="img" を
   付けない。要約の読み上げ（role="img" と aria-label）は外側の div が
-  担い、canvas 自体は aria-hidden="true" で読み上げから外す。
+  担う。canvas はフォーカス可能要素のため aria-hidden は付けない
+  （Web:S6825。role="img" の子は読み上げ上は提示扱いになる）。
   数値表への案内文は aria-label に残す。
 - Web:S5256: 資産推移グラフの年次推移表は、静的 HTML の時点で
   固定3列の <th scope="col"> を持ち、JS 生成側の <th> にも
@@ -36,7 +37,7 @@ def _soup(name):
 def _assert_canvas_label_on_wrapper(canvas):
     assert canvas.get("role") is None, canvas
     assert canvas.get("aria-label") is None, canvas
-    assert canvas.get("aria-hidden") == "true", canvas
+    assert canvas.get("aria-hidden") is None, canvas
     wrapper = canvas.parent
     assert wrapper.name == "div", canvas
     assert wrapper.get("role") == "img", canvas
