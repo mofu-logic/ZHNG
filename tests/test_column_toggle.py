@@ -32,7 +32,7 @@
 import re
 
 HOLDINGS_PATH = "/"
-MASTER_PATH = "/master"
+MASTER_PATH = "/benefit-memos"
 CATALOG_PATH = "/component-catalog"
 
 FIXED_COLUMNS = ["銘柄コード", "銘柄名"]
@@ -119,19 +119,19 @@ def test_other_page_table_has_no_column_toggle(client, db):
     # 目印が無いことと、カラム切り替えボタンがページに描画
     # されないことで検証する（保有側のテストと同じく表の範囲を
     # 切り出して見る）。
-    region = _table_region(page, "master")
+    region = _table_region(page, "benefit-memos")
     assert "data-column-toggle" not in region, (
-        "配当・優待マスタ（/master）の表に data-column-toggle が"
-        "あります（適用画面は保有銘柄一覧のみ）"
+        "優待メモ（/benefit-memos）の表に data-column-toggle が"
+        "あります（適用画面は保有銘柄一覧・購入候補のみ）"
     )
     assert "data-column-fixed" not in region, (
-        "配当・優待マスタ（/master）の表に data-column-fixed が"
-        "あります（適用画面は保有銘柄一覧のみ）"
+        "優待メモ（/benefit-memos）の表に data-column-fixed が"
+        "あります（適用画面は保有銘柄一覧・購入候補のみ）"
     )
     assert not re.search(r"<button[^>]*\bdata-column-toggle-btn\b", page), (
-        "配当・優待マスタ（/master）にカラム切り替えボタン"
+        "優待メモ（/benefit-memos）にカラム切り替えボタン"
         "（data-column-toggle-btn）があります"
-        "（適用画面は保有銘柄一覧のみ）"
+        "（適用画面は保有銘柄一覧・購入候補のみ）"
     )
 
 

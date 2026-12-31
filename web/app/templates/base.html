@@ -35,7 +35,6 @@
   <a class="side-item" href="/summary" title="サマリー"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg><span class="side-label">サマリー</span></a>
   <a class="side-item" href="/" title="保有銘柄一覧"><svg viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="side-label">保有銘柄一覧</span></a>
   <a class="side-item" href="/orders-and-stock-events" title="注文と株式イベント"><svg viewBox="0 0 24 24"><path d="M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4"/></svg><span class="side-label">注文と株式イベント</span></a>
-  <a class="side-item" href="/master" title="配当・優待マスタ"><svg viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4"/><path d="M5 12v9h14v-9M12 8v13M12 8s-4.5 0-4.5-2.6C7.5 3 12 3.4 12 8zM12 8s4.5 0 4.5-2.6C16.5 3 12 3.4 12 8z"/></svg><span class="side-label">配当・優待マスタ</span></a>
   <a class="side-item" href="/benefit-memos" title="優待メモ"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="side-label">優待メモ</span></a>
   <a class="side-item" href="/candidates" title="購入候補"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span class="side-label">購入候補</span></a>
   <a class="side-item" href="/ai-screening" title="AIスクリーニング"><svg viewBox="0 0 24 24"><path d="M11 4l1.6 4.1L17 9.7l-4.4 1.6L11 15.4l-1.6-4.1L5 9.7l4.4-1.6z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="side-label">AIスクリーニング</span></a>
@@ -589,7 +588,7 @@
     return cb;
   }
   // Policy checkboxes, shared by the policy editors (candidates /
-  // dividend-benefit master): the parts list, the checkbox
+  // benefit editors): the parts list, the checkbox
   // generation and the save join live only here.
   const POLICY_PARTS = ['値上がり', '配当', '優待'];
   // Build one checkbox per part into `box`, checked when the part
@@ -734,56 +733,175 @@
   // a panel with a checkbox per column. Columns whose header
   // carries the data-column-fixed attribute (the identity
   // columns) cannot be hidden.
-  // The state is kept only on the table element for the life of
-  // the page -- nothing is saved, so a reload shows every column
-  // again. A MutationObserver reapplies the hidden state when the
-  // page replaces the rows (filter / sort partial updates).
+  // Tables without display modes keep the state only for the life
+  // of the page. Tables with data-column-modes (holdings /
+  // candidates, #956) save per screen x mode in cookies. A
+  // MutationObserver reapplies the hidden state when the page
+  // replaces the rows (filter / sort partial updates).
   const COLUMN_TOGGLE_ATTR = 'data-column-toggle';
   const COLUMN_FIXED_ATTR = 'data-column-fixed';
+  // 表示モード（通常／優待）のある表（保有銘柄一覧・購入候補、
+  // Issue #956）: 列の表示を画面×モードごとに Cookie 保存し、
+  // モード自体も画面ごとに覚える。初期描画はサーバが Cookie を
+  // 読んで隠す列のスタイルを出しているため、ここでは切り替えと
+  // 保存の書き込みだけを行う。モードとフィルタは連動しない。
+  function readCookieValue(name) {
+    const prefix = name + '=';
+    for (const part of document.cookie.split(';')) {
+      const pair = part.trim();
+      if (pair.startsWith(prefix)) {
+        const raw = pair.slice(prefix.length);
+        try { return decodeURIComponent(raw); } catch (e) { return raw; }
+      }
+    }
+    return null;
+  }
+  function writeCookieValue(name, value) {
+    document.cookie = name + '=' + encodeURIComponent(value)
+      + '; path=/; max-age=31536000; SameSite=Lax';
+  }
+  function deleteCookieValue(name) {
+    document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
+  }
   function setupColumnToggle(table, toolbar, before) {
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (!headers.length) return;
-    const hidden = new Set();
+    const modeTable = table.hasAttribute('data-column-modes');
+    const keys = headers.map(th => th.dataset.columnKey || '');
+    const fixedKeys = new Set(headers
+      .filter(th => th.hasAttribute(COLUMN_FIXED_ATTR))
+      .map(th => th.dataset.columnKey));
+    let mode = 'normal';
+    const savedMode = modeTable
+      ? readCookieValue('mode_' + table.id) : null;
+    if (savedMode === 'benefit' || savedMode === 'normal') {
+      mode = savedMode;
+    }
+    // hiddenByMode: モードごとの隠す列キー集合。null は保存なし
+    // （モード定義どおり）。
+    const hiddenByMode = {normal: null, benefit: null};
+    if (modeTable) {
+      for (const m of ['normal', 'benefit']) {
+        const raw = readCookieValue(
+          'columns_' + table.id + '_' + m);
+        if (raw !== null) {
+          hiddenByMode[m] = new Set(
+            raw.split(',').filter(k => keys.includes(k)
+              && !fixedKeys.has(k)));
+        }
+      }
+    }
+    const hidden = new Set();  // モードの無い表の一時状態
     const checkboxes = [];
-    function applyColumnVisibility() {
+    function currentHidden() {
+      if (!modeTable) return hidden;
+      if (hiddenByMode[mode]) return hiddenByMode[mode];
+      const defaults = new Set();
       headers.forEach((th, idx) => {
-        const hide = hidden.has(idx);
-        th.style.display = hide ? 'none' : '';
-        table.querySelectorAll('tbody tr, thead tr:not(:first-child)')
-          .forEach(row => {
-            const cell = row.children[idx];
-            if (cell) cell.style.display = hide ? 'none' : '';
-          });
+        const modes = (th.dataset.columnModes || '').split(' ');
+        if (!modes.includes(mode)) defaults.add(keys[idx]);
+      });
+      return defaults;
+    }
+    function applyModeExtras() {
+      if (!modeTable) return;
+      // 優待モードで隠す節（KPIカード・投資信託の表）。
+      document.querySelectorAll('[data-benefit-mode-hide]')
+        .forEach(el => { el.hidden = mode === 'benefit'; });
+      // 優待モードだけに出す操作（購入候補の「優待を編集」）。
+      document.querySelectorAll('[data-benefit-mode-only]')
+        .forEach(el => { el.hidden = mode !== 'benefit'; });
+      document.querySelectorAll(
+        '[data-display-mode-tabs="' + table.id + '"]'
+        + ' button[data-display-mode]').forEach(btn => {
+          btn.classList.toggle(
+            'active', btn.dataset.displayMode === mode);
+        });
+    }
+    function applyColumnVisibility() {
+      const hide = currentHidden();
+      if (modeTable) {
+        // 隠す列は nth-child のスタイルで消す。行が部分更新で
+        // 差し替わってもスタイルがそのまま効く。
+        let styleEl = document.getElementById(
+          table.id + '-column-style');
+        if (!styleEl) {
+          styleEl = document.createElement('style');
+          styleEl.id = table.id + '-column-style';
+          document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = headers.map((th, idx) =>
+          hide.has(keys[idx])
+            ? '#' + table.id + ' th:nth-child(' + (idx + 1) + '),'
+              + '#' + table.id + ' td:nth-child(' + (idx + 1) + ')'
+              + '{display:none}'
+            : '').join('');
+        applyModeExtras();
+      } else {
+        headers.forEach((th, idx) => {
+          const h = hide.has(idx);
+          th.style.display = h ? 'none' : '';
+          table.querySelectorAll('tbody tr, thead tr:not(:first-child)')
+            .forEach(row => {
+              const cell = row.children[idx];
+              if (cell) cell.style.display = h ? 'none' : '';
+            });
+        });
+      }
+      checkboxes.forEach(box => {
+        const key = modeTable ? keys[box._colIdx] : box._colIdx;
+        box.checked = !hide.has(key);
       });
     }
     const panel = document.createElement('div');
-    panel.className = 'column-toggle-panel';
+    panel.className = 'column-toggle-panel'
+      + (modeTable ? ' columns-3' : '');
     panel.setAttribute('data-column-toggle-panel', '');
     panel.style.display = 'none';
     headers.forEach((th, idx) => {
-      const name = th.textContent.replace(/ [▲▼]$/, '').trim();
+      const name = th.dataset.columnLabel
+        || th.textContent.replace(/ [▲▼]$/, '').trim();
       if (!name) return;
       const box = document.createElement('input');
       box.type = 'checkbox';
+      box._colIdx = idx;
       box.checked = true;
       if (th.hasAttribute(COLUMN_FIXED_ATTR)) box.disabled = true;
       box.addEventListener('change', () => {
-        if (box.checked) hidden.delete(idx); else hidden.add(idx);
+        if (modeTable) {
+          if (!hiddenByMode[mode]) {
+            hiddenByMode[mode] = new Set(currentHidden());
+          }
+          if (box.checked) hiddenByMode[mode].delete(keys[idx]);
+          else hiddenByMode[mode].add(keys[idx]);
+          writeCookieValue(
+            'columns_' + table.id + '_' + mode,
+            [...hiddenByMode[mode]].join(','));
+        } else {
+          if (box.checked) hidden.delete(idx);
+          else hidden.add(idx);
+        }
         applyColumnVisibility();
       });
       const label = document.createElement('label');
       label.appendChild(box);
-      label.appendChild(document.createTextNode(name));
+      label.appendChild(document.createTextNode(
+        name + (th.hasAttribute(COLUMN_FIXED_ATTR) ? '（固定）' : '')));
       panel.appendChild(label);
       checkboxes.push(box);
     });
     const resetBtn = document.createElement('button');
     resetBtn.type = 'button';
     resetBtn.className = 'subbtn';
-    resetBtn.textContent = 'すべて表示に戻す';
+    resetBtn.textContent = modeTable
+      ? 'モードの初期表示に戻す' : 'すべて表示に戻す';
     resetBtn.addEventListener('click', () => {
-      hidden.clear();
-      checkboxes.forEach(box => { box.checked = true; });
+      if (modeTable) {
+        hiddenByMode[mode] = null;
+        deleteCookieValue('columns_' + table.id + '_' + mode);
+      } else {
+        hidden.clear();
+      }
       applyColumnVisibility();
     });
     panel.appendChild(resetBtn);
@@ -797,6 +915,20 @@
     });
     toolbar.insertBefore(toggleBtn, before);
     toolbar.insertBefore(panel, before);
+    if (modeTable) {
+      document.querySelectorAll(
+        '[data-display-mode-tabs="' + table.id + '"]'
+        + ' button[data-display-mode]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const next = btn.dataset.displayMode;
+            if (next === mode) return;
+            mode = next;
+            writeCookieValue('mode_' + table.id, mode);
+            applyColumnVisibility();
+          });
+        });
+      applyColumnVisibility();
+    }
     const tbody = table.querySelector('tbody');
     if (tbody) {
       new MutationObserver(() => applyColumnVisibility())

@@ -227,24 +227,6 @@ def test_forecast_text_dividend_is_not_reference():
     assert "12週間遅延" in text
 
 
-def test_master_page_shows_dividend_disc_date(client, db):
-    db.execute(
-        "INSERT INTO stocks(code, name, market)"
-        " VALUES ('9999', 'テスト銘柄', '東証（プライム）')")
-    seed_dividend(db, "9999", 55, disc_date="2026-09-24")
-    db.execute(
-        "INSERT INTO benefits(code, benefit_status)"
-        " VALUES ('9999', 'あり')")
-    db.commit()
-    page = client.get("/master").text
-    assert "1株配当（会社予想）" in page
-    assert "配当予想の開示日" in page
-    assert "2026-09-24" in page
-    # 出典依存の説明は出さず、データがない場合を説明する（#949）
-    assert "12週間遅延" not in page
-    assert "開示日が古いまま" in page
-
-
 # ------------------------------------------------- 銘柄マスタ取得（analysis-index）
 
 def _analysis_factory():

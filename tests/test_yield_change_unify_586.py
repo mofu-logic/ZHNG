@@ -272,10 +272,8 @@ def test_yield_computed_not_saved_on_other_screens(client, db):
 
     _cells_out, nums = _row(client.get("/").text, "1111")
     assert nums[_Y_NOW] == "5.00%"
-    _cells_out, nums = _row(client.get("/master").text, "1111")
-    assert nums[-2] == "5.00%"
     _cells_out, nums = _row(client.get("/candidates").text, "1111")
-    assert nums[3] == "5.00%"
+    assert nums[2] == "5.00%"
     detail = client.get("/stocks/1111").text
     assert re.search(
         r"配当利回り</th><td>5\.00%</td>", detail), detail
@@ -390,8 +388,10 @@ def test_dashboard_yb_sort_and_filter_use_total_shares(client, db):
 
 # --------------------------------- 3・4. マスタの利回りと前提株数
 
+# --------------------------------- 3・4. マスタの利回りと前提株数
+
 def test_master_yields_premise_and_no_dividend(client, db):
-    """マスタの優待込み利回りは保有合計株数（保有が無ければ100株）
+    """購入候補の優待込み利回りは保有合計株数（保有が無ければ100株）
     を前提とし、配当予想が無い銘柄の配当利回りは空欄、優待だけの
     銘柄は優待込みを表示、配当も優待も無ければ両方空欄、配当0円は
     0.00% とする。"""
@@ -432,10 +432,13 @@ def test_master_yields_premise_and_no_dividend(client, db):
     _benefit(db, "6666", 3000)
     _snap(db, "6666", "2026-12-18", close=1000, dividend=10,
           disc_date="2026-09-01")
+    for code in ("1111", "2222", "3333", "4444", "5555", "6666"):
+        _candidate(db, code)
     db.commit()
 
-    body = client.get("/master").text
-    # 数値セルの末尾2列が 配当利回り／優待込み利回り。
+    body = client.get("/candidates").text
+    # 数値セル順: 現在値, 前日比, 配当利回り, PER, PBR, 自己資本比率,
+    # ROE, 優待体感額, 優待込み利回り, 希望購入価格。
     expected = {
         "1111": ("1.00%", "3.00%"),
         "2222": ("1.00%", "7.00%"),
@@ -446,7 +449,7 @@ def test_master_yields_premise_and_no_dividend(client, db):
     }
     for code, yields in expected.items():
         _cells_out, nums = _row(body, code)
-        assert tuple(nums[-2:]) == yields, (code, nums)
+        assert (nums[2], nums[8]) == yields, (code, nums)
 
 
 # --------------------------------- 3・4. 銘柄詳細・候補・AI文脈
@@ -496,9 +499,9 @@ def test_candidates_no_dividend_blank_zero_is_zero(client, db):
     db.commit()
 
     body = client.get("/candidates").text
-    # 数値セル順: 現在値, 前日比, 1株配当, 配当利回り, ...
-    assert _row(body, "1111")[1][3] == "―"
-    assert _row(body, "2222")[1][3] == "0.00%"
+    # 数値セル順: 現在値, 前日比, 配当利回り, ...
+    assert _row(body, "1111")[1][2] == "―"
+    assert _row(body, "2222")[1][2] == "0.00%"
     api = {r["code"]: r for r in client.get("/api/v1/candidates").json()}
     assert api["1111"]["dividend_yield"] is None
     assert api["2222"]["dividend_yield"] == 0.0

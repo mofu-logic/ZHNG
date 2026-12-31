@@ -1,0 +1,168 @@
+{# 優待の編集ダイアログ（保有銘柄一覧・購入候補の優待モードで
+   共用、Issue #956）。旧配当・優待マスタ画面の編集ダイアログを
+   移したもので、項目・遷移制約は現行どおり。保存後は
+   benefit-updated イベントを出し、画面側が行を取り直す。 #}
+<script>
+  const BENEFIT_EDITOR = {{ benefit_editor|tojson }};
+
+  function openBenefitEditor(code, name) {
+    const cur = BENEFIT_EDITOR[code] || {};
+    return new Promise(resolve => {
+      const dlg = document.createElement('dialog');
+      dlg.className = 'dlg';
+      dlg.setAttribute('aria-labelledby', 'benefit-edit-title');
+      const t = document.createElement('div');
+      t.className = 'dlg-title';
+      t.id = 'benefit-edit-title';
+      t.textContent = code + ' ' + (name || '') + ' の優待の編集';
+      const form = document.createElement('div');
+      form.className = 'addform stack-form';
+      const mkLabel = (text) => {
+        const lab = document.createElement('label');
+        lab.textContent = text;
+        return lab;
+      };
+      const statusLabel = mkLabel('優待');
+      const statusSelect = document.createElement('select');
+      statusSelect.name = 'benefit_status';
+      statusSelect.autofocus = true;
+      const currentStatus = cur.benefit_status || '未設定';
+      const allowed = (currentStatus === 'あり' || currentStatus === '廃止')
+        ? ['あり', '廃止'] : ['未設定', 'なし', 'あり'];
+      allowed.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        if (s === currentStatus) opt.selected = true;
+        statusSelect.appendChild(opt);
+      });
+      statusLabel.appendChild(statusSelect);
+      // 権利確定月は複数月可のため、12か月のチェックボックスを
+      // 6個×2段で並べる（Issue #579）。
+      const monthsWrap = document.createElement('div');
+      const monthsTitle = document.createElement('div');
+      monthsTitle.textContent = '権利確定月';
+      monthsTitle.className = 'field-title';
+      const monthsGrid = document.createElement('div');
+      monthsGrid.className = 'month-grid';
+      const monthChecks = [];
+      for (let m = 1; m <= 12; m++) {
+        const monthCb = buildLabeledCheckbox(m + '月', m);
+        monthCb.checked = (cur.benefit_record_months || []).includes(m);
+        monthsGrid.appendChild(monthCb.parentElement);
+        monthChecks.push(monthCb);
+      }
+      monthsWrap.append(monthsTitle, monthsGrid);
+      const urlLabel = mkLabel('公式優待ページURL');
+      const urlInput = document.createElement('input');
+      urlInput.type = 'url';
+      urlInput.placeholder = 'https://…';
+      urlInput.value = cur.benefit_official_url || '';
+      urlLabel.appendChild(urlInput);
+      const valueLabel = mkLabel('優待体感額（円）');
+      const valueInput = document.createElement('input');
+      valueInput.type = 'number';
+      valueInput.min = '0';
+      valueInput.step = 'any';
+      if (cur.benefit_value != null) valueInput.value = cur.benefit_value;
+      valueLabel.appendChild(valueInput);
+      const descLabel = mkLabel('優待内容');
+      const descInput = document.createElement('input');
+      descInput.type = 'text';
+      descInput.className = 'w-full';
+      descInput.value = cur.benefit_desc || '';
+      descLabel.appendChild(descInput);
+      form.append(statusLabel, monthsWrap, urlLabel, descLabel, valueLabel);
+      const btns = document.createElement('div');
+      btns.className = 'dlg-btns';
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.className = 'dlg-cancel';
+      cancel.textContent = 'キャンセル';
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = '保存';
+      const close = (val) => {
+        closeFormDialog(dlg);
+        resolve(val);
+      };
+      dlg._formDialogCancel = () => close(null);
+      cancel.addEventListener('click', () => close(null));
+      save.addEventListener('click', () => {
+        const vv = valueInput.value.trim();
+        close({
+          benefit_status: statusSelect.value,
+          benefit_record_months: monthChecks
+            .filter(cb => cb.checked)
+            .map(cb => Number(cb.value)),
+          benefit_official_url: urlInput.value.trim() || null,
+          benefit_desc: descInput.value.trim() || null,
+          benefit_value: vv === '' ? null : Number(vv),
+        });
+      });
+      btns.append(cancel, save);
+      dlg.append(t, form, btns);
+      document.body.appendChild(dlg);
+      openFormDialog(dlg);
+    });
+  }
+
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-edit-benefit]');
+    if (!btn) return;
+    const code = btn.dataset.editBenefit;
+    // 初期値は開くたびに単体取得で読み直す。ページ表示後に
+    // 追加した行や、他画面で変えた値でも古い初期値で
+    // 上書きしないため。取得できないときは手元の値で開く。
+    try {
+      const r = await fetch(
+        '/api/v1/dividend-benefits/' + encodeURIComponent(code));
+      if (r.ok) {
+        const d = await r.json();
+        BENEFIT_EDITOR[code] = {
+          benefit_value: d.benefit_value,
+          benefit_desc: d.benefit_desc,
+          benefit_status: d.benefit_status || '未設定',
+          benefit_record_months: d.benefit_record_months || [],
+          benefit_official_url: d.benefit_official_url,
+        };
+      }
+    } catch (e) { /* 手元の初期値で開く */ }
+    const values = await openBenefitEditor(code, btn.dataset.name);
+    if (!values) return;
+    await withBusy(btn, async () => {
+      const r = await fetch(
+        '/api/v1/dividend-benefits/' + encodeURIComponent(code), {
+          method: 'PUT',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(values),
+        });
+      if (r.ok) {
+        BENEFIT_EDITOR[code] = values;
+        document.dispatchEvent(new CustomEvent('benefit-updated',
+          {detail: {code: code}}));
+        return;
+      }
+      const d = await r.json().catch(() => ({}));
+      const fieldMessages = {
+        benefit_value: '優待体感額は0以上で入力してください',
+        benefit_record_months: '権利確定月は1月から12月の間で指定してください',
+        benefit_official_url: '公式優待ページURLは http:// または https:// で始まるURLで入力してください',
+      };
+      const badField = Array.isArray(d.detail)
+        ? d.detail.map(e => (e.loc || [])[1]).find(f => fieldMessages[f])
+        : null;
+      const message = (typeof d.detail === 'string' && d.detail)
+        ? d.detail
+        : badField
+          ? fieldMessages[badField]
+          : r.status === 422
+            ? '入力内容を確認してください'
+            : ('エラーが発生しました（' + r.status + '）');
+      await showDialog({
+        title: '保存できませんでした',
+        message,
+      });
+    });
+  });
+</script>

@@ -35,7 +35,16 @@ REMOVED_SORT_KEYS = ["pbr_disc_date", "equity_ratio_disc_date",
 # その値が現れないことを見る（配当予想の開示日 2026-05-01 とは別）。
 REMOVED_DISC_DATES = ["2026-06-01", "2026-07-01", "2026-09-01"]
 
+# 表の見出し（#956 で配当2列を外し優待の詳細列を足した形）。
 EXPECTED_HEADERS = [
+    "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
+    "配当利回り", "PER（会社予想）", "PBR",
+    "自己資本比率", "ROE", "権利確定月", "優待内容",
+    "優待体感額", "優待込み利回り", "方針", "優先度",
+    "メモ", "希望購入価格", "判断更新日", "優待更新日", "操作",
+]
+# CSVには配当2列を残す（#956）。
+EXPECTED_CSV_HEADERS = [
     "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
     "1株配当（会社予想）", "配当予想の開示日",
     "配当利回り", "PER（会社予想）", "PBR",
@@ -87,7 +96,7 @@ def test_candidates_page_has_no_indicator_disc_date_columns(client, db):
     # 開示日の値も一覧には出ない（指標の値は出る）。
     for disc in REMOVED_DISC_DATES:
         assert disc not in page.text, disc
-    assert "2026-05-01" in page.text  # 配当予想の開示日
+    assert "2026-05-01" not in page.text  # 配当予想の開示日も表から外した（#956）
     assert "42.50%" in page.text     # 自己資本比率
     assert "5.40%" in page.text      # ROE
 
@@ -98,14 +107,14 @@ def test_candidates_rows_have_no_indicator_disc_dates(client, db):
     assert rows.status_code == 200, rows.text[:400]
     for disc in REMOVED_DISC_DATES:
         assert disc not in rows.text, disc
-    assert "2026-05-01" in rows.text
+    assert "2026-05-01" not in rows.text
     assert "42.50%" in rows.text
     assert "5.40%" in rows.text
     # 行のセル数は見出し（操作列を含む）と一致する
     # （見出しだけ消してセルが残る形を防ぐ）。
     soup = BeautifulSoup(rows.text, "html.parser")
     cells = soup.select("tr td")
-    assert len(cells) == len(EXPECTED_HEADERS) + 1, len(cells)
+    assert len(cells) == len(EXPECTED_HEADERS), len(cells)
 
 
 def test_candidates_page_help_does_not_claim_disc_dates_shown(
@@ -125,7 +134,7 @@ def test_candidates_csv_has_no_indicator_disc_date_columns(client, db):
     header, body = rows[0], rows[1:]
     for removed in REMOVED_HEADERS:
         assert removed not in header, header
-    assert header == EXPECTED_HEADERS, header
+    assert header == EXPECTED_CSV_HEADERS, header
     assert len(body) == 1
     assert len(body[0]) == len(header), body[0]
     for disc in REMOVED_DISC_DATES:

@@ -18,7 +18,7 @@ def _page(client, path):
 
 
 def test_user_pages_have_no_source_dependency_wording(client, db):
-    for path in ("/candidates", "/master", "/data", "/"):
+    for path in ("/candidates", "/data", "/"):
         page = _page(client, path)
         assert "12週間" not in page, path
         assert "出典：J-Quants" not in page, path
@@ -34,7 +34,7 @@ def test_replacement_explains_missing_data(client, db):
 
 
 def test_screen_specs_follow_wording():
-    for name in ("candidates.md", "master.md", "ai-screening.md",
+    for name in ("candidates.md", "ai-screening.md",
                  "data-update.md"):
         text = (REPO_ROOT / "docs" / "screens" / name).read_text(
             encoding="utf-8")

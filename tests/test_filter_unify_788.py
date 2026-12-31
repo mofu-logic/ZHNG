@@ -262,7 +262,7 @@ def test_candidates_invalid_saved_numeric_falls_back(client, db):
 
 def test_candidates_filter_layout_and_wiring():
     text = (TEMPLATES / "candidates.html").read_text()
-    order = ["cf-reached", "cf-benefit", "cf-policy", "cf-priority",
+    order = ["cf-reached", "cf-benefit-status", "cf-policy", "cf-priority",
              "filter-break",
              "cf-yield-max", "cf-yield-min",
              "cf-per-max", "cf-per-min",

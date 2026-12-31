@@ -374,17 +374,18 @@ def _header_cells(html):
 
 
 def test_template_has_judgment_column_and_no_snap_date_column():
+    # 見出しは列定義（core/list_columns.py）から描く（#956）。
+    cols_src = (REPO_ROOT / "web" / "app" / "core"
+                / "list_columns.py").read_text(encoding="utf-8")
+    labels = re.findall(r'_col\("[^"]+", "([^"]+)"', cols_src)
+    assert "判断更新日" in labels, f"判断更新日列がありません: {labels}"
+    assert "取得日" not in labels, f"取得日列が残っています: {labels}"
+    # 判断更新日はメモ列より後ろに置く。
+    assert labels.index("判断更新日") > labels.index("メモ")
+    # 共通ソートの対象（sort キー）で、日付表示は .date クラス。
+    assert 'sort="judgment"' in cols_src
     html = (TEMPLATE.read_text(encoding="utf-8")
             + ROWS_TEMPLATE.read_text(encoding="utf-8"))
-    headers = _header_cells(html)
-    assert "判断更新日" in headers, f"判断更新日列がありません: {headers}"
-    assert "取得日" not in headers, f"取得日列が残っています: {headers}"
-    # 判断更新日はメモ列より後ろに置く。
-    assert headers.index("判断更新日") > headers.index("メモ")
-    # 共通ソートの対象（sortable）で、日付表示は .date クラス。
-    assert re.search(
-        r'<th class="sortable[^"]*"[^>]*>判断更新日</th>', html
-    ), "判断更新日列が sortable になっていません"
     assert re.search(
         r'<td class="date">\{\{[^}]*判断|'
         r'<td class="date">\{\{[^}]*judgment',

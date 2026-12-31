@@ -234,7 +234,7 @@
 </div>
 <div class="note is-hidden" id="correction-preview"></div>
 <div class="inline-error is-hidden" id="correction-save-error"></div>
-<h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容は配当・優待マスタにも反映される。", tip_right=true) }}</h3>
+<h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容も反映される。", tip_right=true) }}</h3>
 {% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form stock-align-form" data-holding-id="{{ h.id }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-adjustments">

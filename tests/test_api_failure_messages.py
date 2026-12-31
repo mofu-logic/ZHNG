@@ -82,6 +82,6 @@ def test_candidates_dedicated_failure_messages_kept(client, db):
 def test_master_and_memo_save_failure_messages_kept(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    for path in ("/master", "/benefit-memos"):
+    for path in ("/", "/benefit-memos"):
         page = client.get(path).text
         assert "保存できませんでした" in page, path

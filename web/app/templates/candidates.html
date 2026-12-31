@@ -12,9 +12,12 @@
   <button type="submit" id="candidate-submit" disabled>候補に登録</button>
   <span class="ml-10" id="candidate-preview"></span>
 </form>
+{% with mode_table_id="candidates" %}{% include "_display_mode_tabs.html" %}{% endwith %}
 <div class="filters mt-12">
   <label><input type="checkbox" id="cf-reached"{% if filter_state.reached %} checked{% endif %}> 到達のみ</label>
-  <label><input type="checkbox" id="cf-benefit"{% if filter_state.benefit %} checked{% endif %}> 優待ありのみ</label>
+  <label>優待の状態
+    <select id="cf-benefit-status"><option value="">すべて</option>{% for st in ["未設定", "なし", "あり", "廃止"] %}<option{% if filter_state.benefit_status == st %} selected{% endif %}>{{ st }}</option>{% endfor %}</select>
+  </label>
   <label>方針
     <select id="cf-policy">
       <option value="">すべて</option><option{% if filter_state.policy == '配当' %} selected{% endif %}>配当</option><option{% if filter_state.policy == '値上がり' %} selected{% endif %}>値上がり</option><option{% if filter_state.policy == '優待' %} selected{% endif %}>優待</option><option{% if filter_state.policy == '配当・優待' %} selected{% endif %}>配当・優待</option><option{% if filter_state.policy == '値上がり・配当' %} selected{% endif %}>値上がり・配当</option><option{% if filter_state.policy == '値上がり・優待' %} selected{% endif %}>値上がり・優待</option><option{% if filter_state.policy == '値上がり・配当・優待' %} selected{% endif %}>値上がり・配当・優待</option>
@@ -44,14 +47,13 @@
   </div>
   <button type="button" id="cf-clear">フィルタをクリア</button>
 </div>
+<style id="candidates-column-style">{{ column_style }}</style>
 <div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" class="subbtn" id="cand-export">CSVエクスポート</button></div>
 <div class="tblwrap">
-<table id="candidates" data-sort-mode="server">
+<table id="candidates" data-sort-mode="server" data-column-toggle data-column-modes>
   <thead><tr>
-    <th class="sortable" data-type="str" data-sort="code">銘柄コード</th><th class="name-col sortable" data-type="str" data-sort="name">銘柄名</th><th class="sortable" data-type="str" data-sort="benefit">優待</th><th class="sortable num" data-type="num" data-sort="close_price">現在値</th><th class="sortable num" data-type="num" data-sort="change">前日比</th>
-    <th class="sortable num" data-type="num" data-sort="dividend">1株配当（会社予想）</th><th class="sortable" data-type="str" data-sort="dividend_disc_date">配当予想の開示日</th><th class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り</th><th class="sortable num" data-type="num" data-sort="per">PER（会社予想）</th><th class="sortable num" data-type="num" data-sort="pbr">PBR</th><th class="sortable num" data-type="num" data-sort="equity_ratio">自己資本比率</th><th class="sortable num" data-type="num" data-sort="roe">ROE</th>
-    <th class="sortable" data-type="str" data-sort="policy">方針</th><th class="sortable" data-type="str" data-sort="priority">優先度</th><th class="sortable" data-type="str" data-sort="memo">メモ</th><th class="sortable num" data-type="num" data-sort="target_price">希望購入価格</th>
-    <th class="sortable" data-type="str" data-sort="judgment">判断更新日</th><th></th>
+    {% for col in list_columns %}<th class="{% if col.sort %}sortable {% endif %}{% if col.num %}num {% endif %}{{ col.css }}"{% if col.sort %} data-type="{{ col.sort_type }}" data-sort="{{ col.sort }}"{% endif %} data-column-key="{{ col.key }}" data-column-label="{{ col.label }}" data-column-modes="{{ col.modes|join(' ') }}"{% if col.fixed %} data-column-fixed{% endif %}>{{ col.label }}</th>
+    {% endfor %}
   </tr></thead>
   <tbody id="candidates-tbody">
 {% include "candidates_rows.html" %}
@@ -85,7 +87,8 @@
   function candFilterParams() {
     const params = new URLSearchParams();
     if (document.getElementById('cf-reached').checked) params.set('reached', '1');
-    if (document.getElementById('cf-benefit').checked) params.set('benefit', '1');
+    const cfBenefitStatus = document.getElementById('cf-benefit-status').value;
+    if (cfBenefitStatus) params.set('benefit_status', cfBenefitStatus);
     const cfPolicy = document.getElementById('cf-policy').value;
     if (cfPolicy) params.set('policy', cfPolicy);
     const cfPriority = document.getElementById('cf-priority').value;
@@ -135,7 +138,7 @@
       rowCount > 0 || hasFilter;
     candStripe();
   }
-  ['cf-reached', 'cf-benefit', 'cf-policy', 'cf-priority',
+  ['cf-reached', 'cf-benefit-status', 'cf-policy', 'cf-priority',
    'cf-yield-min', 'cf-yield-max', 'cf-per-min', 'cf-per-max',
    'cf-pbr-min', 'cf-pbr-max', 'cf-equity-min', 'cf-equity-max',
   ].forEach(id => {
@@ -148,7 +151,7 @@
   });
   document.getElementById('cf-clear').addEventListener('click', () => {
     document.getElementById('cf-reached').checked = false;
-    document.getElementById('cf-benefit').checked = false;
+    document.getElementById('cf-benefit-status').value = '';
     document.getElementById('cf-policy').value = '';
     document.getElementById('cf-priority').value = '';
     ['cf-yield-min', 'cf-yield-max', 'cf-per-min', 'cf-per-max',
@@ -419,5 +422,9 @@
       await refreshCandidateRows();
     }
   });
+</script>
+{% include "_benefit_editor.html" %}
+<script>
+  document.addEventListener('benefit-updated', () => refreshCandidateRows());
 </script>
 {% endblock %}

@@ -208,7 +208,7 @@ def test_checkbox_focus_visible(rules):
 # ------------------------------------------- dialog pages use the same CSS
 
 @pytest.mark.parametrize(
-    "path", ["/candidates", "/master", "/benefit-memos"]
+    "path", ["/candidates", "/", "/benefit-memos"]
 )
 def test_dialog_pages_link_app_css(client, db, path):
     # The decorated look reaches the dialog pages through the one
@@ -219,7 +219,7 @@ def test_dialog_pages_link_app_css(client, db, path):
 
 
 @pytest.mark.parametrize(
-    "path", ["/candidates", "/master", "/benefit-memos"]
+    "path", ["/candidates", "/", "/benefit-memos"]
 )
 def test_dialog_pages_still_create_plain_checkboxes(client, db, path):
     # The decoration comes from the shared stylesheet only: the

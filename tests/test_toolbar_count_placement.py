@@ -70,7 +70,6 @@ TEMPLATES_DIR = (
 # (path, template file, count id) for the single-table target pages.
 TARGET_PAGES = [
     ("/", "dashboard.html", "f-count"),
-    ("/master", "master.html", "mf-count"),
     ("/benefit-memos", "benefit_memos.html", "memo-count"),
 ]
 
@@ -138,13 +137,6 @@ def test_dashboard_count_is_at_left_end_of_tbltoolbar(client, db):
     _assert_count_at_left_end_of_tbltoolbar(client.get("/").text, "f-count")
 
 
-def test_master_count_is_at_left_end_of_tbltoolbar(client, db):
-    seed_settings(db)
-    _assert_count_at_left_end_of_tbltoolbar(
-        client.get("/master").text, "mf-count"
-    )
-
-
 def test_benefit_memos_count_is_at_left_end_of_tbltoolbar(client, db):
     seed_settings(db)
     _assert_count_at_left_end_of_tbltoolbar(
@@ -191,12 +183,6 @@ def test_correct_pages_keep_count_at_left_end_of_tbltoolbar(client, db):
 def test_dashboard_template_places_count_inside_tbltoolbar():
     _assert_template_places_count_inside_tbltoolbar(
         _template_src("dashboard.html"), "f-count"
-    )
-
-
-def test_master_template_places_count_inside_tbltoolbar():
-    _assert_template_places_count_inside_tbltoolbar(
-        _template_src("master.html"), "mf-count"
     )
 
 

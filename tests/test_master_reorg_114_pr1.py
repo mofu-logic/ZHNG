@@ -560,35 +560,6 @@ def test_master_update_ignores_judgment_fields(client, db):
     ).fetchone()["c"] == 0
 
 
-def test_master_page_does_not_show_judgment(client, db):
-    _require_new_tables(db, "stock_judgments", "benefits")
-    _seed_stock(db, "9999", "テスト銘柄")
-    _seed_master_row(db, "9999")
-    _seed_benefit(db, "9999")
-    _seed_judgment(
-        db, "9999", judgment_on="2026-03-15",
-        judgment_note="マスタに出さないメモ", policy="配当・優待",
-        funding_target=True,
-    )
-    page = client.get("/master").text
-    assert "マスタに出さないメモ" not in page
-    assert "判断日" not in page
-    assert "判断メモ" not in page
-    assert "2026-03-15" not in page
-
-
-def test_master_benefit_fields_come_from_benefits(client, db):
-    _require_new_tables(db, "benefits")
-    _seed_stock(db, "9999", "テスト銘柄")
-    _seed_master_row(db, "9999")
-    _seed_benefit(db, "9999", value=5000, desc="優待テーブルの内容")
-    body = client.get("/api/v1/dividend-benefits/9999").json()
-    assert body["benefit_value"] == 5000.0
-    assert body["benefit_desc"] == "優待テーブルの内容"
-    page = client.get("/master").text
-    assert "優待テーブルの内容" in page
-
-
 def test_master_update_writes_benefit_fields_to_benefits(client, db):
     _require_new_tables(db, "benefits")
     _seed_stock(db, "9999", "テスト銘柄")
@@ -804,18 +775,6 @@ def _master_page_codes(page):
     return set(codes)
 
 
-def test_master_page_has_top_filters(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master").text
-    for label in ("配当あり", "優待あり", "保有中のみ"):
-        assert label in page, f"フィルタ「{label}」がありません"
-    # #252: 絞り込みはクライアント側で行うため、サーバ側の
-    # クエリパラメタ用の name は操作部に置かない。
-    for param in ("dividend_only", "benefit_only", "held_only"):
-        assert f'name="{param}"' not in page, (
-            f"サーバ側フィルタの操作部 {param} が残っています")
-
-
 # #252: サーバ側のクエリパラメタ絞り込みは廃止され、/master は
 # 常に全行を返す（条件の定義は従来どおりで、絞り込み自体は
 # クライアント側の即時絞り込みで行う。そちらは
@@ -823,32 +782,6 @@ def test_master_page_has_top_filters(client, db):
 # tests/test_benefit_display_252.py で担保する）。
 # 母集団は優待「あり」だけ（#614）。
 _ALL_FILTER_CODES = {"3001", "3003"}
-
-
-def test_master_filter_dividend_only(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master?dividend_only=1").text
-    assert _master_page_codes(page) == _ALL_FILTER_CODES
-
-
-def test_master_filter_benefit_only(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master?benefit_only=1").text
-    assert _master_page_codes(page) == _ALL_FILTER_CODES
-
-
-def test_master_filter_held_only(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master?held_only=1").text
-    assert _master_page_codes(page) == _ALL_FILTER_CODES
-
-
-def test_master_filter_combined_and_unfiltered(client, db):
-    _seed_filter_matrix(db)
-    page = client.get("/master?dividend_only=1&held_only=1").text
-    assert _master_page_codes(page) == _ALL_FILTER_CODES
-    page = client.get("/master").text
-    assert _master_page_codes(page) == _ALL_FILTER_CODES
 
 
 # ============================================ 5. 優待メモ・期限アラート

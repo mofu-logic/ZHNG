@@ -124,7 +124,7 @@ def test_filter_cookie_wiring_on_all_filter_screens():
     templates = (Path(__file__).resolve().parent.parent
                  / "web" / "app" / "templates")
     for name in ("dashboard.html", "candidates.html",
-                 "ai_screening.html", "master.html",
+                 "ai_screening.html",
                  "benefit_memos.html", "orders.html", "logs.html",
                  "component_catalog.html"):
         text = (templates / name).read_text()

@@ -233,7 +233,9 @@ def test_holdings_row_has_no_action_buttons(client, db):
     # いずれも行から無くなる（導線は銘柄名リンクに一本化）。
     _seed_two_holdings(db)
     row = _row_for(client.get("/holdings/rows").text, HELD_CODE)
-    assert _soup(row).find_all("button") == [], "行に操作ボタンが残っています"
+    # #956: 優待モードの「優待を編集」だけは行に置く。
+    buttons = _soup(row).find_all("button")
+    assert [b.get_text(strip=True) for b in buttons] == ["優待を編集"]
     assert "data-edit-judgment" not in row
     assert "data-holding-align" not in row
     texts = [a.get_text(strip=True) for a in _soup(row).find_all("a")]

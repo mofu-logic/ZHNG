@@ -72,7 +72,6 @@ from test_api import KPI_PAYLOAD
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "web" / "app" / "templates"
-MASTER_HTML = TEMPLATES_DIR / "master.html"
 HISTORY_HTML = TEMPLATES_DIR / "orders.html"
 
 DOCS_LABEL = "/docs を開く（Swagger UI）"
@@ -339,7 +338,6 @@ def test_no_template_contains_baseline_internal_term():
         "/",
         "/orders-and-stock-events",
         "/settings",
-        "/master",
         "/candidates",
         "/benefit-memos",
         "/summary",

@@ -54,7 +54,7 @@ def test_filter_sizes_are_unified(page, app_server):
 
 
 def test_filter_chips_are_56px_on_other_screens(page, app_server):
-    for path in ("/candidates", "/ai-screening", "/master",
+    for path in ("/candidates", "/ai-screening",
                  "/orders-and-stock-events", "/benefit-memos", "/logs",
                  "/component-catalog"):
         page.goto(app_server + path)

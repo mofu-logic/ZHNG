@@ -1,4 +1,4 @@
-{% from "_macros.html" import benefit_cell, code_link, memo_tip, name_link %}
+{% from "_macros.html" import benefit_cell, benefit_desc_cell, benefit_months_cell, code_link, memo_tip, name_link %}
   {% for r in rows %}
     <tr{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>
       <td class="code">{{ code_link(r.code) }}</td>
@@ -6,18 +6,21 @@
       <td{% if r.benefit_status == '廃止' %} class="muted-gray"{% endif %}>{{ benefit_cell(r.benefit_status) }}</td>
       <td class="num" data-v="{{ r.close_price or 0 }}">{{ r.close_price|price }}</td>
       <td class="num {{ 'pos' if (r.change or 0) >= 0 else 'neg' }}" data-v="{{ r.change_pct or 0 }}">{% if r.change is not none %}{{ r.change|signed }}（{{ r.change_pct|pcts }}）{% else %}―{% endif %}</td>
-      <td class="num" data-v="{{ r.dividend_forecast or 0 }}">{{ r.dividend_forecast|price }}</td>
-      <td class="date">{{ r.dividend_disc_date or '―' }}</td>
       <td class="num" data-v="{{ r.dividend_yield or 0 }}">{{ r.dividend_yield|pctv }}</td>
       <td class="num" data-v="{{ r.per or 0 }}">{{ r.per|price }}</td>
       <td class="num" data-v="{{ r.pbr or 0 }}">{{ r.pbr|price }}</td>
       <td class="num" data-v="{{ r.equity_ratio or 0 }}">{{ r.equity_ratio|pctv }}</td>
       <td class="num" data-v="{{ r.roe or 0 }}">{{ r.roe|pctv }}</td>
+      <td class="nowrap">{{ benefit_months_cell(r.benefit_record_months) }}</td>
+      <td>{{ benefit_desc_cell(r.benefit_desc, r.benefit_official_url) }}</td>
+      <td class="num" data-v="{{ r.benefit_value or 0 }}">{% if r.benefit_value is not none %}{{ r.benefit_value|yen }}{% else %}―{% endif %}</td>
+      <td class="num" data-v="{{ r.benefit_yield or 0 }}">{{ r.benefit_yield|pctv }}</td>
       <td>{{ r.policy or '' }}</td>
       <td>{{ r.priority or '' }}</td>
       <td>{{ memo_tip(r.memo) }}</td>
       <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag attention">到達</span>{% endif %}</td>
       <td class="date">{{ r.judgment_updated_on or '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
+      <td class="date">{{ r.benefit_updated_on or '―' }}</td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}" data-benefit-mode-only{% if display_mode != 'benefit' %} hidden{% endif %}>優待を編集</button> <button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
     </tr>
   {% endfor %}

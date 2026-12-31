@@ -67,8 +67,9 @@ def test_candidate_register_fetches_info(client, db, monkeypatch):
     ).fetchall()
     assert len(snaps) == 1
     assert float(snaps[0]["close_price"]) == 1000
-    assert [r["code"] for r in
-            client.get("/api/v1/dividend-benefits").json()] == []
+    single = client.get("/api/v1/dividend-benefits/7777")
+    assert single.status_code == 200
+    assert single.json()["benefit_status"] == "未設定"
     stock = db.execute(
         "SELECT name, market FROM stocks WHERE code='7777'"
     ).fetchone()
@@ -390,8 +391,10 @@ def test_candidate_page_editor_and_sorting(client, db):
         assert part in page
     assert "POLICY_PARTS" in page
     # Sortable columns and the shortened dividend header.
-    assert 'class="sortable num" data-type="num" data-sort="dividend_yield">配当利回り' in page
-    assert "1株配当" in page
+    assert 'data-sort="dividend_yield"' in page
+    assert 'data-column-label="配当利回り"' in page
+    # 1株配当（会社予想）は表から外した（#956、CSVには残る）。
+    assert "1株配当（会社予想）" not in page
 
 
 def test_candidate_page_date_cell_uses_nowrap_class(client, db, monkeypatch):

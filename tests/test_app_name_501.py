@@ -15,7 +15,6 @@ PAGES = {
     "/summary": "サマリー",
     "/": "保有銘柄一覧",
     "/orders-and-stock-events": "注文と株式イベント",
-    "/master": "配当・優待マスタ",
     "/benefit-memos": "優待メモ",
     "/candidates": "購入候補",
     "/ai-screening": "AIスクリーニング",

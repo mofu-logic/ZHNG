@@ -58,8 +58,8 @@ def test_focus_shows_esc_and_blur_hide(page, app_server):
 
 
 def test_tip_right_aligns_left_edges(page, app_server):
-    # tip-right の実物（配当・優待マスタの見出し）。
-    page.goto(app_server + "/master")
+    # tip-right の実物（購入候補の見出し）。
+    page.goto(app_server + "/candidates")
     help_icon = page.locator(".help.tip-right").first
     help_icon.hover()
     expect(_popover(page)).to_be_visible()

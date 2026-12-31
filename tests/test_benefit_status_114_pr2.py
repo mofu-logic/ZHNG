@@ -136,19 +136,6 @@ def _has_gray_marker(chunk):
 # ------------------------------------------------------------ 1. マスタ API の取得
 
 
-def test_master_list_includes_benefit_status(client, db):
-    _seed_master(db, code="1001", status="あり")
-    _seed_master(db, code="1002", status="廃止")
-    r = client.get("/api/v1/dividend-benefits")
-    assert r.status_code == 200
-    by_code = {row["code"]: row for row in r.json()}
-    assert by_code["1001"]["benefit_status"] == "あり"
-    # 一覧は優待「あり」だけ（#614）。「廃止」は単体取得で引く。
-    assert "1002" not in by_code
-    one = client.get("/api/v1/dividend-benefits/1002")
-    assert one.json()["benefit_status"] == "廃止"
-
-
 def test_master_get_includes_benefit_status(client, db):
     _seed_master(db, code="1001", status="なし")
     r = client.get("/api/v1/dividend-benefits/1001")
@@ -277,36 +264,6 @@ def _named_fake_client():
             return r
 
     return NamedClient
-
-
-def test_master_page_has_add_entry(client, db):
-    page = client.get("/master").text
-    # 行が無い銘柄を銘柄コードで追加できる入口と、追加時の
-    # ステータス指定欄が画面（サーバ生成 HTML）にある。
-    assert "追加" in page
-    assert "benefit_status" in page
-
-
-def test_master_add_creates_master_and_benefits_rows(
-    client, db, monkeypatch, no_sleep
-):
-    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    r = client.post(
-        "/api/v1/dividend-benefits",
-        json={"code": "7777", "benefit_status": "あり"},
-    )
-    assert r.status_code == 201, r.text
-    body = r.json()
-    assert body["code"] == "7777"
-    # 銘柄名は既存の銘柄解決の流儀で引かれる。
-    assert body["name"] == "テスト候補(株)"
-    assert body["benefit_status"] == "あり"
-    assert _status(db, "7777") == "あり"
-    # 一覧にもステータス付きで現れる。
-    listed = client.get("/api/v1/dividend-benefits").json()
-    assert {row["code"]: row["benefit_status"] for row in listed} == {
-        "7777": "あり"
-    }
 
 
 def test_master_add_unknown_code_creates_nothing(
@@ -531,18 +488,9 @@ def test_candidates_page_shows_benefit_status(client, db):
 # ------------------------------------------------------------ 8. 画面の描画
 
 
-def test_master_page_shows_ari_and_hides_haishi(client, db):
-    _seed_master(db, code="1001", name="優待あり銘柄", status="あり")
-    _seed_master(db, code="1002", name="優待廃止銘柄", status="廃止")
-    page = client.get("/master").text
-    assert "あり" in _row_chunk(page, "1001")
-    # 「廃止」はマスタ一覧に出ない（#614）。
-    assert 'data-edit-benefit="1002"' not in page
-
-
 def test_master_page_editor_has_status_field(client, db):
     _seed_master(db, code="1001", status="あり")
-    page = client.get("/master").text
+    page = client.get("/").text
     # 編集ダイアログにステータスの選択欄がある（サーバ生成 HTML
     # に現れる範囲で確認する）。
     assert "benefit_status" in page
@@ -602,30 +550,3 @@ def test_align_nashi_to_haishi_allowed_and_saved(client, db):
     assert float(row["avg_price"]) == 900
 
 
-def test_master_add_existing_ari_to_nashi_rejected(
-    client, db, monkeypatch, no_sleep
-):
-    _seed_master(db, code="7777", status="あり")
-    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    r = client.post(
-        "/api/v1/dividend-benefits",
-        json={"code": "7777", "benefit_status": "なし"},
-    )
-    assert r.status_code == 422, r.text
-    assert _status(db, "7777") == "あり"
-    assert _benefit_value(db, "7777") == 5000
-
-
-def test_master_add_existing_ari_to_haishi_allowed(
-    client, db, monkeypatch, no_sleep
-):
-    # 既存銘柄への追加でも、現在の状態から許可される遷移は通る
-    # （固定値「未設定」起点の検証では「廃止」が誤って拒否される）。
-    _seed_master(db, code="7777", status="あり")
-    monkeypatch.setattr(httpx, "AsyncClient", _named_fake_client())
-    r = client.post(
-        "/api/v1/dividend-benefits",
-        json={"code": "7777", "benefit_status": "廃止"},
-    )
-    assert r.status_code == 201, r.text
-    assert _status(db, "7777") == "廃止"

@@ -150,59 +150,47 @@ def test_dashboard_no_dividend_is_zero(client, db, dividend_row):
     assert _kpi_value(body, "年間配当予想（税引き前）") == "¥0"
 
 
-# --- B. マスタ: 優待込み利回りの前提株数 ---------------------------
-
-def _master_row(code="9999", dividend_forecast=140,
-                benefit_value=3000, cur_price=2780):
-    return {
-        "code": code,
-        "dividend_forecast": dividend_forecast,
-        "benefit_value": benefit_value,
-        "cur_price": cur_price,
-    }
-
+# --- B. 優待込み利回りの前提株数（#956 でマスタ画面から移行） -------
 
 def test_master_yield_benefit_assumes_100_shares():
-    from app.routes.pages.master import _with_yields
+    from app.core.yield_change import benefit_yield, dividend_yield
 
     # 保有情報（total_shares）が無い行は100株前提（Issue #586）。
-    r = _with_yields(_master_row())
     # 配当利回りは不変: 140 / 2780
-    assert r["yield_now"] == pytest.approx(140 / 2780)
+    assert dividend_yield(140, 2780) == pytest.approx(140 / 2780)
     # 優待込み: (140×100 + 3000) / (2780×100) ≒ 6.115%
-    assert r["yield_benefit"] == pytest.approx((140 * 100 + 3000) / (2780 * 100))
+    assert benefit_yield(140, 3000, 2780, None) == pytest.approx(
+        (140 * 100 + 3000) / (2780 * 100))
     # 保有合計株数がある行はその株数を前提にする。
-    r = _with_yields(dict(_master_row(), total_shares=300))
-    assert r["yield_benefit"] == pytest.approx(
+    assert benefit_yield(140, 3000, 2780, 300) == pytest.approx(
         (140 * 300 + 3000) / (2780 * 300))
 
 
 def test_master_yield_benefit_uses_dividend():
-    from app.routes.pages.master import _with_yields
+    from app.core.yield_change import benefit_yield, dividend_yield
 
-    r = _with_yields(_master_row(dividend_forecast=140))
-    assert r["yield_now"] == pytest.approx(140 / 2780)
-    assert r["yield_benefit"] == pytest.approx((140 * 100 + 3000) / (2780 * 100))
+    assert dividend_yield(140, 2780) == pytest.approx(140 / 2780)
+    assert benefit_yield(140, 3000, 2780, None) == pytest.approx(
+        (140 * 100 + 3000) / (2780 * 100))
 
 
 def test_master_yields_none_without_price():
-    from app.routes.pages.master import _with_yields
+    from app.core.yield_change import benefit_yield, dividend_yield
 
-    r = _with_yields(_master_row(cur_price=None))
-    assert r["yield_now"] is None
-    assert r["yield_benefit"] is None
+    assert dividend_yield(140, None) is None
+    assert benefit_yield(140, 3000, None, None) is None
 
 
 def test_master_page_yield_benefit_uses_total_shares(client, db):
     # 保有100株のため前提株数は100株となり、従来と同じ値になる。
+    # 表示場所は保有銘柄一覧（#956）。
     seed_settings(db)
     _seed_holding_with_dividends(
         db, avg_price=2000, price=2780,
         dividend=140, benefit=3000)
-    body = client.get("/master").text
+    body = client.get("/").text
     idx = body.find("テスト銘柄")
     assert idx != -1
     row = body[idx:body.find("</tr>", idx)]
-    # 単位なしの <td class="num"> は利回り2列（現在値・優待込み）だけ。
-    yields = re.findall(r'<td class="num">([^<]*)</td>', row)
-    assert yields == ["5.04%", "6.12%"]
+    assert "5.04%" in row
+    assert "6.12%" in row

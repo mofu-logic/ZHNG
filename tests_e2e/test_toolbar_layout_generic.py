@@ -58,7 +58,6 @@ SCREENS = [
     ("summary", "/summary"),
     ("holdings", "/"),
     ("history", "/orders-and-stock-events"),
-    ("master", "/master"),
     ("benefit_memos", "/benefit-memos"),
     ("candidates", "/candidates"),
     ("settings", "/settings"),
@@ -71,7 +70,6 @@ SCREENS = [
 EXPECTED_SORTABLE_TABLES = {
     "holdings": {"holdings"},
     "history": {"buys", "sales"},
-    "master": {"master"},
     "benefit_memos": {"benefit-memos"},
     "candidates": {"candidates"},
 }

@@ -140,66 +140,12 @@ def test_migration_drops_table_and_preserves_benefit_facts(scratch_db):
 # ------------------------------------------------- マスタ画面の一覧
 
 
-def test_master_page_lists_only_benefit_ari(client, db):
-    _seed_all_statuses(db)
-    r = client.get("/master")
-    assert r.status_code == 200, r.text
-    page = r.text
-    # 画面自体は残り、見出しと編集操作は従来どおり。
-    assert "配当・優待マスタ" in page
-    assert 'data-edit-benefit="1001"' in page
-    assert 'data-edit-benefit="1002"' in page
-    assert "自社製品詰め合わせ" in page
-    assert "データ数：2件" in page
-    # 「なし」「未設定」「廃止」、レコード無しは一覧に出ない。
-    for code in ("1003", "1004", "1005", "1006"):
-        assert f'data-edit-benefit="{code}"' not in page, (
-            f"優待「あり」でない {code} がマスタ一覧に出ています"
-        )
-
-
-def test_master_rows_fragment_lists_only_benefit_ari(client, db):
-    _seed_all_statuses(db)
-    rows = client.get("/master/rows").text
-    assert 'data-edit-benefit="1001"' in rows
-    assert 'data-edit-benefit="1002"' in rows
-    for code in ("1003", "1004", "1005", "1006"):
-        assert f'data-edit-benefit="{code}"' not in rows
-    # 状態フィルタも「あり」の母集団の中で効く。
-    ari = client.get(
-        "/master/rows", params={"benefit_status": "あり"}).text
-    assert 'data-edit-benefit="1001"' in ari
-    nashi = client.get(
-        "/master/rows", params={"benefit_status": "なし"}).text
-    assert "data-edit-benefit" not in nashi
-
-
-def test_master_api_list_only_benefit_ari(client, db):
-    _seed_all_statuses(db)
-    r = client.get("/api/v1/dividend-benefits")
-    assert r.status_code == 200, r.text
-    assert [row["code"] for row in r.json()] == ["1001", "1002"]
-    one = client.get("/api/v1/dividend-benefits/1001")
-    assert one.status_code == 200, one.text
-    assert one.json()["benefit_status"] == "あり"
-    assert one.json()["benefit_value"] == 3000
-
-
 # ------------------------------------------------------- 削除操作廃止
-
-
-def test_master_page_has_no_delete_operation(client, db):
-    _seed_benefit(db, "1001", "あり", value=3000, desc="自社製品")
-    page = client.get("/master").text
-    assert 'data-edit-benefit="1001"' in page
-    assert "data-delete-benefit" not in page, (
-        "マスタ画面に削除操作が残っています（廃止する仕様）"
-    )
 
 
 def test_delete_api_does_not_remove_benefit_record(client, db):
     _seed_benefit(db, "1001", "あり", value=3000, desc="自社製品")
-    assert 'data-edit-benefit="1001"' in client.get("/master").text
+    assert client.get("/api/v1/dividend-benefits/1001").status_code == 200
     r = client.delete("/api/v1/dividend-benefits/1001")
     assert r.status_code in (404, 405), (
         f"削除操作が受け付けられています: {r.status_code} {r.text}"
@@ -211,51 +157,6 @@ def test_delete_api_does_not_remove_benefit_record(client, db):
 
 
 # ------------------------------------------- 状態変更と一覧の連動
-
-
-def test_status_change_to_haishi_leaves_list_but_keeps_record(
-        client, db):
-    _seed_benefit(db, "1001", "あり", value=3000, desc="自社製品")
-    assert 'data-edit-benefit="1001"' in client.get("/master").text
-    r = client.put(
-        "/api/v1/dividend-benefits/1001",
-        json={"benefit_status": "廃止"},
-    )
-    assert r.status_code == 200, r.text
-    page = client.get("/master").text
-    assert 'data-edit-benefit="1001"' not in page, (
-        "「廃止」にしてもマスタ一覧に残っています"
-    )
-    row = _benefit_row(db, "1001")
-    assert row is not None, "「廃止」で優待レコードが消えています"
-    assert row["benefit_status"] == "廃止"
-    assert float(row["benefit_value"]) == 3000
-    assert row["benefit_desc"] == "自社製品"
-
-
-def test_status_change_to_ari_appears_in_master(client, db):
-    _seed_benefit(db, "1001", "なし")
-    r = client.put(
-        "/api/v1/dividend-benefits/1001",
-        json={"benefit_status": "あり", "benefit_value": 3000,
-              "benefit_desc": "自社製品"},
-    )
-    assert r.status_code == 200, r.text
-    page = client.get("/master").text
-    assert 'data-edit-benefit="1001"' in page
-    assert "自社製品" in page
-
-
-def test_benefit_edit_is_reflected_in_master(client, db):
-    _seed_benefit(db, "1001", "あり", value=1000, desc="旧内容")
-    r = client.put(
-        "/api/v1/dividend-benefits/1001",
-        json={"benefit_value": 5000, "benefit_desc": "新内容"},
-    )
-    assert r.status_code == 200, r.text
-    page = client.get("/master").text
-    assert "新内容" in page
-    assert "旧内容" not in page
 
 
 # ------------------------------------------------------------- ログ
@@ -299,8 +200,8 @@ def test_holding_registration_still_works_without_master_table(
     assert r.status_code == 201, r.text
     row = _benefit_row(db, "9999")
     assert row is not None and row["benefit_status"] == "未設定"
-    # 保有になっただけでは「あり」ではないので一覧には出ない。
-    assert 'data-edit-benefit="9999"' not in client.get("/master").text
+    # 保有銘柄一覧の優待モードで編集できる（#956）。
+    assert 'data-edit-benefit="9999"' in client.get("/").text
 
 
 def test_candidate_registration_still_works_without_master_table(
@@ -310,7 +211,8 @@ def test_candidate_registration_still_works_without_master_table(
     assert r.status_code == 201, r.text
     row = _benefit_row(db, "7777")
     assert row is not None and row["benefit_status"] == "未設定"
-    assert 'data-edit-benefit="7777"' not in client.get("/master").text
+    # 購入候補の優待モードで編集できる（#956）。
+    assert 'data-edit-benefit="7777"' in client.get("/candidates").text
 
 
 def test_stock_detail_still_works_without_master_table(client, db):
@@ -395,19 +297,3 @@ def test_created_on_stays_empty_until_benefit_becomes_ari(client, db):
     assert _benefit_row(db, "1003")["created_on"] == today
 
 
-def test_benefit_add_logs_benefit_added_not_master(
-        client, db, monkeypatch):
-    monkeypatch.setattr(httpx, "AsyncClient", make_fake_client())
-    r = client.post("/api/v1/dividend-benefits", json={"code": "7777"})
-    assert r.status_code == 201, r.text
-    bodies = [
-        row["body"] for row in db.execute(
-            "SELECT body FROM app_logs"
-            " WHERE body IN ('benefit.added', 'master.added')"
-        ).fetchall()
-    ]
-    assert bodies == ["benefit.added"], (
-        f"優待追加のログが benefit.added になっていません: {bodies!r}"
-    )
-    # 「あり」でない追加では登録日は入らない。
-    assert _benefit_row(db, "7777")["created_on"] is None

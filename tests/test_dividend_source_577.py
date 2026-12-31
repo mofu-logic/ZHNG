@@ -127,10 +127,6 @@ def test_master_dashboard_api_ai_use_snapshot_dividend(client, db):
                    dividend=55, disc_date="2026-09-24")
     db.commit()
 
-    master = client.get("/master").text
-    assert "55" in master
-    assert "2026-09-24" in master
-
     dashboard = client.get("/").text
     # 年間配当予想 55円 × 100株
     assert "5,500" in dashboard
@@ -173,9 +169,13 @@ def test_candidates_and_data_keep_dividend_on_new_row(client, db):
                    dividend=160, disc_date="2026-08-07")
     _seed_snapshot(db, "1301", "2026-12-18", close=4000)
     db.commit()
+    # 表からは配当2列を外した（#956）。CSVとAPIには残る。
     candidates = client.get("/candidates").text
-    assert "160" in candidates
-    assert "2026-08-07" in candidates
+    assert "2026-08-07" not in candidates
+    csv_text = client.get("/candidates/export.csv").content.decode(
+        "utf-8-sig")
+    assert "160" in csv_text
+    assert "2026-08-07" in csv_text
 
 
 # ------------------------------------------------------------ J-Quants反映
@@ -624,22 +624,6 @@ def test_candidate_registration_saves_dividend_and_indicators(
     response = client.post("/api/v1/candidates", json={"code": "9999"})
     assert response.status_code == 201, response.text
     _assert_saved_snapshot(db)
-    assert response.json()["dividend_forecast"] == 55.0
-
-
-def test_master_registration_saves_dividend_without_snapshot(
-        client, db, monkeypatch):
-    """マスタ登録時、行が無くても配当・指標の行を作って保存する。
-
-    登録直後の空欄を解消し、マスタのみ銘柄の配当が古いままに
-    ならないようにする。
-    """
-    _fake_resolve(monkeypatch)
-    response = client.post("/api/v1/dividend-benefits",
-                           json={"code": "9999"})
-    assert response.status_code == 201, response.text
-    snap = _assert_saved_snapshot(db)
-    assert snap["snap_date"] == date(2026, 9, 24)
     assert response.json()["dividend_forecast"] == 55.0
 
 

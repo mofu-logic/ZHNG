@@ -254,7 +254,6 @@ def test_logs_empty_row_uses_note(client, db):
 EMPTY_PAGES = [
     ("/", "holdings"),
     ("/orders-and-stock-events", "history"),
-    ("/master", "master"),
 ]
 
 
@@ -347,12 +346,6 @@ def test_history_code_is_yahoo_link(client, db):
     )
     assert r.status_code == 201
     _assert_code_link(client.get("/orders-and-stock-events").text)
-
-
-def test_master_code_is_yahoo_link(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    _assert_code_link(client.get("/master").text)
 
 
 def _seed_deadline_alert(db, client):

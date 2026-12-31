@@ -32,7 +32,6 @@ ALL_PAGES = [
     "/",
     "/orders-and-stock-events",
     "/settings",
-    "/master",
     "/candidates",
     "/benefit-memos",
     "/summary",
@@ -94,13 +93,6 @@ def test_summary_dividend_change_header(client, db):
     page = client.get("/summary").text
     assert '<th class="num">1株配当（会社予想）</th>' in page
     assert "配当予想（1株・円）" not in page
-
-
-def test_master_page_has_no_yearly_per_share_label(client, db):
-    seed_settings(db)
-    seed_stock_holding(db)
-    page = client.get("/master").text
-    assert "配当（年・1株）" not in page
 
 
 # --- A-5: yield headers match the filter wording ---------------------
@@ -196,7 +188,8 @@ def test_api_json_save_failure_wording(client, db):
 def test_openapi_description_uses_master_name(client, db):
     doc = client.get("/openapi.json").json()
     desc = doc["info"]["description"]
-    assert "配当・優待マスタ" in desc
+    # 配当・優待マスタ画面は #956 で削除。説明文にも残さない。
+    assert "配当・優待マスタ" not in desc
     assert "配当優待マスタ" not in desc
 
 

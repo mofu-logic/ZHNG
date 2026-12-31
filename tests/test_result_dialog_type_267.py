@@ -37,36 +37,6 @@ def _master_add_region():
     return text[start:end]
 
 
-def test_master_add_shows_result_dialog_on_success():
-    region = _master_add_region()
-    assert "201" in region, "成功（201）の分岐がありません"
-    ok_at = region.find("201")
-    dialog_at = region.find("showDialog({", ok_at)
-    assert dialog_at != -1, (
-        "マスタの追加が成功時に結果ダイアログを出していません"
-        "（無言の再読み込みのままです）"
-    )
-    assert "追加しました" in region[ok_at:], (
-        "結果ダイアログの文言（追加しました）がありません"
-    )
-    # The wording is built from the response values.
-    assert ".code" in region[ok_at:], "結果文言に応答の銘柄コードを使っていません"
-    assert ".name" in region[ok_at:], "結果文言に応答の銘柄名を使っていません"
-    # The dialog comes before the in-place refresh (#832).
-    refresh_at = region.find("refreshRows()", ok_at)
-    assert refresh_at != -1 and dialog_at < refresh_at, (
-        "結果ダイアログが行の差し替えより前にありません"
-    )
-    assert "location.reload()" not in region
-
-
-def test_master_add_failure_dialog_stays():
-    region = _master_add_region()
-    assert "追加できませんでした" in region, (
-        "失敗時のダイアログ（追加できませんでした）が無くなっています"
-    )
-
-
 def _design_result_entry():
     design = DESIGN_MD.read_text(encoding="utf-8")
     m = re.search(r"\*\*結果表示[^\n]*\*\*", design)

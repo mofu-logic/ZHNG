@@ -1,8 +1,7 @@
 """優待の権利確定月・公式優待ページURLの手入力（Issue #579）。
 
 仕様:
-- 優待の権利確定月（複数月可）と公式優待ページURLを、配当・優待
-  マスタで手入力できる。手入力の正は benefits テーブル。
+- 優待の権利確定月（複数月可）と公式優待ページURLを、保有銘柄一覧・購入候補の優待モードで手入力できる（#956）。手入力の正は benefits テーブル。
 - 入力UI: 権利確定月は12か月のチェックボックス2段（6個×2段）。
 - 銘柄詳細「配当・優待の事実」の項目順は
   1株配当（会社予想）・配当予想の開示日・配当利回り・
@@ -131,11 +130,13 @@ def test_list_includes_record_months_and_official_url(client, db):
         "benefit_record_months": [3, 9],
         "benefit_official_url": OFFICIAL_URL,
     })
-    r = client.get("/api/v1/dividend-benefits")
-    assert r.status_code == 200, r.text
-    rows = {row["code"]: row for row in r.json()}
-    assert rows[CODE]["benefit_record_months"] == [3, 9], rows[CODE]
-    assert rows[CODE]["benefit_official_url"] == OFFICIAL_URL, rows[CODE]
+    got = _get(client)
+    assert got["benefit_record_months"] == [3, 9], got
+    assert got["benefit_official_url"] == OFFICIAL_URL, got
+    # 保有銘柄一覧の優待編集ダイアログ初期値にも入る（#956）。
+    page = client.get("/").text
+    assert '"benefit_record_months": [3, 9]' in page
+    assert OFFICIAL_URL in page
 
 
 def test_unset_defaults_are_empty_months_and_null_url(client, db):
@@ -303,7 +304,7 @@ def test_detail_unset_months_and_url_show_dash(client, db):
 # ------------------------------------------------------------ マスタ入力UI
 
 def _editor_script(page):
-    """マスタ画面の編集ダイアログ（openBenefitEditor）のJS部分。"""
+    """保有銘柄一覧の優待編集ダイアログ（openBenefitEditor）のJS部分。"""
     start = page.find("openBenefitEditor")
     assert start != -1, "編集ダイアログ（openBenefitEditor）がありません"
     return page[start:]
@@ -311,7 +312,7 @@ def _editor_script(page):
 
 def test_master_editor_has_record_month_checkboxes(client, db):
     _seed(client, db)
-    page = client.get("/master").text
+    page = client.get("/").text
     script = _editor_script(page)
     assert "権利確定月" in script
     # 12か月分のチェックボックスを作る（type=checkbox の生成と
@@ -332,7 +333,7 @@ def test_master_editor_has_record_month_checkboxes(client, db):
 
 def test_master_editor_has_official_url_input(client, db):
     _seed(client, db)
-    page = client.get("/master").text
+    page = client.get("/").text
     script = _editor_script(page)
     assert re.search(r"公式[^'\"]*URL", script), \
         "公式優待ページURLの入力ラベルがありません"
@@ -346,7 +347,7 @@ def test_master_editor_initial_values_and_save_payload(client, db):
         "benefit_record_months": [3, 9],
         "benefit_official_url": OFFICIAL_URL,
     })
-    page = client.get("/master").text
+    page = client.get("/").text
     # 編集ダイアログの初期値（EDITOR）に保存済みの月・URLが入る
     assert '"benefit_record_months": [3, 9]' in page or \
         '"benefit_record_months":[3,9]' in page, page

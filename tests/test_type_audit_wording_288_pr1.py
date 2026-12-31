@@ -37,7 +37,9 @@ def test_settings_monthly_dividend_is_editable():
 # ------------------------------------------------- 7・8. dashboard 文言
 
 def test_dashboard_column_heading_is_annual_dividend_forecast():
-    src = _read("dashboard.html")
+    # 見出しは列定義から描く（#956）。
+    src = (REPO_ROOT / "web" / "app" / "core"
+           / "list_columns.py").read_text(encoding="utf-8")
     assert "年間配当予想" in src
     assert "配当額予想" not in src
 
@@ -104,39 +106,6 @@ def test_history_buys_trigger_note_uses_memo_tip():
 
 # ------------------------------------------------- 12. master 登録日は独立列
 
-def test_master_rows_code_cell_has_no_registration_second_line():
-    src = _read("master_rows.html")
-    assert "登録 {{" not in src and "登録{{" not in src
-    assert "<br>" not in src.split("code_link")[1].split("</td>")[0] if "code_link" in src else False, (
-        "銘柄コードセルに <br> の2行目（登録日）を入れない"
-    )
-
-
-def test_master_rows_created_on_is_its_own_cell():
-    src = _read("master_rows.html")
-    cells = re.findall(r"<td[^>]*>.*?</td>", src, re.S)
-    created_cells = [c for c in cells if "created_on" in c]
-    assert created_cells, "登録日（created_on）を独立したセルで表示する"
-    for cell in created_cells:
-        assert "code_link" not in cell, "登録日セルと銘柄コードセルは分ける"
-
-
-def test_master_header_has_sortable_created_on_column():
-    src = _read("master.html")
-    m = re.search(r"<th[^>]*data-sort=\"created_on\"[^>]*>([^<]*)</th>", src)
-    assert m, "master.html に data-sort=\"created_on\" の見出しがない"
-    assert "登録日" in m.group(1)
-    assert "sortable" in m.group(0)
-
-
-def test_master_server_sort_map_includes_created_on():
-    src = PAGES_MASTER.read_text(encoding="utf-8")
-    assert re.search(r'"created_on"\s*:', src), (
-        "サーバ側ソートの対象に created_on を含める"
-    )
-    assert re.search(r'"created_on"\s*:\s*[^,\n]*created_on', src)
-
-
 def _seed_master_created_on(db):
     rows = [
         ("3101", "2026-03-01"),
@@ -161,20 +130,3 @@ def _master_row_codes(fragment):
     return re.findall(r"quote/(\d{4})", fragment)
 
 
-def test_master_rows_sort_by_created_on_server_side(client, db):
-    _seed_master_created_on(db)
-    r = client.get("/master/rows", params={"sort": "created_on", "dir": "asc"})
-    assert r.status_code == 200, r.text
-    assert _master_row_codes(r.text) == ["3102", "3103", "3101"]
-    r = client.get("/master/rows", params={"sort": "created_on", "dir": "desc"})
-    assert r.status_code == 200, r.text
-    assert _master_row_codes(r.text) == ["3101", "3103", "3102"]
-
-
-def test_master_page_shows_created_on_as_separate_column(client, db):
-    _seed_master_created_on(db)
-    page = client.get("/master").text
-    assert "登録日" in page
-    assert "登録 2026-" not in page, "コードセルの2行目表示が残っている"
-    # 登録日はコードと同じセルではなく独立したセルに出る
-    assert not re.search(r"quote/3101[^<]*</a><br>", page)

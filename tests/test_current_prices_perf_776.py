@@ -16,7 +16,7 @@ import re
 
 from app.core import ai_screening_table, candidates
 from app.core.current_prices import prices_join_sql
-from app.routes.pages import dashboard, master, summary
+from app.routes.pages import dashboard, summary
 
 _PLAIN_JOIN = re.compile(r"(?<!LATERAL \(SELECT \* FROM )JOIN current_prices")
 
@@ -35,7 +35,6 @@ def test_list_queries_do_not_plain_join_current_prices():
     queries = {
         "ai_screening": ai_screening_table._SELECT_SQL,
         "dashboard": dashboard._SELECT_SQL,
-        "master": master._SELECT_SQL,
     }
     for name, sql in queries.items():
         assert not _PLAIN_JOIN.search(sql), name

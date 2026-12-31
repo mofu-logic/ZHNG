@@ -209,10 +209,6 @@ MIGRATED_REGIONS = [
     # benefit_memos: メモ編集 (ファイル末尾まで).
     ("benefit_memos.html", "closest('[data-edit-memo]')", None,
      "benefit_memos のメモ編集"),
-    # master: マスタ追加 (次の編集配線まで. 編集は 422 専用文言の
-    # 分岐と一体で対象外).
-    ("master.html", "master-add-form", "closest('[data-edit-benefit]')",
-     "master のマスタ追加"),
 ]
 
 
@@ -278,25 +274,11 @@ def test_history_non409_path_no_longer_plain_fail_msg():
     )
 
 
-def test_master_add_has_no_inline_typeof_detail():
-    text = _template("master.html")
-    region = _region(text, "master-add-form", "closest('[data-edit-benefit]')")
-    assert "typeof d.detail" not in region, (
-        "master のマスタ追加に typeof d.detail の直書きチェックが"
-        "残っています (共通ヘルパーへ寄せること)"
-    )
-    assert "apiFailureMessage(" in region, (
-        "master のマスタ追加が apiFailureMessage 経由に"
-        "なっていません"
-    )
-
-
 @pytest.mark.parametrize("name", [
     "dashboard.html",
     "orders.html",
     "candidates.html",
     "benefit_memos.html",
-    "master.html",
 ])
 def test_migrated_template_mentions_helper(name):
     text = _template(name)
@@ -308,7 +290,7 @@ def test_migrated_template_mentions_helper(name):
 # ----------------------------------- 描画ページでもヘルパーが届くこと
 
 @pytest.mark.parametrize("path", [
-    "/", "/orders-and-stock-events", "/candidates", "/master", "/benefit-memos",
+    "/", "/orders-and-stock-events", "/candidates", "/benefit-memos",
 ])
 def test_rendered_page_includes_helper(client, db, path):
     from conftest import seed_settings, seed_stock_holding

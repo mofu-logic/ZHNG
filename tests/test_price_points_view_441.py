@@ -238,8 +238,9 @@ def test_master_yield_uses_snapshot_close(client, db):
         "INSERT INTO benefits(code, benefit_status)"
         " VALUES ('9999', 'あり')")
     _seed_snapshot(db, "9999", "2026-12-17", 1000, prev_close=990)
+    _seed_holding(db, "9999")
     db.commit()
-    page = client.get("/master").text
+    page = client.get("/").text
     assert "4.00%" in page  # 40 ÷ 1,000
 
 

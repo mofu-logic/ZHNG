@@ -36,7 +36,8 @@ from app.routes import (
 APP_DIR = Path(__file__).resolve().parents[1] / "web" / "app"
 
 # 銘柄解決を呼び出すルートモジュール。
-_CALLING_ROUTES = (holdings, trades, master_benefits, master_candidates)
+# master_benefits は #956 で登録入口（POST）が無くなり解決を呼ばない。
+_CALLING_ROUTES = (holdings, trades, master_candidates)
 
 
 def _stock_resolve_imported_names(path):

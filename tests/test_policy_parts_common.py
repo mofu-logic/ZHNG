@@ -57,7 +57,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "web" / "app" / "templates"
 
 POLICY_PARTS = ["値上がり", "配当", "優待"]
-PAGE_TEMPLATES = ["candidates.html", "master.html"]
+PAGE_TEMPLATES = ["candidates.html", "dashboard.html"]
 
 # The assignment that defines the parts list, in either spelling.
 DEF_RE = re.compile(r"POLICY_PARTS\s*=\s*\[([^\]]*)\]")
@@ -150,7 +150,7 @@ def test_page_keeps_its_editor_dialog(template_name):
     editor = (
         "openCandidateEditor"
         if template_name == "candidates.html"
-        else "openBenefitEditor"
+        else "_benefit_editor.html"
     )
     assert editor in src
 
@@ -191,7 +191,7 @@ def test_shared_policy_script_arrives_on_page_without_editor(client, db):
 
 
 @pytest.mark.parametrize(
-    "path", ["/candidates", "/master"], ids=["candidates", "master"]
+    "path", ["/candidates", "/"], ids=["candidates", "holdings"]
 )
 def test_editor_page_renders_shared_policy_code_exactly_once(
     client, db, path
