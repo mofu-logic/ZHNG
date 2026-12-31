@@ -803,8 +803,8 @@
     const btn = e.target.closest('[data-exec]');
     if (!btn) return;
       execTarget = { kind: btn.dataset.exec, id: btn.dataset.id };
-      const orderShares = parseInt(btn.dataset.orderShares || '0', 10) || 0;
-      const executedShares = parseInt(btn.dataset.executedShares || '0', 10) || 0;
+      const orderShares = Number.parseInt(btn.dataset.orderShares || '0', 10) || 0;
+      const executedShares = Number.parseInt(btn.dataset.executedShares || '0', 10) || 0;
       document.getElementById('exec-order-shares').textContent = orderShares;
       document.getElementById('exec-executed-shares').textContent = executedShares;
       document.getElementById('exec-remaining-shares').textContent = Math.max(orderShares - executedShares, 0);

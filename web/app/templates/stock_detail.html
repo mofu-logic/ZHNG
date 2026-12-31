@@ -460,8 +460,8 @@
         var connSel = form.querySelector('[name="connection_id"]');
         var payload = {
           code: code,
-          skill_id: parseInt(skillSel.value, 10),
-          connection_id: parseInt(connSel.value, 10),
+          skill_id: Number.parseInt(skillSel.value, 10),
+          connection_id: Number.parseInt(connSel.value, 10),
           request: form.querySelector('[name="request"]').value,
         };
         var errorEl = document.getElementById('ai-consult-error');

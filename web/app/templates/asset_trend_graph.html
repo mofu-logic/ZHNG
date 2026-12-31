@@ -121,8 +121,8 @@
     </div>
     <div class="trend-legend" id="legend"></div>
     <div class="chart-scroll">
-      <div class="chart-box trend-chart-box">
-        <canvas id="trend-chart" role="img" aria-label="年齢ごとの総資産の推移を表す折れ線グラフ。数値は下の年次推移表にもあります。"></canvas>
+      <div class="chart-box trend-chart-box" role="img" aria-label="年齢ごとの総資産の推移を表す折れ線グラフ。数値は下の年次推移表にもあります。">
+        <canvas id="trend-chart" aria-hidden="true"></canvas>
       </div>
     </div>
     <ul class="trend-notes">
@@ -144,7 +144,7 @@
     <p class="note" id="table-sub"></p>
     <div class="tblwrap">
       <table id="yearly-table">
-        <thead><tr id="yearly-head"></tr></thead>
+        <thead><tr id="yearly-head"><th scope="col">年齢（年目）</th><th class="num series-col-head" scope="col">年間出費</th><th class="num series-col-head" scope="col">公的年金収入</th></tr></thead>
         <tbody id="yearly-body"></tbody>
       </table>
     </div>
@@ -626,15 +626,15 @@
       ' data-series-color="' + s.color + '"' +
       (s.dash ? ' data-series-dash="1"' : '') + '></span>';
     const head = document.getElementById('yearly-head');
-    head.innerHTML = '<th>年齢（年目）</th>' +
-      '<th class="num series-col-head">年間出費</th>' +
-      '<th class="num series-col-head">公的年金収入</th>' +
+    head.innerHTML = '<th scope="col">年齢（年目）</th>' +
+      '<th class="num series-col-head" scope="col">年間出費</th>' +
+      '<th class="num series-col-head" scope="col">公的年金収入</th>' +
       view.series.map(s =>
         s.combination_id === editing.id
-          ? '<th class="num series-col-head series-col-frame">' +
+          ? '<th class="num series-col-head series-col-frame" scope="col">' +
             headSample(s) + '総資産（' +
             escapeHtml(s.name) + '）</th>'
-          : '<th class="num">' + headSample(s) + '総資産（' +
+          : '<th class="num" scope="col">' + headSample(s) + '総資産（' +
             escapeHtml(s.name) + '）</th>').join('');
     head.querySelectorAll('.series-line-sample').forEach(el => {
       el.style.setProperty(
@@ -764,8 +764,8 @@
   ].forEach(([id, key, convert, min, max]) => {
     document.getElementById(id)
       .addEventListener('change', function () {
-        const value = parseFloat(this.value);
-        if (!isFinite(value)) {
+        const value = Number.parseFloat(this.value);
+        if (!Number.isFinite(value)) {
           errorEl.textContent =
             '数値を入力してください。入力前の値に戻しました。';
           renderControls();
