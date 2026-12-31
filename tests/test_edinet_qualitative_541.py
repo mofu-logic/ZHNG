@@ -217,7 +217,16 @@ NEW_ITEM_KEYS = [
     "subsequent_events", "subsequent_events_nonconsolidated",
     "employees", "research_and_development_expenses",
 ]
-ALL_ITEM_KEYS = ITEM_KEYS + NEW_ITEM_KEYS
+# Issue #973で蓄積対象に加えた明細表の項目（供給はしない）。
+DETAIL_ITEM_KEYS = [
+    "policy_shareholdings", "directors_remuneration", "audit_fees",
+    "outside_directors", "borrowings_schedule",
+    "borrowings_schedule_nonconsolidated",
+    "corporate_bonds_schedule",
+    "corporate_bonds_schedule_nonconsolidated", "major_customers",
+    "ghg_emissions",
+]
+ALL_ITEM_KEYS = ITEM_KEYS + NEW_ITEM_KEYS + DETAIL_ITEM_KEYS
 TEXT_ELEMENTS = {
     "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
     "business_description":
@@ -486,7 +495,7 @@ def test_parse_qualitative_absent_and_empty_blocks():
     assert sorted(qualitative["absent_items"]) == sorted(
         ["business_description", "major_shareholders",
          "shareholding_by_category", "business_policy"]
-        + NEW_ITEM_KEYS)
+        + NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
 
 
 def test_parse_qualitative_ignores_prior_segment_extension_rows():
@@ -851,7 +860,7 @@ def test_mapping_version_bump_makes_old_cache_stale(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 10  # #943で版10へ（#942で版8、#941で版9）
+    assert version == 11  # #973で版11へ（#943で版10）
 
 
 def test_us_gaap_qualitative_still_supplied(

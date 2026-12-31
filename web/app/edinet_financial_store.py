@@ -336,7 +336,8 @@ def _is_outdated_mapping(extraction):
     自己株式数、版8（#942）のセグメント別売上高、版9（#941）の
     損益・貸借・キャッシュフローの内訳、版10（#943）の文章
     ブロック等の抽出は日本基準・IFRSの両方に及ぶため、
-    版が古いものは基準によらず再抽出が必要。
+    版が古いものは基準によらず再抽出が必要。版11（#973）の
+    明細表も同じく、基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION

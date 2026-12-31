@@ -149,6 +149,19 @@ def build_qualitative_snapshots(entries, parsed):
     return snapshots
 
 
+# 明細表の項目キー→（文面のキーまたは None, 構造化値のキー）
+# （#973）。文面と構造化行を1項目として履歴に持つ。
+_STRUCTURED_DETAIL_ITEMS = {
+    "policy_shareholdings": (None, "policy_shareholdings"),
+    "directors_remuneration": (
+        "directors_remuneration_text", "directors_remuneration"),
+    "audit_fees": (None, "audit_fees"),
+    "major_customers": (
+        "major_customers", "major_customers_structured"),
+    "ghg_emissions": (None, "ghg_emissions"),
+}
+
+
 def _merged_qualitative_item(docs, parsed, item):
     """訂正書類→親書類の順に、行のある最初の書類の分を取る。"""
     for doc in docs:
@@ -179,6 +192,14 @@ def _merged_qualitative_item(docs, parsed, item):
         if item == "research_and_development_expenses":
             return {"text": None, "shareholders": [],
                     "structured": qualitative.get(item)}
+        if item in _STRUCTURED_DETAIL_ITEMS:
+            text_key, structured_key = \
+                _STRUCTURED_DETAIL_ITEMS[item]
+            return {
+                "text": (qualitative.get(text_key)
+                         if text_key else None),
+                "shareholders": [],
+                "structured": qualitative.get(structured_key)}
         return {"text": qualitative.get(item), "shareholders": [],
                 "structured": None}
     return {"text": None, "shareholders": [], "structured": None}

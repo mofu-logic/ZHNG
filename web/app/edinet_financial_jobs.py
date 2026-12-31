@@ -316,7 +316,8 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods,
     for snapshot in qualitative_snapshots:
         for item_key, item in snapshot["items"].items():
             # 構造化値は大株主（list）・従業員・所有者別状況・
-            # 研究開発費（dict）で、文面だけの項目は None（#943）。
+            # 研究開発費・明細表（dict）で、文面だけの項目は
+            # None（#943、#973）。
             structured = (
                 Jsonb(item["structured"])
                 if item.get("structured") is not None else None)

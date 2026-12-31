@@ -488,7 +488,8 @@ IFRS_EXTENSION_LOCAL_NAMES = {
     ),
 }
 
-# 定性情報の項目キー（#541、#943で文章ブロックまで拡張）。
+# 定性情報の項目キー（#541、#943で文章ブロックまで、#973で
+# 明細表まで拡張）。
 # 大株主・従業員・所有者別状況は文面と構造化行を1項目として
 # 数える。AI文脈へ供給するのは従来の5項目だけで、新項目は
 # 蓄積のみ（供給は SUPPLIED_QUALITATIVE_ITEM_KEYS で分ける）。
@@ -510,6 +511,19 @@ QUALITATIVE_ITEM_KEYS = (
     "subsequent_events_nonconsolidated",
     "employees",
     "research_and_development_expenses",
+    # 明細表（#973、#944段階1）。政策保有株式・役員報酬・
+    # 監査報酬・GHG排出量は構造化行、社外役員・借入金／社債
+    # 明細表・主要顧客情報は文章ブロックで蓄積する。
+    "policy_shareholdings",
+    "directors_remuneration",
+    "audit_fees",
+    "outside_directors",
+    "borrowings_schedule",
+    "borrowings_schedule_nonconsolidated",
+    "corporate_bonds_schedule",
+    "corporate_bonds_schedule_nonconsolidated",
+    "major_customers",
+    "ghg_emissions",
 )
 
 # AI文脈へ供給する定性情報の項目キー（#541の5項目＋#951で
@@ -567,6 +581,247 @@ QUALITATIVE_TEXT_ELEMENTS = {
         "jpcrp_cor:NotesSignificantEventsAfterReportingPeriod"
         "FinancialStatementsTextBlock"),
     "employees": "jpcrp_cor:InformationAboutEmployeesTextBlock",
+    # 明細表の文章ブロック（#973、2027-01-01に最新有報40件で
+    # 実物確認）。役員報酬の文面は構造化行と併せて持ち、借入金・
+    # 社債の附属明細表は連結・単体で文面が違うため分ける。
+    # 社外取締役比率の構造化行は無く、社外役員は文面のみ。
+    "directors_remuneration": (
+        "jpcrp_cor:RemunerationForDirectorsAndOtherOfficers"
+        "TextBlock"),
+    "outside_directors": (
+        "jpcrp_cor:OutsideDirectorsAndOutsideCorporateAuditors"
+        "TextBlock"),
+    "borrowings_schedule": (
+        "jpcrp_cor:AnnexedConsolidatedDetailedScheduleOf"
+        "BorrowingsTextBlock"),
+    "borrowings_schedule_nonconsolidated": (
+        "jpcrp_cor:AnnexedDetailedScheduleOfBorrowings"
+        "FinancialStatementsTextBlock"),
+    "corporate_bonds_schedule": (
+        "jpcrp_cor:AnnexedConsolidatedDetailedScheduleOf"
+        "CorporateBondsTextBlock"),
+    "corporate_bonds_schedule_nonconsolidated": (
+        "jpcrp_cor:AnnexedDetailedScheduleOfCorporateBonds"
+        "FinancialStatementsTextBlock"),
+}
+
+# 主要顧客情報の文章ブロック（#973）。当期・前期と連結・単体の
+# 行が分かれるため、他の文章ブロックと分けて扱う。受注高・
+# 受注残高の標準タグは標本で見つからなかったため持たない。
+MAJOR_CUSTOMER_ELEMENTS = (
+    "jpcrp_cor:InformationForEachOfMainCustomersTextBlock",
+    "jpigp_cor:InformationAboutMajorCustomersIFRSTextBlock",
+)
+
+# 政策保有株式（#973、実物確認済み）。提出会社とグループ内
+# 最大保有会社で同じ要素名の接尾辞だけが変わるため、要素名は
+# {scope} を含む雛形で持ち、抽出側で展開する。各項目は
+# （出力キー, 要素名の雛形, コンテキスト, 単位）。単位が
+# "text" の項目は文面として持つ。
+POLICY_SCOPES = {
+    "reporting_company": "ReportingCompany",
+    "largest_holding_company": "LargestHoldingCompany",
+}
+POLICY_SUMMARY_FIELDS = (
+    ("not_listed_issues",
+     "NumberOfIssuesSharesNotListedInvestmentSharesHeldFor"
+     "PurposesOtherThanPureInvestment{scope}",
+     "CurrentYearInstant", "pure"),
+    ("other_issues",
+     "NumberOfIssuesSharesOtherThanThoseNotListedInvestment"
+     "SharesHeldForPurposesOtherThanPureInvestment{scope}",
+     "CurrentYearInstant", "pure"),
+    ("not_listed_carrying_amount",
+     "CarryingAmountSharesNotListedInvestmentSharesHeldFor"
+     "PurposesOtherThanPureInvestment{scope}",
+     "CurrentYearInstant", "JPY"),
+    ("other_carrying_amount",
+     "CarryingAmountSharesOtherThanThoseNotListedInvestment"
+     "SharesHeldForPurposesOtherThanPureInvestment{scope}",
+     "CurrentYearInstant", "JPY"),
+    ("not_listed_increased_issues",
+     "NumberOfIssuesWhoseNumberOfSharesIncreasedSharesNot"
+     "ListedInvestmentSharesHeldForPurposesOtherThanPure"
+     "Investment{scope}", "CurrentYearDuration", "pure"),
+    ("other_increased_issues",
+     "NumberOfIssuesWhoseNumberOfSharesIncreasedSharesOther"
+     "ThanThoseNotListedInvestmentSharesHeldForPurposesOther"
+     "ThanPureInvestment{scope}", "CurrentYearDuration", "pure"),
+    ("not_listed_acquisition_cost",
+     "TotalAcquisitionCostForIncreasedSharesSharesNotListed"
+     "InvestmentSharesHeldForPurposesOtherThanPureInvestment"
+     "{scope}", "CurrentYearDuration", "JPY"),
+    ("other_acquisition_cost",
+     "TotalAcquisitionCostForIncreasedSharesSharesOtherThan"
+     "ThoseNotListedInvestmentSharesHeldForPurposesOtherThan"
+     "PureInvestment{scope}", "CurrentYearDuration", "JPY"),
+    ("not_listed_decreased_issues",
+     "NumberOfIssuesWhoseNumberOfSharesDecreasedSharesNot"
+     "ListedInvestmentSharesHeldForPurposesOtherThanPure"
+     "Investment{scope}", "CurrentYearDuration", "pure"),
+    ("other_decreased_issues",
+     "NumberOfIssuesWhoseNumberOfSharesDecreasedSharesOther"
+     "ThanThoseNotListedInvestmentSharesHeldForPurposesOther"
+     "ThanPureInvestment{scope}", "CurrentYearDuration", "pure"),
+    ("not_listed_sale_amount",
+     "TotalSaleAmountForDecreasedSharesSharesNotListed"
+     "InvestmentSharesHeldForPurposesOtherThanPureInvestment"
+     "{scope}", "CurrentYearDuration", "JPY"),
+    ("other_sale_amount",
+     "TotalSaleAmountForDecreasedSharesSharesOtherThanThose"
+     "NotListedInvestmentSharesHeldForPurposesOtherThanPure"
+     "Investment{scope}", "CurrentYearDuration", "JPY"),
+    ("not_listed_increase_reason",
+     "ReasonForIncreaseInNumberOfSharesSharesNotListed"
+     "InvestmentSharesHeldForPurposesOtherThanPureInvestment"
+     "{scope}", "CurrentYearDuration", "text"),
+    ("other_increase_reason",
+     "ReasonForIncreaseInNumberOfSharesSharesOtherThanThose"
+     "NotListedInvestmentSharesHeldForPurposesOtherThanPure"
+     "Investment{scope}", "CurrentYearDuration", "text"),
+)
+# 特定投資株式の明細行。コンテキストは
+# CurrentYearInstant_Row{順位}Member（株式数・計上額は
+# Prior1YearInstant_Row{順位}Member の前期分も持つ）。
+# 各項目は（出力キー, 前期の出力キーまたは None, 要素名の
+# 雛形, 単位）。銘柄名は蓄積するが報告・公開文書へ転記しない。
+POLICY_DETAIL_FIELDS = (
+    ("name", None,
+     "NameOfSecuritiesDetailsOfSpecifiedInvestmentEquity"
+     "SecuritiesHeldForPurposesOtherThanPureInvestment{scope}",
+     "text"),
+    ("shares", "prior_shares",
+     "NumberOfSharesHeldDetailsOfSpecifiedInvestmentEquity"
+     "SecuritiesHeldForPurposesOtherThanPureInvestment{scope}",
+     "shares"),
+    ("book_value", "prior_book_value",
+     "BookValueDetailsOfSpecifiedInvestmentEquitySecurities"
+     "HeldForPurposesOtherThanPureInvestment{scope}", "JPY"),
+    ("purpose", None,
+     "PurposeOfShareholdingOverviewOfBusinessAlliance"
+     "QuantitativeEffectsOfShareholdingAndReasonForIncreaseIn"
+     "NumberOfSharesDetailsOfSpecifiedInvestmentSharesHeldFor"
+     "PurposesOtherThanPureInvestment{scope}", "text"),
+    ("counterparty_holds_shares", None,
+     "WhetherIssuerOfAforementionedSharesHoldsReporting"
+     "CompanysSharesDetailsOfSpecifiedInvestmentSharesHeldFor"
+     "PurposesOtherThanPureInvestment{scope}", "text"),
+    ("footnote", None,
+     "FootnotesSpecifiedInvestmentSharesHeldForPurposesOther"
+     "ThanPureInvestment{scope}TextBlock", "text_block"),
+)
+# 純投資目的の保有状況。各項目は（出力キー, 前期の出力キー
+# または None, 要素名の雛形, コンテキスト基底, 単位）。
+POLICY_PURE_FIELDS = (
+    ("not_listed_issues", "prior_not_listed_issues",
+     "NumberOfIssuesSharesNotListedInvestmentSharesHeldFor"
+     "PureInvestment{scope}", "Instant", "pure"),
+    ("other_issues", "prior_other_issues",
+     "NumberOfIssuesSharesOtherThanThoseNotListedInvestment"
+     "SharesHeldForPureInvestment{scope}", "Instant", "pure"),
+    ("not_listed_book_value", "prior_not_listed_book_value",
+     "BookValueEquitySecuritiesNotListedInvestmentEquity"
+     "SecuritiesHeldForPureInvestment{scope}", "Instant", "JPY"),
+    ("other_book_value", "prior_other_book_value",
+     "BookValueEquitySecuritiesOtherThanThoseNotListed"
+     "InvestmentEquitySecuritiesHeldForPureInvestment{scope}",
+     "Instant", "JPY"),
+    ("not_listed_dividends_received", None,
+     "TotalOfDividendsReceivedEquitySecuritiesNotListed"
+     "InvestmentEquitySecuritiesHeldForPureInvestment{scope}",
+     "Duration", "JPY"),
+    ("other_dividends_received", None,
+     "TotalOfDividendsReceivedEquitySecuritiesOtherThanThose"
+     "NotListedInvestmentEquitySecuritiesHeldForPure"
+     "Investment{scope}", "Duration", "JPY"),
+    ("not_listed_gain_loss_on_sale", None,
+     "TotalOfGainLossOnSaleEquitySecuritiesNotListed"
+     "InvestmentEquitySecuritiesHeldForPureInvestment{scope}",
+     "Duration", "JPY"),
+    ("other_gain_loss_on_sale", None,
+     "TotalOfGainLossOnSaleEquitySecuritiesOtherThanThoseNot"
+     "ListedInvestmentEquitySecuritiesHeldForPureInvestment"
+     "{scope}", "Duration", "JPY"),
+    ("not_listed_valuation_gain_loss", None,
+     "TotalOfValuationGainLossEquitySecuritiesNotListed"
+     "InvestmentEquitySecuritiesHeldForPureInvestment{scope}",
+     "Duration", "JPY"),
+    ("other_valuation_gain_loss", None,
+     "TotalOfValuationGainLossEquitySecuritiesOtherThanThose"
+     "NotListedInvestmentEquitySecuritiesHeldForPure"
+     "Investment{scope}", "Duration", "JPY"),
+)
+POLICY_COMPANY_NAME_ELEMENTS = {
+    "largest_holding_company": (
+        "jpcrp_cor:NameOfGroupCompanyHoldingLargestAmountOf"
+        "InvestmentSharesInGroup"),
+    "second_largest_holding_company_name": (
+        "jpcrp_cor:NameOfGroupCompanyHoldingSecondLargest"
+        "AmountOfInvestmentSharesInGroup"),
+}
+
+# 役員報酬の区分別行（#973）。コンテキストは
+# CurrentYearDuration_{区分}Member。総額・人数の要素は固定で、
+# 内訳は要素名の接尾辞で見分け、ローカル名（接尾辞を除いた
+# もの）をキーに金額を持つ（会社拡張タグの内訳も同じ扱い。
+# 区分メンバーキーは拡張接頭辞を除く）。
+REMUNERATION_TOTAL_ELEMENT = (
+    "TotalAmountOfRemunerationEtcRemunerationEtcByCategoryOf"
+    "DirectorsAndOtherOfficers")
+REMUNERATION_NUMBER_ELEMENT = (
+    "NumberOfDirectorsAndOtherOfficersRemunerationEtcBy"
+    "CategoryOfDirectorsAndOtherOfficers")
+REMUNERATION_BREAKDOWN_SUFFIXES = (
+    "RemunerationEtcByCategoryOfDirectorsAndOtherOfficers",
+    "RemunerationByCategoryOfDirectorsAndOtherOfficers",
+)
+
+# 監査報酬（#973）。（区分, 対象, 要素ID）の列で、当期・前期
+# （CurrentYearDuration／Prior1YearDuration）の両行を持つ。
+AUDIT_FEE_ELEMENTS = (
+    ("audit", "reporting_company",
+     "jpcrp_cor:AuditFeesReportingCompany"),
+    ("audit", "consolidated_subsidiaries",
+     "jpcrp_cor:AuditFeesConsolidatedSubsidiaries"),
+    ("audit", "total", "jpcrp_cor:AuditFeesTotal"),
+    ("non_audit", "reporting_company",
+     "jpcrp_cor:NonAuditFeesReportingCompany"),
+    ("non_audit", "consolidated_subsidiaries",
+     "jpcrp_cor:NonAuditFeesConsolidatedSubsidiaries"),
+    ("non_audit", "total", "jpcrp_cor:NonAuditFeesTotal"),
+    ("network_audit", "reporting_company",
+     "jpcrp_cor:AuditFeesReportingCompanyNetworkFirms"),
+    ("network_audit", "consolidated_subsidiaries",
+     "jpcrp_cor:AuditFeesConsolidatedSubsidiariesNetworkFirms"),
+    ("network_audit", "total",
+     "jpcrp_cor:AuditFeesTotalNetworkFirms"),
+    ("network_non_audit", "reporting_company",
+     "jpcrp_cor:NonAuditFeesReportingCompanyNetworkFirms"),
+    ("network_non_audit", "consolidated_subsidiaries",
+     "jpcrp_cor:NonAuditFeesConsolidatedSubsidiaries"
+     "NetworkFirms"),
+    ("network_non_audit", "total",
+     "jpcrp_cor:NonAuditFeesTotalNetworkFirms"),
+)
+
+# GHG排出量（#973）。Scopeの範囲が違う値を同名で混ぜず
+# 定義分けする。単位は tCO2e、コンテキストは当期・前期の
+# Duration（Scope1・2は連結グループのメンバー付き行が
+# 実在する）。会社拡張タグ（Scope2のロケーション基準等）は
+# 定義が違うため含めない。
+GHG_ELEMENTS = {
+    "scope1": (
+        "jpcrp_cor:GrossScope1GreenhouseGasEmissionsScope1And2"
+        "GreenhouseGasEmissions"),
+    "scope2": (
+        "jpcrp_cor:GrossScope2GreenhouseGasEmissionsScope1And2"
+        "GreenhouseGasEmissions"),
+    "scope1_and_2": (
+        "jpcrp_cor:GrossScope1And2GreenhouseGasEmissions"
+        "Scope1And2GreenhouseGasEmissions"),
+    "scope3": "jpcrp_cor:GrossScope3GreenhouseGasEmissions",
+    "scope1_2_and_3": (
+        "jpcrp_cor:GrossScope12And3GreenhouseGasEmissions"),
 }
 
 # セグメント別外部顧客向け売上高の要素ID（#942）。会計基準
@@ -716,7 +971,9 @@ MAJOR_SHAREHOLDER_ELEMENTS = {
 # （IFRSは自己株式数のみ）ため、同じく基準によらず stale。
 # 版8（#942）のセグメント別外部顧客向け売上高、版9（#941）の
 # 損益・貸借・キャッシュフローの内訳、版10（#943）の文章
-# ブロック・従業員・所有者別構造化・研究開発費・特別損益も
+# ブロック・従業員・所有者別構造化・研究開発費・特別損益、
+# 版11（#973）の明細表（政策保有株式・役員報酬・監査報酬・
+# 社外役員・借入金／社債明細表・主要顧客情報・GHG排出量）も
 # 両基準に及ぶため、同じく基準によらず stale にして
 # 過去分を再抽出する。
-EXTRACTION_MAPPING_VERSION = 10
+EXTRACTION_MAPPING_VERSION = 11
