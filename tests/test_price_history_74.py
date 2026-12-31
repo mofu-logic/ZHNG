@@ -310,3 +310,20 @@ def test_avg_line_uses_corrected_baseline_date(db, client, bars_table):
         params={"period": "all"}).json()
     # 訂正後の発生日から平均取得単価の線が出る
     assert body["avg_prices"] == [None, None, None, 900]
+
+
+def test_chartjs_loaded_once_on_detail_page():
+    # Chart.js を二重に読み込むと後勝ちでインスタンス登録が
+    # 初期化され、先に描いたグラフへ触れなくなる。銘柄詳細では
+    # 株価推移節が先に読み込むため、年次推移節では読み込まない。
+    from pathlib import Path
+
+    templates = Path(__file__).resolve().parent.parent \
+        / "web" / "app" / "templates"
+    total = sum(
+        (templates / name).read_text(encoding="utf-8")
+        .count("chart.umd.min.js")
+        for name in ("stock_detail.html",
+                     "_price_history_section.html",
+                     "_annual_trend_section.html"))
+    assert total == 1
