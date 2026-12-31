@@ -36,6 +36,7 @@ def test_shipped_tuning_values():
     assert TUNING.trading_calendar.timeout_seconds == 25
     assert TUNING.edinet_index.timeout_seconds == 25
     assert TUNING.edinet_financial_jobs.timeout_seconds == 60
+    assert TUNING.edinet_issuer_documents.failure_retry_seconds == 86400
     assert TUNING.jquants.summary_timeout_seconds == 25
     assert TUNING.jquants.daily_bars_timeout_seconds == 60
     assert TUNING.jquants.master_timeout_seconds == 60

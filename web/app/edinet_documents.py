@@ -136,6 +136,10 @@ def ensure_schema(conn):
     # J-Quants蓄積のテーブルも同じ入口で作る（Issue #487）。
     from app.jquants_fins import ensure_jquants_schema
     ensure_jquants_schema(conn)
+    # 発行者提出の別書類種別の蓄積テーブルも同じ入口で作る
+    # （Issue #978）。
+    from app.edinet_issuer_store import ensure_issuer_schema
+    ensure_issuer_schema(conn)
 
 
 def search_edinet_documents(conn, stock_code, doc_type_codes=None):

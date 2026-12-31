@@ -50,6 +50,7 @@ from app.core.current_indicators import NO_FORECAST_PER_DISC_DATE
 from app.core.dividend_forecast import latest_dividend
 from app.jquants_fins import forecast_inputs, latest_forecast
 from app.edinet_indicators import latest_indicators
+from app.edinet_issuer_store import sync_issuer_targets
 from app.jquants_master import industry_label, list_latest_master, market_label
 from app.quotations.labels import (
     QUOTATION_MARKET_PRIORITY,
@@ -229,13 +230,17 @@ def apply_jquants_updates(main_conn, analysis_conn, *, run_id=None,
     対象は登録銘柄全体（stocks。日次スナップショットが表示
     データのマスターデータのため、保有・候補・マスタのどれでも
     ない登録銘柄も反映する）。銘柄単位の失敗は数えて続け、
-    全体は落とさない。
+    全体は落とさない。あわせて発行者提出書類の蓄積対象を
+    登録銘柄へ同期する（Issue #978。新規登録銘柄は翌日の
+    同期から対象になる）。
     progress(code) は進捗記録用に銘柄ごとに呼ぶ。
     """
     _apply_master(main_conn, analysis_conn,
                   list_latest_master(analysis_conn))
     targets = [r["code"] for r in main_conn.execute(
         "SELECT code FROM stocks ORDER BY code").fetchall()]
+    sync_issuer_targets(analysis_conn, targets)
+    analysis_conn.commit()
     ok = ng = 0
     first_error = None
     for code in targets:

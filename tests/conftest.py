@@ -318,7 +318,9 @@ def db():
     conn.execute(
         "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
         " edinet_financial_series, edinet_financial_extractions,"
-        " edinet_financial_jobs, edinet_qualitative_history CASCADE")
+        " edinet_financial_jobs, edinet_qualitative_history,"
+        " edinet_issuer_document_rows, edinet_issuer_documents,"
+        " edinet_issuer_document_targets CASCADE")
     conn.commit()
     conn.close()
 
