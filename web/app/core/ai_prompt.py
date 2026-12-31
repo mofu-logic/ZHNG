@@ -209,9 +209,9 @@ def build_system_instruction(tools_enabled=False, max_tool_rounds=None):
         effective_max_tool_rounds(max_tool_rounds))
 
 
-_HEADING_RE = re.compile(r"^(#{1,6})(\s+.*)$")
+_HEADING_RE = re.compile(r"^(#{1,6})(\s.*)$")
 _SKILL_BOUNDARY_RE = re.compile(r"^##\s+スキル(?:[：:].*)?$")
-_SKILL_TITLE_RE = re.compile(r"^#\s+(.+)$")
+_SKILL_TITLE_RE = re.compile(r"^#\s(.+)$")
 
 
 _FENCE_RE = re.compile(r"^(`{3,}|~{3,})")
