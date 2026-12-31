@@ -72,11 +72,11 @@ def _unavailable(label, next_plan):
 
 
 def _daily_progress_row(label, latest, updated_at, count, expected,
-                        backfill_remaining=0, delay_note=""):
+                        backfill_remaining=0):
     """毎日01:00に進む進捗項目（EDINET・J-Quants）の行。"""
     if latest is None:
         return _no_record(label, _DAILY_NEXT)
-    latest_text = _fmt(latest) + delay_note
+    latest_text = _fmt(latest)
     if (expected - latest).days >= _STALE_LAG_DAYS:
         return _row(
             label, "失敗", latest_text, _fmt(updated_at),
@@ -104,7 +104,6 @@ def _remaining(backfill_next, backfill_from):
 def _analysis_rows(conn, today):
     """解析用DBの記録から行を作る。項目名をキーにした dict。"""
     boundary = today - timedelta(days=DELAY_DAYS)
-    delay_note = "（12週間遅延）"
     rows = {}
 
     edinet = conn.execute(
@@ -135,7 +134,6 @@ def _analysis_rows(conn, today):
         backfill_remaining=_remaining(
             fins["backfill_next_date"], fins["backfill_from_date"]
         ) if fins else 0,
-        delay_note=delay_note,
     )
 
     master = conn.execute(
@@ -144,7 +142,7 @@ def _analysis_rows(conn, today):
     ).fetchone()
     rows["jquants_master"] = _daily_progress_row(
         "J-Quants銘柄マスタ", master["latest"], master["updated_at"],
-        master["count"], boundary, delay_note=delay_note,
+        master["count"], boundary,
     )
 
     bars = conn.execute(
@@ -162,7 +160,6 @@ def _analysis_rows(conn, today):
         backfill_remaining=_remaining(
             bars["backfill_next_date"], bars["backfill_from_date"]
         ) if bars else 0,
-        delay_note=delay_note,
     )
 
     rows["extraction"] = _extraction_row(conn)

@@ -337,7 +337,8 @@ def test_candidates_page_hides_indicator_disc_dates(client, db):
     assert "自己資本比率の開示日" not in page.text
     assert "ROEの開示日" not in page.text
     assert "2026-09-24" not in page.text
-    assert "EDINET" in page.text
+    # 出典依存の説明は出さない（#949）
+    assert "EDINET" not in page.text
     assert "評価・換算差額等" not in page.text
     rows = client.get("/candidates/rows")
     assert rows.status_code == 200, rows.text[:400]

@@ -493,8 +493,8 @@ def test_daily_items_success(client, db, analysis):
                     "J-Quants財務サマリーの最終成功")
     _assert_count_in(fins["件数・内容"], 2, "J-Quants財務サマリーの件数・内容")
     assert "01:00" in fins["次回予定"] or "1:00" in fins["次回予定"]
-    # 12週間遅延であることが画面から分かる
-    assert "12週間" in page
+    # 遅延・出典依存の説明は画面に出さない（#949）
+    assert "12週間" not in page
 
     master = _item_cells(soup, "J-Quants銘柄マスタ")
     _assert_normal(master, "J-Quants銘柄マスタ")

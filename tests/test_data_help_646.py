@@ -119,7 +119,7 @@ def test_help_explains_next_plan_schedule(client, db):
         "毎日01:00", "JST固定",
         "次の取引日9:00以降", "自動取得",
         "東証", "手動ダウンロード待ち",
-        "EDINET財務系列の抽出", "常時処理",
+        "財務系列の抽出", "常時処理",
         "祝日カレンダー",
     ])
     assert re.search(r"祝日カレンダー[^。]*(年1回|365日)", tip), tip
@@ -138,17 +138,16 @@ def test_help_explains_jgb_file_cache(client, db):
     assert re.search(r"キャッシュが無ければ記録なし", tip), tip
 
 
-def test_help_keeps_current_sources(client, db):
-    """出典の説明は現状どおり維持する（ガード）。"""
+def test_help_explains_missing_data(client, db):
+    """出典依存の説明は抜き、データがない場合を説明する（#949）。"""
     tip, _soup = _help_tip(client, db)
     _assert_all(tip, [
-        "銘柄名はEDINETの最新提出者名",
-        "配当予想はJ-Quants", "12週間遅延",
-        "PBRなどの指標はEDINETの財務系列から計算",
+        "空欄か、直近に取り込めた値のまま",
+        "開示日で鮮度を確認できます",
         "株価は各取引所の相場表の取り込みが正",
     ])
-    # 12週間遅延は最新データが古く見える理由として伝える。
-    assert re.search(r"12週間遅延[^。]*最新データ", tip), tip
+    assert "12週間" not in tip, tip
+    assert "出典" not in tip, tip
 
 
 def test_table_shape_and_no_update_button_unchanged(client, db):
