@@ -5,25 +5,12 @@ description: CI と同じ条件で pytest スイート（分岐カバレッジ�
 
 # テストを実行する
 
-スイートは3層構成：
-
-- `tests/test_format.py`、`test_helpers.py`、`test_parse.py` — 純粋関数
-  （整形、フォーム変換、ページのパース）。DB 不要。
-- `tests/test_endpoints.py` — 実 PostgreSQL に対する画面と計算
-  （ダッシュボードの KPI、売買 API の往復、約定状態と損益の
-  自動算出、設定の自動算出、サマリーのフォールバック）。
-- `tests/test_api.py` — `/api/v1` の OpenAPI ドキュメント、
-  参照系、バリデーション。
-- `tests/test_logging.py` — 構造化ログ（OTel）の出力形、イベント
-  記録、/logs 画面の絞り込み。
-- `tests/test_fetch.py` — `httpx` をフェイククライアントに差し替えて
-  夜間バッチを通しで実行（J-Quants反映、失敗の分離）。
-  J-Quants統一の検証は `tests/test_jquants_unify_502.py`。
-- `tests/test_properties.py` — プロパティベースドテスト
-  （Hypothesis）。純粋関数（`next_run_at`、数値整形、ページの
-  パース、設定の金額計算）について、生成した多様な入力で性質
-  （不変条件）を検証する。`@pytest.mark.property` 付きで
-  `-m property` で選択できる。DB 不要。
+スイートは `tests/` 配下にあり、純粋関数（整形・パース等、
+DB 不要）、実 PostgreSQL に対する画面・計算・API の往復、
+外部取得のフェイククライアントによる通し実行、プロパティ
+ベースドテスト（Hypothesis、`@pytest.mark.property` 付きで
+`-m property` で選択できる）などからなる。ファイルは機能ごとに
+増えるためここでは列挙せず、`tests/` の一覧を正とする。
 
 DB 依存テストは `TEST_DATABASE_URL` を読む。テスト用 DB に接続
 できない場合は**失敗ではなくスキップ**になるため、スキップありの

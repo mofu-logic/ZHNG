@@ -1,6 +1,6 @@
 ---
 name: api-resources
-description: /api/v1 にリソースを追加・変更する手順（サービス層、Pydantic モデル、OpenAPI、画面の API 経由化、テスト、本番確認）。売買履歴・配当優待マスタ・KPI設定などのデータを API で扱う変更のときに使う。
+description: /api/v1 にリソースを追加・変更する手順（サービス層、Pydantic モデル、OpenAPI、画面の API 経由化、テスト、本番確認）。売買履歴・優待・KPI設定などのデータを API で扱う変更のときに使う。
 ---
 
 # API リソースを追加・変更する
@@ -33,8 +33,10 @@ description: /api/v1 にリソースを追加・変更する手順（サービ�
      命名に合わせる）。
 4. **画面を API 経由にする**
    - `base.html` の `apiJson()` と `strOrNull` / `numOrNull` /
-     `intOrNull` を使って fetch で呼ぶ。成功時は再読み込みして
-     サーバ描画の表示と一致させる。
+     `intOrNull` を使って fetch で呼ぶ。成功時は部分更新で
+     その場の表示を差し替え、ページ再読み込みをしない
+     （ADR 008）。絞り込み・検索・並べ替えはサーバ側で行い、
+     クライアントには表示する結果だけを渡す。
 5. **テストを足す**
    - `tests/test_api.py`：`/openapi.json` にパスとスキーマが載る
      こと、参照系、バリデーション（422）、対象なし（404）。
