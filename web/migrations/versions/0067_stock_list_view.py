@@ -69,6 +69,11 @@ def upgrade() -> None:
     op.execute(
         "ALTER TABLE benefits"
         " ADD COLUMN IF NOT EXISTS benefit_updated_on date")
+    # stamp を戻して再適用する経路では、0068 で is_holding を
+    # 落とした後の VIEW が残っている。列の増える CREATE OR
+    # REPLACE は列名の付け替えとして失敗するため、先に落とす
+    # （Issue #962）。
+    op.execute("DROP VIEW IF EXISTS stock_list_view")
     op.execute(_VIEW_SQL)
 
 
