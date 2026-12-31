@@ -110,6 +110,9 @@ def _timed_post_chat(connection, messages, stats, tools=None,
 
 
 def _call_chat_completions(connection, messages):
+    # 本番の呼び出し元は無い（本番経路は _timed_post_chat 経由）。
+    # _post_chat のエラー変換を最小の入口で確認するテスト用に残す
+    # 薄いラッパー（#971）。
     return _extract_answer(_post_chat(connection, messages))
 
 
