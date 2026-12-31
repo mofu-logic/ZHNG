@@ -155,6 +155,10 @@ def _policy_rows():
              f"InvestmentSharesHeldForPurposesOtherThanPure"
              f"Investment{RP}", "CurrentYearInstant_Row1Member",
              "有", unit="-"),
+        _row(f"{p}FootnotesSpecifiedInvestmentSharesHeldFor"
+             f"PurposesOtherThanPureInvestment{RP}TextBlock",
+             "CurrentYearInstant_Row1Member",
+             "<p>明細の注記です。</p>", unit="-"),
         # 純投資目的。
         _row(f"{p}NumberOfIssuesSharesNotListedInvestment"
              f"SharesHeldForPureInvestment{RP}",
@@ -207,6 +211,7 @@ def test_policy_shareholdings_extracted():
     assert detail["prior_book_value"] == 2500
     assert detail["purpose"] == "取引関係の維持・強化のため"
     assert detail["counterparty_holds_shares"] == "有"
+    assert detail["footnote"] == "明細の注記です。"
     pure = reporting["pure_investment"]
     assert pure["not_listed_issues"] == 2
     assert pure["not_listed_book_value"] == 400

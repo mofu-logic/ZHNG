@@ -163,7 +163,7 @@ class _PolicyCollector:
             if prior_field is None:
                 return
             field = prior_field
-        if expected_unit != "text" and unit != expected_unit:
+        if expected_unit not in ("text", "text_block")                 and unit != expected_unit:
             return
         rank = int(match.group(2))
         detail = scope["details"].setdefault(rank, {"rank": rank})
