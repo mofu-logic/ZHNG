@@ -41,7 +41,7 @@
 | 026 | [J-Quants日足株価を全銘柄で蓄積し、過去株価の補完とする](026-jquants-daily-bars.md) | Accepted | 2026-12-19 |  |
 | 027 | [イメージは dev／prod の2ターゲットとし、prod から実行に不要な道具を除く](027-dev-prod-images.md) | Accepted | 2026-12-20 |  |
 | 028 | [現在値の正を日次スナップショットの直近の終値に一本化する](028-current-price-from-snapshots.md) | Accepted | 2026-12-20 |  |
-| 029 | [配当予想の表示元を「最新開示の配当予想」に一元化する](029-dividend-forecast-source.md) | Accepted | 2026-12-20 |  |
+| 029 | [配当予想の表示元を「最新開示の配当予想」に一元化する](029-dividend-forecast-source.md) | Accepted | 2026-12-20 | Decision 項3（マスタに残る役割）は ADR 049 で置き換え（部分） |
 | 030 | [方針は銘柄に対して1つとし、正を stock_judgments.policy に一元化する](030-policy-per-stock.md) | Accepted | 2026-12-20 |  |
 | 031 | [AI相談文脈のPBR・自己資本比率・時価総額・ROEは日次スナップショット保存値を使う](031-ai-context-saved-indicators.md) | Accepted | 2026-12-20 | Decision 項 1 の出典・遅延部分は ADR 032 で置き換え（部分） |
 | 032 | [PBR・自己資本比率・時価総額・ROEはEDINET財務系列から一般的な定義で計算する](032-edinet-indicators.md) | Accepted | 2026-12-21 |  |
