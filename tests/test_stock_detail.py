@@ -487,7 +487,9 @@ def test_judgment_not_editable_when_not_held(client, db):
 def test_candidate_section_absent_when_not_candidate(client, db):
     _seed_held_stock(db)
     page = _get_page(client, db, HELD_CODE)
-    assert "希望購入価格" not in _text(page)
+    # 判断節に購入候補の項目が出ないこと（株価推移の説明文には
+    # 希望購入価格の線への言及があるため、節に絞って判定する）
+    assert "希望購入価格" not in _text(_section(page, "判断"))
 
 
 def test_candidate_section_shows_values(client, db):

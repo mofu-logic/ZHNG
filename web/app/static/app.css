@@ -522,3 +522,15 @@
   details.annual-table { margin-top: 14px; }
   details.annual-table summary { cursor: pointer; font-size: 14.5px; font-weight: 700; color: var(--color-navy); padding: 6px 0; }
   .annual-forecast-row td { color: var(--color-ink-sub); }
+
+  /* 株価推移（銘柄詳細、Issue #74）。期間タブはタブ型、容器は
+     グラフ型（.chart-box 最小1280px）に従い、終値（上段）と
+     出来高（下段）を1つのグラフに段組みする。 */
+  .price-tabs { flex-wrap: wrap; }
+  .price-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 6px 0; }
+  .price-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .price-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .price-sw-line { display: inline-block; width: 24px; border-top: 3px solid; vertical-align: middle; }
+  .price-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
+  .price-sw-bar { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .price-chart-box { position: relative; height: 420px; }
