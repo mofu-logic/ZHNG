@@ -114,7 +114,18 @@ def build_indicator_section(price, dividend, annual, forecast=None,
         simple_free_cash_flow_per_share_line(ctx),
         dividend_cagr_line(ctx),
         _price_to_sales_line(ctx),
-        _interest_coverage_line(),
+        _ratio_line(ctx, "売上総利益率", "gross_profit",
+                    "売上総利益", "net_sales", "売上高"),
+        _ratio_line(ctx, "販管費率",
+                    "selling_general_administrative_expenses",
+                    "販管費", "net_sales", "売上高"),
+        _ratio_line(ctx, "経常利益率", "ordinary_income",
+                    "経常利益", "net_sales", "売上高"),
+        _ratio_line(ctx, "流動比率", "current_assets",
+                    "流動資産", "current_liabilities", "流動負債"),
+        _ratio_line(ctx, "実効税率", "income_taxes",
+                    "法人税", "profit_before_tax", "税引前利益"),
+        _interest_coverage_line(ctx),
     ]
     return _HEADER + "\n" + "\n".join(lines)
 
@@ -464,9 +475,56 @@ def _price_to_sales_line(ctx):
             f"{_edinet_note(ctx, '売上高')}）")
 
 
-def _interest_coverage_line():
-    """インタレスト・カバレッジは支払利息未抽出のため不足（#545）。"""
-    return missing_line(
-        "インタレスト・カバレッジ",
-        ["支払利息を抽出していないため算出できません"
-         "（営業利益÷支払利息）"])
+def _ratio_line(ctx, label, numerator_key, numerator_label,
+                denominator_key, denominator_label):
+    """直近年度の2項目の比率（#950）。入力欠け・分母0以下は明示。"""
+    numerator = period_value(ctx["latest"], numerator_key)
+    denominator = period_value(ctx["latest"], denominator_key)
+    reasons = []
+    if numerator is None:
+        reasons.append(_item_missing(ctx, numerator_label))
+    if denominator is None:
+        reasons.append(_item_missing(ctx, denominator_label))
+    if reasons:
+        return missing_line(label, reasons)
+    if denominator <= 0:
+        return missing_line(
+            label,
+            [f"直近年度の{denominator_label}が0以下"
+             f"（{millions(denominator)}）のため"
+             "比率に意味がありません"], kind="算出不可")
+    return (f"- {label}: {numerator / denominator * 100:.2f}%"
+            f"（{numerator_label} {millions(numerator)} ÷ "
+            f"{denominator_label} {millions(denominator)}。"
+            f"{_edinet_note(ctx, numerator_label + '・' + denominator_label)}）")
+
+
+def _interest_coverage_line(ctx):
+    """営業利益÷利息支払額（#950）。
+
+    分母はキャッシュフロー計算書の利息支払額（支払額は負の符号で
+    蓄積）であり、損益計算書の支払利息とは定義が違うため、その旨を
+    明示する。支払額が0・行なしの場合は算出不可／不足として示す。
+    """
+    operating = period_value(ctx["latest"], "operating_income")
+    paid = period_value(ctx["latest"], "interest_paid")
+    reasons = []
+    if operating is None:
+        reasons.append(_item_missing(ctx, "営業利益"))
+    if paid is None:
+        reasons.append(_item_missing(ctx, "利息支払額"))
+    if reasons:
+        return missing_line("インタレスト・カバレッジ", reasons)
+    if paid == 0:
+        return missing_line(
+            "インタレスト・カバレッジ",
+            ["直近年度の利息支払額が0のため算出できません"
+             "（営業利益÷利息支払額）"], kind="算出不可")
+    amount = abs(paid)
+    return (f"- インタレスト・カバレッジ: "
+            f"{operating / amount:.2f}倍"
+            f"（営業利益 {millions(operating)} ÷ "
+            f"利息支払額 {millions(amount)}。利息支払額は"
+            "キャッシュフロー計算書の支払額であり、損益計算書の"
+            "支払利息とは定義が違います。"
+            f"{_edinet_note(ctx, '営業利益・利息支払額')}）")

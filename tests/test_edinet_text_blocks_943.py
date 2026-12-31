@@ -345,7 +345,12 @@ def test_mapping_version_raised():
 
 
 def test_new_items_not_supplied_to_ai_context():
-    """蓄積だけではAI文脈は変わらない（供給は明示リスト）。"""
+    """文章ブロックは蓄積だけではAI文脈に出ない（供給は明示リスト）。
+
+    特別損益の数値行は#950で供給するようになったため、ここでは
+    供給リストに無い文章ブロック（サステナビリティ）が
+    供給されないことだけを見る。
+    """
     values = dict(CURRENT_VALUES)
     values["extraordinary_income"] = 500_000_000
     values["extraordinary_loss"] = 700_000_000
@@ -365,8 +370,8 @@ def test_new_items_not_supplied_to_ai_context():
         }],
         "interim": None,
         "qualitative_history": [{
-            "item_key": "business_risks",
-            "text": "文脈に出してはいけないリスク文面",
+            "item_key": "sustainability",
+            "text": "文脈に出してはいけないサステナビリティ文面",
             "shareholders": [],
             "period_start": date(2025, 4, 1),
             "period_end": date(2026, 3, 31),
@@ -379,9 +384,9 @@ def test_new_items_not_supplied_to_ai_context():
         "job": None,
     }
     text = format_financial_series(result)
-    assert "文脈に出してはいけないリスク文面" not in text
-    assert "特別利益" not in text
-    assert "特別損失" not in text
+    assert "文脈に出してはいけないサステナビリティ文面" not in text
+    assert "特別利益" in text
+    assert "特別損失" in text
 
 
 def test_research_and_development_expenses_nonconsolidated_row():

@@ -18,6 +18,7 @@ from psycopg.rows import dict_row
 
 from app.core.ai_dividend_history import format_dividend_history
 from app.core.ai_qualitative_history import format_qualitative_history
+from app.core.ai_segment_composition import format_segment_composition
 from app.edinet_financials import get_cached_series, request_extraction
 from app.edinet_index import normalize_stock_code
 from app.tuning import TUNING
@@ -49,9 +50,43 @@ _ITEM_LABELS = [
     ("capex_combined", "設備投資（有形・無形合算）", "ifrs"),
     ("depreciation_amortization", "減価償却費", "both"),
     ("net_sales", "売上高", "both"),
+    # 損益・貸借・CFの内訳（#941で蓄積、#950で供給）。
+    # 経常利益・特別損益は日本基準の区分でIFRSには無い。
+    # 営業債権及びその他の債権・営業債務及びその他の債務は
+    # IFRSの表示で、売上債権・仕入債務と意味が違うため分ける。
+    ("gross_profit", "売上総利益", "both"),
+    ("selling_general_administrative_expenses", "販管費", "both"),
     ("operating_income", "営業利益", "both"),
+    ("ordinary_income", "経常利益", "japanese"),
+    ("extraordinary_income", "特別利益", "japanese"),
+    ("extraordinary_loss", "特別損失", "japanese"),
+    ("profit_before_tax", "税引前利益", "both"),
+    ("income_taxes", "法人税", "both"),
     ("profit_attributable_to_owners", "親会社株主に帰属する純利益",
      "both"),
+    ("profit_attributable_to_noncontrolling_interests",
+     "非支配株主に帰属する当期純利益", "both"),
+    ("comprehensive_income", "包括利益", "both"),
+    ("current_assets", "流動資産", "both"),
+    ("current_liabilities", "流動負債", "both"),
+    ("inventories", "棚卸資産", "both"),
+    ("trade_receivables", "売上債権", "both"),
+    ("trade_payables", "仕入債務", "both"),
+    ("trade_and_other_receivables", "営業債権及びその他の債権",
+     "ifrs"),
+    ("trade_and_other_payables", "営業債務及びその他の債務",
+     "ifrs"),
+    ("property_plant_and_equipment", "有形固定資産", "both"),
+    ("investment_securities", "投資有価証券", "both"),
+    ("retained_earnings", "利益剰余金", "both"),
+    ("noncontrolling_interests", "非支配株主持分", "both"),
+    ("retirement_benefit_liability", "退職給付負債", "both"),
+    ("interest_and_dividends_received", "利息・配当の受取額",
+     "both"),
+    ("interest_paid", "利息支払額", "both"),
+    ("income_taxes_paid", "法人税支払額", "both"),
+    ("treasury_stock_purchase", "自己株式取得額", "both"),
+    ("proceeds_from_share_issuance", "株式発行収入", "both"),
     ("cash_and_cash_equivalents", "現金及び現金同等物残高", "both"),
     ("cash_and_deposits", "現金及び預金", "japanese"),
     ("net_assets", "純資産", "both"),
@@ -99,9 +134,10 @@ def format_financial_series(result):
     値が「－」の項目は「－」と示す（0と断定しない）。新項目を
     持たない古い形式の values でも、新項目は「行なし」と示す。
     年度系列の後に配当履歴の小節を続ける（#523。財務系列の表へ
-    配当行は足さず、二重表示を避ける）。その後に定性情報4件
+    配当行は足さず、二重表示を避ける）。その後に定性情報
     （配当政策・事業の内容・大株主・所有者別状況・経営方針・
-    中期計画）の小節を最新有報分だけ続ける（#541）。
+    中期計画・事業等のリスク・MD&A）の小節を最新有報分だけ
+    続ける（#541、#951）。
     """
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
@@ -134,6 +170,7 @@ def format_financial_series(result):
         lines += ["", "財務系列のデータがありません。"]
     if annual:
         lines += format_dividend_history(annual)
+        lines += format_segment_composition(annual)
     lines += format_qualitative_history(
         result.get("qualitative_history"))
     lines += ["", "出典（EDINET）:"]

@@ -512,15 +512,17 @@ QUALITATIVE_ITEM_KEYS = (
     "research_and_development_expenses",
 )
 
-# AI文脈へ供給する定性情報の項目キー（#541の5項目）。
-# 蓄積対象を広げても文脈の文字数を圧迫しないよう、供給は
-# この明示リストに限る（#943）。
+# AI文脈へ供給する定性情報の項目キー（#541の5項目＋#951で
+# 事業等のリスク・MD&A）。蓄積対象を広げても文脈の文字数を
+# 圧迫しないよう、供給はこの明示リストに限る（#943）。
 SUPPLIED_QUALITATIVE_ITEM_KEYS = (
     "dividend_policy",
     "business_description",
     "major_shareholders",
     "shareholding_by_category",
     "business_policy",
+    "business_risks",
+    "management_analysis",
 )
 
 # 定性情報の項目キー→テキストブロックの要素ID（標準タグ。
