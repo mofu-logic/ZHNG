@@ -102,7 +102,7 @@ def test_css_pagehead_targets_h1_and_h2():
     # #838: 投資信託の節見出し（h2）も見出しと「？」の
     # 横並び行（案B）にするため、.pagehead の余白手当ては
     # h1 と h2 の両方に効かせる（旧仕様は h1 のみだった）。
-    body = _css_rule(".pagehead h1, .pagehead h2")
+    body = _css_rule(".pagehead h1, .pagehead h2, .pagehead h3")
     assert "margin: 0" in body, body
 
 
