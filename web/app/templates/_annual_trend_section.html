@@ -253,7 +253,8 @@ PERの年次系列はこのグラフには入れていません。
       </details>
     </div>
   </div>
-  <script src="/static/chart.umd.min.js"></script>
+  {# Chart.js は株価推移節が先に読み込む。二重に読み込むと
+     先に描いたグラフの登録が初期化されてしまう。 #}
   <script>
   (function () {
   document.querySelectorAll('[data-swatch-bg]').forEach(function (el) {
