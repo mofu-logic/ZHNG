@@ -62,3 +62,11 @@ def test_migration_drops_is_holding_and_downgrade_restores(scratch_db):
     run_alembic(url, "upgrade", "head")
     assert "is_holding" not in _columns(scratch_db)
     assert _rows(scratch_db)["9999"] == (100, False)
+
+    # stamp を 0066 へ戻して head を当て直す再適用でも壊れない
+    # （0067 の CREATE OR REPLACE が列名付け替えで失敗しない）。
+    scratch_db.commit()
+    run_alembic(url, "stamp", "0066_per_disc_date")
+    run_alembic(url, "upgrade", "head")
+    assert "is_holding" not in _columns(scratch_db)
+    assert _rows(scratch_db)["9999"] == (100, False)
