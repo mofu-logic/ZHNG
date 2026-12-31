@@ -48,7 +48,6 @@
 実時刻・実ネットワークには依存しない。
 """
 import asyncio
-import re
 from datetime import date, datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
