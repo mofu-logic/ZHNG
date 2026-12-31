@@ -6,6 +6,9 @@
 PERまたはその開示日のある直近行の値を返す（計算できない最新
 予想では per がNULLの行が選ばれ、古い値を出さない）。相場表
 取り込み直後の行（どちらもNULL）は従来どおり読み飛ばす。
+VIEWの列は増やさない（旧リビジョンへstampを戻して再upgrade
+する経路で、列の減るCREATE OR REPLACEが失敗するため）。
+開示日そのものは銘柄詳細が daily_snapshots から直接読む。
 
 downgrade は列とインデックスを落とし、0052 のVIEW定義に戻す。
 """
@@ -34,8 +37,7 @@ SELECT c.code,
        cap_row.market_cap_m,
        cap_row.market_cap_disc_date,
        roe_row.roe,
-       roe_row.roe_disc_date,
-       per_row.per_disc_date
+       roe_row.roe_disc_date
 FROM (SELECT DISTINCT code FROM daily_snapshots) c
 LEFT JOIN LATERAL (
     SELECT snap_date, prev_close FROM daily_snapshots
@@ -69,7 +71,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) div ON true
 LEFT JOIN LATERAL (
-    SELECT per, per_disc_date FROM daily_snapshots
+    SELECT per FROM daily_snapshots
     WHERE code = c.code
       AND (per IS NOT NULL OR per_disc_date IS NOT NULL)
     ORDER BY snap_date DESC LIMIT 1
@@ -188,10 +190,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # 列を減らすため CREATE OR REPLACE では置き換えられない。
-    op.execute("DROP VIEW IF EXISTS current_indicators")
-    op.execute(_PREVIOUS_VIEW_SQL.replace(
-        "CREATE OR REPLACE VIEW", "CREATE VIEW", 1))
+    op.execute(_PREVIOUS_VIEW_SQL)
     op.execute("DROP INDEX IF EXISTS daily_snapshots_per_disc_idx")
     op.execute(
         "ALTER TABLE daily_snapshots DROP COLUMN IF EXISTS per_disc_date")

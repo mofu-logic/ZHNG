@@ -230,10 +230,14 @@ def test_per_updates_without_dividend_and_clears_when_invalid(db):
     result = apply_jquants_updates(db, db, run_id=2)
     assert result["ng"] == 0
     view = db.execute(
-        "SELECT per, per_disc_date FROM current_indicators"
+        "SELECT per FROM current_indicators"
         " WHERE code = '9999'").fetchone()
     assert view["per"] is None
-    assert view["per_disc_date"] == date(2026, 12, 1)
+    snap = db.execute(
+        "SELECT per_disc_date FROM daily_snapshots"
+        " WHERE code = '9999' ORDER BY snap_date DESC"
+        " LIMIT 1").fetchone()
+    assert snap["per_disc_date"] == date(2026, 12, 1)
 
 
 # ------------------------------------------------------------ 読み込み
