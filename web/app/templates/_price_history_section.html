@@ -15,7 +15,7 @@
 <div class="section-body" id="stock-price-history-section" data-code="{{ code }}">
   <div class="tabs price-tabs" role="group" aria-label="株価推移の期間">
     {% for key, label, _months in price_periods %}
-    <button type="button" class="tab{% if key == price_history.period %} active{% endif %}" data-period="{{ key }}" aria-pressed="{{ 'true' if key == price_history.period else 'false' }}">{{ label }}</button>
+    <button type="button" {% if key == price_history.period %}class="tab active"{% else %}class="tab"{% endif %} data-period="{{ key }}" aria-pressed="{{ 'true' if key == price_history.period else 'false' }}">{{ label }}</button>
     {% endfor %}
   </div>
   <div class="price-stats" id="price-history-stats">
