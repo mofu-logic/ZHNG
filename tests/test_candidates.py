@@ -180,7 +180,7 @@ def test_summary_counts_holdings_only(client, db):
     )
     db.commit()
     page = client.get("/summary").text
-    assert "値上がり銘柄数：0銘柄" in page
+    assert "値上り銘柄数：0銘柄" in page
     assert "変わらず銘柄数：1銘柄" in page
     assert "7777" not in page
 
@@ -387,7 +387,7 @@ def test_candidate_long_memo_truncated_with_hover(client, db, monkeypatch):
 def test_candidate_page_editor_and_sorting(client, db):
     page = client.get("/candidates").text
     # The policy editor is three checkboxes.
-    for part in ("値上がり", "配当", "優待"):
+    for part in ("値上り", "配当", "優待"):
         assert part in page
     assert "POLICY_PARTS" in page
     # Sortable columns and the shortened dividend header.

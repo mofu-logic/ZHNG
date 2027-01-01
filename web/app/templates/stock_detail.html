@@ -623,7 +623,7 @@
       return r.json();
     }
     var code = {{ code|tojson }};
-    // 保存済みの方針。語彙（値上がり／配当／優待）外の部分は
+    // 保存済みの方針。語彙（値上り／配当／優待）外の部分は
     // チェックに写らないため、方針に触れていない保存では方針を
     // 送らず、語彙外部分を落とさない。
     var savedPolicy = {{ ((judgment.policy or '') if judgment else '')|tojson }};

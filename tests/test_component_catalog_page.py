@@ -243,7 +243,7 @@ def test_catalog_inputs_switch_checkbox_and_policy(client):
     # 通常のチェックボックス（スイッチでないもの）もある。
     checkboxes = re.findall(r'<input[^>]*type="checkbox"[^>]*>', page)
     assert any("switch" not in tag for tag in checkboxes), checkboxes
-    # 方針チェックボックス: 選択肢は「値上がり／配当／優待」の3つで
+    # 方針チェックボックス: 選択肢は「値上り／配当／優待」の3つで
     # この並びが正（DESIGN.md 第6節）だが、選択肢の定義・生成は
     # base.html の共通スクリプト buildPolicyChecks にだけ置く決まり
     # のため、サーバ描画 HTML に選択肢ラベルは現れない。ここでは

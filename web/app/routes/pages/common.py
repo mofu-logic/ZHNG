@@ -10,6 +10,8 @@ from urllib.parse import unquote
 
 from starlette.datastructures import QueryParams
 
+from app.core.judgments import normalize_policy
+
 
 def _prev_trading_date(d, prev_snap_date):
     if prev_snap_date:
@@ -83,5 +85,7 @@ def filter_state(qp, allowed_keys):
     """
     state = {k: qp.get(k) or "" for k in allowed_keys}
     if "policy" in allowed_keys:
-        state["policy"] = qp.getlist("policy")
+        # 旧表記で保存されたフィルタも新表記で復元する（#1017）。
+        state["policy"] = [normalize_policy(v)
+                           for v in qp.getlist("policy")]
     return state

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
 from app.config import JST
+from app.core.judgments import normalize_policy
 from app.core.list_columns import (
     CANDIDATE_COLUMNS,
     display_mode,
@@ -59,9 +60,9 @@ _FILTER_KEYS = ("reached", "benefit", "benefit_status", "policy",
                 "priority",
                 "yield_min", "yield_max", "per_min", "per_max",
                 "pbr_min", "pbr_max", "equity_min", "equity_max")
-_POLICY_VALUES = ("配当", "値上がり", "優待", "配当・優待",
-                  "値上がり・配当", "値上がり・優待",
-                  "値上がり・配当・優待")
+_POLICY_VALUES = ("配当", "値上り", "優待", "配当・優待",
+                  "値上り・配当", "値上り・優待",
+                  "値上り・配当・優待")
 _PRIORITY_VALUES = ("A", "B", "C")
 _BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 
@@ -81,8 +82,10 @@ def _filters_from_query(qp):
     filters = dict(
         reached=qp.get("reached") in ("1", "true"),
         benefit_status=benefit_status,
-        policy=(qp.get("policy")
-                if qp.get("policy") in _POLICY_VALUES else None),
+        # 旧表記の保存フィルタ・URL も新表記に正規化する（#1017）。
+        policy=(normalize_policy(qp.get("policy"))
+                if normalize_policy(qp.get("policy"))
+                in _POLICY_VALUES else None),
         priority=(qp.get("priority")
                   if qp.get("priority") in _PRIORITY_VALUES else None),
     )
@@ -120,6 +123,9 @@ def candidates_page(request: Request):
     # 数値として解釈できない保存値は入力欄へも戻さず、条件なしの
     # 初期状態へ落とす（#788）。
     state = filter_state(qp, _FILTER_KEYS)
+    # 方針フィルタは単一選択なので、復元値は文字列で渡す
+    # （filter_state の複数値リストのままだと選択肢に一致しない）。
+    state["policy"] = filters["policy"] or ""
     state["benefit_status"] = filters["benefit_status"] or ""
     for key in ("yield", "per", "pbr", "equity"):
         for bound in ("min", "max"):

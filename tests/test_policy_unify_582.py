@@ -40,7 +40,7 @@ def test_migration_priority_and_column_drop(scratch_db):
         "INSERT INTO candidates(code, policy) VALUES ('1111', '優待')")
     conn.execute(
         "INSERT INTO buy_lots(code, policy, executed_date)"
-        " VALUES ('1111', '値上がり', '2026-12-01')")
+        " VALUES ('1111', '値上り', '2026-12-01')")
     # 判断なし・候補あり -> 候補（買い履歴より優先）
     conn.execute(
         "INSERT INTO candidates(code, policy) VALUES ('2222', '優待')")
@@ -59,7 +59,7 @@ def test_migration_priority_and_column_drop(scratch_db):
         " VALUES ('4444', '配当', '2026-11-01')")
     conn.execute(
         "INSERT INTO buy_lots(code, policy, executed_date)"
-        " VALUES ('4444', '値上がり・配当', '2026-12-01')")
+        " VALUES ('4444', '値上り・配当', '2026-12-01')")
     conn.execute(
         "INSERT INTO buy_lots(code, policy, order_start_date)"
         " VALUES ('4444', '優待', '2026-12-10')")
@@ -141,14 +141,14 @@ def test_buy_with_policy_change_reflects_to_stock_policy(client, db):
     db.execute(
         "INSERT INTO stock_judgments(code, policy) VALUES ('5820', '配当')")
     db.commit()
-    r = client.post("/api/v1/buys", json=_buy_payload(policy="値上がり"))
+    r = client.post("/api/v1/buys", json=_buy_payload(policy="値上り"))
     assert r.status_code == 201, r.text
-    assert r.json()["policy"] == "値上がり"
-    assert _policy_of(db, "5820") == "値上がり"
+    assert r.json()["policy"] == "値上り"
+    assert _policy_of(db, "5820") == "値上り"
     # 買い注文一覧（画面・API）でも銘柄の現在の方針が見える
-    assert "値上がり" in client.get("/orders-and-stock-events").text
+    assert "値上り" in client.get("/orders-and-stock-events").text
     buys = client.get("/api/v1/buys").json()
-    assert buys[0]["policy"] == "値上がり"
+    assert buys[0]["policy"] == "値上り"
 
 
 def test_buy_dialog_shows_current_policy(client, db):

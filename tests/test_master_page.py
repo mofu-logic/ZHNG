@@ -49,7 +49,7 @@ def test_judgment_policy_roundtrip_and_dashboard_precedence(client, db):
         " '約定済')"
     )
     db.commit()
-    assert '<td class="nowrap">値上がり</td>' not in client.get("/").text
+    assert '<td class="nowrap">値上り</td>' not in client.get("/").text
     # Setting the policy on the judgment makes it authoritative.
     r = client.put(
         "/api/v1/stock-judgments/9999",

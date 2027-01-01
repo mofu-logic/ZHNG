@@ -27,9 +27,9 @@ the implementation does not exist yet):
    Truth table (row policy / checked / mode -> shown):
      配当・優待 / {配当} / any -> shown
      配当・優待 / {配当} / all -> shown
-     配当・優待 / {配当, 値上がり} / any -> shown
-     配当・優待 / {配当, 値上がり} / all -> hidden
-     値上がり / {配当} / any -> hidden
+     配当・優待 / {配当, 値上り} / any -> shown
+     配当・優待 / {配当, 値上り} / all -> hidden
+     値上り / {配当} / any -> hidden
      (empty) / {配当} / any -> hidden
      (empty) / {配当} / all -> hidden
      anything / {} / any|all -> shown (no filtering)
@@ -71,7 +71,7 @@ DASHBOARD_TEMPLATE = (
     REPO_ROOT / "web" / "app" / "templates" / "dashboard.html"
 )
 
-POLICY_PARTS = ["値上がり", "配当", "優待"]
+POLICY_PARTS = ["値上り", "配当", "優待"]
 
 ROUTE_PY = (
     REPO_ROOT / "web" / "app" / "routes" / "pages" / "dashboard.py"
@@ -144,7 +144,7 @@ def test_dashboard_does_not_duplicate_policy_parts():
         # The parts may be named in prose/labels elsewhere, but the
         # canonical list literal must not be spelled out again.
         assert f"'{part}'" not in src or "POLICY_PARTS" in src
-    assert "['値上がり', '配当', '優待']" not in src
+    assert "['値上り', '配当', '優待']" not in src
 
 
 def test_dashboard_does_not_call_build_policy_checks_at_top_level():
@@ -323,11 +323,11 @@ def test_dashboard_rows_carry_policy_verbatim(client, db):
 
     seed_settings(db)
     _seed_policy_holding(db, "1111", "銘柄甲", "配当・優待")
-    _seed_policy_holding(db, "2222", "銘柄乙", "値上がり")
+    _seed_policy_holding(db, "2222", "銘柄乙", "値上り")
     _seed_policy_holding(db, "3333", "銘柄丙", None)
     page = client.get("/").text
     cells = re.findall(r'<td class="nowrap">([^<]*)</td>', page)
-    assert "配当・優待" in cells and "値上がり" in cells, cells
+    assert "配当・優待" in cells and "値上り" in cells, cells
 
 
 

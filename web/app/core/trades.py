@@ -13,7 +13,11 @@ from app.config import (
     JST,
     TRADE_STATUSES,
 )
-from app.core.judgments import get_stock_judgment, set_stock_policy
+from app.core.judgments import (
+    get_stock_judgment,
+    normalize_policy,
+    set_stock_policy,
+)
 from app.core.legacy_linkage import (
     _delete_legacy_trade,
 )
@@ -71,7 +75,7 @@ def create_buy(conn, *, code, name, avg_price, shares,
     # 買っても方針が消えないのはこのため。
     if policy is not None:
         set_stock_policy(conn, code, policy)
-        effective_policy = policy or None
+        effective_policy = normalize_policy(policy) or None
     else:
         judgment = get_stock_judgment(conn, code)
         effective_policy = judgment["policy"] if judgment else None
