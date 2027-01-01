@@ -860,6 +860,9 @@ class IncomeItemOut(BaseModel):
 
 class IncomeYearlyOut(BaseModel):
     year_index: int
+    dividend_yen: int
+    distribution_yen: int
+    other_yen: int
     amount_yen: int
 
 

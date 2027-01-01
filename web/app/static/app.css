@@ -555,3 +555,11 @@
   .asset-history-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
   .asset-history-marker-legend { color: var(--color-negative); }
   .asset-history-chart-box { position: relative; height: 420px; }
+
+  /* 年ごとの年間収入（資産と収入、Issue #1010）。配当・分配金・
+     その他の積み上げ棒グラフの凡例で、形は資産の推移の凡例と
+     同じにする。色は chart-palette から渡す。 */
+  .income-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .income-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .income-sw-bar { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .income-legend-item.is-hidden { display: none; }

@@ -24,6 +24,12 @@ def test_annual_income_add_edit_and_save(page, app_server):
     expect(section.get_by_role(
         "button", name="分配金予想から取り込む")).to_have_count(1)
     expect(page.locator("#income-chart")).to_have_count(1)
+    # 積み上げグラフの凡例（#1010）。任意項目が無い間は
+    # 「その他」の凡例を出さない
+    legend = page.locator("#income-chart-legend")
+    expect(legend).to_contain_text("配当")
+    expect(legend).to_contain_text("分配金")
+    expect(page.locator("#income-legend-other")).to_be_hidden()
 
     # 配当の金額を入れると小計が追随する
     dividend = page.get_by_label("配当の金額")
@@ -49,11 +55,29 @@ def test_annual_income_add_edit_and_save(page, app_server):
         "2,400,000円")
     expect(page.locator("#income-subtotal")).to_have_text(
         "2,520,000円")
+    # 任意項目は「その他」として積み上がり、凡例にも出る（#1010）
+    expect(page.locator("#income-legend-other")).to_be_visible()
+    datasets = page.evaluate(
+        "() => Chart.getChart("
+        "document.getElementById('income-chart'))"
+        ".data.datasets.map(d => ({label: d.label,"
+        " first: d.data[0], second: d.data[1]}))")
+    assert datasets == [
+        {"label": "配当", "first": 120000, "second": 120000},
+        {"label": "分配金", "first": 0, "second": 0},
+        {"label": "その他", "first": 2400000, "second": 2400000},
+    ]
 
     # 上昇率を変えても保存はされない（再読み込みで0に戻る）
     growth = page.get_by_label("配当の上昇率")
     growth.fill("2")
     growth.blur()
+    # 上昇率は配当の系列にだけ掛かる（2年目=120,000×1.02）
+    datasets = page.evaluate(
+        "() => Chart.getChart("
+        "document.getElementById('income-chart'))"
+        ".data.datasets.map(d => d.data[1])")
+    assert datasets == [122400, 0, 2400000]
     page.reload()
     expect(page.get_by_label("配当の上昇率")).to_have_value("0")
     expect(page.locator("#income-subtotal")).to_have_text(
