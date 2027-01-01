@@ -347,3 +347,49 @@ def test_nightly_record_does_not_overwrite_same_day(db):
         "SELECT * FROM investment_trust_daily_records"
         " ORDER BY record_date").fetchall()
     assert [r["evaluation_amount_yen"] for r in rows] == [110000, 220000]
+
+
+def test_leading_zero_days_are_trimmed():
+    stock = [_stock(date(2026, 10, 1), 0, 0),
+             _stock(date(2026, 10, 2), 0, 0),
+             _stock(date(2026, 12, 30), 100000, 90000)]
+    hist = build_asset_history(stock, [], [], "all")
+    assert hist["dates"] == ["2026-12-30"]
+
+
+def test_same_label_events_are_aggregated_per_day():
+    stock = [_stock(date(2026, 12, 29), 100000, 90000),
+             _stock(date(2026, 12, 30), 80000, 70000)]
+    events = [
+        {"date": date(2026, 12, 30), "label": "売却", "amount": 10000},
+        {"date": date(2026, 12, 30), "label": "売却", "amount": None},
+        {"date": date(2026, 12, 30), "label": "売却", "amount": 5000},
+    ]
+    hist = build_asset_history(stock, [], events, "all")
+    assert hist["events"][1] == [{"label": "売却", "amount": 15000}]
+
+
+def test_first_baseline_registration_has_marker(db, client):
+    db.execute(
+        "INSERT INTO stocks(code, name, market)"
+        " VALUES ('1111', 'テスト電気', '東証')")
+    db.execute(
+        "INSERT INTO holdings(code, account_type, broker, avg_price,"
+        " shares) VALUES ('1111', '特定', 'テスト証券', 900, 100)")
+    db.execute(
+        "INSERT INTO holding_events(code, account_type, broker, kind,"
+        " source_type, event_date, abs_shares, abs_avg_price) VALUES"
+        " ('1111', '特定', 'テスト証券', 'baseline', 'manual',"
+        "  DATE '2026-12-29', 100, 900)")
+    for day in ("2026-12-28", "2026-12-29", "2026-12-30"):
+        db.execute(
+            "INSERT INTO daily_snapshots(code, snap_date, close_price,"
+            " volume) VALUES ('1111', %s, 1000, 100)", (day,))
+    db.commit()
+    body = client.get("/api/v1/summary/asset-history",
+                      params={"period": "all"}).json()
+    # 記録開始前の0の日は出さず、段差の日には◆が付く
+    assert body["dates"] == ["2026-12-29", "2026-12-30"]
+    assert body["markers"] == [True, False]
+    assert body["events"][0][0] == {
+        "label": "保有状態の記録開始", "amount": 90000}
