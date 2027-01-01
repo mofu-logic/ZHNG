@@ -47,8 +47,13 @@
       </div>
     </div>
     <h3>年ごとの年間収入</h3>
+    <div class="income-legend" id="income-chart-legend">
+      <span class="income-legend-item"><span class="income-sw-bar" data-swatch-bg="{{ income_chart_colors.dividend }}"></span>配当</span>
+      <span class="income-legend-item"><span class="income-sw-bar" data-swatch-bg="{{ income_chart_colors.distribution }}"></span>分配金</span>
+      <span class="income-legend-item is-hidden" id="income-legend-other"><span class="income-sw-bar" data-swatch-bg="{{ income_chart_colors.other }}"></span>その他</span>
+    </div>
     <div class="chart-scroll">
-      <div class="chart-box trend-chart-box" role="img" aria-label="年ごとの年間収入の合計を表す棒グラフ。小計は表の下にもあります。">
+      <div class="chart-box trend-chart-box" role="img" aria-label="年ごとの年間収入を、配当と分配金を積み上げて表す棒グラフ。任意項目は「その他」にまとめます。小計は表の下にもあります。">
         <canvas id="income-chart"></canvas>
       </div>
     </div>
@@ -94,6 +99,8 @@
   let baseline = null;
   let draftRowSeq = 0;
   let chart = null;
+  section.querySelectorAll('[data-swatch-bg]')
+    .forEach(el => { el.style.background = el.dataset.swatchBg; });
 
   function isCurrent() { return selectedId === ''; }
   function formatYen(v) {
@@ -272,8 +279,12 @@
     const v = Number(document.getElementById(id).value);
     return Number.isFinite(v) ? v : 0;
   }
-  // 年ごとの合計。配当・分配金にはこの画面だけの上昇率を掛ける。
-  function yearlyTotals(items) {
+  // 年ごとの内訳。配当・分配金は別々の系列とし、任意項目は
+  // 「その他」にまとめる。配当・分配金にはこの画面だけの上昇率を
+  // それぞれ掛け、その他には掛けない（サーバ側 core/incomes.py の
+  // yearly_totals と同じ決まり）。内訳ごとに円未満を丸め、合計は
+  // 丸めた内訳の和として、積み上げの高さと一致させる。
+  function yearlySeries(items) {
     const years = items
       .filter(i => i._complete && i.years)
       .map(i => i.years);
@@ -281,29 +292,42 @@
       Math.max(30, ...years), 100);
     const divGrowth = growthValue('income-dividend-growth');
     const distGrowth = growthValue('income-distribution-growth');
-    const totals = [];
+    const series = {dividend: [], distribution: [], other: []};
     for (let year = 1; year <= last; year++) {
-      let total = 0;
+      const parts = {dividend: 0, distribution: 0, other: 0};
       items.forEach(item => {
         let amount = annualAmount(item, year);
         if (item.kind === 'dividend') {
           amount *= Math.pow(1 + divGrowth / 100, year - 1);
+          parts.dividend += amount;
         } else if (item.kind === 'distribution') {
           amount *= Math.pow(1 + distGrowth / 100, year - 1);
+          parts.distribution += amount;
+        } else {
+          parts.other += amount;
         }
-        total += amount;
       });
-      totals.push(Math.round(total));
+      series.dividend.push(Math.round(parts.dividend));
+      series.distribution.push(Math.round(parts.distribution));
+      series.other.push(Math.round(parts.other));
     }
-    return totals;
+    return series;
   }
   function updateChart(items) {
-    const totals = yearlyTotals(items);
-    const labels = totals.map((_, i) => (i + 1) + '年目');
+    const series = yearlySeries(items);
+    const labels = series.dividend.map(
+      (_, i) => (i + 1) + '年目');
+    // 任意項目が無い／全ての年で0のときは「その他」の凡例を出さず、
+    // 配当＋分配金だけの積み上げに見せる。
+    document.getElementById('income-legend-other')
+      .classList.toggle(
+        'is-hidden', !series.other.some(v => v !== 0));
     if (!window.Chart) return;
     if (chart) {
       chart.data.labels = labels;
-      chart.data.datasets[0].data = totals;
+      chart.data.datasets[0].data = series.dividend;
+      chart.data.datasets[1].data = series.distribution;
+      chart.data.datasets[2].data = series.other;
       chart.update();
       return;
     }
@@ -312,17 +336,33 @@
         type: 'bar',
         data: {
           labels,
-          datasets: [{
-            label: '年間収入',
-            data: totals,
-            backgroundColor: '{{ income_chart_color }}',
-          }],
+          datasets: [
+            {
+              label: '配当',
+              data: series.dividend,
+              backgroundColor: '{{ income_chart_colors.dividend }}',
+            },
+            {
+              label: '分配金',
+              data: series.distribution,
+              backgroundColor:
+                '{{ income_chart_colors.distribution }}',
+            },
+            {
+              label: 'その他',
+              data: series.other,
+              backgroundColor: '{{ income_chart_colors.other }}',
+            },
+          ],
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          interaction: {mode: 'index', intersect: false},
           scales: {
+            x: {stacked: true},
             y: {
+              stacked: true,
               beginAtZero: true,
               ticks: {
                 callback: v => (v / 10000).toLocaleString('ja-JP')
@@ -331,9 +371,21 @@
             },
           },
           plugins: {
+            legend: {display: false},
             tooltip: {
+              filter: item => !(
+                item.dataset.label === 'その他'
+                && item.parsed.y === 0),
               callbacks: {
-                label: ctx => formatYen(ctx.parsed.y),
+                label: ctx => ctx.dataset.label + '：'
+                  + formatYen(ctx.parsed.y),
+                footer: items => {
+                  if (!items.length) return '';
+                  const index = items[0].dataIndex;
+                  const total = items[0].chart.data.datasets
+                    .reduce((sum, ds) => sum + ds.data[index], 0);
+                  return '合計：' + formatYen(total);
+                },
               },
             },
           },

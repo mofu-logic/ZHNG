@@ -109,20 +109,47 @@ def first_year_amount_yen(item):
     return amount
 
 
-def yearly_totals(items):
-    """年ごとの年間収入の合計（上昇率なし）を返す。
+def yearly_totals(items, dividend_growth_percent=0,
+                  distribution_growth_percent=0):
+    """年ごとの年間収入を配当・分配金・その他の内訳で返す。
 
     1年目から少なくとも GRAPH_MIN_YEARS 年目まで。項目の年数が
-    大きければその年まで伸ばす。
+    大きければその年まで伸ばす。任意項目は「その他」にまとめ、
+    内訳の合計（amount_yen）が年ごとの年間収入の合計になる。
+    上昇率（年率%）は配当・分配金それぞれにだけ掛け、その他には
+    掛けない。1年目には掛けない。画面のグラフ（JS 側の
+    yearlySeries）と同じ決まりで、内訳ごとに円未満を四捨五入し、
+    合計は丸めた内訳の和とする。
     """
     years = [i["years"] for i in items
              if is_complete(i) and i.get("years")]
     last = min(max([GRAPH_MIN_YEARS, *years]), GRAPH_MAX_YEARS)
-    return [{
-        "year_index": year,
-        "amount_yen": sum(
-            annual_amount_yen(i, year) for i in items),
-    } for year in range(1, last + 1)]
+    growth = {
+        "dividend": dividend_growth_percent,
+        "distribution": distribution_growth_percent,
+    }
+    yearly = []
+    for year in range(1, last + 1):
+        parts = {"dividend": 0.0, "distribution": 0.0, "other": 0.0}
+        for item in items:
+            amount = annual_amount_yen(item, year)
+            kind = item.get("kind")
+            if kind in growth:
+                amount *= (1 + growth[kind] / 100) ** (year - 1)
+                parts[kind] += amount
+            else:
+                parts["other"] += amount
+        dividend = round_half_up(parts["dividend"])
+        distribution = round_half_up(parts["distribution"])
+        other = round_half_up(parts["other"])
+        yearly.append({
+            "year_index": year,
+            "dividend_yen": dividend,
+            "distribution_yen": distribution,
+            "other_yen": other,
+            "amount_yen": dividend + distribution + other,
+        })
+    return yearly
 
 
 def ensure_defaults(conn):

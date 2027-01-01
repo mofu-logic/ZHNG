@@ -57,9 +57,14 @@ def _income_context(conn, saved_state_id):
                        "画面を再読み込みしてください",
             ) from e
     return {"income": income, "item_types": ITEM_TYPES,
-            # chart-palette の3番目（青）。画面側で独自の色を
-            # 持たず、パレットの定義から選ぶ。
-            "income_chart_color": INDUSTRY_PALETTE[2]}
+            # 積み上げグラフの系列色。画面側で独自の色を持たず、
+            # chart-palette の定義から選ぶ。配当は株式と同系の青、
+            # 分配金は投資信託と同系の緑、その他は灰。
+            "income_chart_colors": {
+                "dividend": INDUSTRY_PALETTE[2],
+                "distribution": INDUSTRY_PALETTE[5],
+                "other": INDUSTRY_PALETTE[9],
+            }}
 
 
 @router.get("/assets", response_class=HTMLResponse)
