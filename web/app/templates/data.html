@@ -49,7 +49,7 @@ AIでの優待情報取得は、優待情報に空欄がある銘柄について
       <td class="name-col">{{ name_link(item.code, item.name) }}</td>
       <td class="nowrap">{% set result_class = {'更新成功': 'status-executed', '確認できず': 'status-pending', '要確認': 'status-pending', '取得できず': 'impact-high'}.get(item.result, '') %}<span class="tag{% if result_class %} {{ result_class }}{% endif %}"{% if item.detail %} title="{{ item.detail }}"{% endif %}>{{ item.result }}</span></td>
       <td class="nowrap">{{ item.filled_fields or '―' }}</td>
-      <td>{{ item.benefit_desc or '―' }}</td>
+      <td class="nowrap">{{ item.benefit_desc or '―' }}</td>
       <td class="nowrap">{{ benefit_months_cell(item.benefit_record_months) }}</td>
       <td class="nowrap">{% if item.benefit_official_url %}<a href="{{ item.benefit_official_url }}" target="_blank" rel="noopener noreferrer">{{ item.benefit_official_url }}</a>{% else %}―{% endif %}</td>
     </tr>
