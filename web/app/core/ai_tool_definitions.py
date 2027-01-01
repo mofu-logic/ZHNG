@@ -105,6 +105,60 @@ TOOL_DEFINITIONS = [
     {
         "type": "function",
         "function": {
+            "name": "search_edinet_documents",
+            "description": (
+                "対象銘柄の蓄積済みEDINET書類（別書類種別23種）の"
+                "行を、項目名・要素ID・値への部分一致で検索する。"
+                "空白区切り複数語は同じ行に対するAND。提出日の"
+                "新しい順に最大10書類、各書類最大5行、値の抜粋は"
+                "300字まで。doc_type_code で種別を絞れる。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stock_code": {
+                        "type": "string",
+                        "description": "銘柄コード（英数字4文字）"},
+                    "query": {
+                        "type": "string",
+                        "description": "検索語（空白区切りで複数語AND）"},
+                    "doc_type_code": {
+                        "type": "string",
+                        "description": "書類種別コード（任意）"},
+                },
+                "required": ["stock_code", "query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_edinet_document",
+            "description": (
+                "対象銘柄の蓄積済みEDINET書類を書類IDで取得し、"
+                "メタ情報と本文を offset から最大8000字返す。"
+                "続きは返された次のoffsetを指定して読む。"
+                "蓄積されていない書類は状態と理由を返す。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stock_code": {
+                        "type": "string",
+                        "description": "銘柄コード（英数字4文字）"},
+                    "doc_id": {
+                        "type": "string",
+                        "description": "書類ID（蓄積書類索引の書類ID）"},
+                    "offset": {
+                        "type": "integer",
+                        "description": "本文の読み取り開始位置"
+                                       "（0始まり、任意）"},
+                },
+                "required": ["stock_code", "doc_id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "calculate",
             "description": (
                 "計算式を安全に計算し、結果を返す。四則演算・括弧・"

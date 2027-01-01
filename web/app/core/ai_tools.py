@@ -1,6 +1,7 @@
 """AI相談のアプリ内蔵ツール
 （web_search / web_fetch / read_result / get_jgb_10y_yield /
-get_edinet_financial_series / calculate）。
+get_edinet_financial_series / search_edinet_documents /
+get_edinet_document / calculate）。
 
 関心事ごとの実体は分割先モジュールに置く（Issue #420）。
 - ツール定義: core/ai_tool_definitions.py
@@ -13,6 +14,7 @@ get_edinet_financial_series / calculate）。
 - 自動取得禁止サイトの拒否リスト: core/ai_web_fetch_blocklist.py
 - 日本国債10年利回りの取得: core/ai_jgb_yield.py
 - 開示書類の財務系列の取得: core/ai_edinet_financials.py
+- 蓄積書類の索引・検索・取得: core/ai_edinet_documents.py
 
 このモジュールは web_fetch の取得経路（SSRF対策・リダイレクト・
 PDFフォールバック・保存付き実行）と execute_tool のディスパッチを
@@ -67,6 +69,8 @@ from app.core.ai_tool_results import (
 from app.core.ai_tool_runners import (
     _run_calculate as _run_calculate_impl,
     _run_edinet_financial_series as _run_edinet_financial_series_impl,
+    _run_get_edinet_document as _run_get_edinet_document_impl,
+    _run_search_edinet_documents as _run_search_edinet_documents_impl,
     _run_jgb_yield as _run_jgb_yield_impl,
     _run_read_result as _run_read_result_impl,
     _run_tool as _run_tool_impl,
@@ -145,6 +149,16 @@ def _run_calculate(args, consultation_id, phase=None):
 
 def _run_edinet_financial_series(args, consultation_id):
     return _run_edinet_financial_series_impl(
+        args, consultation_id, emit_event=emit_event)
+
+
+def _run_search_edinet_documents(args, consultation_id):
+    return _run_search_edinet_documents_impl(
+        args, consultation_id, emit_event=emit_event)
+
+
+def _run_get_edinet_document(args, consultation_id):
+    return _run_get_edinet_document_impl(
         args, consultation_id, emit_event=emit_event)
 
 
@@ -462,6 +476,10 @@ def execute_tool(name, arguments, consultation_id=None, phase=None):
         return _run_read_result(args, consultation_id)
     if name == "get_edinet_financial_series":
         return _run_edinet_financial_series(args, consultation_id)
+    if name == "search_edinet_documents":
+        return _run_search_edinet_documents(args, consultation_id)
+    if name == "get_edinet_document":
+        return _run_get_edinet_document(args, consultation_id)
     if name == "get_jgb_10y_yield":
         return _run_jgb_yield(consultation_id)
     if name == "calculate":

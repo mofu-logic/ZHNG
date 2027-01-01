@@ -350,6 +350,12 @@ def _fake_context_values(monkeypatch):
                                "interest_rate/jgbcm.csv",
                  "fallback": False})
     monkeypatch.setattr(
+        ai_context, "fetch_document_index",
+        lambda code: {"status": "ok", "stock_code": code,
+                      "text": f"銘柄コード {code} の蓄積書類索引"
+                              "（テスト用）",
+                      "reason": None})
+    monkeypatch.setattr(
         ai_context, "fetch_financial_series",
         lambda code, **kwargs: {"status": "ok", "stock_code": code,
                       "text": f"銘柄コード {code} の開示書類の財務系列"
