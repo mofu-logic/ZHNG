@@ -14,18 +14,25 @@ MODES = ["/stocks/holdings", "/stocks/benefits",
 
 def test_kpi_cards_at_summary_top_and_not_in_stock_list(page, app_server):
     page.goto(app_server + "/summary")
+    # 見出しラベル「KPIカード」がカード群の上に出る（#1023）。
+    heading = page.get_by_role("heading", name="KPIカード", exact=True)
+    expect(heading).to_be_visible()
     cards = page.locator("#summary-kpis .kpis-configured .kpi")
     expect(cards.first).to_be_visible()
     assert cards.count() >= 1
-    # 最上段：KPIカードの上端が最初の節見出しより上にある。
+    # 最上段：見出しとKPIカードの上端が次の節見出しより上にある。
     pos = page.evaluate(
         """() => {
+          const label = [...document.querySelectorAll('main h2')]
+            .find(h => h.textContent.trim() === 'KPIカード');
           const kpi = document.querySelector('#summary-kpis');
-          const head = document.querySelector('main h2');
-          return {kpi: kpi.getBoundingClientRect().top,
+          const head = [...document.querySelectorAll('main h2')]
+            .find(h => h.textContent.trim() === '株式相場表の取り込み');
+          return {label: label.getBoundingClientRect().top,
+                  kpi: kpi.getBoundingClientRect().top,
                   head: head.getBoundingClientRect().top};
         }""")
-    assert pos["kpi"] < pos["head"], pos
+    assert pos["label"] < pos["kpi"] < pos["head"], pos
 
     for path in MODES:
         page.goto(app_server + path)

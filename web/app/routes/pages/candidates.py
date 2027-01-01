@@ -14,8 +14,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from app.config import JST
 from app.core.judgments import normalize_policy
 from app.core.list_columns import CANDIDATE_COLUMNS, list_view_context
+from app.core.stock_list import latest_holding_price_at
 from app.core.stock_list_csv import csv_text
 from app.db import db
+from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
@@ -107,6 +109,9 @@ def candidates_page(request: Request):
         all_rows = _load_rows(conn, *saved_sort(request, "candidates"))
         rows = (_load_rows(conn, *saved_sort(request, "candidates"),
                            filters) if active else all_rows)
+        # 現在値の時点表示は他モードと同一の定義・文言で出す
+        # （Issue #1023）。
+        price_at = latest_holding_price_at(conn)
     editor = {
         r["code"]: dict(policy=r["policy"], memo=r["memo"],
                         target_price=r["target_price"],
@@ -128,6 +133,8 @@ def candidates_page(request: Request):
     return templates.TemplateResponse(
         request, "candidates.html",
         dict(rows=rows, editor=editor, filter_state=state,
+             price_at=price_at,
+             nightly_batch_start_time=NIGHTLY_BATCH_START_TIME,
              filter_active=active,
              **list_view_context(request, "candidates")),
     )

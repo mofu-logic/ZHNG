@@ -3,6 +3,7 @@
 {% from "_macros.html" import benefit_cell, code_link, memo_tip %}
 {% block content %}
 <h1 class="visually-hidden">銘柄一覧</h1>
+{% include "_price_at_note.html" %}
 {% include "_stock_list_tabs.html" %}
 {% with candidate_on_registered="candidateRegistered" %}{% include "_candidate_register.html" %}{% endwith %}
 <div class="filters mt-12">

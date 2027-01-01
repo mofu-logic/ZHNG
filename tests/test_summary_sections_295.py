@@ -30,6 +30,7 @@ from app.config import JST
 from conftest import seed_settings, seed_stock_holding
 
 EXPECTED_ORDER = [
+    "KPIカード",
     "株式相場表の取り込み",
     "銘柄の騰落数",
     "値動きの大きかった銘柄 Top10",
