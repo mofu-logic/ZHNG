@@ -479,7 +479,9 @@
   // triggers get .tip-memo-wide, e.g. a screening reason). Both
   // sit under the trigger (8px / 6px gap),
   // clamped to the screen edges and flipped above when they would
-  // overflow the bottom. The wiring is delegated to the document:
+  // overflow the bottom. A long help explanation (.help.tip-wide,
+  // explicitly marked at the call site) gets the 420px variant
+  // (.tip-help-wide, #1004). The wiring is delegated to the document:
   // triggers replaced by partial updates or created dynamically
   // keep working without re-wiring. Esc dismisses the bubble until
   // the pointer / focus leaves the trigger. Browsers without the
@@ -521,6 +523,8 @@
     }
     if (el !== tooltipShownFor) {
       tooltipPopover.textContent = el.dataset.tip || '';
+      tooltipPopover.classList.toggle('tip-help-wide',
+        el.classList.contains('tip-wide'));
       tooltipPopover.classList.toggle('tip-memo', isMemoTip(el));
       tooltipPopover.classList.toggle('tip-memo-wide',
         el.classList.contains('memo-tip-wide'));

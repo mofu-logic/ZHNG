@@ -36,7 +36,7 @@ EXPECTED_CALLS = {
     "asset_trend_graph.html": 5,  # 属性行のヒント（#893）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
-    "component_catalog.html": 4,
+    "component_catalog.html": 5,
     "dashboard.html": 1,  # KPIカードのループ内（#780）
     "data.html": 1,             # tip-right、複数行 data-tip
     "orders.html": 1,           # 複数行 data-tip
@@ -338,7 +338,7 @@ def test_dashboard_renders_all_help_tips(client, db):
 def test_candidates_renders_tip_right_help(client, db):
     seed_settings(db)
     spans = _help_spans(client.get("/candidates").text)
-    assert ("help tip-right", CANDIDATES_TIP) in spans, spans
+    assert ("help tip-right tip-wide", CANDIDATES_TIP) in spans, spans
 
 
 def test_benefit_memos_renders_tip_right_help(client, db):
@@ -351,7 +351,7 @@ def test_data_renders_multiline_tip_right_help(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     spans = _help_spans(client.get("/data").text)
-    tip_right = [tip for cls, tip in spans if cls == "help tip-right"]
+    tip_right = [tip for cls, tip in spans if cls == "help tip-right tip-wide"]
     assert len(tip_right) == 1, spans
     expected = (
         "AIでの優待情報取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。" "\n"
