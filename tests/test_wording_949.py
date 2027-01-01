@@ -26,9 +26,9 @@ def test_user_pages_have_no_source_dependency_wording(client, db):
 
 
 def test_replacement_explains_missing_data(client, db):
+    # 購入候補の見出しヘルプは #1021 で外したため、その文言は無い。
     candidates = _page(client, "/candidates")
-    assert "開示日が古いまま" in candidates
-    assert "空欄になります" in candidates
+    assert "開示日が古いまま" not in candidates
     data = _page(client, "/data")
     assert "空欄か、直近に取り込めた値のまま" in data
 

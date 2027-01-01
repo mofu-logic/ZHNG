@@ -1,6 +1,6 @@
 """Issue #956/#1015: 優待モードと優待編集の操作スモークテスト。
 
-銘柄一覧の保有モードから優待モードへタブで移るとKPI・投資信託が
+銘柄一覧の保有モードから優待モードへタブで移ると投資信託が
 無く優待の列が出て、「優待を編集」で保存まで通ること。列の表示は
 モードごとに保存され、開き直しても残ること。購入候補モードでも
 優待の詳細列を列表示で出して保存できること。
@@ -31,8 +31,9 @@ def _header(page, table, name):
 def test_holdings_benefit_mode_edit_and_persistence(page, app_server):
     page.goto(app_server + "/")
     expect(page.locator(ROWS)).to_have_count(3)
-    # 通常モード: KPIが見え、優待更新日は隠れている。
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    # 通常モード: KPIカードは無く（#1021）、優待更新日は隠れている。
+    expect(page.locator("#holdings-kpis")).to_be_hidden()
+    expect(page.locator(".kpis-configured")).to_be_hidden()
     expect(_header(page, "#holdings", "優待更新日")).to_be_hidden()
     expect(_header(page, "#holdings", "優待")).to_be_visible()
 
@@ -78,9 +79,9 @@ def test_holdings_benefit_mode_edit_and_persistence(page, app_server):
     expect(_header(page, "#stock-benefits", "優待更新日"))\
         .to_be_visible()
 
-    # 保有モードへ戻すとKPIが戻り、優待モード側の保存は残る。
+    # 保有モードへ戻してもKPIは無く、優待モード側の保存は残る。
     page.locator('a.tab[href="/stocks/holdings"]').click()
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    expect(page.locator("#holdings-kpis")).to_be_hidden()
     expect(_header(page, "#holdings", "口座")).to_be_visible()
     page.locator('a.tab[href="/stocks/benefits"]').click()
     expect(_header(page, "#stock-benefits", "権利確定月"))\

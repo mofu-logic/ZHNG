@@ -35,14 +35,13 @@ EXPECTED_CALLS = {
     "_investment_trusts_section.html": 1,  # tip-right（#838）
     "asset_trend_graph.html": 7,  # 属性行のヒント（#893、#1008で上昇率2件追加）
     "benefit_memos.html": 1,    # tip-right
-    "candidates.html": 1,       # tip-right
     "component_catalog.html": 5,
-    "dashboard.html": 1,  # KPIカードのループ内（#780）
+    "summary.html": 1,  # KPIカードのループ内（#780、表示先は #1021）
     "data.html": 1,             # tip-right、複数行 data-tip
     "orders.html": 1,           # 複数行 data-tip
 }
 
-DASHBOARD_TIPS = [
+SUMMARY_KPI_TIPS = [
     "保有している全銘柄について「現在値 × 保有株数」を合計した、"
     "今の時価での評価額です。",
     "投資信託の表の評価額（保有口数 × 基準価額（1万口あたり）"
@@ -325,20 +324,27 @@ def test_multiline_tip_text_preserved_in_data_template():
 # ------------------------------------------------- 画面描画（回帰担保）
 
 
-def test_dashboard_renders_all_help_tips(client, db):
+def test_summary_renders_kpi_help_tips(client, db):
+    seed_settings(db)
+    spans = _help_spans(client.get("/summary").text)
+    # KPIカードの「？」が最上段に並ぶ（#1021）。
+    assert spans[:len(SUMMARY_KPI_TIPS)] == [
+        ("help", tip) for tip in SUMMARY_KPI_TIPS
+    ], spans
+
+
+def test_dashboard_renders_trust_help_tip(client, db):
     seed_settings(db)
     spans = _help_spans(client.get("/").text)
-    # KPIカードの「？」の後に、投資信託の見出しの「？」が続く（#838）
-    assert spans == (
-        [("help", tip) for tip in DASHBOARD_TIPS]
-        + [("help tip-right", TRUST_TIP)]
-    ), spans
+    # 銘柄一覧に残るのは投資信託の見出しの「？」（#838、#1021）。
+    assert spans == [("help tip-right", TRUST_TIP)], spans
 
 
-def test_candidates_renders_tip_right_help(client, db):
+def test_candidates_has_no_pagehead_help(client, db):
+    # 「銘柄一覧 ?」は外した（#1021）。
     seed_settings(db)
     spans = _help_spans(client.get("/candidates").text)
-    assert ("help tip-right tip-wide", CANDIDATES_TIP) in spans, spans
+    assert ("help tip-right tip-wide", CANDIDATES_TIP) not in spans, spans
 
 
 def test_benefit_memos_renders_tip_right_help(client, db):

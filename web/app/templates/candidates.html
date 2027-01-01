@@ -1,12 +1,8 @@
 {% extends "base.html" %}
 {% block title_suffix %} - 銘柄一覧{% endblock %}
-{% from "_macros.html" import benefit_cell, code_link, memo_tip, help_tip %}
+{% from "_macros.html" import benefit_cell, code_link, memo_tip %}
 {% block content %}
-<div class="pagehead">
-  <h1>銘柄一覧</h1>
-  {{ help_tip("リサーチ中の銘柄です。銘柄コード（完全一致）を入力すると、登録済み銘柄・銘柄マスタ・株式相場表由来の情報（名証・福証・札証のみの銘柄や上場直後の銘柄も含みます）と株式相場表の最新終値で登録します。マスタに無い銘柄は相場表由来の情報だけで登録され、配当予想や指標は空欄になります。登録した銘柄は夜間バッチの反映対象にも追加され、情報が更新されます。
-1株配当は会社予想です。直近の修正開示がまだ反映されていない場合は、開示日が古いままになります。PBR・自己資本比率・ROEは直近年度と最新終値から計算した値で、計算に使う値がない項目は空欄になります。", tip_right=true, wide=true) }}
-</div>
+<h1 class="visually-hidden">銘柄一覧</h1>
 {% include "_stock_list_tabs.html" %}
 {% with candidate_on_registered="candidateRegistered" %}{% include "_candidate_register.html" %}{% endwith %}
 <div class="filters mt-12">

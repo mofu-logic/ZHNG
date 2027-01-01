@@ -27,9 +27,9 @@ TEMPLATES_DIR = REPO_ROOT / "web" / "app" / "templates"
 APP_CSS = REPO_ROOT / "web" / "app" / "static" / "app.css"
 DESIGN_MD = REPO_ROOT / "DESIGN.md"
 
+# 購入候補は見出し行自体を外した（#1021）ため対象外。
 PAGEHEAD_TEMPLATES = [
     "benefit_memos.html",
-    "candidates.html",
     "data.html",
 ]
 
@@ -83,7 +83,7 @@ def test_rendered_pages_use_pagehead(client, db):
     from conftest import seed_settings
 
     seed_settings(db)
-    for path in ("/benefit-memos", "/candidates", "/data"):
+    for path in ("/benefit-memos", "/data"):
         r = client.get(path)
         assert r.status_code == 200, (path, r.status_code)
         assert 'class="pagehead"' in r.text, (

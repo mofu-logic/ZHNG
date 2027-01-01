@@ -47,8 +47,9 @@ def test_dashboard_yield_headers_and_kpi_labels(client, db):
     assert 'data-column-label="優待込み利回り"' in page
     # 利回りフィルタは種別ごとの2行1枠（#788）
     assert "<span>優待込み利回り（%）</span>" in page
-    # KPIラベル（並び順も含めて固定する）
-    labels = re.findall(r'<div class="k">([^<]+)', page)
+    # KPIラベル（並び順も含めて固定する。表示先はサマリー最上段 #1021）
+    labels = re.findall(r'<div class="k">([^<]+)',
+                        client.get("/summary").text)
     assert labels == [
         "保有株 評価額合計",
         "投資信託 評価額合計",

@@ -123,9 +123,9 @@ def test_stock_list_tabs_modes_and_actions(page, app_server, db_url):
             .includes(text))""")
     assert tab_labels == [label for label, _path in MODES]
 
-    # 保有: 3行・KPI・投資信託・保有の主アクション。
+    # 保有: 3行・投資信託・保有の主アクション。KPIは無い（#1021）。
     expect(_rows(page)).to_have_count(3)
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    expect(page.locator("#holdings-kpis")).to_be_hidden()
     expect(page.locator(
         "#investment-trusts-section")).to_be_visible()
     expect(page.get_by_role(
@@ -174,7 +174,7 @@ def test_stock_list_tabs_modes_and_actions(page, app_server, db_url):
     row_1111 = _rows(page).filter(has_text="1111")
     expect(row_1111).to_have_count(1)
     expect(row_1111).to_contain_text("900")
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    expect(page.locator("#holdings-kpis")).to_be_hidden()
     expect(page.get_by_role(
         "button", name="保有銘柄の追加", exact=True)).to_be_visible()
     expect(page.locator("#candidate-code")).to_be_visible()

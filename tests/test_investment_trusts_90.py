@@ -223,14 +223,17 @@ def test_page_and_server_side_sort(client, db):
     assert r.status_code == 200, r.text
     html = r.text
     assert 'href="/investment-trusts"' not in html
-    for text in ("株式", "投資信託", "保有株 評価額合計",
-                 "投資信託 評価額合計", "損益合計額",
-                 "年間分配金予想", "投資信託の追加",
+    for text in ("株式", "投資信託", "投資信託の追加",
                  "投資信託のインポート", "ファンド", "証券会社",
                  "保有口数", "基準価額", "データ更新日", "評価額",
                  "平均取得額", "損益額", "分配金", "分配金の取扱い",
                  "テスト全世界株式ファンド", "テスト債券ファンド"):
         assert text in html, text
+    # KPIカードはサマリー最上段（#1021）。
+    summary = client.get("/summary").text
+    for text in ("保有株 評価額合計", "投資信託 評価額合計",
+                 "損益合計額", "年間分配金予想"):
+        assert text in summary, text
     assert 'class="sortable' in html
     assert "data-sort=" in html
     # サーバ側ソート：評価額の降順で大きい方が先に来る

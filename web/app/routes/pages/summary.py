@@ -16,6 +16,9 @@ from app.core.asset_history import (
     resolve_period,
 )
 from app.core.current_prices import prices_join_sql
+from app.core.investment_trusts import list_investment_trusts
+from app.core.kpi_cards import build_cards, load_config
+from app.core.stock_list import load_holding_items
 from app.core.yield_change import dividend_yield_pct, price_change
 from app.db import db
 from app.formatting import fnum
@@ -27,7 +30,7 @@ from app.services import (
     industry_colors,
     industry_shades,
 )
-from app.settings import app_config
+from app.settings import app_config, get_settings
 from app.templating import templates
 
 router = APIRouter()
@@ -244,6 +247,13 @@ def summary(request: Request):
             request.query_params.get("period"),
             request.cookies.get(COOKIE_NAME))
         asset_history = load_asset_history(conn, asset_period)
+        # KPIカードは最上段に出す（Issue #1021）。全保有が対象で、
+        # 値と補足の組み立ては core.kpi_cards が正（設定画面と共通）。
+        kpi_config = load_config(conn)
+        all_items, _price_at = load_holding_items(conn, {}, "", "")
+        kpi_cards, kpi_notes = build_cards(
+            all_items, list_investment_trusts(conn),
+            get_settings(conn), kpi_config)
     industry_chart = _industry_chart(industry_rows)
     counts = _mover_counts(movers)
     holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
@@ -266,5 +276,8 @@ def summary(request: Request):
             quotation_imports=quotation_imports,
             asset_history=asset_history,
             asset_periods=PERIODS,
+            kpi_cards=[c for c in kpi_cards if c["visible"]],
+            kpi_columns=kpi_config["columns"],
+            kpi_notes=kpi_notes,
         ),
     )

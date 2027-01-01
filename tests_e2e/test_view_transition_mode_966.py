@@ -26,10 +26,10 @@ def _vt_count(page):
 
 def test_holdings_benefit_mode_navigates(page, app_server):
     page.goto(app_server + "/stocks/holdings")
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    expect(page.locator("#investment-trusts-section")).to_be_visible()
     page.locator('a.tab[href="/stocks/benefits"]').click()
     expect(page).to_have_url(app_server + "/stocks/benefits")
-    expect(page.locator("#holdings-kpis")).to_be_hidden()
+    expect(page.locator("#investment-trusts-section")).to_be_hidden()
 
 
 def test_orders_tab_uses_view_transition(page, app_server):
@@ -45,7 +45,7 @@ def test_orders_tab_uses_view_transition(page, app_server):
 def test_reduced_motion_switches_without_transition(page, app_server):
     page.emulate_media(reduced_motion="reduce")
     page.goto(app_server + "/stocks/holdings")
-    expect(page.locator("#holdings-kpis")).to_be_visible()
+    expect(page.locator("#investment-trusts-section")).to_be_visible()
     page.locator('a.tab[href="/stocks/benefits"]').click()
     expect(page).to_have_url(app_server + "/stocks/benefits")
-    expect(page.locator("#holdings-kpis")).to_be_hidden()
+    expect(page.locator("#investment-trusts-section")).to_be_hidden()

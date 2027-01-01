@@ -66,10 +66,10 @@ def test_benefit_memos_page_has_no_company_name(client, db):
 
 # --- A-2: avg_price is 平均取得単価 outside the buy-lot form ---------
 
-def test_dashboard_kpi_tooltip_uses_average_price(client, db):
+def test_summary_kpi_tooltip_uses_average_price(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/").text
+    page = client.get("/summary").text
     assert "1株配当 ÷ 平均取得単価" in page
     assert "1株配当 ÷ 取得単価" not in page
 

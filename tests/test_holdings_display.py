@@ -71,7 +71,8 @@ def test_dashboard_labels_use_new_name(client, db):
 def test_kpi_labels_unchanged(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/").text
+    # KPIカードはサマリー最上段（#1021）。
+    page = client.get("/summary").text
     assert "保有株 評価額合計" in page
     assert "保有株数" in page  # KPI のツールチップ（株数の意）
 

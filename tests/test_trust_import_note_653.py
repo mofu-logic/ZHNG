@@ -463,8 +463,9 @@ def test_trust_profit_and_kpi_are_colored(client, db):
     # 株の損益と同じ pos / neg クラスで色付けする
     assert "class=\"num pos\">+46,913</td>" in page
     assert "class=\"num neg\">-" in page
-    # カードの損益合計額にも同じ色付けをする
-    assert re.search(r"損益合計額.*?class=\"v (pos|neg)\"", page, re.S)
+    # カードの損益合計額にも同じ色付けをする（サマリー最上段 #1021）。
+    summary = client.get("/summary").text
+    assert re.search(r"損益合計額.*?class=\"v (pos|neg)\"", summary, re.S)
 
 
 # --------------------------------------- レビュー要対応（PR #654）

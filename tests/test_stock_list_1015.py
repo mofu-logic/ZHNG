@@ -381,8 +381,9 @@ def test_each_mode_population_and_visible_columns(client, db):
 def test_mode_sections_and_main_actions(client, db):
     _seed(db)
     pages = {mode: _get(client, f"/stocks/{mode}") for mode in MODES}
-    # 保有: KPI・投資信託・保有の追加／インポート。候補登録は無い。
-    assert _kpi_visible(pages["holdings"])
+    # 保有: 投資信託・保有の追加／インポート。候補登録は無い。
+    # KPIカードはサマリーへ移したため全モードで出ない（#1021）。
+    assert not _kpi_visible(pages["holdings"])
     assert _section_visible(pages["holdings"],
                             "investment-trusts-section")
     assert _visible_action(pages["holdings"], "保有銘柄の追加")
@@ -403,8 +404,8 @@ def test_mode_sections_and_main_actions(client, db):
     for action in ("保有銘柄の追加", "保有銘柄のインポート",
                    "候補に登録"):
         assert not _visible_action(pages["benefits"], action), action
-    # すべて: KPI・投資信託・保有の追加／インポート・候補登録。
-    assert _kpi_visible(pages["all"])
+    # すべて: 投資信託・保有の追加／インポート・候補登録。
+    assert not _kpi_visible(pages["all"])
     assert _section_visible(pages["all"], "investment-trusts-section")
     assert _visible_action(pages["all"], "保有銘柄の追加")
     assert _visible_action(pages["all"], "保有銘柄のインポート")

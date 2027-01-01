@@ -1,6 +1,6 @@
 """KPIカードのグリッド等分割の操作スモークテスト（Issue #906）。
 
-設定画面で1行の表示項目数を1〜5に変え、保有銘柄一覧で列数と
+設定画面で1行の表示項目数を1〜5に変え、サマリー最上段で列数と
 上下段の幅がそろうこと、「？」がラベルの右隣にあることを
 実ブラウザで固定する。
 """
@@ -33,7 +33,7 @@ def test_kpi_grid_equal_division_for_each_column_setting(page, app_server):
                 lambda r: "/settings/kpi-cards" in r.url
                 and r.request.method == "PUT"):
             page.locator("#kpi-columns").select_option(str(columns))
-        page.goto(app_server + "/")
+        page.goto(app_server + "/summary")
         boxes = _card_boxes(page)
         assert len(boxes) >= columns + 1, (columns, boxes)
         rows = _rows(boxes)
@@ -53,7 +53,7 @@ def test_kpi_grid_equal_division_for_each_column_setting(page, app_server):
             lambda r: "/settings/kpi-cards" in r.url
             and r.request.method == "PUT"):
         page.locator("#kpi-columns").select_option("3")
-    page.goto(app_server + "/")
+    page.goto(app_server + "/summary")
     label = page.evaluate(
         """() => { const k = document.querySelector(
             '.kpis-configured .kpi .k');

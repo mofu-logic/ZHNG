@@ -54,7 +54,7 @@ def _kpi_value(body, label):
 def _kpi_section(body):
     start = body.find('<div class="kpis')
     assert start != -1
-    end = body.find('<div class="filters">', start)
+    end = body.find('<h2>', start)
     assert end != -1
     return body[start:end]
 
@@ -65,7 +65,7 @@ def test_dashboard_avg_yield_now_excludes_missing_price(client, db):
     seed_stock_holding(db)
     # B: avg 500 / priceなし / div 25 -> buy 5.00%, now は計算できない
     seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=500, price=None, dividend=25)
-    r = client.get("/")
+    r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
     assert _kpi_value(body, "平均配当利回り") == "4.00%"
@@ -81,7 +81,7 @@ def test_dashboard_avg_yield_buy_excludes_missing_avg_price(client, db):
     seed_stock_holding(db)
     # B: avg 0 / price 500 / div 25 -> now 5.00%, buy は計算できない
     seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=0, price=500, dividend=25)
-    r = client.get("/")
+    r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
     assert _kpi_value(body, "平均取得利回り") == "5.00%"
@@ -96,7 +96,7 @@ def test_dashboard_avg_yield_includes_zero_dividend(client, db):
     seed_stock_holding(db)
     # B: 配当0（無配）は利回り0として含める（除かない）
     seed_stock_holding(db, code="8888", name="テスト銘柄B", avg_price=500, price=1000, dividend=0)
-    r = client.get("/")
+    r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
     assert _kpi_value(body, "平均配当利回り") == "2.00%"
@@ -108,7 +108,7 @@ def test_dashboard_avg_yield_includes_zero_dividend(client, db):
 def test_dashboard_avg_yield_now_all_missing_shows_dash(client, db):
     seed_settings(db)
     seed_stock_holding(db, price=None)
-    r = client.get("/")
+    r = client.get("/summary")
     assert r.status_code == 200
     body = r.text
     value_now = _kpi_value(body, "平均配当利回り")

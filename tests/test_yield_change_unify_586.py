@@ -313,8 +313,10 @@ def test_dashboard_no_dividend_blank_excluded_from_average(client, db):
     assert nums[_Y_NOW] == "0.00%"
     assert nums[_YB_NOW] == "0.00%"
     # 平均は 1111（現在値5.00%／買値10.00%）と 3333（0.00%）だけ。
-    assert _kpi_value(body, "平均配当利回り") == "2.50%"
-    assert _kpi_value(body, "平均取得利回り") == "5.00%"
+    # KPIカードはサマリー最上段（#1021）。
+    summary = client.get("/summary").text
+    assert _kpi_value(summary, "平均配当利回り") == "2.50%"
+    assert _kpi_value(summary, "平均取得利回り") == "5.00%"
 
 
 def test_dashboard_benefit_only_yb_total_shares_premise(client, db):

@@ -112,15 +112,16 @@ def test_update_settings_does_not_store_target_monthly_income(client, db):
 # ------------------------------------------- (b) ダッシュボードは再計算
 
 
-def test_dashboard_target_monthly_is_recalculated_not_stored(client, db):
-    """古い保存値が残っていてもダッシュボードの目標は再計算値になる。
+def test_summary_target_monthly_is_recalculated_not_stored(client, db):
+    """古い保存値が残っていてもサマリーの目標は再計算値になる。
 
     settings に target_monthly_income=999999 という実在しないはずの
     古い保存値を直接入れた状態でも、目標は
     2,700,000 × (1 − 0.20315) ÷ 12 = 179,291 と表示されること。
     """
     _seed_production_settings(db, with_stale_monthly=True)
-    r = client.get("/")
+    # KPIカードはサマリー最上段（#1021）。
+    r = client.get("/summary")
     assert r.status_code == 200
     assert "179,291" in r.text
     assert "999,999" not in r.text

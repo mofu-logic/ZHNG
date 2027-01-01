@@ -13,7 +13,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import ACCOUNT_TYPES, DISTRIBUTION_COURSES, JST
 from app.core.investment_trusts import list_investment_trusts
-from app.core.kpi_cards import build_cards, load_config
 from app.core.list_columns import MODE_COLUMNS, list_view_context
 from app.core.stock_list import (
     FILTER_KEYS,
@@ -29,13 +28,13 @@ from app.db import db
 from app.fetch_scheduler import NIGHTLY_BATCH_START_TIME
 from app.formatting import fnum
 from app.routes.pages.common import filter_state, initial_filter, saved_sort
-from app.settings import get_settings
 from app.templating import templates
 
 router = APIRouter()
 
-# KPI・投資信託・保有の主アクションを出すモード。優待は表だけ。
-_WITH_KPI_MODES = ("holdings", "all")
+# 投資信託・保有の主アクションを出すモード。優待は表だけ。
+# KPIカードはサマリー最上段へ移した（Issue #1021）。
+_WITH_HOLDINGS_MODES = ("holdings", "all")
 
 
 def _filter_state(qp):
@@ -62,14 +61,13 @@ def _stock_list_page(request, mode):
                   "all": "stock-all"}[mode]
     qp = initial_filter(request, meta_table, INPUT_KEYS)
     with db() as conn:
-        st = get_settings(conn)
         brokers = conn.execute(
             "SELECT name FROM brokers ORDER BY sort_order, name"
         ).fetchall()
         filters = filters_from_query(
             qp, broker_names={b["name"] for b in brokers})
         sort = saved_sort(request, meta_table)
-        # KPI は全保有が対象で、保存フィルタの影響を受けない。
+        # 全保有は優待編集の初期値などに使う。
         all_items, price_at = load_holding_items(
             conn, {}, *saved_sort(request, "holdings"))
         if mode == "holdings" and not filter_active(filters):
@@ -79,22 +77,14 @@ def _stock_list_page(request, mode):
                 conn, mode, filters, *sort)
         trust_view = list_investment_trusts(
             conn, *saved_sort(request, "investment-trusts"))
-        kpi_config = load_config(conn)
 
-    # KPIカードは設定の並び順で、表示ONのものだけを出す。
-    # 値と補足の組み立ては core.kpi_cards が正（設定画面と共通）。
-    kpi_cards, kpi_notes = build_cards(
-        all_items, trust_view, st, kpi_config)
     return templates.TemplateResponse(
         request,
         "dashboard.html",
-        dict(items=items, total_holdings=len(all_items),
+        dict(items=items,
              filter_active=filter_active(filters),
              filter_state=_filter_state(qp),
-             show_kpi=mode in _WITH_KPI_MODES,
-             kpi_cards=[c for c in kpi_cards if c["visible"]],
-             kpi_columns=kpi_config["columns"],
-             kpi_notes=kpi_notes,
+             show_holdings=mode in _WITH_HOLDINGS_MODES,
              price_at=price_at, accounts=list(ACCOUNT_TYPES),
              brokers=brokers, trust_rows=trust_view["items"],
              editor=[{**item,

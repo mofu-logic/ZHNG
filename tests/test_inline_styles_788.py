@@ -6,7 +6,7 @@
 例外（決めたもの）:
 - 部品見本の色見本（トークンそのものを色で示す見本。各トークンで
   色が違うため、クラス化するとトークン一覧の複写になる）
-- 保有銘柄一覧のKPI列数（--kpi-columns。設定値で決まるデータ駆動の値）
+- サマリー最上段のKPI列数（--kpi-columns。設定値で決まるデータ駆動の値）
 """
 import re
 from pathlib import Path
@@ -30,10 +30,10 @@ def _inline_styles():
 def test_inline_styles_only_exceptions_remain():
     found = _inline_styles()
     # 例外以外が残っていないこと
-    assert set(found) <= {"component_catalog.html", "dashboard.html"}, found
+    assert set(found) <= {"component_catalog.html", "summary.html"}, found
     for style in found.get("component_catalog.html", []):
         assert style.startswith("background:var(--color-"), style
-    assert found.get("dashboard.html") == ["--kpi-columns: {{ kpi_columns }}"]
+    assert found.get("summary.html") == ["--kpi-columns: {{ kpi_columns }}"]
 
 
 def test_aligned_classes_are_defined():

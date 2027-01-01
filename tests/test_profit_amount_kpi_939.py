@@ -28,7 +28,7 @@ NEW_NAMES = [
 
 def _kpi_region(page):
     start = page.index('class="kpis')
-    end = page.index("<h2>株式</h2>", start)
+    end = page.index("<h2>", start)
     return page[start:end]
 
 
@@ -57,7 +57,7 @@ def test_default_cards_include_new_four_after_totals(client, db):
     seed_settings(db)
     seed_stock_holding(db)  # 取得80,000 評価100,000 損益額+20,000
     _seed_trust(db)         # 取得16,000 評価20,000 損益額+4,000
-    page = client.get("/").text
+    page = client.get("/summary").text
     cards = _cards(_kpi_region(page))
     names = [c[0] for c in cards]
     # 保存なし初期値：新規4枚は表示ONで、損益合計額の直後に並ぶ
@@ -74,7 +74,8 @@ def test_default_cards_include_new_four_after_totals(client, db):
     assert by_name["投資信託 損益額"][1:] == ("¥+4,000", "1ファンド")
     assert by_name["投資信託 損益率"][1:] == (
         "+25.0%", "取得額 ¥16,000")
-    # 列名・フィルタ名は「損益額」。
+    # 列名・フィルタ名は「損益額」（銘柄一覧側）。
+    page = client.get("/").text
     assert '<label>損益額' in page
     assert 'data-sort="pnl"' in page and 'data-column-label="損益額"' in page
     assert 'data-sort="profit_yen">損益額</th>' in page
@@ -104,7 +105,7 @@ def test_saved_config_appends_new_cards_hidden_at_end(client, db):
     )
     db.commit()
     # 表示は変わらない（改名だけ反映）。
-    names = [c[0] for c in _cards(_kpi_region(client.get("/").text))]
+    names = [c[0] for c in _cards(_kpi_region(client.get("/summary").text))]
     assert names == ["損益合計額"]
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
@@ -122,7 +123,7 @@ def test_missing_price_excluded_and_zero_amounts(client, db):
     seed_stock_holding(
         db, code="8888", name="価格なし銘柄", avg_price=500,
         shares=100, price=None, dividend=None, benefit=None)
-    cards = {c[0]: c for c in _cards(_kpi_region(client.get("/").text))}
+    cards = {c[0]: c for c in _cards(_kpi_region(client.get("/summary").text))}
     assert cards["保有株 損益額"][1] == "¥0"
     assert cards["保有株 損益額"][2] == (
         "保有 1件（現在値未取得 1件を除く）")
@@ -139,7 +140,7 @@ def test_negative_amounts_and_rates_are_red(client, db):
     seed_settings(db)
     seed_stock_holding(db, avg_price=1000, price=800)  # -20,000
     _seed_trust(db, base=12000, avg=16000)             # -4,000
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     for name, value in (("保有株 損益額", "¥-20,000"),
                         ("保有株 損益率", "-20.0%"),
                         ("投資信託 損益額", "¥-4,000"),
@@ -153,7 +154,7 @@ def test_negative_amounts_and_rates_are_red(client, db):
 def test_new_card_helps_break_after_period(client, db):
     seed_settings(db)
     seed_stock_holding(db)
-    page = client.get("/").text
+    page = client.get("/summary").text
     for name in NEW_NAMES + ["損益合計額"]:
         m = re.search(
             re.escape(name) + r'.*?data-tip="([^"]*)"', page, re.S)

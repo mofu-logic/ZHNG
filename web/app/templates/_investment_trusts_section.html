@@ -251,14 +251,13 @@
       const saved = await apiJson(
         editingId ? 'PUT' : 'POST', url, payload,
         editingId ? '保存できませんでした' : '追加できませんでした');
-      // 再読み込みせず、行とKPIカード節をその場で差し替える（#832）。
+      // 再読み込みせず、行をその場で差し替える（#832）。
       if (saved && saved.id != null) {
         const idx = TRUSTS.findIndex(t => t.id === saved.id);
         if (idx >= 0) TRUSTS[idx] = saved; else TRUSTS.push(saved);
       }
       closeFormDialog(editDialog);
       await refreshTrustRows();
-      await refreshHoldingsKpis();
     });
   });
 
@@ -300,7 +299,6 @@
     TRUSTS = TRUSTS.filter(
       t => t.id !== Number(delBtn.dataset.deleteTrust));
     await refreshTrustRows();
-    await refreshHoldingsKpis();
   });
 
   const trustImportDialog = document.getElementById('trust-import-dialog');
@@ -373,7 +371,6 @@
       const listRes = await fetch('/api/v1/investment-trusts');
       if (listRes.ok) TRUSTS = await listRes.json();
       await refreshTrustRows();
-      await refreshHoldingsKpis();
     });
   });
 </script>
