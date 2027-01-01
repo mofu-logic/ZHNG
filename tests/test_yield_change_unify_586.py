@@ -176,7 +176,7 @@ def test_summary_movers_staggered_market_and_adjusted_prev_close(
     assert cells[3] == "1,050"
     assert cells[4] == "+5.00%"
     # 騰落数も同じ母集団で数える。
-    assert "値上がり銘柄数：2銘柄" in body
+    assert "値上り銘柄数：2銘柄" in body
     assert "値下がり銘柄数：0銘柄" in body
     assert "変わらず銘柄数：0銘柄" in body
 
@@ -200,7 +200,7 @@ def test_summary_movers_latest_row_without_close(client, db):
     assert cells[2] == "1,000"
     assert cells[3] == "1,000"
     assert cells[4] == "0.00%"
-    assert "値上がり銘柄数：1銘柄" in body
+    assert "値上り銘柄数：1銘柄" in body
     assert "変わらず銘柄数：1銘柄" in body
 
 

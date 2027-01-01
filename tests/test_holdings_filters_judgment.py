@@ -87,7 +87,7 @@ def _seed(db):
     db.execute(
         "INSERT INTO stock_judgments(code, policy, funding_target)"
         " VALUES ('1111', '配当・優待', FALSE),"
-        " ('2222', '値上がり', TRUE)"
+        " ('2222', '値上り', TRUE)"
     )
     db.commit()
 
@@ -264,7 +264,7 @@ def test_judgment_change_policy_updates_judgment_on_to_today(client, db):
         db, judgment_on=PAST, policy="配当", judgment_note="メモ",
         funding_target=False,
     )
-    body = _put(client, {"policy": "値上がり"})
+    body = _put(client, {"policy": "値上り"})
     assert body["judgment_on"] == _today_iso()
     assert _judgment_row(db)["judgment_on"] == _today()
 

@@ -22,6 +22,7 @@ from app.core.ai_screening_table import (
     screening_industries,
     sort_by_result,
 )
+from app.core.judgments import POLICY_PARTS, normalize_policy
 from app.db import db
 from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.templating import templates
@@ -57,7 +58,6 @@ _FILTER_KEYS = ("category", "policy", "policy_match", "industry",
     for mm in ("min", "max"))
 _CATEGORY_VALUES = ("held", "candidate", "both")
 _BENEFIT_VALUES = ("あり", "なし", "未設定", "廃止")
-_POLICY_PARTS = ("値上がり", "配当", "優待")
 
 
 def _filters_from_query(qp):
@@ -69,8 +69,10 @@ def _filters_from_query(qp):
     filters = dict(
         category=(qp.get("category")
                   if qp.get("category") in _CATEGORY_VALUES else None),
-        policy=[v for v in qp.getlist("policy")
-                if v in _POLICY_PARTS],
+        # 旧表記の保存フィルタ・URL も新表記に正規化する（#1017）。
+        policy=[v for v in (normalize_policy(v)
+                             for v in qp.getlist("policy"))
+                if v in POLICY_PARTS],
         policy_match=("all" if qp.get("policy_match") == "all"
                       else "any"),
         industry=qp.get("industry") or None,

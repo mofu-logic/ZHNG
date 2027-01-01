@@ -57,7 +57,7 @@
    buildLabeledCheckbox in base.html (label left-to-right with the
    checkbox first); the page script only collects the inputs.
    Order is POLICY_PARTS in base.html. #}
-{% macro policy_checks(selected=()) %}{% for part in ['値上がり', '配当', '優待'] %}<label class="choice-label"><input type="checkbox" value="{{ part }}"{% if part in selected %} checked{% endif %}>{{ part }}</label>{% endfor %}{% endmacro %}
+{% macro policy_checks(selected=()) %}{% for part in ['値上り', '配当', '優待'] %}<label class="choice-label"><input type="checkbox" value="{{ part }}"{% if part in selected %} checked{% endif %}>{{ part }}</label>{% endfor %}{% endmacro %}
 {# Benefit record months cell: 「3月・9月」、未入力は「―」
    (Issue #956). Shared by holdings / candidates benefit mode. #}
 {% macro benefit_months_cell(months) %}{% if months %}{{ months|map("string")|join("月・") }}月{% else %}―{% endif %}{% endmacro %}

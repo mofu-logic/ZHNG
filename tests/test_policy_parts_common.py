@@ -1,13 +1,13 @@
 """Policy checkboxes (POLICY_PARTS): one shared implementation.
 
-Issue #81: the policy parts list (値上がり / 配当 / 優待) and the
+Issue #81: the policy parts list (値上り / 配当 / 優待) and the
 checkbox generation code for the policy editor were spelled out
 twice -- once in candidates.html and once in master.html. This
 change moves both into the shared script in base.html, with no
 behaviour change:
 
 - POLICY_PARTS is defined exactly once, in base.html, in the
-  canonical order 値上がり -> 配当 -> 優待. Neither candidates.html
+  canonical order 値上り -> 配当 -> 優待. Neither candidates.html
   nor master.html keeps its own definition.
 - The checkbox generation (splitting the current policy on '・',
   building one checked-or-not checkbox per part) lives only in
@@ -56,7 +56,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = REPO_ROOT / "web" / "app" / "templates"
 
-POLICY_PARTS = ["値上がり", "配当", "優待"]
+POLICY_PARTS = ["値上り", "配当", "優待"]
 PAGE_TEMPLATES = ["candidates.html", "dashboard.html"]
 
 # The assignment that defines the parts list, in either spelling.
@@ -113,7 +113,7 @@ def test_policy_parts_canonical_order_in_base():
     base = _sources()["base.html"]
     assert _defined_parts(base) == POLICY_PARTS, (
         "the shared definition must list the parts in the "
-        "canonical order 値上がり -> 配当 -> 優待 (saving joins "
+        "canonical order 値上り -> 配当 -> 優待 (saving joins "
         "in this order)"
     )
 

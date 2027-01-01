@@ -22,7 +22,7 @@ from decimal import Decimal
 from app.config import JST
 from app.core.current_indicators import indicators_join_sql
 from app.core.current_prices import prices_join_sql
-from app.core.judgments import get_stock_judgment
+from app.core.judgments import get_stock_judgment, normalize_policy
 from app.core.yield_change import (
     benefit_yield_sql,
     dividend_yield_sql,
@@ -252,6 +252,8 @@ def update_candidate(conn, code, **fields):
     field actually changes.
     """
     fields = {k: v for k, v in fields.items() if k in _UPDATE_FIELDS}
+    if "policy" in fields:
+        fields["policy"] = normalize_policy(fields["policy"])
     row = conn.execute(
         "SELECT priority FROM candidates WHERE code = %s",
         (code,),

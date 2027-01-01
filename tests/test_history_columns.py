@@ -8,7 +8,7 @@ the implementation does not exist yet):
    (buildPolicyChecks / policyFromChecks over POLICY_PARTS), its
    label is shortened to 「方針」 (was 「購入方針」), and saving
    still stores the checked parts joined with '・' in POLICY_PARTS
-   order (値上がり -> 配当 -> 優待).
+   order (値上り -> 配当 -> 優待).
 2. A buy carries an order date (order_start_date) and an executed
    date (executed_date), mirroring sales. The buy form asks for
    both dates instead of the single 買付日 (purchase_date). The

@@ -22,6 +22,7 @@ from app.core.dividend_forecast import (
     dividend_join_sql,
     dividend_value_sql,
 )
+from app.core.judgments import POLICY_PARTS, normalize_policy
 from app.core.yield_change import (
     benefit_yield,
     benefit_yield_sql,
@@ -380,7 +381,6 @@ FILTER_KEYS = ("q", "policy", "policy_match", "account", "broker",
 # URL指定の読み替えだけに使い、新しい形では保存しない（#788）。
 LEGACY_YIELD_KEYS = ("yield_type", "yield_min", "yield_max")
 INPUT_KEYS = FILTER_KEYS + LEGACY_YIELD_KEYS
-_POLICY_PARTS = ("値上がり", "配当", "優待")
 _BENEFIT_STATUSES = ("未設定", "なし", "あり", "廃止")
 
 
@@ -420,8 +420,10 @@ def filters_from_query(qp, broker_names=None):
         broker = ""
     return dict(
         q=qp.get("q") or "",
-        policy=[v for v in qp.getlist("policy")
-                if v in _POLICY_PARTS],
+        # 旧表記の保存フィルタ・URL も新表記に正規化する（#1017）。
+        policy=[v for v in (normalize_policy(v)
+                             for v in qp.getlist("policy"))
+                if v in POLICY_PARTS],
         policy_match=("all" if qp.get("policy_match") == "all"
                       else "any"),
         account=account if account in ACCOUNT_TYPES else "",

@@ -16,7 +16,7 @@ def _read(*parts):
 def test_design_defines_name_column_min_width():
     design = _read("DESIGN.md")
     front = design.split("---")[1]
-    assert "version: 2.1" in front
+    assert "version: 2.2" in front
     assert "name-column-min-width: 280px" in front
     for phrase in (
         "| 名前列の最小幅 |",

@@ -30,6 +30,22 @@ JUDGMENT_FIELDS = (
     "judgment_note", "policy", "funding_target",
 )
 
+# 方針の語彙（この並びを正とする。DESIGN.md 方針チェックボックス）。
+POLICY_PARTS = ("値上り", "配当", "優待")
+
+
+def normalize_policy(policy):
+    """方針の旧表記「値上がり」を新表記「値上り」に正規化する（#1017）。
+
+    保存済みフィルタ（Cookie）・旧 CSV・旧表記の API 入力でも
+    壊れないよう、入口で受けた方針はここを通してから扱う。
+    複合値（値上がり・配当 等）も部分文字列置換で新表記になる。
+    None はそのまま返す。
+    """
+    if policy is None:
+        return None
+    return policy.replace("値上がり", "値上り")
+
 
 def get_stock_judgment(conn, code):
     """One stock judgment row (or None when there is no row yet)."""
@@ -85,6 +101,8 @@ def upsert_stock_judgment(conn, code, **fields):
     if stock is None:
         return False
     fields = {k: v for k, v in fields.items() if k in JUDGMENT_FIELDS}
+    if "policy" in fields:
+        fields["policy"] = normalize_policy(fields["policy"])
     if not fields:
         conn.execute(
             "INSERT INTO stock_judgments(code) VALUES (%s)"
@@ -122,7 +140,7 @@ def set_stock_policy(conn, code, policy):
     銘柄マスタの有無は問わない（購入候補・買い履歴だけの銘柄
     でも方針を持てるようにするため）。
     """
-    policy = policy or None
+    policy = normalize_policy(policy) or None
     current = get_stock_judgment(conn, code)
     if current is None and policy is None:
         return False
