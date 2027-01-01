@@ -25,6 +25,6 @@ def test_assets_add_delete_without_reload(client):
     # 保有評価額の取り込みもその場更新になった（#832）
     assert "location.reload" not in html
     assert "location.href" not in html
-    # 分類ごとに挿入用の行雛形がある（運用・現金・年金）
-    assert html.count("<template data-row-template>") == 3
+    # 分類ごとに挿入用の行雛形がある（運用・現金・年金・年間収入）
+    assert html.count("<template data-row-template>") == 4
     assert html.count("<p class=\"note\" data-empty-note") == 3

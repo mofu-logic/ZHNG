@@ -66,7 +66,7 @@ def test_yearly_table_static_header_has_scope():
     assert table is not None
     heads = table.find("thead").find_all("th")
     assert [th.get_text(strip=True) for th in heads] == [
-        "年齢（年目）", "年間出費", "公的年金収入"]
+        "年齢（年目）", "年間出費", "公的年金収入", "年間収入"]
     assert all(th.get("scope") == "col" for th in heads)
 
 

@@ -8,10 +8,13 @@
 付けない。確定拠出年金・iDeCoを含む年金資産は65歳で運用資産・
 現金資産側へ組み入れる。公的年金は資産に含めず、受給開始年齢
 から、65歳時点の受給見込額（円／月）に繰上げ・繰下げ調整を
-掛けた額を年間収入とする（Issue #865・#887）。調整率は
+掛けた額を公的年金収入とする（Issue #865・#887）。調整率は
 月当たりで、繰上げは1か月あたり0.4%減額、繰下げは1か月
 あたり0.7%増額。掛け金は終了年齢まで積む。住居費・個別費用はタイプと年数で年ごとに
-展開し、未完成行は計算に含めない。
+展開し、未完成行は計算に含めない。年間収入（配当・分配金・
+任意項目、Issue #1008）もタイプと年数で年ごとに展開し、
+配当と分配金にはそれぞれの上昇率を掛ける（他の項目には
+掛けない）。公的年金収入と年間収入は分けて扱う。
 
 組み合わせの保存と表示の組み立ては asset_trend_combinations が
 持つ。
@@ -85,13 +88,45 @@ def housing_expense_yen(items, year_index):
     return total
 
 
+def annual_income_yen(items, year_index,
+                      dividend_growth_percent=0.0,
+                      distribution_growth_percent=0.0):
+    """年間収入の year_index 年目（1年目=1）の年額。
+
+    タイプと年数で展開する（定期的は毎月／毎年の年額換算、
+    期間限定はその年目まで、将来開始はその年目以降、一度だけは
+    その年目に全額）。配当（kind=dividend）と分配金
+    （kind=distribution）にはそれぞれの上昇率を
+    (1+上昇率)^(年目-1) で掛け、他の項目には掛けない。
+    未完成行は含めない。項目の形の判定は core.incomes と同じ。
+    """
+    from app.core.incomes import annual_amount_yen
+
+    total = 0.0
+    for item in items:
+        amount = annual_amount_yen(item, year_index)
+        if not amount:
+            continue
+        if item.get("kind") == "dividend":
+            amount *= (1 + dividend_growth_percent / 100) ** (
+                year_index - 1)
+        elif item.get("kind") == "distribution":
+            amount *= (1 + distribution_growth_percent / 100) ** (
+                year_index - 1)
+        total += amount
+    return total
+
+
 def simulate(asset, living_annual_yen, housing_items,
-             tax_annual_yen, assumptions):
+             tax_annual_yen, assumptions, income_items=()):
     """1組み合わせ分の年次推移（開始年齢から100歳まで）を返す。
 
     asset は operating_yen／cash_yen／pension_assets_yen／
     monthly_contribution_yen／public_pension_monthly_yen を持つ。
     総資産はその年齢の初めの値、年間出費はその1年分とする。
+    income_items は年間収入の項目一覧で、配当・分配金の上昇率は
+    assumptions の dividend_growth_percent／
+    distribution_growth_percent（無ければ0%）を使う。
     """
     main = float(asset["operating_yen"] + asset["cash_yen"])
     pension_assets = float(asset["pension_assets_yen"])
@@ -117,16 +152,21 @@ def simulate(asset, living_annual_yen, housing_items,
                 asset["public_pension_monthly_yen"],
                 assumptions["pension_start_age"]))
             if age >= assumptions["pension_start_age"] else 0.0)
+        income = annual_income_yen(
+            income_items, year_index,
+            assumptions.get("dividend_growth_percent", 0.0),
+            assumptions.get("distribution_growth_percent", 0.0))
         rows.append({
             "age": age,
             "year_index": year_index,
             "expense_yen": expense,
             "pension_income_yen": pension_income,
+            "annual_income_yen": income,
             "total_yen": main + pension_assets,
         })
         if age == 100:
             break
-        main -= expense - pension_income
+        main -= expense - pension_income - income
         if age <= assumptions["contribution_end_age"]:
             contribution = asset["monthly_contribution_yen"] * 12
             if age < 65:

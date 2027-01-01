@@ -33,7 +33,7 @@ TEMPLATES = (
 # うち data.html と orders.html は data-tip が複数行。
 EXPECTED_CALLS = {
     "_investment_trusts_section.html": 1,  # tip-right（#838）
-    "asset_trend_graph.html": 5,  # 属性行のヒント（#893）
+    "asset_trend_graph.html": 7,  # 属性行のヒント（#893、#1008で上昇率2件追加）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
     "component_catalog.html": 5,

@@ -837,10 +837,58 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 未設定（NULL）があり得る。種類（`kind`）は項目名やIDから
 推測せず、保存時点の値を複製して持つ。
 
+### income_items（年間収入項目）
+
+公的年金以外の年間収入の基礎値（Issue #1008、ADR 054）。
+金額は手取り額で入力する前提。配当（`dividend`）と分配金
+（`distribution`）は必須項目として最上部に固定し、項目名変更・
+削除はできない。他は任意項目（`custom`）で、住居費・個別費用と
+同じ4タイプと年目指定を持つ。任意項目の定期的は毎月／毎年＋
+金額とする。入力途中の任意項目は未設定（NULL）のまま残して
+小計・グラフに含めない。小計は1年目の年額で、将来開始と
+一度だけは含めない（一度だけは別合計）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 項目ID |
+| `kind` | text | NN、既定 `custom`、CHECK | 種別（`dividend` 配当／`distribution` 分配金／`custom` 任意追加） |
+| `name` | text | NN | 項目名。配当・分配金は固定、任意項目は編集可能（入力途中は空文字） |
+| `amount_yen` | bigint | CHECK >= 0（NULL可） | 金額（円）。配当・分配金は年額。任意項目の単位は `period` による。入力途中はNULL |
+| `period` | text | CHECK（NULL可） | 毎月／毎年（`monthly`／`annual`）。配当・分配金は `annual` 固定。一度だけと入力途中はNULLがあり得る。タイプ切替後も保持する |
+| `item_type` | text | CHECK（NULL可） | タイプ（`periodic` 定期的／`until` 期間限定／`from` 将来開始／`once` 一度だけ）。配当・分配金は `periodic` 固定 |
+| `years` | integer | CHECK >= 1（NULL可） | 年数（〇年目まで／〇年目以降／〇年目に）。定期的と入力途中はNULL |
+| `imported_at` | timestamptz | | 配当予想・分配金予想を取り込んだ時点。手で金額を直すと消える |
+| `sort_order` | integer | NN、既定 0 | 並び順。配当・分配金は常時最上部に置き、任意項目はこの順に続ける |
+
+初期項目（配当・分配金）はアプリが初回だけ用意する
+（`settings` の `income_items_initialized` で判定）。
+
+### saved_income_states（保存済み年間収入）／saved_income_state_items（保存済み年間収入の項目）
+
+年間収入を名前をつけて保存したもの（ADR 054）。資産の保存とは
+分けて収入だけ独立に持ち、現在の年間収入（`income_items`）とは
+独立に項目一覧を丸ごと複製して持つ。対象日は持たず、保存日時は
+内部の記録として自動で残す。小計・年ごとの合計は項目から
+導出する。完成した行だけ保存でき、配当・分配金がそれぞれ
+1つずつ無ければ保存できない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 保存済み年間収入ID |
+| `name` | text | NN、UNIQUE | 名前（同じ名前では保存できない。「現在の年間収入」も使えない） |
+| `saved_at` | timestamptz | NN、既定 now() | 保存日時（上書き保存で更新。画面には出さない） |
+
+項目側（`saved_income_state_items`）は `state_id`（FK →
+`saved_income_states(id)` ON DELETE CASCADE）と、
+`income_items` と同じ `kind`／`name`／`amount_yen`／
+`period`／`item_type`／`years`／`sort_order` を持つ。
+完成した行だけのため `amount_yen` は NN で、`period` は
+一度だけでは未設定（NULL）があり得る。
+
 ### asset_trend_combinations（資産推移グラフの組み合わせ）
 
-資産推移グラフの組み合わせ（ADR 045）。資産／生活費／住居費・
-個別費用／税・社会保険の保存済みへの参照と試算の前提を
+資産推移グラフの組み合わせ（ADR 045）。資産／年間収入／生活費／
+住居費・個別費用／税・社会保険の保存済みへの参照と試算の前提を
 組み合わせごとに持つ。保存済みの内容は複製せず参照のまま
 使うため、参照列に外部キーは付けない（削除された参照は
 表示時に検出して「現在の○○」へ戻し、知らせる）。最大5つ、
@@ -854,6 +902,7 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `name` | text | NN | 組み合わせ名（最大30文字） |
 | `is_visible` | boolean | NN、既定 true | グラフに表示するか |
 | `asset_state_id` | integer | | 保存済み資産のID（NULLは「現在の資産」） |
+| `income_state_id` | integer | | 保存済み年間収入のID（NULLは「現在の年間収入」） |
 | `living_expense_state_id` | integer | | 保存済み生活費のID（NULLは「現在の生活費」） |
 | `housing_expense_state_id` | integer | | 保存済み住居費・個別費用のID（NULLは「現在の住居費・個別費用」） |
 | `tax_expense_state_id` | integer | | 保存済み税・社会保険のID（NULLは「現在の税・社会保険」） |
@@ -865,6 +914,8 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 税・社会保険の上昇率（年率%） |
 | `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢。試算の年間収入は、65歳時点の受給見込額（円／月）に繰上げ・繰下げ調整（月当たり。繰上げ1か月あたり0.4%減、繰下げ1か月あたり0.7%増。65歳との差を月数に換算）を掛けて月額×12×調整係数とし、円未満は四捨五入する（#887） |
 | `contribution_end_age` | integer | NN、CHECK 20〜100 | 確定拠出年金・iDeCoの掛け金の終了年齢 |
+| `dividend_growth_percent` | double precision | NN、既定 0、CHECK -5〜20 | 配当の上昇率（年率%。初期値0%。資産と収入画面の表示用上昇率とは連動しない） |
+| `distribution_growth_percent` | double precision | NN、既定 0、CHECK -5〜20 | 分配金の上昇率（年率%。初期値0%。資産と収入画面の表示用上昇率とは連動しない） |
 | `sort_order` | integer | NN、既定 0 | 組み合わせの並び順（線の色・線種の割り当て順） |
 
 ### quotation_imports（株式相場表の取り込み記録）
@@ -931,6 +982,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
+| `income_items_initialized` | 文字列 | （行なし） | 年間収入の必須項目（配当・分配金）を用意済みであることの印 |
 | `asset_trend_editing_combination_id` | 文字列 | （行なし） | 資産推移グラフで編集中の組み合わせID。行が無い・消えた組み合わせを指す場合は先頭の組み合わせ |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
 | `hide_result_dialog` | 真偽 | false | 操作結果のダイアログを表示しない。ONで成功結果ダイアログを対象名入りのトーストに置き換える（確認・エラー・インポート結果は常時表示） |

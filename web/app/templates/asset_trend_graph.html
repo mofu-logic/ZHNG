@@ -3,7 +3,7 @@
 {% block title_suffix %} - 資産推移グラフ{% endblock %}
 {% block content %}
 <h1>資産推移グラフ</h1>
-<p class="note">保存した資産と費用の組み合わせから、100歳までの総資産の推移を描きます。</p>
+<p class="note">保存した資産と費用と年間収入の組み合わせから、100歳までの総資産の推移を描きます。</p>
 
 <div id="trend-notices"></div>
 <div id="trend-error" class="inline-error" role="alert"></div>
@@ -40,6 +40,10 @@
           <select id="edit-asset" class="input-w190"></select>
         </div>
         <div class="lg-field attr-grow">
+          <label for="edit-income">年間収入</label>
+          <select id="edit-income" class="input-w190"></select>
+        </div>
+        <div class="lg-field attr-grow">
           <label for="edit-living">生活費</label>
           <select id="edit-living" class="input-w190"></select>
         </div>
@@ -74,6 +78,21 @@
           <label for="edit-cash-reserve">維持する現金枠</label>
           <div class="lg-unit"><input type="number" id="edit-cash-reserve" class="input-w130" min="0" step="10"><span>万円</span></div>
           {{ help_tip("緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。") }}
+        </div>
+      </div>
+    </div>
+    <div class="attr-row">
+      <div class="attr-head" aria-hidden="true"></div>
+      <div class="attr-fields">
+        <div class="lg-field">
+          <label for="edit-dividend-growth">配当の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-dividend-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+          {{ help_tip("年間収入の配当に掛けます。資産と収入画面の上昇率とは連動しません。配当を収入に入れる場合、運用利回りにも配当の分が含まれていると二重に数えることになります。") }}
+        </div>
+        <div class="lg-field">
+          <label for="edit-distribution-growth">分配金の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="edit-distribution-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+          {{ help_tip("年間収入の分配金に掛けます。資産と収入画面の上昇率とは連動しません。") }}
         </div>
       </div>
     </div>
@@ -128,6 +147,7 @@
     <ul class="trend-notes">
       <li>試算は100歳まで固定で、資産がマイナスになっても止めずに計算を続けます。</li>
       <li>費用の上昇率は、「生活費・住居費・個別費用」と「税・社会保険」の2区分でそれぞれ掛けます。住居費・個別費用の一度だけの費用にも、生活費・住居費・個別費用側の上昇率を掛けます。</li>
+      <li>年間収入は、タイプと年数で年ごとに展開して年間出費に充てます。配当と分配金には、それぞれの上昇率を掛けます。他の項目には上昇率を掛けません。公的年金収入とは分けて扱います。</li>
       <li>運用利回りは、「運用資産＋現金資産－維持する現金枠」と「年金資産」の2区分でそれぞれ掛けます。「維持する現金枠」は運用利回りの対象外で、資産がその枠以下になった分には運用益を付けません。</li>
       <li>確定拠出年金・iDeCoは年金資産として年金資産側の利回りを掛け、65歳で運用資産・現金資産側へ組み入れてからはそちらの利回りを掛けます。公的年金は資産に含めず、受給開始年齢から、65歳時点の受給見込額（円／月）に繰上げ・繰下げの調整を掛けた額を年間収入として年間出費に充てます。調整率は月当たりで、繰上げは1か月あたり0.4%減額、繰下げは1か月あたり0.7%増額です。調整後の年間収入は受給開始以降、固定額とします。確定拠出年金・iDeCoの掛け金は資産に保存された月額を、終了年齢まで積みます。</li>
     </ul>
@@ -144,12 +164,12 @@
     <p class="note" id="table-sub"></p>
     <div class="tblwrap">
       <table id="yearly-table">
-        <thead><tr id="yearly-head"><th scope="col">年齢（年目）</th><th class="num series-col-head" scope="col">年間出費</th><th class="num series-col-head" scope="col">公的年金収入</th></tr></thead>
+        <thead><tr id="yearly-head"><th scope="col">年齢（年目）</th><th class="num series-col-head" scope="col">年間出費</th><th class="num series-col-head" scope="col">公的年金収入</th><th class="num series-col-head" scope="col">年間収入</th></tr></thead>
         <tbody id="yearly-body"></tbody>
       </table>
     </div>
     <ul class="trend-notes">
-      <li>住居費・個別費用は、タイプと年数で年ごとに展開します。たとえば家賃は5年目まで、旅行は毎年、冷蔵庫の買い替えは10年に一度、一度だけの不動産購入はその年に全額を出費にします。</li>
+      <li>住居費・個別費用と年間収入は、タイプと年数で年ごとに展開します。たとえば家賃は5年目まで、旅行は毎年、冷蔵庫の買い替えは10年に一度、一度だけの不動産購入はその年に全額を出費にします。</li>
       <li>総資産は、その年齢の初めの値です。年間出費は、その1年分です。</li>
     </ul>
   </div>
@@ -177,11 +197,13 @@
   'use strict';
   const MAX_COMBOS = 5;
   const COMBO_FIELDS = ['name', 'is_visible', 'asset_state_id',
-    'living_expense_state_id', 'housing_expense_state_id',
-    'tax_expense_state_id', 'start_age', 'yield_main_percent',
-    'yield_pension_percent', 'cash_reserve_yen',
-    'inflation_living_housing_percent', 'inflation_tax_percent',
-    'pension_start_age', 'contribution_end_age'];
+    'income_state_id', 'living_expense_state_id',
+    'housing_expense_state_id', 'tax_expense_state_id',
+    'start_age', 'yield_main_percent', 'yield_pension_percent',
+    'cash_reserve_yen', 'inflation_living_housing_percent',
+    'inflation_tax_percent', 'pension_start_age',
+    'contribution_end_age', 'dividend_growth_percent',
+    'distribution_growth_percent'];
   let view = null;
   // 編集中の組み合わせの下書き（#880）。保存済みは view.combinations
   // が持ち、編集は下書きだけを変えてプレビューで描き直す。
@@ -342,6 +364,8 @@
     const selections = [
       ['edit-asset', 'asset', '現在の資産',
        editing.asset_state_id],
+      ['edit-income', 'income', '現在の年間収入',
+       editing.income_state_id],
       ['edit-living', 'living_expenses', '現在の生活費',
        editing.living_expense_state_id],
       ['edit-housing', 'housing_individual',
@@ -375,6 +399,10 @@
       editing.pension_start_age;
     document.getElementById('edit-contrib-age').value =
       editing.contribution_end_age;
+    document.getElementById('edit-dividend-growth').value =
+      editing.dividend_growth_percent;
+    document.getElementById('edit-distribution-growth').value =
+      editing.distribution_growth_percent;
   }
 
   // 「グラフに表示」の切り替え。編集中は下書きに含め、編集中で
@@ -609,10 +637,10 @@
       s => s.combination_id === editing.id);
     document.getElementById('table-sub').textContent =
       editingShown
-        ? '5年ごとと100歳。色の付いた列（年間出費・公的年金収入・' +
+        ? '5年ごとと100歳。色の付いた列（年間出費・公的年金収入・年間収入・' +
           '総資産）は「' + editing.name + '」の値です。' +
           '他の総資産はグラフに表示中の組み合わせです。'
-        : '5年ごとと100歳。色の付いた列（年間出費・公的年金収入）' +
+        : '5年ごとと100歳。色の付いた列（年間出費・公的年金収入・年間収入）' +
           'は「' + editing.name + '」の値です。' +
           '総資産はグラフに表示中の組み合わせです（「' +
           editing.name + '」はグラフに表示されていないため、' +
@@ -629,6 +657,7 @@
     head.innerHTML = '<th scope="col">年齢（年目）</th>' +
       '<th class="num series-col-head" scope="col">年間出費</th>' +
       '<th class="num series-col-head" scope="col">公的年金収入</th>' +
+      '<th class="num series-col-head" scope="col">年間収入</th>' +
       view.series.map(s =>
         s.combination_id === editing.id
           ? '<th class="num series-col-head series-col-frame" scope="col">' +
@@ -659,6 +688,9 @@
         '<td class="num series-col">' +
         (row.pension_income_yen > 0
           ? fmtYenAsMan(row.pension_income_yen) : '—') + '</td>' +
+        '<td class="num series-col">' +
+        (row.annual_income_yen > 0
+          ? fmtYenAsMan(row.annual_income_yen) : '—') + '</td>' +
         row.totals.map(t => {
           const isEditing = t.combination_id === editing.id;
           const cls = 'num' +
@@ -736,6 +768,7 @@
       updateDraft({name: name});
     });
   [['edit-asset', 'asset_state_id'],
+   ['edit-income', 'income_state_id'],
    ['edit-living', 'living_expense_state_id'],
    ['edit-housing', 'housing_expense_state_id'],
    ['edit-tax', 'tax_expense_state_id'],
@@ -757,6 +790,10 @@
    ['edit-inflation-living-housing',
     'inflation_living_housing_percent', v => v, -5, 20],
    ['edit-inflation-tax', 'inflation_tax_percent', v => v, -5, 20],
+   ['edit-dividend-growth', 'dividend_growth_percent',
+    v => v, -5, 20],
+   ['edit-distribution-growth', 'distribution_growth_percent',
+    v => v, -5, 20],
    ['edit-pension-age', 'pension_start_age',
     v => Math.round(v), 60, 75],
    ['edit-contrib-age', 'contribution_end_age',

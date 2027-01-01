@@ -25,11 +25,14 @@ def _headers(table):
 def test_assets_page_table_form(client):
     soup = _soup(client, "/assets")
     tables = _tables(soup)
-    assert len(tables) == 3
+    # 資産の3分類＋年間収入（#1008）
+    assert len(tables) == 4
     assert _headers(tables[0]) == ["項目名", "金額", "操作"]
     assert _headers(tables[1]) == ["項目名", "金額", "操作"]
     # 掛け金列は年金資産の表だけ
     assert _headers(tables[2]) == ["項目名", "金額", "掛け金", "操作"]
+    assert _headers(tables[3]) == [
+        "項目名", "タイプ", "内容", "開始時の年額", "操作"]
     for table in tables:
         wrap = table.parent
         assert "tblwrap" in wrap.get("class", [])
