@@ -128,6 +128,7 @@ TABLES = [
     "quotation_master",
     "quotation_imports",
     "csv_import_presets",
+    "investment_trust_daily_records",
     "investment_trusts",
     "saved_asset_state_items",
     "saved_asset_states",

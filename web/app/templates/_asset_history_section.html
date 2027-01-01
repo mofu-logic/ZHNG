@@ -1,0 +1,240 @@
+{% from "_macros.html" import help_tip %}
+{# 資産の推移（Issue #980）。保有銘柄の業種別比率の上に置く。
+   株式と投資信託を1つのグラフに積み上げ面で出し、合計取得額は
+   破線、売買・積立の段差には◆を付ける。期間の絞り込みと期間
+   統計はサーバ側で計算し、切り替えは API で部分更新する
+   （ADR 008）。選んだ期間は Cookie に保存する。説明は本文に
+   置かず「？」へ寄せ、データがない場合の見え方を説明する。 #}
+<div class="pagehead">
+  <h2>資産の推移</h2>
+  {{ help_tip("株式と投資信託の評価額を積み上げた推移です。
+青い部分が株式、緑の部分が投資信託です。
+破線は合計取得額です。
+買付や売却、積立などで取得額が変わった日には◆の印が付きます。
+株式は価格の記録がある日以降だけ表示されます。
+投資信託は日次記録を始めた日以降だけ表示されます。
+記録がまだ1日分しかない間は、緑の部分は点で表示されます。
+データがない期間は線を切って表示します。
+期間統計は株式と投資信託の両方がある範囲で計算します。
+選んだ期間にデータが満たない場合は、ある分だけ表示し、対象期間に実際の範囲を示します。
+価格が無い銘柄は評価額に含めません。", tip_right=true) }}
+</div>
+<div class="section-body" id="asset-history-section">
+  <div class="tabs asset-history-tabs" role="group" aria-label="資産の推移の期間">
+    {% for key, label, _months in asset_periods %}
+    <button type="button" {% if key == asset_history.period %}class="tab active"{% else %}class="tab"{% endif %} data-period="{{ key }}" aria-pressed="{{ 'true' if key == asset_history.period else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+  <div class="asset-history-stats" id="asset-history-stats">
+    <span>対象期間 <strong id="asset-stat-range">{% if asset_history.stats.from %}{{ asset_history.stats.from }} 〜 {{ asset_history.stats.to }}{% else %}―{% endif %}</strong></span>
+    <span>期首評価額 <strong id="asset-stat-first">{% if asset_history.stats.first_value is not none %}¥{{ asset_history.stats.first_value|yen }}{% else %}―{% endif %}</strong></span>
+    <span>現在評価額 <strong id="asset-stat-current">{% if asset_history.stats.current_value is not none %}¥{{ asset_history.stats.current_value|yen }}{% else %}―{% endif %}</strong></span>
+    <span>期間中の増減（売買含む） <strong id="asset-stat-change" class="{% if asset_history.stats.change is not none %}{{ 'pos' if asset_history.stats.change >= 0 else 'neg' }}{% endif %}">{% if asset_history.stats.change is not none %}{{ '+' if asset_history.stats.change > 0 else '−' if asset_history.stats.change < 0 else '' }}¥{{ asset_history.stats.change|abs|yen }}{% else %}―{% endif %}</strong></span>
+    <span>現在の損益額 <strong id="asset-stat-profit" class="{% if asset_history.stats.profit is not none %}{{ 'pos' if asset_history.stats.profit >= 0 else 'neg' }}{% endif %}">{% if asset_history.stats.profit is not none %}{{ '+' if asset_history.stats.profit > 0 else '−' if asset_history.stats.profit < 0 else '' }}¥{{ asset_history.stats.profit|abs|yen }}{% else %}―{% endif %}</strong></span>
+    <span>損益率 <strong id="asset-stat-profit-rate" class="{% if asset_history.stats.profit_rate is not none %}{{ 'pos' if asset_history.stats.profit_rate >= 0 else 'neg' }}{% endif %}">{{ asset_history.stats.profit_rate|pcts }}</strong></span>
+  </div>
+  <div class="asset-history-legend">
+    <span class="asset-history-legend-item"><span class="asset-history-sw-area" data-swatch-bg="{{ asset_history.palette[2] }}"></span>株式</span>
+    <span class="asset-history-legend-item"><span class="asset-history-sw-area" data-swatch-bg="{{ asset_history.palette[5] }}"></span>投資信託</span>
+    <span class="asset-history-legend-item"><span class="asset-history-sw-dash" data-swatch-border="{{ asset_history.palette[6] }}"></span>合計取得額</span>
+    <span class="asset-history-legend-item asset-history-marker-legend" aria-label="買付・売却・積立などの日">◆</span>
+  </div>
+  <div class="note{% if asset_history.dates %} is-hidden{% endif %}" id="asset-history-empty">資産の推移のデータがありません。</div>
+  <div class="chart-scroll{% if not asset_history.dates %} is-hidden{% endif %}" id="asset-history-chart-wrap">
+    <div class="chart-box">
+      <div class="asset-history-chart-box" role="img" aria-label="株式と投資信託の評価額を積み上げた面グラフ。期間の増減と損益は上の統計にもあります。"><canvas id="asset-history-chart"></canvas></div>
+    </div>
+  </div>
+  <div class="inline-error is-hidden" id="asset-history-error"></div>
+</div>
+<script src="/static/chart.umd.min.js"></script>
+<script>
+(function () {
+  var section = document.getElementById('asset-history-section');
+  var errorBox = document.getElementById('asset-history-error');
+  var chart = null;
+  section.querySelectorAll('[data-swatch-bg]')
+    .forEach(function (el) { el.style.background = el.dataset.swatchBg; });
+  section.querySelectorAll('[data-swatch-border]')
+    .forEach(function (el) { el.style.borderColor = el.dataset.swatchBorder; });
+
+  function fmtYen(value) {
+    return value === null || value === undefined ? '―'
+      : '¥' + Math.round(value).toLocaleString('ja-JP');
+  }
+  function fmtSigned(value) {
+    if (value === null || value === undefined) { return '―'; }
+    return (value > 0 ? '+' : value < 0 ? '−' : '')
+      + fmtYen(Math.abs(value));
+  }
+  function setStat(id, text, value) {
+    var el = document.getElementById(id);
+    el.textContent = text;
+    el.className = value === null || value === undefined ? ''
+      : (value >= 0 ? 'pos' : 'neg');
+  }
+  function updateStats(data) {
+    var stats = data.stats;
+    document.getElementById('asset-stat-range').textContent =
+      stats.from ? stats.from + ' 〜 ' + stats.to : '―';
+    document.getElementById('asset-stat-first').textContent =
+      fmtYen(stats.first_value);
+    document.getElementById('asset-stat-current').textContent =
+      fmtYen(stats.current_value);
+    setStat('asset-stat-change', fmtSigned(stats.change), stats.change);
+    setStat('asset-stat-profit', fmtSigned(stats.profit), stats.profit);
+    setStat('asset-stat-profit-rate',
+      stats.profit_rate === null ? '―'
+        : (stats.profit_rate > 0 ? '+' : '')
+          + stats.profit_rate.toFixed(2) + '%',
+      stats.profit_rate);
+    document.getElementById('asset-history-empty')
+      .classList.toggle('is-hidden', data.dates.length > 0);
+    document.getElementById('asset-history-chart-wrap')
+      .classList.toggle('is-hidden', data.dates.length === 0);
+  }
+  function render(data) {
+    updateStats(data);
+    if (chart) { chart.destroy(); chart = null; }
+    if (!data.dates.length) { return; }
+    var palette = data.palette;
+    var markerColor = getComputedStyle(document.documentElement)
+      .getPropertyValue('--color-negative').trim();
+    var fundPoints = data.fund_values.filter(function (v) {
+      return v !== null;
+    }).length;
+    var markerData = data.total_values.map(function (value, index) {
+      return data.markers[index] ? value : null;
+    });
+    chart = new Chart(document.getElementById('asset-history-chart'), {
+      type: 'line',
+      data: {
+        labels: data.dates,
+        datasets: [
+          {
+            label: '株式', data: data.stock_values, stack: 'total',
+            borderColor: palette[2], backgroundColor: palette[2] + '8c',
+            borderWidth: 2, fill: 'origin', tension: 0, spanGaps: false,
+            pointRadius: 0, pointHoverRadius: 3
+          },
+          {
+            label: '投資信託', data: data.fund_values, stack: 'total',
+            borderColor: palette[5], backgroundColor: palette[5] + '8c',
+            borderWidth: 2.5, fill: '-1', tension: 0, spanGaps: false,
+            pointRadius: fundPoints === 1 ? 4 : 0, pointHoverRadius: 3
+          },
+          {
+            label: '合計取得額', data: data.acquisition_values,
+            stack: 'acquisition',
+            borderColor: palette[6], backgroundColor: palette[6],
+            borderWidth: 2, borderDash: [6, 4], stepped: true,
+            fill: false, spanGaps: false,
+            pointRadius: 0, pointHoverRadius: 3
+          },
+          {
+            label: '◆', data: markerData, stack: 'marker',
+            borderColor: markerColor, backgroundColor: markerColor,
+            showLine: false, pointStyle: 'rectRot', pointRadius: 6,
+            pointHoverRadius: 6
+          }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            filter: function (item) {
+              return item.parsed.y !== null
+                && item.dataset.label !== '◆';
+            },
+            callbacks: {
+              label: function (ctx) {
+                return ctx.dataset.label + '：'
+                  + fmtYen(ctx.parsed.y);
+              },
+              afterBody: function (items) {
+                if (!items.length) { return []; }
+                var index = items[0].dataIndex;
+                var lines = [];
+                if (data.total_values[index] !== null) {
+                  lines.push('合計：' + fmtYen(data.total_values[index]));
+                }
+                if (data.total_values[index] !== null
+                    && data.acquisition_values[index] !== null) {
+                  lines.push('損益額：' + fmtSigned(
+                    data.total_values[index]
+                    - data.acquisition_values[index]));
+                }
+                data.events[index].forEach(function (event) {
+                  lines.push(event.label
+                    + (event.amount === null ? ''
+                       : ' ' + fmtYen(event.amount)));
+                });
+                return lines;
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              maxTicksLimit: 8, maxRotation: 0,
+              callback: function (value) {
+                var label = this.getLabelForValue(value);
+                if (!label) { return ''; }
+                return (data.period === '1m' || data.period === '3m')
+                  ? label.slice(5) : label.slice(0, 7);
+              }
+            }
+          },
+          y: {
+            stacked: true, beginAtZero: true,
+            ticks: {
+              maxTicksLimit: 6,
+              callback: function (value) { return fmtYen(value); }
+            }
+          }
+        }
+      }
+    });
+  }
+  render({{ asset_history | tojson }});
+  section.querySelectorAll('.tab[data-period]').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      section.querySelectorAll('.tab[data-period]')
+        .forEach(function (other) {
+          other.classList.toggle('active', other === tab);
+          other.setAttribute('aria-pressed',
+            other === tab ? 'true' : 'false');
+        });
+      // 選んだ期間は Cookie に保存し、次回の初期描画でサーバが
+      // 読む（フィルタ保持と同じ方式・保存期間）。
+      document.cookie = 'period_asset-history=' + tab.dataset.period
+        + '; path=/; max-age=31536000; SameSite=Lax';
+      errorBox.classList.add('is-hidden');
+      fetch('/api/v1/summary/asset-history?period='
+          + encodeURIComponent(tab.dataset.period))
+        .then(function (res) {
+          return res.json().then(function (body) {
+            if (!res.ok) {
+              throw new Error(body.detail
+                || '資産の推移を取得できませんでした。');
+            }
+            return body;
+          });
+        })
+        .then(function (data) {
+          withViewTransition(function () { render(data); });
+        })
+        .catch(function (error) {
+          errorBox.textContent = error.message
+            + ' 期間タブを選び直してください。';
+          errorBox.classList.remove('is-hidden');
+        });
+    });
+  });
+})();
+</script>

@@ -16,7 +16,7 @@ main.py が持つ (_fetch_lock)。
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from app.analysis_db import analysis_db_conn, analysis_db_factory
 from app.config import JST
@@ -26,6 +26,9 @@ from app.fetch_guard import (
 )
 from app.fetch_scheduler import next_run_at as next_run_at
 from app.fetch_scheduler import scheduler as _scheduler_impl
+from app.core.investment_trusts import (
+    record_investment_trust_daily_total_if_started,
+)
 from app.fetch_store import (
     _finish_run as _finish_run,
     _load_fetch_targets,
@@ -45,6 +48,22 @@ __all__ = [
 logger = logging.getLogger("stock-app")
 
 
+def _record_trust_daily(db, now):
+    """投資信託の日次記録（前日分、Issue #980）。
+
+    夜間バッチは01:00開始のため、その時点の合計を前日の記録と
+    する。取得本体の成否に依らず記録し、失敗してもバッチ本体は
+    止めない（翌日の記録で線はつながる）。
+    """
+    try:
+        with db() as conn:
+            record_investment_trust_daily_total_if_started(
+                conn, now.date() - timedelta(days=1))
+            conn.commit()
+    except Exception:
+        logger.exception("investment trust daily record failed")
+
+
 def _analysis_db_factory():
     """解析用DB接続ファクトリ（テストが差し替える接点）。"""
     return analysis_db_factory()
@@ -57,6 +76,8 @@ async def fetch_all(note="manual", *, db=_default_db, lock):
         return
     async with lock:
         now = datetime.now(JST)
+        if note in ("batch", "batch-retry"):
+            _record_trust_daily(db, now)
         if note == "batch":
             await _refresh_holidays_if_needed(db, now)
         with db() as conn:

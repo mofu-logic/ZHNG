@@ -729,6 +729,23 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `avg_acquisition_amount_yen` | numeric | NN、CHECK >= 0 | 平均取得額（1万口あたり、円。CSVの平均取得単価を直接入れる） |
 | `monthly_distribution_yen` | bigint | CHECK >= 0（NULL可） | 分配金（毎月、円。NULLは未設定） |
 
+### investment_trust_daily_records（投資信託の日次記録）
+
+資産の推移グラフ（Issue #980）用に、その日の投資信託の評価額
+合計と取得額合計を1日1行で残す。基準価額は自動取得しない
+（ADR 035）ため過去分は後から作れず、記録を始めた日以降だけを
+グラフに出す。記録は保有の追加・編集・削除・CSV取り込みの当日と
+夜間バッチ（前日分）で残し、同じ日の再記録は最新の合計で
+上書きする。保有も記録も無い間は記録を始めない。評価額は
+ファンドごとの口数×基準価額÷10,000（四捨五入）の和で一覧の
+合計とそろえ、取得額は口数×平均取得額÷10,000（四捨五入）の和。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `record_date` | date | PK | 記録日（JST） |
+| `evaluation_amount_yen` | bigint | NN、CHECK >= 0 | その日の評価額合計（円） |
+| `acquisition_amount_yen` | bigint | NN、CHECK >= 0 | その日の取得額合計（円） |
+
 ### expense_items（費用項目）
 
 年間のコストの基礎値を分類ごとに持つ（Issue #117、ADR 019）。
