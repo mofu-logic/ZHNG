@@ -28,19 +28,23 @@ ISSUER_DOC_TYPES = (
     "030", "040", "080", "090", "100", "140", "150",
     "180", "190", "220", "230", "235", "236")
 
-# 第三者提出の書類種別9種（公開買付届出書240・訂正250・
+# 第三者提出の書類種別10種（公開買付届出書240・訂正250・
 # 撤回260・報告書270・訂正280・意見表明報告書290・訂正300・
-# 大量保有報告書／変更報告書350・訂正360、Issue #983）。
+# 対質問回答報告書310・大量保有報告書／変更報告書350・
+# 訂正360、Issue #983・#986）。
 # 提出者は保有者・買付者側で、インデックスの銘柄コードは
 # 提出者のもののため対応付けに使わない。対象会社のEDINET
 # コードは種別ごとに置き場所が違う（2027-01-01に書類一覧
 # APIの標本で確認）。350/360は発行会社（issuerEdinetCode）、
-# 240/250/260/270/280は対象会社（subjectEdinetCode）、
+# 240/250/260/270/280/310は対象会社（subjectEdinetCode）、
 # 290/300は提出者本人（subjectEdinetCode は買付者側を指す）。
+# 280は対象会社コードが全件空のため、空の場合は親書類
+# （270）の対象会社コードで引く（Issue #986）。
 THIRD_PARTY_DOC_TYPES = (
-    "240", "250", "260", "270", "280", "290", "300", "350", "360")
+    "240", "250", "260", "270", "280", "290", "300", "310",
+    "350", "360")
 
-# 蓄積対象の全種別（発行者提出13種＋第三者提出9種）。
+# 蓄積対象の全種別（発行者提出13種＋第三者提出10種）。
 ACCUMULATION_DOC_TYPES = ISSUER_DOC_TYPES + THIRD_PARTY_DOC_TYPES
 
 # 抽出形式の版。行の持ち方・除外規則を変えたら上げ、既存の
@@ -176,12 +180,16 @@ _TARGET_JOIN = (
     "  ON ms.edinet_code = d.subject_edinet_code"
     " LEFT JOIN edinet_stock_mapping mf"
     "  ON mf.edinet_code = d.edinet_code"
+    " LEFT JOIN edinet_documents p ON p.doc_id = d.parent_doc_id"
+    " LEFT JOIN edinet_stock_mapping mp"
+    "  ON mp.edinet_code = p.subject_edinet_code"
     " CROSS JOIN LATERAL (SELECT CASE"
     "  WHEN d.doc_type_code IN ('350', '360') THEN mi.stock_code"
     "  WHEN d.doc_type_code IN ('290', '300')"
     "   THEN COALESCE(mf.stock_code, d.stock_code)"
-    "  WHEN d.doc_type_code IN ('240', '250', '260', '270', '280')"
-    "   THEN ms.stock_code"
+    "  WHEN d.doc_type_code IN"
+    "   ('240', '250', '260', '270', '280', '310')"
+    "   THEN COALESCE(ms.stock_code, mp.stock_code)"
     "  ELSE d.stock_code END AS stock_code) target")
 
 # 取得対象の条件。未着手、再試行間隔を過ぎた失敗、版の古い
@@ -216,8 +224,12 @@ def _pending_params():
 _NOT_BACKFILLED_WHERE = (
     "((doc_type_code IN ('350', '360')"
     "  AND issuer_edinet_code IS NULL)"
-    " OR (doc_type_code IN ('240', '250', '260', '270', '280')"
-    "  AND subject_edinet_code IS NULL))")
+    " OR (doc_type_code IN"
+    "   ('240', '250', '260', '270', '280', '310')"
+    "  AND subject_edinet_code IS NULL"
+    "  AND NOT EXISTS (SELECT 1 FROM edinet_documents p"
+    "   WHERE p.doc_id = edinet_documents.parent_doc_id"
+    "   AND p.subject_edinet_code IS NOT NULL)))")
 
 
 def not_backfilled(conn):
