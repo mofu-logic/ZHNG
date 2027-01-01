@@ -921,9 +921,37 @@ EDINET API の書類一覧を日単位で蓄積した索引。
 | `xbrl_flag` | boolean | NN、既定 false | XBRL形式の書類があるかどうか |
 | `legal_status` | text | | 法的根拠の状態（APIの生値） |
 | `withdrawal_status` | text | | 取下げの状態（APIの生値） |
+| `issuer_edinet_code` | text | | 発行会社の EDINET コード（大量保有関係の対象会社。Issue #983） |
+| `subject_edinet_code` | text | | 対象会社の EDINET コード（公開買付関係。意見表明報告書では買付者側を指す。Issue #983） |
+| `form_code` | text | | 様式コード（APIの生値。Issue #983） |
+| `ordinance_code` | text | | 府令コード（APIの生値。Issue #983） |
+| `current_report_reason` | text | | 臨時報告書の提出理由（APIの生値。Issue #983） |
+
+追加5列は過去分のうち対象種別（第三者提出9種別）を含む
+提出日の再取得で埋めた分と今後の取得分だけに入り、それ
+以外の過去分は空のままになる。
 
 インデックス：`edinet_documents_stock_code_idx`
-（`stock_code`）。
+（`stock_code`）、`edinet_documents_issuer_edinet_code_idx`
+（`issuer_edinet_code`）、
+`edinet_documents_subject_edinet_code_idx`
+（`subject_edinet_code`）、`edinet_documents_type_submit_idx`
+（`doc_type_code`, `submit_datetime`）、
+`edinet_documents_edinet_stock_idx`（`edinet_code`,
+`submit_datetime` 降順、銘柄コードのある行だけの部分
+インデックス。EDINETコードから銘柄コードへの対応を引く）。
+
+### edinet_document_list_backfill（書類一覧の再取得記録）
+
+第三者提出分の過去分を埋めるため書類一覧を再取得した日の
+記録（Issue #983）。再取得しても発行会社・対象会社の
+コードが空の書類で同じ日を繰り返し取得しないために持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `day` | date | PK | 再取得した対象日 |
+| `document_count` | integer | NN、既定 0 | その日の書類一覧の件数 |
+| `fetched_at` | timestamptz | NN、既定 now() | 再取得日時 |
 
 ### edinet_index_progress（EDINETインデックス取得の進捗）
 
@@ -1081,9 +1109,9 @@ Scope1・Scope2・Scope1+2合計・Scope3・Scope1+2+3合計を
 | `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費・明細表、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
 | `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
 
-### edinet_issuer_document_targets（発行者提出書類の蓄積対象）
+### edinet_issuer_document_targets（別書類種別の蓄積対象）
 
-発行者提出の別書類種別（下記）の蓄積対象の銘柄。夜間反映が
+発行者提出・第三者提出の別書類種別（下記）の蓄積対象の銘柄。夜間反映が
 登録銘柄（stocks）と同期し、新規登録銘柄は翌日の同期から
 対象になる。対象から外れた銘柄の蓄積済み行は消さない。
 
@@ -1092,22 +1120,27 @@ Scope1・Scope2・Scope1+2合計・Scope3・Scope1+2+3合計を
 | `stock_code` | text | PK | 銘柄コード |
 | `updated_at` | timestamptz | NN、既定 now() | 同期日時 |
 
-### edinet_issuer_documents（発行者提出書類の蓄積状態）
+### edinet_issuer_documents（別書類種別の蓄積状態）
 
 臨時報告書・自己株券買付状況報告書・内部統制報告書・
 四半期報告書・有価証券届出書・発行登録書とその訂正・追補
-（13種別、正は `web/app/edinet_issuer_store.py` の
-`ISSUER_DOC_TYPES`）を、登録銘柄分について書類単位で
-蓄積した状態。訂正書類は親書類との関係を保って別書類として
+（発行者提出13種別、正は `web/app/edinet_issuer_store.py` の
+`ISSUER_DOC_TYPES`）と、大量保有報告書・変更報告書とその
+訂正、公開買付届出書・報告書・意見表明報告書とその訂正・
+撤回（第三者提出9種別、正は同 `THIRD_PARTY_DOC_TYPES`）を、
+登録銘柄分について書類単位で蓄積した状態。第三者提出分は
+対象会社のEDINETコード（種別ごとに発行会社欄・対象会社欄・
+提出者のいずれか）から発行者提出書類の組で銘柄コードへ
+引いて対応付ける（ADR 051）。訂正書類は親書類との関係を保って別書類として
 持ち、訂正前の書類も消さない。取得できない書類、書類CSVが
 無い書類（発行登録書の訂正は全件CSV・XBRLとも無い）、
 取下げ等も状態として記録し、充足の分母から落とさない。
-画面表示・AI文脈への供給はせず、蓄積のみ（ADR 050）。
+画面表示・AI文脈への供給はせず、蓄積のみ（ADR 050・051）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `doc_id` | text | PK | 書類管理番号（docID） |
-| `stock_code` | text | NN | 銘柄コード |
+| `stock_code` | text | NN | 対象銘柄の銘柄コード（第三者提出分は対応付けした対象銘柄で、提出者のものではない） |
 | `doc_type_code` | text | NN | 書類種別コード |
 | `parent_doc_id` | text | | 親書類の docID（訂正報告書など） |
 | `period_start` | date | | 対象期間の開始日 |

@@ -593,9 +593,11 @@ def test_main_coverage_and_process(issuer_db, monkeypatch, capsys):
         "ANALYSIS_DATABASE_URL", _analysis_test_db_url())
     assert jobs.main(["coverage"]) == 0
     result = json.loads(capsys.readouterr().out)
-    assert result == [{
-        "doc_type_code": "180", "status": "not_started",
-        "documents": 1, "rows": 0}]
+    assert result == {
+        "coverage": [{
+            "doc_type_code": "180", "status": "not_started",
+            "documents": 1, "rows": 0}],
+        "not_backfilled": []}
 
     async def fake_process(**kwargs):
         assert kwargs["max_documents"] == 3
