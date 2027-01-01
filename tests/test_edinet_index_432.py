@@ -1195,7 +1195,8 @@ def test_sync_creates_schema_on_fresh_analysis_db(edinet_db, edinet_env):
                       "edinet_qualitative_history",
                       "edinet_issuer_document_targets",
                       "edinet_issuer_documents",
-                      "edinet_issuer_document_rows"}
+                      "edinet_issuer_document_rows",
+                      "edinet_document_list_backfill"}
 
 
 def test_main_database_and_migrations_have_no_edinet(db):
