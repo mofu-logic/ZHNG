@@ -373,16 +373,16 @@ def test_candidate_rows_filter_sort_and_csv_read_judgment(
             json={"memo": memo, "target_price": target})
         assert r.status_code == 200, r.text
 
-    reached = client.get("/candidates/rows?reached=1").text
+    reached = client.get("/stocks/candidates/rows?reached=1").text
     assert "6240" in reached and "6241" not in reached
 
     by_target = client.get(
-        "/candidates/rows?sort=target_price&dir=desc").text
+        "/stocks/candidates/rows?sort=target_price&dir=desc").text
     assert by_target.index("6240") < by_target.index("6241")
-    by_memo = client.get("/candidates/rows?sort=memo&dir=desc").text
+    by_memo = client.get("/stocks/candidates/rows?sort=memo&dir=desc").text
     assert by_memo.index("6241") < by_memo.index("6240")
 
-    csv_text = client.get("/candidates/export.csv").content.decode(
+    csv_text = client.get("/stocks/candidates/export.csv").content.decode(
         "utf-8-sig")
     assert "あメモ" in csv_text and "いメモ" in csv_text
     assert "1,200" in csv_text

@@ -1,5 +1,5 @@
 """購入候補画面の是正: 優先度ランク・フィルタ新設・登録フォームの
-銘柄コード入力の型（docs/screens/candidates.md／summary.md）。
+銘柄コード入力の型（docs/screens/stock-list.md／summary.md）。
 
 確定仕様（タスク指示＋画面仕様）:
 
@@ -13,7 +13,7 @@
    - 優先度が実際に変化したときも判断更新日
      （judgment_updated_on）が当日（JST）に更新される。変化が
      無ければ更新されない。
-   - 一覧（GET /candidates の HTML と /candidates/rows
+   - 一覧（GET /candidates の HTML と /stocks/candidates/rows
      フラグメント、および GET /api/v1/candidates）に優先度が出る。
      一覧表の列は方針の隣。未設定は空（または既存の未設定表示の
      流儀に沿う）。
@@ -21,7 +21,7 @@
      （candidates_at_target 経由）は優先度の高い順
      （A→B→C→未設定の順）に並び、各行にランク（A／B／C、
      未設定はその旨）が含まれる。
-2. フィルタ新設: /candidates/rows が reached=1／benefit=1／
+2. フィルタ新設: /stocks/candidates/rows が reached=1／benefit=1／
    policy=<値>（完全一致）／priority=A|B|C と、指標の下限・上限
    （yield_min/yield_max/per_min/per_max/pbr_min/pbr_max/
    equity_min/equity_max）を受け取り、サーバ側で絞り込む。
@@ -252,7 +252,7 @@ def _codes(fragment):
 
 
 def _rows(client, **params):
-    r = client.get("/candidates/rows", params=params)
+    r = client.get("/stocks/candidates/rows", params=params)
     assert r.status_code == 200, r.text
     return _codes(r.text)
 
@@ -479,7 +479,7 @@ def test_page_rows_show_priority_values(client, db):
 
 def test_rows_fragment_shows_priority_values(client, db):
     _seed(db, with_priorities=True)
-    fragment = client.get("/candidates/rows").text
+    fragment = client.get("/stocks/candidates/rows").text
     cells = _row_cells(fragment, "5001")
     assert cells[cells.index("配当") + 1] == "A", cells
 
@@ -565,7 +565,7 @@ def test_rows_filter_combines_with_sort(client, db):
 
 def test_rows_filter_no_match_returns_zero_rows(client, db):
     _seed(db)
-    r = client.get("/candidates/rows", params={"yield_min": "99"})
+    r = client.get("/stocks/candidates/rows", params={"yield_min": "99"})
     assert r.status_code == 200, r.text
     assert _codes(r.text) == []
     assert "<tr" not in r.text

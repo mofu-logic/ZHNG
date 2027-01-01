@@ -115,7 +115,7 @@ def test_dashboard_yield_filter_uses_latest_dividend(client, db):
     # 下限 4.5% のフィルタは auto で計算すれば通る。
     _seed_holding_with_dividends(db, dividend=50)
     body = client.get(
-        "/holdings/rows?yield_type=ynow&yield_min=4.5").text
+        "/stocks/holdings/rows?yield_type=ynow&yield_min=4.5").text
     assert "テスト銘柄" in body
     cells = _row_num_cells(body, "テスト銘柄")
     assert cells[_Y_NOW] == "5.00%"

@@ -1,43 +1,27 @@
-"""購入候補画面（/candidates）と行フラグメント（/candidates/rows）。"""
-import csv
-import io
+"""銘柄一覧画面の購入候補モードと行フラグメント。
+
+保有／優待／すべてモードは dashboard.py が持ち、4モードで
+1つの画面（メニュー「銘柄一覧」・タブ切り替え）として見せる
+（Issue #1015）。旧 /candidates はクエリを保持して
+/stocks/candidates へリダイレクトする。
+"""
 import math
 from datetime import datetime
 
 from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from app.config import JST
 from app.core.judgments import normalize_policy
-from app.core.list_columns import (
-    CANDIDATE_COLUMNS,
-    display_mode,
-    list_view_context,
-)
+from app.core.list_columns import CANDIDATE_COLUMNS, list_view_context
+from app.core.stock_list_csv import csv_text
 from app.db import db
-from app.formatting import (
-    fmt_pct_signed,
-    fmt_pct_value,
-    fmt_price,
-    fmt_signed,
-)
 from app.routes.pages.common import filter_state, initial_filter, saved_sort
 from app.routes.serializers import _candidate_out
 from app.services import list_candidate_rows
 from app.templating import templates
 
 router = APIRouter()
-
-# CSV の列は画面の表の表示項目と揃える（操作列は除く）。
-# 1株配当・配当予想の開示日は表から外したが CSV には残す
-# （Issue #956。銘柄詳細でも確認できる）。
-_CSV_HEADERS = [
-    "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
-    "1株配当（会社予想）", "配当予想の開示日",
-    "配当利回り", "PER（会社予想）", "PBR",
-    "自己資本比率", "ROE", "方針", "優先度",
-    "メモ", "希望購入価格", "判断更新日",
-]
 
 
 def _float_or_none(value):
@@ -71,7 +55,7 @@ def _filters_from_query(qp):
     """クエリのフィルタ条件を list_candidate_rows 用の dict にする。
 
     数値として解釈できない指標の値は条件なしとして扱う
-    （保有銘柄一覧の _float_or_none と同じ流儀）。
+    （銘柄一覧の保有側フィルタと同じ流儀）。
     """
     # 選択肢に無い保存値は条件なしへ落とす（#760）。
     benefit_status = qp.get("benefit_status")
@@ -96,13 +80,22 @@ def _filters_from_query(qp):
 
 
 def _filtered_rows(qp):
-    """フィルタ・ソート条件付きの行取得（/candidates/rows と CSV で共用）。"""
+    """フィルタ・ソート条件付きの行取得（行フラグメントと CSV で共用）。"""
     with db() as conn:
         return _load_rows(conn, qp.get("sort") or "", qp.get("dir") or "",
                           _filters_from_query(qp))
 
 
-@router.get("/candidates", response_class=HTMLResponse)
+@router.get("/candidates")
+def candidates_redirect(request: Request):
+    """旧購入候補画面の入口は銘柄一覧の購入候補モードへ。"""
+    query = request.url.query
+    path = "/stocks/candidates"
+    return RedirectResponse(
+        f"{path}?{query}" if query else path, status_code=307)
+
+
+@router.get("/stocks/candidates", response_class=HTMLResponse)
 def candidates_page(request: Request):
     qp = initial_filter(request, "candidates", _FILTER_KEYS)
     filters = _filters_from_query(qp)
@@ -135,87 +128,43 @@ def candidates_page(request: Request):
     return templates.TemplateResponse(
         request, "candidates.html",
         dict(rows=rows, editor=editor, filter_state=state,
-             benefit_editor={
-                 r["code"]: dict(
-                     benefit_value=r["benefit_value"],
-                     benefit_desc=r["benefit_desc"],
-                     benefit_status=r["benefit_status"] or "未設定",
-                     benefit_record_months=list(
-                         r["benefit_record_months"] or []),
-                     benefit_official_url=r["benefit_official_url"],
-                 ) for r in all_rows
-             },
-             **list_view_context(
-                 request, "candidates", CANDIDATE_COLUMNS)),
+             filter_active=active,
+             **list_view_context(request, "candidates")),
     )
 
 
-@router.get("/candidates/rows", response_class=HTMLResponse)
+@router.get("/stocks/candidates/rows", response_class=HTMLResponse)
 def candidates_rows(request: Request):
     """フィルタ・ソート条件でサーバ側（DB）を絞り込んだ行フラグメント。
 
-    Issue #262 単位F: 条件をクエリで受け取り、表の行部分（<tr> 群）の
-    HTML だけを返す。受け取る条件はソート（sort / dir）とフィルタ
+    条件をクエリで受け取り、表の行部分（<tr> 群）の HTML だけを
+    返す。受け取る条件はソート（sort / dir）とフィルタ
     （reached / benefit / policy / priority と指標の上下限）。
     """
     rows = _filtered_rows(request.query_params)
     return templates.TemplateResponse(
-        request, "candidates_rows.html",
-        dict(rows=rows,
-             display_mode=display_mode(request, "candidates")),
+        request, "candidates_rows.html", dict(rows=rows),
     )
 
 
-def _csv_row(r):
-    """画面の表の1行を CSV の1行にする（整形は画面表示と同じ関数を使う）。"""
-    if r["change"] is None:
-        change = "―"
-    else:
-        change = f"{fmt_signed(r['change'])}（{fmt_pct_signed(r['change_pct'])}）"
-    return [
-        r["code"],
-        r["name"] or "",
-        r["benefit_status"],
-        fmt_price(r["close_price"]),
-        change,
-        fmt_price(r["dividend_forecast"]),
-        r["dividend_disc_date"] or "―",
-        fmt_pct_value(r["dividend_yield"]),
-        fmt_price(r["per"]),
-        fmt_price(r["pbr"]),
-        fmt_pct_value(r["equity_ratio"]),
-        fmt_pct_value(r["roe"]),
-        r["policy"] or "",
-        r["priority"] or "",
-        r["memo"] or "",
-        fmt_price(r["target_price"]),
-        r["judgment_updated_on"] or "―",
-    ]
-
-
-def _csv_text(rows):
-    """行の一覧を CSV 文字列にする（ヘッダー付き、CRLF）。"""
-    buf = io.StringIO(newline="")
-    writer = csv.writer(buf, lineterminator="\r\n")
-    writer.writerow(_CSV_HEADERS)
-    for r in rows:
-        writer.writerow(_csv_row(r))
-    return buf.getvalue()
-
-
-@router.get("/candidates/export.csv")
+@router.get("/stocks/candidates/export.csv")
 def candidates_export(request: Request):
     """現在の絞り込み条件を適用した全件の CSV ダウンロード。
 
-    絞り込み・並びは /candidates/rows と同じ条件・同じ経路
-    （_filtered_rows）を共用する。
-    形式は UTF-8（BOM 付き）・CRLF、ファイル名は JST 当日の
-    candidates-YYYYMMDD.csv とする。
+    絞り込み・並びは行フラグメントと同じ条件・同じ経路
+    （_filtered_rows）を共用する。カラムは表示列の品ぞろえ
+    （操作列除く）で、columns クエリで限定でき、未指定時は
+    初期表示列。旧 CSV の表外列（1株配当・配当予想の開示日）
+    は含めない。形式は UTF-8（BOM 付き）・CRLF、ファイル名は
+    JST 当日の candidates-YYYYMMDD.csv とする。
     """
-    rows = _filtered_rows(request.query_params)
+    qp = request.query_params
+    rows = _filtered_rows(qp)
+    text = csv_text(rows, CANDIDATE_COLUMNS, "normal",
+                    qp.get("columns"), "candidate")
     filename = f"candidates-{datetime.now(JST):%Y%m%d}.csv"
     return Response(
-        content=_csv_text(rows).encode("utf-8-sig"),
+        content=text.encode("utf-8-sig"),
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',

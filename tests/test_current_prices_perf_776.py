@@ -14,9 +14,9 @@ AIスクリーニング優待「あり」＋ソート154行で約8.0秒）。
 """
 import re
 
-from app.core import ai_screening_table, candidates
+from app.core import ai_screening_table, candidates, stock_list
 from app.core.current_prices import prices_join_sql
-from app.routes.pages import dashboard, summary
+from app.routes.pages import summary
 
 _PLAIN_JOIN = re.compile(r"(?<!LATERAL \(SELECT \* FROM )JOIN current_prices")
 
@@ -34,7 +34,9 @@ def test_list_queries_do_not_plain_join_current_prices():
     """一覧系クエリに current_prices の素の結合が残っていないこと。"""
     queries = {
         "ai_screening": ai_screening_table._SELECT_SQL,
-        "dashboard": dashboard._SELECT_SQL,
+        "stock_list": stock_list._SELECT_SQL,
+        "stock_list_candidate_only":
+            stock_list._CANDIDATE_ONLY_SQL,
     }
     for name, sql in queries.items():
         assert not _PLAIN_JOIN.search(sql), name

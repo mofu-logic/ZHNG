@@ -3,7 +3,7 @@
 仕様（合意済み）:
 1. 購入候補画面にはフィルタは無い（現行に絞り込み UI は存在しない）。
    本単位の対象は表ソートと件数表示だけとする。
-2. ソートはサーバ側（DB）で行う。GET /candidates/rows が条件に合う
+2. ソートはサーバ側（DB）で行う。GET /stocks/candidates/rows が条件に合う
    行フラグメント（<tr> 群）だけを返す。sort は列キー、dir は asc/desc。
    未指定・不正なキーは初期順（登録順＝added_at, code）。
    ソート可能な列は現行の14列のまま:
@@ -94,7 +94,7 @@ def _codes(fragment):
 
 
 def _rows(client, **params):
-    r = client.get("/candidates/rows", params=params)
+    r = client.get("/stocks/candidates/rows", params=params)
     assert r.status_code == 200, r.text
     return _codes(r.text)
 
@@ -189,7 +189,7 @@ def test_rows_sort_invalid_falls_back_to_initial_order(client, db):
 
 def test_rows_fragment_is_clean_markup_with_row_buttons(client, db):
     _seed(db)
-    r = client.get("/candidates/rows")
+    r = client.get("/stocks/candidates/rows")
     assert r.status_code == 200
     body = r.text.strip()
     assert body.startswith("<tr>"), body[:120]
@@ -226,7 +226,7 @@ def test_page_table_marks_server_sort_with_column_keys(client, db):
 
 def test_page_script_uses_rows_endpoint_and_delegation():
     src = CANDIDATES.read_text(encoding="utf-8")
-    assert "/candidates/rows" in src
+    assert "/stocks/candidates/rows" in src
     # 部分更新で行が差し替わっても編集・削除ボタンが効くよう委譲で受ける。
     assert "closest('[data-edit-candidate]')" in src
     assert "closest('[data-del-candidate]')" in src

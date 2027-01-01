@@ -74,7 +74,7 @@ DASHBOARD_TEMPLATE = (
 POLICY_PARTS = ["値上り", "配当", "優待"]
 
 ROUTE_PY = (
-    REPO_ROOT / "web" / "app" / "routes" / "pages" / "dashboard.py"
+    REPO_ROOT / "web" / "app" / "core" / "stock_list.py"
 )
 
 
@@ -334,7 +334,7 @@ def test_dashboard_rows_carry_policy_verbatim(client, db):
 def test_other_filters_and_count_still_wired(client, db):
     # Regression pin: search / account / pnl / yield filters and
     # the f-count display keep working alongside the policy filter.
-    # Since #262 they are sent to /holdings/rows and the count
+    # Since #262 they are sent to /stocks/holdings/rows and the count
     # follows the returned rows with the standard wording.
     from conftest import seed_settings
 
@@ -350,7 +350,7 @@ def test_other_filters_and_count_still_wired(client, db):
     for fragment in ("params.set('q'", "params.set('account'",
                      "params.set('pnl'", "params.set('ybuy_min'",
                      "params.set('ynow_min'", "params.set('ybnow_min'",
-                     "'/holdings/rows"):
+                     "'/stocks/holdings/rows"):
         assert fragment in body, fragment
     assert "'データ数：' + count + '件'" in body, (
         "the count must follow the returned row count with the "

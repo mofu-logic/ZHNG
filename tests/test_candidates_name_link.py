@@ -6,7 +6,7 @@
   <span class="name">銘柄名</span></a>
   （保有側の実物は web/app/templates/dashboard_rows.html）。
 - 初期表示（GET /candidates）とフィルタ後の行フラグメント
-  （GET /candidates/rows、candidates_rows.html）の両方で一貫すること。
+  （GET /stocks/candidates/rows、candidates_rows.html）の両方で一貫すること。
 - 銘柄コードの Yahoo リンク（code_link マクロ）は変更しない。
 - CSV エクスポートの内容は変更しない（銘柄名はプレーンテキストのまま）。
 
@@ -117,7 +117,7 @@ def test_page_name_link_uses_own_code(client, db):
 
 def test_rows_fragment_name_is_stock_detail_link(client, db):
     _seed(db)
-    r = client.get("/candidates/rows")
+    r = client.get("/stocks/candidates/rows")
     assert r.status_code == 200, r.text[:400]
     for code, name in _ROWS:
         _assert_name_link(r.text, code, name)
@@ -125,7 +125,7 @@ def test_rows_fragment_name_is_stock_detail_link(client, db):
 
 def test_rows_fragment_filtered_name_is_stock_detail_link(client, db):
     _seed(db)
-    r = client.get("/candidates/rows", params={"sort": "code", "dir": "desc"})
+    r = client.get("/stocks/candidates/rows", params={"sort": "code", "dir": "desc"})
     assert r.status_code == 200, r.text[:400]
     for code, name in _ROWS:
         _assert_name_link(r.text, code, name)
@@ -142,7 +142,7 @@ def test_page_code_yahoo_link_preserved(client, db):
 
 def test_rows_fragment_code_yahoo_link_preserved(client, db):
     _seed(db)
-    fragment = client.get("/candidates/rows").text
+    fragment = client.get("/stocks/candidates/rows").text
     for code, _name in _ROWS:
         _assert_yahoo_code_link(fragment, code)
 
@@ -151,7 +151,7 @@ def test_rows_fragment_code_yahoo_link_preserved(client, db):
 
 def test_csv_export_name_is_plain_text(client, db):
     _seed(db)
-    r = client.get("/candidates/export.csv")
+    r = client.get("/stocks/candidates/export.csv")
     assert r.status_code == 200, r.text[:400]
     text = r.content.decode("utf-8-sig")
     # CSV にリンクの HTML や詳細画面のパスが混入しないこと。

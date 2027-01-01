@@ -28,7 +28,7 @@ def test_sidebar_layout(client, db):
     page = page[page.index('id="sidebar"'):]
     top = page.index("サマリー")
     assert "配当・優待マスタ" not in page
-    for label in ("保有銘柄一覧", "注文と株式イベント", "購入候補"):
+    for label in ("銘柄一覧", "注文と株式イベント"):
         nxt = page.index(label)
         assert top < nxt
         top = nxt

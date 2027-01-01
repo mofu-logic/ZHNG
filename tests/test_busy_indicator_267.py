@@ -179,11 +179,9 @@ def _stock_detail_correction_region(text):
 
 
 def _candidate_register_region(text):
-    return _region(
-        text,
-        "getElementById('candidate-form')",
-        "// Editor dialog for policy",
-    )
+    # 候補登録フォームは共通部品 _candidate_register.html（#1015）。
+    # 登録ハンドラ部分だけを見る（名前解決側の無効化は対象外）。
+    return text[text.index("candidateForm.addEventListener"):]
 
 
 def _candidate_edit_region(text):
@@ -392,10 +390,11 @@ def test_import_uses_with_busy_on_button():
 # --------------------------- 候補の登録（candidates）の移行
 
 def test_candidate_register_uses_with_busy_with_label():
-    region = _candidate_register_region(_template("candidates.html"))
-    assert "withBusy(submitBtn" in region, (
-        "候補の登録（candidates.html）のハンドラが "
-        "withBusy(submitBtn, ...) の形になっていません"
+    region = _candidate_register_region(
+        _template("_candidate_register.html"))
+    assert "withBusy(candidateSubmitBtn" in region, (
+        "候補の登録（_candidate_register.html）のハンドラが "
+        "withBusy(candidateSubmitBtn, ...) の形になっていません"
     )
     assert "取得中…" in region, (
         "候補の登録の処理中ラベル「取得中…」が busyLabel で"
@@ -404,12 +403,12 @@ def test_candidate_register_uses_with_busy_with_label():
     # 登録後はコード未入力の初期状態に合わせるため withBusy の
     # 後で無効化し直す（#832）。処理中表示の手動実装として
     # withBusy の前に無効化していないことを見る。
-    before_busy = region[:region.index("withBusy(submitBtn")]
-    assert "submitBtn.disabled = true" not in before_busy, (
+    before_busy = region[:region.index("withBusy(candidateSubmitBtn")]
+    assert "candidateSubmitBtn.disabled = true" not in before_busy, (
         "候補の登録に手動の無効化が残っています"
         "（withBusy への置き換えが済んでいません）"
     )
-    assert "submitBtn.textContent = '取得中…'" not in region, (
+    assert "candidateSubmitBtn.textContent = '取得中…'" not in region, (
         "候補の登録に手動のラベル差し替えが残っています"
         "（withBusy への置き換えが済んでいません）"
     )

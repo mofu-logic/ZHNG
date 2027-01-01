@@ -63,8 +63,9 @@ def test_existing_error_displays_use_inline_error():
         tag = re.search(
             rf'<div[^>]*id="{element_id}"[^>]*>', text).group(0)
         assert "inline-error" in tag, (name, tag)
-    # 銘柄名解決の失敗表示（JS生成）も同じ型。
-    for name in ("candidates.html", "dashboard.html", "orders.html"):
+    # 銘柄名解決の失敗表示（JS生成）も同じ型。候補登録は共通部品。
+    for name in ("_candidate_register.html", "dashboard.html",
+                 "orders.html"):
         assert "errSpan.className = 'inline-error'" in _template(name), name
     # 設定画面の赤文字インラインスタイルは残らない。
     assert "color:var(--color-danger)" not in _template("settings.html")

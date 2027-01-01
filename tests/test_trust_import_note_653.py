@@ -103,7 +103,7 @@ def test_import_note_has_no_monex_mapping():
 
 def test_screen_spec_keeps_monex_mapping_off_screen():
     spec = (REPO_ROOT / "docs" / "screens"
-            / "holdings.md").read_text(encoding="utf-8")
+            / "stock-list.md").read_text(encoding="utf-8")
     # 対応付けの事実自体は仕様として残る
     assert "マネックスのCSV（Shift_JIS）への対応付け" in spec
     # ただし画面の説明文には出さないことが明記されている

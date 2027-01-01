@@ -33,10 +33,9 @@
 <div class="layout">
 <nav id="sidebar">
   <a class="side-item" href="/summary" title="サマリー"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg><span class="side-label">サマリー</span></a>
-  <a class="side-item" href="/" title="保有銘柄一覧"><svg viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="side-label">保有銘柄一覧</span></a>
+  <a class="side-item" href="/stocks/holdings" title="銘柄一覧" data-active-paths="/stocks/holdings /stocks/benefits /stocks/candidates /stocks/all"><svg viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg><span class="side-label">銘柄一覧</span></a>
   <a class="side-item" href="/orders-and-stock-events" title="注文と株式イベント"><svg viewBox="0 0 24 24"><path d="M3 8h14M13 4l4 4-4 4M21 16H7M11 12l-4 4 4 4"/></svg><span class="side-label">注文と株式イベント</span></a>
   <a class="side-item" href="/benefit-memos" title="優待メモ"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span class="side-label">優待メモ</span></a>
-  <a class="side-item" href="/candidates" title="購入候補"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg><span class="side-label">購入候補</span></a>
   <a class="side-item" href="/ai-screening" title="AIスクリーニング"><svg viewBox="0 0 24 24"><path d="M11 4l1.6 4.1L17 9.7l-4.4 1.6L11 15.4l-1.6-4.1L5 9.7l4.4-1.6z"/><path d="M18.5 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span class="side-label">AIスクリーニング</span></a>
   <div class="side-divider" aria-hidden="true"></div>
   <a class="side-item" href="/assets" title="資産と収入"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span class="side-label">資産と収入</span></a>
@@ -79,7 +78,12 @@
     });
   }
   document.querySelectorAll('#sidebar .side-item').forEach(a => {
-    if (a.getAttribute('href') === location.pathname) a.classList.add('active');
+    // 銘柄一覧は4モードのどの URL でも現在位置にする（#1015）。
+    const activePaths = (a.dataset.activePaths || '').split(' ');
+    if (a.getAttribute('href') === location.pathname
+        || activePaths.includes(location.pathname)) {
+      a.classList.add('active');
+    }
   });
 
   // Shared helpers for the JSON API (/api/v1): the UI and external
@@ -753,17 +757,18 @@
   // carries the data-column-fixed attribute (the identity
   // columns) cannot be hidden.
   // Tables without display modes keep the state only for the life
-  // of the page. Tables with data-column-modes (holdings /
-  // candidates, #956) save per screen x mode in cookies. A
+  // of the page. Tables with data-column-mode (the stock list
+  // modes, #1015) save the hidden columns per table x column set
+  // in cookies; the mode itself is fixed by the page URL. A
   // MutationObserver reapplies the hidden state when the page
   // replaces the rows (filter / sort partial updates).
   const COLUMN_TOGGLE_ATTR = 'data-column-toggle';
   const COLUMN_FIXED_ATTR = 'data-column-fixed';
-  // 表示モード（通常／優待）のある表（保有銘柄一覧・購入候補、
-  // Issue #956）: 列の表示を画面×モードごとに Cookie 保存し、
-  // モード自体も画面ごとに覚える。初期描画はサーバが Cookie を
-  // 読んで隠す列のスタイルを出しているため、ここでは切り替えと
-  // 保存の書き込みだけを行う。モードとフィルタは連動しない。
+  // 列組（通常／優待）のある表（銘柄一覧の各モード、Issue
+  // #1015）: 列の表示を表×列組ごとに Cookie 保存する。列組は
+  // 画面（モード URL）で固定され、初期描画はサーバが Cookie を
+  // 読んで隠す列のスタイルを出しているため、ここでは保存の
+  // 書き込みだけを行う。
   function readCookieValue(name) {
     const prefix = name + '=';
     for (const part of document.cookie.split(';')) {
@@ -785,17 +790,13 @@
   function setupColumnToggle(table, toolbar, before) {
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (!headers.length) return;
-    const modeTable = table.hasAttribute('data-column-modes');
+    const modeTable = table.hasAttribute('data-column-mode');
     const keys = headers.map(th => th.dataset.columnKey || '');
     const fixedKeys = new Set(headers
       .filter(th => th.hasAttribute(COLUMN_FIXED_ATTR))
       .map(th => th.dataset.columnKey));
-    let mode = 'normal';
-    const savedMode = modeTable
-      ? readCookieValue('mode_' + table.id) : null;
-    if (savedMode === 'benefit' || savedMode === 'normal') {
-      mode = savedMode;
-    }
+    const mode = table.dataset.columnMode === 'benefit'
+      ? 'benefit' : 'normal';
     // hiddenByMode: モードごとの隠す列キー集合。null は保存なし
     // （モード定義どおり）。
     const hiddenByMode = {normal: null, benefit: null};
@@ -822,21 +823,6 @@
       });
       return defaults;
     }
-    function applyModeExtras() {
-      if (!modeTable) return;
-      // 優待モードで隠す節（KPIカード・投資信託の表）。
-      document.querySelectorAll('[data-benefit-mode-hide]')
-        .forEach(el => { el.hidden = mode === 'benefit'; });
-      // 優待モードだけに出す操作（購入候補の「優待を編集」）。
-      document.querySelectorAll('[data-benefit-mode-only]')
-        .forEach(el => { el.hidden = mode !== 'benefit'; });
-      document.querySelectorAll(
-        '[data-display-mode-tabs="' + table.id + '"]'
-        + ' button[data-display-mode]').forEach(btn => {
-          btn.classList.toggle(
-            'active', btn.dataset.displayMode === mode);
-        });
-    }
     function applyColumnVisibility() {
       const hide = currentHidden();
       if (modeTable) {
@@ -855,7 +841,6 @@
               + '#' + table.id + ' td:nth-child(' + (idx + 1) + ')'
               + '{display:none}'
             : '').join('');
-        applyModeExtras();
       } else {
         headers.forEach((th, idx) => {
           const h = hide.has(idx);
@@ -935,19 +920,6 @@
     toolbar.insertBefore(toggleBtn, before);
     toolbar.insertBefore(panel, before);
     if (modeTable) {
-      document.querySelectorAll(
-        '[data-display-mode-tabs="' + table.id + '"]'
-        + ' button[data-display-mode]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            const next = btn.dataset.displayMode;
-            if (next === mode) return;
-            withViewTransition(() => {
-              mode = next;
-              writeCookieValue('mode_' + table.id, mode);
-              applyColumnVisibility();
-            });
-          });
-        });
       applyColumnVisibility();
     }
     const tbody = table.querySelector('tbody');
@@ -1337,7 +1309,7 @@
 
   // Visible-row striping for static tables (dashboard does its own after filter/sort)
   document.querySelectorAll('tbody').forEach(tb => {
-    if (tb.closest('#holdings')) return;
+    if (tb.closest('table[data-stock-list]')) return;
     stripeVisibleRows(tb);
   });
 </script>

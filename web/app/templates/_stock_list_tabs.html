@@ -1,0 +1,9 @@
+{# 銘柄一覧のモード切り替え（保有／優待／購入候補／すべて、
+   Issue #1015）。部品目録のタブ（pill形）で、各タブはモード
+   URL へのリンク。現在のモードには active と aria-current で
+   現在位置を示す。 #}
+<div class="tabs">
+  <span class="tabs-label">表示モード</span>
+  {% for m in stock_modes %}<a class="tab{% if m.mode == stock_mode %} active{% endif %}" href="{{ m.path }}"{% if m.mode == stock_mode %} aria-current="page"{% endif %}>{{ m.label }}</a>
+  {% endfor %}
+</div>

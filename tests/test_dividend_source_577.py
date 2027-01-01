@@ -169,13 +169,14 @@ def test_candidates_and_data_keep_dividend_on_new_row(client, db):
                    dividend=160, disc_date="2026-08-07")
     _seed_snapshot(db, "1301", "2026-12-18", close=4000)
     db.commit()
-    # 表からは配当2列を外した（#956）。CSVとAPIには残る。
-    candidates = client.get("/candidates").text
+    # 表からは配当2列を外した（#956）。CSVも表示列のみ（#1015）
+    # だが、配当は利回りに効く（160/4000=4.00%）。
+    candidates = client.get("/stocks/candidates").text
     assert "2026-08-07" not in candidates
-    csv_text = client.get("/candidates/export.csv").content.decode(
+    csv_text = client.get("/stocks/candidates/export.csv").content.decode(
         "utf-8-sig")
-    assert "160" in csv_text
-    assert "2026-08-07" in csv_text
+    assert "4.00%" in csv_text
+    assert "2026-08-07" not in csv_text
 
 
 # ------------------------------------------------------------ J-Quants反映

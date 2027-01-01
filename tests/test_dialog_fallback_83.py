@@ -147,11 +147,8 @@ def _parse_is_caught(*regions):
 # ------------------------------------------------------- region helpers
 
 def _candidate_register():
-    return _region(
-        _read("candidates.html"),
-        "getElementById('candidate-form')",
-        "openCandidateEditor",
-    )
+    # 候補登録フォームは共通部品 _candidate_register.html（#1015）。
+    return _read("_candidate_register.html")
 
 
 def _holding_add():

@@ -68,7 +68,7 @@ def _codes(fragment):
 
 
 def _rows(client, **params):
-    r = client.get("/holdings/rows", params=params)
+    r = client.get("/stocks/holdings/rows", params=params)
     assert r.status_code == 200, r.text
     return _codes(r.text)
 

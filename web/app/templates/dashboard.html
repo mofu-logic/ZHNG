@@ -1,11 +1,12 @@
 {% extends "base.html" %}
-{% block title_suffix %} - 保有銘柄一覧{% endblock %}
+{% block title_suffix %} - 銘柄一覧{% endblock %}
 {% from "_macros.html" import code_link, help_tip, policy_checks %}
 {% block content %}
-<h1 class="visually-hidden">保有銘柄一覧</h1>
+<h1 class="visually-hidden">銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
-
-<div id="holdings-kpis" data-total-holdings="{{ total_holdings }}" data-benefit-mode-hide{% if display_mode == 'benefit' %} hidden{% endif %}>
+{% include "_stock_list_tabs.html" %}
+{% if show_kpi %}
+<div id="holdings-kpis" data-total-holdings="{{ total_holdings }}">
 <div class="kpis kpis-configured" style="--kpi-columns: {{ kpi_columns }}">
   {% for card in kpi_cards %}
   <div class="kpi"><div class="k">{{ card.name }}{{ help_tip(card.help) }}</div><div class="v{% if card.value_class %} {{ card.value_class }}{% endif %}">{{ card.value_text }}</div><div class="t">{{ card.supplement }}</div></div>
@@ -14,13 +15,17 @@
 {% for note in kpi_notes %}<div class="note">{{ note }}</div>
 {% endfor %}
 </div>
-
+{% endif %}
+{% if stock_mode == 'all' %}
+{% with candidate_on_registered="refreshRows" %}{% include "_candidate_register.html" %}{% endwith %}
+{% endif %}
+{% if show_kpi %}
 <h2>株式</h2>
 <div class="action-row-10">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
 </div>
-{% with mode_table_id="holdings" %}{% include "_display_mode_tabs.html" %}{% endwith %}
+{% endif %}
 <div class="filters">
   <label>検索 <input type="text" id="f-q" placeholder="銘柄名・銘柄コード" value="{{ filter_state.q }}"></label>
   <div class="filter-item">
@@ -63,30 +68,33 @@
   <button type="button" id="f-clear">フィルタをクリア</button>
 </div>
 
-<style id="holdings-column-style">{{ column_style }}</style>
-<div class="tbltoolbar"><span class="fcount" id="f-count">データ数：{{ items|length }}件</span></div>
+<style id="{{ table_id }}-column-style">{{ column_style }}</style>
+<div class="tbltoolbar"><span class="fcount" id="f-count">データ数：{{ items|length }}件</span><button type="button" class="subbtn" id="stock-export">CSVエクスポート</button></div>
 
 <div class="tblwrap">
-<table id="holdings" data-sort-mode="server" data-column-toggle data-column-modes>
+<table id="{{ table_id }}" data-sort-mode="server" data-column-toggle data-column-mode="{{ column_mode }}" data-stock-list>
   <thead>
     <tr>
       {% for col in list_columns %}<th class="{% if col.sort %}sortable {% endif %}{% if col.num %}num {% endif %}{{ col.css }}"{% if col.sort %} data-type="{{ col.sort_type }}" data-sort="{{ col.sort }}"{% endif %} data-column-key="{{ col.key }}" data-column-label="{{ col.label }}" data-column-modes="{{ col.modes|join(' ') }}"{% if col.fixed %} data-column-fixed{% endif %}>{{ col.label }}</th>
       {% endfor %}
     </tr>
   </thead>
-  <tbody id="holdings-tbody">
+  <tbody id="{{ table_id }}-tbody">
   {% include "dashboard_rows.html" %}
   </tbody>
 </table>
 </div>
 
-<div class="note mt-10" id="holdings-none-note"{% if items %} hidden{% endif %}>保有銘柄はまだありません。</div>
-<div class="note mt-10 is-hidden" id="hf-empty">選択した条件に合う保有銘柄はありません。</div>
+<div class="note mt-10" id="holdings-none-note"{% if items or filter_active %} hidden{% endif %}>{{ {"holdings": "保有銘柄はまだありません。", "benefits": "優待のある保有銘柄はまだありません。", "all": "保有銘柄も購入候補もまだありません。"}[stock_mode] }}</div>
+<div class="note mt-10{% if items or not filter_active %} is-hidden{% endif %}" id="hf-empty">選択した条件に合う{{ "保有銘柄" if stock_mode == "holdings" else "銘柄" }}はありません。</div>
 
-<div id="investment-trusts-section" data-benefit-mode-hide{% if display_mode == 'benefit' %} hidden{% endif %}>
+{% if show_kpi %}
+<div id="investment-trusts-section">
 {% include "_investment_trusts_section.html" %}
 </div>
+{% endif %}
 
+{% if show_kpi %}
 <dialog class="dlg" id="holding-add-dialog" aria-labelledby="holding-add-title" closedby="any">
   <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>
   <form class="addform stack-form" id="holding-add-form">
@@ -186,14 +194,18 @@
     <button type="button" id="holding-import-run"{% if not brokers %} disabled{% endif %}>インポート</button>
   </div>
 </dialog>
+{% endif %}
 <script>
   // Server-side filtering and sorting (Issue #262 unit D): changing
   // a filter or clicking a sortable header fetches only the matching
-  // rows from /holdings/rows and replaces the tbody contents (no page
-  // reload); the count follows the number of returned rows.
-  const holdingsTable = document.getElementById('holdings');
-  const tbody = document.getElementById('holdings-tbody');
-  let totalHoldings = {{ total_holdings }};
+  // rows for the current mode and replaces the tbody contents (no
+  // page reload); the count follows the number of returned rows.
+  // フィルタ・並べ替えの保存は表 id ごとに分かれ、モード別に
+  // 保持される（Issue #1015）。
+  const stockTableId = {{ table_id|tojson }};
+  const stockMode = {{ stock_mode|tojson }};
+  const holdingsTable = document.getElementById(stockTableId);
+  const tbody = document.getElementById(stockTableId + '-tbody');
   const holdingsHeaders = Array.from(
     holdingsTable.querySelectorAll('thead th'));
   function stripe() {
@@ -227,15 +239,10 @@
   // 書き込み後のKPIカード節の追随（#832）。再読み込みせず節だけ
   // 差し替え、総保有数も差し替え後の属性から読み直す。
   async function refreshHoldingsKpis() {
+    if (!document.getElementById('holdings-kpis')) return;
     await refreshPageRegions(['holdings-kpis']);
-    const kpis = document.getElementById('holdings-kpis');
-    if (kpis) totalHoldings = Number(kpis.dataset.totalHoldings) || 0;
-    document.getElementById('holdings-none-note').hidden =
-      totalHoldings > 0;
   }
-  async function refreshRows() {
-    const seq = ++refreshSeq;
-    if (refreshAbort) refreshAbort.abort();
+  function stockFilterParams() {
     const params = new URLSearchParams();
     const q = fq.value.trim();
     if (q) params.set('q', q);
@@ -258,12 +265,30 @@
       params.set('sort', currentSort.key);
       params.set('dir', currentSort.dir);
     }
-    saveFilterCookie('holdings', params);
+    return params;
+  }
+  // CSV は現在の絞り込み・並びと、表示中の列（操作列を除く）で
+  // 出す（Issue #1015）。
+  document.getElementById('stock-export').addEventListener('click', () => {
+    const params = stockFilterParams();
+    const visible = holdingsHeaders
+      .filter(th => getComputedStyle(th).display !== 'none')
+      .map(th => th.dataset.columnKey)
+      .filter(key => key && key !== 'ops');
+    if (visible.length) params.set('columns', visible.join(','));
+    window.location.href =
+      '/stocks/{{ stock_mode }}/export.csv?' + params.toString();
+  });
+  async function refreshRows() {
+    const seq = ++refreshSeq;
+    if (refreshAbort) refreshAbort.abort();
+    const params = stockFilterParams();
+    saveFilterCookie(stockTableId, params);
     const controller = new AbortController();
     refreshAbort = controller;
     let html;
     try {
-      const r = await fetch('/holdings/rows?' + params.toString(),
+      const r = await fetch('/stocks/{{ stock_mode }}/rows?' + params.toString(),
         { signal: controller.signal });
       html = await r.text();
     } catch (e) {
@@ -274,9 +299,14 @@
     tbody.innerHTML = html;
     const count = tbody.querySelectorAll('tr').length;
     fc.textContent = 'データ数：' + count + '件';
-    hfEmpty.style.display = (totalHoldings && count === 0) ? 'block' : 'none';
-    document.getElementById('holdings-none-note').hidden =
-      totalHoldings > 0;
+    // 空状態はモードの母集団ではなく「絞り込みがあるか」で分ける。
+    // 条件なしで0件なら母集団自体が空、条件ありで0件なら
+    // 絞り込み結果が空（すべて／優待モードでも同じ。#1015）。
+    const hasFilter = Array.from(params.keys()).some(
+      k => !['policy_match', 'sort', 'dir'].includes(k));
+    hfEmpty.style.display = (hasFilter && count === 0) ? 'block' : 'none';
+    const noneNote = document.getElementById('holdings-none-note');
+    if (noneNote) noneNote.hidden = count > 0 || hasFilter;
     stripe();
   }
   [fq, fa, fb, ff, fn, fbs, fybuyMin, fybuyMax, fynowMin, fynowMax,
@@ -327,6 +357,7 @@
     if (sortRestored) refreshRows(); else stripe();
   });
 </script>
+{% if show_kpi %}
 <script>
   // Manual holding registration.
   // Writes go through the JSON API (/api/v1), same as external clients.
@@ -493,6 +524,7 @@
     });
   });
 </script>
+{% endif %}
 {% include "_benefit_editor.html" %}
 <script>
   document.addEventListener('benefit-updated', () => { refreshRows(); refreshHoldingsKpis(); });

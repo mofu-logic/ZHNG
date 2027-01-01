@@ -47,5 +47,5 @@ def test_domain_specs_are_canonical_and_referenced():
 def test_stale_facts_corrected():
     expenses = _read("docs/screens/expenses.md")
     assert "白背景の枠" not in expenses
-    candidates = _read("docs/screens/candidates.md")
+    candidates = _read("docs/screens/stock-list.md")
     assert "上限・下限2行1枠" in candidates

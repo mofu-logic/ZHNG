@@ -120,7 +120,7 @@ def test_page_menu_section_and_table(client, db):
     _seed_connection(db)
     html = client.get(PAGE).text
     # メニューは購入候補の次、区切り線の前
-    assert (html.index('href="/candidates"')
+    assert (html.index('href="/stocks/holdings"')
             < html.index('href="/ai-screening"')
             < html.index("side-divider")
             < html.index('href="/assets"'))
@@ -550,8 +550,8 @@ def test_readme_screen_list_has_ai_screening():
     row = "| AIスクリーニング | /ai-screening |" \
         " [ai-screening.md](ai-screening.md) |"
     assert row in screens
-    # 購入候補と資産と収入の間（メニューと同じ並び）
-    assert (screens.index("| 購入候補 |") < screens.index(row)
+    # 銘柄一覧と資産と収入の間（メニューと同じ並び）
+    assert (screens.index("| 銘柄一覧 |") < screens.index(row)
             < screens.index("| 資産と収入 |"))
 
 

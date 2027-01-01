@@ -43,10 +43,9 @@ EXPECTED_HEADERS = [
     "優待体感額", "優待込み利回り", "方針", "優先度",
     "メモ", "希望購入価格", "判断更新日", "優待更新日", "操作",
 ]
-# CSVには配当2列を残す（#956）。
+# CSVは表示列の品ぞろえ（#1015）。配当2列も含めない。
 EXPECTED_CSV_HEADERS = [
     "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
-    "1株配当（会社予想）", "配当予想の開示日",
     "配当利回り", "PER（会社予想）", "PBR",
     "自己資本比率", "ROE", "方針", "優先度",
     "メモ", "希望購入価格", "判断更新日",
@@ -103,7 +102,7 @@ def test_candidates_page_has_no_indicator_disc_date_columns(client, db):
 
 def test_candidates_rows_have_no_indicator_disc_dates(client, db):
     _seed_candidate(db)
-    rows = client.get("/candidates/rows")
+    rows = client.get("/stocks/candidates/rows")
     assert rows.status_code == 200, rows.text[:400]
     for disc in REMOVED_DISC_DATES:
         assert disc not in rows.text, disc
@@ -127,7 +126,7 @@ def test_candidates_page_help_does_not_claim_disc_dates_shown(
 
 def test_candidates_csv_has_no_indicator_disc_date_columns(client, db):
     _seed_candidate(db)
-    response = client.get("/candidates/export.csv")
+    response = client.get("/stocks/candidates/export.csv")
     assert response.status_code == 200, response.text[:400]
     text = response.content.decode("utf-8-sig")
     rows = list(csv.reader(io.StringIO(text, newline="")))
@@ -140,7 +139,6 @@ def test_candidates_csv_has_no_indicator_disc_date_columns(client, db):
     for disc in REMOVED_DISC_DATES:
         assert disc not in text, disc
     row = dict(zip(header, body[0]))
-    assert row["配当予想の開示日"] == "2026-05-01"
     assert row["自己資本比率"] == "42.50%"
     assert row["ROE"] == "5.40%"
 

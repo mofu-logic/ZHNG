@@ -2,12 +2,12 @@
 
 仕様（合意済み）:
 
-1. 購入候補画面（/candidates）の表のツールバー行（.tbltoolbar）の
+1. 銘柄一覧の購入候補モード（/stocks/candidates）の表のツールバー行（.tbltoolbar）の
    右端に「CSVエクスポート」ボタンが置かれる。ツールバー行の左端は
    従来どおり件数表示（span.fcount、id="cand-count"）とする。
 2. ボタンをクリックすると、現在の絞り込み条件を適用した全件の CSV が
    ダウンロードされる。絞り込みは画面表示と同じサーバ側フィルタを
-   共用する（/candidates/rows と同じ条件で同じ行集合になる）。
+   共用する（/stocks/candidates/rows と同じ条件で同じ行集合になる）。
 3. CSV の列は画面の表に表示している項目と揃える（操作列は除く）。
    CSV ヘッダーは、サーバ描画された表の thead の見出しと一致する。
 4. 形式は UTF-8（BOM 付き）・CRLF。ダウンロード応答の
@@ -21,8 +21,8 @@
 仕様に無い点は発明せず、次の点はテスト側の契約として固定する
 （テスト作成担当から実装担当への申し送り）:
 
-- エクスポートのエンドポイントは GET /candidates/export.csv とする。
-  クエリ条件は /candidates/rows と同じもの（reached / benefit /
+- エクスポートのエンドポイントは GET /stocks/candidates/export.csv とする。
+  クエリ条件は /stocks/candidates/rows と同じもの（reached / benefit /
   policy / priority / yield_min / yield_max / per_min / per_max /
   pbr_min / pbr_max / equity_min / equity_max、およびソートの
   sort / dir）を受け付ける。画面のボタンはこのエンドポイントへ
@@ -42,7 +42,7 @@
 Red の見込み（実装前の現行コード）:
 
 - /candidates には CSVエクスポートボタンが無く、
-  GET /candidates/export.csv は 404 になるため、各テストは
+  GET /stocks/candidates/export.csv は 404 になるため、各テストは
   セットアップのエラーではなく仕様未達として失敗する。
 """
 import csv
@@ -55,7 +55,7 @@ from bs4 import BeautifulSoup
 
 from app.config import JST
 
-EXPORT_PATH = "/candidates/export.csv"
+EXPORT_PATH = "/stocks/candidates/export.csv"
 
 FROZEN_MOMENT = datetime(2026, 12, 9, 0, 30, tzinfo=JST)
 EXPECTED_FILENAME = "candidates-20261209.csv"
@@ -168,11 +168,12 @@ def _seed(db, codes=None):
     db.commit()
 
 
-# CSVの列は従来どおり。表から外した1株配当（会社予想）と
-# 配当予想の開示日はCSVに残す（#956）。優待の詳細列は表だけ。
+# CSVの列は表示列の品ぞろえ（操作列除く、#1015）。旧CSVの
+# 表外列（1株配当・配当予想の開示日）は含めない。優待の
+# 詳細列は初期表示に入っていないため含めない。
 CSV_HEADERS = [
     "銘柄コード", "銘柄名", "優待", "現在値", "前日比",
-    "1株配当（会社予想）", "配当予想の開示日", "配当利回り",
+    "配当利回り",
     "PER（会社予想）", "PBR", "自己資本比率", "ROE",
     "方針", "優先度", "メモ", "希望購入価格", "判断更新日",
 ]
@@ -225,7 +226,7 @@ def _num(cell):
 
 
 def _fragment_codes(client, **params):
-    r = client.get("/candidates/rows", params=params)
+    r = client.get("/stocks/candidates/rows", params=params)
     assert r.status_code == 200, r.text[:400]
     return re.findall(r"quote/(\d{4})", r.text)
 
@@ -304,7 +305,6 @@ def test_export_returns_all_rows_with_table_values(client, db):
     change_numbers = _numbers(row["前日比"].replace(",", ""))
     assert any(abs(n - 100.0) < 0.01 or abs(n - 11.11) < 0.01
                for n in change_numbers), row["前日比"]
-    assert _num(row["1株配当（会社予想）"]) == 40
     assert _num(row["配当利回り"]) == 4.0
     assert _num(row["PER（会社予想）"]) == 10
     assert _num(row["PBR"]) == 1.0
@@ -352,7 +352,7 @@ def test_export_applies_reached_benefit_and_metric_filters(client, db):
     for params, expected in cases:
         header, by_code = _rows_by_code(_export(client, **params))
         assert list(by_code) == expected, params
-        # 画面表示（/candidates/rows）と同じ行集合・同じ順序であること
+        # 画面表示（/stocks/candidates/rows）と同じ行集合・同じ順序であること
         # （サーバ側フィルタの共用の担保）。
         assert list(by_code) == _fragment_codes(client, **params), params
 

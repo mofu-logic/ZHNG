@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 
 
 def test_tab_titles_and_header_name(page, app_server):
-    for path, screen in (("/", "保有銘柄一覧"),
+    for path, screen in (("/", "銘柄一覧"),
                          ("/summary", "サマリー"),
                          ("/settings", "設定")):
         page.goto(app_server + path)

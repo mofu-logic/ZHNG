@@ -130,7 +130,7 @@ def test_summary_has_hidden_h1():
 
 
 def test_dashboard_has_hidden_h1():
-    _hidden_h1("dashboard.html", "保有銘柄一覧")
+    _hidden_h1("dashboard.html", "銘柄一覧")
 
 
 def test_orders_has_hidden_h1():
@@ -138,7 +138,7 @@ def test_orders_has_hidden_h1():
 
 
 @pytest.mark.parametrize("template_name,title", [
-    ("candidates.html", "購入候補"),
+    ("candidates.html", "銘柄一覧"),
     ("benefit_memos.html", "優待メモ"),
     ("logs.html", "動作ログ"),
 ])
@@ -210,9 +210,11 @@ def test_component_catalog_headings_promoted():
 
 @pytest.mark.parametrize("path,title", [
     ("/summary", "サマリー"),
-    ("/", "保有銘柄一覧"),
+    ("/stocks/holdings", "銘柄一覧"),
+    ("/stocks/benefits", "銘柄一覧"),
+    ("/stocks/all", "銘柄一覧"),
     ("/orders-and-stock-events", "注文と株式イベント"),
-    ("/candidates", "購入候補"),
+    ("/stocks/candidates", "銘柄一覧"),
     ("/benefit-memos", "優待メモ"),
     ("/logs", "動作ログ"),
     ("/data", "データ更新"),

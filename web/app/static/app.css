@@ -96,7 +96,7 @@
      幅は横に伸びる形で、高さは変えない。 */
   button { white-space: nowrap; }
   .kpis { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0 14px; }
-  /* 保有銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
+  /* 銘柄一覧のKPIカードだけ、1行の表示項目数（--kpi-columns、
      既定3項目・最大5項目）を列数にしたグリッド等分割で並べる
      （#905 の型）。上下段ともに列幅をそろえ、最終段が列数に
      満たない場合も上段と同じ幅に合わせる。狭い画面では最小幅
@@ -145,7 +145,7 @@
   .column-toggle-panel { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
   .column-toggle-panel label { display: flex; align-items: center; gap: 6px; font-size: 14px; white-space: nowrap; }
   .column-toggle-panel button { margin-left: 0; }
-  /* 表示モードのある表（保有・購入候補、#956）は列数が多いため
+  /* 銘柄一覧の表（#956・#1015）は列数が多いため
      パネルを3列並びにする。 */
   .column-toggle-panel.columns-3 { display: grid; grid-template-columns: repeat(3, minmax(150px, auto)); gap: 6px 12px; max-width: 92vw; }
   .column-toggle-panel.columns-3 button { grid-column: 1 / -1; justify-self: start; }

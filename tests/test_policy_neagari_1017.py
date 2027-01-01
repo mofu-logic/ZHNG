@@ -113,7 +113,7 @@ def test_holdings_rows_filter_accepts_old_policy(client, db):
     _seed_holding_with_policy(db, "1111", "値上り")
     _seed_holding_with_policy(db, "2222", "配当")
     db.commit()
-    r = client.get("/holdings/rows", params={"policy": ["値上がり"]})
+    r = client.get("/stocks/holdings/rows", params={"policy": ["値上がり"]})
     assert r.status_code == 200, r.text
     assert "1111" in r.text and "2222" not in r.text
 
@@ -129,7 +129,7 @@ def test_candidates_rows_filter_accepts_old_policy(client, db):
             "INSERT INTO stock_judgments(code, policy) VALUES (%s, %s)",
             (code, policy))
     db.commit()
-    r = client.get("/candidates/rows",
+    r = client.get("/stocks/candidates/rows",
                    params={"policy": "値上がり・配当"})
     assert r.status_code == 200, r.text
     assert "1111" in r.text and "2222" not in r.text

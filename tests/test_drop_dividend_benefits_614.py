@@ -211,8 +211,13 @@ def test_candidate_registration_still_works_without_master_table(
     assert r.status_code == 201, r.text
     row = _benefit_row(db, "7777")
     assert row is not None and row["benefit_status"] == "未設定"
-    # 購入候補の優待モードで編集できる（#956）。
-    assert 'data-edit-benefit="7777"' in client.get("/candidates").text
+    # 優待編集の入口は銘柄一覧の保有モード（操作列）にある（#1015）。
+    db.execute(
+        "INSERT INTO holdings(code, shares, account_type, avg_price)"
+        " VALUES ('7777', 100, '特定', 1000)")
+    db.commit()
+    assert 'data-edit-benefit="7777"' in \
+        client.get("/stocks/holdings").text
 
 
 def test_stock_detail_still_works_without_master_table(client, db):

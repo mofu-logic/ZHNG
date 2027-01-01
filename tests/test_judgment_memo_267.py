@@ -68,7 +68,7 @@ def _seed(db):
 
 def test_rendered_judgment_note_is_truncated_with_tip(client, db):
     _seed(db)
-    r = client.get("/holdings/rows")
+    r = client.get("/stocks/holdings/rows")
     assert r.status_code == 200, r.text
     html = r.text
     assert 'class="memo-tip"' in html, (

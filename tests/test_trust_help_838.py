@@ -65,7 +65,7 @@ def test_pagehead_css_covers_h2():
 
 
 def test_holdings_screen_spec_follows_help_placement():
-    doc = (REPO_ROOT / "docs" / "screens" / "holdings.md").read_text(
+    doc = (REPO_ROOT / "docs" / "screens" / "stock-list.md").read_text(
         encoding="utf-8")
     assert "投資信託の見出しの横の「？」" in doc
     assert "表の見出しの下に" not in doc

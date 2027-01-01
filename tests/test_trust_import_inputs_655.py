@@ -454,7 +454,7 @@ def test_import_failed_row_does_not_consume_existing_row(
 
 def test_screen_spec_follows_removed_import_inputs():
     spec = (REPO_ROOT / "docs" / "screens"
-            / "holdings.md").read_text(encoding="utf-8")
+            / "stock-list.md").read_text(encoding="utf-8")
     # 旧仕様の記述が残らない
     assert "日付→\n  データ更新日" not in spec
     assert "分配金の取扱い→分配金の取扱い" not in spec

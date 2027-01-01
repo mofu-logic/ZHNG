@@ -181,7 +181,7 @@ def test_expenses_page(client):
 
 def test_sidebar_has_expenses_below_assets(client):
     html = client.get("/expenses").text
-    candidates = html.index('href="/candidates"')
+    candidates = html.index('href="/stocks/holdings"')
     divider = html.index("side-divider")
     assets = html.index('href="/assets"')
     expenses = html.index('href="/expenses"')

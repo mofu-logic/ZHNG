@@ -18,7 +18,7 @@
    indicator_inputs が無い既存の呼び方でも落ちず、不足を明示する。
 4. 候補画面の「PER」は予想であることを明示する。表見出し・フィルタ
    ラベル・CSVヘッダーを「PER（会社予想）」にし、画面仕様
-   docs/screens/candidates.md も追随させる。
+   docs/screens/stock-list.md も追随させる。
 5. ADR 022 の「本 ADR で決定しないこと」のAI文脈との定義統一は解消
    されるため、規約E-2（docs/adr/adr-authoring.md）に従い参照を足す
    （決定本文は書き換えない）。ARCHITECTURE.md・docs/data-sources.md
@@ -396,7 +396,7 @@ def test_candidates_page_labels_per_as_company_forecast(client, db):
 
 def test_candidates_csv_header_labels_per_as_company_forecast(
         client, db):
-    r = client.get("/candidates/export.csv")
+    r = client.get("/stocks/candidates/export.csv")
     assert r.status_code == 200, r.text
     rows = list(csv.reader(io.StringIO(
         r.content.decode("utf-8-sig"))))
@@ -412,7 +412,7 @@ def _read(relative):
 
 
 def test_candidates_screen_spec_labels_per_as_company_forecast():
-    spec = _read("docs/screens/candidates.md")
+    spec = _read("docs/screens/stock-list.md")
     assert "| PER（会社予想） |" in spec, spec
     assert "| PER |" not in spec, spec
     # フィルタの条件列挙も予想であることが分かる形にする

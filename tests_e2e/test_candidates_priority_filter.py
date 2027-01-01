@@ -1,6 +1,6 @@
 """購入候補画面の是正（優先度・登録フォームの銘柄コード入力の型）: E2E。
 
-仕様（docs/screens/candidates.md、タスク指示）:
+仕様（docs/screens/stock-list.md、タスク指示）:
 
 1. 登録フォームの銘柄コード入力は名前解決に
    GET /api/v1/stocks/resolve/{code} を使う。引けないコードの

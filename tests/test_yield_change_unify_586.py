@@ -381,10 +381,10 @@ def test_dashboard_yb_sort_and_filter_use_total_shares(client, db):
     db.commit()
 
     rows = client.get(
-        "/holdings/rows", params={"sort": "yb_now", "dir": "desc"}).text
+        "/stocks/holdings/rows", params={"sort": "yb_now", "dir": "desc"}).text
     assert _code_order(rows) == ["2222", "1111", "1111"]
     filtered = client.get(
-        "/holdings/rows",
+        "/stocks/holdings/rows",
         params={"yield_type": "ybnow", "yield_min": "3.5"}).text
     assert _code_order(filtered) == ["2222"]
 
