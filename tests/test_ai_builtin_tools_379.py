@@ -878,7 +878,8 @@ def test_execution_with_tools_sends_openai_tool_definitions(
         by_name[func.get("name")] = (entry, func)
     assert set(by_name) == {
         "web_search", "web_fetch", "read_result", "calculate",
-        "get_jgb_10y_yield", "get_edinet_financial_series"}, by_name
+        "get_jgb_10y_yield", "get_edinet_financial_series",
+        "search_edinet_documents", "get_edinet_document"}, by_name
     for name, (entry, func) in by_name.items():
         assert entry.get("type") == "function", entry
         params = func.get("parameters") or {}
@@ -893,6 +894,10 @@ def test_execution_with_tools_sends_openai_tool_definitions(
             assert "stock_code" in props, func
         elif name == "get_jgb_10y_yield":
             assert not props, func
+        elif name == "search_edinet_documents":
+            assert "stock_code" in props and "query" in props, func
+        elif name == "get_edinet_document":
+            assert "stock_code" in props and "doc_id" in props, func
         else:
             assert "url" in props, func
 

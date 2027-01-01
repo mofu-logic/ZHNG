@@ -67,6 +67,16 @@ COMMON_INSTRUCTION = (
 # この値を残す。ツール案内は有効時に後ろへ付く。
 BASE_INSTRUCTION = _BASIC_POSTURE + "\n\n" + COMMON_INSTRUCTION
 
+# 蓄積書類の案内（Issue #994）。不足項目はまず蓄積書類を検索し、
+# 必要なら取得し、それでも得られなければWeb検索へ進む順序を示す。
+_DOCUMENT_TOOL_GUIDANCE = (
+    "蓄積書類について: 文脈で不足と明示された項目や文脈に無い"
+    "定性情報は、まず search_edinet_documents で対象銘柄の"
+    "蓄積書類を検索し、必要なら get_edinet_document で該当書類の"
+    "本文を取得してください。それでも得られない場合に "
+    "web_search でWebを検索してください。"
+)
+
 _WEB_TOOL_GUIDANCE = (
     "Webの情報を参照するツールについて: web_fetch で取得した大きな"
     "結果はアプリ側に保存され、モデルには本文の代わりに参照カードが"
@@ -158,7 +168,8 @@ def _tool_round_limit(max_tool_rounds):
 def _tool_guidance(max_tool_rounds):
     return (
         "\n\n## ツール案内\n"
-        + _WEB_TOOL_GUIDANCE + CALCULATE_GUIDANCE
+        + _DOCUMENT_TOOL_GUIDANCE + _WEB_TOOL_GUIDANCE
+        + CALCULATE_GUIDANCE
         + "\n\n" + _MISSING_ITEM_ORDER
         + "\n\n" + _tool_round_limit(max_tool_rounds)
         + "\n\n" + _SOURCE_RESTRICTION

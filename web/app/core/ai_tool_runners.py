@@ -9,6 +9,8 @@ import 時点の関数を捕捉すると、ファサード経由の差し替え�
 ログに含めない。
 """
 from app.core.ai_calculator import evaluate_expression
+from app.core.ai_edinet_documents import (
+    get_accumulated_document, search_accumulated_documents)
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_tool_results import format_chunk, get_result
@@ -149,3 +151,43 @@ def _run_edinet_financial_series(args, consultation_id, *, emit_event):
                    severity="ERROR", success=False,
                    reason=result["reason"], **attrs)
     return text
+
+
+def _run_document_tool(name, result, consultation_id, success_statuses,
+                       *, emit_event, extra_attrs=None):
+    """蓄積書類ツールの成否を記録する。本文・検索結果・書類説明は
+    ログに含めない。一致なし・未蓄積は不足の明示として成功に
+    記録し、不正・取得不可・見つからない場合は ERROR とする。"""
+    text = result["text"]
+    attrs = {"consultation_id": consultation_id,
+             "stock_code": result["stock_code"],
+             "status": result["status"],
+             "result_chars": len(text)}
+    if extra_attrs:
+        attrs.update(extra_attrs)
+    if result["status"] in success_statuses:
+        emit_event(f"ai_tool.{name}", success=True, **attrs)
+    else:
+        emit_event(f"ai_tool.{name}", severity="ERROR",
+                   success=False, reason=result["reason"], **attrs)
+    return text
+
+
+def _run_search_edinet_documents(args, consultation_id, *, emit_event):
+    result = search_accumulated_documents(
+        args.get("stock_code", ""), args.get("query", ""),
+        doc_type_code=args.get("doc_type_code"))
+    return _run_document_tool(
+        "search_edinet_documents", result, consultation_id,
+        ("ok", "no_matches"), emit_event=emit_event)
+
+
+def _run_get_edinet_document(args, consultation_id, *, emit_event):
+    offset = args.get("offset", 0)
+    result = get_accumulated_document(
+        args.get("stock_code", ""), args.get("doc_id", ""),
+        offset=0 if offset is None else offset)
+    return _run_document_tool(
+        "get_edinet_document", result, consultation_id,
+        ("ok", "not_stored"), emit_event=emit_event,
+        extra_attrs={"doc_id": args.get("doc_id", "")})

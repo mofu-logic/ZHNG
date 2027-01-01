@@ -95,10 +95,13 @@ def api_ai_consultations_create(
     # でも不足として明示して相談作成は落とさない。
     # AI相談の文脈には定性情報27項目すべてを最新有報分として
     # 供給する（#993）。スクリーニングの常時文脈は従来7項目。
+    # 蓄積書類索引も相談文脈だけに足す（Issue #994）。
+    # スクリーニングの常時文脈には入れない。
     context = append_context_values(
         context, code, indicator_inputs=indicator_inputs,
         qualitative_item_keys=
-        CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS)
+        CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS,
+        include_document_index=True)
     with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_consultations(created_at, code, skill_id,"
