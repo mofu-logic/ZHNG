@@ -204,6 +204,22 @@ def test_summary_page_shows_section_above_industry(db, client):
     assert text.count("chart.umd.min.js") == 1
 
 
+def test_summary_single_fund_record_shows_band(db, client):
+    # Issue #996: 投資信託の記録が1日分だけだと点が右端で切れて
+    # 入っていないように見えるため、その日の位置に縦の帯と点で
+    # 出す描画と、その説明が画面に入っていること。
+    _seed(db)
+    db.execute("DELETE FROM investment_trust_daily_records")
+    db.execute(
+        "INSERT INTO investment_trust_daily_records(record_date,"
+        " evaluation_amount_yen, acquisition_amount_yen) VALUES"
+        " (DATE '2026-12-30', 50000, 45000)")
+    db.commit()
+    text = client.get("/summary").text
+    assert "縦の帯" in text
+    assert "fundSinglePoint" in text
+
+
 def test_summary_period_cookie_and_url_priority(db, client):
     _seed(db)
     client.cookies.set("period_asset-history", "1y")

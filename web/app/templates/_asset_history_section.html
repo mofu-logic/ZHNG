@@ -13,7 +13,7 @@
 買付や売却、積立などで取得額が変わった日には◆の印が付きます。
 株式は価格の記録がある日以降だけ表示されます。
 投資信託は日次記録を始めた日以降だけ表示されます。
-記録がまだ1日分しかない間は、緑の部分は点で表示されます。
+記録がまだ1日分しかない間は、緑の部分はその日の位置に縦の帯と点で表示されます。
 データがない期間は線を切って表示します。
 期間統計は株式と投資信託の両方がある範囲で計算します。
 選んだ期間にデータが満たない場合は、ある分だけ表示し、対象期間に実際の範囲を示します。
@@ -106,8 +106,36 @@
     var markerData = data.total_values.map(function (value, index) {
       return data.markers[index] ? value : null;
     });
+    // 投資信託の記録が1日分だけだと面にならず、右端の点だけでは
+    // 入っていないように見える（Issue #996）。その日の位置に、
+    // 株式の上端から合計までの緑の縦の帯を描いて量を示す。
+    // 記録が無い期間を現在の値で埋めることはしない。
+    var fundSinglePoint = {
+      id: 'fundSinglePoint',
+      afterDatasetsDraw: function (chart) {
+        if (fundPoints !== 1) { return; }
+        var index = data.fund_values.findIndex(function (v) {
+          return v !== null;
+        });
+        var fundPoint = chart.getDatasetMeta(1).data[index];
+        var stockPoint = chart.getDatasetMeta(0).data[index];
+        if (!fundPoint || fundPoint.skip) { return; }
+        var bottom = stockPoint && !stockPoint.skip
+          ? stockPoint.y : chart.chartArea.bottom;
+        if (bottom <= fundPoint.y) { return; }
+        var ctx = chart.ctx;
+        ctx.save();
+        ctx.fillStyle = palette[5] + '8c';
+        ctx.fillRect(fundPoint.x - 5, fundPoint.y, 10,
+                     bottom - fundPoint.y);
+        ctx.fillStyle = palette[5];
+        ctx.fillRect(fundPoint.x - 5, fundPoint.y - 1, 10, 2);
+        ctx.restore();
+      }
+    };
     chart = new Chart(document.getElementById('asset-history-chart'), {
       type: 'line',
+      plugins: [fundSinglePoint],
       data: {
         labels: data.dates,
         datasets: [
@@ -121,7 +149,9 @@
             label: '投資信託', data: data.fund_values, stack: 'total',
             borderColor: palette[5], backgroundColor: palette[5] + '8c',
             borderWidth: 2.5, fill: '-1', tension: 0, spanGaps: false,
-            pointRadius: fundPoints === 1 ? 4 : 0, pointHoverRadius: 3
+            pointRadius: fundPoints === 1 ? 6 : 0, pointHoverRadius: 3,
+            pointBackgroundColor: palette[5],
+            pointBorderColor: palette[5], pointBorderWidth: 2
           },
           {
             label: '合計取得額', data: data.acquisition_values,
@@ -141,6 +171,8 @@
       },
       options: {
         responsive: true, maintainAspectRatio: false,
+        // 最終日の点と縦の帯が右端で切れないよう余白を取る
+        layout: { padding: { right: 12 } },
         interaction: { mode: 'index', intersect: false },
         plugins: {
           legend: { display: false },

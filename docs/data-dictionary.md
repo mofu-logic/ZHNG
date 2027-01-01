@@ -585,6 +585,46 @@ AIスクリーニングの点数と理由は直近の1回だけ保存する
 | `error` | text | | この銘柄の失敗理由 |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
+### ai_benefit_fetch_runs（AIでの優待情報取得の実行）
+
+AIでの優待情報取得（Issue #995）の実行単位。結果は保存され、
+データ更新画面の再表示で実行中表示と前回結果が見える。
+サーバ再起動で実行中のまま残った行は次回起動時に
+失敗として確定する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `id` | serial | PK | 実行ID |
+| `status` | text | NN | 状態（`running`／`succeeded`／`failed`） |
+| `connection_id` | integer | | 使った接続（`ai_connections.id`） |
+| `connection_name` | text | | 接続名の控え |
+| `model` | text | | 使用モデル名の控え |
+| `started_at` | timestamptz | | 開始日時 |
+| `finished_at` | timestamptz | | 終了日時 |
+| `total_count` | integer | NN、既定 0 | 対象銘柄数 |
+| `done_count` | integer | NN、既定 0 | 処理済み銘柄数 |
+| `error` | text | | 実行全体の失敗理由 |
+
+### ai_benefit_fetch_items（AIでの優待情報取得の銘柄別結果）
+
+対象銘柄すべての結果を保存する。優待内容・権利確定月・
+公式優待ページURLは反映後の値とし、入力済みと公式ページの
+内容が食い違う項目だけ公式ページの値を出す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `id` | serial | PK | 行ID |
+| `run_id` | integer | NN、FK → `ai_benefit_fetch_runs(id)` ON DELETE CASCADE | 紐づく実行 |
+| `code` | text | NN | 銘柄コード |
+| `name` | text | | 銘柄名の控え |
+| `result` | text | NN | 結果（更新成功／なしと判定／確認できず／要確認／取得できず） |
+| `filled_fields` | text | | 埋めた項目（「・」区切り。埋めていない場合はNULL） |
+| `benefit_desc` | text | | 結果表に出す優待内容 |
+| `benefit_record_months` | integer[] | NN、既定 '{}' | 結果表に出す権利確定月 |
+| `benefit_official_url` | text | | 結果表に出す公式優待ページURL |
+| `detail` | text | | 食い違い・確認できなかった理由・取得できなかった理由 |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
 ### ai_ir_list_urls（公式IR一覧URLの保持）
 
 保有株のニュース（Issue #665）で、銘柄ごとに確認できた公式IR
