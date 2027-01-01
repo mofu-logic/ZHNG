@@ -12,6 +12,9 @@ from app.core.ai_calculator import evaluate_expression
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_tool_results import format_chunk, get_result
+from app.edinet_financial_items import (
+    CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS,
+)
 
 
 def _run_tool(name, arg_key, arg_value, func, consultation_id,
@@ -127,7 +130,12 @@ def _run_edinet_financial_series(args, consultation_id, *, emit_event):
     失敗にしないため成功として記録し、取得不可・抽出失敗・銘柄コード不正は
     ERRORとして記録する。本文（財務系列）はログに含めない。
     """
-    result = fetch_financial_series(args.get("stock_code", ""))
+    # 文脈に無い場合の補完用として、拡張項目も取得できる形に
+    # する（#993）。常時文脈の範囲とは分けて扱う。
+    result = fetch_financial_series(
+        args.get("stock_code", ""),
+        qualitative_item_keys=
+        CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS)
     text = result["text"]
     attrs = {"consultation_id": consultation_id,
              "stock_code": result["stock_code"],

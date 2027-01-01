@@ -491,8 +491,7 @@ IFRS_EXTENSION_LOCAL_NAMES = {
 # 定性情報の項目キー（#541、#943で文章ブロックまで、#973で
 # 明細表まで拡張）。
 # 大株主・従業員・所有者別状況は文面と構造化行を1項目として
-# 数える。AI文脈へ供給するのは従来の5項目だけで、新項目は
-# 蓄積のみ（供給は SUPPLIED_QUALITATIVE_ITEM_KEYS で分ける）。
+# 数える。AI文脈への供給範囲は供給リストで分ける（下記）。
 QUALITATIVE_ITEM_KEYS = (
     "dividend_policy",
     "business_description",
@@ -526,9 +525,10 @@ QUALITATIVE_ITEM_KEYS = (
     "ghg_emissions",
 )
 
-# AI文脈へ供給する定性情報の項目キー（#541の5項目＋#951で
-# 事業等のリスク・MD&A）。蓄積対象を広げても文脈の文字数を
-# 圧迫しないよう、供給はこの明示リストに限る（#943）。
+# AI文脈へ既定で供給する定性情報の項目キー（#541の5項目＋
+# #951で事業等のリスク・MD&A）。AIスクリーニングの常時文脈は
+# この従来7項目のままとし、蓄積対象を広げても常時文脈の
+# 文字数を圧迫しない（#943、#993）。
 SUPPLIED_QUALITATIVE_ITEM_KEYS = (
     "dividend_policy",
     "business_description",
@@ -538,6 +538,11 @@ SUPPLIED_QUALITATIVE_ITEM_KEYS = (
     "business_risks",
     "management_analysis",
 )
+
+# AI相談の文脈へ供給する定性情報の項目キー（#993）。蓄積した
+# 27項目すべてを最新有報分として供給する。文章項目は項目別の
+# 上限付き抜粋、構造化項目は表・行で出す（整形側が担う）。
+CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS = QUALITATIVE_ITEM_KEYS
 
 # 定性情報の項目キー→テキストブロックの要素ID（標準タグ。
 # 会社拡張タグには依存しない）。#541の5項目は2026-12-19に

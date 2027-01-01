@@ -1,12 +1,15 @@
 """Issue #951: 事業等のリスクとMD&AをAI文脈へ供給する。
 
 最新有報分だけを小節で出し、各4,000字上限で切り捨て、その旨を
-明示する（経営方針の前例に合わせる）。供給リスト
-（SUPPLIED_QUALITATIVE_ITEM_KEYS）にも加え、他の文章ブロックは
-供給しない。数値は架空、文面は合成。
+明示する（経営方針の前例に合わせる）。既定の供給リスト
+（SUPPLIED_QUALITATIVE_ITEM_KEYS、スクリーニングの常時文脈）
+にも加える。他の文章ブロックは既定では供給せず、AI相談用に
+拡張する（Issue #993、test_ai_qualitative_993.py）。
+数値は架空、文面は合成。
 """
 from datetime import date, datetime
 
+from app import edinet_financial_items as items_module
 from app.core.ai_qualitative_history import format_qualitative_history
 from app.edinet_financial_items import SUPPLIED_QUALITATIVE_ITEM_KEYS
 
@@ -20,12 +23,18 @@ def _entry(key, text, year=2026):
                        "submit_datetime": datetime(year, 6, 25, 15, 0)}}
 
 
-def test_supplied_keys_include_risks_and_mda_only():
+def test_default_supplied_keys_include_risks_and_mda_only():
+    # #993: 既定（スクリーニング常時文脈）は従来7項目のまま。
+    # 拡張項目は相談用リスト側にだけ入る。
     assert "business_risks" in SUPPLIED_QUALITATIVE_ITEM_KEYS
     assert "management_analysis" in SUPPLIED_QUALITATIVE_ITEM_KEYS
+    consultation = getattr(
+        items_module, "CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS",
+        ())
     for key in ("sustainability", "corporate_governance",
                 "affiliated_entities", "employees"):
         assert key not in SUPPLIED_QUALITATIVE_ITEM_KEYS
+        assert key in consultation, key
 
 
 def test_risks_and_mda_sections_latest_only():

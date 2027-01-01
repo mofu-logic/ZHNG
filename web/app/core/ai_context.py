@@ -423,7 +423,8 @@ def _indicator_section(edinet_result, indicator_inputs,
 def append_context_values(context, code, *, jgb_fetcher=None,
                           edinet_fetcher=None, jquants_fetcher=None,
                           timeout_seconds=TUNING.ai_context.fetch_timeout_seconds,
-                          indicator_inputs=None):
+                          indicator_inputs=None,
+                          qualitative_item_keys=None):
     """文脈の後ろへ国債利回り・EDINET財務系列・業績予想・
     計算済み指標を足す。"""
     jgb = jgb_fetcher if jgb_fetcher is not None \
@@ -433,8 +434,16 @@ def append_context_values(context, code, *, jgb_fetcher=None,
     jquants = jquants_fetcher if jquants_fetcher is not None \
         else fetch_latest_forecast
     executor = ThreadPoolExecutor(max_workers=3)
+    # 定性情報の供給範囲は指定時だけ渡す。未指定時は従来どおり
+    # code だけを渡し、既存の差し替え境界を壊さない（#993）。
+    if qualitative_item_keys is None:
+        edinet_future = executor.submit(edinet, code)
+    else:
+        edinet_future = executor.submit(
+            edinet, code,
+            qualitative_item_keys=qualitative_item_keys)
     futures = {"jgb": executor.submit(jgb),
-               "edinet": executor.submit(edinet, code),
+               "edinet": edinet_future,
                "jquants": executor.submit(jquants, code)}
     deadline = time.monotonic() + timeout_seconds
     outcomes = {}

@@ -2,8 +2,10 @@
 
 政策保有株式・役員報酬・監査報酬・社外役員・借入金／社債
 明細表・主要顧客情報・GHG排出量を、既存の定性情報履歴へ
-蓄積する。画面表示・AI文脈への供給は範囲外で、供給リスト
-は変えない。受注高・受注残高と社外取締役比率は構造化行が
+蓄積する。画面表示は範囲外。AI文脈への供給は当時は範囲外
+で、その後 Issue #993 でAI相談用に拡張し、既定（スクリー
+ニング常時文脈）の供給リストは変えない形になった。
+受注高・受注残高と社外取締役比率は構造化行が
 標本で見つからなかったため作らない。
 
 要素ID・コンテキスト・単位は2027-01-01に抽出済み銘柄の
@@ -15,6 +17,7 @@ from datetime import date, datetime
 
 import pytest
 
+from app import edinet_financial_items as items_module
 from app.edinet_financial_csv import parse_financial_csv
 from app.edinet_financial_items import (
     EXTRACTION_MAPPING_VERSION,
@@ -80,10 +83,16 @@ def _annual(extra=()):
     return _annual_rows(CURRENT_VALUES, PRIOR_VALUES) + list(extra)
 
 
-def test_new_keys_registered_not_supplied_and_version():
+def test_new_keys_registered_default_not_supplied_and_version():
+    # #993: 既定（スクリーニング常時文脈）には入れず、
+    # AI相談用の拡張リストにだけ入れる。
+    consultation = getattr(
+        items_module, "CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS",
+        ())
     for key in NEW_KEYS:
         assert key in QUALITATIVE_ITEM_KEYS
         assert key not in SUPPLIED_QUALITATIVE_ITEM_KEYS
+        assert key in consultation, key
     assert len(QUALITATIVE_ITEM_KEYS) == 27
     assert EXTRACTION_MAPPING_VERSION == 12  # #976で版12へ
 

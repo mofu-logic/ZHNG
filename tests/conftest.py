@@ -351,7 +351,7 @@ def _fake_context_values(monkeypatch):
                  "fallback": False})
     monkeypatch.setattr(
         ai_context, "fetch_financial_series",
-        lambda code: {"status": "ok", "stock_code": code,
+        lambda code, **kwargs: {"status": "ok", "stock_code": code,
                       "text": f"銘柄コード {code} の開示書類の財務系列"
                               "（出典: EDINET、単位: 百万円）",
                       "reason": None})
