@@ -33,10 +33,10 @@ TEMPLATES = (
 # うち data.html と orders.html は data-tip が複数行。
 EXPECTED_CALLS = {
     "_investment_trusts_section.html": 1,  # tip-right（#838）
-    "asset_trend_graph.html": 5,  # 属性行のヒント（#893）
+    "asset_trend_graph.html": 7,  # 属性行のヒント（#893、#1008で上昇率2件追加）
     "benefit_memos.html": 1,    # tip-right
     "candidates.html": 1,       # tip-right
-    "component_catalog.html": 4,
+    "component_catalog.html": 5,
     "dashboard.html": 1,  # KPIカードのループ内（#780）
     "data.html": 1,             # tip-right、複数行 data-tip
     "orders.html": 1,           # 複数行 data-tip
@@ -136,7 +136,8 @@ ORDERS_TIP = (
     "その他の取得：相続や贈与など、購入以外の方法で手に入れたとき"
 )
 DATA_TIP_LINES = [
-    "各種データの取得・反映・取り込み結果を確認する画面です。この画面から更新は実行できません（更新ボタンはありません）。",
+    "AIでの優待情報取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。",
+    "AIでの優待情報取得は、優待情報に空欄がある銘柄について公式ページから優待情報を探し、空欄だけを埋めます。入力済みの内容は上書きせず、公式ページの内容と食い違う場合は結果表に「要確認」と出します。確認できなかった銘柄は空欄のまま残り、次回実行で再び対象になります。優待体感額は埋めません。",
     "表は「毎日の取得・反映」「株式相場表」「常時処理」に分かれ、項目ごとに状態・最新データ・最終成功・件数・内容・次回予定を示します。",
     "状態は、正常／失敗（赤字。未取得の内容と最終成功を表示）／取得中・処理待ち／記録なし／確認できません。予定を過ぎても新しい成功が無い場合も失敗として表示します。",
     '毎日の取得・反映は毎日" ~ nightly_batch_start_time ~ "（JST固定）、名証・福証・札証の相場表は次の取引日9:00以降に自動取得し、東証は手動ダウンロード待ちです。',
@@ -337,7 +338,7 @@ def test_dashboard_renders_all_help_tips(client, db):
 def test_candidates_renders_tip_right_help(client, db):
     seed_settings(db)
     spans = _help_spans(client.get("/candidates").text)
-    assert ("help tip-right", CANDIDATES_TIP) in spans, spans
+    assert ("help tip-right tip-wide", CANDIDATES_TIP) in spans, spans
 
 
 def test_benefit_memos_renders_tip_right_help(client, db):
@@ -350,10 +351,11 @@ def test_data_renders_multiline_tip_right_help(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     spans = _help_spans(client.get("/data").text)
-    tip_right = [tip for cls, tip in spans if cls == "help tip-right"]
+    tip_right = [tip for cls, tip in spans if cls == "help tip-right tip-wide"]
     assert len(tip_right) == 1, spans
     expected = (
-        "各種データの取得・反映・取り込み結果を確認する画面です。この画面から更新は実行できません（更新ボタンはありません）。" "\n"
+        "AIでの優待情報取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。" "\n"
+        "AIでの優待情報取得は、優待情報に空欄がある銘柄について公式ページから優待情報を探し、空欄だけを埋めます。入力済みの内容は上書きせず、公式ページの内容と食い違う場合は結果表に「要確認」と出します。確認できなかった銘柄は空欄のまま残り、次回実行で再び対象になります。優待体感額は埋めません。" "\n"
         "表は「毎日の取得・反映」「株式相場表」「常時処理」に分かれ、項目ごとに状態・最新データ・最終成功・件数・内容・次回予定を示します。" "\n"
         "状態は、正常／失敗（赤字。未取得の内容と最終成功を表示）／取得中・処理待ち／記録なし／確認できません。予定を過ぎても新しい成功が無い場合も失敗として表示します。" "\n"
         "毎日の取得・反映は毎日01:00（JST固定）、名証・福証・札証の相場表は次の取引日9:00以降に自動取得し、東証は手動ダウンロード待ちです。" "\n"

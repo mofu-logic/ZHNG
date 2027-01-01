@@ -191,7 +191,8 @@ def _selected_doc_ids(selected):
     return sorted(ids)
 
 
-def get_cached_series(conn, stock_code):
+def get_cached_series(conn, stock_code,
+                      qualitative_item_keys=None):
     """キャッシュとインデックスの対象書類を突き合わせて返す。"""
     code = normalize_stock_code(stock_code)
     ensure_financial_schema(conn)
@@ -228,23 +229,26 @@ def get_cached_series(conn, stock_code):
         "annual": annual,
         "interim": interim_rows[-1] if interim_rows else None,
         "qualitative_history": _qualitative_history(
-            conn, code, supplied_ids),
+            conn, code, supplied_ids, qualitative_item_keys),
         "job": job,
     }
 
 
-def _qualitative_history(conn, code, doc_ids):
+def _qualitative_history(conn, code, doc_ids,
+                         qualitative_item_keys=None):
     """定性情報の履歴を対象期間の古い順に返す（#541）。
 
     同一期間は提出日時の古い順。履歴自体は財務系列の置き換え
     では消さず変化を後から読み取れる形で保持するが、返すのは
     doc_ids（現在の選定書類かつ抽出に使った書類）の行だけ。
     """
-    if not doc_ids:
+    item_keys = (SUPPLIED_QUALITATIVE_ITEM_KEYS
+                 if qualitative_item_keys is None
+                 else qualitative_item_keys)
+    if not doc_ids or not item_keys:
         return []
-    # 供給は明示リストの項目だけに限る。蓄積対象を広げても
-    # 文脈の文字数を圧迫しないため、新項目の文面はここで
-    # 読み出さない（#943）。
+    # 供給は指定された明示リストの項目だけに限る。既定は従来
+    # 7項目で、AI相談経路だけ27項目を指定する（#943、#993）。
     rows = conn.execute(
         "SELECT item_key, period_start, period_end, text_value,"
         " structured_value, source_doc_id, source_doc_description,"
@@ -252,7 +256,7 @@ def _qualitative_history(conn, code, doc_ids):
         " WHERE stock_code = %s AND source_doc_id = ANY(%s)"
         " AND item_key = ANY(%s)"
         " ORDER BY period_end, source_submit_datetime, item_key",
-        (code, doc_ids, list(SUPPLIED_QUALITATIVE_ITEM_KEYS))
+        (code, doc_ids, list(item_keys))
     ).fetchall()
     return [{
         "item_key": row["item_key"],
@@ -336,7 +340,9 @@ def _is_outdated_mapping(extraction):
     自己株式数、版8（#942）のセグメント別売上高、版9（#941）の
     損益・貸借・キャッシュフローの内訳、版10（#943）の文章
     ブロック等の抽出は日本基準・IFRSの両方に及ぶため、
-    版が古いものは基準によらず再抽出が必要。
+    版が古いものは基準によらず再抽出が必要。版11（#973）の
+    明細表、版12（#976）のセグメント日本語名も同じく、
+    基準によらず再抽出が必要。
     """
     version = extraction.get("mapping_version") or 1
     return version < EXTRACTION_MAPPING_VERSION

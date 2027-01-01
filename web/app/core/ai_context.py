@@ -16,6 +16,7 @@ from app.core.yield_change import (
     price_change,
 )
 from app.core.ai_context_series_indicators import TRADING_DAYS
+from app.core.ai_edinet_documents import fetch_document_index
 from app.core.ai_edinet_financials import fetch_financial_series
 from app.core.ai_jgb_yield import fetch_latest_jgb_10y_yield
 from app.core.ai_jquants_forecast import fetch_latest_forecast
@@ -323,6 +324,8 @@ _JQUANTS_LABEL = "業績予想（J-Quants）"
 _JQUANTS_SOURCE = "jquants_forecast"
 _INDICATORS_LABEL = "計算済み指標"
 _INDICATORS_SOURCE = "ai_context_indicators"
+_DOCUMENT_INDEX_LABEL = "蓄積書類索引"
+_DOCUMENT_INDEX_SOURCE = "edinet_document_index"
 
 
 def _log_fetch_failure(source, code, reason):
@@ -371,6 +374,17 @@ def _edinet_section(result, error, code, timeout_seconds):
         _log_fetch_failure(_EDINET_SOURCE, code,
                            result.get("reason") or result["status"])
     return f"## {_EDINET_LABEL}\n" + result["text"]
+
+
+def _document_index_section(result, error, code, timeout_seconds):
+    if error is not None:
+        return _failed_section(_DOCUMENT_INDEX_LABEL,
+                               _DOCUMENT_INDEX_SOURCE, code, error,
+                               timeout_seconds)
+    if result["status"] in ("unavailable", "invalid"):
+        _log_fetch_failure(_DOCUMENT_INDEX_SOURCE, code,
+                           result.get("reason") or result["status"])
+    return f"## {_DOCUMENT_INDEX_LABEL}\n" + result["text"]
 
 
 def _jquants_section(result, error, code, timeout_seconds):
@@ -423,19 +437,42 @@ def _indicator_section(edinet_result, indicator_inputs,
 def append_context_values(context, code, *, jgb_fetcher=None,
                           edinet_fetcher=None, jquants_fetcher=None,
                           timeout_seconds=TUNING.ai_context.fetch_timeout_seconds,
-                          indicator_inputs=None):
+                          indicator_inputs=None,
+                          qualitative_item_keys=None,
+                          include_document_index=False,
+                          document_index_fetcher=None):
     """文脈の後ろへ国債利回り・EDINET財務系列・業績予想・
-    計算済み指標を足す。"""
+    計算済み指標を足す。
+
+    蓄積書類索引は AI相談だけが include_document_index=True で
+    有効化する（Issue #994）。スクリーニングの常時文脈には
+    入れないため既定は無効で、無効時は取得関数も呼ばない。
+    """
     jgb = jgb_fetcher if jgb_fetcher is not None \
         else fetch_latest_jgb_10y_yield
     edinet = edinet_fetcher if edinet_fetcher is not None \
         else fetch_financial_series
     jquants = jquants_fetcher if jquants_fetcher is not None \
         else fetch_latest_forecast
-    executor = ThreadPoolExecutor(max_workers=3)
+    executor = ThreadPoolExecutor(
+        max_workers=4 if include_document_index else 3)
+    # 定性情報の供給範囲は指定時だけ渡す。未指定時は従来どおり
+    # code だけを渡し、既存の差し替え境界を壊さない（#993）。
+    if qualitative_item_keys is None:
+        edinet_future = executor.submit(edinet, code)
+    else:
+        edinet_future = executor.submit(
+            edinet, code,
+            qualitative_item_keys=qualitative_item_keys)
     futures = {"jgb": executor.submit(jgb),
-               "edinet": executor.submit(edinet, code),
+               "edinet": edinet_future,
                "jquants": executor.submit(jquants, code)}
+    if include_document_index:
+        index_fetcher = document_index_fetcher \
+            if document_index_fetcher is not None \
+            else fetch_document_index
+        futures["document_index"] = executor.submit(
+            index_fetcher, code)
     deadline = time.monotonic() + timeout_seconds
     outcomes = {}
     for name, future in futures.items():
@@ -464,10 +501,17 @@ def append_context_values(context, code, *, jgb_fetcher=None,
             _JQUANTS_LABEL, _JQUANTS_SOURCE, code,
             lambda: _jquants_section(jquants_result, jquants_error,
                                      code, timeout_seconds)),
+    ]
+    if include_document_index:
+        index_result, index_error = outcomes["document_index"]
+        sections.append(_safe_section(
+            _DOCUMENT_INDEX_LABEL, _DOCUMENT_INDEX_SOURCE, code,
+            lambda: _document_index_section(
+                index_result, index_error, code, timeout_seconds)))
+    sections.append(
         _safe_section(
             _INDICATORS_LABEL, _INDICATORS_SOURCE, code,
             lambda: _indicator_section(
                 edinet_result, indicator_inputs, jquants_result,
-                jquants_error, timeout_seconds)),
-    ]
+                jquants_error, timeout_seconds)))
     return context + "\n\n" + "\n\n".join(sections)

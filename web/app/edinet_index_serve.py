@@ -1,4 +1,5 @@
-"""EDINETインデックスの常駐ループ（日次差分と抽出ジョブ処理）。
+"""EDINETインデックスの常駐ループ（日次差分・抽出ジョブ・
+発行者提出書類の蓄積）。
 
 edinet_index.py から切り出した（Issue #441）。emit_event と
 初期構築・日次差分の実体と datetime は入口（edinet_index.py）が
@@ -23,18 +24,18 @@ def next_daily_sync_at(now):
     return candidate
 
 
-def _job_loop_report(summary):
+def _job_loop_report(summary, prefix="edinet_financials"):
     """ジョブ処理の summary から記録すべきイベントを作る。
 
     failed／skipped で理由がある場合だけ返す。個別ジョブの失敗
     （理由なしの failed）は job_failed で記録済みのため重ねない。
-    理由は process_pending_jobs がキー等を含まない形に整えている。
+    理由は処理側がキー等を含まない形に整えている。
     """
     status = summary["status"]
     reason = summary.get("reason")
     if status not in ("failed", "skipped") or not reason:
         return None
-    return (f"edinet_financials.job_loop_{status}",
+    return (f"{prefix}.job_loop_{status}",
             "ERROR" if status == "failed" else "WARNING",
             reason,
             {"status": status,
@@ -44,34 +45,43 @@ def _job_loop_report(summary):
 
 
 async def _job_loop(*, db, api_key, interval_seconds, sleep,
-                    job_poll_seconds, job_sleep, emit_event):
-    """財務系列の抽出ジョブを常駐ループと並行して処理する。
+                    job_poll_seconds, job_sleep, emit_event,
+                    issuer_process=None):
+    """財務抽出ジョブと発行者提出書類の蓄積を並行して処理する。
 
-    ジョブ処理の失敗で常駐ループを落とさない。失敗・スキップは
-    理由付きで記録するが、短い間隔のポーリングで同じ理由を
-    繰り返し出さないよう、直前と同じ記録は抑制する（状態が
-    変われば再び記録する）。
+    財務抽出を先に処理し、蓄積は待機中の財務抽出ジョブが
+    入ったら譲る（edinet_issuer_jobs）。処理の失敗で常駐
+    ループを落とさない。失敗・スキップは理由付きで記録するが、
+    短い間隔のポーリングで同じ理由を繰り返し出さないよう、
+    経路ごとに直前と同じ記録は抑制する（状態が変われば再び
+    記録する）。issuer_process が None のときは蓄積を行わない
+    （常駐ループの serve が実体を渡す）。
     """
     from app.edinet_financials import process_pending_jobs
-    last_reported = None
+    last_reported = {}
     while True:
-        report = None
-        try:
-            summary = await process_pending_jobs(
-                db=db, api_key=api_key,
-                interval_seconds=interval_seconds, sleep=sleep)
-            report = _job_loop_report(summary)
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            report = ("edinet_financials.job_loop_failed", "ERROR",
-                      type(e).__name__, {"status": "failed"})
-        key = report[:3] if report is not None else None
-        if report is not None and key != last_reported:
-            event, severity, reason, attrs = report
-            emit_event(event, severity=severity, reason=reason,
-                       **attrs)
-        last_reported = key
+        for prefix, process in (
+                ("edinet_financials", process_pending_jobs),
+                ("edinet_issuer_documents", issuer_process)):
+            if process is None:
+                continue
+            report = None
+            try:
+                summary = await process(
+                    db=db, api_key=api_key,
+                    interval_seconds=interval_seconds, sleep=sleep)
+                report = _job_loop_report(summary, prefix)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                report = (f"{prefix}.job_loop_failed", "ERROR",
+                          type(e).__name__, {"status": "failed"})
+            key = report[:3] if report is not None else None
+            if report is not None and key != last_reported.get(prefix):
+                event, severity, reason, attrs = report
+                emit_event(event, severity=severity, reason=reason,
+                           **attrs)
+            last_reported[prefix] = key
         await job_sleep(job_poll_seconds)
 
 
@@ -90,12 +100,14 @@ async def serve(*, db=None, api_key=None,
     """
     sleep_fn = sleep if sleep is not None else asyncio.sleep
     now = now_fn
-    # 初期構築・日次差分の待ち時間にも抽出ジョブを処理する。
+    from app.edinet_issuer_jobs import process_issuer_documents
+    # 初期構築・日次差分の待ち時間にも抽出ジョブと蓄積を処理する。
     job_task = asyncio.create_task(_job_loop(
         db=db, api_key=api_key, interval_seconds=interval_seconds,
         sleep=sleep_fn, job_poll_seconds=job_poll_seconds,
         job_sleep=job_sleep if job_sleep is not None else asyncio.sleep,
-        emit_event=emit_event))
+        emit_event=emit_event,
+        issuer_process=process_issuer_documents))
     try:
         await _serve_cycles(
             db=db, api_key=api_key, interval_seconds=interval_seconds,

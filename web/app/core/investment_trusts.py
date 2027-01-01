@@ -11,6 +11,8 @@
 CSV取り込みでは分配金の取扱い・分配金を上書きしない（Issue #655）。
 口座区分・分配金の取扱い・分配金は未設定（NULL）を許し、投入時に
 初期値で埋めない（Issue #657）。
+保有の追加・編集・削除・CSV取り込みでは、その日の評価額合計と
+取得額合計を日次記録へ残す（資産の推移グラフ、Issue #980）。
 口座区分は証券会社の記載そのままの文字列で保持する（最大100字、
 正規化は前後の空白除去のみ。Issue #659）。株式側の許可リスト
 （ACCOUNT_TYPES）では弾かず、未設定にも寄せない。CSVの
@@ -132,6 +134,63 @@ def investment_trusts_value_yen(conn):
     return list_investment_trusts(conn)["evaluation_total_yen"]
 
 
+def record_investment_trust_daily_total(conn, on_date,
+                                        overwrite=True):
+    """その日の投資信託の評価額合計と取得額合計を記録する。
+
+    資産の推移グラフ（Issue #980）用。投資信託は基準価額を
+    自動取得しないため、過去の評価額は後から作れない。保有の
+    追加・編集・削除・CSV取り込みの当日と、夜間バッチで前日分を
+    記録し、同じ日の再記録は最新の合計で上書きする（冪等）。
+    評価額は一覧の合計（ファンドごとの四捨五入の和）、取得額は
+    保有口数×平均取得額÷10,000（ファンドごとに四捨五入）の和。
+    コミットは呼び出し側が行う。
+    """
+    items = list_investment_trusts(conn)["items"]
+    evaluation = sum(i["evaluation_amount_yen"] for i in items)
+    acquisition = sum(
+        evaluation_amount_yen(i["units"],
+                              i["avg_acquisition_amount_yen"])
+        for i in items)
+    conflict = (
+        " ON CONFLICT (record_date) DO UPDATE SET"
+        " evaluation_amount_yen = EXCLUDED.evaluation_amount_yen,"
+        " acquisition_amount_yen = EXCLUDED.acquisition_amount_yen"
+        if overwrite else
+        " ON CONFLICT (record_date) DO NOTHING")
+    conn.execute(
+        "INSERT INTO investment_trust_daily_records(record_date,"
+        " evaluation_amount_yen, acquisition_amount_yen)"
+        " VALUES (%s, %s, %s)" + conflict,
+        (on_date, evaluation, acquisition),
+    )
+    return {"record_date": on_date,
+            "evaluation_amount_yen": evaluation,
+            "acquisition_amount_yen": acquisition}
+
+
+def record_investment_trust_daily_total_if_started(conn, on_date):
+    """夜間バッチ用。保有も記録も無い間は記録を始めない。
+
+    記録開始日より前はグラフに出さないため、投資信託が無い
+    期間に 0 の記録を先回りして作ると、後から保有を始めた
+    ときに「記録開始前」が実際より前に見えてしまう。保有が
+    あるか、既に記録が始まっている場合だけ記録する（全て
+    削除した後の 0 も続けて記録する）。コミットは呼び出し側。
+    """
+    started = conn.execute(
+        "SELECT 1 FROM investment_trusts"
+        " UNION ALL SELECT 1 FROM investment_trust_daily_records"
+        " LIMIT 1").fetchone()
+    if started is None:
+        return None
+    # その日の記録が既にある場合は上書きしない。保有の更新で
+    # 残した当日の記録が、その日の最新の合計だからである
+    # （深夜の更新を前日の記録へ繰り上げない）。
+    return record_investment_trust_daily_total(
+        conn, on_date, overwrite=False)
+
+
 def _check_duplicate(conn, fund_name, broker, account_type,
                      distribution_course, exclude_id=None):
     # 口座区分・分配金の取扱いのどちらかが未設定なら、未設定同士・
@@ -177,6 +236,7 @@ def create_investment_trust(conn, *, fund_name, broker,
          _today(),
          avg_acquisition_amount_yen, monthly_distribution_yen),
     ).fetchone()
+    record_investment_trust_daily_total(conn, _today())
     conn.commit()
     return _out(row)
 
@@ -203,6 +263,7 @@ def update_investment_trust(conn, item_id, *, fund_name, broker,
     if row is None:
         conn.rollback()
         raise InvestmentTrustNotFound(item_id)
+    record_investment_trust_daily_total(conn, _today())
     conn.commit()
     return _out(row)
 
@@ -215,6 +276,7 @@ def delete_investment_trust(conn, item_id):
     if row is None:
         conn.rollback()
         raise InvestmentTrustNotFound(item_id)
+    record_investment_trust_daily_total(conn, _today())
     conn.commit()
     return _out(row)
 
@@ -303,6 +365,9 @@ def import_investment_trusts_csv(conn, raw, mapping, broker,
         # 失敗行のロールバックで成功行まで消えないよう行ごとに確定する
         conn.commit()
         imported += 1
+    if imported:
+        record_investment_trust_daily_total(conn, today)
+        conn.commit()
     return {"imported": imported, "failed": len(failures),
             "failures": failures, "header_skipped": header_skipped}
 

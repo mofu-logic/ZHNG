@@ -3,6 +3,12 @@
    file is the implementation that follows it. Tokens are defined
    once in :root below and the rules reference them. */
   * { box-sizing: border-box; }
+  /* DESIGN.md section 1: no visible scrollbars in any UI scroll
+     area (page, tables, sidebar, inputs, charts, dialogs, and
+     future areas). Scrolling itself stays enabled; only the bar
+     is hidden. Continuation shadows (e.g. .dlg-scroll) are kept. */
+  :where(*) { scrollbar-width: none; -ms-overflow-style: none; }
+  :where(*)::-webkit-scrollbar { width: 0; height: 0; }
   body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; color: var(--color-ink); background: var(--color-bg); font-size: 16px; }
   :root {
     --color-ink: #1c2330;
@@ -68,7 +74,7 @@
   main { flex: 1; min-width: 0; margin: 0; padding: 12px 14px 20px; }
   h1, h2, h3 { font-size: 18px; margin: 20px 0 8px; }
   .pagehead { display: flex; align-items: center; gap: 10px; margin: 20px 0 8px; }
-  .pagehead h1, .pagehead h2 { margin: 0; }
+  .pagehead h1, .pagehead h2, .pagehead h3 { margin: 0; }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .pagehead .help { margin-left: 0; }
   .note { color: var(--color-ink-sub); font-size: 14px; }
@@ -105,7 +111,7 @@
   /* 部品見本で設定4項目の実物を示すための列数指定。 */
   .kpis-columns-4 { --kpi-columns: 4; }
   .kpi-columns-row { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
-  .kpi-card-display-head, .kpi-card-move-head { width: 1%; }
+  .kpi-card-display-head { width: 1%; }
   td.kpi-card-display { width: 1%; padding-right: 0; }
   td.kpi-card-move { width: 1%; padding-left: 6px; white-space: nowrap; }
   td.kpi-card-move .rowbtn + .rowbtn { margin-left: 6px; }
@@ -123,6 +129,10 @@
   #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
   /* Table variant: 300px wide for a light memo, pre-wrap.
      Heavy text (.memo-tip-wide, e.g. a screening reason) is 600px. */
+  /* Long help variant (#1004): 420px for a long screen / section
+     explanation (.help.tip-wide triggers). The base max-width
+     keeps it inside narrow viewports. */
+  #tooltip-popover.tip-help-wide { width: 420px; }
   #tooltip-popover.tip-memo { width: 300px; white-space: pre-wrap; }
   #tooltip-popover.tip-memo-wide { width: 600px; }
   #tooltip-popover:popover-open { display: block; opacity: 1; }
@@ -280,8 +290,7 @@
   .dlg-title { font-size: 17px; font-weight: 700; color: var(--color-navy); margin-bottom: 8px; flex: none; }
   .dlg-msg { font-size: 14.5px; line-height: 1.6; color: var(--color-ink); white-space: pre-wrap; }
   .dlg-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; flex: none; }
-  .dlg-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; scrollbar-width: none; background: linear-gradient(var(--color-surface) 30%, rgba(255,255,255,0)) center top, linear-gradient(rgba(255,255,255,0), var(--color-surface) 70%) center bottom, radial-gradient(farthest-side at 50% 0, rgba(20,28,45,.28), rgba(20,28,45,0)) center top, radial-gradient(farthest-side at 50% 100%, rgba(20,28,45,.28), rgba(20,28,45,0)) center bottom; background-repeat: no-repeat; background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px; background-attachment: local, local, scroll, scroll; }
-  .dlg-scroll::-webkit-scrollbar { width: 0; height: 0; }
+  .dlg-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; background: linear-gradient(var(--color-surface) 30%, rgba(255,255,255,0)) center top, linear-gradient(rgba(255,255,255,0), var(--color-surface) 70%) center bottom, radial-gradient(farthest-side at 50% 0, rgba(20,28,45,.28), rgba(20,28,45,0)) center top, radial-gradient(farthest-side at 50% 100%, rgba(20,28,45,.28), rgba(20,28,45,0)) center bottom; background-repeat: no-repeat; background-size: 100% 40px, 100% 40px, 100% 14px, 100% 14px; background-attachment: local, local, scroll, scroll; }
   .dlg > form { min-height: 0; flex-wrap: nowrap; }
   .dlg .addform { grid-template-columns: minmax(0, 1fr); min-width: 0; align-items: stretch; }
   .dlg .addform > * { min-width: 0; }
@@ -522,3 +531,35 @@
   details.annual-table { margin-top: 14px; }
   details.annual-table summary { cursor: pointer; font-size: 14.5px; font-weight: 700; color: var(--color-navy); padding: 6px 0; }
   .annual-forecast-row td { color: var(--color-ink-sub); }
+
+  /* 株価推移（銘柄詳細、Issue #74）。期間タブはタブ型、容器は
+     グラフ型（.chart-box 最小1280px）に従い、終値（上段）と
+     出来高（下段）を1つのグラフに段組みする。 */
+  .price-tabs { flex-wrap: wrap; }
+  .price-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 6px 0; }
+  .price-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .price-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .price-sw-line { display: inline-block; width: 24px; border-top: 3px solid; vertical-align: middle; }
+  .price-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
+  .price-sw-bar { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .price-chart-box { position: relative; height: 420px; }
+
+  /* 資産の推移（サマリー、Issue #980）。期間タブはタブ型、容器は
+     グラフ型（.chart-box 最小1280px）に従い、株式と投資信託を
+     積み上げ面で出す。統計・凡例は株価推移と同じ並び方にする。 */
+  .asset-history-tabs { flex-wrap: wrap; }
+  .asset-history-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 6px 0; }
+  .asset-history-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .asset-history-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .asset-history-sw-area { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .asset-history-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
+  .asset-history-marker-legend { color: var(--color-negative); }
+  .asset-history-chart-box { position: relative; height: 420px; }
+
+  /* 年ごとの年間収入（資産と収入、Issue #1010）。配当・分配金・
+     その他の積み上げ棒グラフの凡例で、形は資産の推移の凡例と
+     同じにする。色は chart-palette から渡す。 */
+  .income-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .income-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .income-sw-bar { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .income-legend-item.is-hidden { display: none; }

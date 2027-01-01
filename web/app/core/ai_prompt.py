@@ -67,6 +67,16 @@ COMMON_INSTRUCTION = (
 # この値を残す。ツール案内は有効時に後ろへ付く。
 BASE_INSTRUCTION = _BASIC_POSTURE + "\n\n" + COMMON_INSTRUCTION
 
+# 蓄積書類の案内（Issue #994）。不足項目はまず蓄積書類を検索し、
+# 必要なら取得し、それでも得られなければWeb検索へ進む順序を示す。
+_DOCUMENT_TOOL_GUIDANCE = (
+    "蓄積書類について: 文脈で不足と明示された項目や文脈に無い"
+    "定性情報は、まず search_edinet_documents で対象銘柄の"
+    "蓄積書類を検索し、必要なら get_edinet_document で該当書類の"
+    "本文を取得してください。それでも得られない場合に "
+    "web_search でWebを検索してください。"
+)
+
 _WEB_TOOL_GUIDANCE = (
     "Webの情報を参照するツールについて: web_fetch で取得した大きな"
     "結果はアプリ側に保存され、モデルには本文の代わりに参照カードが"
@@ -83,8 +93,7 @@ _WEB_TOOL_GUIDANCE = (
     "有利子負債・総資産・EPS（1株当たり当期純利益）・希薄化後EPS・"
     "発行済株式総数（自己株式を含む）・"
     "損益・貸借・キャッシュフローの内訳・セグメント別外部売上・配当履歴（1株配当の年次系列、年間配当は特別配当込み）・"
-    "定性情報（配当政策・事業の内容・大株主・所有者別状況・"
-    "経営方針・中期計画・事業等のリスク・MD&A、最新有報分））が"
+    "定性情報（配当政策・事業の内容・大株主・所有者別状況・経営方針・中期計画・事業等のリスク・MD&A・サステナビリティ・コーポレート・ガバナンス・関係会社の状況・設備投資等の概要・研究開発・重要な契約・後発事象・従業員・政策保有株式・役員報酬・監査報酬・社外役員・借入金・社債明細・主要顧客・GHG排出量、最新有報分））が"
     "文脈に無く不足している"
     "場合だけ、推測せず "
     "get_edinet_financial_series ツールに銘柄コードを指定して、"
@@ -159,7 +168,8 @@ def _tool_round_limit(max_tool_rounds):
 def _tool_guidance(max_tool_rounds):
     return (
         "\n\n## ツール案内\n"
-        + _WEB_TOOL_GUIDANCE + CALCULATE_GUIDANCE
+        + _DOCUMENT_TOOL_GUIDANCE + _WEB_TOOL_GUIDANCE
+        + CALCULATE_GUIDANCE
         + "\n\n" + _MISSING_ITEM_ORDER
         + "\n\n" + _tool_round_limit(max_tool_rounds)
         + "\n\n" + _SOURCE_RESTRICTION

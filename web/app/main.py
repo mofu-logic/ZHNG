@@ -41,6 +41,9 @@ from app.routes.master import router as _master_router
 from app.routes.ai_settings import router as _ai_router
 from app.routes.ai_request_templates import router as _ai_tpl_router
 from app.routes.ai_consultations import router as _ai_consult_router
+from app.routes.ai_benefit_fetches import (
+    router as _ai_benefit_fetch_router,
+)
 from app.routes.ai_ir_checks import router as _ai_ir_router
 from app.routes.ai_screening import router as _ai_screening_router
 from app.routes.system import (
@@ -51,6 +54,7 @@ from app.routes.system import (
 from app.routes.system import router as _system_router
 from app.routes.assets import router as _assets_router
 from app.routes.expenses import router as _expenses_router
+from app.routes.incomes import router as _incomes_router
 from app.routes.asset_trend import router as _asset_trend_router
 from app.routes.investment_trusts import (
     router as _investment_trusts_router,
@@ -168,10 +172,12 @@ app.include_router(_ai_router)
 app.include_router(_ai_tpl_router)
 app.include_router(_ai_consult_router)
 app.include_router(_ai_ir_router)
+app.include_router(_ai_benefit_fetch_router)
 app.include_router(_ai_screening_router)
 app.include_router(_system_router)
 app.include_router(_assets_router)
 app.include_router(_expenses_router)
+app.include_router(_incomes_router)
 app.include_router(_asset_trend_router)
 app.include_router(_investment_trusts_router)
 app.include_router(_csv_import_presets_router)

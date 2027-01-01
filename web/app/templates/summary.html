@@ -177,6 +177,8 @@
 {% endif %}
 </div>
 
+{% include "_asset_history_section.html" %}
+
 <h2>保有銘柄の業種別比率</h2>
 <div class="section-body">
 <div class="chart-total">{{ industry_chart["total_count"] }}銘柄 評価額合計： ¥{{ industry_chart["total_value"]|yen }}</div>
@@ -269,7 +271,6 @@
   });
   {% if ir_check and ir_check.status == 'running' %}pollIrCheck();{% endif %}
 </script>
-<script src="/static/chart.umd.min.js"></script>
 <script>
   const INDUSTRY_LABELS = {{ industry_chart["labels"]|tojson }};
   const INDUSTRY_SEGMENTS = {{ industry_chart["segments"]|tojson }};

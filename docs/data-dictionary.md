@@ -585,6 +585,46 @@ AIスクリーニングの点数と理由は直近の1回だけ保存する
 | `error` | text | | この銘柄の失敗理由 |
 | `created_at` | timestamptz | NN、既定 now() | 記録日時 |
 
+### ai_benefit_fetch_runs（AIでの優待情報取得の実行）
+
+AIでの優待情報取得（Issue #995）の実行単位。結果は保存され、
+データ更新画面の再表示で実行中表示と前回結果が見える。
+サーバ再起動で実行中のまま残った行は次回起動時に
+失敗として確定する。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `id` | serial | PK | 実行ID |
+| `status` | text | NN | 状態（`running`／`succeeded`／`failed`） |
+| `connection_id` | integer | | 使った接続（`ai_connections.id`） |
+| `connection_name` | text | | 接続名の控え |
+| `model` | text | | 使用モデル名の控え |
+| `started_at` | timestamptz | | 開始日時 |
+| `finished_at` | timestamptz | | 終了日時 |
+| `total_count` | integer | NN、既定 0 | 対象銘柄数 |
+| `done_count` | integer | NN、既定 0 | 処理済み銘柄数 |
+| `error` | text | | 実行全体の失敗理由 |
+
+### ai_benefit_fetch_items（AIでの優待情報取得の銘柄別結果）
+
+対象銘柄すべての結果を保存する。優待内容・権利確定月・
+公式優待ページURLは反映後の値とし、入力済みと公式ページの
+内容が食い違う項目だけ公式ページの値を出す。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `id` | serial | PK | 行ID |
+| `run_id` | integer | NN、FK → `ai_benefit_fetch_runs(id)` ON DELETE CASCADE | 紐づく実行 |
+| `code` | text | NN | 銘柄コード |
+| `name` | text | | 銘柄名の控え |
+| `result` | text | NN | 結果（更新成功／なしと判定／確認できず／要確認／取得できず） |
+| `filled_fields` | text | | 埋めた項目（「・」区切り。埋めていない場合はNULL） |
+| `benefit_desc` | text | | 結果表に出す優待内容 |
+| `benefit_record_months` | integer[] | NN、既定 '{}' | 結果表に出す権利確定月 |
+| `benefit_official_url` | text | | 結果表に出す公式優待ページURL |
+| `detail` | text | | 食い違い・確認できなかった理由・取得できなかった理由 |
+| `created_at` | timestamptz | NN、既定 now() | 記録日時 |
+
 ### ai_ir_list_urls（公式IR一覧URLの保持）
 
 保有株のニュース（Issue #665）で、銘柄ごとに確認できた公式IR
@@ -729,6 +769,23 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `avg_acquisition_amount_yen` | numeric | NN、CHECK >= 0 | 平均取得額（1万口あたり、円。CSVの平均取得単価を直接入れる） |
 | `monthly_distribution_yen` | bigint | CHECK >= 0（NULL可） | 分配金（毎月、円。NULLは未設定） |
 
+### investment_trust_daily_records（投資信託の日次記録）
+
+資産の推移グラフ（Issue #980）用に、その日の投資信託の評価額
+合計と取得額合計を1日1行で残す。基準価額は自動取得しない
+（ADR 035）ため過去分は後から作れず、記録を始めた日以降だけを
+グラフに出す。記録は保有の追加・編集・削除・CSV取り込みの当日と
+夜間バッチ（前日分）で残し、同じ日の再記録は最新の合計で
+上書きする。保有も記録も無い間は記録を始めない。評価額は
+ファンドごとの口数×基準価額÷10,000（四捨五入）の和で一覧の
+合計とそろえ、取得額は口数×平均取得額÷10,000（四捨五入）の和。
+
+| 列 | 型 | 制約 | 意味・導出 |
+|---|---|---|---|
+| `record_date` | date | PK | 記録日（JST） |
+| `evaluation_amount_yen` | bigint | NN、CHECK >= 0 | その日の評価額合計（円） |
+| `acquisition_amount_yen` | bigint | NN、CHECK >= 0 | その日の取得額合計（円） |
+
 ### expense_items（費用項目）
 
 年間のコストの基礎値を分類ごとに持つ（Issue #117、ADR 019）。
@@ -780,10 +837,58 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 未設定（NULL）があり得る。種類（`kind`）は項目名やIDから
 推測せず、保存時点の値を複製して持つ。
 
+### income_items（年間収入項目）
+
+公的年金以外の年間収入の基礎値（Issue #1008、ADR 054）。
+金額は手取り額で入力する前提。配当（`dividend`）と分配金
+（`distribution`）は必須項目として最上部に固定し、項目名変更・
+削除はできない。他は任意項目（`custom`）で、住居費・個別費用と
+同じ4タイプと年目指定を持つ。任意項目の定期的は毎月／毎年＋
+金額とする。入力途中の任意項目は未設定（NULL）のまま残して
+小計・グラフに含めない。小計は1年目の年額で、将来開始と
+一度だけは含めない（一度だけは別合計）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 項目ID |
+| `kind` | text | NN、既定 `custom`、CHECK | 種別（`dividend` 配当／`distribution` 分配金／`custom` 任意追加） |
+| `name` | text | NN | 項目名。配当・分配金は固定、任意項目は編集可能（入力途中は空文字） |
+| `amount_yen` | bigint | CHECK >= 0（NULL可） | 金額（円）。配当・分配金は年額。任意項目の単位は `period` による。入力途中はNULL |
+| `period` | text | CHECK（NULL可） | 毎月／毎年（`monthly`／`annual`）。配当・分配金は `annual` 固定。一度だけと入力途中はNULLがあり得る。タイプ切替後も保持する |
+| `item_type` | text | CHECK（NULL可） | タイプ（`periodic` 定期的／`until` 期間限定／`from` 将来開始／`once` 一度だけ）。配当・分配金は `periodic` 固定 |
+| `years` | integer | CHECK >= 1（NULL可） | 年数（〇年目まで／〇年目以降／〇年目に）。定期的と入力途中はNULL |
+| `imported_at` | timestamptz | | 配当予想・分配金予想を取り込んだ時点。手で金額を直すと消える |
+| `sort_order` | integer | NN、既定 0 | 並び順。配当・分配金は常時最上部に置き、任意項目はこの順に続ける |
+
+初期項目（配当・分配金）はアプリが初回だけ用意する
+（`settings` の `income_items_initialized` で判定）。
+
+### saved_income_states（保存済み年間収入）／saved_income_state_items（保存済み年間収入の項目）
+
+年間収入を名前をつけて保存したもの（ADR 054）。資産の保存とは
+分けて収入だけ独立に持ち、現在の年間収入（`income_items`）とは
+独立に項目一覧を丸ごと複製して持つ。対象日は持たず、保存日時は
+内部の記録として自動で残す。小計・年ごとの合計は項目から
+導出する。完成した行だけ保存でき、配当・分配金がそれぞれ
+1つずつ無ければ保存できない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `id` | serial | PK | 保存済み年間収入ID |
+| `name` | text | NN、UNIQUE | 名前（同じ名前では保存できない。「現在の年間収入」も使えない） |
+| `saved_at` | timestamptz | NN、既定 now() | 保存日時（上書き保存で更新。画面には出さない） |
+
+項目側（`saved_income_state_items`）は `state_id`（FK →
+`saved_income_states(id)` ON DELETE CASCADE）と、
+`income_items` と同じ `kind`／`name`／`amount_yen`／
+`period`／`item_type`／`years`／`sort_order` を持つ。
+完成した行だけのため `amount_yen` は NN で、`period` は
+一度だけでは未設定（NULL）があり得る。
+
 ### asset_trend_combinations（資産推移グラフの組み合わせ）
 
-資産推移グラフの組み合わせ（ADR 045）。資産／生活費／住居費・
-個別費用／税・社会保険の保存済みへの参照と試算の前提を
+資産推移グラフの組み合わせ（ADR 045）。資産／年間収入／生活費／
+住居費・個別費用／税・社会保険の保存済みへの参照と試算の前提を
 組み合わせごとに持つ。保存済みの内容は複製せず参照のまま
 使うため、参照列に外部キーは付けない（削除された参照は
 表示時に検出して「現在の○○」へ戻し、知らせる）。最大5つ、
@@ -797,6 +902,7 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `name` | text | NN | 組み合わせ名（最大30文字） |
 | `is_visible` | boolean | NN、既定 true | グラフに表示するか |
 | `asset_state_id` | integer | | 保存済み資産のID（NULLは「現在の資産」） |
+| `income_state_id` | integer | | 保存済み年間収入のID（NULLは「現在の年間収入」） |
 | `living_expense_state_id` | integer | | 保存済み生活費のID（NULLは「現在の生活費」） |
 | `housing_expense_state_id` | integer | | 保存済み住居費・個別費用のID（NULLは「現在の住居費・個別費用」） |
 | `tax_expense_state_id` | integer | | 保存済み税・社会保険のID（NULLは「現在の税・社会保険」） |
@@ -808,6 +914,8 @@ CSV取り込みで更新する。データ更新日は投入日を自動設定�
 | `inflation_tax_percent` | double precision | NN、CHECK -5〜20 | 税・社会保険の上昇率（年率%） |
 | `pension_start_age` | integer | NN、CHECK 60〜75 | 公的年金の受給開始年齢。試算の年間収入は、65歳時点の受給見込額（円／月）に繰上げ・繰下げ調整（月当たり。繰上げ1か月あたり0.4%減、繰下げ1か月あたり0.7%増。65歳との差を月数に換算）を掛けて月額×12×調整係数とし、円未満は四捨五入する（#887） |
 | `contribution_end_age` | integer | NN、CHECK 20〜100 | 確定拠出年金・iDeCoの掛け金の終了年齢 |
+| `dividend_growth_percent` | double precision | NN、既定 0、CHECK -5〜20 | 配当の上昇率（年率%。初期値0%。資産と収入画面の表示用上昇率とは連動しない） |
+| `distribution_growth_percent` | double precision | NN、既定 0、CHECK -5〜20 | 分配金の上昇率（年率%。初期値0%。資産と収入画面の表示用上昇率とは連動しない） |
 | `sort_order` | integer | NN、既定 0 | 組み合わせの並び順（線の色・線種の割り当て順） |
 
 ### quotation_imports（株式相場表の取り込み記録）
@@ -874,6 +982,7 @@ Alembic が管理する適用済みリビジョン。アプリは読み
 | `otel_endpoint` | 文字列 | 空 | OTLP コレクタのエンドポイント（接続先情報のためログに含めない） |
 | `asset_items_initialized` | 文字列 | （行なし） | 資産の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
 | `expense_items_initialized` | 文字列 | （行なし） | 費用の初期項目を用意済みであることの印。行があれば初期項目を再表示しない |
+| `income_items_initialized` | 文字列 | （行なし） | 年間収入の必須項目（配当・分配金）を用意済みであることの印 |
 | `asset_trend_editing_combination_id` | 文字列 | （行なし） | 資産推移グラフで編集中の組み合わせID。行が無い・消えた組み合わせを指す場合は先頭の組み合わせ |
 | `swagger_enabled` | 真偽 | false | 開発者向けスイッチ。Swagger UI／ReDoc の表示 |
 | `hide_result_dialog` | 真偽 | false | 操作結果のダイアログを表示しない。ONで成功結果ダイアログを対象名入りのトーストに置き換える（確認・エラー・インポート結果は常時表示） |
@@ -921,9 +1030,37 @@ EDINET API の書類一覧を日単位で蓄積した索引。
 | `xbrl_flag` | boolean | NN、既定 false | XBRL形式の書類があるかどうか |
 | `legal_status` | text | | 法的根拠の状態（APIの生値） |
 | `withdrawal_status` | text | | 取下げの状態（APIの生値） |
+| `issuer_edinet_code` | text | | 発行会社の EDINET コード（大量保有関係の対象会社。Issue #983） |
+| `subject_edinet_code` | text | | 対象会社の EDINET コード（公開買付関係。意見表明報告書では買付者側を指す。Issue #983） |
+| `form_code` | text | | 様式コード（APIの生値。Issue #983） |
+| `ordinance_code` | text | | 府令コード（APIの生値。Issue #983） |
+| `current_report_reason` | text | | 臨時報告書の提出理由（APIの生値。Issue #983） |
+
+追加5列は過去分のうち対象種別（第三者提出10種別）を含む
+提出日の再取得で埋めた分と今後の取得分だけに入り、それ
+以外の過去分は空のままになる。
 
 インデックス：`edinet_documents_stock_code_idx`
-（`stock_code`）。
+（`stock_code`）、`edinet_documents_issuer_edinet_code_idx`
+（`issuer_edinet_code`）、
+`edinet_documents_subject_edinet_code_idx`
+（`subject_edinet_code`）、`edinet_documents_type_submit_idx`
+（`doc_type_code`, `submit_datetime`）、
+`edinet_documents_edinet_stock_idx`（`edinet_code`,
+`submit_datetime` 降順、銘柄コードのある行だけの部分
+インデックス。EDINETコードから銘柄コードへの対応を引く）。
+
+### edinet_document_list_backfill（書類一覧の再取得記録）
+
+第三者提出分の過去分を埋めるため書類一覧を再取得した日の
+記録（Issue #983）。再取得しても発行会社・対象会社の
+コードが空の書類で同じ日を繰り返し取得しないために持つ。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `day` | date | PK | 再取得した対象日 |
+| `document_count` | integer | NN、既定 0 | その日の書類一覧の件数 |
+| `fetched_at` | timestamptz | NN、既定 now() | 再取得日時 |
 
 ### edinet_index_progress（EDINETインデックス取得の進捗）
 
@@ -951,7 +1088,7 @@ EDINET であり、本表はその抽出結果の保存である。
 | `accounting_standard` | text | | 会計基準（日本基準／IFRSなど） |
 | `values` | jsonb | NN | 抽出値。項目キー（正は `web/app/edinet_financial_items.py` の `ITEM_KEYS`、58項目）→数値。単位は円（EPS・1株配当は円/株、発行済株式総数・自己株式数は株で、小数表記の書類では端数を保持する）。評価・換算差額等は日本基準だけ抽出し、IFRSでは行なし（親会社帰属持分へ足さない）。自己株式数はメンバーなし合計行だけ。損益・貸借・キャッシュフローの内訳（#941）の定義分け：経常利益は日本基準だけ（IFRSは行なし）。税引前利益のIFRS分は継続事業からの税引前利益。営業債権及びその他の債権・営業債務及びその他の債務はIFRSの表示で、売上債権・仕入債務とは別キー。IFRSの投資有価証券は表示がほぼ無く、その他の金融資産で補わない。日本基準の棚卸資産は合計行、無ければ商品及び製品（商品／製品）＋仕掛品＋原材料及び貯蔵品（原材料／貯蔵品）＋販売用不動産（仕掛販売用不動産を含む）の合算。売上債権は受取手形＋売掛金＋電子記録債権（営業）の合算（契約資産は含めない。合計行しか無い書類では合計行＋電子記録債権で、受取手形・売掛金及び契約資産の合計行の場合は契約資産込み）。仕入債務は支払手形＋買掛金＋電子記録債務（営業）の合算（合計行しか無い書類では合計行＋電子記録債務）。法人税支払額は支払行と還付行が別にある書類では純額。利息・配当の受取額のIFRS分は合算行が無ければ利息と配当の分離表示の合算。利息支払額のIFRS分は営業・財務表示の合算。株式発行収入の日本基準分は通常の発行と新株予約権行使による発行の合算（非支配株主からの払込みは含めない）。キャッシュフローの支払系は支出が負、受取・発行収入は正。自己株式取得額・株式発行収入は行なしを0で埋めず `absent_items` に入れ、財務キャッシュフローの合計行が取れている期間では実施なし、取れていない期間では欠損と解釈する。特別利益・特別損失は日本基準だけ抽出し、IFRSでは行なし（#943、蓄積のみで文脈へ供給しない） |
 | `dividend_window` | jsonb | | 有報の提出会社（単体）の経営指標等の表から抽出した1株配当（年間配当は特別配当込み・中間配当）の5年窓（当期＋過去4期、古い順）。年度期間の当期行だけが持ち、前期行・中間期行は空配列。旧キャッシュ行はNULLで、再抽出で埋まる（#523） |
-| `segment_sales` | jsonb | | セグメント別外部顧客向け売上高。`total_external_sales`（合計、円）と `segments`（メンバーキー・種別 `reportable`／`other`／`reconciling`・外部顧客向け売上高（円、値が「－」の行はNULL）の列、書類の行順）。小計メンバーは保持しない。セグメント開示が無い期間は空の列と合計NULL。旧キャッシュ行はNULLで、再抽出で埋まる（#942） |
+| `segment_sales` | jsonb | | セグメント別外部顧客向け売上高。`total_external_sales`（合計、円）と `segments`（メンバーキー・種別 `reportable`／`other`／`reconciling`・外部顧客向け売上高（円、値が「－」の行はNULL）・日本語名 `name`（ラベルファイルから引けた報告セグメントのみ、#976）の列、書類の行順）。小計メンバーは保持しない。セグメント開示が無い期間は空の列と合計NULL。旧キャッシュ行はNULLで、再抽出で埋まる（#942） |
 | `absent_items` | jsonb | NN | 書類に無かった項目キーの一覧。`values` と合わせて全項目キーを対象にする |
 | `source_doc_id` | text | | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |
@@ -994,12 +1131,16 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 
 有報の定性情報を、財務系列抽出が取得する同じ書類CSVから
 抽出して書類ごとに履歴で保持する（#541、#943で文章
-ブロックまで拡張）。財務系列の置き換えでは消さず、変化を
-後から読み取れる形にする。AI相談文脈へ渡すのは従来の
-5項目（配当政策・事業の内容・大株主・所有者別状況・
-経営方針）の最新有報の分だけで、#943で加えた項目は
-蓄積のみで供給しない（供給は
-`SUPPLIED_QUALITATIVE_ITEM_KEYS` の明示リストに限る）。
+ブロックまで、#973で明細表まで拡張）。財務系列の
+置き換えでは消さず、変化を後から読み取れる形にする。
+AI相談文脈へ渡すのは
+`CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS`（27項目すべて）の
+最新有報の分で、文章項目は項目別の上限付き抜粋、構造化項目は
+単位を明示した表・行で出す。AIスクリーニングの常時文脈は
+`SUPPLIED_QUALITATIVE_ITEM_KEYS` の従来7項目のままで、
+財務系列ツールでの補完取得は27項目すべてを対象にする。
+最新有報に無い項目は対象外、履歴が無い項目は不足として
+明示し、古い書類で補わない。
 供給は現在の選定書類（取り下げ等で選定から外れた書類を
 含まない）かつ抽出に使った書類の行に限り、選定から
 外れた書類の行も履歴としては残す。
@@ -1011,7 +1152,7 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 保持する（定性情報は会計基準によらないため）。
 
 項目キー（正は `web/app/edinet_financial_items.py` の
-`QUALITATIVE_ITEM_KEYS`、17項目）：`dividend_policy`
+`QUALITATIVE_ITEM_KEYS`、27項目）：`dividend_policy`
 （配当政策）、`business_description`（事業の内容）、
 `major_shareholders`（大株主）、
 `shareholding_by_category`（所有者別状況）、
@@ -1028,7 +1169,18 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 含む）、`subsequent_events_nonconsolidated`（重要な後発
 事象、単体注記。連結と文面が違うため分ける）、
 `employees`（従業員の状況の文面と構造化行）、
-`research_and_development_expenses`（研究開発費）。
+`research_and_development_expenses`（研究開発費）に加え、
+明細表（#973）として `policy_shareholdings`（政策保有
+株式）、`directors_remuneration`（役員報酬の文面と区分別
+構造化行）、`audit_fees`（監査報酬）、`outside_directors`
+（社外役員。社外取締役比率の構造化行は無いため文面のみ）、
+`borrowings_schedule`／
+`borrowings_schedule_nonconsolidated`（借入金等明細表、
+連結／単体の文面）、`corporate_bonds_schedule`／
+`corporate_bonds_schedule_nonconsolidated`（社債明細表、
+連結／単体の文面）、`major_customers`（主要顧客情報。
+受注高・受注残高の標準タグは無いため文面のみ）、
+`ghg_emissions`（GHG排出量）。
 
 構造化行の形：大株主は順位・名称・所有株式数・割合の
 配列。従業員は連結・単体の従業員数、平均年齢・平均勤続
@@ -1041,19 +1193,108 @@ web からの抽出依頼の受け口。実行は `analysis-index`
 `included_in_general_and_administrative_and_manufacturing`
 ＝一般管理費及び当期製造費用に含まれる研究開発費の行）
 を持ち、販管費内の研究開発費は範囲が違うため使わない。
+明細表の構造化行の形：政策保有株式は提出会社とグループ内
+最大保有会社（会社名付き）ごとに、非上場／その他別の
+銘柄数・貸借対照表計上額・増加／減少の銘柄数と取得／
+売却価額・増加理由の要約、特定投資株式の明細（順位・
+銘柄名・株式数と前期株式数・計上額と前期計上額・保有
+目的・相手方保有の有無・注記）の配列、純投資目的の
+銘柄数・計上額（前期分を含む）・配当・売却損益・評価
+損益を持つ。役員報酬は区分メンバーキーごとの人数・
+総額（円）と、要素のローカル名をキーにした内訳金額
+（円）の配列。監査報酬は監査／非監査×提出会社／連結
+子会社／合計とネットワークファーム分の同じ組み合わせを
+当期・前期で持つ（円）。主要顧客情報は当期文面を
+`text_value` に、前期文面を構造化値に持つ。GHG排出量は
+Scope1・Scope2・Scope1+2合計・Scope3・Scope1+2+3合計を
+定義分けして当期・前期で持つ（tCO2e）。
 
 | 列 | 型 | 制約 | 意味・導出 |
 | --- | --- | --- | --- |
 | `stock_code` | text | PK | 銘柄コード |
-| `item_key` | text | PK | 定性情報の項目キー（上記17項目） |
+| `item_key` | text | PK | 定性情報の項目キー（上記27項目） |
 | `source_doc_id` | text | PK | 抽出元の書類（docID） |
 | `source_doc_description` | text | | 抽出元書類の説明 |
 | `source_submit_datetime` | timestamptz | | 抽出元書類の提出日時 |
 | `period_start` | date | | 対象期間の開始日 |
 | `period_end` | date | | 対象期間の終了日 |
 | `text_value` | text | | テキストブロックの文面（HTML除去・空白正規化済み）。行なし・空はNULL。大株主は構造化行がある場合、文面が住所の列を含むためNULLとし構造化行を正とする |
-| `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
+| `structured_value` | jsonb | | 構造化行（大株主・従業員・所有者別状況・研究開発費・明細表、上記の形）。住所は抽出・保存しない。文面だけの項目はNULL |
 | `extracted_at` | timestamptz | NN、既定 now() | 抽出日時 |
+
+### edinet_issuer_document_targets（別書類種別の蓄積対象）
+
+発行者提出・第三者提出の別書類種別（下記）の蓄積対象の銘柄。夜間反映が
+登録銘柄（stocks）と同期し、新規登録銘柄は翌日の同期から
+対象になる。対象から外れた銘柄の蓄積済み行は消さない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `stock_code` | text | PK | 銘柄コード |
+| `updated_at` | timestamptz | NN、既定 now() | 同期日時 |
+
+### edinet_issuer_documents（別書類種別の蓄積状態）
+
+臨時報告書・自己株券買付状況報告書・内部統制報告書・
+四半期報告書・有価証券届出書・発行登録書とその訂正・追補
+（発行者提出13種別、正は `web/app/edinet_issuer_store.py` の
+`ISSUER_DOC_TYPES`）と、大量保有報告書・変更報告書とその
+訂正、公開買付届出書・報告書・意見表明報告書・対質問回答
+報告書とその訂正・撤回（第三者提出10種別、正は同
+`THIRD_PARTY_DOC_TYPES`）を、
+登録銘柄分について書類単位で蓄積した状態。第三者提出分は
+対象会社のEDINETコード（種別ごとに発行会社欄・対象会社欄・
+提出者のいずれか）から発行者提出書類の組で銘柄コードへ
+引いて対応付ける（ADR 051）。訂正書類は親書類との関係を保って別書類として
+持ち、訂正前の書類も消さない。取得できない書類、書類CSVが
+無い書類（発行登録書の訂正は全件CSV・XBRLとも無い）、
+取下げ等も状態として記録し、充足の分母から落とさない。
+画面表示はせず、AI相談の文脈には蓄積書類索引（種別ごとの蓄積状況と直近書類）だけを供給し、本文は検索・取得ツール（`search_edinet_documents`／`get_edinet_document`）で必要時に引く。AIスクリーニングの常時文脈には索引を入れない（ツールは使える）（ADR 050・051・053）。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `doc_id` | text | PK | 書類管理番号（docID） |
+| `stock_code` | text | NN | 対象銘柄の銘柄コード（第三者提出分は対応付けした対象銘柄で、提出者のものではない） |
+| `doc_type_code` | text | NN | 書類種別コード |
+| `parent_doc_id` | text | | 親書類の docID（訂正報告書など） |
+| `period_start` | date | | 対象期間の開始日 |
+| `period_end` | date | | 対象期間の終了日 |
+| `submit_datetime` | timestamptz | | 提出日時 |
+| `status` | text | NN | 状態（`ok`＝蓄積済み／`unavailable`＝閲覧期間切れ等で恒常的に取得不可／`failed`＝一時失敗、間隔を空けて再試行／`no_csv`＝書類CSVなし／`withdrawn`＝取下げ等） |
+| `reason` | text | | 状態の理由（取得できなかった場合など） |
+| `row_count` | integer | NN、既定 0 | 蓄積した行数（住所系の要素の除外後） |
+| `mapping_version` | integer | | 抽出形式の版（`ISSUER_MAPPING_VERSION`）。版が上がると再取得対象になる |
+| `attempts` | integer | NN、既定 0 | 取得を試みた回数 |
+| `last_attempt_at` | timestamptz | | 最終試行日時 |
+| `extracted_at` | timestamptz | | 蓄積日時（`ok` のときだけ） |
+
+インデックス：`edinet_issuer_documents_stock_idx`
+（`stock_code`, `doc_type_code`）。
+
+### edinet_issuer_document_rows（発行者提出書類の全行）
+
+書類CSV（type=5）のZIPに含まれる全CSV（本体と監査報告書）
+の全行。要素ID・項目名・コンテキスト・単位・値をそのまま
+保持し、項目の選別はしない。住所系の要素だけ抽出・保存
+しない。将来の項目抽出はこの行から行い、再取得を伴わない。
+
+| 列 | 型 | 制約 | 意味・導出 |
+| --- | --- | --- | --- |
+| `doc_id` | text | PK | 書類管理番号（docID） |
+| `row_no` | integer | PK | 行番号（ファイル名順・行順、住所系の除外後の通し番号） |
+| `csv_file_name` | text | NN | ZIP内のCSVファイル名 |
+| `element_id` | text | NN | 要素ID |
+| `item_name` | text | | 項目名 |
+| `context_id` | text | | コンテキストID |
+| `relative_year` | text | | 相対年度 |
+| `consolidated_individual` | text | | 連結・個別 |
+| `period_instant` | text | | 期間・時点 |
+| `unit_id` | text | | ユニットID |
+| `unit` | text | | 単位 |
+| `value_text` | text | | 値（生の文字列。数値への変換は供給の段階で行う） |
+
+インデックス：`edinet_issuer_document_rows_element_idx`
+（`element_id`）。
 
 ### jquants_fins_summary（J-Quants財務サマリー）
 

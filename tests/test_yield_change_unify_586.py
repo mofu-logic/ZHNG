@@ -242,7 +242,10 @@ def test_detail_candidate_ai_change_uses_adjusted_prev_close(client, db):
     detail = client.get("/stocks/1111").text
     assert "前日比" in detail
     assert "+5.00%" in detail
-    assert "-47.50%" not in detail
+    # 前日比の表示に未調整の変化率が出ないこと（株価推移の騰落率
+    # には期間の変化として現れるため、前日比の箇所に絞る）
+    change = re.search(r"前日比.*?</span>", detail, re.S)
+    assert change and "-47.50%" not in change.group(0)
 
     candidates = client.get("/candidates").text
     _cells_out, nums = _row(candidates, "1111")

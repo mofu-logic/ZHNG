@@ -30,8 +30,8 @@
 | 015 | [AI相談のフェーズ分離を廃止し、単一フローに統一する](015-remove-ai-phase-separation.md) | Accepted | 2026-12-15 |  |
 | 016 | [J-Quants予想は解析コンテナに蓄積し、コンテナを analysis-index に改名する](016-jquants-forecast-accumulation.md) | Accepted | 2026-12-16 | Decision 項 2 の配当予想部分は ADR 021 で置き換え（部分）。配当予想の正の切替時期は ADR 021 で決定 |
 | 017 | [動的表示ページの描画取得は専用サイドカーに分離し、web_fetchのフォールバックにする](017-page-renderer-sidecar.md) | Accepted | 2026-12-16 |  |
-| 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 | Decision 項 3 の公的年金の単位は ADR 046 で置き換え（部分） |
-| 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 |  |
+| 018 | [資産は事実として共通に持ち、FIREケースは作成時に時点の値を取り込んで固定する](018-assets-common.md) | Accepted | 2026-12-17 | Decision 項 2 は ADR 045 の参照方式で置き換え（部分）。Decision 項 3 の公的年金の単位は ADR 046 で置き換え（部分） |
+| 019 | [費用の基礎値は共通に持ち、FIREケースは上昇率と年次上書きを持つ](019-expenses-common.md) | Accepted | 2026-12-17 | 「決定しないこと」のケース作成時の固定は ADR 045 の参照方式で決定 |
 | 020 | [株価の終値は株式相場表から取り込み、東証は手動取得＋フォルダ監視とする](020-quotation-import.md) | Accepted | 2026-12-18 | 取得元の整理は ADR 021・023 で決定（PER を除く）。夜間バッチ廃止時期は ADR 021・023 で実質解消 |
 | 021 | [配当予想・銘柄名・市場・業種はJ-Quantsに統一し、銘柄ごとのYahoo取得を廃止する](021-jquants-unify.md) | Accepted | 2026-12-18 | Decision 項 1 の保存先の一部は ADR 029、項 2 の銘柄名の正は ADR 033、項 3 の一部は ADR 024・025、項 4 の一部は ADR 023、項 5 は ADR 022 で置き換え（部分）。日経平均は ADR 023、PBR 等の代替取得元は ADR 022 で決定 |
 | 022 | [PBR・自己資本比率・時価総額・ROEはJ-Quants財務サマリーから反映する](022-jquants-indicators.md) | Superseded | 2026-12-18 | ADR 032 により置き換え。AI相談文脈との定義統一は ADR 031 で決定 |
@@ -62,3 +62,8 @@
 | 047 | [ライセンスは AGPL-3.0-or-later とし、同梱第三者物は元のライセンスのまま表示する](047-license-agpl.md) | Accepted | 2026-12-30 |  |
 | 048 | [公的年金の試算では繰上げ・繰下げ調整（月当たり）を掛けた額を年間収入とする](048-public-pension-adjustment.md) | Accepted | 2026-12-30 | ADR 046 の Decision 項 3 の調整を掛けない点と「決定しないこと」の繰上げ・繰下げ調整、ADR 045 の Decision 項 5 の公的年金収入の計算詳細を決定（部分） |
 | 049 | [保有・購入候補の取り出しを共通Viewに寄せ、配当・優待マスタ画面を削除する](049-stock-list-common-view.md) | Accepted | 2026-12-31 |  |
+| 050 | [発行者提出の別書類種別は書類CSVの全行を書類単位で蓄積する](050-edinet-issuer-documents.md) | Accepted | 2027-01-01 | 「決定しないこと」の第三者提出分は ADR 051 で決定 |
+| 051 | [第三者提出の書類種別は対象会社のEDINETコードで対応付けて蓄積する](051-edinet-third-party-documents.md) | Accepted | 2027-01-01 |  |
+| 052 | [資産の推移は株式を再構成し、投資信託は合計の日次記録から描く](052-asset-history-daily-records.md) | Accepted | 2027-01-01 |  |
+| 053 | [蓄積データのAI供給は常時文脈と必要時取得に分け、定性情報は相談で全項目を上限付きで渡す](053-ai-supply-scope.md) | Accepted | 2027-01-01 |  |
+| 054 | [年間収入は資産とは独立に持ち、配当・分配金の上昇率は画面ごとに分ける](054-annual-income.md) | Accepted | 2027-01-02 | ADR 045 の「決定しないこと」の年間収入を決定 |

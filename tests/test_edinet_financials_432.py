@@ -624,7 +624,10 @@ def analysis_db():
     for table in ("edinet_documents", "edinet_index_progress",
                   "edinet_financial_series",
                   "edinet_financial_extractions",
-                  "edinet_financial_jobs"):
+                  "edinet_financial_jobs",
+                  "edinet_issuer_document_rows",
+                  "edinet_issuer_documents",
+                  "edinet_issuer_document_targets"):
         if table in existing:
             conn.execute(f"TRUNCATE {table} RESTART IDENTITY CASCADE")
     conn.commit()

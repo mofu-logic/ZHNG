@@ -22,6 +22,11 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.edinet_financial_csv import extract_main_csv, parse_financial_csv
+from app.edinet_segment_label import (
+    attach_segment_names,
+    has_reportable_segment,
+    parse_segment_labels,
+)
 from app.tuning import TUNING
 from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
 from app.edinet_financial_periods import (
@@ -251,15 +256,17 @@ def _apply_standard_scope(annual, interim):
     return annual, interim, None
 
 
-async def _fetch_and_parse(client, key, doc, interval_seconds,
-                           sleep_fn, state, httpx_module):
+async def _fetch_document(client, key, doc, doc_type,
+                          interval_seconds, sleep_fn, state,
+                          httpx_module):
+    """書類を1件取得する。取得間隔は書類・種別をまたいで守る。"""
     if state["fetched"]:
         await sleep_fn(interval_seconds)
     state["fetched"] += 1
     try:
         response = await client.get(
             DOCUMENT_URL.format(doc_id=doc["doc_id"]),
-            params={"type": "5", "Subscription-Key": key})
+            params={"type": doc_type, "Subscription-Key": key})
     except httpx_module.HTTPError as e:
         raise _JobFailure(
             "EDINET APIへの接続に失敗しました"
@@ -273,10 +280,33 @@ async def _fetch_and_parse(client, key, doc, interval_seconds,
         raise _JobFailure(
             "EDINET APIが書類ではなくエラーを返しました"
             f"{_json_error_status(response)}（書類 {doc['doc_id']}）")
+    return response.content
+
+
+async def _fetch_and_parse(client, key, doc, interval_seconds,
+                           sleep_fn, state, httpx_module):
+    content = await _fetch_document(
+        client, key, doc, "5", interval_seconds, sleep_fn, state,
+        httpx_module)
     try:
-        return parse_financial_csv(extract_main_csv(response.content))
+        parsed = parse_financial_csv(extract_main_csv(content))
     except ValueError as e:
         raise _JobFailure(f"{e}（書類 {doc['doc_id']}）") from e
+    # セグメントの日本語名は書類CSVに無いため、報告セグメント行
+    # のある書類だけXBRL一式（type=1）のラベルファイルから引く
+    # （#976）。取得失敗はジョブ失敗として再試行可能にし、名前
+    # なしのまま対応表の版だけ進む状態を避ける。
+    if has_reportable_segment(parsed["segment_sales"]):
+        label_content = await _fetch_document(
+            client, key, doc, "1", interval_seconds, sleep_fn,
+            state, httpx_module)
+        try:
+            labels = parse_segment_labels(label_content)
+        except ValueError as e:
+            raise _JobFailure(
+                f"{e}（書類 {doc['doc_id']}）") from e
+        attach_segment_names(parsed["segment_sales"], labels)
+    return parsed
 
 
 def _json_error_status(response):
@@ -316,7 +346,8 @@ def _store_extraction(conn, code, status, reason, doc_ids, periods,
     for snapshot in qualitative_snapshots:
         for item_key, item in snapshot["items"].items():
             # 構造化値は大株主（list）・従業員・所有者別状況・
-            # 研究開発費（dict）で、文面だけの項目は None（#943）。
+            # 研究開発費・明細表（dict）で、文面だけの項目は
+            # None（#943、#973）。
             structured = (
                 Jsonb(item["structured"])
                 if item.get("structured") is not None else None)

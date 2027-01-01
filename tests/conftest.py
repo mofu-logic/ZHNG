@@ -128,6 +128,7 @@ TABLES = [
     "quotation_master",
     "quotation_imports",
     "csv_import_presets",
+    "investment_trust_daily_records",
     "investment_trusts",
     "saved_asset_state_items",
     "saved_asset_states",
@@ -136,12 +137,17 @@ TABLES = [
     "saved_expense_state_items",
     "saved_expense_states",
     "expense_items",
+    "saved_income_state_items",
+    "saved_income_states",
+    "income_items",
     "app_logs",
     "ai_connections",
     "ai_skills",
     "ai_consultations",
     "ai_ir_check_items",
     "ai_ir_check_runs",
+    "ai_benefit_fetch_items",
+    "ai_benefit_fetch_runs",
     "ai_ir_list_urls",
     "ir_dividend_forecast_discoveries",
     "ir_dividend_forecast_records",
@@ -318,7 +324,9 @@ def db():
     conn.execute(
         "DROP TABLE IF EXISTS edinet_documents, edinet_index_progress,"
         " edinet_financial_series, edinet_financial_extractions,"
-        " edinet_financial_jobs, edinet_qualitative_history CASCADE")
+        " edinet_financial_jobs, edinet_qualitative_history,"
+        " edinet_issuer_document_rows, edinet_issuer_documents,"
+        " edinet_issuer_document_targets CASCADE")
     conn.commit()
     conn.close()
 
@@ -345,8 +353,14 @@ def _fake_context_values(monkeypatch):
                                "interest_rate/jgbcm.csv",
                  "fallback": False})
     monkeypatch.setattr(
-        ai_context, "fetch_financial_series",
+        ai_context, "fetch_document_index",
         lambda code: {"status": "ok", "stock_code": code,
+                      "text": f"銘柄コード {code} の蓄積書類索引"
+                              "（テスト用）",
+                      "reason": None})
+    monkeypatch.setattr(
+        ai_context, "fetch_financial_series",
+        lambda code, **kwargs: {"status": "ok", "stock_code": code,
                       "text": f"銘柄コード {code} の開示書類の財務系列"
                               "（出典: EDINET、単位: 百万円）",
                       "reason": None})

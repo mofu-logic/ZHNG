@@ -19,6 +19,9 @@ from app.core.ai_context import (
 )
 from app.core.ai_settings import parse_skill_frontmatter
 from app.db import db
+from app.edinet_financial_items import (
+    CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS,
+)
 from app.observability import emit_event
 
 router = APIRouter()
@@ -90,8 +93,15 @@ def api_ai_consultations_create(
     # 決定論的に取れる数値を文脈へ足して控えに残す（Issue #472）。
     # 取得に時間がかかるためDB接続を保持せずに行い、失敗・時間切れ
     # でも不足として明示して相談作成は落とさない。
+    # AI相談の文脈には定性情報27項目すべてを最新有報分として
+    # 供給する（#993）。スクリーニングの常時文脈は従来7項目。
+    # 蓄積書類索引も相談文脈だけに足す（Issue #994）。
+    # スクリーニングの常時文脈には入れない。
     context = append_context_values(
-        context, code, indicator_inputs=indicator_inputs)
+        context, code, indicator_inputs=indicator_inputs,
+        qualitative_item_keys=
+        CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS,
+        include_document_index=True)
     with db() as conn:
         row = conn.execute(
             "INSERT INTO ai_consultations(created_at, code, skill_id,"

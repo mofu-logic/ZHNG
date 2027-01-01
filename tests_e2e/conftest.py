@@ -37,6 +37,7 @@ TEST_DB_NAME = "stock_test_e2e"
 
 TABLES = [
     "csv_import_presets",
+    "investment_trust_daily_records",
     "investment_trusts",
     "saved_asset_state_items",
     "saved_asset_states",
@@ -45,7 +46,12 @@ TABLES = [
     "saved_expense_state_items",
     "saved_expense_states",
     "expense_items",
+    "saved_income_state_items",
+    "saved_income_states",
+    "income_items",
     "ai_connections",
+    "ai_benefit_fetch_items",
+    "ai_benefit_fetch_runs",
     "app_logs",
     "benefits",
     "stock_judgments",

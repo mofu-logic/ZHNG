@@ -828,11 +828,99 @@ class SavedExpenseStateViewOut(SavedExpenseStateOut):
 
 
 
+class IncomeItemUpdateIn(BaseModel):
+    # 入力途中の任意項目は空欄（未設定）を許す（Issue #1008）。
+    # 配当・分配金の固定の形はサービス層で検証する。
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           max_length=100)]
+    amount_yen: int | None = Field(default=None, ge=0)
+    period: str | None = Field(default=None,
+                               pattern=r"^(monthly|annual)$")
+    item_type: str | None = Field(
+        default=None, pattern=r"^(periodic|until|from|once)$")
+    years: int | None = Field(default=None, ge=1, le=100)
+
+
+class IncomeItemOut(BaseModel):
+    id: int
+    kind: str
+    name: str
+    amount_yen: int | None
+    period: str | None
+    item_type: str | None
+    item_type_label: str | None
+    years: int | None
+    imported_at: datetime | None
+    is_complete: bool
+    # 1年目の年額。1年目に入らない・未完成・一度だけは null。
+    first_year_amount_yen: int | None
+    deletable: bool
+    name_editable: bool
+
+
+class IncomeYearlyOut(BaseModel):
+    year_index: int
+    dividend_yen: int
+    distribution_yen: int
+    other_yen: int
+    amount_yen: int
+
+
+class IncomeViewOut(BaseModel):
+    items: list[IncomeItemOut]
+    subtotal_annual_yen: int
+    once_total_yen: int
+    yearly: list[IncomeYearlyOut]
+
+
+class IncomeMutationOut(IncomeViewOut):
+    item: IncomeItemOut
+
+
+class IncomeForecastValuesOut(BaseModel):
+    dividend_yen: int
+    distribution_yen: int
+
+
+class SavedIncomeItemIn(BaseModel):
+    kind: str = Field(
+        pattern=r"^(dividend|distribution|custom)$")
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           max_length=100)]
+    amount_yen: int | None = Field(default=None, ge=0)
+    period: str | None = Field(default=None,
+                               pattern=r"^(monthly|annual)$")
+    item_type: str | None = Field(
+        default=None, pattern=r"^(periodic|until|from|once)$")
+    years: int | None = Field(default=None, ge=1, le=100)
+
+
+class SavedIncomeStateCreateIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True,
+                                           min_length=1, max_length=100)]
+    items: list[SavedIncomeItemIn]
+
+
+class SavedIncomeStateOverwriteIn(BaseModel):
+    items: list[SavedIncomeItemIn]
+
+
+class SavedIncomeStateOut(BaseModel):
+    id: int
+    name: str
+    saved_at: datetime
+
+
+class SavedIncomeStateViewOut(SavedIncomeStateOut, IncomeViewOut):
+    pass
+
+
 class AssetTrendCombinationOut(BaseModel):
     id: int
     name: str
     is_visible: bool
     asset_state_id: int | None
+    income_state_id: int | None
     living_expense_state_id: int | None
     housing_expense_state_id: int | None
     tax_expense_state_id: int | None
@@ -844,6 +932,8 @@ class AssetTrendCombinationOut(BaseModel):
     inflation_tax_percent: float
     pension_start_age: int
     contribution_end_age: int
+    dividend_growth_percent: float
+    distribution_growth_percent: float
     color: str
     dash: str
 
@@ -855,6 +945,7 @@ class AssetTrendOptionOut(BaseModel):
 
 class AssetTrendOptionsOut(BaseModel):
     asset: list[AssetTrendOptionOut]
+    income: list[AssetTrendOptionOut]
     living_expenses: list[AssetTrendOptionOut]
     housing_individual: list[AssetTrendOptionOut]
     tax_social_insurance: list[AssetTrendOptionOut]
@@ -865,6 +956,7 @@ class AssetTrendRowOut(BaseModel):
     year_index: int
     expense_yen: float
     pension_income_yen: float
+    annual_income_yen: float
     total_yen: float
 
 
@@ -904,6 +996,7 @@ class AssetTrendTableRowOut(BaseModel):
     year_index: int
     expense_yen: float
     pension_income_yen: float
+    annual_income_yen: float
     totals: list[AssetTrendTableTotalOut]
 
 
@@ -923,6 +1016,7 @@ class AssetTrendCombinationUpdateIn(BaseModel):
                                            min_length=1, max_length=30)]
     is_visible: bool
     asset_state_id: int | None = None
+    income_state_id: int | None = None
     living_expense_state_id: int | None = None
     housing_expense_state_id: int | None = None
     tax_expense_state_id: int | None = None
@@ -938,6 +1032,11 @@ class AssetTrendCombinationUpdateIn(BaseModel):
         ge=-5, le=20, allow_inf_nan=False)
     pension_start_age: int = Field(ge=60, le=75)
     contribution_end_age: int = Field(ge=20, le=100)
+    # 配当・分配金の上昇率（初期値0%、Issue #1008）。
+    dividend_growth_percent: float = Field(
+        default=0.0, ge=-5, le=20, allow_inf_nan=False)
+    distribution_growth_percent: float = Field(
+        default=0.0, ge=-5, le=20, allow_inf_nan=False)
 
 
 class AssetTrendCombinationDraftIn(AssetTrendCombinationUpdateIn):

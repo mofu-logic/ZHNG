@@ -83,12 +83,14 @@ def _assert_all(tip, phrases):
 
 
 def test_help_explains_purpose_and_no_update_operation(client, db):
-    """画面の目的と、更新操作が無いことを伝える。"""
+    """画面の目的（優待情報取得と結果確認）を伝える（#995）。"""
     tip, _soup = _help_tip(client, db)
+    assert "AIでの優待情報取得" in tip, tip
     assert re.search(r"取得.*(反映|取り込み).*結果.*確認", tip), tip
-    assert re.search(
-        r"(この画面から更新は実行できません|更新ボタンはありません"
-        r"|更新操作はありません)", tip), tip
+    assert "空欄だけを埋めます" in tip, tip
+    assert "入力済みの内容は上書きせず" in tip, tip
+    assert "要確認" in tip, tip
+    assert "次回実行で再び対象" in tip, tip
 
 
 def test_help_explains_table_groups_and_columns(client, db):
@@ -151,9 +153,10 @@ def test_help_explains_missing_data(client, db):
 
 
 def test_table_shape_and_no_update_button_unchanged(client, db):
-    """表の列・区分と更新ボタン無しは変えない（ガード）。"""
+    """データ取得結果の表の列・区分は変えない（ガード、#995）。"""
     _tip, soup = _help_tip(client, db)
     tables = soup.find_all("table")
+    # 結果表は実行後にだけ出るため、未実行では取得結果の表1つ
     assert len(tables) == 1, f"表は1つのはずが {len(tables)} 個です"
     headers = [th.get_text(" ", strip=True)
                for th in tables[0].find_all("th")]
@@ -163,10 +166,10 @@ def test_table_shape_and_no_update_button_unchanged(client, db):
     text = soup.get_text(" ", strip=True)
     for group in ("毎日の取得・反映", "株式相場表", "常時処理"):
         assert group in text, f"区分「{group}」がありません"
-    for button in soup.find_all("button"):
-        label = button.get_text(" ", strip=True)
-        assert "更新" not in label and "取得" not in label, (
-            f"更新ボタンが残っています: {label!r}")
+    labels = [b.get_text(" ", strip=True)
+              for b in soup.find_all("button")]
+    assert "優待情報を取得する" in labels, labels
+    assert not any("更新" in label for label in labels), labels
 
 
 def test_screen_spec_describes_help_scope():
@@ -177,8 +180,7 @@ def test_screen_spec_describes_help_scope():
         "「？」ヘルプ", "表の読み方", "状態の意味", "次回予定",
         "出典",
     ])
-    assert re.search(
-        r"(更新操作が無い|更新ボタンは無い|更新は実行できない)", text), text
+    assert "AIでの優待情報取得" in text, text
 
 
 def test_help_batch_time_follows_nightly_constant(client, db, monkeypatch):

@@ -17,8 +17,8 @@ def _read(*parts):
 def test_design_defines_lg_field_label_placement():
     design = _read("DESIGN.md")
     front = design.split("---")[1]
-    assert "version: 1.9" in front
-    assert "updated: 2026-12-31" in front
+    assert "version: 2.1" in front
+    assert "updated: 2027-01-02" in front
     flat = "".join(design.split())
     assert "ラベルと入力欄が1行に収まる場合は横並び" in flat
     assert "主アクションと並べる場合と属性行を含む" in flat

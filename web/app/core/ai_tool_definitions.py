@@ -88,9 +88,7 @@ TOOL_DEFINITIONS = [
                 "EPSは円、発行済株式総数は株）と、"
                 "セグメント別外部売上（直近2年度、構成比つき）と、配当履歴（1株配当の年次系列、最大14年分、"
                 "年間配当は特別配当込み、中間配当つき、単位は円）と、"
-                "定性情報（配当政策・事業の内容・大株主・"
-                "所有者別状況・経営方針・中期計画・事業等のリスク・"
-                "MD&A、最新有報分）を"
+                "定性情報（配当政策・事業の内容・大株主・所有者別状況・経営方針・中期計画・事業等のリスク・MD&A・サステナビリティ・コーポレート・ガバナンス・関係会社の状況・設備投資等の概要・研究開発・重要な契約・後発事象・従業員・政策保有株式・役員報酬・監査報酬・社外役員・借入金・社債明細・主要顧客・GHG排出量、最新有報分）を"
                 "銘柄コードで取得する。日本基準・IFRSに対応し、"
                 "期間ごとに会計基準を明示する。"),
             "parameters": {
@@ -101,6 +99,60 @@ TOOL_DEFINITIONS = [
                         "description": "銘柄コード（英数字4文字）"},
                 },
                 "required": ["stock_code"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_edinet_documents",
+            "description": (
+                "対象銘柄の蓄積済みEDINET書類（別書類種別23種）の"
+                "行を、項目名・要素ID・値への部分一致で検索する。"
+                "空白区切り複数語は同じ行に対するAND。提出日の"
+                "新しい順に最大10書類、各書類最大5行、値の抜粋は"
+                "300字まで。doc_type_code で種別を絞れる。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stock_code": {
+                        "type": "string",
+                        "description": "銘柄コード（英数字4文字）"},
+                    "query": {
+                        "type": "string",
+                        "description": "検索語（空白区切りで複数語AND）"},
+                    "doc_type_code": {
+                        "type": "string",
+                        "description": "書類種別コード（任意）"},
+                },
+                "required": ["stock_code", "query"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_edinet_document",
+            "description": (
+                "対象銘柄の蓄積済みEDINET書類を書類IDで取得し、"
+                "メタ情報と本文を offset から最大8000字返す。"
+                "続きは返された次のoffsetを指定して読む。"
+                "蓄積されていない書類は状態と理由を返す。"),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "stock_code": {
+                        "type": "string",
+                        "description": "銘柄コード（英数字4文字）"},
+                    "doc_id": {
+                        "type": "string",
+                        "description": "書類ID（蓄積書類索引の書類ID）"},
+                    "offset": {
+                        "type": "integer",
+                        "description": "本文の読み取り開始位置"
+                                       "（0始まり、任意）"},
+                },
+                "required": ["stock_code", "doc_id"],
             },
         },
     },

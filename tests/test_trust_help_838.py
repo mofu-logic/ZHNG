@@ -59,7 +59,7 @@ def test_pagehead_css_covers_h2():
     # .pagehead は h1 用だったため、h2 でも見出しの余白を
     # 消して横並び行の余白（20px 0 8px）にそろえる
     assert re.search(
-        r"\.pagehead h1,\s*\.pagehead h2\s*\{\s*margin:\s*0;",
+        r"\.pagehead h1,\s*\.pagehead h2,\s*\.pagehead h3\s*\{\s*margin:\s*0;",
         css,
     ), ".pagehead の h2 の余白手当てが無い"
 

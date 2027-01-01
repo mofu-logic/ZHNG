@@ -141,7 +141,8 @@
   事業の内容2,160字程度で、定性情報全体でも文脈を圧迫
   しない）。上限を超えたら先頭4,000字までで切り捨て、
   切り捨てた旨と上限字数を明示する。上限以内では切り捨て
-  の注記を出さない。他の項目は上限で切らない。
+  の注記を出さない。他の項目も項目ごとの上限で切り捨てる
+  （#993で従来項目にも上限を追加）。
 - 履歴自体が無い（旧キャッシュで qualitative_history キーが
   無い・空list）場合は、対象外と断定せず不足として明示する。
   最新有報のスナップショットはあるが項目が無い場合は
@@ -217,7 +218,17 @@ NEW_ITEM_KEYS = [
     "subsequent_events", "subsequent_events_nonconsolidated",
     "employees", "research_and_development_expenses",
 ]
-ALL_ITEM_KEYS = ITEM_KEYS + NEW_ITEM_KEYS
+# Issue #973で蓄積対象に加えた明細表の項目（既定では供給
+# せず、#993でAI相談用に拡張する）。
+DETAIL_ITEM_KEYS = [
+    "policy_shareholdings", "directors_remuneration", "audit_fees",
+    "outside_directors", "borrowings_schedule",
+    "borrowings_schedule_nonconsolidated",
+    "corporate_bonds_schedule",
+    "corporate_bonds_schedule_nonconsolidated", "major_customers",
+    "ghg_emissions",
+]
+ALL_ITEM_KEYS = ITEM_KEYS + NEW_ITEM_KEYS + DETAIL_ITEM_KEYS
 TEXT_ELEMENTS = {
     "dividend_policy": "jpcrp_cor:DividendPolicyTextBlock",
     "business_description":
@@ -447,7 +458,7 @@ def test_parse_qualitative_text_blocks_normalized():
         "中期計画で売上高の成長を目指します。"
     assert qualitative["major_shareholders_text"] == "大株主の状況です。"
     assert sorted(qualitative["absent_items"]) == \
-        sorted(NEW_ITEM_KEYS)
+        sorted(NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
     # 財務項目の抽出は従来どおり（定性情報で汚さない）。
     assert result["current"]["net_sales"] == \
         CURRENT_VALUES["net_sales"]
@@ -486,7 +497,7 @@ def test_parse_qualitative_absent_and_empty_blocks():
     assert sorted(qualitative["absent_items"]) == sorted(
         ["business_description", "major_shareholders",
          "shareholding_by_category", "business_policy"]
-        + NEW_ITEM_KEYS)
+        + NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
 
 
 def test_parse_qualitative_ignores_prior_segment_extension_rows():
@@ -550,7 +561,7 @@ def test_parse_qualitative_ifrs_document():
     assert "配当政策です" in qualitative["dividend_policy"]
     assert "経営方針です" in qualitative["business_policy"]
     assert sorted(qualitative["absent_items"]) == \
-        sorted(NEW_ITEM_KEYS)
+        sorted(NEW_ITEM_KEYS + DETAIL_ITEM_KEYS)
 
 
 # ------------------------------------------------- 抽出: 大株主の構造化行
@@ -851,7 +862,7 @@ def test_mapping_version_bump_makes_old_cache_stale(
     version = analysis_db.execute(
         "SELECT mapping_version FROM edinet_financial_extractions"
         " WHERE stock_code = '9999'").fetchone()["mapping_version"]
-    assert version == 10  # #943で版10へ（#942で版8、#941で版9）
+    assert version == 12  # #976で版12へ（#973で版11）
 
 
 def test_us_gaap_qualitative_still_supplied(
@@ -1051,17 +1062,21 @@ def test_format_business_policy_within_limit_not_truncated():
     assert "切り捨て" not in section
 
 
-def test_format_other_items_not_truncated():
-    """上限で切るのは経営方針だけで、他の項目は全文を出す。"""
-    module = _require_qualitative_module()
-    limit = module.BUSINESS_POLICY_MAX_CHARS
+def test_format_other_items_truncated_at_item_limit():
+    """配当政策など従来項目も項目ごとの上限で切り捨てを明示する。
+
+    #993で従来項目にも上限を追加したため、全文前提だった
+    旧テストを仕様変更に合わせて更新した。
+    """
     history = _full_history("新")
     for entry in history:
         if entry["item_key"] == "dividend_policy":
-            entry["text"] = "う" * (limit + 500) + "配当末尾です。"
+            entry["text"] = "う" * 4500 + "配当末尾です。"
     section = _section(_format(history), "## 配当政策")
-    assert "配当末尾です" in section
-    assert "切り捨て" not in section
+    assert section.count("う") == 1200
+    assert "配当末尾です" not in section
+    assert "切り捨て" in section
+    assert "1,200" in section
 
 
 def test_format_qualitative_absent_item_out_of_scope():

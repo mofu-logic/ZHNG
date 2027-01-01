@@ -1,0 +1,219 @@
+{% from "_macros.html" import help_tip %}
+{# 株価推移（Issue #74）。現在値の次に置く。期間の絞り込みと
+   期間統計はサーバ側で計算し、切り替えは API で部分更新する
+   （ADR 008）。説明は本文に置かず「？」へ寄せ、データがない
+   場合の見え方を説明する。 #}
+<div class="pagehead">
+  <h2>株価推移</h2>
+  {{ help_tip("日ごとの終値と出来高の推移です。
+株式分割・併合があった場合、それ以前の終値と出来高は分割・併合後の水準に換算して表示します。
+平均取得単価の線は、単価が変わった時点から新しい単価に切り替わります。
+保有していない購入候補では、希望購入価格の線を表示します。
+データがない日は点を出さず、折れ線はそこで切ります。
+データが期間に満たない場合は、ある分だけを表示し、対象期間に実際の範囲を示します。", tip_right=true, wide=true) }}
+</div>
+<div class="section-body" id="stock-price-history-section" data-code="{{ code }}">
+  <div class="tabs price-tabs" role="group" aria-label="株価推移の期間">
+    {% for key, label, _months in price_periods %}
+    <button type="button" {% if key == price_history.period %}class="tab active"{% else %}class="tab"{% endif %} data-period="{{ key }}" aria-pressed="{{ 'true' if key == price_history.period else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+  <div class="price-stats" id="price-history-stats">
+    <span>対象期間 <strong id="price-stat-range">{% if price_history.stats.from %}{{ price_history.stats.from }} 〜 {{ price_history.stats.to }}{% else %}―{% endif %}</strong></span>
+    <span>期間高値 <strong id="price-stat-high">{{ price_history.stats.high|price }}{% if price_history.stats.high is not none %}円{% endif %}</strong></span>
+    <span>期間安値 <strong id="price-stat-low">{{ price_history.stats.low|price }}{% if price_history.stats.low is not none %}円{% endif %}</strong></span>
+    <span>騰落率 <strong id="price-stat-change" class="{% if price_history.stats.change_pct is not none %}{{ 'pos' if price_history.stats.change_pct >= 0 else 'neg' }}{% endif %}">{{ price_history.stats.change_pct|pcts }}</strong></span>
+  </div>
+  <div class="price-legend">
+    <span class="price-legend-item"><span class="price-sw-line" data-swatch-border="{{ price_history.palette[2] }}"></span>終値（円）</span>
+    <span class="price-legend-item"><span class="price-sw-bar" data-swatch-bg="{{ price_history.palette[3] }}"></span>出来高（株）</span>
+    <span class="price-legend-item{% if not price_history.line_kind %} is-hidden{% endif %}" id="price-history-line-legend"><span class="price-sw-dash" data-swatch-border="{{ price_history.palette[6] }}"></span><span id="price-history-line-label">{{ '平均取得単価' if price_history.line_kind == 'avg' else '希望購入価格' }}（円）</span></span>
+  </div>
+  <div class="note{% if price_history.dates %} is-hidden{% endif %}" id="price-history-empty">株価のデータがありません。</div>
+  <div class="chart-scroll{% if not price_history.dates %} is-hidden{% endif %}" id="price-history-chart-wrap">
+    <div class="chart-box">
+      <div class="price-chart-box" role="img" aria-label="日ごとの終値の折れ線と出来高の棒グラフ。期間の高値・安値・騰落率は上の統計にもあります。"><canvas id="price-history-chart"></canvas></div>
+    </div>
+  </div>
+  <div class="inline-error is-hidden" id="price-history-error"></div>
+</div>
+<script src="/static/chart.umd.min.js"></script>
+<script>
+(function () {
+  var section = document.getElementById('stock-price-history-section');
+  var code = section.dataset.code;
+  var errorBox = document.getElementById('price-history-error');
+  var chart = null;
+  document.querySelectorAll('#stock-price-history-section [data-swatch-bg]')
+    .forEach(function (el) { el.style.background = el.dataset.swatchBg; });
+  document.querySelectorAll('#stock-price-history-section [data-swatch-border]')
+    .forEach(function (el) { el.style.borderColor = el.dataset.swatchBorder; });
+
+  function fmtPrice(value) {
+    return value === null || value === undefined ? '―'
+      : value.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
+  }
+  function fmtVolume(value) {
+    if (value >= 100000000) {
+      return (value / 100000000).toLocaleString('ja-JP',
+        { maximumFractionDigits: 1 }) + '億';
+    }
+    if (value >= 10000) {
+      return (value / 10000).toLocaleString('ja-JP',
+        { maximumFractionDigits: 1 }) + '万';
+    }
+    return value.toLocaleString('ja-JP');
+  }
+  function updateStats(data) {
+    var stats = data.stats;
+    document.getElementById('price-stat-range').textContent =
+      stats.from ? stats.from + ' 〜 ' + stats.to : '―';
+    document.getElementById('price-stat-high').textContent =
+      stats.high === null ? '―' : fmtPrice(stats.high) + '円';
+    document.getElementById('price-stat-low').textContent =
+      stats.low === null ? '―' : fmtPrice(stats.low) + '円';
+    var change = document.getElementById('price-stat-change');
+    change.textContent = stats.change_pct === null ? '―'
+      : (stats.change_pct > 0 ? '+' : '')
+        + stats.change_pct.toFixed(2) + '%';
+    change.className = stats.change_pct === null ? ''
+      : (stats.change_pct >= 0 ? 'pos' : 'neg');
+    var legend = document.getElementById('price-history-line-legend');
+    legend.classList.toggle('is-hidden', !data.line_kind);
+    if (data.line_kind) {
+      document.getElementById('price-history-line-label').textContent =
+        (data.line_kind === 'avg' ? '平均取得単価' : '希望購入価格')
+        + '（円）';
+    }
+    document.getElementById('price-history-empty')
+      .classList.toggle('is-hidden', data.dates.length > 0);
+    document.getElementById('price-history-chart-wrap')
+      .classList.toggle('is-hidden', data.dates.length === 0);
+  }
+  function render(data) {
+    updateStats(data);
+    if (chart) { chart.destroy(); chart = null; }
+    if (!data.dates.length) { return; }
+    var palette = data.palette;
+    var datasets = [{
+      type: 'line', label: '終値', data: data.closes, yAxisID: 'y',
+      borderColor: palette[2], backgroundColor: palette[3] + '40',
+      borderWidth: 2, fill: true, tension: 0, spanGaps: false,
+      pointRadius: 0, pointHoverRadius: 3
+    }];
+    if (data.line_kind === 'avg') {
+      datasets.push({
+        type: 'line', label: '平均取得単価', data: data.avg_prices,
+        yAxisID: 'y', borderColor: palette[6],
+        backgroundColor: palette[6], borderWidth: 2,
+        borderDash: [6, 4], stepped: true, spanGaps: false,
+        pointRadius: 0, pointHoverRadius: 3
+      });
+    } else if (data.line_kind === 'target') {
+      datasets.push({
+        type: 'line', label: '希望購入価格',
+        data: data.dates.map(function (day) {
+          return day ? data.target_price : null;
+        }),
+        yAxisID: 'y', borderColor: palette[6],
+        backgroundColor: palette[6], borderWidth: 2,
+        borderDash: [6, 4], spanGaps: false,
+        pointRadius: 0, pointHoverRadius: 3
+      });
+    }
+    datasets.push({
+      type: 'bar', label: '出来高', data: data.volumes, yAxisID: 'y1',
+      backgroundColor: palette[3] + '99', borderWidth: 0,
+      maxBarThickness: 12
+    });
+    chart = new Chart(document.getElementById('price-history-chart'), {
+      data: { labels: data.dates, datasets: datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            filter: function (item) { return item.parsed.y !== null; },
+            callbacks: {
+              label: function (ctx) {
+                if (ctx.dataset.label === '出来高') {
+                  return '出来高：' + ctx.parsed.y.toLocaleString(
+                    'ja-JP', { maximumFractionDigits: 0 }) + '株';
+                }
+                return ctx.dataset.label + '：'
+                  + fmtPrice(ctx.parsed.y) + '円';
+              }
+            }
+          }
+        },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: {
+              maxTicksLimit: 8, maxRotation: 0,
+              callback: function (value) {
+                var label = this.getLabelForValue(value);
+                if (!label) { return ''; }
+                return (data.period === '1m' || data.period === '3m')
+                  ? label.slice(5) : label.slice(0, 7);
+              }
+            }
+          },
+          y: {
+            type: 'linear', position: 'left', stack: 'pane',
+            stackWeight: 3, weight: 2,
+            title: { display: true, text: '終値（円）' },
+            ticks: {
+              maxTicksLimit: 6,
+              callback: function (value) { return fmtPrice(value); }
+            }
+          },
+          y1: {
+            type: 'linear', position: 'left', stack: 'pane',
+            stackWeight: 1, weight: 1, beginAtZero: true,
+            title: { display: true, text: '出来高（株）' },
+            grid: { drawOnChartArea: false },
+            ticks: {
+              maxTicksLimit: 3,
+              callback: function (value) { return fmtVolume(value); }
+            }
+          }
+        }
+      }
+    });
+  }
+  render({{ price_history | tojson }});
+  section.querySelectorAll('.tab[data-period]').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      section.querySelectorAll('.tab[data-period]')
+        .forEach(function (other) {
+          other.classList.toggle('active', other === tab);
+          other.setAttribute('aria-pressed',
+            other === tab ? 'true' : 'false');
+        });
+      errorBox.classList.add('is-hidden');
+      fetch('/api/v1/stocks/' + encodeURIComponent(code)
+          + '/price-history?period='
+          + encodeURIComponent(tab.dataset.period))
+        .then(function (res) {
+          return res.json().then(function (body) {
+            if (!res.ok) {
+              throw new Error(body.detail
+                || '株価推移を取得できませんでした。');
+            }
+            return body;
+          });
+        })
+        .then(function (data) {
+          withViewTransition(function () { render(data); });
+        })
+        .catch(function (error) {
+          errorBox.textContent = error.message
+            + ' 期間タブを選び直してください。';
+          errorBox.classList.remove('is-hidden');
+        });
+    });
+  });
+})();
+</script>

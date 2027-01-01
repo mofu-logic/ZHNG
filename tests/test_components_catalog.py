@@ -290,8 +290,8 @@ def test_data_page_has_no_inline_disabled_styling():
     assert "style.cursor" not in text and "cursor:not-allowed" not in text, (
         "the polling script must not set the cursor inline either"
     )
-    # #640: 更新ボタン自体が廃止された。
-    assert "fetch-btn" not in text
+    # #640: 更新ボタン自体が廃止された（#995 の優待情報取得ボタンは別）。
+    assert 'id="fetch-btn"' not in text
 
 
 # ------------------------------------------------------------- code macro
