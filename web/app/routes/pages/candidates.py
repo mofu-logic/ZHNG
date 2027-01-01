@@ -128,6 +128,7 @@ def candidates_page(request: Request):
     return templates.TemplateResponse(
         request, "candidates.html",
         dict(rows=rows, editor=editor, filter_state=state,
+             filter_active=active,
              **list_view_context(request, "candidates")),
     )
 

@@ -72,7 +72,7 @@
 <div class="tbltoolbar"><span class="fcount" id="f-count">データ数：{{ items|length }}件</span><button type="button" class="subbtn" id="stock-export">CSVエクスポート</button></div>
 
 <div class="tblwrap">
-<table id="{{ table_id }}" data-sort-mode="server" data-column-toggle data-column-modes data-column-mode="{{ column_mode }}" data-stock-list>
+<table id="{{ table_id }}" data-sort-mode="server" data-column-toggle data-column-mode="{{ column_mode }}" data-stock-list>
   <thead>
     <tr>
       {% for col in list_columns %}<th class="{% if col.sort %}sortable {% endif %}{% if col.num %}num {% endif %}{{ col.css }}"{% if col.sort %} data-type="{{ col.sort_type }}" data-sort="{{ col.sort }}"{% endif %} data-column-key="{{ col.key }}" data-column-label="{{ col.label }}" data-column-modes="{{ col.modes|join(' ') }}"{% if col.fixed %} data-column-fixed{% endif %}>{{ col.label }}</th>
@@ -85,10 +85,8 @@
 </table>
 </div>
 
-{% if show_kpi %}
-<div class="note mt-10" id="holdings-none-note"{% if total_holdings %} hidden{% endif %}>保有銘柄はまだありません。</div>
-{% endif %}
-<div class="note mt-10 is-hidden" id="hf-empty">選択した条件に合う{{ "保有銘柄" if stock_mode == "holdings" else "銘柄" }}はありません。</div>
+<div class="note mt-10" id="holdings-none-note"{% if items or filter_active %} hidden{% endif %}>{{ {"holdings": "保有銘柄はまだありません。", "benefits": "優待のある保有銘柄はまだありません。", "all": "保有銘柄も購入候補もまだありません。"}[stock_mode] }}</div>
+<div class="note mt-10{% if items or not filter_active %} is-hidden{% endif %}" id="hf-empty">選択した条件に合う{{ "保有銘柄" if stock_mode == "holdings" else "銘柄" }}はありません。</div>
 
 {% if show_kpi %}
 <div id="investment-trusts-section">
@@ -208,7 +206,6 @@
   const stockMode = {{ stock_mode|tojson }};
   const holdingsTable = document.getElementById(stockTableId);
   const tbody = document.getElementById(stockTableId + '-tbody');
-  let totalHoldings = {{ total_holdings }};
   const holdingsHeaders = Array.from(
     holdingsTable.querySelectorAll('thead th'));
   function stripe() {
@@ -244,10 +241,6 @@
   async function refreshHoldingsKpis() {
     if (!document.getElementById('holdings-kpis')) return;
     await refreshPageRegions(['holdings-kpis']);
-    const kpis = document.getElementById('holdings-kpis');
-    if (kpis) totalHoldings = Number(kpis.dataset.totalHoldings) || 0;
-    const noneNote = document.getElementById('holdings-none-note');
-    if (noneNote) noneNote.hidden = totalHoldings > 0;
   }
   function stockFilterParams() {
     const params = new URLSearchParams();
@@ -306,9 +299,14 @@
     tbody.innerHTML = html;
     const count = tbody.querySelectorAll('tr').length;
     fc.textContent = 'データ数：' + count + '件';
-    hfEmpty.style.display = (totalHoldings && count === 0) ? 'block' : 'none';
+    // 空状態はモードの母集団ではなく「絞り込みがあるか」で分ける。
+    // 条件なしで0件なら母集団自体が空、条件ありで0件なら
+    // 絞り込み結果が空（すべて／優待モードでも同じ。#1015）。
+    const hasFilter = Array.from(params.keys()).some(
+      k => !['policy_match', 'sort', 'dir'].includes(k));
+    hfEmpty.style.display = (hasFilter && count === 0) ? 'block' : 'none';
     const noneNote = document.getElementById('holdings-none-note');
-    if (noneNote) noneNote.hidden = totalHoldings > 0;
+    if (noneNote) noneNote.hidden = count > 0 || hasFilter;
     stripe();
   }
   [fq, fa, fb, ff, fn, fbs, fybuyMin, fybuyMax, fynowMin, fynowMax,

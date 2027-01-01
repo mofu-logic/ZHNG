@@ -89,6 +89,7 @@ def _stock_list_page(request, mode):
         request,
         "dashboard.html",
         dict(items=items, total_holdings=len(all_items),
+             filter_active=filter_active(filters),
              filter_state=_filter_state(qp),
              show_kpi=mode in _WITH_KPI_MODES,
              kpi_cards=[c for c in kpi_cards if c["visible"]],

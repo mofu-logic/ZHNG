@@ -46,7 +46,7 @@
 <style id="candidates-column-style">{{ column_style }}</style>
 <div class="tbltoolbar"><span class="fcount" id="cand-count">データ数：{{ rows|length }}件</span><button type="button" class="subbtn" id="cand-export">CSVエクスポート</button></div>
 <div class="tblwrap">
-<table id="candidates" data-sort-mode="server" data-column-toggle data-column-modes data-column-mode="{{ column_mode }}" data-stock-list>
+<table id="candidates" data-sort-mode="server" data-column-toggle data-column-mode="{{ column_mode }}" data-stock-list>
   <thead><tr>
     {% for col in list_columns %}<th class="{% if col.sort %}sortable {% endif %}{% if col.num %}num {% endif %}{{ col.css }}"{% if col.sort %} data-type="{{ col.sort_type }}" data-sort="{{ col.sort }}"{% endif %} data-column-key="{{ col.key }}" data-column-label="{{ col.label }}" data-column-modes="{{ col.modes|join(' ') }}"{% if col.fixed %} data-column-fixed{% endif %}>{{ col.label }}</th>
     {% endfor %}
@@ -56,7 +56,8 @@
   </tbody>
 </table>
 </div>
-<div class="note mt-10" id="cand-empty-note"{% if rows %} hidden{% endif %}>購入候補はまだありません。</div>
+<div class="note mt-10" id="cand-empty-note"{% if rows or filter_active %} hidden{% endif %}>購入候補はまだありません。</div>
+<div class="note mt-10{% if rows or not filter_active %} is-hidden{% endif %}" id="cand-filter-empty-note">選択した条件に合う購入候補はありません。</div>
 <script>
   // Writes go through the JSON API (/api/v1), same as external clients.
   const EDITOR = {{ editor|tojson }};
@@ -140,6 +141,8 @@
       k => k !== 'sort' && k !== 'dir');
     document.getElementById('cand-empty-note').hidden =
       rowCount > 0 || hasFilter;
+    document.getElementById('cand-filter-empty-note').style.display =
+      (hasFilter && rowCount === 0) ? 'block' : 'none';
     candStripe();
   }
   ['cf-reached', 'cf-benefit-status', 'cf-policy', 'cf-priority',

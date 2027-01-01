@@ -663,3 +663,120 @@ def test_existing_column_cookies_carry_over(client, db):
     assert "優先度" in candidate_labels
     # 保有側の保存はすべてモードへ漏れない。
     assert "証券会社" in _visible_labels(_get(client, "/stocks/all"))
+
+
+# ------------------------------------------------------------ 空状態（レビュー推奨）
+
+def _note(page, note_id):
+    soup = BeautifulSoup(page, "html.parser")
+    el = soup.find(id=note_id)
+    assert el is not None, f"#{note_id} がありません"
+    visible = (not el.has_attr("hidden")
+               and "is-hidden" not in (el.get("class") or []))
+    return el.get_text(" ", strip=True), visible
+
+
+def _seed_candidate_only(db, code="2001"):
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, '候補のみ', '東証')",
+        (code,))
+    db.execute(
+        "INSERT INTO candidates(code, priority) VALUES (%s, 'B')", (code,))
+    db.commit()
+
+
+def _seed_holding_benefit(db, code, status):
+    db.execute(
+        "INSERT INTO stocks(code, name, market) VALUES (%s, '保有銘柄', '東証')",
+        (code,))
+    db.execute(
+        "INSERT INTO holdings(code, account_type, avg_price, shares)"
+        " VALUES (%s, '特定', 1000, 100)", (code,))
+    db.execute(
+        "INSERT INTO benefits(code, benefit_status) VALUES (%s, %s)",
+        (code, status))
+    db.commit()
+
+
+def test_all_mode_candidate_only_has_no_holdings_empty_note(client, db):
+    # 保有0件でも候補行があるすべてモードで、保有前提の空状態を出さない。
+    _seed_candidate_only(db)
+    page = _get(client, "/stocks/all")
+    assert "2001" in _codes(page)
+    text, visible = _note(page, "holdings-none-note")
+    assert text == "保有銘柄も購入候補もまだありません。"
+    assert not visible
+    assert "保有銘柄はまだありません。" not in page
+    _text, hf_visible = _note(page, "hf-empty")
+    assert not hf_visible
+
+
+def test_empty_note_wording_per_mode_when_population_empty(client, db):
+    cases = [
+        ("/stocks/holdings", "holdings-none-note",
+         "保有銘柄はまだありません。"),
+        ("/stocks/benefits", "holdings-none-note",
+         "優待のある保有銘柄はまだありません。"),
+        ("/stocks/all", "holdings-none-note",
+         "保有銘柄も購入候補もまだありません。"),
+        ("/stocks/candidates", "cand-empty-note",
+         "購入候補はまだありません。"),
+    ]
+    for path, note_id, expected in cases:
+        text, visible = _note(_get(client, path), note_id)
+        assert text == expected, path
+        assert visible, path
+
+
+def test_benefits_mode_empty_note_when_no_benefit_holdings(client, db):
+    # 保有はあるが優待ありの母集団が0件なら優待モードだけ注記を出す。
+    _seed_holding_benefit(db, "2002", "なし")
+    text, visible = _note(_get(client, "/stocks/benefits"),
+                          "holdings-none-note")
+    assert text == "優待のある保有銘柄はまだありません。"
+    assert visible
+    _text, visible = _note(_get(client, "/stocks/holdings"),
+                           "holdings-none-note")
+    assert not visible
+
+
+def test_filter_empty_note_per_mode_on_initial_render(client, db):
+    # 絞り込みで0件の初期描画は、母集団の注記ではなく
+    # 「選択した条件に合う〜はありません。」を出す。
+    _seed_candidate_only(db)
+    _seed_holding_benefit(db, "2003", "あり")
+    page = _get(client, "/stocks/all", q="該当なし検索")
+    text, visible = _note(page, "hf-empty")
+    assert text == "選択した条件に合う銘柄はありません。"
+    assert visible
+    assert not _note(page, "holdings-none-note")[1]
+
+    page = _get(client, "/stocks/benefits", q="該当なし検索")
+    text, visible = _note(page, "hf-empty")
+    assert text == "選択した条件に合う銘柄はありません。"
+    assert visible
+    assert not _note(page, "holdings-none-note")[1]
+
+    page = _get(client, "/stocks/holdings", q="該当なし検索")
+    text, visible = _note(page, "hf-empty")
+    assert text == "選択した条件に合う保有銘柄はありません。"
+    assert visible
+    assert not _note(page, "holdings-none-note")[1]
+
+    page = _get(client, "/stocks/candidates", priority="A")
+    text, visible = _note(page, "cand-filter-empty-note")
+    assert text == "選択した条件に合う購入候補はありません。"
+    assert visible
+    assert not _note(page, "cand-empty-note")[1]
+
+
+def test_table_has_no_dead_column_modes_attribute(client, db):
+    # 表側の裸の data-column-modes は読まれていないため置かない。
+    # 列側（th）の data-column-modes は列表示の判定に使うため残す。
+    _seed(db)
+    for path in MODE_PATHS:
+        _soup, table = _main_table(_get(client, path))
+        assert not table.has_attr("data-column-modes"), path
+        assert table.has_attr("data-column-mode"), path
+        assert all(th.has_attr("data-column-modes")
+                   for th in table.select("thead th")), path
