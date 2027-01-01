@@ -309,7 +309,9 @@ def test_data_page_shows_section_and_results(client, db):
     _seed_connection(db, name="接続B", tools_enabled=False)
     html = client.get("/data").text
     assert "AIでの優待情報取得" in html
-    assert "現在の対象：1銘柄" in html
+    assert "公式ページから空欄だけを埋めます。" not in html
+    assert "現在の対象：" not in html
+    assert 'id="benefit-fetch-target" hidden></span>' in html
     assert "使用するAI" in html
     assert "優待情報を取得する" in html
     assert "Webの情報を参照しないため選択できません" in html
@@ -323,6 +325,8 @@ def test_data_page_zero_targets_disables_button(client, db):
     _seed_connection(db)
     html = client.get("/data").text
     assert "対象の銘柄はありません" in html
+    assert "公式ページから空欄だけを埋めます。" not in html
+    assert "現在の対象：" not in html
     assert 'id="benefit-fetch-btn" disabled' in html
 
 
