@@ -129,6 +129,10 @@
   #tooltip-popover { display: none; position: fixed; inset: auto; margin: 0; border: 0; width: 270px; max-width: calc(100vw - 16px); white-space: pre-line; background: var(--color-navy); color: var(--color-surface); font-size: 13px; font-weight: 400; line-height: 1.6; padding: 10px 12px; border-radius: var(--radius-md); box-shadow: var(--shadow-tooltip); pointer-events: none; text-align: left; opacity: 0; transition: opacity var(--motion-fast), display var(--motion-fast) allow-discrete; }
   /* Table variant: 300px wide for a light memo, pre-wrap.
      Heavy text (.memo-tip-wide, e.g. a screening reason) is 600px. */
+  /* Long help variant (#1004): 420px for a long screen / section
+     explanation (.help.tip-wide triggers). The base max-width
+     keeps it inside narrow viewports. */
+  #tooltip-popover.tip-help-wide { width: 420px; }
   #tooltip-popover.tip-memo { width: 300px; white-space: pre-wrap; }
   #tooltip-popover.tip-memo-wide { width: 600px; }
   #tooltip-popover:popover-open { display: block; opacity: 1; }

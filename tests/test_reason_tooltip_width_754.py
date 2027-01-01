@@ -49,12 +49,14 @@ def test_memo_tip_default_stays_light_and_wide_is_opt_in():
 
 
 def test_wide_only_used_for_reason_and_catalog_sample():
-    # 軽量なメモへ波及させない: wide を使うのは理由セルと
-    # 部品見本の見本だけ。
+    # 軽量なメモへ波及させない: memo_tip の wide（600px）を使うのは
+    # 理由セルと部品見本の見本だけ。「？」の420px変種（#1004）の
+    # help_tip wide とは別に数える。
     users = {
         p.name
         for p in TEMPLATES.glob("*.html")
-        if "wide=true" in p.read_text(encoding="utf-8")
+        if re.search(r"memo_tip\([^)]*wide=true",
+                     p.read_text(encoding="utf-8"), re.S)
         or "memo-tip-wide" in p.read_text(encoding="utf-8")
     }
     assert users == {

@@ -44,8 +44,12 @@
 {# Help tooltip ("?"): the tip text goes in data-tip and is shown
    by the shared popover in base.html (#tooltip-popover, #707);
    pass tip_right=true for the variant whose bubble aligns to the
-   icon's left edge (.tip-right) instead of its right edge. #}
-{% macro help_tip(tip, tip_right=false) %}<span class="help{% if tip_right %} tip-right{% endif %}" tabindex="0" data-tip="{{ tip }}" aria-describedby="tooltip-popover">?</span>{% endmacro %}
+   icon's left edge (.tip-right) instead of its right edge.
+   The bubble is 270px wide; pass wide=true for a long screen /
+   section explanation (roughly over 150 chars) to make it 420px
+   (#1004). The choice is explicit at the call site, never derived
+   from the text length. #}
+{% macro help_tip(tip, tip_right=false, wide=false) %}<span class="help{% if tip_right %} tip-right{% endif %}{% if wide %} tip-wide{% endif %}" tabindex="0" data-tip="{{ tip }}" aria-describedby="tooltip-popover">?</span>{% endmacro %}
 
 {# Policy filter checkboxes, server-rendered (#721): the filter rows
    of the dashboard / AI-screening pages used to build these after
