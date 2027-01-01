@@ -141,7 +141,8 @@
   事業の内容2,160字程度で、定性情報全体でも文脈を圧迫
   しない）。上限を超えたら先頭4,000字までで切り捨て、
   切り捨てた旨と上限字数を明示する。上限以内では切り捨て
-  の注記を出さない。他の項目は上限で切らない。
+  の注記を出さない。他の項目も項目ごとの上限で切り捨てる
+  （#993で従来項目にも上限を追加）。
 - 履歴自体が無い（旧キャッシュで qualitative_history キーが
   無い・空list）場合は、対象外と断定せず不足として明示する。
   最新有報のスナップショットはあるが項目が無い場合は
@@ -1061,17 +1062,21 @@ def test_format_business_policy_within_limit_not_truncated():
     assert "切り捨て" not in section
 
 
-def test_format_other_items_not_truncated():
-    """上限で切るのは経営方針だけで、他の項目は全文を出す。"""
-    module = _require_qualitative_module()
-    limit = module.BUSINESS_POLICY_MAX_CHARS
+def test_format_other_items_truncated_at_item_limit():
+    """配当政策など従来項目も項目ごとの上限で切り捨てを明示する。
+
+    #993で従来項目にも上限を追加したため、全文前提だった
+    旧テストを仕様変更に合わせて更新した。
+    """
     history = _full_history("新")
     for entry in history:
         if entry["item_key"] == "dividend_policy":
-            entry["text"] = "う" * (limit + 500) + "配当末尾です。"
+            entry["text"] = "う" * 4500 + "配当末尾です。"
     section = _section(_format(history), "## 配当政策")
-    assert "配当末尾です" in section
-    assert "切り捨て" not in section
+    assert section.count("う") == 1200
+    assert "配当末尾です" not in section
+    assert "切り捨て" in section
+    assert "1,200" in section
 
 
 def test_format_qualitative_absent_item_out_of_scope():

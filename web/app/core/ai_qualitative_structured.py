@@ -63,8 +63,11 @@ def _years_months(structured, years_key, months_key):
     months = structured.get(months_key)
     if years is None and months is None:
         return _MISSING
-    return f"{_count(years, '年')}{_count(months, 'か月')}" \
-        if months is not None else f"{_count(years, '年')}（月は－）"
+    if years is None:
+        return f"（年は－）{_count(months, 'か月')}"
+    if months is None:
+        return f"{_count(years, '年')}（月は－）"
+    return f"{_count(years, '年')}{_count(months, 'か月')}"
 
 
 def format_employees(structured):
@@ -109,6 +112,21 @@ def format_research_expenses(structured):
             f"（出典区分: {source}）"]
 
 
+# 政策保有株式の自由文（保有目的・注記・増加理由など明細・
+# 要約内の自由文）の1件あたりの上限（字）。切り捨て時は
+# その旨を明示する。
+_POLICY_TEXT_MAX_CHARS = 300
+
+
+def _policy_text(value):
+    text = _text(value)
+    if len(text) <= _POLICY_TEXT_MAX_CHARS:
+        return text
+    return text[:_POLICY_TEXT_MAX_CHARS] + (
+        f"（長いため先頭{_POLICY_TEXT_MAX_CHARS}字までで"
+        "切り捨てています）")
+
+
 _POLICY_CATEGORIES = (
     ("非上場株式", "not_listed"),
     ("非上場株式以外の株式", "other"),
@@ -129,7 +147,7 @@ def _policy_summary_lines(scope):
             _count(summary.get(f"{prefix}_decreased_issues"),
                    "銘柄"),
             _millions(summary.get(f"{prefix}_sale_amount")),
-            _text(summary.get(f"{prefix}_increase_reason")),
+            _policy_text(summary.get(f"{prefix}_increase_reason")),
         ))
     return ["純投資目的以外の保有状況（要約）"] + _table(
         ["区分", "銘柄数", "貸借対照表計上額", "増加銘柄数",
@@ -162,14 +180,14 @@ def _policy_detail_lines(scope):
         return ["特定投資株式の明細: －（明細行はありません）"]
     rows = [(
         _number(detail.get("rank")),
-        _text(detail.get("name")),
+        _policy_text(detail.get("name")),
         _count(detail.get("shares"), "株"),
         _count(detail.get("prior_shares"), "株"),
         _millions(detail.get("book_value")),
         _millions(detail.get("prior_book_value")),
-        _text(detail.get("purpose")),
-        _text(detail.get("counterparty_holds_shares")),
-        _text(detail.get("footnote")),
+        _policy_text(detail.get("purpose")),
+        _policy_text(detail.get("counterparty_holds_shares")),
+        _policy_text(detail.get("footnote")),
     ) for detail in details[:10]]
     lines = ["特定投資株式の明細（上位10件まで）"] + _table(
         ["順位", "銘柄名", "所有株式数", "前期所有株式数",
@@ -196,14 +214,15 @@ def format_policy_shareholdings(structured):
     largest = structured.get("largest_holding_company") or {}
     largest_name = largest.get("company_name")
     largest_heading = "グループ内最大保有会社" + (
-        f"（{largest_name}）" if largest_name else "")
+        f"（{_policy_text(largest_name)}）" if largest_name else "")
     lines = ["金額の単位は百万円です（値なしは「－」で、"
              "0と断定しません）。", ""]
     lines += _policy_scope_lines(
         "提出会社", structured.get("reporting_company"))
     lines += [""] + _policy_scope_lines(largest_heading, largest)
     second = structured.get("second_largest_holding_company_name")
-    lines += ["", "グループ内2番目の保有会社: " + _text(second)]
+    lines += ["", "グループ内2番目の保有会社: "
+              + _policy_text(second)]
     return lines
 
 

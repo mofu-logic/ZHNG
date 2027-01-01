@@ -111,5 +111,7 @@ AI相談とスクリーニングの両方で27項目すべてを常時文脈に
 - `docs/data-sources.md`（EDINET定性情報の取得元と供給範囲）
 - `docs/data-dictionary.md` の `edinet_qualitative_history`
   （定性情報の履歴の持ち方）
-- ADR 050 の Decision（発行者提出の別書類種別の蓄積）
-- ADR 051 の Decision（第三者提出の書類種別の蓄積）
+- ADR-050 の Decision 項 1・2（発行者提出の別書類種別は
+  書類単位に蓄積し、書類CSVの全行を保持する）
+- ADR-051 の Decision 項 1（第三者提出の10種別は書類単位で
+  蓄積し、書類CSVの全行を保持する）

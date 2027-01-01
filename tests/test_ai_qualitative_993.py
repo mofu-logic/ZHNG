@@ -106,6 +106,9 @@ ALL_HEADINGS = LEGACY_HEADINGS + EXPANDED_HEADINGS
 
 # 文章項目の上限（字）。主要顧客は当期＋前期の合計。
 TEXT_LIMITS = {
+    "dividend_policy": 1200,
+    "business_description": 2500,
+    "shareholding_by_category": 800,
     "sustainability": 2000,
     "corporate_governance": 2000,
     "affiliated_entities": 1500,
@@ -444,6 +447,18 @@ def test_text_within_limit_not_truncated():
     assert "切り捨て" not in text
 
 
+def test_major_shareholders_text_fallback_truncation():
+    """大株主の文面フォールバックも1,500字上限で切り捨てを明示する。"""
+    history = [_entry(
+        "major_shareholders", "鬱" * 1500 + "末尾マーカーです。")]
+    text = _format(history, ("major_shareholders",))
+    assert "末尾マーカー" not in text
+    assert text.count("鬱") == 1500
+    assert "切り捨て" in text
+    assert "1,500" in text or "1500" in text
+    assert "先頭" in text
+
+
 def test_major_customers_total_limit_800():
     """主要顧客は当期＋前期の合計800字で切り捨てを明示する。"""
     history = [_entry(
@@ -494,6 +509,37 @@ def test_employees_missing_values_not_zero():
     assert not re.search(r"(?<![0-9.])0(\.0)?%", section)
     # 構造化行があるため項目全体を対象外とはしない。
     assert "対象外" not in section
+
+
+@pytest.mark.parametrize(
+    "age_years,age_months,service_years,service_months,"
+    "expected_age,expected_service",
+    [
+        (41, 6, 13, 3, "41年6か月", "13年3か月"),
+        (None, 6, None, 3, "（年は－）6か月", "（年は－）3か月"),
+        (41, None, 13, None, "41年（月は－）", "13年（月は－）"),
+        (None, None, None, None, "－", "－"),
+    ])
+def test_employees_years_months_missing_combinations(
+        age_years, age_months, service_years, service_months,
+        expected_age, expected_service):
+    """年・月の値なしの組み合わせで単位との対応が分かる形にする。
+
+    年が値なしで月だけある場合に「－6か月」と負の月数のように
+    読める表示にしない。
+    """
+    history = [_entry(
+        "employees", None,
+        structured=_employees_structured(
+            average_age_years=age_years,
+            average_age_months=age_months,
+            average_length_of_service_years=service_years,
+            average_length_of_service_months=service_months))]
+    section = _section(_format(history, ("employees",)), "## 従業員")
+    assert f"| 平均年齢（単体） | {expected_age} |" in section
+    assert f"| 平均勤続年数（単体） | {expected_service} |" in section
+    assert "－6か月" not in section
+    assert "－3か月" not in section
 
 
 def test_research_and_development_section():
@@ -569,6 +615,30 @@ def test_policy_details_top10_and_omission_count():
     assert re.search(r"(省略|残り|ほか|他).{0,12}2\s*件", section) \
         or re.search(r"2\s*件.{0,12}(省略|表示していません)",
                      section)
+
+
+def test_policy_shareholdings_free_text_truncation():
+    """政策保有株式の自由文は1件300字上限で切り捨てを明示する。"""
+    structured = _policy_structured()
+    scope = structured["reporting_company"]
+    scope["summary"]["not_listed_increase_reason"] = "龍" * 400
+    scope["summary"]["other_increase_reason"] = "鳳" * 400
+    detail = scope["details"][0]
+    detail["name"] = "鮭" * 400
+    detail["purpose"] = "鬱" * 400
+    detail["counterparty_holds_shares"] = "亀" * 400
+    detail["footnote"] = "鷹" * 400
+    structured["largest_holding_company"]["company_name"] = "鯛" * 400
+    structured["second_largest_holding_company_name"] = "鯨" * 400
+    history = [_entry("policy_shareholdings", None,
+                      structured=structured)]
+    section = _section(
+        _format(history, ("policy_shareholdings",)),
+        "## 政策保有株式")
+    for char in "龍鳳鮭鬱亀鷹鯛鯨":
+        assert section.count(char) == 300, char
+    assert "切り捨て" in section
+    assert "300" in section
 
 
 def test_directors_remuneration_section():

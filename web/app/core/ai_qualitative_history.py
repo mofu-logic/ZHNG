@@ -27,12 +27,16 @@ from app.core.ai_qualitative_structured import (
 from app.edinet_financial_items import SUPPLIED_QUALITATIVE_ITEM_KEYS
 
 # 長い文面の長さ上限（字）。経営方針・事業等のリスク・MD&Aは
-# 4,000字（#951）。拡張項目は項目ごとに上限を置き、文脈の
-# 膨らみを抑える（#993。主要顧客は当期＋前期の合計800字で、
-# 別途扱う）。従来項目のうち配当政策・事業の内容・大株主・
-# 所有者別状況は上限で切らない。
+# 4,000字（#951）。その他の文章項目も項目ごとに上限を置き、
+# 文脈の膨らみを抑える（#993。主要顧客は当期＋前期の合計
+# 800字で、別途扱う）。大株主は構造化行が無い場合の文面
+# フォールバックに上限が掛かる。
 BUSINESS_POLICY_MAX_CHARS = 4000
 _TEXT_MAX_CHARS = {
+    "dividend_policy": 1200,
+    "business_description": 2500,
+    "major_shareholders": 1500,
+    "shareholding_by_category": 800,
     "business_policy": BUSINESS_POLICY_MAX_CHARS,
     "business_risks": BUSINESS_POLICY_MAX_CHARS,
     "management_analysis": BUSINESS_POLICY_MAX_CHARS,
@@ -301,7 +305,7 @@ def _major_lines(major):
                 f"| {_ratio_text(holder.get('shareholding_ratio'))} |")
         return lines
     if major.get("text"):
-        return [major["text"]]
+        return _excerpt_lines(major["text"], "major_shareholders")
     return [_absent_line(_ITEM_LABELS["major_shareholders"])]
 
 
