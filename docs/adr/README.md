@@ -65,3 +65,4 @@
 | 050 | [発行者提出の別書類種別は書類CSVの全行を書類単位で蓄積する](050-edinet-issuer-documents.md) | Accepted | 2027-01-01 | 「決定しないこと」の第三者提出分は ADR 051 で決定 |
 | 051 | [第三者提出の書類種別は対象会社のEDINETコードで対応付けて蓄積する](051-edinet-third-party-documents.md) | Accepted | 2027-01-01 |  |
 | 052 | [資産の推移は株式を再構成し、投資信託は合計の日次記録から描く](052-asset-history-daily-records.md) | Accepted | 2027-01-01 |  |
+| 053 | [蓄積データのAI供給は常時文脈と必要時取得に分け、定性情報は相談で全項目を上限付きで渡す](053-ai-supply-scope.md) | Accepted | 2027-01-01 |  |

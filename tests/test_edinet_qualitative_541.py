@@ -217,7 +217,8 @@ NEW_ITEM_KEYS = [
     "subsequent_events", "subsequent_events_nonconsolidated",
     "employees", "research_and_development_expenses",
 ]
-# Issue #973で蓄積対象に加えた明細表の項目（供給はしない）。
+# Issue #973で蓄積対象に加えた明細表の項目（既定では供給
+# せず、#993でAI相談用に拡張する）。
 DETAIL_ITEM_KEYS = [
     "policy_shareholdings", "directors_remuneration", "audit_fees",
     "outside_directors", "borrowings_schedule",

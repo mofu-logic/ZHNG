@@ -125,7 +125,8 @@ _STANDARD_LABELS = {
 }
 
 
-def format_financial_series(result):
+def format_financial_series(result,
+                            qualitative_item_keys=None):
     """get_cached_series の結果をモデル向け文字列にする純粋関数。
 
     単位は百万円と明示し（EPSは円、発行済株式総数・自己株式数は株で
@@ -134,10 +135,10 @@ def format_financial_series(result):
     値が「－」の項目は「－」と示す（0と断定しない）。新項目を
     持たない古い形式の values でも、新項目は「行なし」と示す。
     年度系列の後に配当履歴の小節を続ける（#523。財務系列の表へ
-    配当行は足さず、二重表示を避ける）。その後に定性情報
-    （配当政策・事業の内容・大株主・所有者別状況・経営方針・
-    中期計画・事業等のリスク・MD&A）の小節を最新有報分だけ
-    続ける（#541、#951）。
+    配当行は足さず、二重表示を避ける）。その後に定性情報の
+    小節を最新有報分だけ続ける（#541、#951）。供給範囲は
+    qualitative_item_keys で選び、既定は従来7項目、AI相談
+    経路は27項目すべてを指定する（#993）。
     """
     lines = [
         f"銘柄コード {result['stock_code']} の開示書類の財務系列"
@@ -172,7 +173,8 @@ def format_financial_series(result):
         lines += format_dividend_history(annual)
         lines += format_segment_composition(annual)
     lines += format_qualitative_history(
-        result.get("qualitative_history"))
+        result.get("qualitative_history"),
+        item_keys=qualitative_item_keys)
     lines += ["", "出典（EDINET）:"]
     for period in periods:
         source = period["source"]
@@ -256,7 +258,8 @@ def fetch_financial_series(stock_code, *, db=None,
                            timeout_seconds=DEFAULT_POLL_TIMEOUT_SECONDS,
                            poll_interval_seconds=
                            DEFAULT_POLL_INTERVAL_SECONDS,
-                           sleep=None, monotonic=None):
+                           sleep=None, monotonic=None,
+                           qualitative_item_keys=None):
     """web側の入口。キャッシュ参照・依頼・ポーリングを行い、
     モデルへ返す文字列と状態を返す。例外は投げない。"""
     code = normalize_stock_code(stock_code)
@@ -280,7 +283,8 @@ def fetch_financial_series(stock_code, *, db=None,
     try:
         conn = factory()
         return _poll(conn, code, timeout_seconds,
-                     poll_interval_seconds, sleep_fn, monotonic_fn)
+                     poll_interval_seconds, sleep_fn, monotonic_fn,
+                     qualitative_item_keys)
     except Exception as e:
         # 接続URL・パスワードを含む例外文字列は出さない。
         reason = ("解析用DBへ接続できないため開示書類の財務系列を"
@@ -305,12 +309,21 @@ def _series(cached):
             "interim": cached.get("interim")}
 
 
+def _get_cached(conn, code, qualitative_item_keys):
+    # 供給範囲は指定時だけ渡す。未指定時は従来どおりの呼び出し
+    # 形にし、既存の差し替え境界を壊さない（#993）。
+    if qualitative_item_keys is None:
+        return get_cached_series(conn, code)
+    return get_cached_series(
+        conn, code, qualitative_item_keys=qualitative_item_keys)
+
+
 def _poll(conn, code, timeout_seconds, poll_interval_seconds,
-          sleep_fn, monotonic_fn):
+          sleep_fn, monotonic_fn, qualitative_item_keys=None):
     deadline = monotonic_fn() + timeout_seconds
-    cached = get_cached_series(conn, code)
+    cached = _get_cached(conn, code, qualitative_item_keys)
     conn.rollback()
-    settled = _settled_result(cached, code)
+    settled = _settled_result(cached, code, qualitative_item_keys)
     if settled is not None:
         return settled
     request_extraction(conn, code)
@@ -320,9 +333,10 @@ def _poll(conn, code, timeout_seconds, poll_interval_seconds,
         if remaining <= 0:
             break
         sleep_fn(min(poll_interval_seconds, remaining))
-        cached = get_cached_series(conn, code)
+        cached = _get_cached(conn, code, qualitative_item_keys)
         conn.rollback()
-        settled = _settled_result(cached, code)
+        settled = _settled_result(
+            cached, code, qualitative_item_keys)
         if settled is not None:
             return settled
         job = cached.get("job") or {}
@@ -338,26 +352,33 @@ def _poll(conn, code, timeout_seconds, poll_interval_seconds,
             "開示書類の財務系列は更新中です。以下は更新前の"
             "キャッシュです。最新分は不足として明示し、"
             "推測で補わないでください。\n\n"
-            + format_financial_series(cached),
+            + format_financial_series(
+                cached,
+                qualitative_item_keys=qualitative_item_keys),
             "抽出が完了する前に待ち時間が切れました",
             series=_series(cached))
     reason = "開示書類の財務系列は準備中です（抽出を依頼済み）"
     return _result("pending", code, f"{reason}。{_MISSING_NOTE}", reason)
 
 
-def _settled_result(cached, code):
+def _settled_result(cached, code, qualitative_item_keys=None):
     """確定状態なら返却dict、未確定（missing／stale／failed）ならNone。"""
     status = cached["status"]
     if status == "ok":
-        return _result("ok", code, format_financial_series(cached),
-                       None, series=_series(cached))
+        return _result(
+            "ok", code,
+            format_financial_series(
+                cached,
+                qualitative_item_keys=qualitative_item_keys),
+            None, series=_series(cached))
     if status == "unsupported":
         # 定性情報は会計基準によらないため、財務系列が対象外でも
         # 最新有報分を供給する（#541）。
         reason = cached["reason"] or "開示書類の財務系列を取得できません"
         text = f"{reason}。{_MISSING_NOTE}\n" + "\n".join(
             format_qualitative_history(
-                cached.get("qualitative_history")))
+                cached.get("qualitative_history"),
+                item_keys=qualitative_item_keys))
         return _result(status, code, text, reason)
     if status == "no_documents":
         reason = cached["reason"] or "開示書類の財務系列を取得できません"

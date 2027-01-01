@@ -15,6 +15,7 @@ from datetime import date, datetime
 
 import pytest
 
+from app import edinet_financial_items as items_module
 from app.core.ai_edinet_financials import format_financial_series
 from app.edinet_financial_csv import parse_financial_csv
 from app.edinet_financial_items import EXTRACTION_MAPPING_VERSION
@@ -344,12 +345,13 @@ def test_mapping_version_raised():
     assert EXTRACTION_MAPPING_VERSION > 7
 
 
-def test_new_items_not_supplied_to_ai_context():
-    """文章ブロックは蓄積だけではAI文脈に出ない（供給は明示リスト）。
+def test_new_items_not_supplied_by_default_to_ai_context():
+    """文章ブロックは既定のAI文脈には出ない（供給は明示リスト）。
 
     特別損益の数値行は#950で供給するようになったため、ここでは
-    供給リストに無い文章ブロック（サステナビリティ）が
-    供給されないことだけを見る。
+    既定の供給リストに無い文章ブロック（サステナビリティ）が
+    既定では供給されず、AI相談用の拡張範囲（#993）を指定した
+    ときだけ出ることを見る。
     """
     values = dict(CURRENT_VALUES)
     values["extraordinary_income"] = 500_000_000
@@ -387,6 +389,19 @@ def test_new_items_not_supplied_to_ai_context():
     assert "文脈に出してはいけないサステナビリティ文面" not in text
     assert "特別利益" in text
     assert "特別損失" in text
+    consultation = getattr(
+        items_module, "CONSULTATION_SUPPLIED_QUALITATIVE_ITEM_KEYS",
+        None)
+    assert consultation is not None, (
+        "相談用の拡張供給リストがありません（#993）")
+    try:
+        expanded = format_financial_series(
+            result, qualitative_item_keys=consultation)
+    except TypeError as e:
+        raise AssertionError(
+            "format_financial_series が qualitative_item_keys で"
+            f"供給範囲を選べません（#993）: {e}")
+    assert "文脈に出してはいけないサステナビリティ文面" in expanded
 
 
 def test_research_and_development_expenses_nonconsolidated_row():
