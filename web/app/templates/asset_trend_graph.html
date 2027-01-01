@@ -59,40 +59,39 @@
     </div>
     <div class="attr-row">
       <div class="attr-head">運用</div>
-      <div class="attr-fields">
-        <div class="lg-field">
-          <label for="edit-start-age">1年目の年齢</label>
-          <div class="lg-unit"><input type="number" id="edit-start-age" class="input-w80" min="20" max="99" step="1"><span>歳</span></div>
+      <div class="attr-fields attr-fields-rows">
+        <div class="attr-field-row">
+          <div class="lg-field">
+            <label for="edit-start-age">1年目の年齢</label>
+            <div class="lg-unit"><input type="number" id="edit-start-age" class="input-w80" min="20" max="99" step="1"><span>歳</span></div>
+          </div>
+          <div class="lg-field">
+            <label for="edit-yield-main">利回り（運用・現金）</label>
+            <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
+            {{ help_tip("「維持する現金枠」を除いた分に掛けます。") }}
+          </div>
+          <div class="lg-field">
+            <label for="edit-yield-pension">利回り（年金）</label>
+            <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
+            {{ help_tip("確定拠出年金・iDeCoに掛けます。") }}
+          </div>
+          <div class="lg-field">
+            <label for="edit-cash-reserve">維持する現金枠</label>
+            <div class="lg-unit"><input type="number" id="edit-cash-reserve" class="input-w130" min="0" step="10"><span>万円</span></div>
+            {{ help_tip("緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。") }}
+          </div>
         </div>
-        <div class="lg-field">
-          <label for="edit-yield-main">利回り（運用・現金）</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-main" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
-          {{ help_tip("「維持する現金枠」を除いた分に掛けます。") }}
-        </div>
-        <div class="lg-field">
-          <label for="edit-yield-pension">利回り（年金）</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="edit-yield-pension" class="input-w90" min="-10" max="20" step="0.1"><span>%</span></div>
-          {{ help_tip("確定拠出年金・iDeCoに掛けます。") }}
-        </div>
-        <div class="lg-field">
-          <label for="edit-cash-reserve">維持する現金枠</label>
-          <div class="lg-unit"><input type="number" id="edit-cash-reserve" class="input-w130" min="0" step="10"><span>万円</span></div>
-          {{ help_tip("緊急時に備えて常に確保しておくお金です。運用利回りの対象外です。") }}
-        </div>
-      </div>
-    </div>
-    <div class="attr-row">
-      <div class="attr-head" aria-hidden="true"></div>
-      <div class="attr-fields">
-        <div class="lg-field">
-          <label for="edit-dividend-growth">配当の上昇率</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="edit-dividend-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
-          {{ help_tip("年間収入の配当に掛けます。資産と収入画面の上昇率とは連動しません。配当を収入に入れる場合、運用利回りにも配当の分が含まれていると二重に数えることになります。") }}
-        </div>
-        <div class="lg-field">
-          <label for="edit-distribution-growth">分配金の上昇率</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="edit-distribution-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
-          {{ help_tip("年間収入の分配金に掛けます。資産と収入画面の上昇率とは連動しません。") }}
+        <div class="attr-field-row">
+          <div class="lg-field">
+            <label for="edit-dividend-growth">配当の上昇率</label>
+            <div class="lg-unit"><span>年率</span><input type="number" id="edit-dividend-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+            {{ help_tip("年間収入の配当に掛けます。資産と収入画面の上昇率とは連動しません。配当を収入に入れる場合、運用利回りにも配当の分が含まれていると二重に数えることになります。") }}
+          </div>
+          <div class="lg-field">
+            <label for="edit-distribution-growth">分配金の上昇率</label>
+            <div class="lg-unit"><span>年率</span><input type="number" id="edit-distribution-growth" class="input-w90" min="-5" max="20" step="0.1"><span>%</span></div>
+            {{ help_tip("年間収入の分配金に掛けます。資産と収入画面の上昇率とは連動しません。") }}
+          </div>
         </div>
       </div>
     </div>

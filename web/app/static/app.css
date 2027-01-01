@@ -253,6 +253,10 @@
   .attr-fields .lg-field { flex-direction: row; align-items: center; gap: 6px; }
   .attr-fields .lg-field > label { white-space: nowrap; }
   .attr-fields .help { margin-left: 0; }
+  /* 項目を明示的に2行へ分ける属性行（運用、#1012）。見出しは
+     両行にまたがり、空の見出しで区切らない。 */
+  .attr-fields-rows { flex-direction: column; align-items: stretch; }
+  .attr-field-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; min-width: 0; }
   .attr-btns { display: flex; flex-wrap: wrap; gap: 8px; }
   .input-w80 { width: 80px; flex: 0 1 80px; }
   .input-w90 { width: 90px; flex: 0 1 90px; }

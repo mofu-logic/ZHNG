@@ -105,9 +105,9 @@ def test_attribute_rows_at_1280(page, app_server):
 
     # ヒントは「？」に寄せ、入力欄の下のヒント文は無い。
     tips = page.locator(".attr-fields .help")
-    expect(tips).to_have_count(5)
+    expect(tips).to_have_count(7)
     tip_texts = [tips.nth(i).get_attribute("data-tip")
-                 for i in range(5)]
+                 for i in range(7)]
     assert "「維持する現金枠」を除いた分に掛けます。" in tip_texts
     assert "緊急時に備えて常に確保しておくお金です。" \
         "運用利回りの対象外です。" in tip_texts

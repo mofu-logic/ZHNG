@@ -61,7 +61,7 @@ def test_select_and_assumption_labels_beside_inputs_at_1280(
     assert max(m["headLefts"]) - min(m["headLefts"]) < 2
 
     # ヒントは入力欄の下ではなく「？」に寄せる（#893）。
-    assert m["helpCount"] == 5
+    assert m["helpCount"] == 7
     assert m["hintCount"] == 0
 
     # ページが横にはみ出さない。
