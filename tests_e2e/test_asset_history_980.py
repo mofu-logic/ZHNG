@@ -120,3 +120,47 @@ def test_asset_history_chart_tabs_and_cookie(page, app_server, db_url):
     text = popover.inner_text()
     assert "投資信託は日次記録を始めた日以降だけ表示されます" in text
     assert "\n" in text
+
+
+def test_single_fund_record_band_is_visible(page, app_server, db_url):
+    # Issue #996: 投資信託の記録が最終日の1日分だけでも、緑の
+    # 縦の帯が株式の上端から合計まで描かれ、点が右端で切れない。
+    today = _seed(db_url)
+    with psycopg.connect(db_url, row_factory=dict_row) as conn:
+        conn.execute("DELETE FROM investment_trust_daily_records")
+        conn.execute(
+            "INSERT INTO investment_trust_daily_records("
+            "record_date, evaluation_amount_yen,"
+            " acquisition_amount_yen) VALUES (%s, %s, %s)",
+            (today, 100000, 90000))
+        conn.commit()
+    page.goto(f"{app_server}/summary")
+    section = page.locator("#asset-history-section")
+    expect(section).to_be_visible()
+    page.wait_for_timeout(1300)
+    result = page.evaluate(
+        """() => {
+          const chart = Chart.getChart('asset-history-chart');
+          const fund = chart.getDatasetMeta(1).data.at(-1);
+          const stock = chart.getDatasetMeta(0).data.at(-1);
+          const canvas = chart.canvas;
+          const scale = canvas.width / canvas.clientWidth;
+          const ctx = canvas.getContext('2d');
+          const x0 = Math.round((fund.x - 5) * scale);
+          const y0 = Math.round((fund.y + 12) * scale);
+          const w = Math.round(10 * scale);
+          const h = Math.round((stock.y - fund.y - 24) * scale);
+          const pixels = ctx.getImageData(x0, y0, w, h).data;
+          let green = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 1] > pixels[i] + 20
+                && pixels[i + 1] > pixels[i + 2] + 20) { green++; }
+          }
+          return {green, fundX: fund.x, right: chart.chartArea.right,
+                  canvasW: canvas.clientWidth,
+                  fundY: fund.y, stockY: stock.y};
+        }""")
+    assert result["stockY"] - result["fundY"] > 40
+    assert result["green"] > 100
+    # 点（半径6）がキャンバス右端で切れない
+    assert result["fundX"] + 6 <= result["canvasW"]
