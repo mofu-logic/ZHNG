@@ -419,10 +419,10 @@ def test_no_update_button_or_old_sections(client, db, analysis):
         assert old not in page, f"旧表示「{old}」が残っています"
     assert not soup.find("form", attrs={"action": "/fetch"}), (
         "手動取得フォーム（更新ボタン）が残っています")
-    for button in soup.find_all("button"):
-        label = button.get_text(" ", strip=True)
-        assert "更新" not in label and "取得" not in label, (
-            f"更新ボタンが残っています: {label!r}")
+    labels = [b.get_text(" ", strip=True)
+              for b in soup.find_all("button")]
+    assert [label for label in labels if label] == \
+        ["優待情報を取得する"], labels
 
 
 # ------------------------------------------------------------ 2. 記録なし
