@@ -62,4 +62,5 @@
 | 047 | [ライセンスは AGPL-3.0-or-later とし、同梱第三者物は元のライセンスのまま表示する](047-license-agpl.md) | Accepted | 2026-12-30 |  |
 | 048 | [公的年金の試算では繰上げ・繰下げ調整（月当たり）を掛けた額を年間収入とする](048-public-pension-adjustment.md) | Accepted | 2026-12-30 | ADR 046 の Decision 項 3 の調整を掛けない点と「決定しないこと」の繰上げ・繰下げ調整、ADR 045 の Decision 項 5 の公的年金収入の計算詳細を決定（部分） |
 | 049 | [保有・購入候補の取り出しを共通Viewに寄せ、配当・優待マスタ画面を削除する](049-stock-list-common-view.md) | Accepted | 2026-12-31 |  |
-| 050 | [発行者提出の別書類種別は書類CSVの全行を書類単位で蓄積する](050-edinet-issuer-documents.md) | Accepted | 2027-01-01 |  |
+| 050 | [発行者提出の別書類種別は書類CSVの全行を書類単位で蓄積する](050-edinet-issuer-documents.md) | Accepted | 2027-01-01 | 「決定しないこと」の第三者提出分は ADR 051 で決定 |
+| 051 | [第三者提出の書類種別は対象会社のEDINETコードで対応付けて蓄積する](051-edinet-third-party-documents.md) | Accepted | 2027-01-01 |  |

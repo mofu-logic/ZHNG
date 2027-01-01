@@ -1,9 +1,14 @@
-"""発行者提出の別書類種別の取得と蓄積（Issue #978）。
+"""別書類種別（発行者提出・第三者提出）の取得と蓄積。
+
+発行者提出分は Issue #978、第三者提出分は Issue #983。
 
 解析サービス側（analysis-index）が、蓄積対象の銘柄の対象書類
 をインデックスから引いて書類CSV（type=5）を取得し、全行を
-解析用DBへ書類単位で蓄積する。有報の財務系列の抽出とは
-別経路・別の排他キーで進め、待機中の財務抽出ジョブが入ったら
+解析用DBへ書類単位で蓄積する。第三者提出分の過去分は、対応
+付けに要る発行会社・対象会社のEDINETコードがインデックスに
+無いため、先に提出日単位で書類一覧を再取得して埋める
+（進捗は動かさない。再実行は未埋め分から続く）。有報の
+財務系列の抽出とは別経路・別の排他キーで進め、待機中の財務抽出ジョブが入ったら
 譲る。1書類ごとにコミットするため、途中停止しても蓄積済み分
 は残り、再実行は未着手分から続く。
 
@@ -27,11 +32,19 @@ import httpx
 import psycopg
 from psycopg.rows import dict_row
 
+from app.edinet_documents import (
+    _COLUMNS,
+    _UPSERT_SQL,
+    ensure_index_columns,
+    parse_documents_payload,
+)
 from app.edinet_issuer_csv import parse_issuer_document_zip
 from app.edinet_issuer_store import (
+    backfill_days,
     coverage,
     ensure_issuer_schema,
     has_pending_financial_jobs,
+    not_backfilled,
     pending_count,
     select_pending_documents,
     store_document_result,
@@ -41,6 +54,7 @@ from app.observability import setup_stdout_observability
 from app.tuning import TUNING
 
 DOCUMENT_URL = "https://api.edinet-fsa.go.jp/api/v2/documents/{doc_id}"
+DOCUMENTS_URL = "https://api.edinet-fsa.go.jp/api/v2/documents.json"
 DEFAULT_INTERVAL_SECONDS = 1.0
 # 蓄積の排他キー。インデックス取得・財務抽出とは別にし、
 # 並行して進められるようにする。
@@ -50,9 +64,12 @@ ISSUER_LOCK_KEY = 978001
 _SELECT_BATCH = 100
 
 
-def _summary(status, counts, remaining, yielded, reason):
+def _summary(status, counts, remaining, yielded, reason,
+             backfilled_days=0, not_backfilled_count=None):
     return {"status": status, **counts, "remaining": remaining,
-            "yielded": yielded, "reason": reason}
+            "yielded": yielded, "reason": reason,
+            "backfilled_days": backfilled_days,
+            "not_backfilled": not_backfilled_count}
 
 
 def _empty_counts():
@@ -90,6 +107,7 @@ async def process_issuer_documents(
     try:
         conn = factory()
         ensure_issuer_schema(conn)
+        ensure_index_columns(conn)
         conn.commit()
         locked = conn.execute(
             "SELECT pg_try_advisory_lock(%s) AS locked",
@@ -130,11 +148,16 @@ async def _process_locked(conn, key, interval_seconds, sleep_fn,
     counts = _empty_counts()
     state = {"fetched": 0}
     yielded = False
+    backfilled_days = 0
+    backfill_reason = None
     async with http.AsyncClient(
             timeout=TUNING.edinet_financial_jobs.timeout_seconds
     ) as client:
-        while max_documents is None \
-                or counts["processed"] < max_documents:
+        backfilled_days, backfill_reason, yielded = await _backfill(
+            conn, client, key, interval_seconds, sleep_fn, state,
+            http, emit)
+        while not yielded and (max_documents is None
+                or counts["processed"] < max_documents):
             limit = _SELECT_BATCH
             if max_documents is not None:
                 limit = min(limit,
@@ -157,17 +180,86 @@ async def _process_locked(conn, key, interval_seconds, sleep_fn,
             if yielded:
                 break
     remaining = pending_count(conn)
+    not_backfilled_count = sum(
+        row["documents"] for row in not_backfilled(conn))
     conn.commit()
-    if counts["processed"]:
+    if counts["processed"] or backfilled_days:
         emit("edinet_issuer_documents.processed",
              processed=counts["processed"],
              succeeded=counts["succeeded"], failed=counts["failed"],
              unavailable=counts["unavailable"],
              no_csv=counts["no_csv"], withdrawn=counts["withdrawn"],
-             remaining=remaining, yielded=yielded)
+             remaining=remaining, yielded=yielded,
+             backfilled_days=backfilled_days,
+             not_backfilled=not_backfilled_count)
     return _summary(
-        "failed" if counts["failed"] else "ok",
-        counts, remaining, yielded, None)
+        "failed" if counts["failed"] or backfill_reason else "ok",
+        counts, remaining, yielded, backfill_reason,
+        backfilled_days=backfilled_days,
+        not_backfilled_count=not_backfilled_count)
+
+
+async def _backfill(conn, client, key, interval_seconds, sleep_fn,
+                    state, http, emit):
+    """過去分の発行会社・対象会社コードを書類一覧の再取得で埋める。
+
+    提出日単位で取得し、その日の全書類を upsert する（日次
+    差分の進捗は動かさない）。待機中の財務抽出ジョブが
+    あれば譲る。失敗したら理由を返し、対応付け済み分の
+    蓄積は呼び出し側で続ける。次回実行は未埋め分から続く。
+    （埋めた日数, 失敗理由, 譲ったか）を返す。
+    """
+    days = backfill_days(conn)
+    conn.commit()
+    done = 0
+    for day in days:
+        if has_pending_financial_jobs(conn):
+            conn.commit()
+            return done, None, True
+        if state["fetched"]:
+            await sleep_fn(interval_seconds)
+        state["fetched"] += 1
+        reason = await _backfill_one_day(
+            conn, client, key, day, http)
+        if reason is not None:
+            emit("edinet_issuer_documents.backfill_failed",
+                 severity="WARNING", date=day.isoformat(),
+                 reason=reason)
+            return done, reason, False
+        done += 1
+    return done, None, False
+
+
+async def _backfill_one_day(conn, client, key, day, http):
+    """1日分の書類一覧を再取得して蓄積する。失敗理由か None。"""
+    try:
+        response = await client.get(DOCUMENTS_URL, params={
+            "date": day.isoformat(), "type": "2",
+            "Subscription-Key": key})
+    except http.HTTPError as e:
+        return ("EDINET APIへの接続に失敗しました"
+                f"（{type(e).__name__}、{day.isoformat()} の"
+                "書類一覧の再取得）")
+    if response.status_code != 200:
+        return (f"EDINET APIがHTTP {response.status_code}を"
+                f"返しました（{day.isoformat()} の書類一覧の再取得）")
+    try:
+        documents = parse_documents_payload(response.json())
+    except ValueError as e:
+        reason = str(e).replace(key, "***").replace(
+            "Subscription-Key", "***")
+        return f"{reason}（{day.isoformat()} の書類一覧の再取得）"
+    for doc in documents:
+        conn.execute(_UPSERT_SQL, [doc[c] for c in _COLUMNS])
+    conn.execute(
+        "INSERT INTO edinet_document_list_backfill"
+        "(day, document_count) VALUES (%s, %s)"
+        " ON CONFLICT(day) DO UPDATE SET"
+        " document_count = EXCLUDED.document_count,"
+        " fetched_at = now()",
+        (day, len(documents)))
+    conn.commit()
+    return None
 
 
 async def _accumulate_one(conn, client, key, doc, interval_seconds,
@@ -254,7 +346,7 @@ def main(argv=None):
     成功0・失敗／スキップ1。
     """
     parser = argparse.ArgumentParser(
-        description="発行者提出の別書類種別の蓄積")
+        description="別書類種別（発行者提出・第三者提出）の蓄積")
     subparsers = parser.add_subparsers(dest="command", required=True)
     process = subparsers.add_parser(
         "process", help="対象書類の蓄積を進める")
@@ -276,7 +368,9 @@ def main(argv=None):
             return 1
         with psycopg.connect(
                 url, row_factory=dict_row, connect_timeout=5) as conn:
-            result = coverage(conn)
+            ensure_index_columns(conn)
+            result = {"coverage": coverage(conn),
+                      "not_backfilled": not_backfilled(conn)}
         print(json.dumps(result, ensure_ascii=False, default=str))
         return 0
     summary = asyncio.run(process_issuer_documents(
