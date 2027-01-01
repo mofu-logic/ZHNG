@@ -797,13 +797,14 @@ def test_code_change_fills_incomplete_new_code_stock(
         "指定された名称", "名証（メイン）", "卸売業")
 
 
-def test_candidate_help_and_readme_describe_resolution():
+def test_candidate_readme_describes_resolution():
     root = Path(__file__).resolve().parent.parent
     help_text = (root / "web" / "app" / "templates"
                  / "candidates.html").read_text(encoding="utf-8")
-    # 東証のみと読める旧記述を残さず、相場表由来の解決に触れる
+    # 購入候補の見出しヘルプは #1021 で外した。東証のみと読める
+    # 旧記述も残さない。
     assert "東証上場銘柄" not in help_text
-    assert "相場表" in help_text
+    assert "リサーチ中の銘柄" not in help_text
     # 取得元と解決順序の正は docs/data-sources.md。README は
     # そこへのポインタだけを持つ（#693）。
     readme = (root / "README.md").read_text(encoding="utf-8")

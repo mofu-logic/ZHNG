@@ -131,6 +131,8 @@ def test_summary_has_hidden_h1():
 
 def test_dashboard_has_hidden_h1():
     _hidden_h1("dashboard.html", "銘柄一覧")
+    # 購入候補モードも他モードと統一して隠し h1（#1021）。
+    _hidden_h1("candidates.html", "銘柄一覧")
 
 
 def test_orders_has_hidden_h1():
@@ -138,7 +140,6 @@ def test_orders_has_hidden_h1():
 
 
 @pytest.mark.parametrize("template_name,title", [
-    ("candidates.html", "銘柄一覧"),
     ("benefit_memos.html", "優待メモ"),
     ("logs.html", "動作ログ"),
 ])

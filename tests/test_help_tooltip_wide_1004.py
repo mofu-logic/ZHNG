@@ -17,7 +17,6 @@ APP_CSS = ROOT / "web" / "app" / "static" / "app.css"
 # 150字超の画面・節説明（実コードで数えた選定結果）。
 WIDE_CALLS = {
     "data.html": 1,                      # データ更新 約612字
-    "candidates.html": 1,                # 購入候補 275字
     "_asset_history_section.html": 1,    # 資産の推移 290字
     "_price_history_section.html": 1,    # 株価推移 198字
     "_annual_trend_section.html": 4,     # 直近の指標253・総還元174・安全性233・PBR183字
@@ -67,9 +66,11 @@ def test_wide_applied_only_to_selected_sites():
     for name, count in WIDE_CALLS.items():
         text = (TEMPLATES / name).read_text(encoding="utf-8")
         assert text.count("wide=true") == count, name
-    # KPIカード（dashboard）・入力ヒント（orders の種別・資産推移グラフの
-    # 属性行）・150字以下の画面説明には付けない。
-    for name in ("dashboard.html", "orders.html", "ai_screening.html",
+    # KPIカード（summary）・入力ヒント（orders の種別・資産推移グラフの
+    # 属性行）・150字以下の画面説明には付けない。購入候補の見出し
+    # ヘルプ自体は #1021 で外した。
+    for name in ("summary.html", "dashboard.html", "candidates.html",
+                 "orders.html", "ai_screening.html",
                  "asset_trend_graph.html", "benefit_memos.html",
                  "stock_detail.html"):
         text = (TEMPLATES / name).read_text(encoding="utf-8")

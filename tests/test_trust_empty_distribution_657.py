@@ -250,7 +250,8 @@ def test_table_shows_empty_and_card_counts_empty_as_zero(client, db):
     # カードの年間分配金予想では空は0として扱う
     view = client.get("/api/v1/investment-trusts").json()
     assert view["annual_distribution_yen"] == 777 * 12
-    page = client.get("/").text
+    # カードはサマリー最上段（#1021）。
+    page = client.get("/summary").text
     assert "¥9,324" in page
     # 表では空は空表示（「None」や「―」や0を出さない）
     rows = client.get("/investment-trusts/rows").text

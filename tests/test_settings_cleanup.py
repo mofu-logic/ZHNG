@@ -172,7 +172,7 @@ def test_settings_page_renders_new_key_field(client, db):
     assert float(m.group(1)) == pytest.approx(5.5)
 
 
-def test_dashboard_kpi_target_uses_new_key(client, db):
+def test_summary_kpi_target_uses_new_key(client, db):
     seed_stock_holding(db)
     _put_setting(db, "tax_rate", "0.20315")
     _put_setting(db, "target_dividend_total", "1200000")
@@ -180,7 +180,8 @@ def test_dashboard_kpi_target_uses_new_key(client, db):
     _put_setting(db, "target_yield_buy", "0.03")
     _put_setting(db, "target_yield_now", "0.035")
     _put_setting(db, NEW_KEY, "0.055")
-    r = client.get("/")
+    # KPIカードはサマリー最上段（#1021）。
+    r = client.get("/summary")
     assert r.status_code == 200
     # 「配当利回り」カードの目標表示が新キーの値で出る。
     assert "目標 5.50%" in r.text
