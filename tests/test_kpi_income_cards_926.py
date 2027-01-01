@@ -32,7 +32,7 @@ NEW_IDS = ["monthly_distribution", "annual_income", "monthly_income"]
 
 def _kpi_region(page):
     start = page.index('class="kpis')
-    end = page.index("<h2>株式</h2>", start)
+    end = page.index("<h2>", start)
     return page[start:end]
 
 
@@ -65,7 +65,7 @@ def _seed_all(db):
 
 def test_default_cards_include_income_in_mock_order(client, db):
     _seed_all(db)
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     names = _card_names(region)
     assert "分配金1年分期待値" not in names
     segment = names[names.index("月あたり配当（税引き後）"):]
@@ -132,7 +132,7 @@ def test_stored_old_config_appends_new_hidden_at_end(client, db):
         ("kpi_card_settings", json.dumps(stored)),
     )
     db.commit()
-    names = _card_names(_kpi_region(client.get("/").text))
+    names = _card_names(_kpi_region(client.get("/summary").text))
     # 改名は保存済み設定でも効き、新規カードは表示されない
     # （#939の損益4枚も末尾へ非表示で足る）。
     assert "年間分配金予想" in names

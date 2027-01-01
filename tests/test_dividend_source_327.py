@@ -98,10 +98,10 @@ def test_dashboard_uses_latest_dividend(client, db):
     assert cells[_YB_NOW] == "10.00%"
 
 
-def test_dashboard_kpi_uses_latest_dividend(client, db):
+def test_summary_kpi_uses_latest_dividend(client, db):
     seed_settings(db)
     _seed_holding_with_dividends(db, dividend=50)
-    body = client.get("/").text
+    body = client.get("/summary").text
     # 年間配当予想 = 50 × 100株、評価額 = 1000 × 100株
     assert _kpi_value(body, "年間配当予想（税引き前）") == "¥5,000"
     assert _kpi_value(body, "平均配当利回り") == "5.00%"
@@ -130,7 +130,9 @@ def test_dashboard_uses_dividend_value(client, db):
     assert cells[_Y_NOW] == "4.00%"
     assert cells[_DIV_AMT] == "4,000"
     assert cells[_YB_NOW] == "9.00%"
-    assert _kpi_value(body, "年間配当予想（税引き前）") == "¥4,000"
+    # KPIカードはサマリー最上段（#1021）。
+    assert _kpi_value(client.get("/summary").text,
+                      "年間配当予想（税引き前）") == "¥4,000"
 
 
 @pytest.mark.parametrize("dividend_row", [True, False])
@@ -147,7 +149,8 @@ def test_dashboard_no_dividend_is_zero(client, db, dividend_row):
     assert cells[_Y_NOW] == "―"
     assert cells[_DIV_AMT] == "0"
     assert cells[_YB_NOW] == "5.00%"
-    assert _kpi_value(body, "年間配当予想（税引き前）") == "¥0"
+    assert _kpi_value(client.get("/summary").text,
+                      "年間配当予想（税引き前）") == "¥0"
 
 
 # --- B. 優待込み利回りの前提株数（#956 でマスタ画面から移行） -------

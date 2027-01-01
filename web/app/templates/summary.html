@@ -1,8 +1,17 @@
 {% extends "base.html" %}
 {% block title_suffix %} - サマリー{% endblock %}
-{% from "_macros.html" import code_link, running_status, name_link %}
+{% from "_macros.html" import code_link, help_tip, running_status, name_link %}
 {% block content %}
 <h1 class="visually-hidden">サマリー</h1>
+<div id="summary-kpis">
+<div class="kpis kpis-configured" style="--kpi-columns: {{ kpi_columns }}">
+  {% for card in kpi_cards %}
+  <div class="kpi"><div class="k">{{ card.name }}{{ help_tip(card.help) }}</div><div class="v{% if card.value_class %} {{ card.value_class }}{% endif %}">{{ card.value_text }}</div><div class="t">{{ card.supplement }}</div></div>
+  {% endfor %}
+</div>
+{% for note in kpi_notes %}<div class="note">{{ note }}</div>
+{% endfor %}
+</div>
 {% if holiday_failed %}
 <div class="attention">祝日の取得に失敗しました。取引日の判定は保持済みのデータ（無い場合は土日）で続けています。</div>
 {% endif %}

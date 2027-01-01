@@ -47,7 +47,7 @@ def test_new_profit_cards_toggle_move_and_reflect(page, app_server):
     names = _row_names(page)
     assert names.index("投資信託 損益額") < names.index("保有株 損益率")
 
-    page.goto(app_server + "/")
+    page.goto(app_server + "/summary")
     cards = page.locator(".kpis-configured .kpi .k").all_inner_texts()
     card_names = [c.rstrip("?").strip() for c in cards]
     assert "損益合計額" in card_names
@@ -55,13 +55,14 @@ def test_new_profit_cards_toggle_move_and_reflect(page, app_server):
     assert "保有株 損益率" not in card_names
     assert "投資信託 損益額" in card_names
     assert "投資信託 損益率" in card_names
-    # 列名・フィルタ名は「損益額」。
-    expect(page.locator('th[data-sort="pnl"]')).to_have_text("損益額")
-    expect(page.locator('th[data-sort="profit_yen"]')) \
-        .to_have_text("損益額")
     # 新規カードの「？」は句点で改行し、読点で改行しない。
     tip = page.locator(
         ".kpi", has_text="保有株 損益額").locator(".help") \
         .first.get_attribute("data-tip")
     assert "。\n" in tip
     assert "、\n" not in tip
+    # 列名・フィルタ名は「損益額」（銘柄一覧側）。
+    page.goto(app_server + "/")
+    expect(page.locator('th[data-sort="pnl"]')).to_have_text("損益額")
+    expect(page.locator('th[data-sort="profit_yen"]')) \
+        .to_have_text("損益額")

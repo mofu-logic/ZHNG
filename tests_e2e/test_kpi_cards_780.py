@@ -1,7 +1,7 @@
 """KPIカード設定の操作スモークテスト（Issue #780）。
 
 設定画面で表示スイッチ・↑↓・1行の表示項目数を実際に操作し、
-保存されて再表示後も保たれること、保有銘柄一覧に反映される
+保存されて再表示後も保たれること、サマリー最上段に反映される
 ことを実ブラウザで固定する。あわせて月あたり配当（税引き後）
 の目標入力から年間・税引き前／税引き後が埋まることも見る。
 """
@@ -51,7 +51,7 @@ def test_kpi_card_toggle_move_and_columns(page, app_server):
     expect(page.get_by_label("評価額合計を表示", exact=True)).to_be_checked()
     expect(page.locator("#kpi-columns")).to_have_value("5")
 
-    page.goto(app_server + "/")
+    page.goto(app_server + "/summary")
     cards = page.locator(".kpis-configured .kpi .k").all_inner_texts()
     # ラベルには「？」が付くため、カード名の前方一致で見る。
     assert cards[0].startswith("保有株 評価額合計")

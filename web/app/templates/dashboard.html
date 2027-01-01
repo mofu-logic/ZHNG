@@ -1,25 +1,14 @@
 {% extends "base.html" %}
 {% block title_suffix %} - 銘柄一覧{% endblock %}
-{% from "_macros.html" import code_link, help_tip, policy_checks %}
+{% from "_macros.html" import code_link, policy_checks %}
 {% block content %}
 <h1 class="visually-hidden">銘柄一覧</h1>
 <div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
 {% include "_stock_list_tabs.html" %}
-{% if show_kpi %}
-<div id="holdings-kpis" data-total-holdings="{{ total_holdings }}">
-<div class="kpis kpis-configured" style="--kpi-columns: {{ kpi_columns }}">
-  {% for card in kpi_cards %}
-  <div class="kpi"><div class="k">{{ card.name }}{{ help_tip(card.help) }}</div><div class="v{% if card.value_class %} {{ card.value_class }}{% endif %}">{{ card.value_text }}</div><div class="t">{{ card.supplement }}</div></div>
-  {% endfor %}
-</div>
-{% for note in kpi_notes %}<div class="note">{{ note }}</div>
-{% endfor %}
-</div>
-{% endif %}
 {% if stock_mode == 'all' %}
 {% with candidate_on_registered="refreshRows" %}{% include "_candidate_register.html" %}{% endwith %}
 {% endif %}
-{% if show_kpi %}
+{% if show_holdings %}
 <h2>株式</h2>
 <div class="action-row-10">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
@@ -88,13 +77,13 @@
 <div class="note mt-10" id="holdings-none-note"{% if items or filter_active %} hidden{% endif %}>{{ {"holdings": "保有銘柄はまだありません。", "benefits": "優待のある保有銘柄はまだありません。", "all": "保有銘柄も購入候補もまだありません。"}[stock_mode] }}</div>
 <div class="note mt-10{% if items or not filter_active %} is-hidden{% endif %}" id="hf-empty">選択した条件に合う{{ "保有銘柄" if stock_mode == "holdings" else "銘柄" }}はありません。</div>
 
-{% if show_kpi %}
+{% if show_holdings %}
 <div id="investment-trusts-section">
 {% include "_investment_trusts_section.html" %}
 </div>
 {% endif %}
 
-{% if show_kpi %}
+{% if show_holdings %}
 <dialog class="dlg" id="holding-add-dialog" aria-labelledby="holding-add-title" closedby="any">
   <div class="dlg-title" id="holding-add-title">保有銘柄の追加</div>
   <form class="addform stack-form" id="holding-add-form">
@@ -236,12 +225,6 @@
   let refreshSeq = 0;
   let refreshAbort = null;
   function applyFilter() { refreshRows(); }
-  // 書き込み後のKPIカード節の追随（#832）。再読み込みせず節だけ
-  // 差し替え、総保有数も差し替え後の属性から読み直す。
-  async function refreshHoldingsKpis() {
-    if (!document.getElementById('holdings-kpis')) return;
-    await refreshPageRegions(['holdings-kpis']);
-  }
   function stockFilterParams() {
     const params = new URLSearchParams();
     const q = fq.value.trim();
@@ -357,7 +340,7 @@
     if (sortRestored) refreshRows(); else stripe();
   });
 </script>
-{% if show_kpi %}
+{% if show_holdings %}
 <script>
   // Manual holding registration.
   // Writes go through the JSON API (/api/v1), same as external clients.
@@ -390,13 +373,12 @@
         message: (d.code || values.code) + ' ' + (d.name || '') + ' を追加しました。',
         kind: 'result',
       });
-      // 再読み込みせず、行とKPIカード節をその場で差し替える（#832）。
+      // 再読み込みせず、行をその場で差し替える（#832）。
       closeAdd();
       addForm.reset();
       addPreview.textContent = '';
       added = true;
       await refreshRows();
-      await refreshHoldingsKpis();
       return;
     }
     const d = await r.json().catch(() => ({}));
@@ -520,13 +502,12 @@
       holdingImportForm.reset();
       if (holdingPresets) holdingPresets.onOpen();
       await refreshRows();
-      await refreshHoldingsKpis();
     });
   });
 </script>
 {% endif %}
 {% include "_benefit_editor.html" %}
 <script>
-  document.addEventListener('benefit-updated', () => { refreshRows(); refreshHoldingsKpis(); });
+  document.addEventListener('benefit-updated', () => { refreshRows(); });
 </script>
 {% endblock %}

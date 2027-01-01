@@ -60,7 +60,7 @@ CARD_IDS = [
 
 def _kpi_region(page):
     start = page.index('class="kpis')
-    end = page.index("<h2>株式</h2>", start)
+    end = page.index("<h2>", start)
     return page[start:end]
 
 
@@ -93,11 +93,11 @@ def _seed_trust(db):
     db.commit()
 
 
-def test_dashboard_default_cards_in_mock_order(client, db):
+def test_summary_default_cards_in_mock_order(client, db):
     seed_settings(db)
     seed_stock_holding(db)
     _seed_trust(db)
-    page = client.get("/").text
+    page = client.get("/summary").text
     region = _kpi_region(page)
     expected = [n for n in CARD_ORDER if n not in NEW_CARDS]
     assert _card_names(region) == expected
@@ -153,7 +153,7 @@ def test_kpi_cards_api_persists_order_visibility_columns(client, db):
     r = _put_cards(client, columns=5, visible=visible, order=order)
     assert r.status_code == 200, r.text
     assert r.json()["columns"] == 5
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     assert _card_names(region) == ["優待体感額合計", "保有株 評価額合計"]
     assert "--kpi-columns: 5" in region
     page = client.get("/settings").text
@@ -191,7 +191,7 @@ def test_stored_cards_merge_missing_and_unknown(client, db):
         ("kpi_card_settings", json.dumps(stored)),
     )
     db.commit()
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     # 保存にある順で表示し、保存に無いカードは末尾へ非表示で足す。
     # 不正な項目数は既定の3項目に倒す。
     assert _card_names(region) == ["優待体感額合計", "保有株 評価額合計"]
@@ -216,7 +216,7 @@ def test_new_card_values_and_supplements(client, db):
     _seed_trust(db)
     r = _put_cards(client, visible=set(CARD_IDS))
     assert r.status_code == 200, r.text
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     assert _card_names(region) == CARD_ORDER
     # 保有株評価額 200,000 + 投信 20,000。
     assert "¥220,000" in region
@@ -243,7 +243,7 @@ def test_profit_rate_excludes_missing_price(client, db):
         shares=100, price=None, dividend=None, benefit=None)
     r = _put_cards(client, visible=set(CARD_IDS))
     assert r.status_code == 200, r.text
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     # 現在値が無い保有は損益・取得額のどちらにも含めない。
     assert "取得額合計 ¥80,000" in region
     assert "現在値未取得 1件を除く" in region
@@ -254,7 +254,7 @@ def test_target_unset_supplement(client, db):
                   target_yield_buy="0", target_yield_now="0",
                   target_yield_portfolio="0")
     seed_stock_holding(db)
-    region = _kpi_region(client.get("/").text)
+    region = _kpi_region(client.get("/summary").text)
     assert region.count("目標未設定") == 5
     assert "達成率" not in region
 

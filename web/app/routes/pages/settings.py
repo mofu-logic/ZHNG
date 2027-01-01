@@ -38,7 +38,7 @@ def settings_page(request: Request, tab: str | None = None):
         view["settings_tab"] = (
             tab if tab in ("ai", "system") else "general")
         view["brokers"] = list_brokers(conn)
-        # KPIカード表の補足は銘柄一覧のカードと同じ組み立て
+        # KPIカード表の補足はサマリーのカードと同じ組み立て
         # （core.kpi_cards）から出す。一般タブでだけ組み立てる。
         if view["settings_tab"] == "general":
             kpi_config = load_config(conn)

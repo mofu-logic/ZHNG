@@ -2,8 +2,8 @@
 再読み込みしないこと。
 
 株式・投資信託とも行の部分更新の仕組みがありながら、書き込み後は
-ページ全体を再読み込みしていた。その場で行を差し替え、KPIカード節
-も共通の部分差し替え（refreshPageRegions）で追随させる。
+ページ全体を再読み込みしていた。その場で行を差し替える。
+KPIカードはサマリーへ移したため銘柄一覧には無い（#1021）。
 投資信託の削除ボタンに処理中表示が無かった点も合わせて固定する
 （確認ダイアログの間、削除ボタンは処理中表示になる）。
 """
@@ -19,7 +19,6 @@ def test_dashboard_add_and_trust_ops_in_place(page, app_server):
     page.on("framenavigated",
             lambda f: navs.append(f.url)
             if f == page.main_frame else None)
-    kpi_before = page.locator("#holdings-kpis").inner_text()
 
     # 保有銘柄の追加
     page.locator("#holding-add-open").click()
@@ -34,7 +33,7 @@ def test_dashboard_add_and_trust_ops_in_place(page, app_server):
     expect(page.locator("#holdings tbody tr")).to_have_count(4)
     expect(page.locator("#f-count")).to_have_text("データ数：4件")
     expect(page.locator("#holding-add-dialog")).to_be_hidden()
-    assert page.locator("#holdings-kpis").inner_text() != kpi_before
+    expect(page.locator(".kpis-configured")).to_be_hidden()
     assert navs == [], navs
 
     # 投資信託の追加
