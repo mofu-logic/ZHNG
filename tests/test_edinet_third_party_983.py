@@ -161,7 +161,7 @@ def test_third_party_doc_types():
     from app.edinet_issuer_store import (
         ISSUER_DOC_TYPES, THIRD_PARTY_DOC_TYPES)
     assert THIRD_PARTY_DOC_TYPES == (
-        "240", "250", "260", "270", "280", "290", "300",
+        "240", "250", "260", "270", "280", "290", "300", "310",
         "350", "360")
     assert not set(ISSUER_DOC_TYPES) & set(THIRD_PARTY_DOC_TYPES)
 
