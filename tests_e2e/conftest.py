@@ -47,6 +47,8 @@ TABLES = [
     "saved_expense_states",
     "expense_items",
     "ai_connections",
+    "ai_benefit_fetch_items",
+    "ai_benefit_fetch_runs",
     "app_logs",
     "benefits",
     "stock_judgments",

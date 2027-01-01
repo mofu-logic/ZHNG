@@ -50,6 +50,7 @@ SYSTEM_SECTIONS = ["ログ", "OpenTelemetry連携", "開発者向け"]
 GENERAL_SECTIONS = ["操作", "KPI", "KPIカード", "優待", "証券会社"]
 
 DATA_SECTIONS = [
+    "AIでの優待情報取得",
     "データ取得結果",
 ]
 

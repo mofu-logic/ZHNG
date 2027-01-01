@@ -1,16 +1,69 @@
 {% extends "base.html" %}
 {% block title_suffix %} - データ更新{% endblock %}
-{% from "_macros.html" import help_tip %}
+{% from "_macros.html" import benefit_months_cell, code_link, help_tip, name_link, running_status %}
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  {{ help_tip("各種データの取得・反映・取り込み結果を確認する画面です。この画面から更新は実行できません（更新ボタンはありません）。
+  {{ help_tip("AIでの優待情報取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。
+AIでの優待情報取得は、優待情報に空欄がある銘柄について公式ページから優待情報を探し、空欄だけを埋めます。入力済みの内容は上書きせず、公式ページの内容と食い違う場合は結果表に「要確認」と出します。確認できなかった銘柄は空欄のまま残り、次回実行で再び対象になります。優待体感額は埋めません。
 表は「毎日の取得・反映」「株式相場表」「常時処理」に分かれ、項目ごとに状態・最新データ・最終成功・件数・内容・次回予定を示します。
 状態は、正常／失敗（赤字。未取得の内容と最終成功を表示）／取得中・処理待ち／記録なし／確認できません。予定を過ぎても新しい成功が無い場合も失敗として表示します。
 毎日の取得・反映は毎日" ~ nightly_batch_start_time ~ "（JST固定）、名証・福証・札証の相場表は次の取引日9:00以降に自動取得し、東証は手動ダウンロード待ちです。
 財務系列の抽出は常時処理、祝日カレンダーは年1回更新します。
 国債金利情報はファイル保存キャッシュを表示し、この画面の表示では取得しません。キャッシュが無ければ記録なしで、AI相談時に取得して保存されます。次回予定は次の営業日9:30頃です。
 配当予想や指標は、データがまだ取り込まれていない場合は空欄か、直近に取り込めた値のままになります。開示日で鮮度を確認できます。株価は各取引所の相場表の取り込みが正です。", tip_right=true) }}
+</div>
+
+<h2>AIでの優待情報取得</h2>
+<div class="section-body">
+<div class="kpi-columns-row">
+  <span class="note">公式ページから空欄だけを埋めます。</span>
+  <span class="nowrap" id="benefit-fetch-target">{% if benefit_target_count %}現在の対象：{{ benefit_target_count }}銘柄{% else %}対象の銘柄はありません{% endif %}</span>
+  <label>使用するAI
+    <select class="conn-select" id="benefit-fetch-connection" {% if benefit_fetch and benefit_fetch.status == 'running' %}disabled{% endif %}>
+      {% if not benefit_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
+      {% for c in benefit_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="button" id="benefit-fetch-btn"{% if (benefit_fetch and benefit_fetch.status == 'running') or not benefit_target_count %} disabled{% endif %}>優待情報を取得する</button>
+  <span id="benefit-fetch-status">
+  {% if benefit_fetch and benefit_fetch.status == 'running' %}
+  {{ running_status('優待情報を取得中です', benefit_fetch.started_epoch_ms, benefit_fetch.elapsed_clock_text) }}
+  <span id="benefit-fetch-progress">{{ benefit_fetch.done_count }}／{{ benefit_fetch.total_count }}銘柄 完了</span>
+  {% endif %}
+  </span>
+</div>
+<div class="inline-error" id="benefit-fetch-error" role="alert">{% if benefit_fetch and benefit_fetch.status == 'failed' and benefit_fetch.error %}{{ benefit_fetch.error }}{% endif %}</div>
+<div id="benefit-fetch-results">
+{% if benefit_fetch %}
+{% if benefit_fetch.previous %}<div class="note">前回の実行：{{ benefit_fetch.previous.finished_at_text }}（{{ benefit_fetch.previous.done_count }}／{{ benefit_fetch.previous.total_count }}銘柄）</div>{% endif %}
+{% if benefit_fetch["items"] %}
+<div class="note">更新成功 {{ benefit_fetch.summary["更新成功"] }}銘柄／なしと判定 {{ benefit_fetch.summary["なしと判定"] }}銘柄／確認できず {{ benefit_fetch.summary["確認できず"] }}銘柄／要確認 {{ benefit_fetch.summary["要確認"] }}銘柄／取得できず {{ benefit_fetch.summary["取得できず"] }}銘柄</div>
+<div class="tblwrap mt-8">
+<table>
+  <thead><tr><th>銘柄コード</th><th class="name-col">銘柄名</th><th>結果</th><th>埋めた項目</th><th>優待内容</th><th>権利確定月</th><th>公式優待ページ</th></tr></thead>
+  <tbody>
+  {% for item in benefit_fetch["items"] %}
+    <tr>
+      <td class="code">{{ code_link(item.code) }}</td>
+      <td class="name-col">{{ name_link(item.code, item.name) }}</td>
+      <td class="nowrap">{% set result_class = {'更新成功': 'status-executed', '確認できず': 'status-pending', '要確認': 'status-pending', '取得できず': 'impact-high'}.get(item.result, '') %}<span class="tag{% if result_class %} {{ result_class }}{% endif %}"{% if item.detail %} title="{{ item.detail }}"{% endif %}>{{ item.result }}</span></td>
+      <td class="nowrap">{{ item.filled_fields or '―' }}</td>
+      <td class="nowrap">{{ item.benefit_desc or '―' }}</td>
+      <td class="nowrap">{{ benefit_months_cell(item.benefit_record_months) }}</td>
+      <td class="nowrap">{% if item.benefit_official_url %}<a href="{{ item.benefit_official_url }}" target="_blank" rel="noopener noreferrer">{{ item.benefit_official_url }}</a>{% else %}―{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif benefit_fetch.status != 'running' %}
+<div class="note">優待情報取得の結果はありませんでした。</div>
+{% endif %}
+{% else %}
+<div class="note">AIでの優待情報取得はまだ実行されていません。</div>
+{% endif %}
+</div>
 </div>
 
 <h2>データ取得結果</h2>
@@ -36,4 +89,98 @@
 </table>
 </div>
 </div>
+<script>
+  // AIでの優待情報取得（Issue #995）。保有株のニュースと同じ形で、
+  // 押した時点を起点にその場で実行中表示を出し、再読み込みせずに
+  // 進捗と途中までの結果表を追う。結果の節だけを差し替えるため、
+  // ボタンの配線は document への委譲にする。
+  let benefitFetchDone = {{ benefit_fetch.done_count if benefit_fetch else 0 }};
+  function showBenefitRunning(pressedAt) {
+    const status = document.createElement('span');
+    status.className = 'running-status';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const clock = document.createElement('span');
+    clock.className = 'elapsed-clock';
+    clock.dataset.elapsedStart = String(pressedAt);
+    clock.textContent = '経過 0:00';
+    status.append(spinner, '優待情報を取得中です ', clock);
+    const progress = document.createElement('span');
+    progress.id = 'benefit-fetch-progress';
+    document.getElementById('benefit-fetch-status')
+      .replaceChildren(status, ' ', progress);
+    updateElapsedClocks();
+  }
+  function hideBenefitRunning() {
+    document.getElementById('benefit-fetch-status').replaceChildren();
+  }
+  async function pollBenefitFetch() {
+    try {
+      const r = await fetch('/api/v1/ai-benefit-fetches/latest');
+      const s = await r.json();
+      if (s.status === 'running') {
+        const progress = document.getElementById('benefit-fetch-progress');
+        if (progress) {
+          progress.textContent = s.done_count + '／' + s.total_count + '銘柄 完了';
+        }
+        if (s.done_count !== benefitFetchDone) {
+          benefitFetchDone = s.done_count;
+          await refreshPageRegions(['benefit-fetch-results']);
+        }
+        setTimeout(pollBenefitFetch, 5000);
+      } else {
+        hideBenefitRunning();
+        document.getElementById('benefit-fetch-error').textContent =
+          s.error || '';
+        const target = document.getElementById('benefit-fetch-target');
+        target.textContent = s.target_count
+          ? '現在の対象：' + s.target_count + '銘柄'
+          : '対象の銘柄はありません';
+        document.getElementById('benefit-fetch-btn').disabled =
+          !s.target_count;
+        document.getElementById('benefit-fetch-connection').disabled =
+          false;
+        await refreshPageRegions(['benefit-fetch-results']);
+      }
+    } catch (e) { setTimeout(pollBenefitFetch, 10000); }
+  }
+  document.addEventListener('click', async function (e) {
+    const btn = e.target.closest('#benefit-fetch-btn');
+    if (!btn || btn.disabled) return;
+    const connection = document.getElementById('benefit-fetch-connection');
+    const error = document.getElementById('benefit-fetch-error');
+    btn.disabled = true;
+    connection.disabled = true;
+    error.textContent = '';
+    benefitFetchDone = 0;
+    showBenefitRunning(Date.now());
+    try {
+      const r = await fetch('/api/v1/ai-benefit-fetches', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          connection_id: connection.value
+            ? Number(connection.value) : null})
+      });
+      if (!r.ok) {
+        const body = await r.json().catch(function () { return {}; });
+        hideBenefitRunning();
+        error.textContent = body.detail
+          || '優待情報を取得できませんでした。時間をおいてもう一度実行してください。';
+        btn.disabled = false;
+        connection.disabled = false;
+        return;
+      }
+      pollBenefitFetch();
+    } catch (err) {
+      hideBenefitRunning();
+      error.textContent =
+        '優待情報を取得できませんでした。接続を確認して、もう一度実行してください。';
+      btn.disabled = false;
+      connection.disabled = false;
+    }
+  });
+  {% if benefit_fetch and benefit_fetch.status == 'running' %}pollBenefitFetch();{% endif %}
+</script>
 {% endblock %}

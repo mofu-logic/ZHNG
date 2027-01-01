@@ -133,7 +133,10 @@ def test_migration_moves_single_dates_to_array_elements(scratch_db):
             " WHERE table_schema = 'public'"
             " AND table_name LIKE '%benefit%'").fetchall()
     }
-    assert tables == {"benefits"}, tables
+    # 優待メモは benefits 1テーブル（#995 の取得実行テーブルは別）
+    assert tables == {
+        "benefits", "ai_benefit_fetch_runs",
+        "ai_benefit_fetch_items"}, tables
 
     rows = {
         r[0]: r[1:]

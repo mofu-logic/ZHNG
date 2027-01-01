@@ -42,6 +42,12 @@ _SCREENING_INTERRUPTED_ERROR = (
     "AIスクリーニングを実行できませんでした（サーバーの再起動により中断され"
     "ました）。もう一度実行してください。")
 
+# 起動時に実行中のまま残ったAIでの優待情報取得を失敗として確定させる
+# ときの、利用者向けの理由（Issue #995）。対処（再実行）まで書く。
+_BENEFIT_FETCH_INTERRUPTED_ERROR = (
+    "優待情報を取得できませんでした（サーバーの再起動により中断され"
+    "ました）。もう一度実行してください。")
+
 
 def db():
     return psycopg.connect(
@@ -119,6 +125,14 @@ def initialize_database(conn):
         "UPDATE ai_screening_latest_run SET status = 'failed',"
         " error = %s WHERE status = 'running'",
         (_SCREENING_INTERRUPTED_ERROR,),
+    )
+    conn.commit()
+    # AIでの優待情報取得も同様に、実行中のまま残っていたら失敗として
+    # 確定させる（Issue #995）。結果の途中保存と埋めた空欄は残す。
+    conn.execute(
+        "UPDATE ai_benefit_fetch_runs SET status = 'failed', error = %s,"
+        " finished_at = now() WHERE status = 'running'",
+        (_BENEFIT_FETCH_INTERRUPTED_ERROR,),
     )
     conn.commit()
     return fetch_cur.rowcount, consult_cur.rowcount
