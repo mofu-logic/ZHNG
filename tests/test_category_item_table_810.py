@@ -16,7 +16,7 @@ def _read(*parts):
 
 def test_design_version_bumped():
     design = _read("DESIGN.md")
-    assert "version: 2.1" in design.split("---")[1]
+    assert "version: 2.2" in design.split("---")[1]
 
 
 def test_design_defines_table_variant():
