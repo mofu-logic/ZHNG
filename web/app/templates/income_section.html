@@ -1,0 +1,850 @@
+{# 年間収入の節（資産と収入画面、Issue #1008）。資産の3分類の
+   下に置く。名前付き保存は資産とは分けて収入だけ独立させる。
+   配当・分配金の上昇率はこの画面のグラフの見え方だけに使い、
+   保存も資産推移グラフへの引き継ぎもしない。 #}
+{% from "_macros.html" import help_tip %}
+<section class="asset-section" id="income-section">
+  <div class="asset-section-head">
+    <h2>年間収入</h2>
+    {{ help_tip("公的年金以外の収入を、手取り額で入力します。税金・社会保険は「費用と税金」画面で持ちます。配当を収入に入れる場合、資産推移グラフの運用利回りにも配当の分が含まれていると、同じ収入を二重に数えることになります。その場合は運用利回りを配当を除いた分に下げるなど、どちらか一方で数えてください。配当・分配金の上昇率は、この画面の「年ごとの年間収入」グラフの見え方だけに使い、保存も資産推移グラフへの引き継ぎもされません。資産推移グラフでは、組み合わせの前提で改めて設定します。", tip_right=true) }}
+    <span class="note">公的年金以外の収入の基礎値（手取り額）</span>
+  </div>
+  <div class="section-body">
+    <div class="expense-save-bar">
+      <label for="saved-income-select">保存した年間収入</label>
+      <select id="saved-income-select" aria-label="保存した年間収入を選ぶ">
+        <option value="">現在の年間収入</option>
+        {% for state in saved_income_states %}<option value="{{ state.id }}">{{ state.name }}</option>{% endfor %}
+      </select>
+      <button type="button" id="saved-income-save-as">名前をつけて保存</button>
+      <button type="button" class="subbtn" id="saved-income-overwrite" disabled>上書き保存</button>
+      <button type="button" class="subdangerbtn" id="saved-income-delete" disabled aria-label="選択中の保存した年間収入を削除する">削除</button>
+      <span class="expense-dirty" id="income-dirty" hidden>未保存の変更があります</span>
+    </div>
+    <div class="asset-import-button-row">
+      <button type="button" id="income-import-dividend">配当予想から取り込む</button>
+      <button type="button" id="income-import-distribution">分配金予想から取り込む</button>
+    </div>
+    <div class="asset-import-lines note">
+      <span>配当へ取り込んだ時点：</span><span class="date" id="income-dividend-imported-at">―</span>
+      <span>分配金へ取り込んだ時点：</span><span class="date" id="income-distribution-imported-at">―</span>
+    </div>
+    <div id="income-save-error" class="inline-error" role="alert"></div>
+    {% include "income_body.html" %}
+    <div class="attr-row">
+      <div class="attr-head">上昇率</div>
+      <div class="attr-fields">
+        <div class="lg-field">
+          <label for="income-dividend-growth">配当の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="income-dividend-growth" class="input-w90" min="-5" max="20" step="0.1" value="0"><span>%</span></div>
+          {{ help_tip("この画面のグラフの見え方だけに使います。保存されません。") }}
+        </div>
+        <div class="lg-field">
+          <label for="income-distribution-growth">分配金の上昇率</label>
+          <div class="lg-unit"><span>年率</span><input type="number" id="income-distribution-growth" class="input-w90" min="-5" max="20" step="0.1" value="0"><span>%</span></div>
+          {{ help_tip("この画面のグラフの見え方だけに使います。保存されません。") }}
+        </div>
+      </div>
+    </div>
+    <h3>年ごとの年間収入</h3>
+    <div class="chart-scroll">
+      <div class="chart-box trend-chart-box" role="img" aria-label="年ごとの年間収入の合計を表す棒グラフ。小計は表の下にもあります。">
+        <canvas id="income-chart"></canvas>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog class="dlg" id="saved-income-save-as-dialog" aria-labelledby="saved-income-save-as-title" closedby="any">
+  <div class="dlg-title" id="saved-income-save-as-title">名前をつけて保存</div>
+  <form class="addform stack-form" id="saved-income-save-as-form">
+    <div class="inline-error" id="saved-income-save-as-error" role="alert"></div>
+    <label>名前
+      <input type="text" id="saved-income-save-as-name" maxlength="100" required autocomplete="off" autofocus>
+      <span class="hint">同じ名前では保存できません。</span>
+    </label>
+  </form>
+  <div class="dlg-btns">
+    <button type="button" class="dlg-cancel" id="saved-income-save-as-cancel">キャンセル</button>
+    <button type="button" id="saved-income-save-as-submit">この名前で保存</button>
+  </div>
+</dialog>
+
+<script src="/static/chart.umd.min.js"></script>
+<script>
+(function () {
+  'use strict';
+  const section = document.getElementById('income-section');
+  const errorEl = document.getElementById('income-save-error');
+  const selectEl = document.getElementById('saved-income-select');
+  const saveAsDialog = document.getElementById(
+    'saved-income-save-as-dialog');
+  const saveAsName = document.getElementById(
+    'saved-income-save-as-name');
+  const saveAsError = document.getElementById(
+    'saved-income-save-as-error');
+  const FIXED_NAMES = {dividend: '配当', distribution: '分配金'};
+  const ITEM_TYPES = [
+    ['periodic', '定期的'], ['until', '期間限定'],
+    ['from', '将来開始'], ['once', '一度だけ']];
+  // 表示中の年間収入。selectedId が空なら現在の年間収入で
+  // その場で保存し、保存済み表示中は下書きとして持つ。
+  let selectedId = '';
+  let selectedName = '現在の年間収入';
+  let baseline = null;
+  let draftRowSeq = 0;
+  let chart = null;
+
+  function isCurrent() { return selectedId === ''; }
+  function formatYen(v) {
+    return Number(v).toLocaleString('ja-JP') + '円';
+  }
+  function rows() {
+    return section.querySelectorAll('tr.income-row[data-item-id]');
+  }
+  function rowState(row) {
+    const nameEl = row.querySelector('[data-field="name"]');
+    const typeEl = row.querySelector('[data-field="item_type"]');
+    return {
+      kind: row.dataset.kind || 'custom',
+      name: FIXED_NAMES[row.dataset.kind]
+        || (nameEl ? nameEl.value : ''),
+      item_type: FIXED_NAMES[row.dataset.kind]
+        ? 'periodic' : (typeEl ? typeEl.value : ''),
+      amount: row.dataset.stateAmount,
+      years: row.dataset.stateYears,
+      period: row.dataset.statePeriod,
+    };
+  }
+  function syncState(row) {
+    row.querySelectorAll('[data-detail-cell] [data-field]')
+      .forEach(el => {
+        if (el.dataset.field === 'amount_yen') {
+          row.dataset.stateAmount = el.value;
+        } else if (el.dataset.field === 'years') {
+          row.dataset.stateYears = el.value;
+        } else if (el.dataset.field === 'period') {
+          row.dataset.statePeriod = el.value;
+        }
+      });
+  }
+  function remember(row) {
+    row.dataset.prevState = JSON.stringify(rowState(row));
+  }
+  function rememberAll() { rows().forEach(remember); }
+  function wordSpan(text) {
+    const s = document.createElement('span');
+    s.className = 'word';
+    s.textContent = text;
+    return s;
+  }
+  function numberInput(cls, value, min, max, label, field) {
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = cls;
+    input.value = value;
+    input.min = String(min);
+    if (max !== null) input.max = String(max);
+    input.step = '1';
+    input.dataset.field = field;
+    input.setAttribute('aria-label', label);
+    return input;
+  }
+  function periodSelect(state, displayName) {
+    const period = document.createElement('select');
+    period.dataset.field = 'period';
+    period.setAttribute('aria-label', displayName + 'の払い方');
+    [['', '選択'], ['monthly', '毎月'], ['annual', '毎年']]
+      .forEach(([value, label]) => {
+        const opt = document.createElement('option');
+        opt.value = value;
+        opt.textContent = label;
+        if (value === state.period) opt.selected = true;
+        period.appendChild(opt);
+      });
+    return period;
+  }
+  // 内容欄はタイプごとに必要な入力だけを文章の形で組み立てる。
+  // 任意項目の定期的は毎月／毎年＋金額（#1008）。
+  function buildDetail(row) {
+    const state = rowState(row);
+    const displayName = state.name.trim() || '新しい項目';
+    const cell = row.querySelector('[data-detail-cell]');
+    cell.textContent = '';
+    if (!state.item_type) return;
+    const amount = numberInput(
+      'expense-detail-amount'
+        + (state.item_type === 'once'
+           ? ' expense-detail-amount-once' : ''),
+      state.amount, 0, null, displayName + 'の金額', 'amount_yen');
+    if (state.item_type === 'periodic') {
+      cell.append(periodSelect(state, displayName), amount,
+                  wordSpan('円'));
+      return;
+    }
+    const years = numberInput(
+      'expense-years', state.years, 1, 100,
+      displayName + 'の年数', 'years');
+    if (state.item_type === 'once') {
+      cell.append(years, wordSpan('年目に '), amount,
+                  wordSpan('円'));
+      return;
+    }
+    cell.append(
+      years,
+      wordSpan(state.item_type === 'until'
+        ? '年目まで ' : '年目以降 '),
+      periodSelect(state, displayName), amount, wordSpan('円'));
+  }
+  function restoreRow(row) {
+    const prev = JSON.parse(row.dataset.prevState);
+    const nameEl = row.querySelector('[data-field="name"]');
+    if (nameEl) nameEl.value = prev.name;
+    const typeEl = row.querySelector('[data-field="item_type"]');
+    if (typeEl) typeEl.value = prev.item_type;
+    row.dataset.stateAmount = prev.amount;
+    row.dataset.stateYears = prev.years;
+    row.dataset.statePeriod = prev.period;
+    if (!FIXED_NAMES[row.dataset.kind]) buildDetail(row);
+    else {
+      const amount = row.querySelector('[data-field="amount_yen"]');
+      if (amount) amount.value = prev.amount;
+    }
+  }
+  function collectItems() {
+    const items = [];
+    let incomplete = false;
+    rows().forEach(row => {
+      syncState(row);
+      const state = rowState(row);
+      const item = {
+        kind: state.kind,
+        name: state.name.trim(),
+        amount_yen: state.amount === '' ? null
+          : Number(state.amount),
+        period: state.period || null,
+        item_type: state.item_type || null,
+        years: state.years === '' ? null : Number(state.years),
+      };
+      item._complete = Boolean(item.name && item.item_type
+        && item.amount_yen !== null
+        && (item.item_type === 'once' || item.period)
+        && (item.item_type === 'periodic' || item.years !== null));
+      if (!item._complete) incomplete = true;
+      row.classList.toggle('incomplete', !item._complete);
+      items.push(item);
+    });
+    return {items, incomplete};
+  }
+  function publicItems(collected) {
+    return collected.items.map(item => ({
+      kind: item.kind, name: item.name,
+      amount_yen: item.amount_yen, period: item.period,
+      item_type: item.item_type, years: item.years,
+    }));
+  }
+  function isDirty() {
+    if (isCurrent()) return false;
+    return JSON.stringify(publicItems(collectItems())) !== baseline;
+  }
+  // 1年目の年額。サーバ側（core/incomes.py）と同じ決まりで、
+  // 未完成行・将来開始（2年目以降）・一度だけは null。
+  function firstYearAmount(item) {
+    if (!item._complete || item.item_type === 'once') return null;
+    if (item.item_type === 'from' && item.years > 1) return null;
+    return item.period === 'monthly'
+      ? item.amount_yen * 12 : item.amount_yen;
+  }
+  function annualAmount(item, year) {
+    if (!item._complete) return 0;
+    const annual = item.period === 'monthly'
+      ? item.amount_yen * 12 : item.amount_yen;
+    if (item.item_type === 'periodic') return annual;
+    if (item.item_type === 'until') {
+      return year <= item.years ? annual : 0;
+    }
+    if (item.item_type === 'from') {
+      return year >= item.years ? annual : 0;
+    }
+    return year === item.years ? item.amount_yen : 0;
+  }
+  function growthValue(id) {
+    const v = Number(document.getElementById(id).value);
+    return Number.isFinite(v) ? v : 0;
+  }
+  // 年ごとの合計。配当・分配金にはこの画面だけの上昇率を掛ける。
+  function yearlyTotals(items) {
+    const years = items
+      .filter(i => i._complete && i.years)
+      .map(i => i.years);
+    const last = Math.min(
+      Math.max(30, ...years), 100);
+    const divGrowth = growthValue('income-dividend-growth');
+    const distGrowth = growthValue('income-distribution-growth');
+    const totals = [];
+    for (let year = 1; year <= last; year++) {
+      let total = 0;
+      items.forEach(item => {
+        let amount = annualAmount(item, year);
+        if (item.kind === 'dividend') {
+          amount *= Math.pow(1 + divGrowth / 100, year - 1);
+        } else if (item.kind === 'distribution') {
+          amount *= Math.pow(1 + distGrowth / 100, year - 1);
+        }
+        total += amount;
+      });
+      totals.push(Math.round(total));
+    }
+    return totals;
+  }
+  function updateChart(items) {
+    const totals = yearlyTotals(items);
+    const labels = totals.map((_, i) => (i + 1) + '年目');
+    if (!window.Chart) return;
+    if (chart) {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = totals;
+      chart.update();
+      return;
+    }
+    chart = new Chart(
+      document.getElementById('income-chart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: '年間収入',
+            data: totals,
+            backgroundColor: '{{ income_chart_color }}',
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: v => (v / 10000).toLocaleString('ja-JP')
+                  + '万円',
+              },
+            },
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: ctx => formatYen(ctx.parsed.y),
+              },
+            },
+          },
+        },
+      });
+  }
+  function updateImportedAt(items) {
+    ['dividend', 'distribution'].forEach(kind => {
+      const item = items.find(i => i.kind === kind);
+      const el = document.getElementById(
+        'income-' + kind + '-imported-at');
+      if (el) {
+        el.textContent = item && item.imported_at
+          ? item.imported_at.slice(0, 16).replace('T', ' ')
+          : '―';
+      }
+    });
+  }
+  function refresh() {
+    const collected = collectItems();
+    let subtotal = 0;
+    let onceTotal = 0;
+    const rowList = rows();
+    collected.items.forEach((item, i) => {
+      const firstYear = firstYearAmount(item);
+      subtotal += firstYear || 0;
+      if (item._complete && item.item_type === 'once') {
+        onceTotal += item.amount_yen;
+      }
+      const annual = rowList[i].querySelector('.expense-annual');
+      if (annual) {
+        annual.textContent = firstYear === null
+          ? '―' : formatYen(firstYear);
+      }
+    });
+    document.getElementById('income-subtotal').textContent =
+      formatYen(subtotal);
+    document.getElementById('income-once-total').textContent =
+      onceTotal
+        ? '一度だけの収入 合計 ' + formatYen(onceTotal)
+          + '（小計に含めません）'
+        : '';
+    document.getElementById('saved-income-save-as').disabled =
+      collected.incomplete;
+    document.getElementById('saved-income-overwrite').disabled =
+      isCurrent() || collected.incomplete;
+    document.getElementById('saved-income-delete').disabled =
+      isCurrent();
+    document.getElementById('income-dirty').hidden = !isDirty();
+    updateChart(collected.items);
+  }
+  function refreshSection() {
+    rows().forEach((row, i) =>
+      row.classList.toggle('alt', i % 2 === 1));
+  }
+  function applyRowLabels(row) {
+    const state = rowState(row);
+    const displayName = state.name.trim() || '新しい項目';
+    const type = row.querySelector('[data-field="item_type"]');
+    if (type) {
+      type.setAttribute('aria-label', displayName + 'のタイプ');
+    }
+    row.querySelectorAll('[data-detail-cell] [data-field]')
+      .forEach(el => {
+        const suffix = el.dataset.field === 'years' ? 'の年数'
+          : el.dataset.field === 'period' ? 'の払い方' : 'の金額';
+        el.setAttribute('aria-label', displayName + suffix);
+      });
+    const del = row.querySelector('[data-delete-id]');
+    if (del) {
+      del.dataset.deleteName = displayName;
+      del.setAttribute('aria-label', displayName + 'を削除する');
+    }
+  }
+
+  let saveChain = Promise.resolve();
+  function enqueueSave(run) {
+    saveChain = saveChain.then(run, run);
+  }
+  async function api(method, url, payload, failure) {
+    let r;
+    try {
+      r = await fetch(url, {
+        method,
+        headers: {'Content-Type': 'application/json'},
+        body: payload === undefined
+          ? undefined : JSON.stringify(payload),
+      });
+    } catch (err) {
+      throw new Error(
+        '保存できませんでした。通信状態を確認してください。');
+    }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      throw new Error(apiFailureMessage(d, r.status, failure));
+    }
+    return d;
+  }
+  async function saveRow(row) {
+    const state = rowState(row);
+    const payload = {
+      name: state.name,
+      amount_yen: state.amount === '' ? null : Number(state.amount),
+      period: state.period || null,
+      item_type: state.item_type || null,
+      years: state.years === '' ? null : Number(state.years),
+    };
+    try {
+      const view = await api(
+        'PUT', '/api/v1/income-items/' + row.dataset.itemId,
+        payload, '保存できませんでした');
+      updateImportedAt(view.items);
+    } catch (err) {
+      errorEl.textContent = err.message;
+      restoreRow(row);
+      refresh();
+      return;
+    }
+    applyRowLabels(row);
+    remember(row);
+    errorEl.textContent = '';
+    refresh();
+    showToast('保存しました');
+  }
+
+  section.addEventListener('change', event => {
+    if (event.target === selectEl) {
+      switchDisplay(selectEl);
+      return;
+    }
+    if (event.target.id === 'income-dividend-growth'
+        || event.target.id === 'income-distribution-growth') {
+      refresh();
+      return;
+    }
+    const row = event.target.closest('tr.income-row[data-item-id]');
+    if (!row) return;
+    if (event.target.dataset.field === 'item_type') {
+      syncState(row);
+      buildDetail(row);
+    } else {
+      syncState(row);
+    }
+    let invalid = false;
+    row.querySelectorAll('[data-detail-cell] input')
+      .forEach(el => { if (!el.checkValidity()) invalid = true; });
+    if (invalid) {
+      errorEl.textContent =
+        '入力内容が正しくありません。値を確認して再度入力してください。';
+      restoreRow(row);
+      refresh();
+      return;
+    }
+    if (isCurrent()) {
+      enqueueSave(() => saveRow(row));
+    } else {
+      applyRowLabels(row);
+      remember(row);
+      errorEl.textContent = '';
+      refresh();
+    }
+  });
+  // 上昇率は入力中もグラフへ追随させる（保存はしない）。
+  section.addEventListener('input', event => {
+    if (event.target.id === 'income-dividend-growth'
+        || event.target.id === 'income-distribution-growth') {
+      refresh();
+    }
+  });
+
+  function insertRow(btn, item) {
+    const tpl = section.querySelector('[data-row-template]');
+    const row = tpl.content.firstElementChild.cloneNode(true);
+    row.dataset.itemId = item.id;
+    row.dataset.kind = item.kind || 'custom';
+    const name = row.querySelector('[data-field="name"]');
+    name.value = item.name || '';
+    const del = row.querySelector('[data-delete-id]');
+    del.dataset.deleteId = item.id;
+    del.dataset.deleteName = '新しい項目';
+    del.setAttribute('aria-label', '新しい項目を削除する');
+    row.querySelector('.expense-annual').dataset.annualFor = item.id;
+    btn.closest('tr').before(row);
+    remember(row);
+    refreshSection();
+    refresh();
+    name.focus();
+  }
+  async function addRow(btn) {
+    if (isCurrent()) {
+      await withBusy(btn, async () => {
+        try {
+          const item = await api(
+            'POST', '/api/v1/income-items', {},
+            '追加できませんでした');
+          insertRow(btn, item);
+        } catch (err) {
+          errorEl.textContent = err.message;
+        }
+      });
+    } else {
+      draftRowSeq += 1;
+      insertRow(btn, {id: 'draft-' + draftRowSeq, kind: 'custom',
+                      name: ''});
+    }
+  }
+  async function deleteRow(row, btn) {
+    const name = btn.dataset.deleteName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '年間収入項目を削除しますか？',
+        message: name + ' を削除します。',
+        okText: '削除する', cancelText: 'キャンセル',
+        danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/income-items/' + btn.dataset.deleteId,
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(
+              d, r.status, '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: name + ' を削除しました。',
+    });
+    if (!done) return;
+    row.remove();
+    refreshSection();
+    document.getElementById('income-add').focus();
+    refresh();
+  }
+  // 取り込み：現在の年間収入ではサーバへ反映し、保存済み表示中は
+  // 現在の予想額だけを下書きへ入れる（現在の年間収入は変えない）。
+  async function importForecast(kind, btn) {
+    await saveChain;
+    await withBusy(btn, async () => {
+      try {
+        if (isCurrent()) {
+          const view = await api(
+            'POST', '/api/v1/income-items/import-' + kind, {},
+            '取り込めませんでした');
+          const item = view.items.find(i => i.kind === kind);
+          setFixedAmount(kind, item.amount_yen);
+          updateImportedAt(view.items);
+        } else {
+          const values = await api(
+            'GET', '/api/v1/income-items/forecast-values',
+            undefined, '取り込めませんでした');
+          setFixedAmount(kind, values[kind + '_yen']);
+        }
+        errorEl.textContent = '';
+        refresh();
+        showToast(FIXED_NAMES[kind] + 'へ取り込みました');
+      } catch (err) {
+        errorEl.textContent = err.message;
+      }
+    });
+  }
+  function setFixedAmount(kind, amount) {
+    rows().forEach(row => {
+      if (row.dataset.kind !== kind) return;
+      row.dataset.stateAmount = String(amount);
+      const input = row.querySelector('[data-field="amount_yen"]');
+      if (input) input.value = amount;
+      remember(row);
+    });
+  }
+
+  async function switchState(targetId) {
+    await saveChain;
+    const url = '/assets/income'
+      + (targetId
+        ? '?saved_state_id=' + encodeURIComponent(targetId) : '');
+    const r = await fetch(url);
+    if (!r.ok) {
+      const d = await r.json().catch(() => ({}));
+      throw new Error(apiFailureMessage(
+        d, r.status, '表示を切り替えられませんでした'));
+    }
+    const html = await r.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const next = doc.querySelector('[data-income-body]');
+    section.querySelector('[data-income-body]')
+      .replaceWith(document.importNode(next, true));
+    selectedId = targetId;
+    selectedName = selectEl.options[selectEl.selectedIndex]
+      .textContent;
+    rememberAll();
+    baseline = isCurrent() ? null
+      : JSON.stringify(publicItems(collectItems()));
+    updateImportedAt(collectItems().items.map(item => ({
+      kind: item.kind, imported_at: null})));
+    if (isCurrent()) {
+      // 現在の年間収入へ戻したら取り込み時点を読み直す。
+      try {
+        const view = await api(
+          'GET', '/api/v1/income-items', undefined,
+          '読み込めませんでした');
+        updateImportedAt(view.items);
+      } catch (err) { /* 表示は切り替え済みのため無視する */ }
+    }
+    errorEl.textContent = '';
+    refresh();
+  }
+  async function switchDisplay(select) {
+    const targetId = select.value;
+    if (targetId === selectedId) return;
+    if (isDirty()) {
+      const ok = await showDialog({
+        title: '未保存の変更を破棄しますか？',
+        message: '「' + selectedName
+          + '」への変更はまだ保存されていません。'
+          + '切り替えると、この変更は破棄されます。'
+          + '（年間収入だけが切り替わります）',
+        okText: '破棄して切り替える', cancelText: 'キャンセル'});
+      if (!ok) {
+        select.value = selectedId;
+        return;
+      }
+    }
+    try {
+      await switchState(targetId);
+    } catch (err) {
+      select.value = selectedId;
+      errorEl.textContent = err.message;
+    }
+  }
+
+  async function openSaveAs() {
+    await saveChain;
+    if (collectItems().incomplete) return;
+    saveAsName.value = '';
+    saveAsError.textContent = '';
+    openFormDialog(saveAsDialog);
+    saveAsName.focus();
+  }
+  document.getElementById('saved-income-save-as-cancel')
+    .addEventListener('click', () => closeFormDialog(saveAsDialog));
+  async function submitSaveAs() {
+    const name = saveAsName.value.trim();
+    if (!name) {
+      saveAsError.textContent = '名前を入力してください。';
+      saveAsName.focus();
+      return;
+    }
+    const collected = collectItems();
+    if (collected.incomplete) {
+      closeFormDialog(saveAsDialog);
+      refresh();
+      return;
+    }
+    const items = publicItems(collected);
+    const btn = document.getElementById('saved-income-save-as');
+    await withBusy(btn, async () => {
+      let d;
+      try {
+        d = await api('POST', '/api/v1/saved-income-states',
+                      {name, items}, '保存できませんでした');
+      } catch (err) {
+        saveAsError.textContent = err.message;
+        return;
+      }
+      const option = document.createElement('option');
+      option.value = String(d.id);
+      option.textContent = d.name;
+      selectEl.appendChild(option);
+      selectEl.value = String(d.id);
+      selectedId = String(d.id);
+      selectedName = d.name;
+      baseline = JSON.stringify(items);
+      closeFormDialog(saveAsDialog);
+      refresh();
+      showToast('「' + d.name + '」を保存しました');
+    });
+  }
+  document.getElementById('saved-income-save-as-submit')
+    .addEventListener('click', submitSaveAs);
+  document.getElementById('saved-income-save-as-form')
+    .addEventListener('submit', event => {
+      event.preventDefault();
+      submitSaveAs();
+    });
+
+  async function overwrite() {
+    if (isCurrent()) return;
+    const collected = collectItems();
+    if (collected.incomplete) {
+      refresh();
+      return;
+    }
+    const items = publicItems(collected);
+    const btn = document.getElementById('saved-income-overwrite');
+    await withBusy(btn, async () => {
+      try {
+        await api(
+          'PUT',
+          '/api/v1/saved-income-states/'
+            + encodeURIComponent(selectedId),
+          {items}, '保存できませんでした');
+      } catch (err) {
+        errorEl.textContent = err.message;
+        return;
+      }
+      baseline = JSON.stringify(items);
+      errorEl.textContent = '';
+      refresh();
+      showToast('「' + selectedName + '」を上書き保存しました');
+    });
+    refresh();
+  }
+  async function deleteState() {
+    if (isCurrent()) return;
+    const stateId = selectedId;
+    const name = selectedName;
+    const done = await runDeleteFlow({
+      enabled: true,
+      confirm: () => showDialog({
+        title: '保存した年間収入を削除しますか？',
+        message: '「' + name + '」を削除します。'
+          + 'この操作は戻せません。現在の年間収入には'
+          + '影響しません。',
+        okText: '削除する', cancelText: 'キャンセル',
+        danger: true}),
+      action: async () => {
+        const r = await fetch(
+          '/api/v1/saved-income-states/'
+            + encodeURIComponent(stateId),
+          {method: 'DELETE'});
+        if (r.status !== 204) {
+          const d = await r.json().catch(() => ({}));
+          await showDialog({
+            title: 'エラー',
+            message: apiFailureMessage(
+              d, r.status, '削除できませんでした')});
+          return false;
+        }
+        return true;
+      },
+      resultTitle: '削除しました',
+      resultMessage: '「' + name + '」を削除しました。',
+    });
+    if (!done) return;
+    const option = selectEl.querySelector(
+      'option[value="' + stateId + '"]');
+    if (option) option.remove();
+    selectEl.value = '';
+    try {
+      await switchState('');
+    } catch (err) {
+      errorEl.textContent = err.message;
+    }
+  }
+
+  section.addEventListener('click', async event => {
+    const addBtn = event.target.closest('#income-add');
+    if (addBtn) {
+      await addRow(addBtn);
+      return;
+    }
+    const delBtn = event.target.closest('[data-delete-id]');
+    if (delBtn) {
+      const row = delBtn.closest('tr.income-row[data-item-id]');
+      if (isCurrent()) {
+        await deleteRow(row, delBtn);
+      } else {
+        row.remove();
+        refreshSection();
+        document.getElementById('income-add').focus();
+        refresh();
+      }
+      return;
+    }
+    if (event.target.closest('#income-import-dividend')) {
+      await importForecast(
+        'dividend',
+        document.getElementById('income-import-dividend'));
+      return;
+    }
+    if (event.target.closest('#income-import-distribution')) {
+      await importForecast(
+        'distribution',
+        document.getElementById('income-import-distribution'));
+      return;
+    }
+    if (event.target.closest('#saved-income-save-as')) {
+      await openSaveAs();
+      return;
+    }
+    if (event.target.closest('#saved-income-overwrite')) {
+      await overwrite();
+      return;
+    }
+    if (event.target.closest('#saved-income-delete')) {
+      await deleteState();
+    }
+  });
+
+  rememberAll();
+  updateImportedAt([
+    {% for item in income["items"] if item.kind in ("dividend", "distribution") %}
+    {kind: '{{ item.kind }}',
+     imported_at: {{ (item.imported_at.isoformat() if item.imported_at else none)|tojson }}},
+    {% endfor %}
+  ]);
+  refresh();
+})();
+</script>

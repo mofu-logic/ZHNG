@@ -1,9 +1,12 @@
 """資産推移グラフの組み合わせの保存と表示組み立て。
 
-保存した資産と費用の組み合わせから、100歳までの総資産の推移を
-描く（Issue #860、ADR 045）。組み合わせは、資産／生活費／
-住居費・個別費用／税・社会保険の保存済みへの参照（未選択は
-「現在の○○」）と、試算の前提を組み合わせごとに持つ。保存済み
+保存した資産と費用と年間収入の組み合わせから、100歳までの
+総資産の推移を描く（Issue #860、ADR 045）。組み合わせは、
+資産／年間収入／生活費／住居費・個別費用／税・社会保険の
+保存済みへの参照（未選択は「現在の○○」）と、試算の前提を
+組み合わせごとに持つ。配当・分配金の上昇率は前提の運用側に
+持ち、資産と収入画面の表示用上昇率とは連動しない
+（Issue #1008）。保存済み
 の内容は複製せず参照のまま使うため、上書き保存は次回表示で
 反映され、削除された保存を選んでいた組み合わせは「現在の○○」
 へ戻して知らせる。試算計算そのものは asset_trend が持つ。
@@ -12,8 +15,10 @@ from app.config import INDUSTRY_PALETTE
 from app.core import assets as assets_core
 from app.core import expenses as expenses_core
 from app.core.asset_trend import annual_yen, simulate
+from app.core import incomes as incomes_core
 from app.core.saved_asset_states import CURRENT_ASSET_NAME
 from app.core.saved_expense_states import current_name
+from app.core.saved_income_states import CURRENT_INCOME_NAME
 
 MAX_COMBINATIONS = 5
 # 線の破線パターンはモックの5本分。色は DESIGN.md の
@@ -36,6 +41,7 @@ _EDITING_KEY = "asset_trend_editing_combination_id"
 # 組み合わせの選択欄（保存済みへの参照）。分類と表示名を持つ。
 _SELECTIONS = (
     ("asset_state_id", "asset", CURRENT_ASSET_NAME),
+    ("income_state_id", "income", CURRENT_INCOME_NAME),
     ("living_expense_state_id", "living_expenses",
      current_name("living_expenses")),
     ("housing_expense_state_id", "housing_individual",
@@ -44,12 +50,13 @@ _SELECTIONS = (
      current_name("tax_social_insurance")),
 )
 _COMBO_COLUMNS = (
-    "name", "is_visible", "asset_state_id",
+    "name", "is_visible", "asset_state_id", "income_state_id",
     "living_expense_state_id", "housing_expense_state_id",
     "tax_expense_state_id", "start_age", "yield_main_percent",
     "yield_pension_percent", "cash_reserve_yen",
     "inflation_living_housing_percent", "inflation_tax_percent",
     "pension_start_age", "contribution_end_age",
+    "dividend_growth_percent", "distribution_growth_percent",
 )
 # 初回だけ用意する組み合わせ（モックの初期表示）。選択はすべて
 # 「現在の○○」で、運用利回りだけが違う2本を両方表示する。
@@ -66,6 +73,9 @@ _DEFAULT_ASSUMPTIONS = {
     "inflation_tax_percent": 0.5,
     "pension_start_age": 65,
     "contribution_end_age": 60,
+    # 配当・分配金の上昇率の初期値は0%（Issue #1008）。
+    "dividend_growth_percent": 0.0,
+    "distribution_growth_percent": 0.0,
 }
 
 
@@ -117,7 +127,11 @@ def _saved_options(conn):
         "SELECT id, category, name FROM saved_expense_states"
         " ORDER BY id"
     ).fetchall()
-    options = {"asset": [dict(row) for row in assets]}
+    incomes = conn.execute(
+        "SELECT id, name FROM saved_income_states ORDER BY id"
+    ).fetchall()
+    options = {"asset": [dict(row) for row in assets],
+               "income": [dict(row) for row in incomes]}
     for category in expenses_core.CATEGORY_KEYS:
         options[category] = [
             {"id": row["id"], "name": row["name"]}
@@ -220,6 +234,22 @@ def _expense_items(conn, category, state_id):
     return [dict(row) for row in rows]
 
 
+def _income_items(conn, state_id):
+    if state_id is None:
+        incomes_core.ensure_defaults(conn)
+        rows = conn.execute(
+            "SELECT kind, name, amount_yen, period, item_type, years"
+            " FROM income_items"
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT kind, name, amount_yen, period, item_type, years"
+            " FROM saved_income_state_items WHERE state_id = %s",
+            (state_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def _annual_total(items):
     return sum(annual_yen(i["amount_yen"], i["period"])
                for i in items)
@@ -244,8 +274,13 @@ def _simulate_combo(conn, combo, cache):
         "housing_individual", combo["housing_expense_state_id"])
     tax = expense_items(
         "tax_social_insurance", combo["tax_expense_state_id"])
+    income_key = ("income", combo["income_state_id"])
+    if income_key not in cache:
+        cache[income_key] = _income_items(
+            conn, combo["income_state_id"])
     return simulate(asset, _annual_total(living), housing,
-                    _annual_total(tax), combo)
+                    _annual_total(tax), combo,
+                    income_items=cache[income_key])
 
 
 def _selection_label(combo, options):
@@ -330,6 +365,7 @@ def _table_rows(editing_rows, visible):
             "year_index": row["year_index"],
             "expense_yen": row["expense_yen"],
             "pension_income_yen": row["pension_income_yen"],
+            "annual_income_yen": row["annual_income_yen"],
             "totals": totals,
         })
     return rows

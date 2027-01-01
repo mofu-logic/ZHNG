@@ -362,7 +362,7 @@ def test_page_menu_notes_and_no_mock_text(client):
         html.index('href="/asset-trend-graph"') < \
         html.index('href="/settings"')
     assert "資産推移グラフ" in html
-    assert "保存した資産と費用の組み合わせから、100歳までの" \
+    assert "保存した資産と費用と年間収入の組み合わせから、100歳までの" \
         "総資産の推移を描きます。" in html
     assert "グラフに表示：" in html
     # 短縮ラベル（#893、属性行）。旧文言のラベルが残っていないこと。
