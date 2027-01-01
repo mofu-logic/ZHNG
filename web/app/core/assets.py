@@ -253,7 +253,7 @@ def delete_item(conn, item_id):
 def holdings_value_yen(conn):
     """保有株の評価額合計（最新株価×保有株数、株価未取得は除く）。
 
-    保有銘柄一覧の評価額合計と同じ定義。円未満は四捨五入する。
+    銘柄一覧の保有モードの評価額合計と同じ定義。円未満は四捨五入する。
     """
     row = conn.execute(
         "SELECT COALESCE(sum(l.price * h.shares), 0) AS total"

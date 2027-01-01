@@ -1,6 +1,6 @@
 """保有銘柄一覧のインポートダイアログ「時点確認」の文言確認（Playwright）。
 
-docs/screens/holdings.md（決定、2026-12-07）どおり、見出し・説明・
+docs/screens/stock-list.md（決定、2026-12-07）どおり、見出し・説明・
 選択肢ラベルの「一覧」が「CSV」に揃っていることを、実ブラウザで
 ダイアログを開いて確認する。静的HTMLの文字列検証は
 tests/test_holdings_import.py 側が担い、こちらは表示された文言を見る。

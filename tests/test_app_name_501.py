@@ -13,10 +13,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 PAGES = {
     "/summary": "サマリー",
-    "/": "保有銘柄一覧",
+    "/stocks/holdings": "銘柄一覧",
+    "/stocks/benefits": "銘柄一覧",
+    "/stocks/all": "銘柄一覧",
     "/orders-and-stock-events": "注文と株式イベント",
     "/benefit-memos": "優待メモ",
-    "/candidates": "購入候補",
+    "/stocks/candidates": "銘柄一覧",
     "/ai-screening": "AIスクリーニング",
     "/assets": "資産と収入",
     "/expenses": "費用と税金",

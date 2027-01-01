@@ -104,12 +104,11 @@ def test_stock_list_view_unions_and_hides_created_on(client, db):
 
 
 def test_list_queries_use_view_and_lateral_fence(db):
-    from app.core import candidates
-    from app.routes.pages import dashboard
+    from app.core import candidates, stock_list
 
-    assert "stock_list_view" in dashboard._SELECT_SQL
-    assert "LEFT JOIN LATERAL" in dashboard._SELECT_SQL
-    assert "OFFSET 0" in dashboard._SELECT_SQL
+    assert "stock_list_view" in stock_list._SELECT_SQL
+    assert "LEFT JOIN LATERAL" in stock_list._SELECT_SQL
+    assert "OFFSET 0" in stock_list._SELECT_SQL
 
     captured = []
 
@@ -150,9 +149,9 @@ def test_holdings_benefit_columns_and_mode_tabs(client, db):
     assert "登録日" not in headers
     assert "1株配当（会社予想）" not in headers
     assert "配当予想の開示日" not in headers
-    # 表示モードのタブ（通常が初期選択）。
-    assert 'data-display-mode="normal"' in page
-    assert 'data-display-mode="benefit"' in page
+    # モードタブはモードURLへのリンク（保有が現在）。
+    assert 'href="/stocks/holdings"' in page
+    assert 'href="/stocks/benefits"' in page
     # 優待内容の横の公式リンクと権利確定月の表示。
     assert "3月・9月" in page
     assert 'href="https://example.invalid/h"' in page
@@ -163,21 +162,21 @@ def test_holdings_benefit_columns_and_mode_tabs(client, db):
     assert "―" in _table(page, "holdings")
 
 
-def test_holdings_benefit_mode_cookie_hides_kpi_and_trusts(client, db):
+def test_benefits_mode_hides_kpi_and_trusts(client, db):
+    # 優待モード（#1015）: KPI・投信表は出さず、列の初期表示は
+    # 優待列組どおり（口座は隠れ、優待更新日・操作は出る）。
     seed_stock_holding(db)
-    client.cookies.set("mode_holdings", "benefit")
-    page = client.get("/").text
-    assert re.search(r'id="holdings-kpis"[^>]*\bhidden\b', page)
-    assert re.search(r'id="investment-trusts-section"[^>]*\bhidden\b',
-                     page)
-    # 列の初期表示はモード定義どおりサーバ描画に反映される
-    # （口座は優待モードで隠れ、優待更新日は出る）。
+    page = client.get("/stocks/benefits").text
+    assert 'id="holdings-kpis"' not in page
+    assert 'id="investment-trusts-section"' not in page
     style = re.search(
-        r'<style id="holdings-column-style">(.*?)</style>', page, re.S)
+        r'<style id="stock-benefits-column-style">(.*?)</style>',
+        page, re.S)
     assert style
-    headers = _headers(page, "holdings")
+    headers = _headers(page, "stock-benefits")
     hidden_idx = {int(n) for n in re.findall(
-        r"#holdings (?:th|td):nth-child\((\d+)\)", style.group(1))}
+        r"#stock-benefits (?:th|td):nth-child\((\d+)\)",
+        style.group(1))}
     assert headers.index("口座") + 1 in hidden_idx
     assert headers.index("優待更新日") + 1 not in hidden_idx
     assert headers.index("操作") + 1 not in hidden_idx
@@ -195,12 +194,13 @@ def test_saved_columns_cookie_applies_per_mode(client, db):
         r"#holdings (?:th|td):nth-child\((\d+)\)", style.group(1))}
     assert headers.index("証券会社") + 1 in hidden_idx
     # 優待モード側の保存には影響しない（モードごとに保存）。
-    client.cookies.set("mode_holdings", "benefit")
-    page = client.get("/").text
+    page = client.get("/stocks/benefits").text
     style = re.search(
-        r'<style id="holdings-column-style">(.*?)</style>', page, re.S)
+        r'<style id="stock-benefits-column-style">(.*?)</style>',
+        page, re.S)
     hidden_idx = {int(n) for n in re.findall(
-        r"#holdings (?:th|td):nth-child\((\d+)\)", style.group(1))}
+        r"#stock-benefits (?:th|td):nth-child\((\d+)\)",
+        style.group(1))}
     # 証券会社は優待モード定義でも隠れるが、保存由来ではない。
     # 優待モードで通常は出る「権利確定月」は出たまま。
     assert headers.index("権利確定月") + 1 not in hidden_idx
@@ -208,7 +208,6 @@ def test_saved_columns_cookie_applies_per_mode(client, db):
 
 def test_invalid_mode_and_columns_cookies_fall_back(client, db):
     seed_stock_holding(db)
-    client.cookies.set("mode_holdings", "bogus")
     client.cookies.set("columns_holdings_normal", "code,name,bogus")
     page = client.get("/").text
     headers = _headers(page, "holdings")
@@ -233,15 +232,15 @@ def test_candidates_columns_mode_and_csv(client, db):
                   "操作"):
         assert label in headers
     assert headers[-2:] == ["優待更新日", "操作"]
-    assert 'data-display-mode="benefit"' in page
+    assert 'href="/stocks/benefits"' in page
     assert "6月・12月" in page
     # 体感額未入力は「―」（¥0にしない）。
     assert "¥0" not in _table(page, "candidates")
-    # CSVには配当の2項目が残る。
-    csv_text = client.get("/candidates/export.csv").content.decode(
+    # CSVは表示列の品ぞろえ（#1015）。配当の2項目は含めない。
+    csv_text = client.get("/stocks/candidates/export.csv").content.decode(
         "utf-8-sig")
-    assert "1株配当（会社予想）" in csv_text
-    assert "配当予想の開示日" in csv_text
+    assert "1株配当（会社予想）" not in csv_text
+    assert "配当予想の開示日" not in csv_text
 
 
 # ------------------------------------------------- 優待の状態フィルタ
@@ -252,13 +251,13 @@ def test_benefit_status_filter_holdings_and_candidates(client, db):
     _seed_candidate(db, code="8888", status="未設定")
     _seed_candidate(db, code="8887", name="あり候補", status="あり")
     rows = client.get(
-        "/holdings/rows", params={"benefit_status": "未設定"}).text
+        "/stocks/holdings/rows", params={"benefit_status": "未設定"}).text
     assert "未設定銘柄" in rows and "テスト銘柄" not in rows
     rows = client.get(
-        "/candidates/rows", params={"benefit_status": "未設定"}).text
+        "/stocks/candidates/rows", params={"benefit_status": "未設定"}).text
     assert "候補銘柄" in rows and "あり候補" not in rows
     # 旧「優待ありのみ」の保存値・URLは「あり」として効く。
-    rows = client.get("/candidates/rows", params={"benefit": "1"}).text
+    rows = client.get("/stocks/candidates/rows", params={"benefit": "1"}).text
     assert "あり候補" in rows and "候補銘柄" not in rows
     page = client.get("/candidates").text
     assert "優待ありのみ" not in page
@@ -339,6 +338,6 @@ def test_benefit_updated_on_sort_puts_blank_first(client, db):
     db.execute(
         "UPDATE benefits SET benefit_updated_on=NULL WHERE code='9999'")
     db.commit()
-    rows = client.get("/holdings/rows", params={
+    rows = client.get("/stocks/holdings/rows", params={
         "sort": "benefit_updated_on", "dir": "asc"}).text
     assert rows.index("テスト銘柄") < rows.index("日付あり銘柄")

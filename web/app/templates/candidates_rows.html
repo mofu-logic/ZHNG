@@ -21,6 +21,6 @@
       <td class="num" data-v="{{ r.target_price or 0 }}">{{ r.target_price|price }}{% if r.reached %} <span class="tag attention">到達</span>{% endif %}</td>
       <td class="date">{{ r.judgment_updated_on or '―' }}</td>
       <td class="date">{{ r.benefit_updated_on or '―' }}</td>
-      <td class="nowrap"><button type="button" class="rowbtn" data-edit-benefit="{{ r.code }}" data-name="{{ r.name or '' }}" data-benefit-mode-only{% if display_mode != 'benefit' %} hidden{% endif %}>優待を編集</button> <button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
+      <td class="nowrap"><button type="button" class="rowbtn" data-edit-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">編集</button> <button type="button" class="delbtn" data-del-candidate="{{ r.code }}" data-name="{{ r.name or '' }}">削除</button></td>
     </tr>
   {% endfor %}

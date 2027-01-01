@@ -1,0 +1,101 @@
+{# 候補登録フォーム（銘柄一覧の購入候補／すべてモード共通、
+   Issue #1015）。登録後の行の差し替えは画面側の関数
+   （data-on-registered の名前）へ任せる。 #}
+<form class="addform mt-12" id="candidate-form" data-on-registered="{{ candidate_on_registered }}">
+  <label>銘柄コード<input class="input-code" type="text" name="code" id="candidate-code" required placeholder="例：9984" autocomplete="off"></label>
+  <button type="submit" id="candidate-submit" disabled>候補に登録</button>
+  <span class="ml-10" id="candidate-preview"></span>
+</form>
+<script>
+  // 候補登録（購入候補／すべてモード共通）。書き込みは JSON API
+  // （/api/v1）を通し、登録後は画面を再読み込みせず行を差し替える。
+  const candidateForm = document.getElementById('candidate-form');
+  const candidateCodeInput = document.getElementById('candidate-code');
+  const candidatePreview = document.getElementById('candidate-preview');
+  const candidateSubmitBtn = document.getElementById('candidate-submit');
+  let candidatePreviewTimer = null;
+  let candidatePreviewSeq = 0;
+
+  // Name resolution for the register form (DESIGN.md 銘柄コードの
+  // 入力): a code that cannot be resolved keeps the submit button
+  // disabled so a mistyped code cannot be registered.
+  candidateCodeInput.addEventListener('input', () => {
+    const code = candidateCodeInput.value.trim().toUpperCase();
+    clearTimeout(candidatePreviewTimer);
+    candidateSubmitBtn.disabled = true;
+    if (!/^[0-9A-Z]{4,5}$/.test(code)) {
+      candidatePreview.textContent = '';
+      return;
+    }
+    candidatePreview.innerHTML = '<span class="note">確認中…</span>';
+    const seq = ++candidatePreviewSeq;
+    candidatePreviewTimer = setTimeout(async () => {
+      try {
+        const r = await fetch('/api/v1/stocks/resolve/' + encodeURIComponent(code));
+        if (seq !== candidatePreviewSeq) return;
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          if (seq !== candidatePreviewSeq) return;
+          candidatePreview.innerHTML = '';
+          const errSpan = document.createElement('span');
+          errSpan.className = 'inline-error';
+          errSpan.textContent = apiFailureMessage(err, r.status, '銘柄を取得できませんでした');
+          candidatePreview.appendChild(errSpan);
+          return;
+        }
+        const d = await r.json();
+        if (seq !== candidatePreviewSeq) return;
+        candidatePreview.innerHTML = '';
+        const name = document.createElement('span');
+        name.className = 'preview-name';
+        name.textContent = d.name || code;
+        candidatePreview.appendChild(name);
+        candidateSubmitBtn.disabled = false;
+      } catch (e) {
+        if (seq === candidatePreviewSeq) candidatePreview.textContent = '';
+      }
+    }, 400);
+  });
+
+  candidateForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = candidateCodeInput.value.trim().toUpperCase();
+    let registered = false;
+    await withBusy(candidateSubmitBtn, async () => {
+    try {
+      const r = await fetch('/api/v1/candidates', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({code}),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 201) {
+        await showDialog({
+          title: '登録しました',
+          message: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。' + (d.price_is_prev_close ? '現在値が表示されていないため、前日終値で登録しました。' : ''),
+          kind: 'result',
+          toastMessage: (d.code || code) + ' ' + (d.name || '') + ' を登録しました。',
+        });
+        // 再読み込みせずその場で行を差し替える（#832。再読み込みは
+        // 画面切り替えのクロスフェードとスクロールの跳びでブレて
+        // 見えるため）。差し替えは画面側の関数へ任せる。
+        candidateCodeInput.value = '';
+        candidatePreview.textContent = '';
+        registered = true;
+        const onRegistered = window[candidateForm.dataset.onRegistered];
+        if (onRegistered) await onRegistered(d);
+        return;
+      }
+      await showDialog({
+        title: r.status === 409 ? '登録済みの銘柄です' : '登録できませんでした',
+        message: d.detail || ('エラーが発生しました（' + r.status + '）'),
+      });
+    } catch (err) {
+      await showDialog({title: '登録できませんでした', message: '通信エラーが発生しました。'});
+    }
+    }, '取得中…');
+    // withBusy がボタンを有効に戻すため、登録後は無効化し直す
+    // （コード未入力の初期状態に合わせる）。
+    if (registered) candidateSubmitBtn.disabled = true;
+  });
+</script>

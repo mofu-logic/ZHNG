@@ -35,7 +35,7 @@
    - 0株登録の応答にも指定した broker を入れる（保有行は
      残らず、0株の基点イベントは指定証券会社のキーに置く）。
 
-3. 画面仕様 docs/screens/holdings.md の「ダイアログの入力項目」
+3. 画面仕様 docs/screens/stock-list.md の「ダイアログの入力項目」
    が、追加ダイアログの証券会社（必須・証券会社→口座の並び・
    未登録時は設定画面へ案内して追加不可）を実態どおりに記す。
 
@@ -379,10 +379,10 @@ def test_add_holding_zero_shares_response_carries_broker(client, db):
 
 def test_holdings_screen_doc_describes_add_dialog_broker():
     doc = (Path(__file__).resolve().parent.parent
-           / "docs" / "screens" / "holdings.md").read_text(
+           / "docs" / "screens" / "stock-list.md").read_text(
                encoding="utf-8")
     m = re.search(r"### ダイアログの入力項目(.*?)(?:\n## |\Z)", doc, re.S)
-    assert m, "docs/screens/holdings.md にダイアログの入力項目がありません"
+    assert m, "docs/screens/stock-list.md にダイアログの入力項目がありません"
     section = m.group(1)
     assert "証券会社" in section, (
         "追加ダイアログの証券会社が画面仕様に記されていません")

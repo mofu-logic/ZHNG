@@ -1,7 +1,7 @@
 """保有銘柄一覧の是正（画面名・買付日列削除・主アクション配置・
 ラジオ/チェックボックスのラベル型・追加フォームの名前解決）。
 
-仕様の正本は docs/screens/holdings.md と DESIGN.md。本ファイルは
+仕様の正本は docs/screens/stock-list.md と DESIGN.md。本ファイルは
 次の5点を固定する:
 
 1. 画面名「保有株一覧」→「保有銘柄一覧」（サイドバー、master の
@@ -45,13 +45,13 @@ APP_CSS = REPO_ROOT / "web" / "app" / "static" / "app.css"
 def test_sidebar_uses_new_screen_name(client, db):
     seed_settings(db)
     page = client.get("/").text
-    assert 'title="保有銘柄一覧"' in page
-    assert '<span class="side-label">保有銘柄一覧</span>' in page
+    assert 'title="銘柄一覧"' in page
+    assert '<span class="side-label">銘柄一覧</span>' in page
     assert "保有株一覧" not in page
 
 
 def test_dashboard_docstring_uses_new_screen_name():
-    assert "保有銘柄一覧" in DASHBOARD_PY.read_text(encoding="utf-8")
+    assert "銘柄一覧" in DASHBOARD_PY.read_text(encoding="utf-8")
     assert "保有株一覧" not in DASHBOARD_PY.read_text(encoding="utf-8")
 
 
@@ -92,7 +92,7 @@ def test_purchase_date_sort_falls_back_to_default(client, db):
     seed_settings(db)
     seed_stock_holding(db, code="9999")
     seed_stock_holding(db, code="1111", name="別銘柄")
-    r = client.get("/holdings/rows?sort=purchase_date&dir=desc")
+    r = client.get("/stocks/holdings/rows?sort=purchase_date&dir=desc")
     assert r.status_code == 200
     # 既定の並び（銘柄コード順）になる
     assert r.text.index("1111") < r.text.index("9999")

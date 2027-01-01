@@ -42,10 +42,13 @@ def test_shared_helper_wraps_start_view_transition():
 
 
 def test_display_mode_switch_uses_view_transition():
+    # 銘柄一覧のモード切替はモードURLへのリンク遷移（#1015）。
+    # cross-document の View Transitions（@view-transition）が効く。
     base = _read(BASE_HTML)
-    # 表示モードのクリック処理が共通ヘルパーを通る（保有・候補共通）。
-    click = base.split("button[data-display-mode]")[-1]
-    assert "withViewTransition" in click.split("applyColumnVisibility();")[0]         or "withViewTransition(() =>" in click
+    assert "@view-transition { navigation: auto; }" in base
+    tabs = _read(REPO_ROOT / "web" / "app" / "templates"
+                 / "_stock_list_tabs.html")
+    assert 'href="{{ m.path }}"' in tabs
 
 
 def test_orders_tab_switch_uses_view_transition():

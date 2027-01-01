@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 def test_sidebar_and_table_and_action_position(page, app_server):
     page.goto(app_server + "/")
     # 1. 画面名
-    expect(page.locator(".side-label", has_text="保有銘柄一覧")).to_have_count(1)
+    expect(page.locator(".side-label", has_text="銘柄一覧")).to_have_count(1)
     # 2. 買付日列が無い
     headers = page.locator("#holdings thead th").all_text_contents()
     assert "買付日" not in [h.strip() for h in headers]

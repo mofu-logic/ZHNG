@@ -58,14 +58,12 @@ def test_holdings_mode_switch_hides_scrollbar(page, app_server):
     page.goto(app_server + "/")
     expect(page.locator("#holdings tbody tr")).to_have_count(3)
     _assert_table_scrollable_without_bar(
-        page, "#holdings", "保有銘柄一覧（通常モード）")
+        page, "#holdings", "銘柄一覧（保有モード）")
 
-    page.locator(
-        '[data-display-mode-tabs="holdings"]'
-        ' button[data-display-mode="benefit"]').click()
+    page.locator('a.tab[href="/stocks/benefits"]').click()
     expect(page.locator("#holdings-kpis")).to_be_hidden()
     _assert_table_scrollable_without_bar(
-        page, "#holdings", "保有銘柄一覧（優待モード）")
+        page, "#stock-benefits", "銘柄一覧（優待モード）")
 
     # ページ本体とサイドバーもバーなしでスクロールできる。
     for selector, label in (("html", "ページ本体"),
@@ -92,14 +90,12 @@ def test_candidates_mode_switch_hides_scrollbar(page, app_server):
     page.goto(app_server + "/candidates")
     expect(page.locator("#candidates")).to_be_visible()
     _assert_table_scrollable_without_bar(
-        page, "#candidates", "購入候補（通常モード）")
-    page.locator(
-        '[data-display-mode-tabs="candidates"]'
-        ' button[data-display-mode="benefit"]').click()
+        page, "#candidates", "銘柄一覧（購入候補モード）")
+    page.locator('a.tab[href="/stocks/benefits"]').click()
     expect(page.locator(
-        "#candidates thead th", has_text="優待更新日")).to_be_visible()
+        "#stock-benefits thead th", has_text="優待更新日")).to_be_visible()
     _assert_table_scrollable_without_bar(
-        page, "#candidates", "購入候補（優待モード）")
+        page, "#stock-benefits", "銘柄一覧（優待モード）")
 
 
 def test_future_scroll_areas_hide_scrollbar(page, app_server):

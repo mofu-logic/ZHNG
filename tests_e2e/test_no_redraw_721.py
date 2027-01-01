@@ -1,7 +1,7 @@
 """Issue #721: 表示後の再描画が無いことの E2E。
 
 - 保存済みソート（Cookie）は初期描画に反映され、表示後に行を
-  取り直す通信（/candidates/rows）が起きない。
+  取り直す通信（/stocks/candidates/rows）が起きない。
 - 保有銘柄一覧で重複宣言のコンソールエラーが出ず、保有銘柄の
   追加・インポート、投資信託のインポートのダイアログが開く。
 - AIスクリーニング表示直後のレイアウトシフトが無い。
@@ -31,7 +31,7 @@ def _codes(page, table):
 def test_saved_sort_renders_initially_without_refetch(
         page, app_server, db_url):
     _add_candidates(db_url)
-    page.goto(app_server + "/candidates")
+    page.goto(app_server + "/stocks/candidates")
     header = page.locator("#candidates thead th", has_text="現在値")
     header.click()  # 昇順
     header.click()  # 降順（保存される）
@@ -41,9 +41,9 @@ def test_saved_sort_renders_initially_without_refetch(
 
     rows_requests = []
     page.on("request", lambda r: rows_requests.append(r.url)
-            if "/candidates/rows" in r.url else None)
+            if "/stocks/candidates/rows" in r.url else None)
     page.goto(app_server + "/summary")
-    page.goto(app_server + "/candidates")
+    page.goto(app_server + "/stocks/candidates")
     page.wait_for_timeout(800)
     assert _codes(page, "candidates") == ["3333", "2222", "1111"]
     assert rows_requests == [], rows_requests
@@ -98,8 +98,8 @@ def test_menu_navigation_fires_view_transition(page, app_server):
     page.goto(app_server + "/summary")
     page.evaluate("localStorage.setItem('vt-count', '0');"
                   "localStorage.setItem('vt-fired', '0')")
-    for href in ("/candidates", "/benefit-memos", "/summary",
-                 "/candidates", "/benefit-memos", "/summary"):
+    for href in ("/stocks/holdings", "/benefit-memos", "/summary",
+                 "/stocks/holdings", "/benefit-memos", "/summary"):
         page.locator(f"#sidebar a[href='{href}']").click()
         page.wait_for_load_state("load")
         page.wait_for_timeout(450)

@@ -340,7 +340,7 @@ def test_candidates_page_hides_indicator_disc_dates(client, db):
     # 出典依存の説明は出さない（#949）
     assert "EDINET" not in page.text
     assert "評価・換算差額等" not in page.text
-    rows = client.get("/candidates/rows")
+    rows = client.get("/stocks/candidates/rows")
     assert rows.status_code == 200, rows.text[:400]
     assert "2026-09-24" not in rows.text
     assert "5.40%" in rows.text
@@ -354,7 +354,7 @@ def test_candidates_page_hides_indicator_disc_dates(client, db):
 def test_candidates_csv_excludes_indicator_disc_dates(client, db):
     # Issue #604: CSV の列は画面と揃えるため開示日列も消える。
     _seed_candidate_with_indicators(db)
-    response = client.get("/candidates/export.csv")
+    response = client.get("/stocks/candidates/export.csv")
     assert response.status_code == 200, response.text[:400]
     rows = list(csv.reader(io.StringIO(
         response.content.decode("utf-8-sig"), newline="")))

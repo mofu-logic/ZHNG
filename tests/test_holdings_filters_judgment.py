@@ -1,11 +1,11 @@
 """保有銘柄一覧の証券会社／売却候補フィルタと判断日の自動更新。
 
-仕様の正本は docs/screens/holdings.md（合意済み）:
+仕様の正本は docs/screens/stock-list.md（合意済み）:
 
 A. フィルタ追加（サーバ側絞り込み、ADR-008）
-- GET /holdings/rows に broker=<証券会社名> を追加: その証券会社
+- GET /stocks/holdings/rows に broker=<証券会社名> を追加: その証券会社
   の保有だけに絞る。未指定・空は絞らない。既存フィルタと AND。
-- GET /holdings/rows に funding=only を追加: 売却候補
+- GET /stocks/holdings/rows に funding=only を追加: 売却候補
   （stock_judgments.funding_target が真）の銘柄だけに絞る。
   未指定・それ以外の値は絞らない。
 - 画面に #f-broker（先頭「すべて」value=""、続いて brokers の
@@ -97,7 +97,7 @@ def _codes(fragment):
 
 
 def _rows(client, **params):
-    r = client.get("/holdings/rows", params=params)
+    r = client.get("/stocks/holdings/rows", params=params)
     assert r.status_code == 200, r.text
     return _codes(r.text)
 

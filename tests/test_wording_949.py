@@ -34,7 +34,7 @@ def test_replacement_explains_missing_data(client, db):
 
 
 def test_screen_specs_follow_wording():
-    for name in ("candidates.md", "ai-screening.md",
+    for name in ("stock-list.md", "ai-screening.md",
                  "data-update.md"):
         text = (REPO_ROOT / "docs" / "screens" / name).read_text(
             encoding="utf-8")

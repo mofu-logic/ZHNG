@@ -804,6 +804,6 @@ def test_docs_follow_edinet_indicator_definitions():
     assert "EDINET" in detail and "評価・換算差額等" in detail
     assert "IFRS" in detail
     candidates = (REPO_ROOT / "docs" / "screens"
-                  / "candidates.md").read_text(encoding="utf-8")
+                  / "stock-list.md").read_text(encoding="utf-8")
     assert "J-Quants財務サマリーから計算" not in candidates
     assert "通期ROE" not in candidates

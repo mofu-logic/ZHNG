@@ -1,7 +1,7 @@
 """Issue #262 単位D: 保有株一覧のフィルタとソートのサーバ側化。
 
 仕様（合意済み）:
-1. フィルタはサーバ側（DB）で絞り込み、GET /holdings/rows が
+1. フィルタはサーバ側（DB）で絞り込み、GET /stocks/holdings/rows が
    条件に合う行フラグメント（<tr> 群）だけを返す。条件の意味は
    現行クライアント側フィルタと同じ:
    - q: 銘柄名・コードの部分一致（大文字小文字を区別しない）
@@ -72,7 +72,7 @@ def _codes(fragment):
 
 
 def _rows(client, **params):
-    r = client.get("/holdings/rows", params=params)
+    r = client.get("/stocks/holdings/rows", params=params)
     assert r.status_code == 200, r.text
     return _codes(r.text)
 
@@ -135,7 +135,7 @@ def test_rows_fragment_is_clean_markup(client, db):
     # 式の断片が本文に漏れたことがある。フラグメントは <tr> から
     # 始まり、式の断片や旧属性を含まないこと。
     _seed(db)
-    r = client.get("/holdings/rows")
+    r = client.get("/stocks/holdings/rows")
     assert r.status_code == 200
     body = r.text.strip()
     assert body.startswith("<tr>"), body[:120]
@@ -203,7 +203,7 @@ def test_dashboard_script_has_no_client_side_row_toggling():
     src = DASHBOARD.read_text(encoding="utf-8")
     assert "dataset.search" not in src
     assert "r.style.display" not in src
-    assert "/holdings/rows" in src
+    assert "/stocks/{{ stock_mode }}/rows?" in src
 
 
 def test_base_shared_sort_defers_to_server_for_marked_tables():

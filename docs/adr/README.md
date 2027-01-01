@@ -61,9 +61,10 @@
 | 046 | [公的年金の受給見込額は円／月で持ち、試算では12倍して年間収入とする](046-public-pension-monthly.md) | Accepted | 2026-12-30 | ADR 018 の Decision 項 3 の単位を置き換え（部分）。Decision 項 3 の繰上げ・繰下げ調整を掛けない点は ADR 048 で置き換え（部分）。「決定しないこと」の繰上げ・繰下げ調整は ADR 048 で決定 |
 | 047 | [ライセンスは AGPL-3.0-or-later とし、同梱第三者物は元のライセンスのまま表示する](047-license-agpl.md) | Accepted | 2026-12-30 |  |
 | 048 | [公的年金の試算では繰上げ・繰下げ調整（月当たり）を掛けた額を年間収入とする](048-public-pension-adjustment.md) | Accepted | 2026-12-30 | ADR 046 の Decision 項 3 の調整を掛けない点と「決定しないこと」の繰上げ・繰下げ調整、ADR 045 の Decision 項 5 の公的年金収入の計算詳細を決定（部分） |
-| 049 | [保有・購入候補の取り出しを共通Viewに寄せ、配当・優待マスタ画面を削除する](049-stock-list-common-view.md) | Accepted | 2026-12-31 |  |
+| 049 | [保有・購入候補の取り出しを共通Viewに寄せ、配当・優待マスタ画面を削除する](049-stock-list-common-view.md) | Accepted | 2026-12-31 | Decision 項 3 の表示モード部分は ADR 055 で置き換え（部分） |
 | 050 | [発行者提出の別書類種別は書類CSVの全行を書類単位で蓄積する](050-edinet-issuer-documents.md) | Accepted | 2027-01-01 | 「決定しないこと」の第三者提出分は ADR 051 で決定 |
 | 051 | [第三者提出の書類種別は対象会社のEDINETコードで対応付けて蓄積する](051-edinet-third-party-documents.md) | Accepted | 2027-01-01 |  |
 | 052 | [資産の推移は株式を再構成し、投資信託は合計の日次記録から描く](052-asset-history-daily-records.md) | Accepted | 2027-01-01 |  |
 | 053 | [蓄積データのAI供給は常時文脈と必要時取得に分け、定性情報は相談で全項目を上限付きで渡す](053-ai-supply-scope.md) | Accepted | 2027-01-01 |  |
 | 054 | [年間収入は資産とは独立に持ち、配当・分配金の上昇率は画面ごとに分ける](054-annual-income.md) | Accepted | 2027-01-02 | ADR 045 の「決定しないこと」の年間収入を決定 |
+| 055 | [保有銘柄一覧と購入候補を「銘柄一覧」の4モードに統合する](055-stock-list-modes.md) | Accepted | 2027-01-02 | ADR 049 の Decision 項 3 の表示モード部分を置き換え（部分） |

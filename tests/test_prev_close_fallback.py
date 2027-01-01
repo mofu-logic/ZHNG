@@ -351,13 +351,13 @@ def test_register_unknown_code_still_502_not_registered(
 
 
 def _name_resolution_handler(page):
-    start = page.index("codeInput.addEventListener")
-    end = page.index("getElementById('candidate-form')", start)
+    start = page.index("candidateCodeInput.addEventListener")
+    end = page.index("candidateForm.addEventListener", start)
     return page[start:end]
 
 
 def _register_handler(page):
-    start = page.index("getElementById('candidate-form')")
+    start = page.index("candidateForm.addEventListener")
     end = page.index("openCandidateEditor", start)
     return page[start:end]
 

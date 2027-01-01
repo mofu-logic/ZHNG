@@ -1,8 +1,0 @@
-{# 表示モード切り替え（通常／優待、Issue #956）。部品目録のタブ
-   （pill形）。切り替えと保存は base.html の共通スクリプトが
-   data-display-mode-table の表に対して行う。 #}
-<div class="tabs" data-display-mode-tabs="{{ mode_table_id }}">
-  <span class="tabs-label">表示モード</span>
-  <button type="button" {% if display_mode == 'normal' %}class="tab active"{% else %}class="tab"{% endif %} data-display-mode="normal">通常</button>
-  <button type="button" {% if display_mode == 'benefit' %}class="tab active"{% else %}class="tab"{% endif %} data-display-mode="benefit">優待</button>
-</div>

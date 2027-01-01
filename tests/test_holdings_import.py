@@ -1076,7 +1076,7 @@ def test_dashboard_import_modal_as_of_question(client, db):
     _seed_broker(db)
     page = client.get("/").text
     modal = _import_modal(page)
-    # Heading and explanation follow docs/screens/holdings.md
+    # Heading and explanation follow docs/screens/stock-list.md
     # (decided 2026-12-07): the wording refers to the CSV, not
     # to "this list".
     assert "このCSVデータはいつの時点のものですか" in modal

@@ -273,7 +273,7 @@ def test_clear_button_keeps_its_217_contract(client, db):
 def test_no_page_template_keeps_its_own_toolbar():
     # Regression pin (already true today): the toolbar lives in
     # the shared base template only.
-    # candidates.html (PR #330 review, docs/screens/candidates.md):
+    # candidates.html (PR #330 review, docs/screens/stock-list.md):
     # spec requires a static .tbltoolbar row with the count at
     # its left end directly above the table; the shared script
     # adopts that sole .fcount child into the toolbar it builds

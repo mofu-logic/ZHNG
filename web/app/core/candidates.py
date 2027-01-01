@@ -62,7 +62,7 @@ _BENEFIT_YIELD_SQL = benefit_yield_sql(
     "snap.dividend_forecast", "v.benefit_value", _CLOSE_SQL,
     premise_shares_sql("v.total_shares"))
 
-# ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補画面の
+# ソート列キー -> ORDER BY 式（Issue #262 単位F、購入候補モードの
 # サーバ側ソート）。数値列は表示文字列ではなく生の値で並べ、
 # 値が無い行は現行のクライアント側ソートの data-v と同じく 0 扱い
 # （現在値は直近の終値・無ければ前日終値、前日比は
@@ -108,7 +108,7 @@ def _order_sql(sort_key, sort_dir):
     return f" ORDER BY {expr} {direction}{nulls}, v.code"
 
 
-# 指標フィルタのキー -> スナップショットの列（購入候補画面の
+# 指標フィルタのキー -> スナップショットの列（購入候補モードの
 # サーバ側フィルタ）。指標の値が無い行は比較が NULL になるため、
 # 条件を指定した場合は自然に対象外になる（0 とみなして含めない）。
 _METRIC_COLUMNS = {

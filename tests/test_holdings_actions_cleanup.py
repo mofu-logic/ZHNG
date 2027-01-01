@@ -110,7 +110,7 @@ def _checked_values(td, input_name):
 
 def test_holdings_row_has_no_action_buttons_or_links(client, db):
     _seed_two_holdings(db)
-    for fragment in (client.get("/holdings/rows").text, client.get("/").text):
+    for fragment in (client.get("/stocks/holdings/rows").text, client.get("/").text):
         row = _row_for(fragment, HELD_CODE)
         buttons = row.find_all("button")
         # #956: 優待モードの「優待を編集」だけは行に置く。
@@ -128,7 +128,7 @@ def test_holdings_row_has_no_action_buttons_or_links(client, db):
 
 def test_holdings_row_name_is_detail_link_in_new_tab(client, db):
     _seed_two_holdings(db)
-    rows_html = client.get("/holdings/rows").text
+    rows_html = client.get("/stocks/holdings/rows").text
     page_html = client.get("/").text
     for code, name in ((HELD_CODE, HELD_NAME), (OTHER_CODE, OTHER_NAME)):
         for fragment in (rows_html, page_html):
@@ -143,7 +143,7 @@ def test_holdings_row_name_is_detail_link_in_new_tab(client, db):
 
 def test_holdings_row_name_link_uses_own_code(client, db):
     _seed_two_holdings(db)
-    row = _row_for(client.get("/holdings/rows").text, OTHER_CODE)
+    row = _row_for(client.get("/stocks/holdings/rows").text, OTHER_CODE)
     links = [a for a in row.find_all("a") if a.get_text(strip=True) == OTHER_NAME]
     assert links and links[0].get("href") == f"/stocks/{OTHER_CODE}"
     assert not [a for a in row.find_all("a") if a.get("href") == f"/stocks/{HELD_CODE}"]

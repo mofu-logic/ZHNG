@@ -67,7 +67,7 @@ def test_history_add_dialog_titles_use_verb_form():
 # ------------------------------------------------- 10. candidates プレビュー失敗
 
 def test_candidates_preview_failure_uses_dekimasen_deshita_form():
-    src = _read("candidates.html")
+    src = _read("_candidate_register.html")
     assert "銘柄が見つかりませんでした" not in src, (
         "名前解決の失敗で「銘柄が見つかりませんでした」を使わない"
     )
@@ -79,12 +79,12 @@ def test_candidates_preview_failure_uses_dekimasen_deshita_form():
     # detail がある場合は detail が優先されるのが共通ヘルパーの
     # 契約で、フォールバック文言は detail が無いときの形を守る）。
     assert "/api/v1/stocks/resolve/" in src, (
-        "candidates.html に銘柄解決への配線がない"
+        "_candidate_register.html に銘柄解決への配線がない"
     )
     m = re.search(
         r"apiFailureMessage\(err, r\.status, '([^']+)'\)", src
     )
-    assert m, "candidates.html に名前解決失敗時の文言がない"
+    assert m, "_candidate_register.html に名前解決失敗時の文言がない"
     fallback = m.group(1)
     assert "できませんでした" in fallback, (
         "名前解決失敗文言は「〜できませんでした」形にする"

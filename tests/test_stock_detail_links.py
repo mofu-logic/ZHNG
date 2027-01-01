@@ -6,7 +6,7 @@
   保有状態の訂正は銘柄詳細画面の役割とする。サマリーの内部リンク
   （銘柄の騰落数・値動きの大きかった銘柄 Top10・配当予想の変化）
   の飛び先を銘柄詳細画面へ切り替える。
-- docs/screens/holdings.md: 行の入口は「履歴」ボタンではなく、
+- docs/screens/stock-list.md: 行の入口は「履歴」ボタンではなく、
   銘柄詳細画面を別タブで開く導線にする。
 - docs/screens/summary.md「内部リンク」: 到達した購入候補→購入候補、
   優待期限アラート→優待メモは従来どおり。「バッチ取得結果」節は
@@ -24,7 +24,7 @@
 
 行の導線は銘柄名リンクであり、リンクテキストは銘柄名で固定
 する。href、別タブ（target="_blank"）、rel="noopener" を確認する。
-行の導線は行フラグメント（GET /holdings/rows、
+行の導線は行フラグメント（GET /stocks/holdings/rows、
 dashboard_rows.html）と一覧ページ本体（GET /）の両方で確認する
 （行はサーバ側で組み立てて差し替える方式のため）。
 
@@ -173,7 +173,7 @@ def test_holdings_row_links_to_stock_detail_in_new_tab(client, db):
     # 行フラグメント: 銘柄名がその銘柄の詳細画面へのリンクになって
     # おり、別タブで開く（target="_blank"、rel="noopener"）。
     _seed_two_holdings(db)
-    rows_html = client.get("/holdings/rows").text
+    rows_html = client.get("/stocks/holdings/rows").text
     for code, name in ((HELD_CODE, HELD_NAME), (OTHER_CODE, OTHER_NAME)):
         links = [
             a for a in _soup(_row_for(rows_html, code)).find_all("a")
@@ -203,7 +203,7 @@ def test_holdings_page_row_links_to_stock_detail_in_new_tab(client, db):
 def test_holdings_row_detail_link_uses_own_code(client, db):
     # 複数行あるとき、各行の銘柄名リンクは自銘柄の詳細を指す。
     _seed_two_holdings(db)
-    rows_html = client.get("/holdings/rows").text
+    rows_html = client.get("/stocks/holdings/rows").text
     row = _row_for(rows_html, OTHER_CODE)
     links = [
         a for a in _soup(row).find_all("a")
@@ -217,7 +217,7 @@ def test_holdings_row_has_no_history_button(client, db):
     # 「履歴」ボタン（保有イベント履歴ダイアログの入口）は行から無くなる。
     _seed_two_holdings(db)
     for html_fragment in (
-        client.get("/holdings/rows").text,
+        client.get("/stocks/holdings/rows").text,
         _row_for(client.get("/").text, HELD_CODE),
     ):
         assert "data-holding-history" not in html_fragment
@@ -232,7 +232,7 @@ def test_holdings_row_has_no_action_buttons(client, db):
     # 「判断の編集」「実績に合わせる」ボタンと「銘柄詳細」リンクは
     # いずれも行から無くなる（導線は銘柄名リンクに一本化）。
     _seed_two_holdings(db)
-    row = _row_for(client.get("/holdings/rows").text, HELD_CODE)
+    row = _row_for(client.get("/stocks/holdings/rows").text, HELD_CODE)
     # #956: 優待モードの「優待を編集」だけは行に置く。
     buttons = _soup(row).find_all("button")
     assert [b.get_text(strip=True) for b in buttons] == ["優待を編集"]

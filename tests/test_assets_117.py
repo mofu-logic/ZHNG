@@ -340,7 +340,7 @@ def test_assets_page(client):
 
 def test_sidebar_has_divider_and_assets_below_candidates(client):
     html = client.get("/assets").text
-    candidates = html.index('href="/candidates"')
+    candidates = html.index('href="/stocks/holdings"')
     divider = html.index("side-divider")
     assets = html.index('href="/assets"')
     settings = html.index('href="/settings"')
