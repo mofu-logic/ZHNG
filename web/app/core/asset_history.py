@@ -155,11 +155,23 @@ def build_asset_history(stock_daily, fund_records, trade_events,
             total = (stock_value or 0) + (fund_value or 0)
             acquisition = ((stock_acquisition or 0)
                            + (fund_acquisition or 0))
-        day_events = [
-            {"label": event["label"], "amount": event["amount"]}
-            for event in trade_events if event["date"] == day
-            and (start is None or event["date"] >= start)
-        ]
+        # 同じ日の同じ種類の出来事は合計して1行にする
+        # （保有状態の記録開始が同日に多数ある場合など）。
+        day_events = []
+        by_label = {}
+        for event in trade_events:
+            if event["date"] != day or \
+                    (start is not None and event["date"] < start):
+                continue
+            existing = by_label.get(event["label"])
+            if existing is None:
+                existing = {"label": event["label"],
+                            "amount": event["amount"]}
+                by_label[event["label"]] = existing
+                day_events.append(existing)
+            elif event["amount"] is not None:
+                existing["amount"] = (
+                    (existing["amount"] or 0) + event["amount"])
         if (fund_acquisition is not None
                 and previous_fund_acquisition is not None
                 and fund_acquisition != previous_fund_acquisition):
@@ -175,6 +187,15 @@ def build_asset_history(stock_daily, fund_records, trade_events,
             "total": total, "acquisition": acquisition,
             "events": day_events,
         })
+
+    # 保有状態の記録が始まる前の、合計が0の日は出さない
+    # （資産が無かった期間として誤認させないため）。期間の
+    # 途中や末尾の0はそのまま出す。
+    while rows and not rows[0]["total"]:
+        # ただし全期間0の場合は最後の1日を残す
+        if len(rows) == 1:
+            break
+        rows.pop(0)
 
     dates, stock_values, fund_values = [], [], []
     total_values, acquisition_values, markers, events = [], [], [], []
@@ -259,17 +280,23 @@ def _key_steps_and_events(conn, code, account_type, broker):
                           if price is not None else None)
                 trades.append({"date": day, "label": label,
                                "amount": amount})
-        elif event.get("kind") == "baseline" \
-                and previous_state is not None \
-                and state != previous_state:
-            # 保有状態の訂正で段差が出る日にも◆を付ける
+        elif event.get("kind") == "baseline" and (
+                previous_state is None and state[0] > 0
+                or previous_state is not None
+                and state != previous_state):
+            # 保有状態の記録開始・訂正で段差が出る日にも◆を
+            # 付ける（買付による増加と誤認させないため）。
             def _acquisition(state_):
                 return (state_[0] * float(state_[1])
                         if state_[1] is not None else 0.0)
             trades.append({
-                "date": day, "label": "保有状態の訂正",
-                "amount": abs(_acquisition(state)
-                              - _acquisition(previous_state)),
+                "date": day,
+                "label": ("保有状態の記録開始"
+                          if previous_state is None
+                          else "保有状態の訂正"),
+                "amount": abs(_acquisition(state) - (
+                    _acquisition(previous_state)
+                    if previous_state is not None else 0.0)),
             })
         previous_state = state
     steps.sort(key=lambda step: step[0])
