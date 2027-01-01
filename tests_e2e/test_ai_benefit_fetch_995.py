@@ -5,7 +5,7 @@
 偽のOpenAI互換サーバに向け、公式ページ確認の回答を返す
 （実ネットワークには出ない）。対象はシードの3銘柄
 （1111 あり・空欄あり／2222 未設定／3333 優待行なし）で、
-完了後に結果表・要約・対象件数と、優待データへの反映を見る。
+完了後に結果表・要約・対象なし表示と、優待データへの反映を見る。
 """
 import json
 import threading
@@ -66,8 +66,9 @@ def test_benefit_fetch_runs_to_completion(page, app_server, db_url):
         page.goto(app_server + "/data")
         expect(page.locator("h2", has_text="AIでの優待情報取得")) \
             .to_be_visible()
-        expect(page.locator("#benefit-fetch-target")) \
-            .to_have_text("現在の対象：3銘柄")
+        expect(page.locator("#benefit-fetch-target")).to_be_hidden()
+        assert "公式ページから空欄だけを埋めます。" not in page.content()
+        assert "現在の対象：" not in page.content()
         # Webの情報を参照しない接続は選択不可
         disabled = page.locator(
             "#benefit-fetch-connection option", has_text="Web参照なし接続")
@@ -84,6 +85,7 @@ def test_benefit_fetch_runs_to_completion(page, app_server, db_url):
             .to_contain_text("前回の実行：")
         expect(page.locator("#benefit-fetch-target")) \
             .to_have_text("対象の銘柄はありません")
+        expect(page.locator("#benefit-fetch-target")).to_be_visible()
         expect(page.locator("#benefit-fetch-btn")).to_be_disabled()
 
         # 優待データへ反映されている（空欄だけ埋まり、体感額は不変）
@@ -109,6 +111,7 @@ def test_benefit_fetch_runs_to_completion(page, app_server, db_url):
             .to_contain_text("更新成功 3銘柄")
         expect(page.locator("#benefit-fetch-target")) \
             .to_have_text("対象の銘柄はありません")
+        expect(page.locator("#benefit-fetch-target")).to_be_visible()
     finally:
         server.shutdown()
         thread.join(timeout=5)

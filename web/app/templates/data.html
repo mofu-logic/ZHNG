@@ -17,8 +17,7 @@ AIでの優待情報取得は、優待情報に空欄がある銘柄について
 <h2>AIでの優待情報取得</h2>
 <div class="section-body">
 <div class="kpi-columns-row">
-  <span class="note">公式ページから空欄だけを埋めます。</span>
-  <span class="nowrap" id="benefit-fetch-target">{% if benefit_target_count %}現在の対象：{{ benefit_target_count }}銘柄{% else %}対象の銘柄はありません{% endif %}</span>
+  <span class="nowrap" id="benefit-fetch-target"{% if benefit_target_count %} hidden{% endif %}>{% if not benefit_target_count %}対象の銘柄はありません{% endif %}</span>
   <label>使用するAI
     <select class="conn-select" id="benefit-fetch-connection" {% if benefit_fetch and benefit_fetch.status == 'running' %}disabled{% endif %}>
       {% if not benefit_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
@@ -134,9 +133,9 @@ AIでの優待情報取得は、優待情報に空欄がある銘柄について
         document.getElementById('benefit-fetch-error').textContent =
           s.error || '';
         const target = document.getElementById('benefit-fetch-target');
+        target.hidden = !!s.target_count;
         target.textContent = s.target_count
-          ? '現在の対象：' + s.target_count + '銘柄'
-          : '対象の銘柄はありません';
+          ? '' : '対象の銘柄はありません';
         document.getElementById('benefit-fetch-btn').disabled =
           !s.target_count;
         document.getElementById('benefit-fetch-connection').disabled =
