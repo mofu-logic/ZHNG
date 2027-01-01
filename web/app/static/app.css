@@ -534,3 +534,15 @@
   .price-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
   .price-sw-bar { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
   .price-chart-box { position: relative; height: 420px; }
+
+  /* 資産の推移（サマリー、Issue #980）。期間タブはタブ型、容器は
+     グラフ型（.chart-box 最小1280px）に従い、株式と投資信託を
+     積み上げ面で出す。統計・凡例は株価推移と同じ並び方にする。 */
+  .asset-history-tabs { flex-wrap: wrap; }
+  .asset-history-stats { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 6px 0; }
+  .asset-history-legend { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin: 2px 0 6px; }
+  .asset-history-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .asset-history-sw-area { display: inline-block; width: 14px; height: 14px; border-radius: 2px; }
+  .asset-history-sw-dash { display: inline-block; width: 24px; border-top: 3px dashed; vertical-align: middle; }
+  .asset-history-marker-legend { color: var(--color-negative); }
+  .asset-history-chart-box { position: relative; height: 420px; }

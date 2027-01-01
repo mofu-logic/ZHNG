@@ -1,12 +1,19 @@
 """サマリー画面（/summary）。"""
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app import trading_calendar
 from app.core.ai_ir_check import (
     ir_check_connection_options,
     latest_ir_check,
+)
+from app.core.asset_history import (
+    COOKIE_NAME,
+    DEFAULT_PERIOD,
+    PERIODS,
+    load_asset_history,
+    resolve_period,
 )
 from app.core.current_prices import prices_join_sql
 from app.core.yield_change import dividend_yield_pct, price_change
@@ -206,6 +213,17 @@ def _batch_failure_count(run):
     return 0
 
 
+@router.get("/api/v1/summary/asset-history")
+def asset_history_api(period: str = DEFAULT_PERIOD):
+    """資産の推移グラフの期間切り替え（サーバ側で絞り込む、ADR 008）。"""
+    if period not in {key for key, _label, _months in PERIODS}:
+        raise HTTPException(
+            status_code=400,
+            detail="期間の指定が不正です。期間タブから選び直してください。")
+    with db() as conn:
+        return JSONResponse(load_asset_history(conn, period))
+
+
 @router.get("/summary", response_class=HTMLResponse)
 def summary(request: Request):
     with db() as conn:
@@ -222,6 +240,10 @@ def summary(request: Request):
         ir_check = latest_ir_check(conn)
         ir_connections = ir_check_connection_options(conn)
         quotation_imports = quotation_store.latest_imports(conn)
+        asset_period = resolve_period(
+            request.query_params.get("period"),
+            request.cookies.get(COOKIE_NAME))
+        asset_history = load_asset_history(conn, asset_period)
     industry_chart = _industry_chart(industry_rows)
     counts = _mover_counts(movers)
     holiday_failed = trading_calendar.holiday_refresh_failed(db=db)
@@ -242,5 +264,7 @@ def summary(request: Request):
             ir_check=ir_check,
             ir_connections=ir_connections,
             quotation_imports=quotation_imports,
+            asset_history=asset_history,
+            asset_periods=PERIODS,
         ),
     )
