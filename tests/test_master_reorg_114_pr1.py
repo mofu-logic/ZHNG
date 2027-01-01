@@ -547,7 +547,7 @@ def test_master_update_ignores_judgment_fields(client, db):
     r = client.put(
         "/api/v1/dividend-benefits/9999",
         json={"benefit_value": 6000, "judgment_on": "2026-03-15",
-              "judgment_note": "マスタ経由の判断", "policy": "値上がり",
+              "judgment_note": "マスタ経由の判断", "policy": "値上り",
               "funding_target": True},
     )
     assert r.status_code == 200, r.text

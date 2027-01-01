@@ -191,7 +191,7 @@ def _seed_master(db, code, dividend=None, benefit_value=None,
         )
 
 
-def _seed_judgment(db, code, policy="値上がり・配当",
+def _seed_judgment(db, code, policy="値上り・配当",
                    note="長期で持つ", funding_target=True,
                    judgment_on=date(2026, 11, 15)):
     db.execute(
@@ -452,8 +452,8 @@ def test_judgment_section_shows_values_for_held(client, db):
     page = _get_page(client, db, HELD_CODE)
     section = _section(page, "判断")
     text = _text(section)
-    # 方針は選択式（値上がり／配当／優待）で、保存値が選ばれている
-    for option in ("値上がり", "配当", "優待"):
+    # 方針は選択式（値上り／配当／優待）で、保存値が選ばれている
+    for option in ("値上り", "配当", "優待"):
         assert option in text
     assert "長期で持つ" in text  # 判断メモ
     # 売却候補フラグ（funding_target=True）が分かる表示・状態がある

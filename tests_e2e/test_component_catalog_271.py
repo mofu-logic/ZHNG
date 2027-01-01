@@ -39,7 +39,7 @@ def test_catalog_no_console_or_page_errors(page, app_server):
 
 
 def test_catalog_policy_checks_rendered(page, app_server):
-    """方針チェックボックス（値上がり／配当／優待）が描画される。
+    """方針チェックボックス（値上り／配当／優待）が描画される。
 
     見本の初期方針は「配当・優待」なので、配当と優待だけが
     チェック済みになる（buildPolicyChecks の引数どおり）。
@@ -48,7 +48,7 @@ def test_catalog_policy_checks_rendered(page, app_server):
     checks = page.locator(POLICY_CHECKS)
     expect(checks).to_have_count(3)
     values = checks.evaluate_all("els => els.map(el => el.value)")
-    assert values == ["値上がり", "配当", "優待"]
+    assert values == ["値上り", "配当", "優待"]
     checked = checks.evaluate_all("els => els.map(el => el.checked)")
     assert checked == [False, True, True]
 

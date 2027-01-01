@@ -609,7 +609,7 @@
   // Policy checkboxes, shared by the policy editors (candidates /
   // benefit editors): the parts list, the checkbox
   // generation and the save join live only here.
-  const POLICY_PARTS = ['値上がり', '配当', '優待'];
+  const POLICY_PARTS = ['値上り', '配当', '優待'];
   // Build one checkbox per part into `box`, checked when the part
   // appears in the current policy string (parts joined with '・').
   // Returns the checkboxes in POLICY_PARTS order.
@@ -623,7 +623,7 @@
     });
   }
   // Join the checked parts back into the saved policy string, in
-  // POLICY_PARTS order (値上がり -> 配当 -> 優待), with '・'.
+  // POLICY_PARTS order (値上り -> 配当 -> 優待), with '・'.
   function policyFromChecks(checks) {
     return POLICY_PARTS.filter((p, i) => checks[i].checked).join('・');
   }

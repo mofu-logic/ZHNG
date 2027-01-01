@@ -17,6 +17,7 @@ from app.core.current_indicators import fetch_indicators
 from app.core.dividend_forecast import latest_dividend
 from app.core.yield_change import benefit_yield, dividend_yield, price_change
 from app.core.derivation_trace import derive_trace
+from app.core.judgments import POLICY_PARTS
 from app.core.price_history import (
     DEFAULT_PERIOD,
     PERIODS,
@@ -118,9 +119,6 @@ def _event_rows(conn, code):
         row["event"].get("event_date") is not None,
         row["event"].get("event_date")))
     return rows
-
-
-POLICY_PARTS = ["値上がり", "配当", "優待"]
 
 
 def _price_info(conn, code):

@@ -271,7 +271,7 @@ def test_update_policy_change_sets_judgment_date(db, monkeypatch):
     _freeze_candidate_clocks(monkeypatch)
     _seed_candidate(db)
     _set_judgment(db, "7777", SENTINEL_DATE)
-    assert update_candidate(db, "7777", policy="値上がり") is True
+    assert update_candidate(db, "7777", policy="値上り") is True
     db.commit()
     value = _get_judgment(db, "7777")
     assert value != SENTINEL_DATE

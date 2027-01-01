@@ -19,12 +19,12 @@ SAMPLE_ROWS = [
          policy="配当",
          memo="配当の安定感を確認しながら長期で保有する想定の見本メモです"),
     dict(code="6758.T", name="ソニーグループ", price=13450,
-         policy="値上がり・配当",
+         policy="値上り・配当",
          memo="業績の変化を四半期ごとに確認する"),
     dict(code="8306.T", name="三菱UFJフィナンシャル・グループ",
          price=1520, policy="配当・優待", memo="金利動向を注視する"),
     dict(code="9984.T", name="ソフトバンクグループ", price=9120,
-         policy="値上がり", memo="成長期待"),
+         policy="値上り", memo="成長期待"),
 ]
 
 _SORTABLE_KEYS = {"code", "name", "price", "policy", "memo"}

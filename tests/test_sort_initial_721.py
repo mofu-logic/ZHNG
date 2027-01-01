@@ -90,5 +90,5 @@ def test_policy_checks_are_server_rendered(client, db):
                             ("/ai-screening", "sf-policy-checks")):
         page = client.get(path).text
         box = page.split(f'id="{container}"')[1].split("</div>")[0]
-        for part in ("値上がり", "配当", "優待"):
+        for part in ("値上り", "配当", "優待"):
             assert f'value="{part}"' in box, (path, part)

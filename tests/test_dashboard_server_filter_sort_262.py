@@ -62,7 +62,7 @@ def _seed(db):
         )
     db.execute(
         "INSERT INTO stock_judgments(code, policy) VALUES"
-        " ('1111', '配当・優待'), ('2222', '値上がり')"
+        " ('1111', '配当・優待'), ('2222', '値上り')"
     )
     db.commit()
 
@@ -109,10 +109,10 @@ def test_rows_pnl_filter_zero_is_positive(client, db):
 def test_rows_policy_any_and_all(client, db):
     _seed(db)
     assert _rows(client, policy=["配当"]) == ["1111"]
-    assert _rows(client, policy=["値上がり"]) == ["2222"]
-    assert _rows(client, policy=["配当", "値上がり"],
+    assert _rows(client, policy=["値上り"]) == ["2222"]
+    assert _rows(client, policy=["配当", "値上り"],
                  policy_match="any") == ["1111", "2222"]
-    assert _rows(client, policy=["配当", "値上がり"],
+    assert _rows(client, policy=["配当", "値上り"],
                  policy_match="all") == []
     assert _rows(client, policy=["配当", "優待"],
                  policy_match="all") == ["1111"]
