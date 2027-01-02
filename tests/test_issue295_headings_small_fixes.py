@@ -193,8 +193,8 @@ def test_component_catalog_headings_promoted():
     assert re.search(r"<h1>\s*部品見本\s*</h1>", text)
     assert len(re.findall(r"<h1[ >]", text)) == 1, (
         "ページ見出し h1 は1件だけであるべきです")
-    assert len(re.findall(r"<h2[ >]", text)) == 52, (
-        "節見出しがすべて h2 で52件（目録50項目＋カラー／"
+    assert len(re.findall(r"<h2[ >]", text)) == 53, (
+        "節見出しがすべて h2 で53件（目録51項目＋カラー／"
         "タイポグラフィ）になっていません")
     soup = BeautifulSoup(text, "html.parser")
     h3s = soup.find_all("h3")

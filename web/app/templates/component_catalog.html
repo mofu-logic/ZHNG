@@ -4,7 +4,7 @@
 {% block content %}
 {% macro spec(usage, params) %}<p class="note">用途：{{ usage }}／パラメータ：{{ params }}</p>{% endmacro %}
 <h1>部品見本</h1>
-<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の50項目に合わせています。</p>
+<p class="note">DESIGN.md 第6節「部品目録」の部品の実物と仕様を確認する専用の画面です。実データの表示・操作はしません（表の見本データもこの画面専用の固定データです）。節立て・並び・名称は部品目録の51項目に合わせています。</p>
 
 <h2>カラー</h2>
 <div class="section-body">
@@ -161,6 +161,18 @@
     <button type="button" id="catalog-filter-clear">フィルタをクリア</button>
   </form>
   <p class="note">フィルタは表の外、ツールバー行の上にチップ形で並べます（表の中には置きません）。数値フィルタの上限・下限は2行で1つの枠（チップ）に収めます（1行目「項目名（単位）　上限：[数値入力]」、2行目は右寄せで「下限：[数値入力]」。項目名を独立した行にしません）。項目（チップ）の高さは1行・2行とも56pxに統一し、1行の項目の入力欄・selectは32px、2行の項目（数値の上限・下限）の入力欄は22px、「フィルタをクリア」も56pxとして縦をそろえます。チェックボックス・ラジオボタンは16pxにそろえます。「フィルタをクリア」はフィルタの並びの最後に置き、型は主アクション（navy背景・白文字）とします。絞り込み条件を初期状態へ戻す操作であり、用途の違いから目立たせる形にします。フィルタ条件は全画面で値保持し、再表示時の初期描画で復元します。「フィルタをクリア」を押すと保存も消え、初期状態に戻ります。</p>
+</div>
+
+<h2>操作要素の高さ</h2>
+<div class="section-body">
+  {{ spec("選択欄・入力欄・ボタン・タブの高さは役割の段でそろえる。同じ行に並ぶ要素は段ごとに同じ高さにする", "標準段33px=主・副・危険ボタン／タブ／大きめ入力欄／標準段のボタンと同行する選択欄、小段24px=行内ボタン／通常の入力欄・選択欄。フィルタは既存の型（56／32／22／16px）のまま") }}
+  <p><label>保存した見本 <select class="conn-select"><option>見本の保存</option></select></label>
+  <button type="button">名前をつけて保存</button>
+  <button type="button" class="subbtn">上書き保存</button></p>
+  <p><input type="text" aria-label="見本の通常入力" placeholder="通常の入力欄">
+  <select aria-label="見本の通常選択"><option>見本の選択肢</option></select>
+  <button type="button" class="rowbtn">行内ボタン</button>
+  <button type="button" class="delbtn">削除</button></p>
 </div>
 
 <h2>ボタン</h2>
