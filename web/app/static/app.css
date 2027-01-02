@@ -360,6 +360,12 @@
   .expense-section { margin-bottom: 14px; }
   .asset-section-head, .expense-section-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .asset-section-head h2, .expense-section-head h2 { margin-bottom: 8px; }
+  /* 節見出しの「？」は見出しのすぐ隣に置く（#1031）。 .help の
+     margin-left:auto はカード見出し等の右端寄せ用で、ここでは
+     gap の分だけ空けて並べる（.pagehead／.attr-fields／.cell-flex／
+     .annual-panel-head と同じ打ち消し）。小計の右端寄せは
+     .asset-subtotal／.expense-subtotal 側の margin-left:auto が担う。 */
+  .asset-section-head .help, .expense-section-head .help { margin-left: 0; }
   .asset-subtotal, .expense-subtotal { margin-left: auto; font-size: 14.5px; color: var(--color-ink-sub); white-space: nowrap; }
   .asset-subtotal strong, .expense-subtotal strong { color: var(--color-navy); font-variant-numeric: tabular-nums; }
   /* 取り込み時点と差の2行表示（#825）: ボタンの下に株・投資信託で
