@@ -165,7 +165,7 @@
 
 <h2>ボタン</h2>
 <div class="section-body">
-  {{ spec("型はボタンの属性（役割と配置）で決める", "ページの主アクション=素の button／ページの副アクション=.subbtn／ページの副アクション（危険）=.subdangerbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
+  {{ spec("型はボタンの属性（役割と配置）で決める。高さは役割の段でそろえる（主・副・危険・タブは標準段33px、行内は小段24px）", "ページの主アクション=素の button／ページの副アクション=.subbtn／ページの副アクション（危険）=.subdangerbtn／表の行内（通常）=.rowbtn／表の行内（危険）=.delbtn・.cancelbtn／ダイアログの確定・取消はダイアログの節（DESIGN.md 第6節ボタンの属性対応表）") }}
   <p>
     <button type="button" id="catalog-show-dialog">主アクション（ダイアログを開く）</button>
     <button type="button" class="subbtn">副アクション</button>
@@ -202,7 +202,7 @@
 
 <h2>入力欄</h2>
 <div class="section-body">
-  {{ spec("テキスト入力・select・textarea に共通のルール", "border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px") }}
+  {{ spec("テキスト入力・select・textarea に共通のルール。通常の入力欄・selectは小段24px、大きめ入力欄と標準段のボタンと同行する選択欄は標準段33px", "border-input の枠、角丸 6px（フィルタ内は 8px）、文字 14px") }}
   <p><input type="text" aria-label="見本のテキスト入力" placeholder="例：見本の文字"></p>
   <p><select aria-label="見本の選択肢"><option>見本の選択肢1</option><option>見本の選択肢2</option></select></p>
   <p><textarea rows="3" aria-label="見本のテキストエリア">見本のテキストエリア</textarea></p>
@@ -359,7 +359,7 @@
 
 <h2>大きめ入力欄</h2>
 <div class="section-body">
-  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（ラベルと入力欄が1行に収まる場合。主アクションと並べる場合と属性行を含む）と上置き（ラベルが長い場合やヒントを入力欄の下に置く場合）のパラメータ。上置き見本は変種として残す。並べ方として属性行（下の見本）も持つ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持") }}
+  {{ spec("画面の主入力用。ラベルは14px太字・紺、入力欄は16px・余白6px 8px、ヒントと単位は14px。ラベルの置き方は横並び（ラベルと入力欄が1行に収まる場合。主アクションと並べる場合と属性行を含む）と上置き（ラベルが長い場合やヒントを入力欄の下に置く場合）のパラメータ。上置き見本は変種として残す。並べ方として属性行（下の見本）も持つ", ".lg-field（上置き）／.lg-field.lg-field-row（横並び）／単位は .lg-unit。資産と収入・費用と税金画面の保存バーをこの型へ寄せるかは未決定で現行維持（高さだけ標準段33pxでボタンとそろえる）") }}
   <div class="lg-field lg-field-row">
     <label for="catalog-lg-switch">編集する対象</label>
     <select id="catalog-lg-switch"><option>見本の対象1</option><option>見本の対象2</option></select>
@@ -582,7 +582,7 @@
 
 <h2>実行操作行</h2>
 <div class="section-body">
-  {{ spec("実行ボタン・実行条件の選択・実行中表示を同じ行に置く。実行中はボタンと条件選択を無効化", "完了後の伝え方=画面再読み込み／結果をその場に出す") }}
+  {{ spec("実行ボタン・実行条件の選択・実行中表示を同じ行に置く。選択欄と実行ボタンの高さは標準段33pxでそろえる。実行中はボタンと条件選択を無効化", "完了後の伝え方=画面再読み込み／結果をその場に出す") }}
   <p><label>使用するAI <select><option>見本の接続</option></select></label>
   <button type="button" disabled>見本の取得を実行する</button>
   {{ running_status("見本を取得中です", "", "0:12") }}</p>
