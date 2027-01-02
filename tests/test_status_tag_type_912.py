@@ -16,7 +16,7 @@ def _read(*parts):
 
 def test_design_defines_status_tag_colors_and_green_exception():
     design = _read("DESIGN.md")
-    assert "version: 2.3" in design.split("---")[1]
+    assert "version: 2.4" in design.split("---")[1]
     assert "約定状態" in design
     # 色の役割の例外（緑＝符号専用の例外として状態表示を認める）
     assert "約定済" in design
