@@ -456,6 +456,16 @@
   .action-row-10:has(> #candidate-form) { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
   .action-row-10 > #candidate-form { margin: 0; }
   .action-row-10:has(> #candidate-form) > button, .action-row-10 > #candidate-form > button { align-self: stretch; height: auto; }
+  /* 銘柄一覧「保有」モードの主アクション行（#1054）: 候補登録
+     フォームが無いため、そのままだと追加・インポートボタンだけが
+     標準段33pxになり、購入候補・すべてモード（フォームの高さ
+     44pxに揃えたボタン）より小さく見える。保有側を変更して
+     他モードと同寸法にする（利用者指示）。44pxは候補登録
+     フォームの高さ（ラベル18px＋間隔2px＋入力欄24px）で、
+     並び（flex・gap 8px）もすべてモードに合わせる。投資信託の
+     追加・インポート行は対象外で標準段のまま。 */
+  .action-row-10:has(> #holding-add-open):not(:has(> #candidate-form)) { display: flex; flex-wrap: wrap; gap: 8px; }
+  .action-row-10:has(> #holding-add-open):not(:has(> #candidate-form)) > button { height: 44px; }
   .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .inline-row { display: flex; align-items: center; gap: 6px; }
   .inline-row-8 { display: flex; align-items: center; gap: 8px; }
