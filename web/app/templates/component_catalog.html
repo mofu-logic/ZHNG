@@ -595,7 +595,7 @@
 <h2>実行操作行</h2>
 <div class="section-body">
   {{ spec("実行ボタン・実行条件の選択・実行中表示を同じ行に置く。選択欄と実行ボタンの高さは標準段33pxでそろえる。実行中はボタンと条件選択を無効化", "完了後の伝え方=画面再読み込み／結果をその場に出す") }}
-  <p><label>使用するAI <select><option>見本の接続</option></select></label>
+  <p><label>使用するAI <select class="conn-select"><option>見本の接続</option></select></label>
   <button type="button" disabled>見本の取得を実行する</button>
   {{ running_status("見本を取得中です", "", "0:12") }}</p>
 </div>

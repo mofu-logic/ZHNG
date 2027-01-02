@@ -284,7 +284,7 @@
   {% if ai_request_templates %}
   <div>
     <label>定型質問
-      <select id="ai-req-template">
+      <select class="conn-select" id="ai-req-template">
         <option value="">選択してください</option>
         {% for tpl in ai_request_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
       </select>
