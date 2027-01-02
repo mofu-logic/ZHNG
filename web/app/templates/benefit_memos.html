@@ -4,7 +4,8 @@
 {% block content %}
 <div class="pagehead">
   <h1>優待メモ</h1>
-  {{ help_tip("株主優待の型・申込書や優待品の届いた日・申込期限・申込状態を管理します。表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。", tip_right=true) }}
+  {{ help_tip("株主優待の型・申込書や優待品の届いた日・申込期限・申込状態を管理します。
+表示されるのは、優待の状態が「あり」または「廃止」で、現在保有している銘柄だけです。", tip_right=true) }}
 </div>
 <div id="benefit-deadline-alerts"{% if not deadline_alerts %} hidden{% endif %}>
 <h2>優待期限アラート</h2>

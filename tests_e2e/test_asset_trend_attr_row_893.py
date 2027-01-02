@@ -109,7 +109,7 @@ def test_attribute_rows_at_1280(page, app_server):
     tip_texts = [tips.nth(i).get_attribute("data-tip")
                  for i in range(7)]
     assert "「維持する現金枠」を除いた分に掛けます。" in tip_texts
-    assert "緊急時に備えて常に確保しておくお金です。" \
+    assert "緊急時に備えて常に確保しておくお金です。\n" \
         "運用利回りの対象外です。" in tip_texts
     expect(page.locator(".attr-fields .hint")).to_have_count(0)
 

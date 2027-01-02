@@ -7,7 +7,13 @@
 <section class="asset-section" id="income-section">
   <div class="asset-section-head">
     <h2>年間収入</h2>
-    {{ help_tip("公的年金以外の収入を、手取り額で入力します。税金・社会保険は「費用と税金」画面で持ちます。配当を収入に入れる場合、資産推移グラフの運用利回りにも配当の分が含まれていると、同じ収入を二重に数えることになります。その場合は運用利回りを配当を除いた分に下げるなど、どちらか一方で数えてください。配当・分配金の上昇率は、この画面の「年ごとの年間収入」グラフの見え方だけに使い、入力した値はこのブラウザに保存されて次回も表示されます。資産推移グラフへの引き継ぎはされません。資産推移グラフでは、組み合わせの前提で改めて設定します。", tip_right=true, wide=true) }}
+    {{ help_tip("公的年金以外の収入を、手取り額で入力します。
+税金・社会保険は「費用と税金」画面で持ちます。
+配当を収入に入れる場合、資産推移グラフの運用利回りにも配当の分が含まれていると、同じ収入を二重に数えることになります。
+その場合は運用利回りを配当を除いた分に下げるなど、どちらか一方で数えてください。
+配当・分配金の上昇率は、この画面の「年ごとの年間収入」グラフの見え方だけに使い、入力した値はこのブラウザに保存されて次回も表示されます。
+資産推移グラフへの引き継ぎはされません。
+資産推移グラフでは、組み合わせの前提で改めて設定します。", tip_right=true, wide=true) }}
     <span class="note">公的年金以外の収入の基礎値（手取り額）</span>
   </div>
   <div class="section-body">
@@ -38,12 +44,16 @@
         <div class="lg-field">
           <label for="income-dividend-growth">配当の上昇率</label>
           <div class="lg-unit"><span>年率</span><input type="number" id="income-dividend-growth" class="input-w90" min="-5" max="20" step="0.1" value="{{ income_growth.dividend }}"><span>%</span></div>
-          {{ help_tip("この画面のグラフの見え方だけに使います。入力した値はこのブラウザに保存され、次回も表示されます。空欄にすると0%へ戻ります。") }}
+          {{ help_tip("この画面のグラフの見え方だけに使います。
+入力した値はこのブラウザに保存され、次回も表示されます。
+空欄にすると0%へ戻ります。") }}
         </div>
         <div class="lg-field">
           <label for="income-distribution-growth">分配金の上昇率</label>
           <div class="lg-unit"><span>年率</span><input type="number" id="income-distribution-growth" class="input-w90" min="-5" max="20" step="0.1" value="{{ income_growth.distribution }}"><span>%</span></div>
-          {{ help_tip("この画面のグラフの見え方だけに使います。入力した値はこのブラウザに保存され、次回も表示されます。空欄にすると0%へ戻ります。") }}
+          {{ help_tip("この画面のグラフの見え方だけに使います。
+入力した値はこのブラウザに保存され、次回も表示されます。
+空欄にすると0%へ戻ります。") }}
         </div>
       </div>
     </div>

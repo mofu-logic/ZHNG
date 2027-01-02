@@ -215,7 +215,9 @@
 {% if holdings %}
 <h2>操作</h2>
 <div class="section-body">
-<h3>保有状態の訂正 {{ help_tip("証券会社の実績とアプリの保有が食い違うときに使う。指定した日時点の保有として、正しい株数と平均取得単価を記録し直す。訂正した内容は履歴として残る。", tip_right=true) }}</h3>
+<h3>保有状態の訂正 {{ help_tip("証券会社の実績とアプリの保有が食い違うときに使う。
+指定した日時点の保有として、正しい株数と平均取得単価を記録し直す。
+訂正した内容は履歴として残る。", tip_right=true) }}</h3>
 {% for h in holdings %}<form id="stock-corr-{{ loop.index }}" class="stock-op-form stock-correction-form" data-baseline-event-id="{{ h.baseline_event_id if h.baseline_event_id is not none else '' }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-corrections">
@@ -236,7 +238,9 @@
 </div>
 <div class="note is-hidden" id="correction-preview"></div>
 <div class="inline-error is-hidden" id="correction-save-error"></div>
-<h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。保有株数と平均取得単価が入力した値に更新される。優待の選択内容も反映される。", tip_right=true) }}</h3>
+<h3>実績に合わせる {{ help_tip("証券会社の現在の保有内容に合わせて、アプリの保有を今の実績どおりに直すときに使う。
+保有株数と平均取得単価が入力した値に更新される。
+優待の選択内容も反映される。", tip_right=true) }}</h3>
 {% for h in holdings %}<form id="stock-adj-{{ loop.index }}" class="stock-op-form stock-align-form" data-holding-id="{{ h.id }}" data-account-type="{{ h.account_type }}" data-broker="{{ h.broker or '' }}"></form>{% endfor %}
 <div class="tblwrap">
 <table id="stock-adjustments">
