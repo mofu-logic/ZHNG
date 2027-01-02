@@ -23,7 +23,7 @@ def _design_section():
 
 def test_design_version_bumped_to_05():
     design = _read("DESIGN.md")
-    assert "version: 2.3" in design.split("---")[1]
+    assert "version: 2.4" in design.split("---")[1]
 
 
 def test_design_defines_elapsed_origin():

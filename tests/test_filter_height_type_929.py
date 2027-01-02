@@ -16,7 +16,7 @@ def _read(*parts):
 def test_design_defines_filter_height():
     design = _read("DESIGN.md")
     front = design.split("---")[1]
-    assert "version: 2.3" in front
+    assert "version: 2.4" in front
     assert "filter-height: 56px" in front
     assert "filter-input-height: 32px" in front
     assert "filter-range-input-height: 22px" in front
