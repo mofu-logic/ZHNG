@@ -4,10 +4,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from app import trading_calendar
-from app.core.ai_ir_check import (
-    ir_check_connection_options,
-    latest_ir_check,
-)
+from app.core.ai_ir_check import latest_ir_check
 from app.core.asset_history import (
     COOKIE_NAME,
     DEFAULT_PERIOD,
@@ -241,7 +238,6 @@ def summary(request: Request):
         industry_rows = industry_breakdown(conn)
         priceless_count = _priceless_count(conn)
         ir_check = latest_ir_check(conn)
-        ir_connections = ir_check_connection_options(conn)
         quotation_imports = quotation_store.latest_imports(conn)
         asset_period = resolve_period(
             request.query_params.get("period"),
@@ -272,7 +268,6 @@ def summary(request: Request):
             deadline_alerts=deadline_alerts,
             holiday_failed=holiday_failed,
             ir_check=ir_check,
-            ir_connections=ir_connections,
             quotation_imports=quotation_imports,
             asset_history=asset_history,
             asset_periods=PERIODS,

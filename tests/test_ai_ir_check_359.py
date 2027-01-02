@@ -305,7 +305,7 @@ def test_api_start_without_connection_shows_detail(client, db):
     assert "設定" in res.json()["detail"]
 
 
-def test_summary_page_shows_ir_section_button_and_saved_result(client, db):
+def test_summary_page_shows_ir_section_and_saved_result(client, db):
     seed_settings(db)
     seed_stock_holding(db, code="1111", name="銘柄A")
     _seed_connection(db)
@@ -319,7 +319,9 @@ def test_summary_page_shows_ir_section_button_and_saved_result(client, db):
             "pdf_url": "https://example.co.jp/ir/a.pdf"})
     page = client.get("/summary").text
     assert "保有株のニュース" in page
-    assert "保有株のニュースを取得する" in page
+    # 取得操作はデータ更新画面にある（#1035）
+    assert "保有株のニュースを取得する" not in page
+    assert "保有株のニュースを取得する" in client.get("/data").text
     assert "業績予想の上方修正" in page
     assert "営業利益を上方修正した。" in page
     assert "https://example.co.jp/ir/a.pdf" in page
@@ -331,7 +333,7 @@ def test_summary_page_ir_section_empty_state_and_running(client, db):
     seed_settings(db)
     page = client.get("/summary").text
     assert "保有株のニュース" in page
-    assert "保有株のニュースを取得する" in page
+    assert "保有株のニュースを取得する" not in page
     assert "まだ" in page
     _seed_connection(db)
     with ir.db() as conn:

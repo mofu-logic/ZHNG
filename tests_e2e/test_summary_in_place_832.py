@@ -1,7 +1,9 @@
 """Issue #832: 保有株のニュース完了時に再読み込みしないこと。
 
-完了を検知したら結果の節だけを差し替え、取得ボタンとAI選択を
-戻す。ページ全体の再読み込みは画面がブレて見える。
+取得操作はデータ更新画面にあり（Issue #1035）、完了を検知したら
+再読み込みせず実行中表示を消して取得ボタンとAI選択を戻す。
+ページ全体の再読み込みは画面がブレて見える。結果はサマリー画面の
+「保有株のニュース」節に表示され、サマリーに取得操作は無い。
 """
 import json
 
@@ -34,8 +36,7 @@ def test_ir_check_completion_in_place(page, app_server, db_url):
     run_id = _seed_running(db_url)
 
     def latest_handler(route):
-        # 完了した状態にしてから完了を返す。結果節の差し替えは
-        # サーバ描画を取り直すため、DB側も完了にしておく。
+        # 完了した状態にしてから完了を返す。
         with psycopg.connect(db_url) as conn:
             conn.execute(
                 "UPDATE ai_ir_check_runs SET status='succeeded',"
@@ -51,15 +52,22 @@ def test_ir_check_completion_in_place(page, app_server, db_url):
             }))
 
     page.route("**/api/v1/ir-checks/latest", latest_handler)
-    page.goto(f"{app_server}/summary")
+    page.goto(f"{app_server}/data")
     navs = []
     page.on("framenavigated",
             lambda f: navs.append(f.url)
             if f == page.main_frame else None)
-    expect(page.locator("#ir-check-results")).to_contain_text(
-        "完了後のサマリ")
     expect(page.locator("#ir-check-status")).not_to_contain_text(
         "取得中です")
     expect(page.locator("#ir-check-btn")).to_be_enabled()
     expect(page.locator("#ir-check-connection")).to_be_enabled()
     assert navs == [], navs
+
+    # 結果はサマリーに表示され、サマリーに取得操作は無い（#1035）
+    page.goto(f"{app_server}/summary")
+    expect(page.locator("#ir-check-results")).to_contain_text(
+        "完了後のサマリ")
+    expect(page.locator("#ir-check-results")).to_contain_text(
+        "前回の実行：")
+    assert page.locator("#ir-check-btn").count() == 0
+    assert page.locator("#ir-check-connection").count() == 0
