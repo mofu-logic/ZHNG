@@ -1,6 +1,6 @@
 """Issue #743: AIスクリーニングのテンプレート削除と文言変更。
 
-- 削除ボタンはテンプレート選択リストの右隣（.delbtn「削除」）。
+- 削除ボタンはテンプレート選択リストの右隣（.subdangerbtn「削除」、#1052）。
   未選択時は隠さず無効化し、選択中のみ有効。
 - 文言は「要望」を削り「テンプレート」「スクリーニング内容」に
   変える（AIスクリーニング画面内すべて。個別AI相談側と内部名は
@@ -35,13 +35,14 @@ def test_page_wording_delete_button_and_layout(client, db):
     # フォームは節の幅いっぱい（max-width 640px を外す）
     assert "max-width:640px" not in html
     assert "max-width: 640px" not in html
-    # 削除ボタン: 選択リストの右隣、.delbtn、未選択時は無効化
+    # 削除ボタン: 選択リストの右隣、副アクション（危険）
+    # .subdangerbtn（#1052 で標準段にそろえた）、未選択時は無効化
     btn = re.search(
         r'<button[^>]*id="screening-template-delete"[^>]*>([^<]*)</button>',
         html)
     assert btn is not None
     assert btn.group(1).strip() == "削除"
-    assert 'class="delbtn"' in btn.group(0)
+    assert 'class="subdangerbtn"' in btn.group(0)
     assert 'aria-label="選択中のテンプレートを削除する"' in btn.group(0)
     assert "disabled" in btn.group(0)
     assert html.index('id="screening-template"') < html.index(

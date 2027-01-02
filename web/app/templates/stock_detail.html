@@ -228,7 +228,7 @@
       <td><input type="date" name="event_date" aria-labelledby="corr-event-date" required value="{{ h.baseline_date or '' }}" form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input class="corr-shares" type="number" name="shares" aria-labelledby="corr-shares" min="0" required value="{{ h.shares }}" form="stock-corr-{{ loop.index }}"></td>
       <td class="num"><input class="corr-price" type="number" name="avg_price" aria-labelledby="corr-avg-price" step="any" min="0" required value="{{ h.avg_price }}" form="stock-corr-{{ loop.index }}"></td>
-      <td><button type="submit" form="stock-corr-{{ loop.index }}">訂正する</button></td>
+      <td><button type="submit" class="rowbtn" form="stock-corr-{{ loop.index }}">訂正する</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -249,7 +249,7 @@
       <td class="num"><input class="corr-shares" type="number" name="shares" aria-labelledby="adj-shares" min="0" required value="{{ h.shares }}" form="stock-adj-{{ loop.index }}"></td>
       <td class="num"><input class="corr-price" type="number" name="avg_price" aria-labelledby="adj-avg-price" step="any" min="0" value="{{ h.avg_price }}" form="stock-adj-{{ loop.index }}"></td>
       <td><select name="benefit_status" aria-labelledby="adj-benefit" form="stock-adj-{{ loop.index }}"><option {% if facts.benefit_status != 'あり' %}selected{% endif %}>なし</option><option {% if facts.benefit_status == 'あり' %}selected{% endif %}>あり</option></select></td>
-      <td><button type="submit" form="stock-adj-{{ loop.index }}">合わせる</button></td>
+      <td><button type="submit" class="rowbtn" form="stock-adj-{{ loop.index }}">合わせる</button></td>
     </tr>
   {% endfor %}
   </tbody>
@@ -272,12 +272,12 @@
 {% else %}
 <form class="stack-form maxw-640" id="ai-consult-form">
   <label>スキル
-    <select name="skill_id">
+    <select class="conn-select" name="skill_id">
       {% for s in ai_skills %}<option value="{{ s.id }}" data-skill-name="{{ s.name }}">{{ s.name }}{% if s.description %} ― {{ s.description }}{% endif %}</option>{% endfor %}
     </select>
   </label>
   <label>モデル（接続）
-    <select name="connection_id">
+    <select class="conn-select" name="connection_id">
       {% for c in ai_connections %}<option value="{{ c.id }}" data-model="{{ c.model }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>

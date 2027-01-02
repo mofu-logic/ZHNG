@@ -14,15 +14,15 @@
 <form class="stack-form" id="screening-form">
   <label>テンプレート
     <span class="inline-row-8">
-      <select id="screening-template">
+      <select class="conn-select" id="screening-template">
         <option value="">選択してください</option>
         {% for tpl in screening_templates %}<option value="{{ tpl.id }}" data-body="{{ tpl.body }}">{{ tpl.name }}</option>{% endfor %}
       </select>
-      <button type="button" class="delbtn" id="screening-template-delete" aria-label="選択中のテンプレートを削除する" disabled>削除</button>
+      <button type="button" class="subdangerbtn" id="screening-template-delete" aria-label="選択中のテンプレートを削除する" disabled>削除</button>
     </span>
   </label>
   <label>使用するAI
-    <select id="screening-connection">
+    <select class="conn-select" id="screening-connection">
       {% if not connections %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
       {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
