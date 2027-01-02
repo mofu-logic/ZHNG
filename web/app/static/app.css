@@ -57,7 +57,7 @@
   }
   header { background: var(--color-navy); color: var(--color-surface); padding: 8px 14px; display: flex; gap: 12px; align-items: center; height: var(--header-h); position: sticky; top: 0; z-index: 50; }
   header .logo { font-weight: 700; font-size: 18px; }
-  #sidebar-toggle { background: transparent; border: none; color: var(--color-surface); padding: 6px; display: inline-flex; border-radius: var(--radius-md); }
+  #sidebar-toggle { background: transparent; border: none; color: var(--color-surface); padding: 6px; height: 33px; display: inline-flex; border-radius: var(--radius-md); }
   #sidebar-toggle:hover { background: var(--color-hover-on-dark); }
   #sidebar-toggle svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
   .layout { display: flex; align-items: stretch; }
@@ -204,11 +204,19 @@
   .filters .filter-range input[type="number"] { height: 22px; padding: 2px 6px; }
   /* フィルタの改行位置（項目群の区切り。#788） */
   .filters .filter-break { flex-basis: 100%; height: 0; }
-  .fcount { font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 2px 14px; margin-right: 10px; white-space: nowrap; }
-  button, .btn { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
+  .fcount { display: inline-flex; align-items: center; height: 33px; font-size: 17px; font-weight: 700; color: var(--color-surface); background: var(--color-navy-mid); border: 1px solid var(--color-navy-mid); border-radius: var(--radius-pill); padding: 2px 14px; margin-right: 10px; white-space: nowrap; }
+  /* 操作要素の高さ（DESIGN.md「操作要素の高さ」、#1043/#1044）:
+     標準段33px（spacing.control-height）は主・副・危険ボタン、
+     ダイアログ、タブ、大きめ入力欄、標準段のボタンと同行する
+     選択欄。小段24px（spacing.control-height-small）は行内
+     ボタンと通常の入力欄・選択欄。高さは段で固定し、文字
+     サイズ・ラベルの字形・処理中表示で変えない。フィルタは
+     既存の型（56／32／22／16px）のまま。 */
+  button, .btn { font-size: 14.5px; padding: 6px 14px; height: 33px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.subbtn { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   button.subdangerbtn { background: var(--color-surface); color: var(--color-danger); border: 1px solid var(--color-danger); }
   input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea { font-size: 14px; padding: 2px 6px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"], select { height: 24px; }
   .muted-gray { color: var(--color-ink-faint); }
   tbody tr:has(.muted-gray), tbody tr.muted-gray { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 0px 6px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: var(--color-ink-sub); background: var(--color-surface-hover); }
@@ -222,7 +230,7 @@
   .tag.status-cancelled { color: var(--color-ink-sub); border-color: var(--color-border-input); background: var(--color-surface-hover); }
   .tabs { display: flex; gap: 6px; margin: 12px 0 10px; align-items: center; }
   .tabs-label { font-weight: 700; color: var(--color-navy); }
-  .tab { font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
+  .tab { display: inline-flex; align-items: center; height: 33px; font-size: 14.5px; padding: 6px 14px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; text-decoration: none; }
   .tab.active { background: var(--color-navy); color: var(--color-surface); border-color: var(--color-navy); }
   .addform { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 6px 0 12px; }
   .addform label { font-size: 13px; color: var(--color-ink-sub); display: flex; flex-direction: column; gap: 2px; }
@@ -235,7 +243,7 @@
      横並び（.lg-field-row）と上置き（既定）を使い分ける。 */
   .lg-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .lg-field > label { font-size: 14px; font-weight: 700; color: var(--color-navy); }
-  .lg-field select, .lg-field input[type="text"], .lg-field input[type="number"] { font-size: 16px; padding: 6px 8px; }
+  .lg-field select, .lg-field input[type="text"], .lg-field input[type="number"] { font-size: 16px; padding: 6px 8px; height: 33px; }
   .lg-field .hint { font-size: 14px; color: var(--color-ink-sub); }
   .lg-field-row { flex-direction: row; align-items: center; gap: 8px; }
   .lg-field-row > label { white-space: nowrap; }
@@ -270,8 +278,8 @@
     .attr-fields .lg-field.attr-grow { flex: 1 1 100%; }
     .attr-fields .lg-field.attr-grow select, .attr-fields .lg-field.attr-grow input { flex: 1 1 auto; width: auto; }
   }
-  .delbtn, .cancelbtn { font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
-  .rowbtn { display: inline-block; text-decoration: none; font-size: 13px; padding: 2px 8px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .delbtn, .cancelbtn { font-size: 13px; padding: 2px 8px; height: 24px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-danger); cursor: pointer; }
+  .rowbtn { display: inline-flex; align-items: center; text-decoration: none; font-size: 13px; padding: 2px 8px; height: 24px; border-radius: var(--radius-sm); border: 1px solid var(--color-border-input); background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
   .running-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
   .spinner { width: 14px; height: 14px; flex: none; border-radius: var(--radius-circle); border: 2px solid var(--color-border-input); border-top-color: var(--color-navy-mid); animation: spinner-rotate var(--motion-spinner) linear infinite; }
   @keyframes spinner-rotate { to { transform: rotate(360deg); } }
@@ -379,7 +387,7 @@
   /* 「＋」ボタン（#828）: 処理中表示でラベルが「処理中…」に
      差し替わっても折り返して行の高さが変わらないよう、幅は
      最小34pxで横に伸びる形にする（表の幅・高さは変えない）。 */
-  .asset-add, .expense-add { min-width: 34px; white-space: nowrap; text-align: center; font-size: 16px; line-height: 1.2; }
+  .asset-add, .expense-add { height: 24px; min-width: 34px; white-space: nowrap; text-align: center; font-size: 16px; line-height: 1.2; }
   /* 分類節と項目行の表形式（#810、案C。入力欄幅は#899で案B）:
      見出し行だけ紺で入力欄は白地のセル。表の最大幅800px、
      項目名欄170px・金額欄110pxは既存クラス（asset-name 等。
@@ -420,7 +428,7 @@
      組み合わせた行。 */
   .asset-save-bar, .expense-save-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }
   .asset-save-bar label, .expense-save-bar label { font-size: 14px; font-weight: 700; color: var(--color-navy); white-space: nowrap; }
-  .asset-save-bar select, .expense-save-bar select { min-width: 240px; max-width: 100%; }
+  .asset-save-bar select, .expense-save-bar select { min-width: 240px; max-width: 100%; height: 33px; }
   .expense-dirty, .trend-dirty { font-size: 13px; color: #9a5b00; font-weight: 700; white-space: nowrap; }
   /* 未完成行（#856）: 行の背景色だけを変えて示す。セルの背景に
      指定し、交互行（縞）の色より優先する。色はモック合意値。 */
@@ -445,7 +453,7 @@
      置く。フォーム単体の余白は行の余白に任せて消す。 */
   .action-row-10:has(> #candidate-form) { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
   .action-row-10 > #candidate-form { margin: 0; }
-  .action-row-10 > #candidate-form > button { align-self: stretch; }
+  .action-row-10:has(> #candidate-form) > button, .action-row-10 > #candidate-form > button { align-self: stretch; height: auto; }
   .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .inline-row { display: flex; align-items: center; gap: 6px; }
   .inline-row-8 { display: flex; align-items: center; gap: 8px; }
@@ -461,7 +469,7 @@
   .chart-scroll { overflow-x: auto; }
   .chart-box { width: 100%; min-width: 1280px; margin: 8px 0 14px; }
   .chart-total { font-size: 16px; }
-  .conn-select { max-width: min(420px, 100%); }
+  .conn-select { max-width: min(420px, 100%); height: 33px; }
   .stock-title { font-size: 20px; font-weight: 700; }
   .row-strong { font-weight: 700; }
   .consult-hint { font-size: 13px; color: var(--color-ink-sub); font-weight: 400; margin: 0; }
@@ -508,7 +516,7 @@
   .trend-visible-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0 10px; padding: 0 12px 10px; border-bottom: 1px solid var(--color-border-light); }
   .trend-visible-label { font-weight: 700; color: var(--color-navy); font-size: 13px; }
   #visible-list { display: flex; gap: 8px; flex-wrap: wrap; }
-  .trend-visible-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: var(--radius-pill); padding: 6px 12px 6px 10px; font-size: 14px; cursor: pointer; }
+  .trend-visible-chip { display: inline-flex; align-items: center; height: 33px; gap: 8px; border: 1px solid var(--color-border); background: var(--color-bg); border-radius: var(--radius-pill); padding: 6px 12px 6px 10px; font-size: 14px; cursor: pointer; }
   .trend-visible-chip.editing { border-color: var(--color-navy-mid); background: var(--color-surface-active); font-weight: 700; }
   .trend-legend { display: flex; gap: 20px; flex-wrap: wrap; padding: 0 12px 6px; font-size: 14px; color: var(--color-navy); font-weight: 700; }
   .trend-legend-item { display: inline-flex; align-items: center; gap: 8px; }
