@@ -16,14 +16,16 @@
 1. 購入候補画面で、候補表に対する .tbltoolbar は描画後
    （JS実行後）に1つだけ存在する。
 2. そのツールバーの左端に件数表示（.fcount）があり、右側に
-   表への操作ボタン（「ソートをクリア」と「CSVエクスポート」）が
-   同じ行（同じ y 座標）に並ぶ。
+   表への操作ボタン（「ソートをクリア」「CSVエクスポート」
+   「列の表示」）が同じ行（同じ y 座標）に並ぶ。
 3. ボタンの並び順は「件数表示 → ソートをクリア →
-   CSVエクスポート」で、CSVエクスポートが右端に置かれる
-   （2026-12-09 ろじさん確認。保有銘柄一覧の並び
-   「件数→ソートをクリア→列の表示」と同じ考え方で、
-   条件付きで現れる「ソートをクリア」を左、常設の操作を
-   右端に固定する）。DOM順と x 座標の順序の両方で確認する。
+   CSVエクスポート → 列の表示」で、ボタンは右端にまとまり
+   間に大きな空白が無い（#1028 ろじさん指定。当初の
+   2026-12-09 確認では CSVエクスポートが右端だったが、
+   「列の表示」との間の空白が見栄え良くないため、右端に
+   全部寄せてこの順に改めた）。DOM順と x 座標の順序・間隔の
+   両方で確認する。各モードの網羅は
+   test_stock_list_toolbar_1028.py が担う。
 4. CSVエクスポートボタンは他画面のツールバー操作と同じ
    subbtn クラスを持つ（メインボタンの見た目ではない）。
 5. CSVエクスポートの機能自体は現行どおり: 現在の絞り込み条件を
@@ -114,9 +116,15 @@ def _find(measured, label):
     （同じ行・並び順・クラス）の失敗理由を直接示せるよう、
     単一ツールバーの前提で握り潰さず横断して探す。
     """
+    # 完全一致を先に探す（列の表示パネルのラベルは列名の羅列で、
+    # 部分一致だとパネルを拾ってしまうため）。
     for idx, tb in enumerate(measured["toolbars"]):
         for child in tb["children"]:
-            if child["label"] == label or label in child["label"]:
+            if child["label"] == label:
+                return idx, child
+    for idx, tb in enumerate(measured["toolbars"]):
+        for child in tb["children"]:
+            if label in child["label"]:
                 return idx, child
     raise AssertionError(
         f"{label!r} がどのツールバーにもありません: "
@@ -133,6 +141,7 @@ def test_candidates_has_single_toolbar_after_js(page, app_server, db_url):
     assert any("データ数" in label for label in labels), labels
     assert "ソートをクリア" in labels, labels
     assert "CSVエクスポート" in labels, labels
+    assert "列の表示" in labels, labels
 
 
 def test_toolbar_items_are_on_same_row(page, app_server, db_url):
@@ -142,9 +151,10 @@ def test_toolbar_items_are_on_same_row(page, app_server, db_url):
     fcount_i, fcount = _find(measured, "データ数")
     clear_i, clear = _find(measured, "ソートをクリア")
     export_i, export = _find(measured, "CSVエクスポート")
+    column_i, column = _find(measured, "列の表示")
     assert "fcount" in fcount["classes"], fcount
     items = [("件数表示", fcount), ("ソートをクリア", clear),
-             ("CSVエクスポート", export)]
+             ("CSVエクスポート", export), ("列の表示", column)]
     centers_y = [it["box"]["y"] + it["box"]["height"] / 2
                  for _, it in items]
     for (label, _), cy in zip(items, centers_y):
@@ -153,10 +163,11 @@ def test_toolbar_items_are_on_same_row(page, app_server, db_url):
             f"と同じ行にありません（許容誤差 {TOLERANCE_PX}px）。"
             f"y座標: {[it['box']['y'] for _, it in items]}"
         )
-    assert fcount_i == clear_i == export_i, (
-        f"3要素が同じツールバーに収まっていません"
+    assert fcount_i == clear_i == export_i == column_i, (
+        f"4要素が同じツールバーに収まっていません"
         f"（toolbar番号: 件数={fcount_i} クリア={clear_i} "
-        f"CSV={export_i}、ツールバー総数={measured['toolbarCount']}）"
+        f"CSV={export_i} 列={column_i}、"
+        f"ツールバー総数={measured['toolbarCount']}）"
     )
     toolbar = measured["toolbars"][fcount_i]
     assert fcount["box"]["x"] == min(it["box"]["x"] for _, it in items), items
@@ -166,9 +177,13 @@ def test_toolbar_items_are_on_same_row(page, app_server, db_url):
     )
 
 
-def test_toolbar_button_order_clear_then_export_at_right_end(
+def test_toolbar_button_order_grouped_at_right_end(
         page, app_server, db_url):
-    """仕様3: 並び順は 件数 → ソートをクリア → CSVエクスポート（右端）。"""
+    """仕様3（#1028）: 件数 → ソートをクリア → CSV → 列の表示（右端）。
+
+    ボタン同士の間隔は通常のツールバー間隔程度（20px 以下）で、
+    大きな空白が無いことも確認する。
+    """
     _add_candidates(db_url)
     measured = _measure(page, app_server)
     # 文書全体でのDOM順（是正前は手書き分とJS生成分に分かれる）。
@@ -177,24 +192,39 @@ def test_toolbar_button_order_clear_then_export_at_right_end(
     _, fcount = _find(measured, "データ数")
     _, clear = _find(measured, "ソートをクリア")
     _, export = _find(measured, "CSVエクスポート")
+    _, column = _find(measured, "列の表示")
     assert "データ数" in labels[0], labels
-    assert labels.index("ソートをクリア") < labels.index("CSVエクスポート"), (
-        f"DOM順が「ソートをクリア → CSVエクスポート」ではありません: {labels}"
+    button_labels = [label for label in labels if label in (
+        "ソートをクリア", "CSVエクスポート", "列の表示")]
+    assert button_labels == [
+        "ソートをクリア", "CSVエクスポート", "列の表示"], (
+        f"DOM順が「ソートをクリア → CSVエクスポート → 列の表示」"
+        f"ではありません: {labels}"
     )
-    assert fcount["box"]["x"] < clear["box"]["x"] < export["box"]["x"], (
+    assert (fcount["box"]["x"] < clear["box"]["x"]
+            < export["box"]["x"] < column["box"]["x"]), (
         f"x座標の順序が 件数({fcount['box']['x']}) < "
         f"ソートをクリア({clear['box']['x']}) < "
-        f"CSVエクスポート({export['box']['x']}) ではありません"
+        f"CSVエクスポート({export['box']['x']}) < "
+        f"列の表示({column['box']['x']}) ではありません"
     )
-    rightmost = max(c["box"]["right"] for c in flat)
-    assert export["box"]["right"] == rightmost, (
-        f"CSVエクスポートが右端ではありません: {export['box']} "
-        f"vs 右端 {rightmost}"
-    )
-    # 右端＝単一ツールバーの最後の要素であること。
+    for left, right in ((clear, export), (export, column)):
+        gap = right["box"]["x"] - left["box"]["right"]
+        assert -TOLERANCE_PX <= gap <= 20, (
+            f"「{left['label']}」と「{right['label']}」の間隔が "
+            f"{gap:.1f}px で、右端にまとまっていません"
+        )
     toolbar = _single_toolbar(measured)
-    assert toolbar["children"][-1]["label"] == "CSVエクスポート", (
-        f"CSVエクスポートがツールバーの最後の要素ではありません: "
+    assert abs(column["box"]["right"]
+               - toolbar["box"]["right"]) <= TOLERANCE_PX, (
+        f"列の表示がツールバーの右端にありません: {column['box']} "
+        f"vs toolbar {toolbar['box']}"
+    )
+    # 右端＝単一ツールバーの最後のボタンであること
+    # （非表示のパネルが後ろにあってもよい）。
+    buttons = [c for c in toolbar["children"] if c["tag"] == "BUTTON"]
+    assert buttons[-1]["label"] == "列の表示", (
+        f"列の表示がツールバーの最後のボタンではありません: "
         f"{[c['label'] for c in toolbar['children']]}"
     )
 
@@ -220,7 +250,9 @@ def test_csv_export_download_keeps_current_behavior(
     expect(page.locator("#candidates tbody tr")).to_have_count(3)
 
     # 優待ありのみに絞り込む（シードでは 1111 のみ優待あり）。
-    page.check("#cf-benefit")
+    # フィルタはチェックボックスからセレクトへ変わっている
+    # （#cf-benefit-status。旧 #cf-benefit は現行画面に無い）。
+    page.select_option("#cf-benefit-status", "あり")
     expect(page.locator("#candidates tbody tr")).to_have_count(1)
     expect(page.locator("#candidates tbody td.code")).to_contain_text("1111")
 
