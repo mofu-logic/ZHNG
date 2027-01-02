@@ -69,6 +69,8 @@ def test_saved_asset_state_flow(page, app_server):
         "資産合計")
     select.select_option(label="2026年末の想定")
     expect(_bank(page)).to_have_value("3000000")
+    expect(page.locator("#asset-total-label")).to_have_text(
+        "資産合計（2026年末の想定）")
     expect(page.locator("#asset-total-diff")).to_contain_text(
         "現在の資産との差 +500,000円")
 
