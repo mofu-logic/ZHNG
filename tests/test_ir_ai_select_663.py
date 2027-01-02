@@ -1,7 +1,8 @@
 """Issue #663: 保有株のニュースで使用するAIを選択できるようにする。
 
 仕様:
-- サマリー「保有株のニュース」ボタンの隣に、登録済みAIモデル接続
+- データ更新画面「保有株のニュース」ボタンの隣に、登録済みAIモデル接続
+  （#1035でサマリーから移設）
   （接続名＋モデル名）を選ぶリストボックスを置く。
 - 初期選択は現行の自動選択と同じ接続（tools_enabled=true の先頭、
   id順）。設定画面に既定AIの概念は作らない。
@@ -55,7 +56,7 @@ def _ir_controls(page_html):
         (h for h in soup.find_all("h2")
          if h.get_text(strip=True) == "保有株のニュース"),
         None)
-    assert heading is not None, "サマリーに「保有株のニュース」節がありません"
+    assert heading is not None, "「保有株のニュース」節がありません"
     section = []
     for sibling in heading.find_next_siblings():
         if sibling.name == "h2":
@@ -144,12 +145,12 @@ def _assert_start_error(res, reason_words):
 
 # ---------------------------------------------------------------- 画面表示
 
-def test_summary_select_lists_connections_and_preselects_auto_choice(
+def test_data_select_lists_connections_and_preselects_auto_choice(
         client, db):
     seed_settings(db)
     off_id, first_id, second_id = _seed_three(db)
 
-    _soup, button, select = _ir_controls(client.get("/summary").text)
+    _soup, button, select = _ir_controls(client.get("/data").text)
 
     # ボタンの隣（同じ操作行の中）に置かれている
     assert (button.parent is select.parent
@@ -186,25 +187,25 @@ def test_summary_select_lists_connections_and_preselects_auto_choice(
     assert _effective_selected_value(select) == str(first_id)
 
 
-def test_summary_select_and_button_disabled_while_running(client, db):
+def test_data_select_and_button_disabled_while_running(client, db):
     seed_settings(db)
     _seed_three(db)
     with ir.db() as conn:
         ir.start_ir_check(conn)
 
-    _soup, button, select = _ir_controls(client.get("/summary").text)
+    _soup, button, select = _ir_controls(client.get("/data").text)
 
     assert button.has_attr("disabled"), "実行中でも取得ボタンを押せます"
     assert select.has_attr("disabled"), (
         "実行中でもAI選択リストボックスを操作できます")
 
 
-def test_summary_without_usable_connection_keeps_start_error_path(
+def test_data_without_usable_connection_keeps_start_error_path(
         client, db):
     seed_settings(db)
     # 接続が1件も無い状態でもリストボックスとボタンはあり、
     # 押すと既存の開始時エラーで対処が分かる
-    _soup, button, select = _ir_controls(client.get("/summary").text)
+    _soup, button, select = _ir_controls(client.get("/data").text)
     assert not button.has_attr("disabled")
     # 選べる選択肢は無い（空か、無効な案内だけ）
     assert all(option["disabled"] for option in _options(select))
@@ -215,13 +216,13 @@ def test_summary_without_usable_connection_keeps_start_error_path(
     assert _runs(db) == []
 
 
-def test_summary_with_only_disabled_connection_shows_it_unselectable(
+def test_data_with_only_disabled_connection_shows_it_unselectable(
         client, db):
     seed_settings(db)
     off_id = _seed_connection(
         db, "接続OFF", "model-off", tools_enabled=False)
 
-    _soup, button, select = _ir_controls(client.get("/summary").text)
+    _soup, button, select = _ir_controls(client.get("/data").text)
     option = _option_for(select, off_id)
     assert "接続OFF" in option["text"] and "model-off" in option["text"]
     assert option["disabled"]
@@ -291,7 +292,7 @@ def test_selection_applies_to_one_run_only(client, db, monkeypatch):
     assert res.status_code == 201, res.text
 
     # 次回表示の初期選択は、選んだ接続に引きずられず自動選択のまま
-    _soup, _button, select = _ir_controls(client.get("/summary").text)
+    _soup, _button, select = _ir_controls(client.get("/data").text)
     assert _effective_selected_value(select) == str(first_id)
     # 接続の設定自体も変わらない
     after = db.execute(
@@ -382,7 +383,7 @@ def _select_variable(script, identifier):
 def test_page_js_posts_selected_connection_id(client, db):
     seed_settings(db)
     _seed_three(db)
-    script, identifier = _ir_script(client.get("/summary").text)
+    script, identifier = _ir_script(client.get("/data").text)
     variable = _select_variable(script, identifier)
 
     # 選択値を読んでいる
@@ -411,7 +412,7 @@ def test_page_js_posts_selected_connection_id(client, db):
 def test_page_js_disables_controls_while_starting(client, db):
     seed_settings(db)
     _seed_three(db)
-    script, identifier = _ir_script(client.get("/summary").text)
+    script, identifier = _ir_script(client.get("/data").text)
     variable = _select_variable(script, identifier)
     assert variable, (
         "画面JSがAI選択リストボックスを変数に取っておらず、"
