@@ -215,8 +215,8 @@
   button, .btn { font-size: 14.5px; padding: 6px 14px; height: 33px; border-radius: var(--radius-md); border: 1px solid var(--color-navy); background: var(--color-navy); color: var(--color-surface); cursor: pointer; }
   button.subbtn { background: var(--color-surface); color: var(--color-navy); border: 1px solid var(--color-border-input); }
   button.subdangerbtn { background: var(--color-surface); color: var(--color-danger); border: 1px solid var(--color-danger); }
-  input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea { font-size: 14px; padding: 2px 6px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
-  input[type="text"], input[type="number"], input[type="date"], input[type="time"], select { height: 24px; }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], input[type="password"], select, textarea { font-size: 14px; padding: 2px 6px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); }
+  input[type="text"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], input[type="password"], select { height: 24px; }
   .muted-gray { color: var(--color-ink-faint); }
   tbody tr:has(.muted-gray), tbody tr.muted-gray { color: var(--color-ink-faint); }
   .tag { display: inline-block; font-size: 13px; padding: 0px 6px; border-radius: var(--radius-pill); border: 1px solid var(--color-border-input); color: var(--color-ink-sub); background: var(--color-surface-hover); }

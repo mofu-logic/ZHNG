@@ -30,7 +30,8 @@ def test_small_tier_height():
     for selector in (".delbtn, .cancelbtn", ".rowbtn"):
         assert "height: 24px" in _rule(selector), selector
     inputs = _rule('input[type="text"], input[type="number"], '
-                   'input[type="date"], input[type="time"], select')
+                   'input[type="date"], input[type="time"], '
+                   'input[type="url"], input[type="password"], select')
     assert "height: 24px" in inputs
 
 

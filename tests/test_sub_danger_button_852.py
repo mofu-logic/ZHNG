@@ -83,9 +83,10 @@ def test_assets_screen_spec_mentions_sub_danger_button():
     assert "「削除」は行内の危険ボタン" not in spec
 
 
-def test_ai_screening_template_delete_unchanged():
-    # 今回は資産画面だけ。AIスクリーニングは行内の危険ボタンのまま
+def test_ai_screening_template_delete_uses_sub_danger_button():
+    # #852 では対象外だったが、#1052 で高さの段（標準段）に
+    # そろえるため副アクション（危険）にした
     html = _read("web", "app", "templates", "ai_screening.html")
     m = re.search(r'<button[^>]*id="screening-template-delete"[^>]*>', html)
     assert m
-    assert 'class="delbtn"' in m.group(0)
+    assert 'class="subdangerbtn"' in m.group(0)
