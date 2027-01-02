@@ -38,8 +38,8 @@ def _open_tip(page, index, label, expected):
 
 def test_kpi_help_opens_with_period_breaks(page, app_server):
     page.goto(app_server + "/summary")
-    # 初期表示の並び：保有株評価額合計が先頭、年間配当予想
+    # 初期表示の並び：保有株評価額合計が先頭、年間配当
     # （税引き前）は8枚目（#939で損益4枚が前に追加）。
     _open_tip(page, 0, "保有株 評価額合計", STOCK_EVAL_TIP)
     _open_tip(
-        page, 7, "年間配当予想（税引き前）", ANNUAL_DIVIDEND_TIP)
+        page, 7, "年間配当（税引き前）", ANNUAL_DIVIDEND_TIP)

@@ -32,7 +32,7 @@ def test_summary_top_shows_kpi_cards(client, db):
         page.index("<h2>株式相場表の取り込み</h2>")
     names = _card_names(page)
     assert "保有株 評価額合計" in names
-    assert "年間配当予想（税引き前）" in names
+    assert "年間配当（税引き前）" in names
     assert "--kpi-columns: 3" in page
 
 
@@ -49,12 +49,12 @@ def test_summary_kpi_reflects_saved_config(client, db):
                    json={"columns": 5, "cards": cards})
     assert r.status_code == 200, r.text
     page = client.get("/summary").text
-    assert _card_names(page)[:2] == ["優待体感額合計", "保有株 評価額合計"]
+    assert _card_names(page)[:2] == ["優待 体感額合計", "保有株 評価額合計"]
     assert "評価額合計" not in _card_names(page)
     assert "--kpi-columns: 5" in page
     # 再読み込み（別リクエスト）でも同じ。
     assert _card_names(client.get("/summary").text)[:2] == \
-        ["優待体感額合計", "保有株 評価額合計"]
+        ["優待 体感額合計", "保有株 評価額合計"]
 
 
 def test_stock_list_modes_have_no_kpi_cards(client, db):

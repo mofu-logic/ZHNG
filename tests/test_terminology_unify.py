@@ -10,7 +10,7 @@ the screen-level wording that lives outside those header lists:
 - A-3  dashboard 購入日 -> 買付日 (same buy_lots.purchase_date)
 - A-4  per-share dividend: 1株配当 on master / candidates / summary
 - A-5  yield headers: full-width parentheses, 現在値, 優待込み
-- A-6  settings target label: 年間配当予想, not 年間配当合計
+- A-6  settings target label: 年間配当（税引き前） (#1027で「予想」を外した), not 年間配当合計
 - A-7  dialog titles: 保有株の追加 / 保有株のインポート
 - audit addendum: the /logs retention note follows the
   log_retention_days setting instead of a hard-coded 90
@@ -109,12 +109,12 @@ def test_dashboard_yield_headers_unified(client, db):
     assert "優待込(現在)" not in page
 
 
-# --- A-6: the settings target is 年間配当予想 --------------------------
+# --- A-6: the settings target is 年間配当（税引き前）--------------------------
 
 def test_settings_dividend_target_label(client, db):
     seed_settings(db)
     page = client.get("/settings").text
-    assert "目標：年間配当予想（税引き前）（円）" in page
+    assert "目標：年間配当（税引き前）（円）" in page
     assert "目標：月あたり配当（税引き後）（円）" in page
     assert "年間配当合計" not in page
 

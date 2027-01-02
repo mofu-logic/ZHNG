@@ -2,7 +2,7 @@
 1行表示項目数と、連動する配当目標の自動入力。
 
 合意形（モックとIssueコメント）:
-- 全21枚（#926で分配金・収入予想の3枚、#939で損益額／損益率の
+- 全21枚（#926で分配金・収入の3枚、#939で損益額／損益率の
   4枚を追加し、損益合計・損益率合計を改名）。#780の追加5枚は
   初期非表示。
 - 設定画面は「KPI」と「KPIカード」に分け、KPI節に説明文は置かない。
@@ -27,22 +27,22 @@ CARD_ORDER = [
     "保有株 損益率",
     "投資信託 損益額",
     "投資信託 損益率",
-    "年間配当予想（税引き前）",
-    "年間配当予想（税引き後）",
+    "年間配当（税引き前）",
+    "年間配当（税引き後）",
     "月あたり配当（税引き後）",
-    "年間分配金予想",
+    "年間分配金",
     "月あたり分配金",
-    "年間収入予想",
-    "月あたり収入予想",
+    "年間収入",
+    "月あたり収入",
     "保有株 配当利回り",
     "平均配当利回り",
     "平均取得利回り",
-    "優待体感額合計",
+    "優待 体感額合計",
     "保有株 優待込み利回り",
 ]
 NEW_CARDS = {
-    "評価額合計", "損益合計率", "年間配当予想（税引き後）",
-    "優待体感額合計", "保有株 優待込み利回り",
+    "評価額合計", "損益合計率", "年間配当（税引き後）",
+    "優待 体感額合計", "保有株 優待込み利回り",
 }
 CARD_IDS = [
     "evaluation_total", "stock_evaluation_total",
@@ -115,8 +115,8 @@ def test_settings_page_kpi_and_kpi_card_sections(client, db):
     page = client.get("/settings").text
     assert "<h2>KPI</h2>" in page
     assert "<h2>KPIカード</h2>" in page
-    for label in ("目標：年間配当予想（税引き前）（円）",
-                  "目標：年間配当予想（税引き後）（円）",
+    for label in ("目標：年間配当（税引き前）（円）",
+                  "目標：年間配当（税引き後）（円）",
                   "目標：月あたり配当（税引き後）（円）",
                   "目標：保有株 配当利回り（%）"):
         assert label in page, label
@@ -154,7 +154,7 @@ def test_kpi_cards_api_persists_order_visibility_columns(client, db):
     assert r.status_code == 200, r.text
     assert r.json()["columns"] == 5
     region = _kpi_region(client.get("/summary").text)
-    assert _card_names(region) == ["優待体感額合計", "保有株 評価額合計"]
+    assert _card_names(region) == ["優待 体感額合計", "保有株 評価額合計"]
     assert "--kpi-columns: 5" in region
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
@@ -194,7 +194,7 @@ def test_stored_cards_merge_missing_and_unknown(client, db):
     region = _kpi_region(client.get("/summary").text)
     # 保存にある順で表示し、保存に無いカードは末尾へ非表示で足す。
     # 不正な項目数は既定の3項目に倒す。
-    assert _card_names(region) == ["優待体感額合計", "保有株 評価額合計"]
+    assert _card_names(region) == ["優待 体感額合計", "保有株 評価額合計"]
     assert "--kpi-columns: 3" in region
     page = client.get("/settings").text
     rows = re.findall(r'data-kpi-card-id="([^"]+)"', page)
