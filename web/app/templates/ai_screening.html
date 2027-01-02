@@ -4,7 +4,10 @@
 {% block content %}
 <div class="pagehead">
   <h1>AIスクリーニング</h1>
-  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。点数と理由は直近の1回だけ保存され、次回実行で置き換わります。点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
+  {{ help_tip("保有銘柄と購入候補を、フィルタで絞った表示中の銘柄についてAIに評価させる画面です。
+実行すると表示中の並びの上から順に1銘柄ずつ評価し、点数と理由が表に入ります。
+点数と理由は直近の1回だけ保存され、次回実行で置き換わります。
+点数の尺度はスクリーニング内容で指定できます。", tip_right=true) }}
 </div>
 
 <div class="section-body">
@@ -27,7 +30,9 @@
       {% for c in connections %}<option value="{{ c.id }}">{{ c.name }}（{{ c.model }}）</option>{% endfor %}
     </select>
   </label>
-  <label><span class="inline-label-row">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。点数の尺度（例：100点満点）もここで指定できます。指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
+  <label><span class="inline-label-row">スクリーニング内容{{ help_tip("ここに書いた内容が、AIが銘柄を評価するときの観点になります。
+点数の尺度（例：100点満点）もここで指定できます。
+指定が無ければAIが尺度を決め、理由に明記します。") }}</span>
     <textarea class="w-full" id="screening-request" rows="5" placeholder="例：配当の持続性と優待の継続性を重視して、100点満点で評価してください"></textarea>
   </label>
   <div class="exec-row">
