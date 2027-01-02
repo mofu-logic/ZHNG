@@ -141,9 +141,9 @@ def test_living_expenses_page(client):
     assert 'aria-label="項目Aの単位"' in html
     assert 'aria-label="項目Aの金額（円／月）"' in html
     assert 'aria-label="項目Aを削除する"' in html
-    # 小計は年額換算。合計カードは1年目の合計（Issue #854）
+    # 小計は年額換算。合計カードは1年目の合計（Issue #854、見出しは #1034）
     assert "120,000円" in html
-    assert "費用合計（1年目）" in html
+    assert '<div class="k">費用合計</div>' in html
     assert "1年目の生活費、住居費・個別費用、税・社会保険の合計です。" in html
 
 

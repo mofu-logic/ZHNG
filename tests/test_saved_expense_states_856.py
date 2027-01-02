@@ -229,7 +229,7 @@ def test_expenses_page_has_save_bar_per_category(client):
     assert "節約" in html
     assert "賃貸" in html
     # 合計カードの表記は現行のまま
-    assert "費用合計（1年目）" in html
+    assert '<div class="k">費用合計</div>' in html
     assert "1年目の生活費、住居費・個別費用、税・社会保険の合計です。" \
         in html
     assert "一度だけ、初年度以外の費用は含みません。" in html
