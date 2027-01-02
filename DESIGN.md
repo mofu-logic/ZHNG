@@ -1,5 +1,5 @@
 ---
-version: 2.4
+version: 2.5
 updated: 2027-01-02
 colors:
   ink: "#1c2330"
@@ -79,6 +79,7 @@ spacing:
   filter-height: 56px
   filter-input-height: 32px
   filter-range-input-height: 22px
+  choice-size: 18px
   filter-choice-size: 16px
   control-height: 33px
   control-height-small: 24px
@@ -487,12 +488,17 @@ motion:
 - **チェックボックス**：ダイアログ内の選択肢（複数選択など）用。
   共通CSS（`input[type="checkbox"]:not(.switch)`）で装飾し、画面側に
   クラス追加は不要。border-input の枠＋白面で、チェック時は navy 塗りに
-  白のチェックマーク。ラベル付きチェックボックスの生成は base.html の
+  白のチェックマーク。大きさはラジオボタンと共通で
+  `spacing.choice-size`（18px）とし、フィルタ内は
+  `spacing.filter-choice-size`（16px）とする。ラベル付き
+  チェックボックスの生成は base.html の
   共通スクリプト（buildLabeledCheckbox）に集約し、画面側に複製しない。
 - **ラジオボタン・チェックボックスのラベル**：コントロールを左、
   文言を右に置く横並びとする。「追加フォーム」の縦積みラベルは
   テキスト入力等の配置であり、ラジオボタン・チェックボックスには
-  適用しない。
+  適用しない。コントロールの大きさは共通で
+  `spacing.choice-size`（18px）とし、フィルタ内は
+  `spacing.filter-choice-size`（16px）とする。
 - **方針チェックボックス**：方針（銘柄への投資方針）を編集する場所で使うチェックボックス群。
   選択肢は「値上り／配当／優待」の3つで、この並びを正とする。
   保存形式は、選択したものを上記の並びにそろえて「・」でつないだ文字列

@@ -17,7 +17,7 @@ def _read(*parts):
 def test_design_defines_control_height_tiers():
     design = _read("DESIGN.md")
     front = design.split("---")[1]
-    assert "version: 2.4" in front
+    assert "version: 2.5" in front
     assert "control-height: 33px" in front
     assert "control-height-small: 24px" in front
     for phrase in (
