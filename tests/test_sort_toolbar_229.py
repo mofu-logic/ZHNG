@@ -9,11 +9,13 @@ Spec (agreed for Issue #229):
   "登録件数：N件" pill (.fcount) that sits just above the table.
 - The fix treats the strip directly above each table as one
   toolbar row on a single line: the count display sits on the
-  left, the clear button at the right end, vertically centred,
-  with enough spacing that the elements never overlap. The same
-  must hold on every other screen with a sortable table: the
-  clear button must not overlap whatever already sits above the
-  table (headings, count displays, filters, add buttons).
+  left, the operation buttons grouped at the right end
+  (for the stock list, in the order clear / CSV export /
+  column toggle since #1028), vertically centred, with enough
+  spacing that the elements never overlap. The same must hold
+  on every other screen with a sortable table: the clear button
+  must not overlap whatever already sits above the table
+  (headings, count displays, filters, add buttons).
 
 Contract -- the names and wiring these tests pin (the handover to
 the implementation role; in the style of test_sort_persist_217.py
@@ -36,8 +38,11 @@ every class used to be defined in app.css):
   the wrapper any more: ``insertBefore(clearBtn, anchor)`` must
   not appear.
 - Clear button: the button the script already builds (label
-  exactly "ソートをクリア", class ``sub``) is put inside the
-  toolbar with ``toolbar.appendChild(clearBtn)``. Its spacing is
+  exactly "ソートをクリア", class ``subbtn``) is put inside the
+  toolbar (``toolbar.insertBefore(clearBtn, ...)`` or
+  ``toolbar.appendChild(clearBtn)``; the exact insertion point
+  is the rendered order pinned by the e2e tests, not this
+  layer). Its spacing is
   owned by the toolbar's CSS, so the script no longer sets an
   inline margin on it (``clearBtn.style.margin`` must not
   appear). The #217 behaviour itself is unchanged: the button
@@ -60,9 +65,11 @@ every class used to be defined in app.css):
   ``display: flex`` and ``align-items: center`` (vertical
   centring) -- with a ``gap`` between its elements and a
   ``margin-bottom`` separating it from the table below.
-  A rule for ``.tbltoolbar button`` carries
-  ``margin-left: auto``, which pushes the clear button to the
-  right end of the row whether or not a count pill is present.
+  A toolbar button rule carries ``margin-left: auto``, which
+  pushes the operation buttons to the right end of the row
+  whether or not a count pill is present (the selector may be
+  narrowed, e.g. to the first button, as long as the group is
+  pushed right without gaps between the buttons).
   ``tbltoolbar`` must be a defined class in app.css (no
   undefined class, per test_button_system.py's rule).
 
@@ -192,9 +199,11 @@ def test_clear_button_lives_inside_the_toolbar(client, db):
     seed_settings(db)
     for path in SORTABLE_PAGES:
         page = client.get(path).text
-        # #721: inserted into the (reused) toolbar row, after
-        # the count and before the page's own operations.
-        assert "toolbar.insertBefore(clearBtn, before)" in page, path
+        # #721/#1028: inserted into the (reused) toolbar row.
+        # The rendered button order is pinned by the e2e tests;
+        # here only that the button lands inside the toolbar.
+        assert ("toolbar.insertBefore(clearBtn" in page
+                or "toolbar.appendChild(clearBtn)" in page), path
         # Spacing belongs to the toolbar CSS, not to an inline
         # margin on the button (the pre-#229 wiring set one).
         assert "clearBtn.style.margin" not in page, path
@@ -214,11 +223,11 @@ def test_toolbar_adopts_the_preceding_fcount_as_its_left_element(
     )
     # #721: the server-rendered toolbar row is reused as-is (the
     # count stays at its left end; moving it into a fresh row
-    # shifted the table after display). The clear button goes in
-    # after the count.
+    # shifted the table after display).
     assert "prev.classList.contains('tbltoolbar')" in page
     assert "toolbar = prev" in page
-    assert "toolbar.insertBefore(clearBtn, before)" in page
+    assert ("toolbar.insertBefore(clearBtn" in page
+            or "toolbar.appendChild(clearBtn)" in page)
 
 
 # ---------------------------------------------------------- toolbar CSS
@@ -242,10 +251,18 @@ def test_tbltoolbar_is_a_single_vertically_centred_row(client):
     assert "margin-bottom" in decls, decls
 
 
-def test_tbltoolbar_pushes_the_clear_button_to_the_right_end(client):
+def test_tbltoolbar_pushes_buttons_to_the_right_end(client):
+    # #1028: the operation buttons are grouped at the right end.
+    # Some toolbar button rule must carry margin-left: auto (the
+    # selector may be narrowed to the first button of the group);
+    # the rendered grouping itself is pinned by the e2e tests.
     rules = _css_rules(client)
-    decls = _declarations(_class_rule(rules, ".tbltoolbar button"))
-    assert decls.get("margin-left") == "auto", decls
+    pushing = [
+        sel for sel, body in rules
+        if ".tbltoolbar" in sel and "button" in sel
+        and _declarations(body).get("margin-left") == "auto"
+    ]
+    assert pushing, "no .tbltoolbar button rule pushes right with auto"
 
 
 # --------------------------------------------------- regression pins
@@ -311,6 +328,8 @@ def test_candidates_count_at_left_end_of_static_tbltoolbar():
     assert m, 'candidates static tbltoolbar with cand-count at left end missing'
     tblwrap_at = src.index('<div class="tblwrap">')
     assert m.start() < tblwrap_at
-    # 右端は CSVエクスポートボタン（購入候補CSVエクスポート、2026-12-09決定）
+    # 静的には件数の次が CSVエクスポートボタン。描画後の並び
+    # （ソートをクリア → CSV → 列の表示、右端にまとめる）は
+    # #1028 の E2E で固定する。
     assert src[m.end():tblwrap_at].strip().endswith('>CSVエクスポート</button></div>')
     assert src.count('id="cand-count"') == 1
