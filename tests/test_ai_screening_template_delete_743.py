@@ -14,8 +14,8 @@ PAGE = "/ai-screening"
 RUNS = "/api/v1/ai-screening-runs"
 TEMPLATES = "/api/v1/ai-screening-request-templates"
 
-TIP = ("ここに書いた内容が、AIが銘柄を評価するときの観点になります。"
-       "点数の尺度（例：100点満点）もここで指定できます。"
+TIP = ("ここに書いた内容が、AIが銘柄を評価するときの観点になります。\n"
+       "点数の尺度（例：100点満点）もここで指定できます。\n"
        "指定が無ければAIが尺度を決め、理由に明記します。")
 
 
