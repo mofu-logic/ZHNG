@@ -36,11 +36,11 @@
         <td><input class="input-num" type="number" id="settings-tax_rate_pct" name="tax_rate_pct" step="0.001" min="0" max="100" value="{{ ('%.10f' % tax_rate_pct).rstrip('0').rstrip('.') }}"></td>
       </tr>
       <tr>
-        <th scope="row"><label for="settings-target_dividend_total">目標：年間配当予想（税引き前）（円）</label></th>
+        <th scope="row"><label for="settings-target_dividend_total">目標：年間配当（税引き前）（円）</label></th>
         <td><input class="input-num" type="number" id="settings-target_dividend_total" name="target_dividend_total" step="1" min="0" value="{{ target_dividend_total|int }}"></td>
       </tr>
       <tr>
-        <th scope="row"><label for="settings-target_dividend_after_tax">目標：年間配当予想（税引き後）（円）</label></th>
+        <th scope="row"><label for="settings-target_dividend_after_tax">目標：年間配当（税引き後）（円）</label></th>
         <td><input class="input-num" type="number" id="settings-target_dividend_after_tax" name="target_dividend_after_tax" step="1" min="0" value="{{ target_dividend_after_tax|int }}"></td>
       </tr>
       <tr>
@@ -667,8 +667,8 @@
   }|tojson }};
   const FIELD_LABELS = {
     tax_rate_pct: '源泉徴収税率',
-    target_dividend_total: '目標：年間配当予想（税引き前）',
-    target_dividend_after_tax: '目標：年間配当予想（税引き後）',
+    target_dividend_total: '目標：年間配当（税引き前）',
+    target_dividend_after_tax: '目標：年間配当（税引き後）',
     target_monthly_dividend: '目標：月あたり配当（税引き後）',
     target_yield_buy_pct: '目標：平均取得利回り',
     target_yield_now_pct: '目標：平均配当利回り',
@@ -940,7 +940,7 @@
       if (Number.isNaN(after)) return null;
       if (keepRate() <= 0 && after > 0) {
         return '税率が100%のときは、税引き後の金額から'
-          + '年間配当予想（税引き前）を算出できません。'
+          + '年間配当（税引き前）を算出できません。'
           + '税引き前で入力してください。';
       }
       totalEl.value = keepRate() > 0

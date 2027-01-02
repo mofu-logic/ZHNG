@@ -1,12 +1,12 @@
-"""Issue #926 KPIカードの分配金・収入予想の追加と改名。
+"""Issue #926 KPIカードの分配金・収入の追加と改名。
 
-- 「分配金1年分期待値」は「年間分配金予想」に改名し、内部IDは
-  annual_distribution のまま。
-- 新規「月あたり分配金」「年間収入予想」「月あたり収入予想」を
-  加えて全21枚（#939で損益4枚追加）。定義上の並びは年間分配金予想 → 月あたり分配金 →
-  年間収入予想 → 月あたり収入予想で、初期表示はモックの並び。
-- 年間収入予想＝年間配当予想（税引き後）＋年間分配金予想、
-  月あたり収入予想＝月あたり配当（税引き後）＋月あたり分配金。
+- 「分配金1年分期待値」は「年間分配金予想」に改名し（#1027で
+  「年間分配金」へ再改名）、内部IDは annual_distribution のまま。
+- 新規「月あたり分配金」「年間収入」「月あたり収入」を
+  加えて全21枚（#939で損益4枚追加）。定義上の並びは年間分配金 → 月あたり分配金 →
+  年間収入 → 月あたり収入で、初期表示はモックの並び。
+- 年間収入＝年間配当（税引き後）＋年間分配金、
+  月あたり収入＝月あたり配当（税引き後）＋月あたり分配金。
   分配金欄が空のファンドは0円として扱い、受取／再投資を
   区別しない。目標は持たせない。
 - 月あたり分配金の補足は「分配金あり x／y ファンド」とし、
@@ -54,7 +54,7 @@ def _seed_trust(db, name, course, monthly):
 
 def _seed_all(db):
     seed_settings(db)
-    # 年間配当予想 40円×100株=4,000円、税引き後 3,187.4円、
+    # 年間配当 40円×100株=4,000円、税引き後 3,187.4円、
     # 月あたり 265.6円。
     seed_stock_holding(db)
     # 分配金は受取1,000円＋再投資500円、空欄のファンドは0円。
@@ -70,15 +70,15 @@ def test_default_cards_include_income_in_mock_order(client, db):
     assert "分配金1年分期待値" not in names
     segment = names[names.index("月あたり配当（税引き後）"):]
     assert segment[:5] == [
-        "月あたり配当（税引き後）", "年間分配金予想",
-        "月あたり分配金", "年間収入予想", "月あたり収入予想",
+        "月あたり配当（税引き後）", "年間分配金",
+        "月あたり分配金", "年間収入", "月あたり収入",
     ]
-    # 年間分配金予想 1,500×12、補足は月あたりを維持する。
+    # 年間分配金 1,500×12、補足は月あたりを維持する。
     assert "¥18,000" in region
     assert "月あたり ¥1,500" in region
     # 月あたり分配金と、空欄を強調しない件数の補足。
     assert "分配金あり 2／3 ファンド" in region
-    # 年間収入予想 3,187.4+18,000、月あたり収入予想 265.6+1,500。
+    # 年間収入 3,187.4+18,000、月あたり収入 265.6+1,500。
     assert "¥21,187" in region
     assert "配当（税引き後） ¥3,187＋分配金 ¥18,000" in region
     assert "¥1,766" in region
@@ -91,11 +91,11 @@ def test_default_cards_include_income_in_mock_order(client, db):
         m = re.match(r'<div class="k">([^<]+)', chunk)
         if m:
             by_name[m.group(1)] = chunk
-    for name in ("月あたり分配金", "年間収入予想", "月あたり収入予想"):
+    for name in ("月あたり分配金", "年間収入", "月あたり収入"):
         assert "未入力" not in by_name[name]
         assert "再投資" in by_name[name]
-    assert "税引き後" in by_name["年間収入予想"]
-    assert "税引き後" in by_name["月あたり収入予想"]
+    assert "税引き後" in by_name["年間収入"]
+    assert "税引き後" in by_name["月あたり収入"]
 
 
 def test_settings_lists_21_cards_with_new_visible(client, db):
@@ -112,7 +112,7 @@ def test_settings_lists_21_cards_with_new_visible(client, db):
         "average_acquisition_yield", "benefit_value_total",
         "stock_benefit_yield",
     ]
-    assert dict(rows)["annual_distribution"] == "年間分配金予想"
+    assert dict(rows)["annual_distribution"] == "年間分配金"
     switches = dict(re.findall(
         r'data-kpi-card-visible="([^"]+)"( checked)?', page))
     for cid in NEW_IDS:
@@ -135,8 +135,8 @@ def test_stored_old_config_appends_new_hidden_at_end(client, db):
     names = _card_names(_kpi_region(client.get("/summary").text))
     # 改名は保存済み設定でも効き、新規カードは表示されない
     # （#939の損益4枚も末尾へ非表示で足る）。
-    assert "年間分配金予想" in names
-    for name in ("月あたり分配金", "年間収入予想", "月あたり収入予想",
+    assert "年間分配金" in names
+    for name in ("月あたり分配金", "年間収入", "月あたり収入",
                  "保有株 損益額", "保有株 損益率",
                  "投資信託 損益額", "投資信託 損益率"):
         assert name not in names

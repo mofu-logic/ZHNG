@@ -10,7 +10,7 @@ KPIカード表は、同じ組み立て結果を使う（補足の出所を1つ�
 足し、保存にあるが廃止されたカードは読み飛ばす。壊れた保存値は
 既定（初期表示16枚、残り5枚を非表示、1行3項目）に倒す。
 
-配当額の目標は年間配当予想（税引き前）だけを保存し、税引き後・
+配当額の目標は年間配当（税引き前）だけを保存し、税引き後・
 月あたりは換算で出す（1つの目標の3つの表し方）。
 """
 import json
@@ -23,7 +23,7 @@ DEFAULT_COLUMNS = 3
 MIN_COLUMNS = 1
 MAX_COLUMNS = 5
 
-# 並びは合意したモックの順（資産・損益 → 配当・分配金・収入予想
+# 並びは合意したモックの順（資産・損益 → 配当・分配金・収入
 # → 利回り → 優待）。default_visible は保存が無いときの初期表示。
 # 保存済み設定がある場合は、保存に無いカードが末尾へ非表示で足る
 # （merge_config）。help の文案は句点「。」の後ろで改行する
@@ -86,27 +86,27 @@ CARD_DEFINITIONS = (
              "四捨五入した合計です。\n保有株は含みません。"),
     dict(
         id="annual_dividend_before_tax",
-        name="年間配当予想（税引き前）", default_visible=True,
+        name="年間配当（税引き前）", default_visible=True,
         help="各銘柄の「1株配当（会社予想）× 保有株数」を合計した、"
              "1年分の配当の見込み額です。\n税金は引かれていない金額"
              "です。\n1株配当は会社予想です。\n直近の修正開示がまだ"
              "反映されていない場合は、開示日が古いままになります。"),
     dict(
         id="annual_dividend_after_tax",
-        name="年間配当予想（税引き後）", default_visible=False,
-        help="年間配当予想（税引き前）から税金を引いた金額です。\n"
-             "計算：年間配当予想（税引き前）×（1 − 税率）。\n税率は"
+        name="年間配当（税引き後）", default_visible=False,
+        help="年間配当（税引き前）から税金を引いた金額です。\n"
+             "計算：年間配当（税引き前）×（1 − 税率）。\n税率は"
              "設定のKPI節で変更できます。\n実際の税額は口座区分などで"
              "変わるため、目安です。"),
     dict(
         id="monthly_dividend_after_tax",
         name="月あたり配当（税引き後）", default_visible=True,
-        help="年間配当予想（税引き前）から税金を引いて、12か月で"
-             "割った金額です。\n計算：年間配当予想 ×（1 − 税率）÷ 12。\n"
+        help="年間配当（税引き前）から税金を引いて、12か月で"
+             "割った金額です。\n計算：年間配当 ×（1 − 税率）÷ 12。\n"
              "投資信託の分配金は含みません。\n税率は設定のKPI節で"
              "変更できます。"),
     dict(
-        id="annual_distribution", name="年間分配金予想",
+        id="annual_distribution", name="年間分配金",
         default_visible=True,
         help="投資信託の表の分配金（毎月分配される額）の合計 × 12 "
              "です。\n受取・再投資のどちらも含みます。\n分配金の増減は"
@@ -118,14 +118,14 @@ CARD_DEFINITIONS = (
              "受取・再投資のどちらも含みます。\n分配金の増減は"
              "見込んでいません。"),
     dict(
-        id="annual_income", name="年間収入予想",
+        id="annual_income", name="年間収入",
         default_visible=True,
-        help="年間配当予想（税引き後）と年間分配金予想を合わせた、"
+        help="年間配当（税引き後）と年間分配金を合わせた、"
              "1年分の収入の見込みです。\n配当は税引き後で足して"
              "います。\n分配金は受取・再投資のどちらも含みます。\n"
-             "計算：年間配当予想（税引き後）＋年間分配金予想。"),
+             "計算：年間配当（税引き後）＋年間分配金。"),
     dict(
-        id="monthly_income", name="月あたり収入予想",
+        id="monthly_income", name="月あたり収入",
         default_visible=True,
         help="月あたり配当（税引き後）と月あたり分配金を合わせた、"
              "1か月あたりの収入の見込みです。\n配当は税引き後で"
@@ -135,7 +135,7 @@ CARD_DEFINITIONS = (
     dict(
         id="stock_dividend_yield", name="保有株 配当利回り",
         default_visible=True,
-        help="「年間配当予想 ÷ 保有株 評価額合計」で求めた、保有株"
+        help="「年間配当 ÷ 保有株 評価額合計」で求めた、保有株"
              "全体としての利回りです。\n投資信託は含みません。\n保有額が"
              "大きいほど効きます（加重平均）。"),
     dict(
@@ -151,7 +151,7 @@ CARD_DEFINITIONS = (
              "単純に平均したものです。\n自分が買った金額に対して、"
              "配当がどれだけ戻ってくるかを見る指標です。"),
     dict(
-        id="benefit_value_total", name="優待体感額合計",
+        id="benefit_value_total", name="優待 体感額合計",
         default_visible=False,
         help="保有銘柄の優待について、入力した"
              "体感額を銘柄ごとに合計した金額です。\n同じ銘柄を複数"
@@ -160,8 +160,8 @@ CARD_DEFINITIONS = (
     dict(
         id="stock_benefit_yield", name="保有株 優待込み利回り",
         default_visible=False,
-        help="年間配当予想と優待体感額合計を合わせ、保有株 評価額"
-             "合計で割った利回りです。\n計算：（年間配当予想＋優待"
+        help="年間配当と優待 体感額合計を合わせ、保有株 評価額"
+             "合計で割った利回りです。\n計算：（年間配当＋優待 "
              "体感額合計）÷ 保有株 評価額合計。\n投資信託は含みません。\n"
              "体感額が未入力の優待がある分だけ小さく出ます。"),
 )
@@ -447,7 +447,7 @@ def build_cards(items, trust_view, settings, config):
             f"優待あり {len(benefit_by_code)}銘柄", "", None, None),
         "stock_benefit_yield": (
             fmt_pct(benefit_yield),
-            "（年間配当予想＋優待体感額）÷ 保有株評価額", "", None, None),
+            "（年間配当＋優待 体感額）÷ 保有株評価額", "", None, None),
     }
     cards = []
     for entry in config["cards"]:

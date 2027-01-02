@@ -6,7 +6,7 @@
   空（未設定、内部NULL、APIではnull）で登録する。
 - 投資信託の追加でも同じ初期値埋めを外し、空で登録できる。
   追加フォームの初期表示も空。
-- 表では空は空表示。カードの年間分配金予想の合計では空は
+- 表では空は空表示。カードの年間分配金の合計では空は
   0として扱う。
 - 後から編集で取扱いを選択・分配金を入力でき、空へ戻すことも
   できる。
@@ -247,7 +247,7 @@ def test_table_shows_empty_and_card_counts_empty_as_zero(client, db):
     _create(client, fund_name="設定済みファンド",
             distribution_course="再投資",
             monthly_distribution_yen=777)
-    # カードの年間分配金予想では空は0として扱う
+    # カードの年間分配金では空は0として扱う
     view = client.get("/api/v1/investment-trusts").json()
     assert view["annual_distribution_yen"] == 777 * 12
     # カードはサマリー最上段（#1021）。

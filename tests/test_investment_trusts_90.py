@@ -4,7 +4,7 @@
 - 対象は非上場の一般投資信託。手入力＋CSV取り込みのみで自動取得しない。
 - 別メニューではなく保有銘柄一覧に株式と投資信託の2つの表を置き、
   カードは上部の共通の場所に株式評価額・投資信託評価額・損益合計額・
-  年間分配金予想等のKPIを一覧化する。表はファンド／証券会社／
+  年間分配金等のKPIを一覧化する。表はファンド／証券会社／
   保有口数／基準価額／評価額／平均取得額／損益／分配金／
   データ更新日。
 - 表の分配金は毎月分配される額、カードはその合計×12。
@@ -72,7 +72,7 @@ def test_create_list_totals_and_calculation(client, db):
     assert len(view["items"]) == 2
     assert view["evaluation_total_yen"] == 246912 + 10000
     assert view["profit_total_yen"] == 46913 - 2000
-    # 年間分配金予想 = 毎月分配の合計 * 12
+    # 年間分配金 = 毎月分配の合計 * 12
     assert view["annual_distribution_yen"] == (1000 + 500) * 12
 
 
@@ -232,7 +232,7 @@ def test_page_and_server_side_sort(client, db):
     # KPIカードはサマリー最上段（#1021）。
     summary = client.get("/summary").text
     for text in ("保有株 評価額合計", "投資信託 評価額合計",
-                 "損益合計額", "年間分配金予想"):
+                 "損益合計額", "年間分配金"):
         assert text in summary, text
     assert 'class="sortable' in html
     assert "data-sort=" in html
