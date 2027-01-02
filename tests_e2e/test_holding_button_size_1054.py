@@ -10,11 +10,11 @@
   「保有銘柄のインポート」が、すべてモードの同じボタンおよび
   購入候補モードの「候補に登録」と同寸法（高さ・幅）になる。
   ボタン同士の間隔と左端の位置もすべてモードとそろう。
-- 購入候補・すべてモードの見え方は変えない（ボタン高さは
-  候補登録フォームの高さのまま）。
+- #1059（案B）で全モードとも標準段33pxに統一されたため、
+  高さは33pxでそろう。
 - 優待モードには主アクション（追加・インポート）が無い。
-- 投資信託の追加・インポートは対象外で、保有・すべて両モード
-  とも標準段の高さのまま。
+- 投資信託の追加・インポートも標準段33pxで、主アクションと
+  そろう（#1059）。
 - 追加・インポートのダイアログは従来どおり開く。
 """
 from playwright.sync_api import expect
@@ -63,10 +63,11 @@ def test_holdings_buttons_same_size_as_other_modes(page, app_server):
     assert abs((add["y"] + add["height"])
                - (imp["y"] + imp["height"])) <= TOLERANCE_PX
 
-    # 投資信託のボタンは対象外（両モードとも標準段のまま）。
+    # 投資信託のボタンも標準段33pxで主アクションとそろう。
     assert abs(trust_add["height"] - all_trust_add["height"]) \
         <= TOLERANCE_PX
-    assert trust_add["height"] < add["height"] - TOLERANCE_PX
+    assert abs(trust_add["height"] - add["height"]) <= TOLERANCE_PX
+    assert abs(add["height"] - 33) <= TOLERANCE_PX
     assert abs(trust_import["height"] - trust_add["height"]) \
         <= TOLERANCE_PX
 
