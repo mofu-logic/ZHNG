@@ -8,8 +8,8 @@
 {% if stock_mode == 'all' %}
 {% with candidate_on_registered="refreshRows" %}{% include "_candidate_register.html" %}{% endwith %}
 {% endif %}
-{% if show_holdings %}
 <h2>株式</h2>
+{% if show_holdings %}
 <div class="action-row-10">
   <button type="button" id="holding-add-open">保有銘柄の追加</button>
   <button type="button" id="holding-import-open">保有銘柄のインポート</button>
