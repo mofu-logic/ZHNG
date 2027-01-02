@@ -15,7 +15,7 @@ def _tooltip():
 
 
 def test_design_version_is_2_4():
-    assert "version: 2.4" in DESIGN.split("---")[1]
+    assert "version: 2.5" in DESIGN.split("---")[1]
 
 
 def test_sentence_breaks_apply_to_help_tooltips_in_general():

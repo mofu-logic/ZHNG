@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def test_design_defines_help_wide_variant():
     design = (ROOT / "DESIGN.md").read_text(encoding="utf-8")
-    assert "version: 2.4" in design.split("---")[1]
+    assert "version: 2.5" in design.split("---")[1]
     assert "420px" in design
     assert "明示指定" in design
     assert "KPIカードの説明と入力ヒントは" in design
