@@ -2,9 +2,13 @@
 
 仕様（合意済み）:
 
-1. 銘柄一覧の購入候補モード（/stocks/candidates）の表のツールバー行（.tbltoolbar）の
-   右端に「CSVエクスポート」ボタンが置かれる。ツールバー行の左端は
+1. 銘柄一覧の購入候補モード（/stocks/candidates）の表のツールバー行（.tbltoolbar）に
+   「CSVエクスポート」ボタンが置かれる。ツールバー行の左端は
    従来どおり件数表示（span.fcount、id="cand-count"）とする。
+   描画後の並び（ソートをクリア → CSVエクスポート → 列の表示を
+   右端にまとめる、#1028）は E2E
+   （tests_e2e/test_stock_list_toolbar_1028.py 等）で固定し、
+   ここでは静的 HTML に件数とボタンがあることだけを見る。
 2. ボタンをクリックすると、現在の絞り込み条件を適用した全件の CSV が
    ダウンロードされる。絞り込みは画面表示と同じサーバ側フィルタを
    共用する（/stocks/candidates/rows と同じ条件で同じ行集合になる）。
@@ -234,7 +238,7 @@ def _fragment_codes(client, **params):
 # ------------------------------------------------------------ ボタン配置
 
 
-def test_export_button_is_at_right_end_of_toolbar(client, db):
+def test_export_button_is_in_toolbar_after_count(client, db):
     _seed(db)
     page = client.get("/candidates")
     assert page.status_code == 200, page.text[:400]
@@ -248,12 +252,12 @@ def test_export_button_is_at_right_end_of_toolbar(client, db):
     first = children[0]
     assert first.name == "span" and first.get("id") == "cand-count", first
     assert "fcount" in (first.get("class") or [])
-    # 右端（最後の要素子）が CSVエクスポートボタン。
-    last = children[-1]
-    assert last.get_text().strip() == "CSVエクスポート", (
-        f"ツールバー行の右端は {last.get_text().strip()!r} です"
-    )
-    assert last.name in ("button", "a"), last.name
+    # 件数表示の後ろに CSVエクスポートボタンがある
+    # （描画後の右端は「列の表示」で、並びは E2E で固定する）。
+    export = [c for c in children[1:]
+              if c.get_text().strip() == "CSVエクスポート"]
+    assert len(export) == 1, [c.get_text().strip() for c in children]
+    assert export[0].name in ("button", "a"), export[0].name
     # ボタンの結線先（エクスポートのエンドポイント）が辿れること。
     assert EXPORT_PATH in page.text
 
