@@ -421,8 +421,9 @@ def test_no_update_button_or_old_sections(client, db, analysis):
         "手動取得フォーム（更新ボタン）が残っています")
     labels = [b.get_text(" ", strip=True)
               for b in soup.find_all("button")]
+    # 取得ボタンは優待情報取得と保有株のニュース取得（#1035）の2つ
     assert [label for label in labels if label] == \
-        ["優待情報を取得する"], labels
+        ["優待情報を取得する", "保有株のニュースを取得する"], labels
 
 
 # ------------------------------------------------------------ 2. 記録なし

@@ -87,7 +87,8 @@ def test_ai_connection_reorder_up_down(page, app_server, db_url):
     assert selected.startswith("接続C"), selected
 
     # 保有株のニュースの選択肢順と初期選択（tools有効な先頭）へも反映
-    page.goto(app_server + "/summary")
+    # （取得操作はデータ更新画面、#1035）
+    page.goto(app_server + "/data")
     ir_select = page.locator("#ir-check-connection")
     options = ir_select.locator("option").all_inner_texts()
     assert [o.split("（")[0] for o in options] == ["接続C", "接続A", "接続B"]

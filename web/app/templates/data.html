@@ -4,7 +4,7 @@
 {% block content %}
 <div class="pagehead">
   <h1>データ更新</h1>
-  {{ help_tip("AIでの優待情報取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。
+  {{ help_tip("AIでの優待情報取得・保有株のニュース取得と、各種データの取得・反映・取り込み結果の確認を行う画面です。
 AIでの優待情報取得は、優待情報に空欄がある銘柄について公式ページから優待情報を探し、空欄だけを埋めます。入力済みの内容は上書きせず、公式ページの内容と食い違う場合は結果表に「要確認」と出します。確認できなかった銘柄は空欄のまま残り、次回実行で再び対象になります。優待体感額は埋めません。
 表は「毎日の取得・反映」「株式相場表」「常時処理」に分かれ、項目ごとに状態・最新データ・最終成功・件数・内容・次回予定を示します。
 状態は、正常／失敗（赤字。未取得の内容と最終成功を表示）／取得中・処理待ち／記録なし／確認できません。予定を過ぎても新しい成功が無い場合も失敗として表示します。
@@ -63,6 +63,27 @@ AIでの優待情報取得は、優待情報に空欄がある銘柄について
 <div class="note">AIでの優待情報取得はまだ実行されていません。</div>
 {% endif %}
 </div>
+</div>
+
+<h2>保有株のニュース</h2>
+<div class="section-body">
+<div class="note">所有銘柄の公式IRで直近1日（今日と前日）に発表された、インパクトのある発表を表示します。モデルを起動してから取得ボタンを押してください。</div>
+<div class="kpi-columns-row mt-8">
+  <label>使用するAI
+    <select class="conn-select" id="ir-check-connection" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>
+      {% if not ir_connections|selectattr('selected')|list %}<option value="" disabled selected>使用できるAIがありません</option>{% endif %}
+      {% for c in ir_connections %}<option value="{{ c.id }}"{% if not c.tools_enabled %} disabled{% endif %}{% if c.selected %} selected{% endif %}>{{ c.name }}（{{ c.model }}）{% if not c.tools_enabled %}（Webの情報を参照しないため選択できません）{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="button" id="ir-check-btn" {% if ir_check and ir_check.status == 'running' %}disabled{% endif %}>保有株のニュースを取得する</button>
+  <span id="ir-check-status">
+  {% if ir_check and ir_check.status == 'running' %}
+  {{ running_status('保有株のニュースを取得中です', ir_check.started_epoch_ms, ir_check.elapsed_clock_text) }}
+  <span id="ir-check-progress">{{ ir_check.done_count }}／{{ ir_check.total_count }}銘柄 完了</span>
+  {% endif %}
+  </span>
+</div>
+<div class="inline-error" id="ir-check-error" role="alert">{% if ir_check and ir_check.status == 'failed' and ir_check.error %}{{ ir_check.error }}{% endif %}</div>
 </div>
 
 <h2>データ取得結果</h2>
@@ -181,5 +202,84 @@ AIでの優待情報取得は、優待情報に空欄がある銘柄について
     }
   });
   {% if benefit_fetch and benefit_fetch.status == 'running' %}pollBenefitFetch();{% endif %}
+</script>
+<script>
+  const irBtn = document.getElementById('ir-check-btn');
+  const irConnection = document.getElementById('ir-check-connection');
+  const irStatus = document.getElementById('ir-check-status');
+  const irError = document.getElementById('ir-check-error');
+  // 押した時点を起点に、その場で実行中表示を出す（AI相談の仮の行と
+  // 同じ考え方。型は DESIGN.md「実行中表示」）。開始に成功しても
+  // 再読み込みせず、起点は押した時点のまま連続させる。進捗は
+  // ポーリングで入れる。開始に失敗したら表示を取り除く。
+  function showIrRunning(pressedAt) {
+    const status = document.createElement('span');
+    status.className = 'running-status';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const clock = document.createElement('span');
+    clock.className = 'elapsed-clock';
+    clock.dataset.elapsedStart = String(pressedAt);
+    clock.textContent = '経過 0:00';
+    status.append(spinner, '保有株のニュースを取得中です ', clock);
+    const progress = document.createElement('span');
+    progress.id = 'ir-check-progress';
+    irStatus.replaceChildren(status, ' ', progress);
+    updateElapsedClocks();
+  }
+  function hideIrRunning() {
+    irStatus.replaceChildren();
+  }
+  async function pollIrCheck() {
+    try {
+      const r = await fetch('/api/v1/ir-checks/latest');
+      const s = await r.json();
+      if (s.status === 'running') {
+        const progress = document.getElementById('ir-check-progress');
+        if (progress) {
+          progress.textContent = s.done_count + '／' + s.total_count + '銘柄 完了';
+        }
+        setTimeout(pollIrCheck, 10000);
+      } else {
+        // 完了したら再読み込みせず、取得ボタンとAI選択を戻す
+        // （#832）。結果はサマリー画面に表示される。
+        hideIrRunning();
+        irError.textContent = s.error || '';
+        irBtn.disabled = false;
+        irConnection.disabled = false;
+      }
+    } catch (e) { setTimeout(pollIrCheck, 15000); }
+  }
+  irBtn.addEventListener('click', async function () {
+    irBtn.disabled = true;
+    irConnection.disabled = true;
+    irError.textContent = '';
+    // サーバ応答を待たず、押した時点を起点にその場で表示する。
+    showIrRunning(Date.now());
+    try {
+      const r = await fetch('/api/v1/ir-checks', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({connection_id: irConnection.value ? Number(irConnection.value) : null})
+      });
+      if (!r.ok) {
+        const body = await r.json().catch(function () { return {}; });
+        hideIrRunning();
+        irError.textContent = body.detail || '保有株のニュースを取得できませんでした。時間をおいてもう一度実行してください。';
+        irBtn.disabled = false;
+        irConnection.disabled = false;
+        return;
+      }
+      // 再読み込みせず、押した時点起点の表示のまま進捗を追う。
+      pollIrCheck();
+    } catch (e) {
+      hideIrRunning();
+      irError.textContent = '保有株のニュースを取得できませんでした。接続を確認して、もう一度実行してください。';
+      irBtn.disabled = false;
+      irConnection.disabled = false;
+    }
+  });
+  {% if ir_check and ir_check.status == 'running' %}pollIrCheck();{% endif %}
 </script>
 {% endblock %}

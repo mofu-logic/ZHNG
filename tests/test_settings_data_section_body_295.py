@@ -51,6 +51,7 @@ GENERAL_SECTIONS = ["操作", "KPI", "KPIカード", "優待", "証券会社"]
 
 DATA_SECTIONS = [
     "AIでの優待情報取得",
+    "保有株のニュース",
     "データ取得結果",
 ]
 
