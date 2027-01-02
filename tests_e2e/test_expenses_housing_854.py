@@ -20,7 +20,7 @@ def test_housing_expenses_add_edit_delete(page, app_server):
     headings = page.locator(".expense-section-head h2")
     expect(headings).to_have_text(
         ["生活費", "住居費・個別費用", "税・社会保険"])
-    expect(page.get_by_text("費用合計（1年目）")).to_have_count(1)
+    expect(page.get_by_text("費用合計", exact=True)).to_have_count(1)
     expect(page.get_by_text(
         "1年目の生活費、住居費・個別費用、税・社会保険の合計です。"
     )).to_have_count(1)

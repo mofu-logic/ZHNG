@@ -101,7 +101,7 @@ def test_saved_expense_state_flow(page, app_server):
         "食費の金額（円／月）")).to_have_value("45000")
     expect(page.locator("#expense-total")).to_have_text("540,000円")
     # 合計カードの表記は現行のまま
-    expect(page.get_by_text("費用合計（1年目）")).to_have_count(1)
+    expect(page.get_by_text("費用合計", exact=True)).to_have_count(1)
 
     # 下書きの行削除は確認なしで、破棄すれば戻る
     living.get_by_label("食費を削除する").click()
