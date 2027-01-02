@@ -1,10 +1,16 @@
-"""資産と収入画面（/assets、Issue #117・#846・#1008）。"""
+"""資産と収入画面（/assets、Issue #117・#846・#1008・#1024）。"""
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app.config import INDUSTRY_PALETTE
 from app.core.assets import asset_view
-from app.core.incomes import ITEM_TYPES, income_view
+from app.core.incomes import (
+    GROWTH_COOKIE_NAMES,
+    GROWTH_QUERY_PARAMS,
+    ITEM_TYPES,
+    income_view,
+    resolve_income_growth_percent,
+)
 from app.core.saved_income_states import (
     SavedIncomeStateNotFound,
 )
@@ -74,6 +80,15 @@ def assets_page(request: Request):
         context["saved_states"] = list_saved_states(conn)
         context.update(_income_context(conn, None))
         context["saved_income_states"] = list_saved_income_states(conn)
+    # 年間収入の上昇率は Cookie の保存値で初期描画し、URL明示
+    # 指定が保存値より優先する（Issue #1024）。
+    context["income_growth"] = {
+        kind: resolve_income_growth_percent(
+            request.query_params.get(GROWTH_QUERY_PARAMS[kind]),
+            request.cookies.get(GROWTH_COOKIE_NAMES[kind]),
+        )
+        for kind in GROWTH_COOKIE_NAMES
+    }
     return templates.TemplateResponse(request, "assets.html", context)
 
 

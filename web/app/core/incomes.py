@@ -17,7 +17,16 @@
 配当予想からの取り込みは、年間収入（KPI）と同じ定義で
 税引き後の額を入れる。分配金予想は投資信託の分配金
 （毎月の額）の合計×12を入れる。取り込み後は手で直せる。
+
+配当・分配金の上昇率はこの画面のグラフの見え方だけに使い、
+資産推移グラフ側の前提とは連動しない。入力した値は Cookie
+（income-growth_dividend／income-growth_distribution、保存
+期間1年）に保存し、初期描画でサーバが復元する（期間保存・
+フィルタ保持と同じ方式、Issue #1024）。URL明示指定
+（dividend_growth_percent／distribution_growth_percent）が
+保存値より優先する。
 """
+import re
 from datetime import datetime
 
 from app.config import JST
@@ -47,6 +56,51 @@ _INITIALIZED_KEY = "income_items_initialized"
 # 大きければその年まで伸ばす（上限100年目）。
 GRAPH_MIN_YEARS = 30
 GRAPH_MAX_YEARS = 100
+
+# 上昇率（年率%）の入力範囲。画面の min／max と資産推移グラフ
+# 側の前提（schemas.py）と同じ -5〜20。
+GROWTH_MIN_PERCENT = -5
+GROWTH_MAX_PERCENT = 20
+# 上昇率の保存先 Cookie 名と URL 明示指定のパラメータ名
+# （種別ごと）。書き込みは income_section.html のスクリプトが
+# 行い、ここでは読み取りと検証だけを持つ。
+GROWTH_COOKIE_NAMES = {
+    "dividend": "income-growth_dividend",
+    "distribution": "income-growth_distribution",
+}
+GROWTH_QUERY_PARAMS = {
+    "dividend": "dividend_growth_percent",
+    "distribution": "distribution_growth_percent",
+}
+_GROWTH_VALUE_RE = re.compile(r"^-?\d+(\.\d+)?$")
+
+
+def _growth_percent_text(value):
+    """上昇率の文字列が範囲内の数値なら正規化して返し、
+    そうでなければ None（保存なしとして扱う）。"""
+    if not value or not _GROWTH_VALUE_RE.match(value):
+        return None
+    number = float(value)
+    if not GROWTH_MIN_PERCENT <= number <= GROWTH_MAX_PERCENT:
+        return None
+    text = value
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    sign = "-" if text.startswith("-") else ""
+    whole, dot, frac = text.lstrip("-").partition(".")
+    text = sign + (whole.lstrip("0") or "0") + dot + frac
+    return "0" if text == "-0" else text
+
+
+def resolve_income_growth_percent(query_value, cookie_value):
+    """初期表示の上昇率（年率%の文字列）。URL明示指定を
+    Cookie の保存値より優先し、不正な値は保存なしとして
+    初期値0%へ落とす（期間保存と同じ方式）。"""
+    for value in (query_value, cookie_value):
+        text = _growth_percent_text(value)
+        if text is not None:
+            return text
+    return "0"
 
 
 class IncomeItemNotFound(Exception):
