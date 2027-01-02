@@ -6,7 +6,8 @@
 {% include "_price_at_note.html" %}
 {% include "_stock_list_tabs.html" %}
 {% with candidate_on_registered="candidateRegistered" %}{% include "_candidate_register.html" %}{% endwith %}
-<div class="filters mt-12">
+<h2>株式</h2>
+<div class="filters">
   <label><input type="checkbox" id="cf-reached"{% if filter_state.reached %} checked{% endif %}> 到達のみ</label>
   <label>優待の状態
     <select id="cf-benefit-status"><option value="">すべて</option>{% for st in ["未設定", "なし", "あり", "廃止"] %}<option{% if filter_state.benefit_status == st %} selected{% endif %}>{{ st }}</option>{% endfor %}</select>
