@@ -329,6 +329,10 @@
   input[type="checkbox"]:not(.switch):checked { background: var(--color-navy); border-color: var(--color-navy); }
   input[type="checkbox"]:not(.switch):checked::after { content: ""; width: 5px; height: 10px; border: solid var(--color-surface); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
   input[type="checkbox"]:not(.switch):focus-visible { outline: 2px solid var(--color-navy-mid); outline-offset: 2px; }
+  /* ラジオボタン（DESIGN.md 共通寸法 spacing.choice-size、
+     #1058・#1059）: チェックボックスと同じ18px。フィルタ内は
+     spacing.filter-choice-size（16px）の規則が詳細度で勝つ。 */
+  input[type="radio"] { width: 18px; height: 18px; margin: 0; vertical-align: middle; cursor: pointer; flex: none; }
   .toast-stack { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 300; pointer-events: none; }
   .toast { background: var(--color-toast-bg); color: var(--color-surface); border: 1px solid var(--color-toast-border); box-shadow: var(--shadow-toast); border-radius: var(--radius-md); font-size: 14.5px; padding: 10px 14px; opacity: 1; transition: opacity var(--motion-fast); pointer-events: none; }
 
@@ -445,27 +449,18 @@
   .is-hidden { display: none; }
   .action-row { margin: 6px 0 12px; }
   .action-row-10 { margin: 6px 0 10px; }
-  /* 主アクション行＋追加フォームの組み合わせ（#1040・#1048、
-     銘柄一覧「購入候補」「すべて」モード）: 候補登録フォームを
-     主アクション行へ置く（すべてモードでは主アクションの右、
-     購入候補モードでは行の中はフォームだけ）。ラベル上置きの
-     フォームが背が高いので、高さは高い方に揃え、行内のボタンは
-     上端・下端まで伸ばす。
-     入力欄自体は伸ばさず、プレビューは入力欄と同じ下端側に
-     置く。フォーム単体の余白は行の余白に任せて消す。 */
-  .action-row-10:has(> #candidate-form) { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
-  .action-row-10 > #candidate-form { margin: 0; }
-  .action-row-10:has(> #candidate-form) > button, .action-row-10 > #candidate-form > button { align-self: stretch; height: auto; }
-  /* 銘柄一覧「保有」モードの主アクション行（#1054）: 候補登録
-     フォームが無いため、そのままだと追加・インポートボタンだけが
-     標準段33pxになり、購入候補・すべてモード（フォームの高さ
-     44pxに揃えたボタン）より小さく見える。保有側を変更して
-     他モードと同寸法にする（利用者指示）。44pxは候補登録
-     フォームの高さ（ラベル18px＋間隔2px＋入力欄24px）で、
-     並び（flex・gap 8px）もすべてモードに合わせる。投資信託の
-     追加・インポート行は対象外で標準段のまま。 */
-  .action-row-10:has(> #holding-add-open):not(:has(> #candidate-form)) { display: flex; flex-wrap: wrap; gap: 8px; }
-  .action-row-10:has(> #holding-add-open):not(:has(> #candidate-form)) > button { height: 44px; }
+  /* 主アクション行＋追加フォームの組み合わせ（#1040・#1048・
+     #1059、銘柄一覧）: 候補登録フォームを主アクション行へ置く
+     （すべてモードでは主アクションの右、購入候補モードでは行の
+     中はフォームだけ）。「銘柄コード」ラベルは入力欄の左に
+     横並びにし、行全体を標準段33pxに収める。保有モードも同じ
+     並び（flex・gap 8px）にし、全モードで主アクションの高さが
+     そろう。投資信託の追加・インポートも標準段のままでそろう。
+     フォーム単体の余白は行の余白に任せて消す。 */
+  .action-row-10:has(> #candidate-form) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .action-row-10 > #candidate-form { margin: 0; align-items: center; }
+  #candidate-form label { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
+  .action-row-10:has(> #holding-add-open):not(:has(> #candidate-form)) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .inline-row { display: flex; align-items: center; gap: 6px; }
   .inline-row-8 { display: flex; align-items: center; gap: 8px; }
