@@ -437,6 +437,15 @@
   .is-hidden { display: none; }
   .action-row { margin: 6px 0 12px; }
   .action-row-10 { margin: 6px 0 10px; }
+  /* 主アクション行＋追加フォームの組み合わせ（#1040、銘柄一覧
+     「すべて」モード）: 候補登録フォームを主アクションの右に
+     同じ行へ置く。ラベル上置きのフォームが背が高いので、
+     高さは高い方に揃え、行内のボタンは上端・下端まで伸ばす。
+     入力欄自体は伸ばさず、プレビューは入力欄と同じ下端側に
+     置く。フォーム単体の余白は行の余白に任せて消す。 */
+  .action-row-10:has(> #candidate-form) { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+  .action-row-10 > #candidate-form { margin: 0; }
+  .action-row-10 > #candidate-form > button { align-self: stretch; }
   .exec-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .inline-row { display: flex; align-items: center; gap: 6px; }
   .inline-row-8 { display: flex; align-items: center; gap: 8px; }

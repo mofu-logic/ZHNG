@@ -1,9 +1,12 @@
 """Issue #1029: 銘柄一覧の全モードに「株式」の見出しを揃える。
 
 保有・すべてモードにだけあった「株式」見出し（h2）を、優待・
-購入候補モードにも同じ文言・同じ位置（タブ／候補登録の下、
-フィルタの上）で出す。投資信託の見出しは従来どおり保有・
-すべてだけ。
+購入候補モードにも同じ文言・同じ位置（タブの下、フィルタの
+上）で出す。投資信託の見出しは従来どおり保有・すべてだけ。
+
+候補登録フォームの位置はモードで違う（Issue #1040）:
+購入候補モードは従来どおり見出しの上、すべてモードは見出しの
+下で「保有銘柄の追加」「保有銘柄のインポート」の右に並ぶ。
 """
 from bs4 import BeautifulSoup
 
@@ -25,9 +28,18 @@ def test_stock_heading_aligned_across_modes(client, db):
         assert page.index('<div class="tabs">') < \
             page.index("<h2>株式</h2>") < \
             page.index('class="filters'), path
-        # 候補登録フォームがあるモードでは、その下に出る
-        # （すべてモードの既存の並びに合わせる）。
-        if 'id="candidate-form"' in page:
+        if path == "/stocks/all":
+            # すべてモード（#1040）: 見出しの下に、保有銘柄の
+            # 追加・インポート・候補登録フォームの順で並び、
+            # フィルタより上にある。
+            assert page.index("<h2>株式</h2>") < \
+                page.index('id="holding-add-open"') < \
+                page.index('id="holding-import-open"') < \
+                page.index('id="candidate-form"') < \
+                page.index('class="filters'), path
+        elif 'id="candidate-form"' in page:
+            # 購入候補モードは従来どおり、候補登録フォームの
+            # 下に見出しが出る。
             assert page.index('id="candidate-form"') < \
                 page.index("<h2>株式</h2>"), path
         # 投資信託の表と見出しは従来どおり保有・すべてだけ。
