@@ -22,6 +22,7 @@ import psycopg
 from playwright.sync_api import expect
 
 EXPECTED_ORDER = [
+    "KPIカード",
     "株式相場表の取り込み",
     "銘柄の騰落数",
     "値動きの大きかった銘柄 Top10",
@@ -29,6 +30,7 @@ EXPECTED_ORDER = [
     "保有株のニュース",
     "希望購入価格に到達した購入候補",
     "優待期限アラート",
+    "資産の推移",
     "保有銘柄の業種別比率",
 ]
 

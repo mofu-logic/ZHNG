@@ -3,7 +3,7 @@
 {% from "_macros.html" import code_link, policy_checks %}
 {% block content %}
 <h1 class="visually-hidden">銘柄一覧</h1>
-<div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
+{% include "_price_at_note.html" %}
 {% include "_stock_list_tabs.html" %}
 {% if stock_mode == 'all' %}
 {% with candidate_on_registered="refreshRows" %}{% include "_candidate_register.html" %}{% endwith %}
