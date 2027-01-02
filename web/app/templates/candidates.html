@@ -5,8 +5,10 @@
 <h1 class="visually-hidden">銘柄一覧</h1>
 {% include "_price_at_note.html" %}
 {% include "_stock_list_tabs.html" %}
-{% with candidate_on_registered="candidateRegistered" %}{% include "_candidate_register.html" %}{% endwith %}
 <h2>株式</h2>
+<div class="action-row-10">
+  {% with candidate_on_registered="candidateRegistered" %}{% include "_candidate_register.html" %}{% endwith %}
+</div>
 <div class="filters">
   <label><input type="checkbox" id="cf-reached"{% if filter_state.reached %} checked{% endif %}> 到達のみ</label>
   <label>優待の状態
