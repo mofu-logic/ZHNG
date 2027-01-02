@@ -4,9 +4,10 @@
 購入候補モードにも同じ文言・同じ位置（タブの下、フィルタの
 上）で出す。投資信託の見出しは従来どおり保有・すべてだけ。
 
-候補登録フォームの位置はモードで違う（Issue #1040）:
-購入候補モードは従来どおり見出しの上、すべてモードは見出しの
-下で「保有銘柄の追加」「保有銘柄のインポート」の右に並ぶ。
+候補登録フォームの位置（Issue #1040・#1048）: 購入候補・
+すべて両モードとも見出しの下の主アクション行に置く。すべて
+モードでは「保有銘柄の追加」「保有銘柄のインポート」の右に
+並び、購入候補モードでは行の中は登録フォームだけになる。
 """
 from bs4 import BeautifulSoup
 
@@ -38,10 +39,15 @@ def test_stock_heading_aligned_across_modes(client, db):
                 page.index('id="candidate-form"') < \
                 page.index('class="filters'), path
         elif 'id="candidate-form"' in page:
-            # 購入候補モードは従来どおり、候補登録フォームの
-            # 下に見出しが出る。
-            assert page.index('id="candidate-form"') < \
-                page.index("<h2>株式</h2>"), path
+            # 購入候補モード（#1048）: すべてモードと同じく
+            # 見出しの下の主アクション行に候補登録フォームだけが
+            # 並び、フィルタより上にある。
+            assert page.index("<h2>株式</h2>") < \
+                page.index('<div class="action-row-10">') < \
+                page.index('id="candidate-form"') < \
+                page.index('class="filters'), path
+            assert 'id="holding-add-open"' not in page, path
+            assert 'id="holding-import-open"' not in page, path
         # 投資信託の表と見出しは従来どおり保有・すべてだけ。
         expect_trusts = path in ("/stocks/holdings", "/stocks/all")
         assert ("<h2>投資信託</h2>" in page) == expect_trusts, path

@@ -1,4 +1,4 @@
-"""Issue #1040: 「すべて」モードの候補登録フォームの配置と高さ。
+"""Issue #1040・#1048: 候補登録フォームの配置と高さ。
 
 利用者原文:「購入候補の銘柄登録なのだけれど、保有銘柄の
 インポートの右側に移動させたい。後、高さを高い方に揃えたい。」
@@ -15,8 +15,11 @@
 - プレビュー表示は行の中に収まる。
 - 候補登録は従来どおり完了まで通る（名前解決で有効化、
   登録後の行差し替え、フォーム初期化）。
-- 購入候補モードの候補登録フォームは従来どおり「株式」
-  見出しの上にあり、見え方は変えない。
+- 購入候補モード（#1048）でも候補登録フォームは「株式」
+  見出しの下、フィルタの上の主アクション行に置く（保有銘柄の
+  追加／インポートは無く、行の中は登録フォームだけ）。ボタン
+  高さはすべてモードと同じく高い方（ラベル上置きのフォーム）に
+  揃え、登録は従来どおり完了まで通る。
 """
 from playwright.sync_api import expect
 
@@ -109,7 +112,8 @@ def test_all_mode_candidate_form_right_of_import_same_height(
     expect(page.locator("#candidate-submit")).to_be_disabled()
 
 
-def test_candidates_mode_candidate_form_unchanged(page, app_server):
+def test_candidates_mode_candidate_form_same_row_same_height(
+        page, app_server):
     page.goto(app_server + "/stocks/candidates")
     heading = page.locator("main h2", has_text="株式").first
     expect(heading).to_be_visible()
@@ -117,10 +121,49 @@ def test_candidates_mode_candidate_form_unchanged(page, app_server):
     assert page.locator("#holding-import-open").count() == 0
 
     heading_box = heading.bounding_box()
+    row_box = _box(page, "main .action-row-10")
     form_box = _box(page, "#candidate-form")
+    code_box = _box(page, "#candidate-code")
     submit_box = _box(page, "#candidate-submit")
-    # 従来どおり「株式」見出しの上。ボタンはフォームの高さまで
-    # 伸ばさない（このモードの見え方は変えない）。
-    assert form_box["y"] + form_box["height"] <= heading_box["y"] + \
+    filters_box = _box(page, "main .filters")
+    # 行は「株式」見出しの下、フィルタの上。行の中は登録
+    # フォームだけで、入力欄の右にボタンが並ぶ。
+    assert heading_box["y"] + heading_box["height"] <= row_box["y"] + \
         TOLERANCE_PX
-    assert submit_box["height"] < form_box["height"] - TOLERANCE_PX
+    assert row_box["y"] + row_box["height"] <= filters_box["y"] + \
+        TOLERANCE_PX
+    assert code_box["x"] + code_box["width"] <= submit_box["x"] + \
+        TOLERANCE_PX
+    # ボタンの高さ・上端・下端はフォーム（高い方）にそろう。
+    _assert_same_top_bottom([form_box, submit_box], "フォームとボタン")
+    _assert_same_top_bottom([row_box, submit_box], "行とボタン")
+    # 入力欄自体は伸ばさず、ラベルの分だけボタンより背が低い。
+    # 入力欄の下端は行の下端にそろう。
+    assert code_box["height"] < submit_box["height"] - TOLERANCE_PX
+    assert abs((code_box["y"] + code_box["height"])
+               - (submit_box["y"] + submit_box["height"])) \
+        <= TOLERANCE_PX
+
+    # 登録が従来どおり完了まで通る。プレビューは行の中に収まる。
+    expect(page.locator("#candidates tbody tr")).to_have_count(0)
+    page.locator("#candidate-code").fill("4444")
+    expect(page.locator("#candidate-preview")).to_contain_text(
+        "ノート工業")
+    expect(page.locator("#candidate-submit")).to_be_enabled()
+    preview_box = _box(page, "#candidate-preview")
+    submit_box = _box(page, "#candidate-submit")
+    assert preview_box["x"] >= submit_box["x"] + submit_box["width"] \
+        - TOLERANCE_PX
+    assert preview_box["y"] >= submit_box["y"] - TOLERANCE_PX
+    assert preview_box["y"] + preview_box["height"] <= \
+        submit_box["y"] + submit_box["height"] + TOLERANCE_PX
+    _assert_same_top_bottom(
+        [_box(page, "#candidate-form"), submit_box],
+        "プレビュー表示中のフォームとボタン")
+
+    page.locator("#candidate-submit").click()
+    dialog_ok(page).click()
+    expect(page.locator("#candidates tbody tr")).to_have_count(1)
+    expect(page.locator("#candidates tbody")).to_contain_text("4444")
+    expect(page.locator("#candidate-code")).to_have_value("")
+    expect(page.locator("#candidate-submit")).to_be_disabled()
