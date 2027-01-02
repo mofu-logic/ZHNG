@@ -330,6 +330,21 @@ def _build_items(rows):
     return items, price_at
 
 
+def latest_holding_price_at(conn):
+    """現在値の時点表示に使う取得時刻（保有行の最大、Issue #1023）。
+
+    銘柄一覧の全モードで同じ日時を出すための定義で、保有／優待／
+    すべてモードでは _build_items が保有行から出す price_at と
+    同じ値になる。購入候補モードは保有行を読み込まないため、
+    この1クエリで同じ値を取る。価格のある保有が無ければ None。
+    """
+    row = conn.execute(
+        "SELECT MAX(l.captured_at) AS price_at FROM holdings h"
+        + prices_join_sql("h.code", "l")
+    ).fetchone()
+    return row["price_at"]
+
+
 def load_holding_items(conn, filters, sort_key, sort_dir):
     """保有行を組み立てる。設定画面のKPIカード表の補足も
     同じ保有行から出すため、画面をまたいで使う。"""

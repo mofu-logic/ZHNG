@@ -1,0 +1,3 @@
+{# 銘柄一覧の現在値の時点表示（全モード共通、Issue #1023）。
+   price_at は保有行の現在値取得時刻の最大（core.stock_list）。 #}
+<div class="note">現在値：{% if price_at %}{{ price_at.strftime('%Y/%m/%d %H:%M') }} 時点{% else %}未取得{% endif %}（株式相場表の終値／配当予想の反映は夜間バッチ {{ nightly_batch_start_time }} JST）</div>
