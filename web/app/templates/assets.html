@@ -6,7 +6,7 @@
 
 <div class="kpis">
   <div class="kpi">
-    <div class="k" id="asset-total-label">資産合計（現在の資産）</div>
+    <div class="k" id="asset-total-label">資産合計</div>
     <div class="v" id="asset-total">{{ total_yen|yen }}円</div>
     <div class="t">公的年金の受給見込額は合計に含めません<span class="asset-total-diff" id="asset-total-diff" hidden></span></div>
   </div>
@@ -229,7 +229,8 @@
   // 導出する（サーバへは上書き保存まで送らない）。
   function updateChrome() {
     document.getElementById('asset-total-label').textContent =
-      '資産合計（' + selectedStateName + '）';
+      isCurrent() ? '資産合計'
+        : '資産合計（' + selectedStateName + '）';
     overwriteBtn.disabled = isCurrent();
     deleteStateBtn.disabled = isCurrent();
     const diffEl = document.getElementById('asset-total-diff');

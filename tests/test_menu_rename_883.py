@@ -37,7 +37,7 @@ def test_menu_and_titles_use_new_screen_names(client, db):
     html = expenses.text
     assert "<h1>費用と税金</h1>" in html
     assert _title(html) == "FIRE資産管理 - 費用と税金"
-    assert "費用合計（1年目）" in html
+    assert '<div class="k">費用合計</div>' in html
     assert "費用と税金合計" not in html
 
 
