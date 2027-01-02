@@ -29,9 +29,9 @@ def _seed_connection(db_url):
         conn.commit()
 
 
-def _open_summary(page, app_server, db_url):
+def _open_data(page, app_server, db_url):
     _seed_connection(db_url)
-    page.goto(f"{app_server}/summary")
+    page.goto(f"{app_server}/data")
     expect(page.locator("#ir-check-btn")).to_be_enabled()
 
 
@@ -46,7 +46,7 @@ def _hold_start_request(page):
 
 
 def test_running_status_at_press_then_continues(page, app_server, db_url):
-    _open_summary(page, app_server, db_url)
+    _open_data(page, app_server, db_url)
     held = _hold_start_request(page)
 
     pressed_ms = time.time() * 1000
@@ -94,7 +94,7 @@ def test_running_status_at_press_then_continues(page, app_server, db_url):
 
 
 def test_failed_start_removes_running_status(page, app_server, db_url):
-    _open_summary(page, app_server, db_url)
+    _open_data(page, app_server, db_url)
     held = _hold_start_request(page)
 
     page.locator("#ir-check-btn").click()
