@@ -68,7 +68,8 @@ def test_annual_income_add_edit_and_save(page, app_server):
         {"label": "その他", "first": 2400000, "second": 2400000},
     ]
 
-    # 上昇率を変えても保存はされない（再読み込みで0に戻る）
+    # 上昇率は Cookie に保存され、再読み込みでも復元される
+    # （Issue #1024）
     growth = page.get_by_label("配当の上昇率")
     growth.fill("2")
     growth.blur()
@@ -79,7 +80,7 @@ def test_annual_income_add_edit_and_save(page, app_server):
         ".data.datasets.map(d => d.data[1])")
     assert datasets == [122400, 0, 2400000]
     page.reload()
-    expect(page.get_by_label("配当の上昇率")).to_have_value("0")
+    expect(page.get_by_label("配当の上昇率")).to_have_value("2")
     expect(page.locator("#income-subtotal")).to_have_text(
         "2,520,000円")
 
@@ -125,3 +126,63 @@ def test_trend_graph_income_fields(page, app_server):
     expect(page.locator("#overwrite-combo")).to_be_disabled()
     page.reload()
     expect(page.get_by_label("配当の上昇率")).to_have_value("2")
+
+
+def test_income_growth_cookie_restore(page, app_server):
+    """Issue #1024: 上昇率の Cookie 保存・復元とグラフ描画。
+
+    配当・分配金の上昇率を入れて再読み込みしても値とグラフが
+    復元され、URL明示指定が保存値より優先し、空欄にすると
+    保存が消えて0%へ戻ること。保存済み年間収入の表示切り替え
+    でも上昇率は変わらないこと。
+    """
+    page.goto(app_server + "/assets")
+    dividend = page.get_by_label("配当の金額")
+    dividend.fill("120000")
+    dividend.blur()
+    distribution = page.get_by_label("分配金の金額")
+    distribution.fill("60000")
+    distribution.blur()
+    page.get_by_label("配当の上昇率").fill("2")
+    page.get_by_label("分配金の上昇率").fill("10")
+    page.get_by_label("分配金の上昇率").blur()
+    cookies = {c["name"]: c["value"]
+               for c in page.context.cookies()}
+    assert cookies.get("income-growth_dividend") == "2"
+    assert cookies.get("income-growth_distribution") == "10"
+
+    page.reload()
+    expect(page.get_by_label("配当の上昇率")).to_have_value("2")
+    expect(page.get_by_label("分配金の上昇率")).to_have_value("10")
+    # 復元した上昇率でグラフが描かれる（2年目）
+    datasets = page.evaluate(
+        "() => Chart.getChart("
+        "document.getElementById('income-chart'))"
+        ".data.datasets.map(d => d.data[1])")
+    assert datasets == [122400, 66000, 0]
+
+    # 名前をつけて保存し、表示を切り替えても上昇率は変わらない
+    page.locator("#saved-income-save-as").click()
+    page.locator("#saved-income-save-as-name").fill("想定B")
+    page.locator("#saved-income-save-as-submit").click()
+    expect(page.locator("#saved-income-delete")).to_be_enabled()
+    expect(page.get_by_label("配当の上昇率")).to_have_value("2")
+    expect(page.get_by_label("分配金の上昇率")).to_have_value("10")
+    page.locator("#saved-income-select").select_option("")
+    expect(page.locator("#saved-income-delete")).to_be_disabled()
+    expect(page.get_by_label("配当の上昇率")).to_have_value("2")
+
+    # URL明示指定が保存値より優先し、保存値は書き換わらない
+    page.goto(app_server + "/assets?dividend_growth_percent=5")
+    expect(page.get_by_label("配当の上昇率")).to_have_value("5")
+    expect(page.get_by_label("分配金の上昇率")).to_have_value("10")
+    page.goto(app_server + "/assets")
+    expect(page.get_by_label("配当の上昇率")).to_have_value("2")
+
+    # 空欄にすると保存が消えて、再読み込みで0%へ戻る
+    growth = page.get_by_label("配当の上昇率")
+    growth.fill("")
+    growth.blur()
+    page.reload()
+    expect(page.get_by_label("配当の上昇率")).to_have_value("0")
+    expect(page.get_by_label("分配金の上昇率")).to_have_value("10")

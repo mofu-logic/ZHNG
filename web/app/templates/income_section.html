@@ -1,12 +1,13 @@
 {# 年間収入の節（資産と収入画面、Issue #1008）。資産の3分類の
    下に置く。名前付き保存は資産とは分けて収入だけ独立させる。
    配当・分配金の上昇率はこの画面のグラフの見え方だけに使い、
-   保存も資産推移グラフへの引き継ぎもしない。 #}
+   資産推移グラフへの引き継ぎはしない。入力した値は Cookie に
+   保存し、初期描画はサーバが復元する（Issue #1024）。 #}
 {% from "_macros.html" import help_tip %}
 <section class="asset-section" id="income-section">
   <div class="asset-section-head">
     <h2>年間収入</h2>
-    {{ help_tip("公的年金以外の収入を、手取り額で入力します。税金・社会保険は「費用と税金」画面で持ちます。配当を収入に入れる場合、資産推移グラフの運用利回りにも配当の分が含まれていると、同じ収入を二重に数えることになります。その場合は運用利回りを配当を除いた分に下げるなど、どちらか一方で数えてください。配当・分配金の上昇率は、この画面の「年ごとの年間収入」グラフの見え方だけに使い、保存も資産推移グラフへの引き継ぎもされません。資産推移グラフでは、組み合わせの前提で改めて設定します。", tip_right=true) }}
+    {{ help_tip("公的年金以外の収入を、手取り額で入力します。税金・社会保険は「費用と税金」画面で持ちます。配当を収入に入れる場合、資産推移グラフの運用利回りにも配当の分が含まれていると、同じ収入を二重に数えることになります。その場合は運用利回りを配当を除いた分に下げるなど、どちらか一方で数えてください。配当・分配金の上昇率は、この画面の「年ごとの年間収入」グラフの見え方だけに使い、入力した値はこのブラウザに保存されて次回も表示されます。資産推移グラフへの引き継ぎはされません。資産推移グラフでは、組み合わせの前提で改めて設定します。", tip_right=true) }}
     <span class="note">公的年金以外の収入の基礎値（手取り額）</span>
   </div>
   <div class="section-body">
@@ -36,13 +37,13 @@
       <div class="attr-fields">
         <div class="lg-field">
           <label for="income-dividend-growth">配当の上昇率</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="income-dividend-growth" class="input-w90" min="-5" max="20" step="0.1" value="0"><span>%</span></div>
-          {{ help_tip("この画面のグラフの見え方だけに使います。保存されません。") }}
+          <div class="lg-unit"><span>年率</span><input type="number" id="income-dividend-growth" class="input-w90" min="-5" max="20" step="0.1" value="{{ income_growth.dividend }}"><span>%</span></div>
+          {{ help_tip("この画面のグラフの見え方だけに使います。入力した値はこのブラウザに保存され、次回も表示されます。空欄にすると0%へ戻ります。") }}
         </div>
         <div class="lg-field">
           <label for="income-distribution-growth">分配金の上昇率</label>
-          <div class="lg-unit"><span>年率</span><input type="number" id="income-distribution-growth" class="input-w90" min="-5" max="20" step="0.1" value="0"><span>%</span></div>
-          {{ help_tip("この画面のグラフの見え方だけに使います。保存されません。") }}
+          <div class="lg-unit"><span>年率</span><input type="number" id="income-distribution-growth" class="input-w90" min="-5" max="20" step="0.1" value="{{ income_growth.distribution }}"><span>%</span></div>
+          {{ help_tip("この画面のグラフの見え方だけに使います。入力した値はこのブラウザに保存され、次回も表示されます。空欄にすると0%へ戻ります。") }}
         </div>
       </div>
     </div>
@@ -278,6 +279,28 @@
   function growthValue(id) {
     const v = Number(document.getElementById(id).value);
     return Number.isFinite(v) ? v : 0;
+  }
+  // 上昇率は Cookie に保存し、次回の初期描画でサーバが読む
+  // （期間保存と同じ方式・保存期間、Issue #1024）。空欄は
+  // 保存を消して0%へ戻す。範囲外（-5〜20）の値は保存しない。
+  const GROWTH_COOKIES = {
+    'income-dividend-growth': 'income-growth_dividend',
+    'income-distribution-growth': 'income-growth_distribution',
+  };
+  function saveGrowthCookie(input) {
+    const name = GROWTH_COOKIES[input.id];
+    if (!name) return;
+    if (input.value === '') {
+      // "-" の入力途中（badInput）は空欄化ではないので消さない
+      if (input.validity && input.validity.badInput) return;
+      document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
+      return;
+    }
+    const v = Number(input.value);
+    if (!Number.isFinite(v) || v < -5 || v > 20) return;
+    if (!/^-?\d+(\.\d+)?$/.test(String(v))) return;
+    document.cookie = name + '=' + String(v)
+      + '; path=/; max-age=31536000; SameSite=Lax';
   }
   // 年ごとの内訳。配当・分配金は別々の系列とし、任意項目は
   // 「その他」にまとめる。配当・分配金にはこの画面だけの上昇率を
@@ -518,6 +541,7 @@
     }
     if (event.target.id === 'income-dividend-growth'
         || event.target.id === 'income-distribution-growth') {
+      saveGrowthCookie(event.target);
       refresh();
       return;
     }
@@ -548,10 +572,12 @@
       refresh();
     }
   });
-  // 上昇率は入力中もグラフへ追随させる（保存はしない）。
+  // 上昇率は入力中もグラフへ追随させ、その値を Cookie へ保存
+  // する（再読み込み・再訪で復元される、Issue #1024）。
   section.addEventListener('input', event => {
     if (event.target.id === 'income-dividend-growth'
         || event.target.id === 'income-distribution-growth') {
+      saveGrowthCookie(event.target);
       refresh();
     }
   });
