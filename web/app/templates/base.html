@@ -787,7 +787,7 @@
   function deleteCookieValue(name) {
     document.cookie = name + '=; path=/; max-age=0; SameSite=Lax';
   }
-  function setupColumnToggle(table, toolbar, before) {
+  function setupColumnToggle(table, toolbar) {
     const headers = Array.from(table.querySelectorAll('thead th'));
     if (!headers.length) return;
     const modeTable = table.hasAttribute('data-column-mode');
@@ -917,8 +917,11 @@
     toggleBtn.addEventListener('click', () => {
       panel.style.display = panel.style.display === 'none' ? '' : 'none';
     });
-    toolbar.insertBefore(toggleBtn, before);
-    toolbar.insertBefore(panel, before);
+    // 「列の表示」はツールバーの右端（画面固有の操作の後ろ）に
+    // 置く（#1028）。パネルは絶対配置なので、開いてもボタン群の
+    // 並び・間隔は変わらない。
+    toolbar.appendChild(toggleBtn);
+    toolbar.appendChild(panel);
     if (modeTable) {
       applyColumnVisibility();
     }
@@ -951,10 +954,10 @@
     const anchor = table.closest('.tblwrap') || table;
     const prev = anchor.previousElementSibling;
     // Reuse the server-rendered toolbar row when there is one
-    // (#721): moving the count into a fresh row, or inserting a
-    // new row, shifts everything below it after display. The
-    // shared buttons go after the count (.fcount) and before the
-    // page's own operations, which stay at the right end.
+    // (#721): moving the count into a fresh row shifts everything
+    // below it after display. The clear button goes after the
+    // count and before the page's own operations; the column
+    // toggle is appended after them (#1028).
     let toolbar;
     let before = null;
     if (prev && prev.classList.contains('tbltoolbar')) {
@@ -974,7 +977,7 @@
       anchor.parentNode.insertBefore(toolbar, anchor);
     }
     if (sortable) toolbar.insertBefore(clearBtn, before);
-    if (columnToggle) setupColumnToggle(table, toolbar, before);
+    if (columnToggle) setupColumnToggle(table, toolbar);
     // Restore the saved sort: mark the header and notify the
     // page. With a cookie the server already rendered the rows
     // in that order (initial=true, no re-fetch). A legacy
